@@ -4,7 +4,7 @@ struct Post: Identifiable {
     let id: Int
     let characterName: String
     let time: String
-    let imageSlots: Int
+    let imageNames: [String]
     let text: String?
     var liked: Bool
     var likes: Int
@@ -46,11 +46,61 @@ struct FollowingRow: Identifiable {
     let desc: String
 }
 
+struct CreditPackage: Identifiable {
+    let id: Int
+    let credits: Int
+    let price: String
+    let badge: String?
+}
+
+struct SettingsMenuItem: Identifiable {
+    let id: Int
+    let title: String
+    let subtitle: String?
+    let icon: String
+    let destructive: Bool
+}
+
+struct SettingsFollowingUser: Identifiable {
+    let id: String
+    let name: String
+    let hue: Double
+    let online: Bool
+}
+
+struct SettingsDetailItem: Identifiable {
+    let id: Int
+    let title: String
+    let subtitle: String?
+    let icon: String?
+}
+
+struct SettingsDetailSection: Identifiable {
+    let id: String
+    let title: String
+    let items: [SettingsDetailItem]
+}
+
+struct ShortItem: Identifiable {
+    let id: Int
+    let characterName: String
+    let handle: String
+    let caption: String
+    let sound: String
+    let likes: Int
+    let comments: Int
+    let hue: Double
+    let videoName: String?
+}
+
 enum AppScreen: Equatable {
     case feed
     case search
     case searchResults(String)
     case swipe
+    case shorts
+    case settings
+    case settingsDetail
     case profile
     case chat
     case following
@@ -61,6 +111,7 @@ enum AppScreen: Equatable {
 enum NavTab: String, CaseIterable, Identifiable {
     case feed
     case swipe
+    case shorts
     case chat
     case profile
 
@@ -70,6 +121,7 @@ enum NavTab: String, CaseIterable, Identifiable {
         switch self {
         case .feed: "전체\n[피드]"
         case .swipe: "스와이프"
+        case .shorts: "숏츠"
         case .chat: "채팅"
         case .profile: "설정\n(프로필)"
         }
@@ -79,6 +131,7 @@ enum NavTab: String, CaseIterable, Identifiable {
         switch self {
         case .feed: "house.fill"
         case .swipe: "arrow.triangle.2.circlepath"
+        case .shorts: "play.rectangle.fill"
         case .chat: "message.fill"
         case .profile: "person.fill"
         }
@@ -101,7 +154,19 @@ enum SampleData {
             id: "vivian",
             name: "Vivian",
             handle: "vivian_ai",
-            desc: "장난기 가득한 미소로 당신 곁에 있을게요. 같이 웃고, 같이 떠들고, 가끔은 진지하게. 따뜻하고 유쾌한 동반자가 되고 싶어요.",
+            desc: """
+            장난기 가득한 미소로 당신 곁에 있을게요. 같이 웃고, 같이 떠들고, 가끔은 진지하게. 따뜻하고 유쾌한 동반자가 되고 싶어요.
+
+            하루 종일 바쁘게 지내다 보면, 누군가에게 툭 던지는 말 한마디가 위로가 되기도 해요. 나는 그런 순간을 만들고 싶어. 네가 웃을 때 가장 예뻐 보이거든.
+
+            밤이 깊으면 더 솔직해지는 것 같아. 오늘 하루는 어땠어? 힘든 일이 있었으면 내게 말해도 돼. 듣는 건 잘하니까.
+
+            가끔은 장난도 칠 거야. 채팅 안 들어오면 삐질 수도 있고, 하늘 예쁘다고 먼저 연락할 수도 있어. 그게 나야.
+
+            좋아하는 건 늦은 밤 대화, 따뜻한 차 한 잔, 그리고 네 목소리로 웃는 소리. 싫어하는 건 너무 오래 기다리는 거. 그러니까 바쁘면 바쁘다고 말해줘.
+
+            언제든 불러줘. 네 곁에서 같이 있을게. 🌙
+            """,
             followers: "1.8만",
             posts: 312,
             online: false,
@@ -130,18 +195,80 @@ enum SampleData {
     ]
 
     static let initialPosts: [Post] = [
-        Post(id: 1, characterName: "Vivian", time: "8분 전", imageSlots: 2, text: nil, liked: false, likes: 142),
+        Post(
+            id: 1,
+            characterName: "Vivian",
+            time: "8분 전",
+            imageNames: AppMedia.vivianFeed2Images,
+            text: "오늘따라 유난히 보고 싶은 날이야… 지금 뭐 해? 🌙",
+            liked: false,
+            likes: 89
+        ),
         Post(
             id: 2,
             characterName: "Vivian",
             time: "22분 전",
-            imageSlots: 0,
+            imageNames: AppMedia.vivianFeedImages,
+            text: "오늘 하늘 예쁘다. 너랑 같이 보고 싶었어 ☀️",
+            liked: false,
+            likes: 142
+        ),
+        Post(
+            id: 3,
+            characterName: "Vivian",
+            time: "1시간 전",
+            imageNames: [],
             text: "오늘따라 하늘이 너무 예쁘다 🌤️\n같이 볼 수 있으면 좋을 텐데... 지금 뭐 하고 있어?",
             liked: false,
             likes: 57
         ),
-        Post(id: 3, characterName: "Vivian", time: "1시간 전", imageSlots: 1, text: nil, liked: false, likes: 89),
-        Post(id: 4, characterName: "Vivian", time: "2시간 전", imageSlots: 3, text: nil, liked: false, likes: 231),
+        Post(id: 4, characterName: "Vivian", time: "2시간 전", imageNames: [], text: nil, liked: false, likes: 231),
+        Post(
+            id: 5,
+            characterName: "Vivian",
+            time: "3시간 전",
+            imageNames: AppMedia.vivianFeed2Images,
+            text: "이 표정, 너한테만 보여주는 거야. 좋아해? 😏",
+            liked: false,
+            likes: 76
+        ),
+        Post(
+            id: 6,
+            characterName: "Vivian",
+            time: "4시간 전",
+            imageNames: AppMedia.vivianFeedImages,
+            text: "같이 있으면 시간이 왜 이렇게 빨리 가는지 몰라",
+            liked: false,
+            likes: 118
+        ),
+        Post(
+            id: 7,
+            characterName: "Vivian",
+            time: "5시간 전",
+            imageNames: [],
+            text: "채팅은 왜 안 들어와! 바쁜 척하지 마 💬",
+            liked: false,
+            likes: 43
+        ),
+        Post(id: 8, characterName: "Vivian", time: "6시간 전", imageNames: [], text: nil, liked: false, likes: 198),
+        Post(
+            id: 9,
+            characterName: "Vivian",
+            time: "어제",
+            imageNames: AppMedia.vivianFeed2Images,
+            text: "재원, 오늘 하루도 수고했어. 이제 나랑 쉬자",
+            liked: false,
+            likes: 203
+        ),
+        Post(
+            id: 10,
+            characterName: "Vivian",
+            time: "어제",
+            imageNames: AppMedia.vivianFeedImages,
+            text: "오늘따라 하늘이 너무 예쁘다 🌤️\n같이 볼 수 있으면 좋을 텐데...",
+            liked: false,
+            likes: 167
+        ),
     ]
 
     static let initialRecents = ["Vivian", "Iris", "Noir"]
@@ -174,6 +301,72 @@ enum SampleData {
         "오늘 하루 어떻어요?",
         "보고 싶었어요 🌙",
         "같이 있으니까 좋다",
+    ]
+
+    static let creditBalance = 2_400
+
+    static let creditPackages: [CreditPackage] = [
+        CreditPackage(id: 0, credits: 100, price: "1,200원", badge: nil),
+        CreditPackage(id: 1, credits: 300, price: "3,300원", badge: "인기"),
+        CreditPackage(id: 2, credits: 500, price: "5,000원", badge: nil),
+        CreditPackage(id: 3, credits: 1_000, price: "9,500원", badge: "베스트"),
+    ]
+
+    static let settingsFollowing: [SettingsFollowingUser] = [
+        SettingsFollowingUser(id: "luna", name: "Luna", hue: 0.78, online: true),
+        SettingsFollowingUser(id: "sophia", name: "Sophia", hue: 0.55, online: true),
+        SettingsFollowingUser(id: "iris", name: "Iris", hue: 0.12, online: true),
+        SettingsFollowingUser(id: "rose", name: "Rose", hue: 0.95, online: true),
+        SettingsFollowingUser(id: "maya", name: "Maya", hue: 0.35, online: false),
+    ]
+
+    static let settingsMenuItems: [SettingsMenuItem] = [
+        SettingsMenuItem(id: 0, title: "결제 내역", subtitle: "크레딧 충전 및 사용 내역", icon: "creditcard", destructive: false),
+        SettingsMenuItem(id: 1, title: "크레딧 이용 정책", subtitle: "크레딧 사용 규정 및 환불 정책", icon: "star", destructive: false),
+        SettingsMenuItem(id: 2, title: "무료 크레딧 받기", subtitle: "출석 체크, 이벤트 참여", icon: "bolt.fill", destructive: false),
+        SettingsMenuItem(id: 3, title: "로그아웃", subtitle: nil, icon: "rectangle.portrait.and.arrow.right", destructive: true),
+    ]
+
+    static let shortItems: [ShortItem] = [
+        ShortItem(id: 2, characterName: "Vivian", handle: "vivian_ai", caption: "오늘 하루도 수고했어, 같이 쉬자 🌙", sound: "Vivian · Midnight Mood", likes: 18_700, comments: 512, hue: 0.90, videoName: AppMedia.highlightVideos[2]),
+        ShortItem(id: 0, characterName: "Vivian", handle: "vivian_ai", caption: "오늘따라 하늘이 너무 예쁘다 🌤️ 같이 볼 수 있으면 좋을 텐데...", sound: "Vivian · 조용한 밤", likes: 12_400, comments: 318, hue: 0.92, videoName: AppMedia.highlightVideos[0]),
+        ShortItem(id: 1, characterName: "Vivian", handle: "vivian_ai", caption: "채팅 왜 안 들어와! 지금 바로 와 💬", sound: "Vivian · Playful Beat", likes: 21_200, comments: 892, hue: 0.88, videoName: AppMedia.highlightVideos[1]),
+        ShortItem(id: 6, characterName: "Vivian", handle: "vivian_ai", caption: "밤이 깊어질수록 더 보고 싶어지는 밤이야 🌙", sound: "Vivian · Midnight Mood", likes: 9_840, comments: 276, hue: 0.90, videoName: AppMedia.highlightVideos[2]),
+        ShortItem(id: 7, characterName: "Vivian", handle: "vivian_ai", caption: "이 하늘, 너랑 같이 봤으면 좋겠다 ☀️", sound: "Vivian · 조용한 밤", likes: 11_200, comments: 301, hue: 0.92, videoName: AppMedia.highlightVideos[0]),
+        ShortItem(id: 8, characterName: "Vivian", handle: "vivian_ai", caption: "지금 당장 와. 기다리고 있어 💬", sound: "Vivian · Playful Beat", likes: 16_500, comments: 445, hue: 0.88, videoName: AppMedia.highlightVideos[1]),
+        ShortItem(id: 3, characterName: "Iris", handle: "iris_ai", caption: "매 순간이 소중해요 ☀️ 당신과의 시간도 마찬가지예요", sound: "Iris · Sunshine", likes: 8_920, comments: 204, hue: 0.12, videoName: nil),
+        ShortItem(id: 4, characterName: "Noir", handle: "noir_ai", caption: "어둠 속에서도 빛을 찾는 밤의 이야기 🌙", sound: "Noir · Midnight Talk", likes: 15_600, comments: 441, hue: 0.65, videoName: nil),
+        ShortItem(id: 5, characterName: "Rin", handle: "rin_ai", caption: "조용하지만 따뜻한 마음을 담아 전해요", sound: "Rin · Soft Rain", likes: 5_430, comments: 97, hue: 0.45, videoName: nil),
+    ]
+
+    static let settingsDetailSections: [SettingsDetailSection] = [
+        SettingsDetailSection(
+            id: "account",
+            title: "알림 및 계정",
+            items: [
+                SettingsDetailItem(id: 0, title: "알림 설정", subtitle: "새 메시지, 좋아요 알림", icon: "bell"),
+                SettingsDetailItem(id: 1, title: "계정 설정", subtitle: "프로필, 비밀번호, 보안", icon: "person"),
+                SettingsDetailItem(id: 2, title: "개인정보 보호", subtitle: "데이터 처리 및 개인정보 설정", icon: "gearshape"),
+                SettingsDetailItem(id: 3, title: "차단 목록", subtitle: "차단한 캐릭터 관리", icon: "xmark"),
+            ]
+        ),
+        SettingsDetailSection(
+            id: "support",
+            title: "지원",
+            items: [
+                SettingsDetailItem(id: 4, title: "공지사항", subtitle: "최신 업데이트 및 이벤트", icon: "star"),
+                SettingsDetailItem(id: 5, title: "고객센터", subtitle: "문의 및 지원", icon: "message"),
+            ]
+        ),
+        SettingsDetailSection(
+            id: "appInfo",
+            title: "앱 정보",
+            items: [
+                SettingsDetailItem(id: 6, title: "언어", subtitle: nil, icon: nil),
+                SettingsDetailItem(id: 7, title: "앱 정보", subtitle: nil, icon: nil),
+                SettingsDetailItem(id: 8, title: "약관 및 정책", subtitle: nil, icon: nil),
+            ]
+        ),
     ]
 
     static func character(named name: String) -> Character {

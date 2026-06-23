@@ -9,10 +9,12 @@ struct ContentView: View {
     @State private var profileCharacter = SampleData.characters[0]
     @State private var chatRoomCharacter = SampleData.characters[0]
     @State private var previousScreen: AppScreen = .feed
+    @State private var followingReturnScreen: AppScreen = .chat
+    @State private var chatRoomReturnScreen: AppScreen = .chat
 
     private var showsBottomBar: Bool {
         switch screen {
-        case .chatRoom, .videoCall, .following:
+        case .chatRoom, .videoCall, .following, .profile:
             false
         default:
             true
@@ -60,30 +62,53 @@ struct ContentView: View {
             )
 
         case .swipe:
-            SwipeView(onProfile: openProfile)
+            SwipeView(
+                onProfile: openProfile,
+                onChat: openChat
+            )
+
+        case .shorts:
+            ShortsView(onProfile: openProfile)
+
+        case .settings:
+            SettingsView(
+                onViewAllFollowing: {
+                    followingReturnScreen = .settings
+                    screen = .following
+                },
+                onOpenAppSettings: { screen = .settingsDetail }
+            )
+
+        case .settingsDetail:
+            SettingsDetailView(onBack: { screen = .settings })
 
         case .profile:
             ProfileView(
                 character: profileCharacter,
-                onBack: { screen = previousScreen }
+                onBack: { screen = previousScreen },
+                onChat: { openChat(profileCharacter) }
             )
 
         case .chat:
             ChatListView(
-                onFollowing: { screen = .following },
+                onFollowing: {
+                    followingReturnScreen = .chat
+                    screen = .following
+                },
                 onRoom: { character in
                     chatRoomCharacter = character
+                    chatRoomReturnScreen = .chat
                     screen = .chatRoom
                 }
             )
 
         case .following:
-            FollowingListView(onBack: { screen = .chat })
+            FollowingListView(onBack: { screen = followingReturnScreen })
 
         case .chatRoom:
             ChatRoomView(
                 character: chatRoomCharacter,
-                onBack: { screen = .chat },
+                onBack: { screen = chatRoomReturnScreen },
                 onVideoCall: { screen = .videoCall }
             )
 
@@ -101,6 +126,12 @@ struct ContentView: View {
         screen = .profile
     }
 
+    private func openChat(_ character: Character) {
+        chatRoomCharacter = character
+        chatRoomReturnScreen = screen
+        screen = .chatRoom
+    }
+
     private func handleNav(_ tab: NavTab) {
         activeTab = tab
         switch tab {
@@ -108,12 +139,14 @@ struct ContentView: View {
             screen = .feed
         case .swipe:
             screen = .swipe
+        case .shorts:
+            screen = .shorts
         case .chat:
             screen = .chat
         case .profile:
             profileCharacter = SampleData.characters[0]
-            previousScreen = .profile
-            screen = .profile
+            previousScreen = .settings
+            screen = .settings
         }
     }
 }

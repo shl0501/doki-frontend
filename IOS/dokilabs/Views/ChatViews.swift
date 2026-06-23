@@ -254,112 +254,129 @@ struct ChatRoomView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                BackCircleButton(action: onBack)
-
-                HStack(spacing: 8) {
-                    CharacterArtwork(character: character, isCircle: true)
-                        .frame(width: 36, height: 36)
-                    Text(character.name)
-                        .font(.app(16, weight: .bold))
-                        .foregroundStyle(AppTheme.primaryText)
-                }
-                .frame(maxWidth: .infinity)
-
-                Button(action: onVideoCall) {
-                    Label("영상통화", systemImage: "video.fill")
-                        .font(.app(12, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                        .background(AppTheme.accentBlue, in: Capsule())
-                }
-                .buttonStyle(.plain)
-
-                Button { showMenu.toggle() } label: {
-                    Text("···")
-                        .font(.app(16, weight: .bold))
-                        .foregroundStyle(AppTheme.secondaryText)
-                        .frame(width: 36, height: 36)
-                        .background(AppTheme.mutedFill, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .overlay(alignment: .topTrailing) {
-                    if showMenu {
-                        roomMenu
-                            .offset(y: 44)
-                    }
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 12)
-            .background(AppTheme.surface)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(AppTheme.border).frame(height: 1)
-            }
-            .zIndex(1)
+            headerBar
 
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(spacing: 12) {
+                    LazyVStack(spacing: 10) {
                         ForEach(messages) { message in
                             messageRow(message)
                                 .id(message.id)
                         }
                     }
-                    .padding(16)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 16)
                 }
                 .onChange(of: messages.count) { _, _ in
                     if let last = messages.last {
                         withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
                     }
                 }
+                .onTapGesture { focused = false }
             }
 
-            HStack(spacing: 10) {
+            quickRequestBar
+            composerBar
+        }
+        .background(AppTheme.background)
+        .onTapGesture { showMenu = false }
+    }
+
+    private var headerBar: some View {
+        HStack(spacing: 10) {
+            BackCircleButton(action: onBack)
+
+            CharacterArtwork(character: character, isCircle: true)
+                .frame(width: 36, height: 36)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(character.name)
+                    .font(.app(15, weight: .bold))
+                    .foregroundStyle(AppTheme.primaryText)
+                Text("@\(character.handle)")
+                    .font(.app(11))
+                    .foregroundStyle(AppTheme.secondaryText)
+            }
+
+            Spacer(minLength: 8)
+
+            Button(action: onVideoCall) {
+                Image(systemName: "video.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(AppTheme.accentBlue, in: Circle())
+            }
+            .buttonStyle(.plain)
+
+            Button { showMenu.toggle() } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .frame(width: 36, height: 36)
+                    .background(AppTheme.mutedFill, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .overlay(alignment: .topTrailing) {
+                if showMenu {
+                    roomMenu
+                        .offset(y: 42)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+        .background(AppTheme.surface)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(AppTheme.border).frame(height: 1)
+        }
+        .zIndex(1)
+    }
+
+    private var quickRequestBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
                 requestButton("이미지 요청")
                 requestButton("영상 요청")
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 8)
-
-            HStack(alignment: .bottom, spacing: 8) {
-                Button {} label: {
-                    Text("+")
-                        .font(.app(22))
-                        .foregroundStyle(AppTheme.secondaryText)
-                        .frame(width: 32, height: 32)
-                        .background(AppTheme.mutedFill, in: Circle())
-                }
-                .buttonStyle(.plain)
-
-                TextField("메시지 입력", text: $input, axis: .vertical)
-                    .font(.app(13))
-                    .lineLimit(1...5)
-                    .focused($focused)
-                    .padding(.vertical, 8)
-
-                Button(action: send) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
-                        .background(AppTheme.primaryText, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .opacity(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 20))
-            .overlay { RoundedRectangle(cornerRadius: 20).stroke(AppTheme.border, lineWidth: 1) }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 12)
+            .padding(.vertical, 10)
         }
         .background(AppTheme.background)
-        .onTapGesture { showMenu = false }
+    }
+
+    private var composerBar: some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            TextField("메시지를 입력하세요", text: $input, axis: .vertical)
+                .font(.app(14))
+                .lineLimit(1...4)
+                .focused($focused)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(AppTheme.mutedFill, in: RoundedRectangle(cornerRadius: 20))
+
+            Button(action: send) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .background(canSend ? AppTheme.accentBlue : AppTheme.border, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSend)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 12)
+        .background(AppTheme.surface)
+        .overlay(alignment: .top) {
+            Rectangle().fill(AppTheme.border).frame(height: 1)
+        }
+    }
+
+    private var canSend: Bool {
+        !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var roomMenu: some View {
@@ -386,20 +403,20 @@ struct ChatRoomView: View {
 
     private func messageRow(_ message: ChatMessage) -> some View {
         HStack(alignment: .bottom, spacing: 8) {
-            if !message.fromMe {
-                CharacterArtwork(character: character, isCircle: true)
-                    .frame(width: 40, height: 40)
-            } else {
+            if message.fromMe {
                 Spacer(minLength: 48)
+            } else {
+                CharacterArtwork(character: character, isCircle: true)
+                    .frame(width: 32, height: 32)
             }
 
             Text(message.text)
-                .font(.app(13))
+                .font(.app(14))
                 .foregroundStyle(message.fromMe ? .white : AppTheme.primaryText)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
                 .background(
-                    message.fromMe ? AppTheme.primaryText : AppTheme.surface,
+                    message.fromMe ? AppTheme.accentBlue : AppTheme.surface,
                     in: RoundedRectangle(cornerRadius: 18)
                 )
                 .overlay {
@@ -407,13 +424,12 @@ struct ChatRoomView: View {
                         RoundedRectangle(cornerRadius: 18).stroke(AppTheme.border, lineWidth: 1)
                     }
                 }
-                .frame(maxWidth: 280, alignment: message.fromMe ? .trailing : .leading)
+                .frame(maxWidth: 260, alignment: message.fromMe ? .trailing : .leading)
 
-            if message.fromMe {
+            if !message.fromMe {
                 Spacer(minLength: 48)
             }
         }
-        .frame(maxWidth: .infinity, alignment: message.fromMe ? .trailing : .leading)
     }
 
     private func requestButton(_ title: String) -> some View {

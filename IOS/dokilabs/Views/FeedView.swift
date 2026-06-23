@@ -11,6 +11,17 @@ struct FeedView: View {
         case follow = "팔로우"
     }
 
+    private var sortedPosts: [Post] {
+        posts.sorted { lhs, rhs in
+            let lhsHasImages = !lhs.imageNames.isEmpty
+            let rhsHasImages = !rhs.imageNames.isEmpty
+            if lhsHasImages != rhsHasImages {
+                return lhsHasImages
+            }
+            return lhs.id < rhs.id
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -58,7 +69,7 @@ struct FeedView: View {
                         .padding(.top, 80)
                 } else {
                     LazyVStack(spacing: 0) {
-                        ForEach(posts) { post in
+                        ForEach(sortedPosts) { post in
                             PostCardView(
                                 post: post,
                                 character: SampleData.character(named: post.characterName),

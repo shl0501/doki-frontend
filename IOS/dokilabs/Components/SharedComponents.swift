@@ -4,19 +4,35 @@ struct CharacterArtwork: View {
     let character: Character
     var cornerRadius: CGFloat = 0
     var isCircle = false
+    var imageName: String?
+    var useProfileImage = true
+
+    private var resolvedImageName: String? {
+        if let imageName {
+            return imageName.isEmpty ? nil : imageName
+        }
+        guard useProfileImage else { return nil }
+        return AppMedia.profileImageName(for: character.name)
+    }
 
     var body: some View {
         Group {
-            if isCircle {
+            if let resolvedImageName {
+                Image(resolvedImageName)
+                    .resizable()
+                    .scaledToFill()
+            } else if isCircle {
                 Circle().fill(gradient)
             } else {
                 Rectangle().fill(gradient)
             }
         }
         .overlay {
-            Text(String(character.name.prefix(1)))
-                .font(.app(28, weight: .bold))
-                .foregroundStyle(.white.opacity(0.9))
+            if resolvedImageName == nil {
+                Text(String(character.name.prefix(1)))
+                    .font(.app(28, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.9))
+            }
         }
         .clipShape(isCircle ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: cornerRadius)))
     }
@@ -53,23 +69,30 @@ struct PostMediaPlaceholder: View {
 }
 
 struct ImageCarouselView: View {
-    let slots: Int
+    let imageNames: [String]
     let character: Character
+    var height: CGFloat = 220
 
     @State private var index = 0
 
     var body: some View {
-        if slots == 0 {
+        if imageNames.isEmpty {
             EmptyView()
         } else {
             TabView(selection: $index) {
-                ForEach(0..<slots, id: \.self) { slot in
-                    PostMediaPlaceholder(slot: slot, character: character)
-                        .tag(slot)
+                ForEach(Array(imageNames.enumerated()), id: \.offset) { offset, name in
+                    Image(name)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: height)
+                        .clipped()
+                        .tag(offset)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: slots > 1 ? .automatic : .never))
-            .frame(height: 220)
+            .tabViewStyle(.page(indexDisplayMode: imageNames.count > 1 ? .automatic : .never))
+            .frame(height: height)
+            .padding(.bottom, imageNames.count > 1 ? 8 : 0)
         }
     }
 }
@@ -105,7 +128,7 @@ struct PostCardView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
 
-            if let text = post.text {
+            if let text = post.text, post.imageNames.isEmpty {
                 Text(text)
                     .font(.app(14))
                     .foregroundStyle(Color(red: 0.15, green: 0.17, blue: 0.20))
@@ -114,8 +137,18 @@ struct PostCardView: View {
                     .padding(.bottom, 12)
             }
 
-            if post.imageSlots > 0 {
-                ImageCarouselView(slots: post.imageSlots, character: character)
+            if !post.imageNames.isEmpty {
+                ImageCarouselView(imageNames: post.imageNames, character: character)
+            }
+
+            if let text = post.text, !post.imageNames.isEmpty {
+                Text(text)
+                    .font(.app(14))
+                    .foregroundStyle(Color(red: 0.15, green: 0.17, blue: 0.20))
+                    .lineSpacing(4)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 4)
             }
 
             HStack(spacing: 12) {
@@ -192,7 +225,7 @@ struct CustomBottomBar: View {
                                 )
 
                             Text(tab.title)
-                                .font(.app(9, weight: .semibold))
+                                .font(.app(8, weight: .semibold))
                                 .multilineTextAlignment(.center)
                                 .foregroundStyle(activeTab == tab ? AppTheme.primaryText : AppTheme.secondaryText)
                                 .lineLimit(2)
