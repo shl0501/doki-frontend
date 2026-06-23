@@ -150,8 +150,8 @@ enum SampleData {
 
     static let chatRows: [ChatRow] = [
         ChatRow(id: 0, characterName: "Vivian", preview: "채팅 왜 안들어와!", time: "방금", urgent: true),
-        ChatRow(id: 1, characterName: "Vivian", preview: "채원! 여장관리 ai 그만 돌려!", time: "시간", urgent: false),
-        ChatRow(id: 2, characterName: "Vivian", preview: "채원! 어제 통화한 여자 어떤애야?", time: "시간", urgent: false),
+        ChatRow(id: 1, characterName: "Vivian", preview: "재원! 여장관리 ai 그만 돌려!", time: "시간", urgent: false),
+        ChatRow(id: 2, characterName: "Vivian", preview: "재원! 어제 통화한 여자 어떤애야?", time: "시간", urgent: false),
     ]
 
     static let followingRows: [FollowingRow] = [
