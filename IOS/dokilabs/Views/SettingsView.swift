@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @Environment(AuthManager.self) private var authManager
+
     let onViewAllFollowing: () -> Void
     let onOpenAppSettings: () -> Void
 
@@ -33,10 +35,10 @@ struct SettingsView: View {
                 .frame(width: 56, height: 56)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("사용자님")
+                Text(displayName)
                     .font(.app(18, weight: .bold))
                     .foregroundStyle(AppTheme.primaryText)
-                Text("@user_12345")
+                Text(displayHandle)
                     .font(.app(13))
                     .foregroundStyle(AppTheme.secondaryText)
             }
@@ -61,19 +63,40 @@ struct SettingsView: View {
             .fill(
                 LinearGradient(
                     colors: [
-                        Color(hue: 0.08, saturation: 0.35, brightness: 0.92),
-                        Color(hue: 0.12, saturation: 0.45, brightness: 0.75),
+                        Color(hue: 0.58, saturation: 0.35, brightness: 0.92),
+                        Color(hue: 0.62, saturation: 0.45, brightness: 0.75),
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
             )
             .overlay {
-                Image(systemName: "person.fill")
-                    .font(.system(size: 24))
-                    .foregroundStyle(.white.opacity(0.9))
+                Text(avatarInitial)
+                    .font(.app(22, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.95))
             }
             .overlay { Circle().stroke(AppTheme.border, lineWidth: 1) }
+    }
+
+    private var displayName: String {
+        if let nickname = authManager.currentMember?.nickname, !nickname.isEmpty {
+            return nickname
+        }
+        if let email = authManager.currentMember?.email, !email.isEmpty {
+            return email.components(separatedBy: "@").first ?? email
+        }
+        return "사용자"
+    }
+
+    private var displayHandle: String {
+        if let email = authManager.currentMember?.email, !email.isEmpty {
+            return email
+        }
+        return "@user"
+    }
+
+    private var avatarInitial: String {
+        String(displayName.prefix(1)).uppercased()
     }
 
     private var creditCard: some View {
@@ -268,7 +291,11 @@ struct SettingsView: View {
     }
 
     private func settingsMenuRow(_ item: SettingsMenuItem) -> some View {
-        Button {} label: {
+        Button {
+            if item.destructive {
+                authManager.signOut()
+            }
+        } label: {
             HStack(spacing: 14) {
                 Image(systemName: item.icon)
                     .font(.system(size: 16, weight: .semibold))
@@ -306,4 +333,5 @@ struct SettingsView: View {
 
 #Preview {
     SettingsView(onViewAllFollowing: {}, onOpenAppSettings: {})
+        .environment(AuthManager())
 }
