@@ -1,10 +1,3 @@
-//
-//  dokilabsApp.swift
-//  dokilabs
-//
-//  Created by 이상현 on 6/22/26.
-//
-
 import GoogleSignIn
 import SwiftUI
 
@@ -18,20 +11,29 @@ struct dokilabsApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                if authManager.isAuthenticated {
-                    ContentView()
-                } else {
-                    LoginView()
+            AppRootView(authManager: authManager)
+                .onOpenURL { url in
+                    GIDSignIn.sharedInstance.handle(url)
                 }
-            }
-            .environment(authManager)
-            .onOpenURL { url in
-                GIDSignIn.sharedInstance.handle(url)
-            }
-            .task {
-                authManager.bootstrap()
+                .task {
+                    authManager.bootstrap()
+                }
+        }
+    }
+}
+
+private struct AppRootView: View {
+    @Bindable var authManager: AuthManager
+
+    var body: some View {
+        Group {
+            if authManager.canAccessApp {
+                ContentView()
+            } else {
+                LoginView()
             }
         }
+        .environment(authManager)
+        .animation(.easeInOut(duration: 0.2), value: authManager.canAccessApp)
     }
 }

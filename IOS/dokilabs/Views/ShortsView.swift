@@ -5,6 +5,7 @@ struct ShortsView: View {
 
     @State private var likedIDs: Set<Int> = []
     @State private var activeItemID: Int?
+    @State private var isMuted = false
 
     var body: some View {
         GeometryReader { geo in
@@ -15,7 +16,9 @@ struct ShortsView: View {
                             item: item,
                             isActive: activeItemID == item.id,
                             isLiked: likedIDs.contains(item.id),
+                            isMuted: isMuted,
                             onLike: { toggleLike(item.id) },
+                            onToggleMute: { isMuted.toggle() },
                             onProfile: {
                                 onProfile(SampleData.character(named: item.characterName))
                             }
@@ -52,7 +55,9 @@ private struct ShortPageView: View {
     let item: ShortItem
     let isActive: Bool
     let isLiked: Bool
+    let isMuted: Bool
     let onLike: () -> Void
+    let onToggleMute: () -> Void
     let onProfile: () -> Void
 
     private var character: Character {
@@ -63,6 +68,12 @@ private struct ShortPageView: View {
         isLiked ? item.likes + 1 : item.likes
     }
 
+    private var isPlaying: Bool {
+        isActive && !isPausedManually
+    }
+
+    @State private var isPausedManually = false
+
     var body: some View {
         ZStack {
             Color.black
@@ -70,8 +81,8 @@ private struct ShortPageView: View {
             if let videoName = item.videoName {
                 LoopingVideoPlayerView(
                     resourceName: videoName,
-                    isPlaying: isActive,
-                    isMuted: false
+                    isPlaying: isPlaying,
+                    isMuted: isMuted
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
@@ -100,7 +111,25 @@ private struct ShortPageView: View {
                 }
             }
 
-            VStack {
+            if item.videoName != nil {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .overlay {
+                        if isPausedManually, isActive {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 56, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.9))
+                                .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .onTapGesture {
+                        guard isActive else { return }
+                        isPausedManually.toggle()
+                    }
+            }
+
+            VStack(spacing: 0) {
                 HStack {
                     Text("숏츠")
                         .font(.app(18, weight: .bold))
@@ -109,72 +138,95 @@ private struct ShortPageView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
+                .allowsHitTesting(false)
 
-                Spacer()
+                Spacer(minLength: 0)
+                    .allowsHitTesting(false)
 
-                HStack(alignment: .bottom, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Button(action: onProfile) {
-                            HStack(spacing: 10) {
-                                CharacterArtwork(character: character, isCircle: true)
-                                    .frame(width: 40, height: 40)
-                                    .overlay {
-                                        Circle().stroke(.white.opacity(0.6), lineWidth: 1.5)
-                                    }
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.characterName)
-                                        .font(.app(15, weight: .bold))
-                                        .foregroundStyle(.white)
-                                    Text("@\(item.handle)")
-                                        .font(.app(12))
-                                        .foregroundStyle(.white.opacity(0.75))
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
-
-                        Text(item.caption)
-                            .font(.app(14))
-                            .foregroundStyle(.white)
-                            .lineLimit(3)
-                            .lineSpacing(3)
-
-                        HStack(spacing: 6) {
-                            Image(systemName: "music.note")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.white.opacity(0.85))
-                            Text(item.sound)
-                                .font(.app(12, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.85))
-                                .lineLimit(1)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    VStack(spacing: 22) {
-                        actionButton(
-                            icon: isLiked ? "heart.fill" : "heart",
-                            label: formatCount(displayLikes),
-                            tint: isLiked ? .pink : .white,
-                            action: onLike
-                        )
-                        actionButton(icon: "paperplane.fill", label: "공유", tint: .white, action: {})
-                        Button(action: onProfile) {
-                            CharacterArtwork(character: character, isCircle: true)
-                                .frame(width: 44, height: 44)
-                                .overlay {
-                                    Circle().stroke(.white, lineWidth: 2)
-                                }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
+                bottomControls
             }
         }
         .clipped()
+        .onChange(of: isActive) { _, active in
+            if !active {
+                isPausedManually = false
+            }
+        }
+    }
+
+    private var bottomControls: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                Button(action: onProfile) {
+                    HStack(spacing: 10) {
+                        CharacterArtwork(character: character, isCircle: true)
+                            .frame(width: 40, height: 40)
+                            .overlay {
+                                Circle().stroke(.white.opacity(0.6), lineWidth: 1.5)
+                            }
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.characterName)
+                                .font(.app(15, weight: .bold))
+                                .foregroundStyle(.white)
+                            Text("@\(item.handle)")
+                                .font(.app(12))
+                                .foregroundStyle(.white.opacity(0.75))
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Text(item.caption)
+                    .font(.app(14))
+                    .foregroundStyle(.white)
+                    .lineLimit(3)
+                    .lineSpacing(3)
+                    .allowsHitTesting(false)
+
+                HStack(spacing: 6) {
+                    Image(systemName: "music.note")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.white.opacity(0.85))
+                    Text(item.sound)
+                        .font(.app(12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(1)
+                }
+                .allowsHitTesting(false)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(spacing: 22) {
+                actionButton(
+                    icon: isLiked ? "heart.fill" : "heart",
+                    label: formatCount(displayLikes),
+                    tint: isLiked ? .pink : .white,
+                    action: onLike
+                )
+                actionButton(
+                    icon: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                    label: isMuted ? "음소거" : "소리",
+                    tint: .white,
+                    action: onToggleMute
+                )
+                actionButton(icon: "paperplane.fill", label: "공유", tint: .white, action: {})
+                Button(action: onProfile) {
+                    CharacterArtwork(character: character, isCircle: true)
+                        .frame(width: 44, height: 44)
+                        .overlay {
+                            Circle().stroke(.white, lineWidth: 2)
+                        }
+                        .padding(8)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
     }
 
     private func actionButton(icon: String, label: String, tint: Color, action: @escaping () -> Void) -> some View {
@@ -187,6 +239,8 @@ private struct ShortPageView: View {
                     .font(.app(11, weight: .semibold))
                     .foregroundStyle(.white)
             }
+            .padding(8)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

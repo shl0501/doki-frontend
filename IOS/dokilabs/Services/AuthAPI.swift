@@ -41,29 +41,123 @@ enum AuthAPIError: LocalizedError {
 }
 
 enum AuthAPI {
+    static func exchangeAppleIDToken(_ idToken: String) async throws -> GoogleAuthResponse {
+        try await exchangeIDToken(idToken, path: "/api/v1/auth/apple", provider: "Apple")
+    }
+
     static func exchangeGoogleIDToken(_ idToken: String) async throws -> GoogleAuthResponse {
-        var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: "/api/v1/auth/google"))
+        try await exchangeIDToken(idToken, path: "/api/v1/auth/google", provider: "Google")
+    }
+
+    private static func exchangeIDToken(
+        _ idToken: String,
+        path: String,
+        provider: String
+    ) async throws -> GoogleAuthResponse {
+        let url = AppConfig.apiBaseURL.appending(path: path)
+        AuthLog.info("\(provider) exchange start | url=\(url.absoluteString) | \(AuthLog.tokenFingerprint(idToken))")
+
+        var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(GoogleAuthRequest(idToken: idToken))
+        request.timeoutInterval = 15
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let data: Data
+        let response: URLResponse
+
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch let error as URLError {
+            AuthLog.error("\(provider) network error | code=\(error.code.rawValue) \(error.localizedDescription)")
+            throw AuthAPIError.server(message: networkMessage(for: error))
+        }
 
         guard let httpResponse = response as? HTTPURLResponse else {
+            AuthLog.error("\(provider) invalid response type")
             throw AuthAPIError.invalidResponse
         }
 
+        let bodyPreview = String(data: data.prefix(500), encoding: .utf8) ?? "<binary>"
+        AuthLog.info("\(provider) response | status=\(httpResponse.statusCode) body=\(bodyPreview)")
+
         guard (200..<300).contains(httpResponse.statusCode) else {
-            throw AuthAPIError.server(message: userFacingMessage(for: httpResponse.statusCode))
+            throw AuthAPIError.server(
+                message: serverErrorMessage(from: data, statusCode: httpResponse.statusCode, provider: provider)
+            )
         }
 
-        return try JSONDecoder().decode(GoogleAuthResponse.self, from: data)
+        do {
+            let decoded = try JSONDecoder().decode(GoogleAuthResponse.self, from: data)
+            AuthLog.info("\(provider) decode success | memberId=\(decoded.member.id) isNewUser=\(decoded.isNewUser)")
+            return decoded
+        } catch {
+            AuthLog.error("\(provider) decode failed | \(error.localizedDescription)")
+            throw AuthAPIError.invalidResponse
+        }
     }
 
-    private static func userFacingMessage(for statusCode: Int) -> String {
+    private static func serverErrorMessage(from data: Data, statusCode: Int, provider: String) -> String {
+        struct ErrorBody: Decodable {
+            let detail: DetailValue?
+
+            enum DetailValue: Decodable {
+                case string(String)
+                case items([ValidationItem])
+
+                init(from decoder: Decoder) throws {
+                    let container = try decoder.singleValueContainer()
+                    if let value = try? container.decode(String.self) {
+                        self = .string(value)
+                        return
+                    }
+                    self = .items(try container.decode([ValidationItem].self))
+                }
+            }
+
+            struct ValidationItem: Decodable {
+                let msg: String
+            }
+        }
+
+        if let body = try? JSONDecoder().decode(ErrorBody.self, from: data) {
+            switch body.detail {
+            case .string(let message) where !message.isEmpty:
+                return localizedServerDetail(message, provider: provider)
+            case .items(let items) where !items.isEmpty:
+                return items.map(\.msg).joined(separator: "\n")
+            default:
+                break
+            }
+        }
+
+        return userFacingMessage(for: statusCode, provider: provider)
+    }
+
+    private static func localizedServerDetail(_ detail: String, provider: String) -> String {
+        if detail == "Authentication failed" {
+            return "\(provider) 로그인 인증에 실패했습니다."
+        }
+        return detail
+    }
+
+    private static func networkMessage(for error: URLError) -> String {
+        switch error.code {
+        case .cannotFindHost, .dnsLookupFailed:
+            return "로그인 서버 주소를 찾을 수 없습니다. API 주소를 확인해 주세요."
+        case .cannotConnectToHost, .networkConnectionLost, .notConnectedToInternet:
+            return "로그인 서버에 연결할 수 없습니다. 백엔드가 실행 중인지 확인해 주세요."
+        case .timedOut:
+            return "로그인 서버 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요."
+        default:
+            return "네트워크 오류로 로그인에 실패했습니다."
+        }
+    }
+
+    private static func userFacingMessage(for statusCode: Int, provider: String) -> String {
         switch statusCode {
         case 401:
-            return "Google 로그인 인증에 실패했습니다."
+            return "\(provider) 로그인 인증에 실패했습니다."
         case 404:
             return "로그인 서버에 연결할 수 없습니다."
         case 422:

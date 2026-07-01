@@ -79,6 +79,9 @@ struct SettingsView: View {
     }
 
     private var displayName: String {
+        if authManager.isGuest {
+            return "게스트"
+        }
         if let nickname = authManager.currentMember?.nickname, !nickname.isEmpty {
             return nickname
         }
@@ -89,6 +92,9 @@ struct SettingsView: View {
     }
 
     private var displayHandle: String {
+        if authManager.isGuest {
+            return "로그인 후 모든 기능을 이용할 수 있어요"
+        }
         if let email = authManager.currentMember?.email, !email.isEmpty {
             return email
         }

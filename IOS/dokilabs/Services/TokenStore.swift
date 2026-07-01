@@ -4,6 +4,12 @@ enum TokenStore {
     private static let accessTokenAccount = "accessToken"
     private static let memberAccount = "member"
     private static let isNewUserKey = "dokilabs.isNewUser"
+    private static let isGuestKey = "dokilabs.isGuest"
+
+    static var isGuest: Bool {
+        get { UserDefaults.standard.bool(forKey: isGuestKey) }
+        set { UserDefaults.standard.set(newValue, forKey: isGuestKey) }
+    }
 
     static var accessToken: String? {
         get { KeychainStore.load(account: accessTokenAccount) }
@@ -39,6 +45,7 @@ enum TokenStore {
     }
 
     static func save(session: GoogleAuthResponse) {
+        isGuest = false
         accessToken = session.accessToken
         member = session.member
         isNewUser = session.isNewUser
@@ -48,5 +55,6 @@ enum TokenStore {
         accessToken = nil
         member = nil
         isNewUser = false
+        isGuest = false
     }
 }

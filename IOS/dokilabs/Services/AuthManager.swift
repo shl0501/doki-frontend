@@ -6,46 +6,107 @@ import UIKit
 @Observable
 final class AuthManager {
     private(set) var isAuthenticated = false
+    private(set) var isGuest = false
     private(set) var isLoading = false
     private(set) var currentMember: AuthMember?
     private(set) var isNewUser = false
     var errorMessage: String?
+
+    var canAccessApp: Bool {
+        isAuthenticated || isGuest
+    }
 
     func bootstrap() {
         if let token = TokenStore.accessToken, !token.isEmpty {
             currentMember = TokenStore.member
             isNewUser = TokenStore.isNewUser
             isAuthenticated = true
+            isGuest = false
+        } else if TokenStore.isGuest {
+            isGuest = true
         }
     }
 
-    func signInWithGoogle(presenting viewController: UIViewController?) async {
-        guard !isLoading else { return }
+    func continueAsGuest() {
+        errorMessage = nil
+        isGuest = true
+        isAuthenticated = false
+        currentMember = nil
+        isNewUser = false
+        TokenStore.isGuest = true
+    }
 
-        guard let viewController else {
-            errorMessage = GoogleAuthError.noPresenter.localizedDescription
-            return
-        }
+    func clearLoginError() {
+        errorMessage = nil
+    }
 
+    func signInWithApple(idToken: String) async {
+        AuthLog.info("Apple sign-in: received id token | \(AuthLog.tokenFingerprint(idToken))")
         isLoading = true
         errorMessage = nil
 
         defer { isLoading = false }
 
         do {
-            let idToken = try await GoogleAuthService.signIn(presenting: viewController)
+            let session = try await AuthAPI.exchangeAppleIDToken(idToken)
+            TokenStore.save(session: session)
+            currentMember = session.member
+            isNewUser = session.isNewUser
+            isAuthenticated = true
+            isGuest = false
+            AuthLog.info("Apple sign-in: success | memberId=\(session.member.id)")
+        } catch let error as AppleAuthError {
+            if case .cancelled = error { return }
+            AuthLog.error("Apple sign-in: AppleAuthError | \(error.localizedDescription)")
+            errorMessage = error.localizedDescription
+        } catch let error as AuthAPIError {
+            AuthLog.error("Apple sign-in: AuthAPIError | \(error.localizedDescription)")
+            errorMessage = error.localizedDescription
+        } catch {
+            AuthLog.error("Apple sign-in: unknown error | \(error.localizedDescription)")
+            errorMessage = "로그인에 실패했습니다. 잠시 후 다시 시도해 주세요."
+        }
+    }
+
+    func signInWithGoogle(presenting viewController: UIViewController?) async {
+        guard !isLoading else {
+            AuthLog.warning("Google sign-in skipped: already loading")
+            return
+        }
+
+        let presenter = GoogleAuthService.presentingViewController(preferred: viewController)
+        guard let presenter else {
+            AuthLog.error("Google sign-in: no presenter")
+            errorMessage = GoogleAuthError.noPresenter.localizedDescription
+            return
+        }
+
+        AuthLog.info("Google sign-in: presenter ready | \(String(describing: type(of: presenter)))")
+        isLoading = true
+        errorMessage = nil
+
+        defer { isLoading = false }
+
+        do {
+            let idToken = try await GoogleAuthService.signIn(presenting: presenter)
+            AuthLog.info("Google sign-in: SDK returned token | \(AuthLog.tokenFingerprint(idToken))")
             let session = try await AuthAPI.exchangeGoogleIDToken(idToken)
             TokenStore.save(session: session)
             currentMember = session.member
             isNewUser = session.isNewUser
             isAuthenticated = true
+            isGuest = false
+            AuthLog.info("Google sign-in: success | memberId=\(session.member.id)")
         } catch let error as GoogleAuthError {
             if case .cancelled = error { return }
+            AuthLog.error("Google sign-in: GoogleAuthError | \(error.localizedDescription)")
             errorMessage = error.localizedDescription
         } catch let error as AuthAPIError {
+            AuthLog.error("Google sign-in: AuthAPIError | \(error.localizedDescription)")
             errorMessage = error.localizedDescription
         } catch {
-            errorMessage = "로그인에 실패했습니다. 잠시 후 다시 시도해 주세요."
+            AuthLog.error("Google sign-in: unknown error | \(error.localizedDescription)")
+            errorMessage = GoogleAuthService.userFacingMessage(for: error)
         }
     }
 
@@ -55,6 +116,7 @@ final class AuthManager {
         currentMember = nil
         isNewUser = false
         isAuthenticated = false
+        isGuest = false
         errorMessage = nil
     }
 }
