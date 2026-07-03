@@ -1,20 +1,39 @@
+import AVFoundation
 import SwiftUI
 
 struct ChatListView: View {
     let onFollowing: () -> Void
     let onRoom: (Character) -> Void
+    let onVideoCall: (Character) -> Void
 
-    @State private var openMenuID: Int?
+    @State private var showsIncomingCallBanner = true
+
+    private var incomingCallRow: ChatRow? {
+        SampleData.chatRows.first { $0.urgent }
+    }
+
+    private var recentRows: [ChatRow] {
+        guard showsIncomingCallBanner, let incoming = incomingCallRow else {
+            return SampleData.chatRows
+        }
+        return SampleData.chatRows.filter { $0.id != incoming.id }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("채팅")
-                .font(.app(26, weight: .bold))
-                .foregroundStyle(AppTheme.primaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 12)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("대화")
+                    .font(.app(26, weight: .bold))
+                    .foregroundStyle(AppTheme.primaryText)
+
+                Text("상대를 선택해 바로 영상통화를 시작하세요")
+                    .font(.app(13))
+                    .foregroundStyle(AppTheme.secondaryText)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 12)
 
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
@@ -28,145 +47,166 @@ struct ChatListView: View {
             .frame(height: 42)
             .background(AppTheme.mutedFill, in: RoundedRectangle(cornerRadius: 12))
             .padding(.horizontal, 20)
-            .padding(.bottom, 12)
+            .padding(.bottom, 16)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(Array(SampleData.chatRailNames.enumerated()), id: \.offset) { _, name in
-                        let character = SampleData.character(named: name)
-                        Button {
-                            onRoom(character)
-                        } label: {
-                            VStack(spacing: 6) {
-                                CharacterArtwork(character: character, isCircle: true)
-                                    .frame(width: 60, height: 60)
-                                    .overlay {
-                                        Circle().stroke(AppTheme.border, lineWidth: 2)
-                                    }
-                                Text(name)
-                                    .font(.app(10))
-                                    .foregroundStyle(AppTheme.secondaryText)
-                                    .lineLimit(1)
-                                    .frame(width: 60)
-                            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if showsIncomingCallBanner, let incoming = incomingCallRow {
+                        incomingCallBanner(
+                            row: incoming,
+                            character: SampleData.character(named: incoming.characterName)
+                        )
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 20)
+                    }
+
+                    HStack {
+                        Text("최근 대화")
+                            .font(.app(15, weight: .bold))
+                            .foregroundStyle(AppTheme.primaryText)
+
+                        Spacer()
+
+                        Button(action: onFollowing) {
+                            Text("전체보기")
+                                .font(.app(12, weight: .semibold))
+                                .foregroundStyle(AppTheme.secondaryText)
                         }
                         .buttonStyle(.plain)
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 12)
 
-                    Button(action: onFollowing) {
-                        VStack(spacing: 6) {
-                            Circle()
-                                .fill(AppTheme.mutedFill)
-                                .frame(width: 60, height: 60)
-                                .overlay {
-                                    Text("→")
-                                        .font(.app(20))
-                                        .foregroundStyle(AppTheme.secondaryText)
-                                }
-                                .overlay { Circle().stroke(AppTheme.border, lineWidth: 2) }
-                            Text("전체보기")
-                                .font(.app(10))
-                                .foregroundStyle(AppTheme.secondaryText)
-                                .frame(width: 60)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 4)
-            }
-            .padding(.bottom, 12)
+                    LazyVStack(spacing: 0) {
+                        ForEach(recentRows) { row in
+                            let character = SampleData.character(named: row.characterName)
+                            recentConversationRow(row: row, character: character)
 
-            ScrollView {
-                LazyVStack(spacing: 10) {
-                    ForEach(SampleData.chatRows) { row in
-                        ZStack(alignment: .topTrailing) {
-                            Button {
-                                onRoom(SampleData.character(named: row.characterName))
-                            } label: {
-                                HStack(spacing: 12) {
-                                    CharacterArtwork(
-                                        character: SampleData.character(named: row.characterName),
-                                        isCircle: true
-                                    )
-                                    .frame(width: 50, height: 50)
-
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(row.characterName)
-                                            .font(.app(13, weight: .semibold))
-                                            .foregroundStyle(AppTheme.primaryText)
-                                        Text(row.preview)
-                                            .font(.app(12, weight: row.urgent ? .medium : .regular))
-                                            .foregroundStyle(row.urgent ? AppTheme.urgentRed : Color(red: 0.25, green: 0.28, blue: 0.32))
-                                            .lineLimit(1)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                                    VStack(alignment: .trailing, spacing: 8) {
-                                        Text(row.time)
-                                            .font(.app(11, weight: .semibold))
-                                            .foregroundStyle(AppTheme.primaryText)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 2)
-                                            .background(AppTheme.mutedFill, in: RoundedRectangle(cornerRadius: 8))
-
-                                        Button {
-                                            openMenuID = openMenuID == row.id ? nil : row.id
-                                        } label: {
-                                            Text("···")
-                                                .font(.app(16, weight: .bold))
-                                                .foregroundStyle(AppTheme.secondaryText)
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                                .padding(.horizontal, 16)
-                                .frame(height: 78)
-                                .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1)
-                                }
-                            }
-                            .buttonStyle(.plain)
-
-                            if openMenuID == row.id {
-                                chatOverflowMenu {
-                                    openMenuID = nil
-                                }
-                                .padding(.top, 52)
-                                .padding(.trailing, 8)
+                            if row.id != recentRows.last?.id {
+                                Divider()
+                                    .overlay(AppTheme.border)
+                                    .padding(.leading, 76)
+                                    .padding(.trailing, 20)
                             }
                         }
                     }
+                    .padding(.bottom, 16)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
             }
         }
         .background(AppTheme.background)
-        .onTapGesture { openMenuID = nil }
     }
 
-    private func chatOverflowMenu(onDismiss: @escaping () -> Void) -> some View {
-        VStack(spacing: 0) {
-            menuItem("핀 고정하기", destructive: false, action: onDismiss)
-            menuItem("알림 설정하기", destructive: false, action: onDismiss)
-            menuItem("나가기", destructive: true, action: onDismiss)
+    private func incomingCallBanner(row: ChatRow, character: Character) -> some View {
+        HStack(spacing: 12) {
+            CharacterArtwork(character: character, isCircle: true)
+                .frame(width: 52, height: 52)
+                .overlay { Circle().stroke(.white.opacity(0.35), lineWidth: 2) }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(row.characterName) · \(row.time)")
+                    .font(.app(14, weight: .bold))
+                    .foregroundStyle(.white)
+
+                Text(row.preview)
+                    .font(.app(13))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button {
+                withAnimation(.easeOut(duration: 0.2)) {
+                    showsIncomingCallBanner = false
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: 32)
+                    .background(.white.opacity(0.2), in: Circle())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                onVideoCall(character)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "video.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(AppTheme.callGreen)
+                    Text("받기")
+                        .font(.app(13, weight: .bold))
+                        .foregroundStyle(AppTheme.callGreen)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+                .background(.white, in: Capsule())
+            }
+            .buttonStyle(.plain)
         }
-        .frame(width: 110)
-        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1) }
-        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 14)
+        .background(AppTheme.callBannerGradient, in: RoundedRectangle(cornerRadius: 20))
+        .shadow(color: AppTheme.callViolet.opacity(0.22), radius: 14, y: 6)
     }
 
-    private func menuItem(_ title: String, destructive: Bool, action: @escaping () -> Void) -> some View {
+    private func recentConversationRow(row: ChatRow, character: Character) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Button {
+                onRoom(character)
+            } label: {
+                HStack(spacing: 12) {
+                    CharacterArtwork(character: character, isCircle: true)
+                        .frame(width: 52, height: 52)
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 8) {
+                            Text(row.characterName)
+                                .font(.app(15, weight: .bold))
+                                .foregroundStyle(AppTheme.primaryText)
+
+                            Text(row.time)
+                                .font(.app(11))
+                                .foregroundStyle(AppTheme.secondaryText)
+                        }
+
+                        Text(row.preview)
+                            .font(.app(13))
+                            .foregroundStyle(AppTheme.secondaryText)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            videoCallActionButton {
+                onVideoCall(character)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+    }
+
+    private func videoCallActionButton(action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(.app(12, weight: .semibold))
-                .foregroundStyle(destructive ? AppTheme.urgentRed : AppTheme.primaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+            HStack(spacing: 6) {
+                Image(systemName: "video.fill")
+                    .font(.system(size: 14, weight: .bold))
+                Text("통화")
+                    .font(.app(13, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .frame(height: 48)
+            .background(AppTheme.callButtonGradient, in: Capsule())
+            .overlay {
+                Capsule()
+                    .stroke(.white.opacity(0.28), lineWidth: 1)
+            }
+            .shadow(color: AppTheme.callGreen.opacity(0.30), radius: 12, y: 5)
         }
         .buttonStyle(.plain)
     }
@@ -250,6 +290,10 @@ struct ChatRoomView: View {
     @State private var messages = SampleData.initialChatMessages
     @State private var input = ""
     @State private var showMenu = false
+    @State private var isSending = false
+    @State private var errorMessage: String?
+    @State private var nextMessageID = 100
+    @State private var speechPlayer: AVPlayer?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -280,6 +324,14 @@ struct ChatRoomView: View {
         }
         .background(AppTheme.background)
         .onTapGesture { showMenu = false }
+        .alert("오류", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("확인", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
     }
 
     private var headerBar: some View {
@@ -301,11 +353,17 @@ struct ChatRoomView: View {
             Spacer(minLength: 8)
 
             Button(action: onVideoCall) {
-                Image(systemName: "video.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(AppTheme.accentBlue, in: Circle())
+                HStack(spacing: 6) {
+                    Image(systemName: "video.fill")
+                        .font(.system(size: 13, weight: .bold))
+                    Text("영상통화")
+                        .font(.app(13, weight: .bold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+                .background(AppTheme.callButtonGradient, in: Capsule())
+                .shadow(color: AppTheme.callGreen.opacity(0.28), radius: 8, y: 3)
             }
             .buttonStyle(.plain)
 
@@ -357,11 +415,18 @@ struct ChatRoomView: View {
                 .background(AppTheme.mutedFill, in: RoundedRectangle(cornerRadius: 20))
 
             Button(action: send) {
-                Image(systemName: "arrow.up")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(canSend ? AppTheme.accentBlue : AppTheme.border, in: Circle())
+                Group {
+                    if isSending {
+                        ProgressView()
+                            .tint(.white)
+                    } else {
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .frame(width: 40, height: 40)
+                .background(canSend ? AppTheme.accentBlue : AppTheme.border, in: Circle())
             }
             .buttonStyle(.plain)
             .disabled(!canSend)
@@ -376,7 +441,7 @@ struct ChatRoomView: View {
     }
 
     private var canSend: Bool {
-        !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSending
     }
 
     private var roomMenu: some View {
@@ -447,8 +512,35 @@ struct ChatRoomView: View {
 
     private func send() {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        messages.append(ChatMessage(id: Int(Date().timeIntervalSince1970), fromMe: true, text: trimmed))
+        guard !trimmed.isEmpty, !isSending else { return }
+
+        appendMessage(fromMe: true, text: trimmed)
         input = ""
+        focused = false
+
+        Task {
+            isSending = true
+            defer { isSending = false }
+
+            do {
+                let response = try await ChatAPI.send(message: trimmed)
+                appendMessage(fromMe: false, text: response.reply)
+                playReplyAudio(response)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func appendMessage(fromMe: Bool, text: String) {
+        messages.append(ChatMessage(id: nextMessageID, fromMe: fromMe, text: text))
+        nextMessageID += 1
+    }
+
+    private func playReplyAudio(_ response: ChatResponse) {
+        speechPlayer?.pause()
+        let player = AVPlayer(url: ChatAPI.resolveAudioURL(response.audio.url))
+        speechPlayer = player
+        player.play()
     }
 }

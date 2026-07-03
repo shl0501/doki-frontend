@@ -1,16 +1,18 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var screen: AppScreen = .feed
-    @State private var activeTab: NavTab = .feed
+    @State private var screen: AppScreen = .explore
+    @State private var activeTab: NavTab = .explore
+    @State private var exploreMode: ExploreView.ExploreMode = .swipe
     @State private var posts = SampleData.initialPosts
     @State private var feedFilter = FeedView.FeedFilter.all
     @State private var searchQuery = ""
     @State private var profileCharacter = SampleData.characters[0]
     @State private var chatRoomCharacter = SampleData.characters[0]
-    @State private var previousScreen: AppScreen = .feed
+    @State private var previousScreen: AppScreen = .explore
     @State private var followingReturnScreen: AppScreen = .chat
     @State private var chatRoomReturnScreen: AppScreen = .chat
+    @State private var videoCallReturnScreen: AppScreen = .chat
 
     private var showsBottomBar: Bool {
         switch screen {
@@ -38,17 +40,20 @@ struct ContentView: View {
     @ViewBuilder
     private var screenContent: some View {
         switch screen {
-        case .feed:
-            FeedView(
+        case .explore:
+            ExploreView(
+                mode: $exploreMode,
                 posts: $posts,
                 feedFilter: $feedFilter,
                 onSearch: { screen = .search },
-                onProfile: openProfile
+                onProfile: openProfile,
+                onChat: openChat,
+                onVideoCall: openVideoCall
             )
 
         case .search:
             SearchView(
-                onBack: { screen = .feed },
+                onBack: { screen = .explore },
                 onResults: { query in
                     searchQuery = query
                     screen = .searchResults(query)
@@ -61,14 +66,11 @@ struct ContentView: View {
                 onBack: { screen = .search }
             )
 
-        case .swipe:
-            SwipeView(
-                onProfile: openProfile,
-                onChat: openChat
-            )
-
         case .shorts:
-            ShortsView(onProfile: openProfile)
+            ShortsView(
+                onProfile: openProfile,
+                onVideoCall: openVideoCall
+            )
 
         case .settings:
             SettingsView(
@@ -86,7 +88,8 @@ struct ContentView: View {
             ProfileView(
                 character: profileCharacter,
                 onBack: { screen = previousScreen },
-                onChat: { openChat(profileCharacter) }
+                onChat: { openChat(profileCharacter) },
+                onVideoCall: { openVideoCall(profileCharacter) }
             )
 
         case .chat:
@@ -99,7 +102,8 @@ struct ContentView: View {
                     chatRoomCharacter = character
                     chatRoomReturnScreen = .chat
                     screen = .chatRoom
-                }
+                },
+                onVideoCall: openVideoCall
             )
 
         case .following:
@@ -109,13 +113,13 @@ struct ContentView: View {
             ChatRoomView(
                 character: chatRoomCharacter,
                 onBack: { screen = chatRoomReturnScreen },
-                onVideoCall: { screen = .videoCall }
+                onVideoCall: { openVideoCall(chatRoomCharacter) }
             )
 
         case .videoCall:
             VideoCallView(
                 character: chatRoomCharacter,
-                onBack: { screen = .chatRoom }
+                onBack: { screen = videoCallReturnScreen }
             )
         }
     }
@@ -132,13 +136,18 @@ struct ContentView: View {
         screen = .chatRoom
     }
 
+    private func openVideoCall(_ character: Character) {
+        chatRoomCharacter = character
+        videoCallReturnScreen = screen
+        screen = .videoCall
+    }
+
     private func handleNav(_ tab: NavTab) {
         activeTab = tab
         switch tab {
-        case .feed:
-            screen = .feed
-        case .swipe:
-            screen = .swipe
+        case .explore:
+            exploreMode = .swipe
+            screen = .explore
         case .shorts:
             screen = .shorts
         case .chat:

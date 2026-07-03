@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ShortsView: View {
     let onProfile: (Character) -> Void
+    let onVideoCall: (Character) -> Void
 
     @State private var likedIDs: Set<Int> = []
     @State private var activeItemID: Int?
@@ -21,6 +22,9 @@ struct ShortsView: View {
                             onToggleMute: { isMuted.toggle() },
                             onProfile: {
                                 onProfile(SampleData.character(named: item.characterName))
+                            },
+                            onVideoCall: {
+                                onVideoCall(SampleData.character(named: item.characterName))
                             }
                         )
                         .id(item.id)
@@ -59,6 +63,7 @@ private struct ShortPageView: View {
     let onLike: () -> Void
     let onToggleMute: () -> Void
     let onProfile: () -> Void
+    let onVideoCall: () -> Void
 
     private var character: Character {
         SampleData.character(named: item.characterName)
@@ -201,6 +206,12 @@ private struct ShortPageView: View {
 
             VStack(spacing: 22) {
                 actionButton(
+                    icon: "video.fill",
+                    label: "통화",
+                    tint: AppTheme.callGreen,
+                    action: onVideoCall
+                )
+                actionButton(
                     icon: isLiked ? "heart.fill" : "heart",
                     label: formatCount(displayLikes),
                     tint: isLiked ? .pink : .white,
@@ -258,5 +269,5 @@ private struct ShortPageView: View {
 }
 
 #Preview {
-    ShortsView(onProfile: { _ in })
+    ShortsView(onProfile: { _ in }, onVideoCall: { _ in })
 }

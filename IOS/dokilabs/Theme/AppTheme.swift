@@ -8,8 +8,29 @@ enum AppTheme {
     static let border = Color(red: 0.910, green: 0.929, blue: 0.941) // #e8edf0
     static let mutedFill = Color(red: 0.969, green: 0.973, blue: 0.980) // #f7f8fa
     static let accentBlue = Color(red: 0.141, green: 0.471, blue: 1.0) // #2478FF
+    // 통화 CTA — 쿨 그레이·블루 팔레트와 맞는 청록-에메랄드 톤
+    static let callGreen = Color(red: 0.20, green: 0.66, blue: 0.52) // #33A885
+    static let callGreenDark = Color(red: 0.15, green: 0.54, blue: 0.43) // #268A6E
+    static let callViolet = Color(red: 0.52, green: 0.40, blue: 0.94) // #8566F0
+    static let callVioletDark = Color(red: 0.42, green: 0.32, blue: 0.82) // #6B52D1
     static let urgentRed = Color(red: 0.420, green: 0.071, blue: 0.075) // #6b1213
     static let hangUpRed = Color(red: 1.0, green: 0.231, blue: 0.188) // #FF3B30
+
+    static var callButtonGradient: LinearGradient {
+        LinearGradient(
+            colors: [callGreen, callGreenDark],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    static var callBannerGradient: LinearGradient {
+        LinearGradient(
+            colors: [callViolet, callVioletDark],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
 }
 
 extension Font {

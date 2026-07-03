@@ -3,6 +3,7 @@ import SwiftUI
 struct SwipeView: View {
     let onProfile: (Character) -> Void
     let onChat: (Character) -> Void
+    let onVideoCall: (Character) -> Void
 
     @State private var imageIndex = 0
     @State private var swipeCards = AppMedia.vivianSwipeCards.shuffled()
@@ -126,6 +127,18 @@ struct SwipeView: View {
             }
             .padding(.vertical, 16)
 
+            Button { onVideoCall(character) } label: {
+                Label("영상통화하기", systemImage: "video.fill")
+                    .font(.app(14, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(AppTheme.callButtonGradient, in: Capsule())
+                    .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
+                    .shadow(color: AppTheme.callGreen.opacity(0.30), radius: 10, y: 4)
+            }
+            .buttonStyle(.plain)
+
             HStack(spacing: 12) {
                 Button { onChat(character) } label: {
                     Label("채팅하기", systemImage: "message.fill")
@@ -139,15 +152,17 @@ struct SwipeView: View {
                 .buttonStyle(.plain)
 
                 Button { onProfile(character) } label: {
-                    Label("프로필 보러가기", systemImage: "arrow.up.right")
+                    Label("프로필 보기", systemImage: "person.fill")
                         .font(.app(14, weight: .semibold))
-                        .foregroundStyle(AppTheme.primaryText)
+                        .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 46)
-                        .background(.white, in: Capsule())
+                        .background(.white.opacity(0.2), in: Capsule())
+                        .overlay { Capsule().stroke(.white.opacity(0.3), lineWidth: 1) }
                 }
                 .buttonStyle(.plain)
             }
+            .padding(.top, 10)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

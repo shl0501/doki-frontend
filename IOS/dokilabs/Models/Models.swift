@@ -94,10 +94,9 @@ struct ShortItem: Identifiable {
 }
 
 enum AppScreen: Equatable {
-    case feed
+    case explore
     case search
     case searchResults(String)
-    case swipe
     case shorts
     case settings
     case settingsDetail
@@ -109,8 +108,7 @@ enum AppScreen: Equatable {
 }
 
 enum NavTab: String, CaseIterable, Identifiable {
-    case feed
-    case swipe
+    case explore
     case shorts
     case chat
     case profile
@@ -119,20 +117,18 @@ enum NavTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .feed: "전체\n[피드]"
-        case .swipe: "스와이프"
+        case .explore: "탐색"
         case .shorts: "숏츠"
-        case .chat: "채팅"
+        case .chat: "통화"
         case .profile: "설정\n(프로필)"
         }
     }
 
     var icon: String {
         switch self {
-        case .feed: "house.fill"
-        case .swipe: "arrow.triangle.2.circlepath"
+        case .explore: "safari"
         case .shorts: "play.rectangle.fill"
-        case .chat: "message.fill"
+        case .chat: "video.fill"
         case .profile: "person.fill"
         }
     }
@@ -276,9 +272,10 @@ enum SampleData {
     static let chatRailNames = ["Vivian", "Noir", "Iris", "Rin", "Vivian"]
 
     static let chatRows: [ChatRow] = [
-        ChatRow(id: 0, characterName: "Vivian", preview: "채팅 왜 안들어와!", time: "방금", urgent: true),
-        ChatRow(id: 1, characterName: "Vivian", preview: "재원! 여장관리 ai 그만 돌려!", time: "시간", urgent: false),
-        ChatRow(id: 2, characterName: "Vivian", preview: "재원! 어제 통화한 여자 어떤애야?", time: "시간", urgent: false),
+        ChatRow(id: 0, characterName: "Vivian", preview: "영상통화를 요청했어요", time: "방금", urgent: true),
+        ChatRow(id: 1, characterName: "Noir", preview: "저녁 메뉴 뭐야", time: "1시간", urgent: false),
+        ChatRow(id: 2, characterName: "Iris", preview: "오늘은 좀 피곤하네", time: "5시간", urgent: false),
+        ChatRow(id: 3, characterName: "Rin", preview: "주말에 같이 영화 볼래?", time: "어제", urgent: false),
     ]
 
     static let followingRows: [FollowingRow] = [

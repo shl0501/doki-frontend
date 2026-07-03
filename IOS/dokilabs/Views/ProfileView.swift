@@ -4,13 +4,7 @@ struct ProfileView: View {
     let character: Character
     let onBack: () -> Void
     let onChat: () -> Void
-
-    @State private var profileTab: ProfileTab = .posts
-
-    private enum ProfileTab: String, CaseIterable {
-        case posts = "게시글"
-        case highlights = "하이라이트"
-    }
+    let onVideoCall: () -> Void
 
     private let avatarSize: CGFloat = 72
 
@@ -25,7 +19,7 @@ struct ProfileView: View {
                     VStack(spacing: 0) {
                         heroWithOverlay(height: heroHeight)
 
-                        feedSection
+                        postsSection
                             .background(Color.black)
                             .padding(.bottom, 32)
                     }
@@ -39,8 +33,6 @@ struct ProfileView: View {
         .background(Color.black)
     }
 
-    // MARK: - Hero + 프로필 정보 (사진 위에 자연스럽게)
-
     private func heroWithOverlay(height: CGFloat) -> some View {
         ZStack(alignment: .bottom) {
             ParallaxCoverHeader(character: character, height: height)
@@ -53,7 +45,6 @@ struct ProfileView: View {
 
                     HStack(spacing: 8) {
                         pillButton("팔로잉", prominent: true)
-                        pillButton("채팅", icon: "message.fill", action: onChat)
                         shareButton
                     }
                 }
@@ -77,6 +68,39 @@ struct ProfileView: View {
                 .padding(.bottom, 16)
 
                 ExpandableBioText(text: character.desc, lightStyle: true)
+                    .padding(.bottom, 20)
+
+                Button(action: onVideoCall) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "video.fill")
+                            .font(.system(size: 16, weight: .bold))
+                        Text("영상통화하기")
+                            .font(.app(16, weight: .bold))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(AppTheme.callButtonGradient, in: Capsule())
+                    .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
+                    .shadow(color: AppTheme.callGreen.opacity(0.28), radius: 12, y: 4)
+                }
+                .buttonStyle(.plain)
+
+                Button(action: onChat) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "message.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("채팅하기")
+                            .font(.app(14, weight: .semibold))
+                    }
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(.white.opacity(0.15), in: Capsule())
+                    .overlay { Capsule().stroke(.white.opacity(0.35), lineWidth: 1) }
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 10)
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 28)
@@ -84,17 +108,22 @@ struct ProfileView: View {
         .frame(height: height)
     }
 
-    // MARK: - 피드 영역 (탭 + 그리드)
-
-    private var feedSection: some View {
-        VStack(spacing: 0) {
-            tabBar
+    private var postsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("게시글")
+                .font(.app(15, weight: .bold))
+                .foregroundStyle(.white)
                 .padding(.horizontal, 16)
                 .padding(.top, 4)
-                .padding(.bottom, 12)
 
-            tabContent
-                .padding(.horizontal, 16)
+            Group {
+                if character.name == "Vivian" {
+                    ProfileImageGrid(images: AppMedia.vivianAllFeedImages)
+                } else {
+                    ProfilePlaceholderGrid(character: character)
+                }
+            }
+            .padding(.horizontal, 16)
         }
     }
 
@@ -123,46 +152,6 @@ struct ProfileView: View {
                 .overlay { Circle().stroke(.white.opacity(0.5), lineWidth: 1.5) }
         }
         .buttonStyle(.plain)
-    }
-
-    private var tabBar: some View {
-        HStack(spacing: 4) {
-            ForEach(ProfileTab.allCases, id: \.self) { tab in
-                Button { profileTab = tab } label: {
-                    Text(tab.rawValue)
-                        .font(.app(13, weight: .bold))
-                        .foregroundStyle(profileTab == tab ? .white : .white.opacity(0.4))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(
-                            profileTab == tab ? Color.white.opacity(0.2) : Color.clear,
-                            in: Capsule()
-                        )
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(4)
-        .background(.white.opacity(0.1), in: Capsule())
-        .overlay { Capsule().stroke(.white.opacity(0.15), lineWidth: 1) }
-    }
-
-    @ViewBuilder
-    private var tabContent: some View {
-        switch profileTab {
-        case .posts:
-            if character.name == "Vivian" {
-                ProfileImageGrid(images: AppMedia.vivianAllFeedImages)
-            } else {
-                ProfilePlaceholderGrid(character: character)
-            }
-        case .highlights:
-            if character.name == "Vivian" {
-                ProfileVideoGrid(videos: AppMedia.highlightVideosExpanded)
-            } else {
-                ProfilePlaceholderGrid(character: character)
-            }
-        }
     }
 
     private var backButton: some View {
@@ -285,19 +274,6 @@ private struct ProfileImageGrid: View {
     }
 }
 
-private struct ProfileVideoGrid: View {
-    let videos: [String]
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
-
-    var body: some View {
-        LazyVGrid(columns: columns, spacing: 2) {
-            ForEach(Array(videos.enumerated()), id: \.offset) { _, video in
-                ProfileVideoCell(videoName: video)
-            }
-        }
-    }
-}
-
 private struct ProfilePlaceholderGrid: View {
     let character: Character
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
@@ -310,25 +286,5 @@ private struct ProfilePlaceholderGrid: View {
                     .clipped()
             }
         }
-    }
-}
-
-private struct ProfileVideoCell: View {
-    let videoName: String
-    @State private var isVisible = false
-
-    var body: some View {
-        Color.clear
-            .aspectRatio(1, contentMode: .fit)
-            .overlay {
-                LoopingVideoPlayerView(
-                    resourceName: videoName,
-                    isPlaying: isVisible,
-                    isMuted: true
-                )
-            }
-            .clipped()
-            .onAppear { isVisible = true }
-            .onDisappear { isVisible = false }
     }
 }

@@ -220,14 +220,14 @@ struct CustomBottomBar: View {
                                 .foregroundStyle(activeTab == tab ? .white : AppTheme.secondaryText)
                                 .frame(width: 40, height: 32)
                                 .background(
-                                    activeTab == tab ? AppTheme.primaryText : Color.clear,
+                                    activeTab == tab ? tabAccent(for: tab) : Color.clear,
                                     in: RoundedRectangle(cornerRadius: 12)
                                 )
 
                             Text(tab.title)
                                 .font(.app(8, weight: .semibold))
                                 .multilineTextAlignment(.center)
-                                .foregroundStyle(activeTab == tab ? AppTheme.primaryText : AppTheme.secondaryText)
+                                .foregroundStyle(activeTab == tab ? tabAccent(for: tab) : AppTheme.secondaryText)
                                 .lineLimit(2)
                                 .minimumScaleFactor(0.8)
                         }
@@ -251,6 +251,10 @@ struct CustomBottomBar: View {
             .padding(.top, 8)
             .background(AppTheme.background)
         }
+    }
+
+    private func tabAccent(for tab: NavTab) -> Color {
+        tab == .chat ? AppTheme.callGreen : AppTheme.primaryText
     }
 }
 
