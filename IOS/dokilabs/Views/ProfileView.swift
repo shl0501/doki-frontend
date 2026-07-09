@@ -5,37 +5,113 @@ struct ProfileView: View {
     let onBack: () -> Void
     let onChat: () -> Void
     let onVideoCall: () -> Void
+    let onProfile: (Character) -> Void
 
     private let avatarSize: CGFloat = 72
 
+    @State private var isFollowing = false
+    @State private var followBurst = 0
+    @State private var showCard = false
+
     var body: some View {
         GeometryReader { outer in
-            let heroHeight = outer.size.height
+            // 히어로를 살짝 줄여 하단에 게시글이 미리 보이도록 → 자연스러운 스크롤 유도
+            let heroHeight = outer.size.height - 40
 
             ZStack(alignment: .top) {
                 Color.black.ignoresSafeArea()
 
-                ScrollView {
-                    VStack(spacing: 0) {
-                        heroWithOverlay(height: heroHeight)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            heroWithOverlay(height: heroHeight)
 
-                        postsSection
-                            .background(Color.black)
-                            .padding(.bottom, 32)
+                            if isFollowing {
+                                recommendedSection
+                                    .id("recommended")
+                                    .transition(.move(edge: .top).combined(with: .opacity))
+                            }
+
+                            postsSection
+                                .background(Color.black)
+                                .padding(.bottom, 32)
+                        }
+                    }
+                    .coordinateSpace(name: "profileScroll")
+                    .ignoresSafeArea(edges: .top)
+                    .onChange(of: isFollowing) { _, following in
+                        guard following else { return }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                            withAnimation(.easeInOut(duration: 0.55)) {
+                                proxy.scrollTo("recommended", anchor: .center)
+                            }
+                        }
                     }
                 }
-                .coordinateSpace(name: "profileScroll")
-                .ignoresSafeArea(edges: .top)
 
                 backButton
+
+                HeartBurstEffect(trigger: followBurst)
+
+                if showCard {
+                    ZStack {
+                        Color.black.opacity(0.65)
+                            .ignoresSafeArea()
+                            .onTapGesture { dismissCard() }
+
+                        ProfileFlipCard(character: character)
+
+                        VStack {
+                            HStack {
+                                Spacer()
+                                Button(action: dismissCard) {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 15, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 40, height: 40)
+                                        .background(.white.opacity(0.18), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            Spacer()
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.top, 60)
+                    }
+                    .zIndex(2)
+                    .transition(.opacity)
+                }
             }
         }
         .background(Color.black)
     }
 
+    private func toggleFollow() {
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) {
+            isFollowing.toggle()
+        }
+        if isFollowing { followBurst += 1 }
+    }
+
+    private func doubleTapLike() {
+        if !isFollowing {
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) {
+                isFollowing = true
+            }
+        }
+        followBurst += 1
+    }
+
+    private func dismissCard() {
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) {
+            showCard = false
+        }
+    }
+
     private func heroWithOverlay(height: CGFloat) -> some View {
         ZStack(alignment: .bottom) {
             ParallaxCoverHeader(character: character, height: height)
+                .onTapGesture(count: 2) { doubleTapLike() }
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .bottom, spacing: 12) {
@@ -43,31 +119,16 @@ struct ProfileView: View {
 
                     Spacer()
 
-                    HStack(spacing: 8) {
-                        pillButton("팔로잉", prominent: true)
-                        shareButton
-                    }
+                    followHeartButton
                 }
                 .padding(.bottom, 16)
 
                 Text(character.name)
                     .font(.app(22, weight: .bold))
                     .foregroundStyle(.white)
+                    .padding(.bottom, 12)
 
-                Text("@\(character.handle)")
-                    .font(.app(13))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .padding(.top, 4)
-                    .padding(.bottom, 16)
-
-                HStack(spacing: 24) {
-                    statBlock(value: character.followers, label: "팔로워")
-                    statBlock(value: "\(character.posts)", label: "게시글")
-                    statBlock(value: "17.2만", label: "좋아요")
-                }
-                .padding(.bottom, 16)
-
-                ExpandableBioText(text: character.desc, lightStyle: true)
+                introButton
                     .padding(.bottom, 20)
 
                 Button(action: onVideoCall) {
@@ -108,6 +169,60 @@ struct ProfileView: View {
         .frame(height: height)
     }
 
+    private var recommendedCharacters: [Character] {
+        SampleData.characters.filter { $0.id != character.id }
+    }
+
+    private var recommendedSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.pink)
+                Text("이런 캐릭터는 어때요?")
+                    .font(.app(15, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            .padding(.horizontal, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    ForEach(recommendedCharacters) { item in
+                        Button { onProfile(item) } label: {
+                            VStack(spacing: 7) {
+                                recommendAvatar(item)
+                                    .frame(width: 66, height: 66)
+                                    .clipShape(Circle())
+                                    .overlay { Circle().stroke(.white.opacity(0.7), lineWidth: 2) }
+
+                                Text(item.name)
+                                    .font(.app(12, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+        .padding(.vertical, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.black)
+    }
+
+    @ViewBuilder
+    private func recommendAvatar(_ item: Character) -> some View {
+        if let imageName = AppMedia.profileImageName(for: item.name) {
+            Image(imageName)
+                .resizable()
+                .scaledToFill()
+        } else {
+            CharacterArtwork(character: item, isCircle: true, useProfileImage: false)
+        }
+    }
+
     private var postsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("게시글")
@@ -142,18 +257,6 @@ struct ProfileView: View {
         .overlay { Circle().stroke(.white.opacity(0.6), lineWidth: 2.5) }
     }
 
-    private var shareButton: some View {
-        Button {} label: {
-            Image(systemName: "arrow.up.right")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 36, height: 36)
-                .background(.white.opacity(0.15), in: Circle())
-                .overlay { Circle().stroke(.white.opacity(0.5), lineWidth: 1.5) }
-        }
-        .buttonStyle(.plain)
-    }
-
     private var backButton: some View {
         HStack {
             Button(action: onBack) {
@@ -166,43 +269,170 @@ struct ProfileView: View {
             .buttonStyle(.plain)
             Spacer()
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 54)
+        .padding(.horizontal, 10)
+        .padding(.top, 8)
     }
 
-    private func pillButton(
-        _ title: String,
-        icon: String? = nil,
-        prominent: Bool = false,
-        action: @escaping () -> Void = { }
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if let icon {
-                    Image(systemName: icon)
-                        .font(.system(size: 12, weight: .semibold))
+    private var followHeartButton: some View {
+        Button(action: toggleFollow) {
+            Image(systemName: isFollowing ? "heart.fill" : "heart")
+                .font(.system(size: 26, weight: .bold))
+                .foregroundStyle(isFollowing ? .pink : .white)
+                .symbolEffect(.bounce, value: isFollowing)
+                .frame(width: 54, height: 54)
+                .background(.black.opacity(0.35), in: Circle())
+                .overlay {
+                    Circle().stroke(isFollowing ? Color.pink.opacity(0.9) : .white.opacity(0.7), lineWidth: 2)
                 }
-                Text(title)
-                    .font(.app(13, weight: .bold))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, prominent ? 20 : 14)
-            .frame(height: 36)
-            .background(.white.opacity(prominent ? 0.25 : 0.15), in: Capsule())
-            .overlay { Capsule().stroke(.white.opacity(0.5), lineWidth: 1.5) }
+                .shadow(color: (isFollowing ? Color.pink : .black).opacity(0.45), radius: 10, y: 3)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
     }
 
-    private func statBlock(value: String, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value)
-                .font(.app(16, weight: .bold))
-                .foregroundStyle(.white)
-            Text(label)
-                .font(.app(11))
-                .foregroundStyle(.white.opacity(0.6))
+    private var introButton: some View {
+        Button {
+            withAnimation(.spring(response: 0.55, dampingFraction: 0.78)) {
+                showCard = true
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "person.text.rectangle.fill")
+                    .font(.system(size: 16, weight: .semibold))
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("프로필 소개")
+                        .font(.app(14, weight: .bold))
+                    Text("탭하여 프로필 카드 뒤집어 보기")
+                        .font(.app(11))
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+
+                Spacer()
+
+                Image(systemName: "arrow.trianglehead.2.clockwise.rotate.90")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.7))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .frame(height: 54)
+            .frame(maxWidth: .infinity)
+            .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 16))
+            .overlay { RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.25), lineWidth: 1) }
         }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Flip Card
+
+private struct ProfileFlipCard: View {
+    let character: Character
+
+    @State private var shown = false
+    @State private var angle: Double = 0   // 0 = 사진 면, 180 = 소개 면
+
+    private let cardWidth: CGFloat = 345
+    private let cardHeight: CGFloat = 560
+
+    var body: some View {
+        ZStack {
+            photoFace
+                .opacity(angle < 90 ? 1 : 0)
+
+            introFace
+                .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
+                .opacity(angle >= 90 ? 1 : 0)
+        }
+        .frame(width: cardWidth, height: cardHeight)
+        .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0))
+        .rotation3DEffect(.degrees(shown ? 0 : 105), axis: (x: 0, y: 1, z: 0))
+        .scaleEffect(shown ? 1 : 0.82)
+        .opacity(shown ? 1 : 0)
+        .shadow(color: .black.opacity(0.55), radius: 30, y: 14)
+        .onTapGesture {
+            withAnimation(.spring(response: 0.6, dampingFraction: 0.72)) {
+                angle = angle < 90 ? 180 : 0
+            }
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.6, dampingFraction: 0.72)) {
+                shown = true
+            }
+        }
+    }
+
+    private var cardImage: some View {
+        Group {
+            if let imageName = AppMedia.profileImageName(for: character.name) {
+                Image(imageName).resizable().scaledToFill()
+            } else {
+                CharacterArtwork(character: character, useProfileImage: false)
+            }
+        }
+    }
+
+    // 앞면: 캐릭터 사진 카드
+    private var photoFace: some View {
+        ZStack(alignment: .bottom) {
+            cardImage
+                .frame(width: cardWidth, height: cardHeight)
+                .clipped()
+
+            LinearGradient(
+                colors: [.clear, .black.opacity(0.25), .black.opacity(0.9)],
+                startPoint: .center,
+                endPoint: .bottom
+            )
+
+            VStack(spacing: 8) {
+                Text(character.name)
+                    .font(.app(28, weight: .bold))
+                    .foregroundStyle(.white)
+
+                HStack(spacing: 6) {
+                    Image(systemName: "hand.tap.fill")
+                    Text("탭하여 소개 보기")
+                }
+                .font(.app(12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.8))
+            }
+            .padding(.bottom, 30)
+        }
+        .frame(width: cardWidth, height: cardHeight)
+        .clipShape(RoundedRectangle(cornerRadius: 26))
+        .overlay { RoundedRectangle(cornerRadius: 26).stroke(.white.opacity(0.25), lineWidth: 1) }
+    }
+
+    // 뒷면: 소개글만
+    private var introFace: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Label("프로필 소개", systemImage: "sparkles")
+                .font(.app(13, weight: .bold))
+                .foregroundStyle(AppTheme.callGreen)
+
+            ScrollView(showsIndicators: false) {
+                Text(character.desc)
+                    .font(.app(16))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .lineSpacing(7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.trianglehead.2.clockwise.rotate.90")
+                Text("탭하면 카드가 뒤집혀요")
+            }
+            .font(.app(11))
+            .foregroundStyle(.white.opacity(0.5))
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .padding(26)
+        .frame(width: cardWidth, height: cardHeight, alignment: .topLeading)
+        .background(Color(white: 0.11))
+        .clipShape(RoundedRectangle(cornerRadius: 26))
+        .overlay { RoundedRectangle(cornerRadius: 26).stroke(.white.opacity(0.18), lineWidth: 1) }
     }
 }
 

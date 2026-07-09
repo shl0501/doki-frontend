@@ -3,9 +3,6 @@ import SwiftUI
 struct ContentView: View {
     @State private var screen: AppScreen = .explore
     @State private var activeTab: NavTab = .explore
-    @State private var exploreMode: ExploreView.ExploreMode = .swipe
-    @State private var posts = SampleData.initialPosts
-    @State private var feedFilter = FeedView.FeedFilter.all
     @State private var searchQuery = ""
     @State private var profileCharacter = SampleData.characters[0]
     @State private var chatRoomCharacter = SampleData.characters[0]
@@ -13,10 +10,12 @@ struct ContentView: View {
     @State private var followingReturnScreen: AppScreen = .chat
     @State private var chatRoomReturnScreen: AppScreen = .chat
     @State private var videoCallReturnScreen: AppScreen = .chat
+    @State private var exploreReturnScreen: AppScreen = .shorts
+    @State private var exploreReturnTab: NavTab = .shorts
 
     private var showsBottomBar: Bool {
         switch screen {
-        case .chatRoom, .videoCall, .following, .profile:
+        case .explore, .chatRoom, .videoCall, .following, .profile:
             false
         default:
             true
@@ -42,13 +41,13 @@ struct ContentView: View {
         switch screen {
         case .explore:
             ExploreView(
-                mode: $exploreMode,
-                posts: $posts,
-                feedFilter: $feedFilter,
-                onSearch: { screen = .search },
                 onProfile: openProfile,
                 onChat: openChat,
-                onVideoCall: openVideoCall
+                onVideoCall: openVideoCall,
+                onBack: {
+                    activeTab = exploreReturnTab
+                    screen = exploreReturnScreen
+                }
             )
 
         case .search:
@@ -89,7 +88,8 @@ struct ContentView: View {
                 character: profileCharacter,
                 onBack: { screen = previousScreen },
                 onChat: { openChat(profileCharacter) },
-                onVideoCall: { openVideoCall(profileCharacter) }
+                onVideoCall: { openVideoCall(profileCharacter) },
+                onProfile: openProfile
             )
 
         case .chat:
@@ -143,10 +143,10 @@ struct ContentView: View {
     }
 
     private func handleNav(_ tab: NavTab) {
-        activeTab = tab
         switch tab {
         case .explore:
-            exploreMode = .swipe
+            exploreReturnScreen = screen
+            exploreReturnTab = activeTab
             screen = .explore
         case .shorts:
             screen = .shorts
@@ -157,6 +157,7 @@ struct ContentView: View {
             previousScreen = .settings
             screen = .settings
         }
+        activeTab = tab
     }
 }
 

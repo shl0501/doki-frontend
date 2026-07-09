@@ -325,9 +325,9 @@ enum SampleData {
     ]
 
     static let shortItems: [ShortItem] = [
-        ShortItem(id: 2, characterName: "Vivian", handle: "vivian_ai", caption: "오늘 하루도 수고했어, 같이 쉬자 🌙", sound: "Vivian · Midnight Mood", likes: 18_700, comments: 512, hue: 0.90, videoName: AppMedia.highlightVideos[2]),
         ShortItem(id: 0, characterName: "Vivian", handle: "vivian_ai", caption: "오늘따라 하늘이 너무 예쁘다 🌤️ 같이 볼 수 있으면 좋을 텐데...", sound: "Vivian · 조용한 밤", likes: 12_400, comments: 318, hue: 0.92, videoName: AppMedia.highlightVideos[0]),
         ShortItem(id: 1, characterName: "Vivian", handle: "vivian_ai", caption: "채팅 왜 안 들어와! 지금 바로 와 💬", sound: "Vivian · Playful Beat", likes: 21_200, comments: 892, hue: 0.88, videoName: AppMedia.highlightVideos[1]),
+        ShortItem(id: 2, characterName: "Vivian", handle: "vivian_ai", caption: "오늘 하루도 수고했어, 같이 쉬자 🌙", sound: "Vivian · Midnight Mood", likes: 18_700, comments: 512, hue: 0.90, videoName: AppMedia.highlightVideos[2]),
         ShortItem(id: 6, characterName: "Vivian", handle: "vivian_ai", caption: "밤이 깊어질수록 더 보고 싶어지는 밤이야 🌙", sound: "Vivian · Midnight Mood", likes: 9_840, comments: 276, hue: 0.90, videoName: AppMedia.highlightVideos[2]),
         ShortItem(id: 7, characterName: "Vivian", handle: "vivian_ai", caption: "이 하늘, 너랑 같이 봤으면 좋겠다 ☀️", sound: "Vivian · 조용한 밤", likes: 11_200, comments: 301, hue: 0.92, videoName: AppMedia.highlightVideos[0]),
         ShortItem(id: 8, characterName: "Vivian", handle: "vivian_ai", caption: "지금 당장 와. 기다리고 있어 💬", sound: "Vivian · Playful Beat", likes: 16_500, comments: 445, hue: 0.88, videoName: AppMedia.highlightVideos[1]),

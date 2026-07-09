@@ -41,6 +41,7 @@ struct ShortsView: View {
         }
         .background(.black)
         .clipped()
+        .ignoresSafeArea(edges: .top)
         .onAppear {
             activeItemID = SampleData.shortItems.first?.id
         }
@@ -69,15 +70,24 @@ private struct ShortPageView: View {
         SampleData.character(named: item.characterName)
     }
 
-    private var displayLikes: Int {
-        isLiked ? item.likes + 1 : item.likes
-    }
-
     private var isPlaying: Bool {
         isActive && !isPausedManually
     }
 
     @State private var isPausedManually = false
+    @State private var burstTrigger = 0
+
+    private func triggerLike() {
+        let willLike = !isLiked
+        onLike()
+        guard willLike else { return }
+        burstTrigger += 1
+    }
+
+    private func doubleTapLike() {
+        if !isLiked { onLike() }
+        burstTrigger += 1
+    }
 
     var body: some View {
         ZStack {
@@ -116,40 +126,33 @@ private struct ShortPageView: View {
                 }
             }
 
-            if item.videoName != nil {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .overlay {
-                        if isPausedManually, isActive {
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 56, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.9))
-                                .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
-                                .allowsHitTesting(false)
-                        }
+            Color.clear
+                .contentShape(Rectangle())
+                .overlay {
+                    if isPausedManually, isActive, item.videoName != nil {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 56, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.9))
+                            .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
+                            .allowsHitTesting(false)
                     }
-                    .onTapGesture {
-                        guard isActive else { return }
-                        isPausedManually.toggle()
-                    }
-            }
+                }
+                .onTapGesture(count: 2) {
+                    doubleTapLike()
+                }
+                .onTapGesture(count: 1) {
+                    guard isActive, item.videoName != nil else { return }
+                    isPausedManually.toggle()
+                }
 
             VStack(spacing: 0) {
-                HStack {
-                    Text("숏츠")
-                        .font(.app(18, weight: .bold))
-                        .foregroundStyle(.white)
-                    Spacer()
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .allowsHitTesting(false)
-
                 Spacer(minLength: 0)
                     .allowsHitTesting(false)
 
                 bottomControls
             }
+
+            HeartBurstEffect(trigger: burstTrigger)
         }
         .clipped()
         .onChange(of: isActive) { _, active in
@@ -174,97 +177,57 @@ private struct ShortPageView: View {
                             Text(item.characterName)
                                 .font(.app(15, weight: .bold))
                                 .foregroundStyle(.white)
-                            Text("@\(item.handle)")
-                                .font(.app(12))
-                                .foregroundStyle(.white.opacity(0.75))
                         }
                     }
                     .padding(.vertical, 4)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-
-                Text(item.caption)
-                    .font(.app(14))
-                    .foregroundStyle(.white)
-                    .lineLimit(3)
-                    .lineSpacing(3)
-                    .allowsHitTesting(false)
-
-                HStack(spacing: 6) {
-                    Image(systemName: "music.note")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.85))
-                    Text(item.sound)
-                        .font(.app(12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .lineLimit(1)
-                }
-                .allowsHitTesting(false)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            VStack(spacing: 22) {
-                actionButton(
-                    icon: "video.fill",
-                    label: "통화",
-                    tint: AppTheme.callGreen,
-                    action: onVideoCall
-                )
-                actionButton(
-                    icon: isLiked ? "heart.fill" : "heart",
-                    label: formatCount(displayLikes),
-                    tint: isLiked ? .pink : .white,
-                    action: onLike
-                )
-                actionButton(
-                    icon: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                    label: isMuted ? "음소거" : "소리",
-                    tint: .white,
-                    action: onToggleMute
-                )
-                actionButton(icon: "paperplane.fill", label: "공유", tint: .white, action: {})
-                Button(action: onProfile) {
-                    CharacterArtwork(character: character, isCircle: true)
-                        .frame(width: 44, height: 44)
-                        .overlay {
-                            Circle().stroke(.white, lineWidth: 2)
-                        }
-                        .padding(8)
+            VStack(spacing: 20) {
+                Button(action: triggerLike) {
+                    Image(systemName: isLiked ? "heart.fill" : "heart")
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(isLiked ? .pink : .white)
+                        .symbolEffect(.bounce, value: isLiked)
+                        .shadow(color: .black.opacity(0.3), radius: 5, y: 2)
+                        .frame(width: 46, height: 46)
                         .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button(action: onToggleMute) {
+                    Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.3), radius: 5, y: 2)
+                        .frame(width: 46, height: 46)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button(action: onVideoCall) {
+                    VStack(spacing: 6) {
+                        Image(systemName: "video.fill")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 54, height: 54)
+                            .background(AppTheme.callButtonGradient, in: Circle())
+                            .overlay { Circle().stroke(.white.opacity(0.3), lineWidth: 1) }
+                            .shadow(color: AppTheme.callGreen.opacity(0.45), radius: 10, y: 4)
+                        Text("통화")
+                            .font(.app(11, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
-    }
-
-    private func actionButton(icon: String, label: String, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(tint)
-                Text(label)
-                    .font(.app(11, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-            .padding(8)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func formatCount(_ value: Int) -> String {
-        if value >= 10_000 {
-            let formatted = Double(value) / 10_000
-            return String(format: "%.1f만", formatted)
-        }
-        if value >= 1_000 {
-            return "\(value / 1_000)천"
-        }
-        return "\(value)"
     }
 }
 

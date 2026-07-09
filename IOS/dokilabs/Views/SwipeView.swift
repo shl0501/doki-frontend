@@ -7,7 +7,6 @@ struct SwipeView: View {
 
     @State private var imageIndex = 0
     @State private var swipeCards = AppMedia.vivianSwipeCards.shuffled()
-    @State private var expanded = false
     @State private var dragOffset: CGSize = .zero
     @State private var swipeDirection: SwipeDirection?
 
@@ -21,10 +20,6 @@ struct SwipeView: View {
 
     private var currentImageName: String {
         swipeCards[imageIndex % swipeCards.count].image
-    }
-
-    private var currentCaption: String {
-        swipeCards[imageIndex % swipeCards.count].caption
     }
 
     var body: some View {
@@ -100,82 +95,45 @@ struct SwipeView: View {
                 .font(.app(28, weight: .bold))
                 .foregroundStyle(.white)
 
-            Text("@\(character.handle)")
-                .font(.app(14))
-                .foregroundStyle(.white.opacity(0.6))
-                .padding(.top, 4)
-                .padding(.bottom, 12)
-
-            Text(currentCaption)
-                .font(.app(13))
-                .foregroundStyle(.white)
-                .lineLimit(expanded ? nil : 2)
-                .lineSpacing(4)
-                .id(imageIndex)
-                .animation(.easeInOut(duration: 0.2), value: imageIndex)
-
-            Button(expanded ? "접기" : "더보기") {
-                expanded.toggle()
-            }
-            .font(.app(12))
-            .foregroundStyle(.white.opacity(0.5))
-            .padding(.top, 4)
-
-            HStack(spacing: 16) {
-                stat(value: character.followers, label: "팔로워")
-                stat(value: "\(character.posts)", label: "게시글")
-            }
-            .padding(.vertical, 16)
-
             Button { onVideoCall(character) } label: {
                 Label("영상통화하기", systemImage: "video.fill")
-                    .font(.app(14, weight: .semibold))
+                    .font(.app(12, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 46)
+                    .frame(height: 38)
                     .background(AppTheme.callButtonGradient, in: Capsule())
                     .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
-                    .shadow(color: AppTheme.callGreen.opacity(0.30), radius: 10, y: 4)
+                    .shadow(color: AppTheme.callGreen.opacity(0.25), radius: 6, y: 2)
             }
             .buttonStyle(.plain)
+            .padding(.top, 12)
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Button { onChat(character) } label: {
                     Label("채팅하기", systemImage: "message.fill")
-                        .font(.app(14, weight: .semibold))
+                        .font(.app(11, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 46)
-                        .background(.white.opacity(0.2), in: Capsule())
-                        .overlay { Capsule().stroke(.white.opacity(0.3), lineWidth: 1) }
+                        .frame(height: 32)
+                        .background(.white.opacity(0.18), in: Capsule())
+                        .overlay { Capsule().stroke(.white.opacity(0.28), lineWidth: 1) }
                 }
                 .buttonStyle(.plain)
 
                 Button { onProfile(character) } label: {
                     Label("프로필 보기", systemImage: "person.fill")
-                        .font(.app(14, weight: .semibold))
+                        .font(.app(11, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 46)
-                        .background(.white.opacity(0.2), in: Capsule())
-                        .overlay { Capsule().stroke(.white.opacity(0.3), lineWidth: 1) }
+                        .frame(height: 32)
+                        .background(.white.opacity(0.18), in: Capsule())
+                        .overlay { Capsule().stroke(.white.opacity(0.28), lineWidth: 1) }
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.top, 10)
+            .padding(.top, 8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func stat(value: String, label: String) -> some View {
-        HStack(spacing: 4) {
-            Text(value)
-                .font(.app(14, weight: .bold))
-                .foregroundStyle(.white)
-            Text(label)
-                .font(.app(11))
-                .foregroundStyle(.white.opacity(0.5))
-        }
     }
 
     private func advance(_ direction: SwipeDirection) {
@@ -185,7 +143,6 @@ struct SwipeView: View {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
             imageIndex = (imageIndex + 1) % swipeCards.count
-            expanded = false
             swipeDirection = nil
             dragOffset = .zero
         }

@@ -214,14 +214,14 @@ struct CustomBottomBar: View {
                     Button {
                         onSelect(tab)
                     } label: {
-                        VStack(spacing: 4) {
+                        VStack(spacing: 3) {
                             Image(systemName: tab.icon)
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(activeTab == tab ? .white : AppTheme.secondaryText)
-                                .frame(width: 40, height: 32)
+                                .frame(width: 34, height: 26)
                                 .background(
                                     activeTab == tab ? tabAccent(for: tab) : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 12)
+                                    in: RoundedRectangle(cornerRadius: 10)
                                 )
 
                             Text(tab.title)
@@ -232,23 +232,23 @@ struct CustomBottomBar: View {
                                 .minimumScaleFactor(0.8)
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 2)
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 8)
+            .padding(.vertical, 5)
             .background(AppTheme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 22))
+            .clipShape(RoundedRectangle(cornerRadius: 18))
             .overlay {
-                RoundedRectangle(cornerRadius: 22)
+                RoundedRectangle(cornerRadius: 18)
                     .stroke(AppTheme.border, lineWidth: 1)
             }
             .shadow(color: .black.opacity(0.07), radius: 10, y: 4)
             .padding(.horizontal, 16)
-            .padding(.bottom, 8)
-            .padding(.top, 8)
+            .padding(.bottom, 6)
+            .padding(.top, 6)
             .background(AppTheme.background)
         }
     }
@@ -307,5 +307,172 @@ private struct AnyShape: Shape {
 
     func path(in rect: CGRect) -> Path {
         pathBuilder(rect)
+    }
+}
+
+// MARK: - Heart Burst Effect
+
+/// Dramatic heart animation: a big center heart pops in and swooshes to the
+/// top-right while a scatter of small hearts float upward. Drive it by bumping
+/// `trigger` (e.g. an incrementing counter) each time a like/follow fires.
+struct HeartBurstEffect: View {
+    let trigger: Int
+
+    @State private var flyers: [BurstHeart] = []
+    @State private var centers: [UUID] = []
+
+    var body: some View {
+        ZStack {
+            ForEach(centers, id: \.self) { id in
+                CenterBurstView {
+                    centers.removeAll { $0 == id }
+                }
+            }
+
+            ZStack {
+                ForEach(flyers) { heart in
+                    BurstFlyingHeartView(heart: heart) {
+                        flyers.removeAll { $0.id == heart.id }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .padding(.trailing, 34)
+            .padding(.bottom, 250)
+        }
+        .allowsHitTesting(false)
+        .onChange(of: trigger) { _, newValue in
+            guard newValue > 0 else { return }
+            spawn()
+        }
+    }
+
+    private func spawn() {
+        centers.append(UUID())
+
+        let count = Int.random(in: 8...11)
+        flyers.append(contentsOf: (0..<count).map { i in
+            BurstHeart(
+                startX: CGFloat.random(in: -16...16),
+                driftX: CGFloat.random(in: -170...90),
+                rise: CGFloat.random(in: 340...560),
+                rotation: Double.random(in: -60...60),
+                size: CGFloat.random(in: 20...48),
+                duration: Double.random(in: 0.9...1.5),
+                delay: Double(i) * 0.05
+            )
+        })
+    }
+}
+
+/// Big center heart that pops in and swooshes to the top-right, then removes
+/// itself. Created only when a burst fires, so it never auto-plays on appear.
+private struct CenterBurstView: View {
+    let onFinished: () -> Void
+
+    @State private var go = 0
+
+    var body: some View {
+        Image(systemName: "heart.fill")
+            .font(.system(size: 150, weight: .bold))
+            .foregroundStyle(
+                LinearGradient(
+                    colors: [Color(red: 1.0, green: 0.45, blue: 0.64), Color(red: 0.95, green: 0.13, blue: 0.36)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .shadow(color: .pink.opacity(0.6), radius: 28, y: 4)
+            .keyframeAnimator(initialValue: BurstValues(), trigger: go) { content, value in
+                content
+                    .scaleEffect(value.scale)
+                    .offset(x: value.offsetX, y: value.offsetY)
+                    .opacity(value.opacity)
+            } keyframes: { _ in
+                KeyframeTrack(\.scale) {
+                    SpringKeyframe(1.25, duration: 0.20, spring: .bouncy)
+                    CubicKeyframe(1.0, duration: 0.14)
+                    CubicKeyframe(0.35, duration: 0.62)
+                }
+                KeyframeTrack(\.opacity) {
+                    LinearKeyframe(1.0, duration: 0.10)
+                    LinearKeyframe(1.0, duration: 0.34)
+                    CubicKeyframe(0.0, duration: 0.52)
+                }
+                KeyframeTrack(\.offsetX) {
+                    LinearKeyframe(0, duration: 0.34)
+                    CubicKeyframe(220, duration: 0.62)
+                }
+                KeyframeTrack(\.offsetY) {
+                    LinearKeyframe(0, duration: 0.34)
+                    CubicKeyframe(-380, duration: 0.62)
+                }
+            }
+            .onAppear {
+                go = 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) {
+                    onFinished()
+                }
+            }
+    }
+}
+
+private struct BurstValues {
+    var scale: CGFloat = 0.2
+    var offsetX: CGFloat = 0
+    var offsetY: CGFloat = 0
+    var opacity: Double = 0
+}
+
+private struct BurstHeart: Identifiable {
+    let id = UUID()
+    let startX: CGFloat
+    let driftX: CGFloat
+    let rise: CGFloat
+    let rotation: Double
+    let size: CGFloat
+    let duration: Double
+    let delay: Double
+}
+
+private struct BurstFlyingHeartView: View {
+    let heart: BurstHeart
+    let onFinished: () -> Void
+
+    @State private var t: CGFloat = 0
+
+    var body: some View {
+        Image(systemName: "heart.fill")
+            .font(.system(size: heart.size, weight: .bold))
+            .foregroundStyle(
+                LinearGradient(
+                    colors: [Color(red: 1.0, green: 0.42, blue: 0.62), Color(red: 0.95, green: 0.13, blue: 0.36)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .shadow(color: .pink.opacity(0.55), radius: 8, y: 2)
+            .scaleEffect(scale)
+            .rotationEffect(.degrees(heart.rotation * Double(t)))
+            .offset(x: heart.startX + heart.driftX * t, y: -heart.rise * t)
+            .opacity(opacity)
+            .onAppear {
+                DispatchQueue.main.asyncAfter(deadline: .now() + heart.delay) {
+                    withAnimation(.easeOut(duration: heart.duration)) {
+                        t = 1
+                    }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + heart.delay + heart.duration) {
+                    onFinished()
+                }
+            }
+    }
+
+    private var scale: CGFloat {
+        0.4 + min(t * 6, 1) * 0.8
+    }
+
+    private var opacity: Double {
+        Double(1 - max(0, (t - 0.55) / 0.45))
     }
 }
