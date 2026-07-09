@@ -1,4 +1,6 @@
-#include? "Secrets.xcconfig"
 #include "Signing.xcconfig"
 
-API_BASE_URL = http:/$()/127.0.0.1:8001
+// backend2 기본값 — Secrets.xcconfig 에서 덮어쓸 수 있음
+API_BASE_URL = http:/$()/127.0.0.1:8000
+
+#include? "Secrets.xcconfig"
