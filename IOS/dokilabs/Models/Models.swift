@@ -61,6 +61,19 @@ struct SettingsMenuItem: Identifiable {
     let destructive: Bool
 }
 
+struct SubscriptionPlan: Identifiable {
+    let id: String
+    let name: String
+    let priceLabel: String
+    let periodLabel: String?
+    let tagline: String
+    let dailyCredits: Int
+    let badge: String?
+    let highlight: Bool
+    let hue: Double
+    let features: [String]
+}
+
 struct SettingsFollowingUser: Identifiable {
     let id: String
     let name: String
@@ -100,6 +113,7 @@ enum AppScreen: Equatable {
     case shorts
     case settings
     case settingsDetail
+    case plans
     case profile
     case chat
     case following
@@ -120,7 +134,7 @@ enum NavTab: String, CaseIterable, Identifiable {
         case .explore: "탐색"
         case .shorts: "숏츠"
         case .chat: "통화"
-        case .profile: "설정\n(프로필)"
+        case .profile: "MY"
         }
     }
 
@@ -302,6 +316,65 @@ enum SampleData {
 
     static let creditBalance = 2_400
 
+    static let subscriptionPlans: [SubscriptionPlan] = [
+        SubscriptionPlan(
+            id: "free",
+            name: "무료",
+            priceLabel: "0원",
+            periodLabel: nil,
+            tagline: "가볍게 시작하기",
+            dailyCredits: 10,
+            badge: nil,
+            highlight: false,
+            hue: 0.0,
+            features: [
+                "출석 크레딧 매일 10",
+                "영상통화 미리보기 1분",
+                "채팅 하루 30메시지",
+                "기본 캐릭터 3명",
+            ]
+        ),
+        SubscriptionPlan(
+            id: "light",
+            name: "라이트",
+            priceLabel: "₩5,900",
+            periodLabel: "/월",
+            tagline: "매일 즐기는",
+            dailyCredits: 40,
+            badge: "인기",
+            highlight: false,
+            hue: 0.55,
+            features: [
+                "출석 크레딧 매일 40",
+                "가입 보너스 +300",
+                "영상통화 하루 10분",
+                "채팅 무제한",
+                "전체 캐릭터 · HD 화질",
+                "광고 제거",
+            ]
+        ),
+        SubscriptionPlan(
+            id: "premium",
+            name: "프리미엄",
+            priceLabel: "₩12,900",
+            periodLabel: "/월",
+            tagline: "제한 없이 전부",
+            dailyCredits: 100,
+            badge: "추천",
+            highlight: true,
+            hue: 0.78,
+            features: [
+                "출석 크레딧 매일 100",
+                "월 보너스 +1,000",
+                "영상통화 무제한 · 우선연결",
+                "채팅 무제한",
+                "전체 + 독점 캐릭터",
+                "HD 화질 + 보이스",
+                "광고 제거",
+            ]
+        ),
+    ]
+
     static let creditPackages: [CreditPackage] = [
         CreditPackage(id: 0, credits: 100, price: "1,200원", badge: nil),
         CreditPackage(id: 1, credits: 300, price: "3,300원", badge: "인기"),
@@ -318,10 +391,9 @@ enum SampleData {
     ]
 
     static let settingsMenuItems: [SettingsMenuItem] = [
-        SettingsMenuItem(id: 0, title: "결제 내역", subtitle: "크레딧 충전 및 사용 내역", icon: "creditcard", destructive: false),
-        SettingsMenuItem(id: 1, title: "크레딧 이용 정책", subtitle: "크레딧 사용 규정 및 환불 정책", icon: "star", destructive: false),
         SettingsMenuItem(id: 2, title: "무료 크레딧 받기", subtitle: "출석 체크, 이벤트 참여", icon: "bolt.fill", destructive: false),
-        SettingsMenuItem(id: 3, title: "로그아웃", subtitle: nil, icon: "rectangle.portrait.and.arrow.right", destructive: true),
+        SettingsMenuItem(id: 0, title: "결제 내역", subtitle: "크레딧 충전 및 사용 내역", icon: "creditcard", destructive: false),
+        SettingsMenuItem(id: 3, title: "고객문의", subtitle: "문의하기 · 자주 묻는 질문", icon: "questionmark.circle", destructive: false),
     ]
 
     static let shortItems: [ShortItem] = [

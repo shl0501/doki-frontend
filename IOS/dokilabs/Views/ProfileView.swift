@@ -119,7 +119,10 @@ struct ProfileView: View {
 
                     Spacer()
 
-                    followHeartButton
+                    HStack(spacing: 10) {
+                        followHeartButton
+                        chatIconButton
+                    }
                 }
                 .padding(.bottom, 16)
 
@@ -146,22 +149,6 @@ struct ProfileView: View {
                     .shadow(color: AppTheme.callGreen.opacity(0.28), radius: 12, y: 4)
                 }
                 .buttonStyle(.plain)
-
-                Button(action: onChat) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "message.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                        Text("채팅하기")
-                            .font(.app(14, weight: .semibold))
-                    }
-                    .foregroundStyle(.white.opacity(0.85))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(.white.opacity(0.15), in: Capsule())
-                    .overlay { Capsule().stroke(.white.opacity(0.35), lineWidth: 1) }
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 10)
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 28)
@@ -225,11 +212,27 @@ struct ProfileView: View {
 
     private var postsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("게시글")
-                .font(.app(15, weight: .bold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
+            HStack(alignment: .center, spacing: 9) {
+                Image(systemName: "square.grid.2x2.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.85))
+
+                Text("게시글")
+                    .font(.app(18, weight: .bold))
+                    .foregroundStyle(.white)
+                    .tracking(1.5)
+
+                Text("\(character.posts)")
+                    .font(.app(12, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .padding(.horizontal, 8)
+                    .frame(height: 22)
+                    .background(.white.opacity(0.12), in: Capsule())
+
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
 
             Group {
                 if character.name == "Vivian" {
@@ -271,6 +274,20 @@ struct ProfileView: View {
         }
         .padding(.horizontal, 10)
         .padding(.top, 8)
+    }
+
+    private var chatIconButton: some View {
+        Button(action: onChat) {
+            Image(systemName: "message.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
+                .frame(width: 46, height: 46)
+                .background(.black.opacity(0.3), in: Circle())
+                .overlay { Circle().stroke(.white.opacity(0.5), lineWidth: 1.5) }
+                .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var followHeartButton: some View {

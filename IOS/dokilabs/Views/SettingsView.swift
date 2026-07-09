@@ -4,22 +4,31 @@ struct SettingsView: View {
     @Environment(AuthManager.self) private var authManager
 
     let onViewAllFollowing: () -> Void
+    let onViewAllShorts: () -> Void
+    let onOpenPlans: () -> Void
     let onOpenAppSettings: () -> Void
 
     @State private var creditBalance = SampleData.creditBalance
+    @State private var showRecharge = false
 
-    private let columns = [
+    private let shortThumbWidth: CGFloat = 112
+    private let packageColumns = [
         GridItem(.flexible(), spacing: 10),
         GridItem(.flexible(), spacing: 10),
     ]
 
+    // 좋아요한 숏츠 썸네일 (샘플)
+    private var likedShorts: [String] {
+        Array(AppMedia.vivianAllFeedImages.prefix(9))
+    }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 24) {
                 headerSection
-                creditCard
-                followingSection
-                creditRechargeSection
+                membershipBanner
+                likedCharactersSection
+                likedShortsSection
                 menuSection
             }
             .padding(.horizontal, 20)
@@ -27,7 +36,12 @@ struct SettingsView: View {
             .padding(.bottom, 24)
         }
         .background(AppTheme.background)
+        .sheet(isPresented: $showRecharge) {
+            rechargeSheet
+        }
     }
+
+    // MARK: - Header
 
     private var headerSection: some View {
         HStack(alignment: .center, spacing: 14) {
@@ -41,22 +55,296 @@ struct SettingsView: View {
                 Text(displayHandle)
                     .font(.app(13))
                     .foregroundStyle(AppTheme.secondaryText)
+                    .lineLimit(1)
             }
 
-            Spacer()
+            Spacer(minLength: 8)
+
+            creditChip
 
             Button(action: onOpenAppSettings) {
                 Image(systemName: "gearshape")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(AppTheme.primaryText)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 34, height: 34)
                     .background(AppTheme.surface, in: Circle())
                     .overlay { Circle().stroke(AppTheme.border, lineWidth: 1) }
             }
             .buttonStyle(.plain)
         }
-        .padding(.bottom, 4)
+        .padding(.bottom, 2)
     }
+
+    // 우상단 작은 크레딧 칩 → 탭하면 충전 시트
+    private var creditChip: some View {
+        Button {
+            showRecharge = true
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color.orange)
+                Text(creditBalance.formatted())
+                    .font(.app(13, weight: .bold))
+                    .foregroundStyle(AppTheme.primaryText)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .background(AppTheme.surface, in: Capsule())
+            .overlay { Capsule().stroke(AppTheme.border, lineWidth: 1) }
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 멤버십 배너
+
+    private var membershipBanner: some View {
+        Button(action: onOpenPlans) {
+            HStack(spacing: 14) {
+                Image(systemName: "crown.fill")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(.white.opacity(0.2), in: Circle())
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("프리미엄 멤버십")
+                        .font(.app(15, weight: .bold))
+                        .foregroundStyle(.white)
+                    Text("매일 100 크레딧 · 무제한 영상통화")
+                        .font(.app(12))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.9))
+            }
+            .padding(16)
+            .background(
+                LinearGradient(
+                    colors: [
+                        Color(hue: 0.78, saturation: 0.62, brightness: 0.72),
+                        Color(hue: 0.62, saturation: 0.7, brightness: 0.62),
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: RoundedRectangle(cornerRadius: 18)
+            )
+            .shadow(color: Color(hue: 0.72, saturation: 0.6, brightness: 0.6).opacity(0.3), radius: 12, y: 5)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 좋아요한 캐릭터
+
+    private var likedCharactersSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader(title: "좋아요한 캐릭터", icon: "heart.fill", tint: .pink, action: nil)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    ForEach(SampleData.settingsFollowing) { user in
+                        VStack(spacing: 8) {
+                            ZStack(alignment: .bottomTrailing) {
+                                settingsFollowingAvatar(user)
+                                    .frame(width: 64, height: 64)
+                                    .overlay {
+                                        Circle().stroke(AppTheme.primaryText.opacity(0.12), lineWidth: 2)
+                                    }
+
+                                if user.online {
+                                    Circle()
+                                        .fill(Color.green)
+                                        .frame(width: 13, height: 13)
+                                        .overlay { Circle().stroke(AppTheme.background, lineWidth: 2) }
+                                        .offset(x: 2, y: 2)
+                                }
+                            }
+
+                            Text(user.name)
+                                .font(.app(12, weight: .medium))
+                                .foregroundStyle(AppTheme.primaryText)
+                                .lineLimit(1)
+                        }
+                        .frame(width: 70)
+                    }
+
+                    characterViewAllTile
+                }
+                .padding(.horizontal, 2)
+            }
+        }
+    }
+
+    private var characterViewAllTile: some View {
+        Button(action: onViewAllFollowing) {
+            VStack(spacing: 8) {
+                Circle()
+                    .fill(AppTheme.mutedFill)
+                    .frame(width: 64, height: 64)
+                    .overlay {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(AppTheme.secondaryText)
+                    }
+                    .overlay { Circle().stroke(AppTheme.border, lineWidth: 1) }
+
+                Text("전체 보기")
+                    .font(.app(12, weight: .medium))
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .lineLimit(1)
+            }
+            .frame(width: 70)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 좋아요한 숏츠
+
+    private var likedShortsSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader(title: "좋아요한 숏츠", icon: "play.rectangle.fill", tint: AppTheme.primaryText, action: nil)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Array(likedShorts.enumerated()), id: \.offset) { _, name in
+                        likedShortThumb(name)
+                            .frame(width: shortThumbWidth)
+                    }
+
+                    shortsViewAllTile
+                }
+                .padding(.horizontal, 2)
+            }
+        }
+    }
+
+    private var shortsViewAllTile: some View {
+        Button(action: onViewAllShorts) {
+            VStack(spacing: 10) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(AppTheme.secondaryText)
+                Text("전체 보기")
+                    .font(.app(12, weight: .semibold))
+                    .foregroundStyle(AppTheme.secondaryText)
+            }
+            .frame(width: shortThumbWidth, height: shortThumbWidth * 16 / 9)
+            .background(AppTheme.mutedFill, in: RoundedRectangle(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).stroke(AppTheme.border, lineWidth: 1) }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func likedShortThumb(_ name: String) -> some View {
+        Color.clear
+            .aspectRatio(9.0 / 16.0, contentMode: .fit)
+            .overlay {
+                Image(name)
+                    .resizable()
+                    .scaledToFill()
+            }
+            .overlay(alignment: .topTrailing) {
+                Image(systemName: "heart.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.pink)
+                    .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
+                    .padding(7)
+            }
+            .overlay(alignment: .bottomLeading) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
+                    .padding(7)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12).stroke(AppTheme.border, lineWidth: 1)
+            }
+    }
+
+    // MARK: - Menu
+
+    private var menuSection: some View {
+        VStack(spacing: 10) {
+            ForEach(SampleData.settingsMenuItems) { item in
+                settingsMenuRow(item)
+            }
+        }
+    }
+
+    // MARK: - 충전 시트
+
+    private var rechargeSheet: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(spacing: 8) {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Color.orange)
+                    Text("크레딧 충전")
+                        .font(.app(20, weight: .bold))
+                        .foregroundStyle(AppTheme.primaryText)
+                    Spacer()
+                }
+
+                HStack(spacing: 6) {
+                    Text("보유 크레딧")
+                        .font(.app(13))
+                        .foregroundStyle(AppTheme.secondaryText)
+                    Spacer()
+                    Text(creditBalance.formatted())
+                        .font(.app(18, weight: .bold))
+                        .foregroundStyle(AppTheme.primaryText)
+                }
+                .padding(16)
+                .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+                .overlay { RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1) }
+
+                LazyVGrid(columns: packageColumns, spacing: 10) {
+                    ForEach(SampleData.creditPackages) { package in
+                        creditPackageCard(package)
+                    }
+                }
+            }
+            .padding(20)
+        }
+        .background(AppTheme.background)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    // MARK: - Shared header
+
+    private func sectionHeader(title: String, icon: String, tint: Color, action: (() -> Void)?) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(tint)
+            Text(title)
+                .font(.app(16, weight: .bold))
+                .foregroundStyle(AppTheme.primaryText)
+
+            Spacer()
+
+            if let action {
+                Button(action: action) {
+                    Text("전체 보기")
+                        .font(.app(13, weight: .semibold))
+                        .foregroundStyle(AppTheme.secondaryText)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    // MARK: - Header helpers
 
     private var userAvatar: some View {
         Circle()
@@ -105,128 +393,6 @@ struct SettingsView: View {
         String(displayName.prefix(1)).uppercased()
     }
 
-    private var creditCard: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: "bolt.fill")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(AppTheme.primaryText)
-                    Text("크레딧")
-                        .font(.app(14, weight: .semibold))
-                        .foregroundStyle(AppTheme.primaryText)
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(creditBalance.formatted())
-                        .font(.app(28, weight: .bold))
-                        .foregroundStyle(AppTheme.primaryText)
-                    Text("잔액")
-                        .font(.app(12))
-                        .foregroundStyle(AppTheme.secondaryText)
-                }
-            }
-
-            Spacer()
-
-            Button {
-                creditBalance += 100
-            } label: {
-                Text("충전")
-                    .font(.app(13, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 22)
-                    .frame(height: 36)
-                    .background(AppTheme.primaryText, in: Capsule())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(18)
-        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 18))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18).stroke(AppTheme.border, lineWidth: 1)
-        }
-    }
-
-    private var followingSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("팔로잉")
-                    .font(.app(16, weight: .bold))
-                    .foregroundStyle(AppTheme.primaryText)
-                Spacer()
-                Button(action: onViewAllFollowing) {
-                    Text("전체 보기")
-                        .font(.app(13, weight: .semibold))
-                        .foregroundStyle(AppTheme.primaryText)
-                }
-                .buttonStyle(.plain)
-            }
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 14) {
-                    ForEach(SampleData.settingsFollowing) { user in
-                        VStack(spacing: 8) {
-                            ZStack(alignment: .bottomTrailing) {
-                                settingsFollowingAvatar(user)
-                                    .frame(width: 56, height: 56)
-                                    .overlay {
-                                        Circle().stroke(AppTheme.primaryText.opacity(0.15), lineWidth: 2)
-                                    }
-
-                                if user.online {
-                                    Circle()
-                                        .fill(Color.green)
-                                        .frame(width: 12, height: 12)
-                                        .overlay { Circle().stroke(AppTheme.surface, lineWidth: 2) }
-                                        .offset(x: 2, y: 2)
-                                }
-                            }
-
-                            Text(user.name)
-                                .font(.app(11, weight: .medium))
-                                .foregroundStyle(AppTheme.primaryText)
-                                .lineLimit(1)
-                        }
-                        .frame(width: 64)
-                    }
-                }
-            }
-        }
-        .padding(18)
-        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 18))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18).stroke(AppTheme.border, lineWidth: 1)
-        }
-    }
-
-    private var creditRechargeSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 6) {
-                Image(systemName: "bolt.fill")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(AppTheme.primaryText)
-                Text("크레딧 충전")
-                    .font(.app(16, weight: .bold))
-                    .foregroundStyle(AppTheme.primaryText)
-            }
-
-            LazyVGrid(columns: columns, spacing: 10) {
-                ForEach(SampleData.creditPackages) { package in
-                    creditPackageCard(package)
-                }
-            }
-        }
-    }
-
-    private var menuSection: some View {
-        VStack(spacing: 10) {
-            ForEach(SampleData.settingsMenuItems) { item in
-                settingsMenuRow(item)
-            }
-        }
-    }
-
     private func settingsFollowingAvatar(_ user: SettingsFollowingUser) -> some View {
         Group {
             if user.name == "Maya" {
@@ -251,7 +417,7 @@ struct SettingsView: View {
                     )
                     .overlay {
                         Text(String(user.name.prefix(1)))
-                            .font(.app(18, weight: .bold))
+                            .font(.app(20, weight: .bold))
                             .foregroundStyle(.white.opacity(0.9))
                     }
             }
@@ -338,6 +504,6 @@ struct SettingsView: View {
 }
 
 #Preview {
-    SettingsView(onViewAllFollowing: {}, onOpenAppSettings: {})
+    SettingsView(onViewAllFollowing: {}, onViewAllShorts: {}, onOpenPlans: {}, onOpenAppSettings: {})
         .environment(AuthManager())
 }

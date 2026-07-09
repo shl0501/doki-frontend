@@ -15,7 +15,7 @@ struct ContentView: View {
 
     private var showsBottomBar: Bool {
         switch screen {
-        case .explore, .chatRoom, .videoCall, .following, .profile:
+        case .explore, .chatRoom, .videoCall, .following, .profile, .plans:
             false
         default:
             true
@@ -77,11 +77,19 @@ struct ContentView: View {
                     followingReturnScreen = .settings
                     screen = .following
                 },
+                onViewAllShorts: {
+                    activeTab = .shorts
+                    screen = .shorts
+                },
+                onOpenPlans: { screen = .plans },
                 onOpenAppSettings: { screen = .settingsDetail }
             )
 
         case .settingsDetail:
             SettingsDetailView(onBack: { screen = .settings })
+
+        case .plans:
+            PlansView(onBack: { screen = .settings })
 
         case .profile:
             ProfileView(

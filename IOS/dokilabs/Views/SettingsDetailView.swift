@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct SettingsDetailView: View {
+    @Environment(AuthManager.self) private var authManager
+
     let onBack: () -> Void
 
     var body: some View {
@@ -36,6 +38,15 @@ struct SettingsDetailView: View {
                 .foregroundStyle(AppTheme.primaryText)
 
             Spacer()
+
+            Button {
+                authManager.signOut()
+            } label: {
+                Text("로그아웃")
+                    .font(.app(13, weight: .semibold))
+                    .foregroundStyle(AppTheme.urgentRed)
+            }
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
@@ -98,4 +109,5 @@ struct SettingsDetailView: View {
 
 #Preview {
     SettingsDetailView(onBack: {})
+        .environment(AuthManager())
 }
