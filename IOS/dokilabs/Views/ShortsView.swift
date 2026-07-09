@@ -3,48 +3,122 @@ import SwiftUI
 struct ShortsView: View {
     let onProfile: (Character) -> Void
     let onVideoCall: (Character) -> Void
+    var onBack: (() -> Void)? = nil
+    var startItemID: Int? = nil
 
     @State private var likedIDs: Set<Int> = []
     @State private var activeItemID: Int?
     @State private var isMuted = false
+    @State private var filter: ShortsFilter = .all
+
+    enum ShortsFilter: String, CaseIterable {
+        case all = "전체"
+        case liked = "팔로잉"
+    }
+
+    private var items: [ShortItem] {
+        switch filter {
+        case .all:
+            return SampleData.shortItems
+        case .liked:
+            return SampleData.shortItems.filter {
+                SampleData.likedCharacterNames.contains($0.characterName)
+            }
+        }
+    }
 
     var body: some View {
         GeometryReader { geo in
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: 0) {
-                    ForEach(SampleData.shortItems) { item in
-                        ShortPageView(
-                            item: item,
-                            isActive: activeItemID == item.id,
-                            isLiked: likedIDs.contains(item.id),
-                            isMuted: isMuted,
-                            onLike: { toggleLike(item.id) },
-                            onToggleMute: { isMuted.toggle() },
-                            onProfile: {
-                                onProfile(SampleData.character(named: item.characterName))
-                            },
-                            onVideoCall: {
-                                onVideoCall(SampleData.character(named: item.characterName))
-                            }
-                        )
-                        .id(item.id)
-                        .frame(width: geo.size.width, height: geo.size.height)
+            ZStack(alignment: .top) {
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVStack(spacing: 0) {
+                        ForEach(items) { item in
+                            ShortPageView(
+                                item: item,
+                                isActive: activeItemID == item.id,
+                                isLiked: likedIDs.contains(item.id),
+                                isMuted: isMuted,
+                                onLike: { toggleLike(item.id) },
+                                onToggleMute: { isMuted.toggle() },
+                                onProfile: {
+                                    onProfile(SampleData.character(named: item.characterName))
+                                },
+                                onVideoCall: {
+                                    onVideoCall(SampleData.character(named: item.characterName))
+                                }
+                            )
+                            .id(item.id)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                        }
                     }
+                    .scrollTargetLayout()
                 }
-                .scrollTargetLayout()
+                .scrollTargetBehavior(.paging)
+                .scrollBounceBehavior(.basedOnSize, axes: .vertical)
+                .scrollPosition(id: $activeItemID, anchor: .top)
+                .scrollClipDisabled(false)
+                .clipped()
+
+                topBar
             }
-            .scrollTargetBehavior(.paging)
-            .scrollBounceBehavior(.basedOnSize, axes: .vertical)
-            .scrollPosition(id: $activeItemID, anchor: .top)
-            .scrollClipDisabled(false)
-            .clipped()
         }
         .background(.black)
         .clipped()
         .ignoresSafeArea(edges: .top)
         .onAppear {
-            activeItemID = SampleData.shortItems.first?.id
+            activeItemID = startItemID ?? items.first?.id
         }
+        .onChange(of: filter) { _, _ in
+            activeItemID = items.first?.id
+        }
+    }
+
+    private var topBar: some View {
+        ZStack {
+            if onBack == nil {
+                filterPicker
+            }
+
+            HStack {
+                if let onBack {
+                    Button(action: onBack) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 38, height: 38)
+                            .background(.black.opacity(0.35), in: Circle())
+                            .overlay { Circle().stroke(.white.opacity(0.2), lineWidth: 1) }
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 56)
+    }
+
+    private var filterPicker: some View {
+        HStack(spacing: 4) {
+            ForEach(ShortsFilter.allCases, id: \.self) { item in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { filter = item }
+                } label: {
+                    Text(item.rawValue)
+                        .font(.app(13, weight: .semibold))
+                        .foregroundStyle(filter == item ? .white : .white.opacity(0.6))
+                        .padding(.horizontal, 14)
+                        .frame(height: 32)
+                        .background(
+                            filter == item ? Color.white.opacity(0.25) : Color.clear,
+                            in: Capsule()
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .background(.black.opacity(0.35), in: Capsule())
     }
 
     private func toggleLike(_ id: Int) {

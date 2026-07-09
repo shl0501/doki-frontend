@@ -5,6 +5,7 @@ struct SettingsView: View {
 
     let onViewAllFollowing: () -> Void
     let onViewAllShorts: () -> Void
+    let onPlayShort: (Int) -> Void
     let onOpenPlans: () -> Void
     let onOpenAppSettings: () -> Void
 
@@ -144,7 +145,7 @@ struct SettingsView: View {
 
     private var likedCharactersSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionHeader(title: "좋아요한 캐릭터", icon: "heart.fill", tint: .pink, action: nil)
+            sectionHeader(title: "좋아요한 캐릭터", icon: "heart.fill", tint: .pink, action: onViewAllFollowing)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
@@ -173,72 +174,33 @@ struct SettingsView: View {
                         }
                         .frame(width: 70)
                     }
-
-                    characterViewAllTile
                 }
                 .padding(.horizontal, 2)
             }
         }
-    }
-
-    private var characterViewAllTile: some View {
-        Button(action: onViewAllFollowing) {
-            VStack(spacing: 8) {
-                Circle()
-                    .fill(AppTheme.mutedFill)
-                    .frame(width: 64, height: 64)
-                    .overlay {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(AppTheme.secondaryText)
-                    }
-                    .overlay { Circle().stroke(AppTheme.border, lineWidth: 1) }
-
-                Text("전체 보기")
-                    .font(.app(12, weight: .medium))
-                    .foregroundStyle(AppTheme.secondaryText)
-                    .lineLimit(1)
-            }
-            .frame(width: 70)
-        }
-        .buttonStyle(.plain)
     }
 
     // MARK: - 좋아요한 숏츠
 
     private var likedShortsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionHeader(title: "좋아요한 숏츠", icon: "play.rectangle.fill", tint: AppTheme.primaryText, action: nil)
+            sectionHeader(title: "좋아요한 숏츠", icon: "play.rectangle.fill", tint: AppTheme.primaryText, action: onViewAllShorts)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
-                    ForEach(Array(likedShorts.enumerated()), id: \.offset) { _, name in
-                        likedShortThumb(name)
-                            .frame(width: shortThumbWidth)
+                    ForEach(Array(likedShorts.enumerated()), id: \.offset) { index, name in
+                        Button {
+                            onPlayShort(index)
+                        } label: {
+                            likedShortThumb(name)
+                                .frame(width: shortThumbWidth)
+                        }
+                        .buttonStyle(.plain)
                     }
-
-                    shortsViewAllTile
                 }
                 .padding(.horizontal, 2)
             }
         }
-    }
-
-    private var shortsViewAllTile: some View {
-        Button(action: onViewAllShorts) {
-            VStack(spacing: 10) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(AppTheme.secondaryText)
-                Text("전체 보기")
-                    .font(.app(12, weight: .semibold))
-                    .foregroundStyle(AppTheme.secondaryText)
-            }
-            .frame(width: shortThumbWidth, height: shortThumbWidth * 16 / 9)
-            .background(AppTheme.mutedFill, in: RoundedRectangle(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).stroke(AppTheme.border, lineWidth: 1) }
-        }
-        .buttonStyle(.plain)
     }
 
     private func likedShortThumb(_ name: String) -> some View {
@@ -504,6 +466,6 @@ struct SettingsView: View {
 }
 
 #Preview {
-    SettingsView(onViewAllFollowing: {}, onViewAllShorts: {}, onOpenPlans: {}, onOpenAppSettings: {})
+    SettingsView(onViewAllFollowing: {}, onViewAllShorts: {}, onPlayShort: { _ in }, onOpenPlans: {}, onOpenAppSettings: {})
         .environment(AuthManager())
 }

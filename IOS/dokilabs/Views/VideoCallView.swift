@@ -8,6 +8,7 @@ struct VideoCallView: View {
     @State private var messages: [ChatMessage] = []
     @State private var input = ""
     @State private var muted = false
+    @State private var isSpeaking = false
     @State private var showChatLog = true
     @State private var queuedResponse: CallSessionQueueItem?
     @State private var pendingResponses: [UUID: PendingCallResponse] = [:]
@@ -47,11 +48,23 @@ struct VideoCallView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
+                if isSpeaking {
+                    HStack(spacing: 6) {
+                        Image(systemName: "waveform")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("말하는 중")
+                            .font(.app(11, weight: .bold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .background(AppTheme.callGreen, in: Capsule())
+                    .transition(.scale.combined(with: .opacity))
+                    .padding(.bottom, 8)
+                }
+
                 inputBar
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
-
-                controlBar
                     .padding(.bottom, 28)
             }
 
@@ -108,26 +121,20 @@ struct VideoCallView: View {
 
             Spacer()
 
-            Button {
-                showChatLog.toggle()
-            } label: {
-                Image(systemName: showChatLog ? "captions.bubble.fill" : "captions.bubble")
-                    .font(.system(size: 15, weight: .semibold))
+            Button(action: onBack) {
+                Image(systemName: "phone.down.fill")
+                    .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(.white.opacity(0.18), in: Circle())
+                    .frame(width: 44, height: 44)
+                    .background(AppTheme.hangUpRed, in: Circle())
+                    .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
             }
             .buttonStyle(.plain)
         }
         .overlay {
-            VStack(spacing: 2) {
-                Text(character.name)
-                    .font(.app(17, weight: .bold))
-                    .foregroundStyle(.white)
-                Text("@\(character.handle)")
-                    .font(.app(11))
-                    .foregroundStyle(.white.opacity(0.65))
-            }
+            Text(character.name)
+                .font(.app(17, weight: .bold))
+                .foregroundStyle(.white)
         }
     }
 
@@ -161,7 +168,32 @@ struct VideoCallView: View {
     }
 
     private var inputBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
+            Button {
+                showChatLog.toggle()
+            } label: {
+                Image(systemName: showChatLog ? "captions.bubble.fill" : "captions.bubble")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(.white.opacity(0.15), in: Circle())
+                    .overlay { Circle().stroke(.white.opacity(0.2), lineWidth: 1) }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                withAnimation(.easeOut(duration: 0.15)) { isSpeaking.toggle() }
+            } label: {
+                Image(systemName: isSpeaking ? "mic.fill" : "mic")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(isSpeaking ? AppTheme.callGreen : .white.opacity(0.15), in: Circle())
+                    .overlay { Circle().stroke(isSpeaking ? .clear : .white.opacity(0.2), lineWidth: 1) }
+                    .scaleEffect(isSpeaking ? 1.06 : 1)
+            }
+            .buttonStyle(.plain)
+
             TextField("메시지 입력...", text: $input)
                 .font(.app(14))
                 .foregroundStyle(.white)
@@ -180,27 +212,6 @@ struct VideoCallView: View {
             }
             .buttonStyle(.plain)
             .disabled(!canSend)
-        }
-    }
-
-    private var controlBar: some View {
-        HStack(spacing: 36) {
-            controlButton(
-                systemName: muted ? "mic.slash.fill" : "mic.fill",
-                action: { muted.toggle() }
-            )
-
-            Button(action: onBack) {
-                Image(systemName: "phone.down.fill")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 64, height: 64)
-                    .background(AppTheme.hangUpRed, in: Circle())
-                    .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
-            }
-            .buttonStyle(.plain)
-
-            controlButton(systemName: "video.fill", action: {})
         }
     }
 
@@ -269,21 +280,9 @@ struct VideoCallView: View {
     }
 
     private func appendMessage(fromMe: Bool, text: String) {
-        let message = ChatMessage(id: nextMessageID, fromMe: fromMe, text: text)
+        let message = ChatMessage(id: nextMessageID, fromMe: fromMe, text: text, kind: .call)
         nextMessageID += 1
         messages.append(message)
-    }
-
-    private func controlButton(systemName: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 56, height: 56)
-                .background(.white.opacity(0.15), in: Circle())
-                .overlay { Circle().stroke(.white.opacity(0.25), lineWidth: 1) }
-        }
-        .buttonStyle(.plain)
     }
 }
 

@@ -30,6 +30,13 @@ struct ChatMessage: Identifiable {
     let id: Int
     let fromMe: Bool
     let text: String
+    var kind: Kind = .normal
+
+    enum Kind {
+        case normal   // 일반 텍스트 채팅
+        case divider  // "———— 23:45 통화 종료 ————" 같은 구분선
+        case call     // 영상통화 중 나눈 메시지 (식별 표시)
+    }
 }
 
 struct ChatRow: Identifiable {
@@ -114,6 +121,7 @@ enum AppScreen: Equatable {
     case settings
     case settingsDetail
     case plans
+    case shortsPlayer(Int)
     case profile
     case chat
     case following
@@ -305,7 +313,11 @@ enum SampleData {
     static let initialChatMessages: [ChatMessage] = [
         ChatMessage(id: 1, fromMe: false, text: "오늘 왜 이렇게 늦게 왔어?"),
         ChatMessage(id: 2, fromMe: true, text: "미안, 지금 왔어."),
-        ChatMessage(id: 3, fromMe: false, text: "그럼 오늘은 이미지로 설명해줘."),
+        ChatMessage(id: 3, fromMe: false, text: "23:40 통화 시작", kind: .divider),
+        ChatMessage(id: 4, fromMe: false, text: "얼굴 보니까 좋다 🥰", kind: .call),
+        ChatMessage(id: 5, fromMe: true, text: "나도, 목소리 들으니까 마음이 놓여", kind: .call),
+        ChatMessage(id: 6, fromMe: false, text: "23:45 통화 종료", kind: .divider),
+        ChatMessage(id: 7, fromMe: false, text: "아까 못다 한 얘기, 이미지로 설명해줄게.", kind: .normal),
     ]
 
     static let videoMessages = [
@@ -315,6 +327,9 @@ enum SampleData {
     ]
 
     static let creditBalance = 2_400
+
+    // 내가 좋아요한 캐릭터 (쇼츠 필터용 샘플)
+    static let likedCharacterNames: Set<String> = ["Vivian", "Iris"]
 
     static let subscriptionPlans: [SubscriptionPlan] = [
         SubscriptionPlan(

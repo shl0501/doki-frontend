@@ -15,7 +15,7 @@ struct ContentView: View {
 
     private var showsBottomBar: Bool {
         switch screen {
-        case .explore, .chatRoom, .videoCall, .following, .profile, .plans:
+        case .explore, .chatRoom, .videoCall, .following, .profile, .plans, .shortsPlayer:
             false
         default:
             true
@@ -81,6 +81,11 @@ struct ContentView: View {
                     activeTab = .shorts
                     screen = .shorts
                 },
+                onPlayShort: { index in
+                    let items = SampleData.shortItems
+                    let id = items[index % items.count].id
+                    screen = .shortsPlayer(id)
+                },
                 onOpenPlans: { screen = .plans },
                 onOpenAppSettings: { screen = .settingsDetail }
             )
@@ -90,6 +95,14 @@ struct ContentView: View {
 
         case .plans:
             PlansView(onBack: { screen = .settings })
+
+        case .shortsPlayer(let startID):
+            ShortsView(
+                onProfile: openProfile,
+                onVideoCall: openVideoCall,
+                onBack: { screen = .settings },
+                startItemID: startID
+            )
 
         case .profile:
             ProfileView(

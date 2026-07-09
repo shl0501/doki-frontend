@@ -22,7 +22,7 @@ struct ChatListView: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("대화")
+                Text("통화")
                     .font(.app(26, weight: .bold))
                     .foregroundStyle(AppTheme.primaryText)
 
@@ -33,20 +33,6 @@ struct ChatListView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
             .padding(.top, 8)
-            .padding(.bottom, 12)
-
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(AppTheme.secondaryText)
-                Text("캐릭터 또는 대화 검색")
-                    .font(.app(12))
-                    .foregroundStyle(AppTheme.secondaryText)
-                Spacer()
-            }
-            .padding(.horizontal, 16)
-            .frame(height: 42)
-            .background(AppTheme.mutedFill, in: RoundedRectangle(cornerRadius: 12))
-            .padding(.horizontal, 20)
             .padding(.bottom, 16)
 
             ScrollView {
@@ -341,14 +327,9 @@ struct ChatRoomView: View {
             CharacterArtwork(character: character, isCircle: true)
                 .frame(width: 36, height: 36)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(character.name)
-                    .font(.app(15, weight: .bold))
-                    .foregroundStyle(AppTheme.primaryText)
-                Text("@\(character.handle)")
-                    .font(.app(11))
-                    .foregroundStyle(AppTheme.secondaryText)
-            }
+            Text(character.name)
+                .font(.app(15, weight: .bold))
+                .foregroundStyle(AppTheme.primaryText)
 
             Spacer(minLength: 8)
 
@@ -466,8 +447,39 @@ struct ChatRoomView: View {
         .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
     }
 
+    @ViewBuilder
     private func messageRow(_ message: ChatMessage) -> some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        switch message.kind {
+        case .divider:
+            callDivider(message.text)
+        default:
+            chatBubble(message)
+        }
+    }
+
+    // 카톡처럼 통화 시작/종료 구분선
+    private func callDivider(_ text: String) -> some View {
+        HStack(spacing: 10) {
+            Rectangle().fill(AppTheme.border).frame(height: 1)
+
+            HStack(spacing: 5) {
+                Image(systemName: "phone.fill")
+                    .font(.system(size: 9, weight: .bold))
+                Text(text)
+                    .font(.app(11, weight: .semibold))
+            }
+            .foregroundStyle(AppTheme.secondaryText)
+            .fixedSize()
+
+            Rectangle().fill(AppTheme.border).frame(height: 1)
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func chatBubble(_ message: ChatMessage) -> some View {
+        let isCall = message.kind == .call
+
+        return HStack(alignment: .bottom, spacing: 8) {
             if message.fromMe {
                 Spacer(minLength: 48)
             } else {
@@ -475,26 +487,50 @@ struct ChatRoomView: View {
                     .frame(width: 32, height: 32)
             }
 
-            Text(message.text)
-                .font(.app(14))
-                .foregroundStyle(message.fromMe ? .white : AppTheme.primaryText)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(
-                    message.fromMe ? AppTheme.accentBlue : AppTheme.surface,
-                    in: RoundedRectangle(cornerRadius: 18)
-                )
-                .overlay {
-                    if !message.fromMe {
-                        RoundedRectangle(cornerRadius: 18).stroke(AppTheme.border, lineWidth: 1)
+            VStack(alignment: message.fromMe ? .trailing : .leading, spacing: 3) {
+                if isCall {
+                    HStack(spacing: 4) {
+                        Image(systemName: "video.fill")
+                            .font(.system(size: 9, weight: .bold))
+                        Text("영상통화")
+                            .font(.app(9, weight: .bold))
                     }
+                    .foregroundStyle(AppTheme.callGreen)
                 }
-                .frame(maxWidth: 260, alignment: message.fromMe ? .trailing : .leading)
+
+                Text(message.text)
+                    .font(.app(14))
+                    .foregroundStyle(bubbleTextColor(message, isCall: isCall))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(bubbleBackground(message, isCall: isCall), in: RoundedRectangle(cornerRadius: 18))
+                    .overlay {
+                        if !message.fromMe {
+                            RoundedRectangle(cornerRadius: 18)
+                                .stroke(isCall ? AppTheme.callGreen.opacity(0.35) : AppTheme.border, lineWidth: 1)
+                        }
+                    }
+            }
+            .frame(maxWidth: 260, alignment: message.fromMe ? .trailing : .leading)
 
             if !message.fromMe {
                 Spacer(minLength: 48)
             }
         }
+    }
+
+    private func bubbleBackground(_ message: ChatMessage, isCall: Bool) -> Color {
+        if message.fromMe {
+            return isCall ? AppTheme.callGreen : AppTheme.accentBlue
+        }
+        return isCall ? AppTheme.callGreen.opacity(0.14) : AppTheme.surface
+    }
+
+    private func bubbleTextColor(_ message: ChatMessage, isCall: Bool) -> Color {
+        if message.fromMe {
+            return .white
+        }
+        return AppTheme.primaryText
     }
 
     private func requestButton(_ title: String) -> some View {
