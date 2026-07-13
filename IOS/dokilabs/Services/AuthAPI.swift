@@ -14,6 +14,14 @@ struct GoogleAuthRequest: Encodable {
     }
 }
 
+struct KakaoAuthRequest: Encodable {
+    let accessToken: String
+
+    enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+    }
+}
+
 struct GoogleAuthResponse: Decodable {
     let accessToken: String
     let isNewUser: Bool
@@ -42,25 +50,30 @@ enum AuthAPIError: LocalizedError {
 
 enum AuthAPI {
     static func exchangeAppleIDToken(_ idToken: String) async throws -> GoogleAuthResponse {
-        try await exchangeIDToken(idToken, path: "/api/v1/auth/apple", provider: "Apple")
+        try await exchange(GoogleAuthRequest(idToken: idToken), token: idToken, path: "/api/v1/auth/apple", provider: "Apple")
     }
 
     static func exchangeGoogleIDToken(_ idToken: String) async throws -> GoogleAuthResponse {
-        try await exchangeIDToken(idToken, path: "/api/v1/auth/google", provider: "Google")
+        try await exchange(GoogleAuthRequest(idToken: idToken), token: idToken, path: "/api/v1/auth/google", provider: "Google")
     }
 
-    private static func exchangeIDToken(
-        _ idToken: String,
+    static func exchangeKakaoToken(_ accessToken: String) async throws -> GoogleAuthResponse {
+        try await exchange(KakaoAuthRequest(accessToken: accessToken), token: accessToken, path: "/api/v1/auth/kakao", provider: "Kakao")
+    }
+
+    private static func exchange<Body: Encodable>(
+        _ body: Body,
+        token: String,
         path: String,
         provider: String
     ) async throws -> GoogleAuthResponse {
         let url = AppConfig.apiBaseURL.appending(path: path)
-        AuthLog.info("\(provider) exchange start | url=\(url.absoluteString) | \(AuthLog.tokenFingerprint(idToken))")
+        AuthLog.info("\(provider) exchange start | url=\(url.absoluteString) | \(AuthLog.tokenFingerprint(token))")
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(GoogleAuthRequest(idToken: idToken))
+        request.httpBody = try JSONEncoder().encode(body)
         request.timeoutInterval = 15
 
         let data: Data

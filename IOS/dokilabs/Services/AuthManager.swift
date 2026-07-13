@@ -110,6 +110,39 @@ final class AuthManager {
         }
     }
 
+    func signInWithKakao() async {
+        guard !isLoading else {
+            AuthLog.warning("Kakao sign-in skipped: already loading")
+            return
+        }
+
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+
+        do {
+            let accessToken = try await KakaoAuthService.signIn()
+            AuthLog.info("Kakao sign-in: SDK returned token | \(AuthLog.tokenFingerprint(accessToken))")
+            let session = try await AuthAPI.exchangeKakaoToken(accessToken)
+            TokenStore.save(session: session)
+            currentMember = session.member
+            isNewUser = session.isNewUser
+            isAuthenticated = true
+            isGuest = false
+            AuthLog.info("Kakao sign-in: success | memberId=\(session.member.id)")
+        } catch let error as KakaoAuthError {
+            if case .cancelled = error { return }
+            AuthLog.error("Kakao sign-in: KakaoAuthError | \(error.localizedDescription)")
+            errorMessage = error.localizedDescription
+        } catch let error as AuthAPIError {
+            AuthLog.error("Kakao sign-in: AuthAPIError | \(error.localizedDescription)")
+            errorMessage = error.localizedDescription
+        } catch {
+            AuthLog.error("Kakao sign-in: unknown error | \(error.localizedDescription)")
+            errorMessage = "로그인에 실패했습니다. 잠시 후 다시 시도해 주세요."
+        }
+    }
+
     func signOut() {
         GoogleAuthService.signOut()
         TokenStore.clear()

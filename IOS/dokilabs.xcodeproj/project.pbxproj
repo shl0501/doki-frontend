@@ -8,6 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		173F1C482FEA601000A78738 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = A17F20022FE9200000A78738 /* GoogleSignIn */; };
+		DE0000000000000000000020 /* KakaoSDKCommon in Frameworks */ = {isa = PBXBuildFile; productRef = DE0000000000000000000010 /* KakaoSDKCommon */; };
+		DE0000000000000000000021 /* KakaoSDKAuth in Frameworks */ = {isa = PBXBuildFile; productRef = DE0000000000000000000011 /* KakaoSDKAuth */; };
+		DE0000000000000000000022 /* KakaoSDKUser in Frameworks */ = {isa = PBXBuildFile; productRef = DE0000000000000000000012 /* KakaoSDKUser */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -44,6 +47,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				173F1C482FEA601000A78738 /* GoogleSignIn in Frameworks */,
+				DE0000000000000000000020 /* KakaoSDKCommon in Frameworks */,
+				DE0000000000000000000021 /* KakaoSDKAuth in Frameworks */,
+				DE0000000000000000000022 /* KakaoSDKUser in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -98,6 +104,9 @@
 			name = dokilabs;
 			packageProductDependencies = (
 				A17F20022FE9200000A78738 /* GoogleSignIn */,
+				DE0000000000000000000010 /* KakaoSDKCommon */,
+				DE0000000000000000000011 /* KakaoSDKAuth */,
+				DE0000000000000000000012 /* KakaoSDKUser */,
 			);
 			productName = dokilabs;
 			productReference = 173F1B092FE917D600A78738 /* dokilabs.app */;
@@ -129,6 +138,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				A17F20012FE9200000A78738 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
+				DE0000000000000000000001 /* XCRemoteSwiftPackageReference "kakao-ios-sdk" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 173F1B0A2FE917D600A78738 /* Products */;
@@ -380,6 +390,14 @@
 				minimumVersion = 8.0.0;
 			};
 		};
+		DE0000000000000000000001 /* XCRemoteSwiftPackageReference "kakao-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/kakao/kakao-ios-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.22.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -387,6 +405,21 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A17F20012FE9200000A78738 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
 			productName = GoogleSignIn;
+		};
+		DE0000000000000000000010 /* KakaoSDKCommon */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DE0000000000000000000001 /* XCRemoteSwiftPackageReference "kakao-ios-sdk" */;
+			productName = KakaoSDKCommon;
+		};
+		DE0000000000000000000011 /* KakaoSDKAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DE0000000000000000000001 /* XCRemoteSwiftPackageReference "kakao-ios-sdk" */;
+			productName = KakaoSDKAuth;
+		};
+		DE0000000000000000000012 /* KakaoSDKUser */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DE0000000000000000000001 /* XCRemoteSwiftPackageReference "kakao-ios-sdk" */;
+			productName = KakaoSDKUser;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -8,100 +8,41 @@ struct LoginView: View {
 
     var body: some View {
         ZStack {
+            backgroundLayer
+
             VStack(spacing: 0) {
                 Spacer()
 
+                brand
+                    .padding(.bottom, 36)
+
                 VStack(spacing: 12) {
-                    Text("dokilabs")
-                        .font(.app(34, weight: .bold))
-                        .foregroundStyle(AppTheme.primaryText)
-
-                    Text("AI 캐릭터와 함께하는\n새로운 소셜 경험")
-                        .font(.app(15))
-                        .foregroundStyle(AppTheme.secondaryText)
-                        .multilineTextAlignment(.center)
-                        .lineSpacing(4)
+                    kakaoButton
+                    googleButton
+                    appleButton
                 }
-                .padding(.bottom, 48)
-
-                Button {
-                    authManager.clearLoginError()
-                    Task { await authManager.signInWithGoogle(presenting: presenter) }
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "globe")
-                            .font(.system(size: 18, weight: .semibold))
-
-                        Text("Google로 계속하기")
-                            .font(.app(15, weight: .semibold))
-                    }
-                    .foregroundStyle(AppTheme.primaryText)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 52)
-                    .background(AppTheme.surface, in: Capsule())
-                    .overlay {
-                        Capsule().stroke(AppTheme.border, lineWidth: 1)
-                    }
-                }
-                .buttonStyle(.plain)
-                .disabled(authManager.isLoading)
                 .padding(.horizontal, 24)
 
-                Button {
-                    Task { await signInWithApple() }
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "apple.logo")
-                            .font(.system(size: 18, weight: .semibold))
+                guestButton
+                    .padding(.top, 6)
 
-                        Text("Apple로 계속하기")
-                            .font(.app(15, weight: .semibold))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 52)
-                    .background(.black, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 24)
-                .padding(.top, 12)
-                .disabled(authManager.isLoading)
-
-                Button {
-                    authManager.continueAsGuest()
-                } label: {
-                    Text("둘러보기")
-                        .font(.app(14, weight: .semibold))
-                        .foregroundStyle(AppTheme.secondaryText)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                }
-                .buttonStyle(.plain)
-                .disabled(authManager.isLoading)
-                .padding(.horizontal, 24)
-                .padding(.top, 8)
+                Text("계속 진행하면 이용약관 및 개인정보처리방침에 동의하게 됩니다")
+                    .font(.app(11))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 44)
+                    .padding(.top, 14)
 
                 Spacer()
-                Spacer()
+                    .frame(height: 20)
             }
 
             if authManager.isLoading {
-                Color.black.opacity(0.25)
-                    .ignoresSafeArea()
-
-                VStack(spacing: 12) {
-                    ProgressView()
-                        .controlSize(.large)
-                    Text("로그인 처리 중...")
-                        .font(.app(14, weight: .semibold))
-                        .foregroundStyle(AppTheme.primaryText)
-                }
-                .padding(24)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                loadingOverlay
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AppTheme.background)
+        .background(.black)
         .background {
             GoogleSignInAnchor(viewController: $presenter)
         }
@@ -114,6 +55,130 @@ struct LoginView: View {
             }
         } message: {
             Text(authManager.errorMessage ?? "")
+        }
+    }
+
+    // MARK: - Background
+
+    private var backgroundLayer: some View {
+        ZStack {
+            Image(AppMedia.profileImage)
+                .resizable()
+                .scaledToFill()
+                .ignoresSafeArea()
+
+            LinearGradient(
+                colors: [
+                    .black.opacity(0.35),
+                    .clear,
+                    .black.opacity(0.55),
+                    .black.opacity(0.94),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+        }
+    }
+
+    // MARK: - Brand
+
+    private var brand: some View {
+        VStack(spacing: 10) {
+            Text("dokilabs")
+                .font(.app(40, weight: .bold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
+
+            Text("AI 캐릭터와 나누는\n오늘의 특별한 순간")
+                .font(.app(16))
+                .foregroundStyle(.white.opacity(0.9))
+                .multilineTextAlignment(.center)
+                .lineSpacing(5)
+        }
+    }
+
+    // MARK: - Buttons
+
+    private var kakaoButton: some View {
+        Button {
+            authManager.clearLoginError()
+            Task { await authManager.signInWithKakao() }
+        } label: {
+            socialLabel(icon: "message.fill", title: "카카오로 계속하기", tint: .black.opacity(0.85))
+                .background(Color(red: 254 / 255, green: 229 / 255, blue: 0), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(authManager.isLoading)
+    }
+
+    private var googleButton: some View {
+        Button {
+            authManager.clearLoginError()
+            Task { await authManager.signInWithGoogle(presenting: presenter) }
+        } label: {
+            socialLabel(icon: "globe", title: "Google로 계속하기", tint: .black.opacity(0.8))
+                .background(.white, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(authManager.isLoading)
+    }
+
+    private var appleButton: some View {
+        Button {
+            Task { await signInWithApple() }
+        } label: {
+            socialLabel(icon: "apple.logo", title: "Apple로 계속하기", tint: .white)
+                .background(.black, in: Capsule())
+                .overlay { Capsule().stroke(.white.opacity(0.3), lineWidth: 1) }
+        }
+        .buttonStyle(.plain)
+        .disabled(authManager.isLoading)
+    }
+
+    private func socialLabel(icon: String, title: String, tint: Color) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+            Text(title)
+                .font(.app(15, weight: .semibold))
+        }
+        .foregroundStyle(tint)
+        .frame(maxWidth: .infinity)
+        .frame(height: 54)
+    }
+
+    private var guestButton: some View {
+        Button {
+            authManager.continueAsGuest()
+        } label: {
+            Text("로그인 없이 둘러보기")
+                .font(.app(14, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.75))
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+        }
+        .buttonStyle(.plain)
+        .disabled(authManager.isLoading)
+        .padding(.horizontal, 24)
+    }
+
+    private var loadingOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.35)
+                .ignoresSafeArea()
+
+            VStack(spacing: 12) {
+                ProgressView()
+                    .controlSize(.large)
+                    .tint(.white)
+                Text("로그인 처리 중...")
+                    .font(.app(14, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            .padding(24)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .environment(\.colorScheme, .dark)
         }
     }
 

@@ -1,4 +1,5 @@
 import GoogleSignIn
+import KakaoSDKAuth
 import SwiftUI
 
 @main
@@ -7,13 +8,18 @@ struct dokilabsApp: App {
 
     init() {
         GoogleAuthService.configure()
+        KakaoAuthService.configure()
     }
 
     var body: some Scene {
         WindowGroup {
             AppRootView(authManager: authManager)
                 .onOpenURL { url in
-                    GIDSignIn.sharedInstance.handle(url)
+                    if AuthApi.isKakaoTalkLoginUrl(url) {
+                        _ = AuthController.handleOpenUrl(url: url)
+                    } else {
+                        GIDSignIn.sharedInstance.handle(url)
+                    }
                 }
                 .task {
                     authManager.bootstrap()
