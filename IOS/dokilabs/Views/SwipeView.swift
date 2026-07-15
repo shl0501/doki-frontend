@@ -8,11 +8,18 @@ struct SwipeView: View {
     @State private var imageIndex = 0
     @State private var swipeCards = AppMedia.vivianSwipeCards.shuffled()
     @State private var dragOffset: CGSize = .zero
-    @State private var swipeDirection: SwipeDirection?
+
+    // 탐색 탭에 들어올 때마다 처음에 보여주는 스와이프 안내(코치마크)
+    @State private var showCoach = true
+    @State private var coachHandOffset: CGFloat = -70
 
     private enum SwipeDirection {
         case left, right
     }
+
+    // 방향별 강조 색상
+    private let rejectColor = Color(red: 1.0, green: 0.36, blue: 0.42)   // 거절: 코럴레드
+    private let holdColor = Color(red: 1.0, green: 0.58, blue: 0.12)     // 보류: 주황
 
     private var character: Character {
         SampleData.character(named: "Vivian")
@@ -22,40 +29,56 @@ struct SwipeView: View {
         swipeCards[imageIndex % swipeCards.count].image
     }
 
+    private var nextImageName: String {
+        swipeCards[(imageIndex + 1) % swipeCards.count].image
+    }
+
     var body: some View {
         GeometryReader { geo in
             swipeCard(size: geo.size)
         }
         .background(.black)
+        // 탐색 탭에 들어올 때마다 코치마크를 다시 노출
+        .onAppear { showCoach = true }
     }
 
     private func swipeCard(size: CGSize) -> some View {
-        ZStack(alignment: .bottom) {
-            Image(currentImageName)
-                .resizable()
-                .scaledToFill()
-                .frame(width: size.width, height: size.height)
-                .clipped()
-                .overlay {
-                    LinearGradient(
-                        colors: [.black.opacity(0.92), .black.opacity(0.25), .clear],
-                        startPoint: .bottom,
-                        endPoint: .center
-                    )
-                    .allowsHitTesting(false)
-                }
-                .offset(x: dragOffset.width, y: dragOffset.height * 0.1)
-                .rotationEffect(.degrees(Double(dragOffset.width / 15)))
-                .opacity(swipeDirection == nil ? 1 : 0)
-                .animation(swipeDirection == nil ? .default : .easeOut(duration: 0.3), value: swipeDirection)
+        // 드래그 거리 → 애니메이션 변수 매핑
+        // 시각(축소/투명) 기준은 크게 잡아 드래그 중엔 천천히 줄고, 소멸은 손 뗀 뒤 날아가며 완성
+        let visualThreshold = size.width
+        let commitThreshold = size.width * 0.22                       // 넘김 판정 기준 (낮게)
+        let ratio = min(abs(dragOffset.width) / visualThreshold, 1)   // 0(중앙) ~ 1
+        // 지수적(가속) 축소: 밀어낼수록 더 빠르게 작아져 빨려 들어가듯 사라짐 (1.0 → 0.05)
+        let frontScale = 1 - 0.95 * ratio * ratio
+        // 끝까지 갈수록 서서히 투명 (초반엔 거의 선명하게 유지)
+        let frontOpacity = Double(1 - ratio * ratio * ratio)
+        // 뒤 카드는 대기(0.9)에서 앞으로 올라오며 커짐(1.0)
+        let backScale = 0.9 + 0.1 * ratio
+        let backOpacity = 0.55 + 0.45 * ratio
+
+        return ZStack(alignment: .bottom) {
+            // 뒤에서 대기하는 다음 카드 (스택)
+            cardImage(nextImageName, size: size)
+                .scaleEffect(backScale)
+                .opacity(backOpacity)
+
+            // 최상단 카드 — 밀어낼수록 지수적으로 작아지며 소멸 (기울기 없이 똑바로)
+            cardImage(currentImageName, size: size)
+                .scaleEffect(frontScale)
+                .offset(x: dragOffset.width, y: dragOffset.height * 0.15)
+                .opacity(frontOpacity)
                 .gesture(
                     DragGesture()
                         .onChanged { value in
+                            if showCoach { dismissCoach() }
                             dragOffset = value.translation
                         }
                         .onEnded { value in
-                            if abs(value.translation.width) > 80 {
-                                advance(value.translation.width < 0 ? .left : .right)
+                            // 실제 이동 또는 속도(플릭) 반영 예측 이동이 기준을 넘으면 넘김
+                            let actual = value.translation.width
+                            let predicted = value.predictedEndTranslation.width
+                            if abs(actual) > commitThreshold || abs(predicted) > commitThreshold * 1.8 {
+                                advance(actual < 0 ? .left : .right, width: size.width)
                             } else {
                                 withAnimation(.spring(response: 0.35)) {
                                     dragOffset = .zero
@@ -64,29 +87,125 @@ struct SwipeView: View {
                         }
                 )
 
-            if abs(dragOffset.width) > 20 || swipeDirection != nil {
-                Text("NOPE")
-                    .font(.app(18, weight: .bold))
-                    .foregroundStyle(.pink.opacity(0.9))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(Color.pink.opacity(0.8), lineWidth: 2)
-                    }
-                    .rotationEffect(.degrees(dragOffset.width < 0 || swipeDirection == .left ? 12 : -12))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: dragOffset.width < 0 ? .topLeading : .topTrailing)
-                    .padding(24)
-                    .opacity(min(abs(dragOffset.width) / 80, 1))
-                    .allowsHitTesting(false)
-            }
+            // 스와이프 방향 표시 (컬러 글로우 + 아이콘 배지)
+            directionIndicator(goingLeft: dragOffset.width < 0, intensity: ratio, size: size)
 
             infoPanel
                 .padding(.horizontal, 20)
                 .padding(.bottom, 16)
+
+            // 탐색 탭 진입 시마다 보이는 스와이프 튜토리얼
+            if showCoach {
+                coachOverlay
+                    .transition(.opacity)
+            }
         }
         .frame(width: size.width, height: size.height)
         .clipped()
+    }
+
+    // 스와이프 방향 표시 — 방향 쪽에서 번지는 컬러 글로우 + 프로스티드 글래스 아이콘
+    private func directionIndicator(goingLeft: Bool, intensity: CGFloat, size: CGSize) -> some View {
+        let color = goingLeft ? rejectColor : holdColor
+        let icon = goingLeft ? "xmark" : "clock.fill"
+
+        return ZStack {
+            // 스와이프하는 가장자리에서 안쪽으로 번지는 컬러 그라데이션
+            LinearGradient(
+                colors: [color.opacity(0.5), color.opacity(0.12), .clear],
+                startPoint: goingLeft ? .leading : .trailing,
+                endPoint: goingLeft ? .trailing : .leading
+            )
+
+            // 아이콘 배지
+            Image(systemName: icon)
+                .font(.system(size: 30, weight: .semibold))
+                .foregroundStyle(color)
+                .frame(width: 76, height: 76)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay { Circle().strokeBorder(color.opacity(0.85), lineWidth: 1.5) }
+                .shadow(color: color.opacity(0.55), radius: 16, y: 4)
+                .scaleEffect(0.7 + 0.3 * intensity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: goingLeft ? .leading : .trailing)
+                .padding(.horizontal, 28)
+                .padding(.bottom, 40)
+        }
+        .opacity(Double(min(intensity * 1.15, 1)))
+        .allowsHitTesting(false)
+    }
+
+    // 스와이프 방법을 손가락 애니메이션으로 시연 — 처음 한 번만 노출
+    private var coachOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.6)
+                .ignoresSafeArea()
+
+            VStack(spacing: 30) {
+                Text("스와이프해서 선택하세요")
+                    .font(.app(18, weight: .bold))
+                    .foregroundStyle(.white)
+
+                // 좌 = 거절 / 우 = 보류
+                HStack {
+                    coachDirection(text: "거절", systemImage: "arrow.left", color: .pink)
+                    Spacer()
+                    coachDirection(text: "보류", systemImage: "arrow.right", color: .yellow)
+                }
+                .padding(.horizontal, 36)
+
+                // 좌우로 둥둥 움직이는 손가락
+                Image(systemName: "hand.point.up.left.fill")
+                    .font(.system(size: 48))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
+                    .rotationEffect(.degrees(coachHandOffset > 0 ? -12 : 12))
+                    .offset(x: coachHandOffset)
+
+                Text("아무 곳이나 탭하면 시작해요")
+                    .font(.app(12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.7))
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { dismissCoach() }
+        .onAppear {
+            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
+                coachHandOffset = 70
+            }
+        }
+    }
+
+    private func coachDirection(text: String, systemImage: String, color: Color) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .font(.system(size: 22, weight: .bold))
+            Text(text)
+                .font(.app(15, weight: .bold))
+        }
+        .foregroundStyle(color)
+    }
+
+    private func dismissCoach() {
+        withAnimation(.easeOut(duration: 0.3)) {
+            showCoach = false
+        }
+    }
+
+    // 카드 이미지 (현재/다음 공통 스타일)
+    private func cardImage(_ name: String, size: CGSize) -> some View {
+        Image(name)
+            .resizable()
+            .scaledToFill()
+            .frame(width: size.width, height: size.height)
+            .clipped()
+            .overlay {
+                LinearGradient(
+                    colors: [.black.opacity(0.92), .black.opacity(0.25), .clear],
+                    startPoint: .bottom,
+                    endPoint: .center
+                )
+                .allowsHitTesting(false)
+            }
     }
 
     private var infoPanel: some View {
@@ -136,15 +255,28 @@ struct SwipeView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func advance(_ direction: SwipeDirection) {
-        swipeDirection = direction
-        withAnimation(.easeOut(duration: 0.25)) {
-            dragOffset = CGSize(width: direction == .left ? -500 : 500, height: 0)
+    private func advance(_ direction: SwipeDirection, width: CGFloat) {
+        // 임계값 너머로 끝까지 밀어내 지수 축소를 완성 (scale→0.05, opacity→0)
+        let targetX = direction == .left ? -width * 1.2 : width * 1.2
+        let targetY = -width * 0.35
+
+        // 날아가는 속도 상한: 이동 거리에 비례해 시간을 정해 최대 속도를 넘지 않게
+        let maxSpeed: CGFloat = 800                       // 최대 속도 (pt/s)
+        let distance = hypot(targetX - dragOffset.width, targetY - dragOffset.height)
+        let duration = max(0.35, Double(distance / maxSpeed))
+
+        withAnimation(.easeOut(duration: duration)) {
+            dragOffset = CGSize(width: targetX, height: targetY)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
-            imageIndex = (imageIndex + 1) % swipeCards.count
-            swipeDirection = nil
-            dragOffset = .zero
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+            // 다음 카드로 교체 + 리셋은 애니메이션 없이 즉시 처리 (튐 방지)
+            // 뒤 카드가 이미 scale 1.0으로 올라와 있어 자연스럽게 최상단으로 이어짐
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) {
+                imageIndex = (imageIndex + 1) % swipeCards.count
+                dragOffset = .zero
+            }
         }
     }
 }
