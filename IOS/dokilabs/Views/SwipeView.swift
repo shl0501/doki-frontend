@@ -13,6 +13,64 @@ struct SwipeView: View {
 
     // 탐색 탭에 들어올 때마다 처음에 보여주는 스와이프 안내(코치마크)
     @State private var showCoach = true
+    /// 잠긴 채팅을 눌렀을 때 이유를 잠깐 알린다.
+    @State private var chatLockedToast = false
+    /// 좋아요한 캐릭터 id. 낙관적으로 먼저 뒤집고 서버 실패 시 되돌린다.
+    @State private var likedIDs: Set<String> = []
+    @State private var likeBurst = 0
+
+    private static let romance = Color(red: 1.0, green: 0.34, blue: 0.54)
+
+    private var isGirlfriend: Bool { RelationshipStage.isGirlfriend(character.id) }
+
+    private var isLiked: Bool { likedIDs.contains(character.id) }
+
+    /// 관심 표시. 여기서 누른 좋아요가 MY 탭의 '관심있는 캐릭터'로 모인다.
+    private var likeButton: some View {
+        Button { toggleLike() } label: {
+            Image(systemName: isLiked ? "heart.fill" : "heart")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(isLiked ? Self.romance : .white)
+                .frame(width: 44, height: 44)
+                .background(.black.opacity(0.3), in: Circle())
+                .overlay { Circle().stroke(.white.opacity(0.35), lineWidth: 1.5) }
+                .shadow(color: isLiked ? Self.romance.opacity(0.5) : .clear, radius: 8)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 더블탭은 '좋아요 켜기'만 한다. 실수로 두 번 눌러 취소되면 억울하다.
+    private func likeOnDoubleTap() {
+        guard !isLiked else {
+            likeBurst += 1   // 이미 좋아요면 연출만
+            return
+        }
+        toggleLike()
+    }
+
+    private func toggleLike() {
+        guard let cid = Int(character.id) else { return }
+        let wasLiked = isLiked
+        withAnimation(.spring(response: 0.3)) {
+            if wasLiked { likedIDs.remove(character.id) } else { likedIDs.insert(character.id) }
+        }
+        if !wasLiked { likeBurst += 1 }
+
+        Task {
+            let ok = await FollowActionAPI.setFollowed(characterID: cid, followed: !wasLiked)
+            if !ok {
+                if wasLiked { likedIDs.insert(character.id) } else { likedIDs.remove(character.id) }
+            }
+        }
+    }
+
+    private func showChatLockedToast() {
+        withAnimation(.spring(response: 0.35)) { chatLockedToast = true }
+        Task {
+            try? await Task.sleep(nanoseconds: 2_200_000_000)
+            withAnimation(.easeOut(duration: 0.25)) { chatLockedToast = false }
+        }
+    }
     @State private var coachHandOffset: CGFloat = -70
 
     private enum SwipeDirection {
@@ -71,12 +129,24 @@ struct SwipeView: View {
         .task { await loadFeed() }
     }
 
+    /// 탐색에 보여줄 순서. 서버는 id 오름차순으로 주는데 노출 순서는 따로 정한다.
+    /// 목록에 없는 캐릭터는 뒤에 id 순으로 붙는다.
+    private static let preferredOrder = [2, 3, 4, 1]
+
+    private static func ordered(_ items: [ExploreCharacter]) -> [ExploreCharacter] {
+        items.sorted { a, b in
+            let ra = preferredOrder.firstIndex(of: a.id) ?? preferredOrder.count + a.id
+            let rb = preferredOrder.firstIndex(of: b.id) ?? preferredOrder.count + b.id
+            return ra < rb
+        }
+    }
+
     private func loadFeed() async {
         guard feed.isEmpty else { return }
         do {
             let response = try await ExploreAPI.fetch()
             if !response.characters.isEmpty {
-                feed = response.characters
+                feed = Self.ordered(response.characters)
                 imageIndex = 0
             }
         } catch {
@@ -113,6 +183,9 @@ struct SwipeView: View {
                     )
                     .opacity(slot.isFront ? frontOpacity : backOpacity)
                     .zIndex(slot.isFront ? 1 : 0)
+                    .onTapGesture(count: 2) {
+                        if slot.isFront { likeOnDoubleTap() }
+                    }
                     .gesture(
                         dragGesture(commitThreshold: commitThreshold, width: size.width),
                         including: slot.isFront ? .all : .subviews
@@ -127,6 +200,30 @@ struct SwipeView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 16)
                 .zIndex(3)
+
+            HeartBurstEffect(trigger: likeBurst)
+                .zIndex(4)
+
+            if chatLockedToast {
+                VStack {
+                    Spacer()
+                    HStack(spacing: 7) {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("여자친구가 되면 채팅할 수 있어요")
+                            .font(.app(13, weight: .semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 11)
+                    .background(.black.opacity(0.82), in: Capsule())
+                    .overlay { Capsule().stroke(.white.opacity(0.15), lineWidth: 1) }
+                    .padding(.bottom, 210)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .zIndex(5)
+                .allowsHitTesting(false)
+            }
 
             // 탐색 탭 진입 시마다 보이는 스와이프 튜토리얼
             if showCoach {
@@ -292,9 +389,29 @@ struct SwipeView: View {
 
     private var infoPanel: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(character.name)
-                .font(.app(28, weight: .bold))
-                .foregroundStyle(.white)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(character.name)
+                    .font(.app(28, weight: .bold))
+                    .foregroundStyle(.white)
+
+                if isGirlfriend {
+                    HStack(spacing: 4) {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 9, weight: .bold))
+                        Text("여자친구")
+                            .font(.app(11, weight: .bold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 9)
+                    .frame(height: 22)
+                    .background(Self.romance, in: Capsule())
+                    .shadow(color: Self.romance.opacity(0.5), radius: 6, y: 2)
+                }
+
+                Spacer()
+
+                likeButton
+            }
 
             if let card = currentRemote {
                 HStack(spacing: 8) {
@@ -327,7 +444,7 @@ struct SwipeView: View {
             }
 
             Button { onVideoCall(character) } label: {
-                Label("영상통화하기", systemImage: "video.fill")
+                Label(isGirlfriend ? "영상통화하기" : "통화 도전하기", systemImage: "video.fill")
                     .font(.app(12, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
@@ -340,14 +457,26 @@ struct SwipeView: View {
             .padding(.top, 12)
 
             HStack(spacing: 10) {
-                Button { onChat(character) } label: {
-                    Label("채팅하기", systemImage: "message.fill")
-                        .font(.app(11, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 32)
-                        .background(.white.opacity(0.18), in: Capsule())
-                        .overlay { Capsule().stroke(.white.opacity(0.28), lineWidth: 1) }
+                Button {
+                    if isGirlfriend {
+                        onChat(character)
+                    } else {
+                        showChatLockedToast()
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: isGirlfriend ? "message.fill" : "lock.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("채팅하기")
+                            .font(.app(11, weight: .semibold))
+                    }
+                    .foregroundStyle(.white.opacity(isGirlfriend ? 1 : 0.4))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 32)
+                    .background(.white.opacity(isGirlfriend ? 0.18 : 0.08), in: Capsule())
+                    .overlay {
+                        Capsule().stroke(.white.opacity(isGirlfriend ? 0.28 : 0.14), lineWidth: 1)
+                    }
                 }
                 .buttonStyle(.plain)
 

@@ -19,6 +19,23 @@ enum AppMedia {
     }
     static let profileImage = "profile"
     static let callVideo = "call"
+
+    /// 통화 결과 영상. 파일은 dokilabs/Resources/ 에 둔다.
+    static let callResultSuccess = "result_success"
+    static let callResultFail = "result_fail"
+
+    /// 로그인 화면 배경 영상(이서연 프로필 영상).
+    /// 로그인 전에는 토큰이 없어 서버에서 못 받아오니 번들에 둔다. 배경이라 소리는 뺐다.
+    static let loginBackgroundVideo = "login_bg"
+
+    /// 다음에 틀 결과. 아직 판정 로직이 없어 성공/실패를 번갈아 낸다.
+    /// 통화를 넘겨도 이어지도록 순번을 저장한다.
+    static func nextCallResultIsSuccess() -> Bool {
+        let key = "dokilabs.callResultIndex"
+        let index = UserDefaults.standard.integer(forKey: key)
+        UserDefaults.standard.set(index + 1, forKey: key)
+        return index % 2 == 0
+    }
     static let highlightVideos = ["highlight1", "highlight2", "highlight3"]
     static let highlightVideosExpanded = highlightVideos + highlightVideos
 

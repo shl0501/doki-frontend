@@ -9,8 +9,36 @@ struct SettingsView: View {
     let onOpenPlans: () -> Void
     let onOpenAppSettings: () -> Void
 
-    @State private var creditBalance = SampleData.creditBalance
+    /// 서버 잔액. 목데이터를 쓰면 실제와 달라 결제·통화 비용 판단이 틀어진다.
+    @State private var creditBalance = 0
+    @State private var me: MemberMe?
     @State private var showRecharge = false
+    /// 좋아요(팔로우)한 캐릭터 + 대화한 적 있는 캐릭터를 합친 목록.
+    @State private var interestedCharacters: [InterestedCharacter] = []
+
+    private func loadMe() async {
+        guard let profile = try? await MemberAPI.me() else { return }
+        me = profile
+        creditBalance = profile.creditBalance
+    }
+
+    private func loadInterested() async {
+        async let followed = try? FollowAPI.following()
+        async let talked = try? ConversationAPI.list()
+
+        var merged: [Int: InterestedCharacter] = [:]
+        for c in (await followed) ?? [] {
+            merged[c.id] = InterestedCharacter(
+                id: String(c.id), name: c.name ?? "", photoURL: c.profilePhotoURL.flatMap(URL.init(string:))
+            )
+        }
+        for row in (await talked) ?? [] where merged[row.characterId] == nil {
+            merged[row.characterId] = InterestedCharacter(
+                id: String(row.characterId), name: row.characterName ?? "", photoURL: nil
+            )
+        }
+        interestedCharacters = merged.values.sorted { $0.id < $1.id }
+    }
 
     private let shortThumbWidth: CGFloat = 112
     private let packageColumns = [
@@ -28,7 +56,8 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 24) {
                 headerSection
                 membershipBanner
-                likedCharactersSection
+                girlfriendSection
+                interestedCharactersSection
                 likedShortsSection
                 menuSection
             }
@@ -37,6 +66,8 @@ struct SettingsView: View {
             .padding(.bottom, 24)
         }
         .background(AppTheme.background)
+        .task { await loadMe() }
+        .task { await loadInterested() }
         .sheet(isPresented: $showRecharge) {
             rechargeSheet
         }
@@ -141,42 +172,77 @@ struct SettingsView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - 좋아요한 캐릭터
+    // MARK: - 내 여자친구
 
-    private var likedCharactersSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionHeader(title: "좋아요한 캐릭터", icon: "heart.fill", tint: .pink, action: onViewAllFollowing)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 16) {
-                    ForEach(SampleData.settingsFollowing) { user in
-                        VStack(spacing: 8) {
-                            ZStack(alignment: .bottomTrailing) {
-                                settingsFollowingAvatar(user)
-                                    .frame(width: 64, height: 64)
-                                    .overlay {
-                                        Circle().stroke(AppTheme.primaryText.opacity(0.12), lineWidth: 2)
-                                    }
-
-                                if user.online {
-                                    Circle()
-                                        .fill(Color.green)
-                                        .frame(width: 13, height: 13)
-                                        .overlay { Circle().stroke(AppTheme.background, lineWidth: 2) }
-                                        .offset(x: 2, y: 2)
-                                }
-                            }
-
-                            Text(user.name)
-                                .font(.app(12, weight: .medium))
-                                .foregroundStyle(AppTheme.primaryText)
-                                .lineLimit(1)
-                        }
-                        .frame(width: 70)
-                    }
-                }
-                .padding(.horizontal, 2)
+    /// 여자친구가 된 캐릭터만. 관심 목록과 성격이 달라 위로 뺀다.
+    @ViewBuilder
+    private var girlfriendSection: some View {
+        let mine = interestedCharacters.filter { RelationshipStage.isGirlfriend($0.id) }
+        if !mine.isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                sectionHeader(title: "내 여자친구", icon: "heart.fill", tint: Self.romance, action: nil)
+                characterRow(mine, tint: Self.romance)
             }
+        }
+    }
+
+    // MARK: - 관심있는 캐릭터
+
+    /// 한 번이라도 대화한 캐릭터 + 좋아요만 눌러둔 캐릭터를 함께 담는다.
+    /// 둘을 나누면 사용자 입장에서 구분할 이유가 없어 하나로 묶었다.
+    @ViewBuilder
+    private var interestedCharactersSection: some View {
+        let others = interestedCharacters.filter { !RelationshipStage.isGirlfriend($0.id) }
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader(
+                title: "관심있는 캐릭터", icon: "sparkles",
+                tint: AppTheme.primaryText, action: onViewAllFollowing
+            )
+            if others.isEmpty {
+                Text("아직 관심있는 캐릭터가 없어요")
+                    .font(.app(12))
+                    .foregroundStyle(AppTheme.secondaryText.opacity(0.8))
+                    .padding(.vertical, 10)
+            } else {
+                characterRow(others, tint: AppTheme.secondaryText)
+            }
+        }
+    }
+
+    private static let romance = Color(red: 1.0, green: 0.34, blue: 0.54)
+
+    private func characterRow(_ items: [InterestedCharacter], tint: Color) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 16) {
+                ForEach(items) { item in
+                    VStack(spacing: 8) {
+                        ZStack(alignment: .bottomTrailing) {
+                            RemoteCharacterImage(
+                                character: item.asCharacter, url: item.photoURL, isCircle: true
+                            )
+                            .frame(width: 64, height: 64)
+                            .overlay { Circle().stroke(tint.opacity(0.35), lineWidth: 2) }
+
+                            if RelationshipStage.isGirlfriend(item.id) {
+                                Image(systemName: "heart.fill")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 20, height: 20)
+                                    .background(Self.romance, in: Circle())
+                                    .overlay { Circle().stroke(AppTheme.background, lineWidth: 2) }
+                                    .offset(x: 2, y: 2)
+                            }
+                        }
+
+                        Text(item.name)
+                            .font(.app(12, weight: .medium))
+                            .foregroundStyle(AppTheme.primaryText)
+                            .lineLimit(1)
+                    }
+                    .frame(width: 70)
+                }
+            }
+            .padding(.horizontal, 2)
         }
     }
 
@@ -332,10 +398,11 @@ struct SettingsView: View {
         if authManager.isGuest {
             return "게스트"
         }
-        if let nickname = authManager.currentMember?.nickname, !nickname.isEmpty {
+        // 서버 값이 최신이다. 로컬 토큰에 담긴 값은 로그인 시점 스냅샷이라 뒤처질 수 있다.
+        if let nickname = me?.nickname ?? authManager.currentMember?.nickname, !nickname.isEmpty {
             return nickname
         }
-        if let email = authManager.currentMember?.email, !email.isEmpty {
+        if let email = me?.email ?? authManager.currentMember?.email, !email.isEmpty {
             return email.components(separatedBy: "@").first ?? email
         }
         return "사용자"
@@ -345,7 +412,7 @@ struct SettingsView: View {
         if authManager.isGuest {
             return "로그인 후 모든 기능을 이용할 수 있어요"
         }
-        if let email = authManager.currentMember?.email, !email.isEmpty {
+        if let email = me?.email ?? authManager.currentMember?.email, !email.isEmpty {
             return email
         }
         return "@user"

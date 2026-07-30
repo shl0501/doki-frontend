@@ -1,6 +1,63 @@
 import SwiftUI
 
+
+/// 쇼츠 탭 첫 화면 — 인스타 릴스처럼 썸네일 격자.
+/// 한 칸을 누르면 그 항목부터 기존 전체화면 플레이어가 열린다.
 struct ShortsView: View {
+    let onProfile: (Character) -> Void
+    let onVideoCall: (Character) -> Void
+
+    @State private var playingItemID: Int?
+
+    private let items = SampleData.shortItems
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
+
+    var body: some View {
+        // 탭 바에 이미 '숏츠'라고 적혀 있어 화면 안 제목은 자리만 먹는다.
+        // 제목을 빼고 그리드가 화면을 꽉 쓰게 둔다.
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 2) {
+                ForEach(items) { item in
+                    Button { playingItemID = item.id } label: {
+                        cell(item)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.top, 2)
+        }
+        .background(.black)
+        .fullScreenCover(item: Binding(
+            get: { playingItemID.map(ShortsStart.init(id:)) },
+            set: { playingItemID = $0?.id }
+        )) { start in
+            ShortsPlayerView(
+                onProfile: onProfile,
+                onVideoCall: onVideoCall,
+                onBack: { playingItemID = nil },
+                startItemID: start.id
+            )
+        }
+    }
+
+    private func cell(_ item: ShortItem) -> some View {
+        Color.clear
+            .aspectRatio(9 / 16, contentMode: .fit)
+            .overlay {
+                VideoThumbnailView(resourceName: item.videoName, hue: item.hue)
+            }
+            .clipped()
+            .contentShape(Rectangle())
+    }
+}
+
+/// fullScreenCover(item:)에 넘기기 위한 Identifiable 래퍼.
+private struct ShortsStart: Identifiable {
+    let id: Int
+}
+
+struct ShortsPlayerView: View {
+
     let onProfile: (Character) -> Void
     let onVideoCall: (Character) -> Void
     var onBack: (() -> Void)? = nil
@@ -9,23 +66,8 @@ struct ShortsView: View {
     @State private var likedIDs: Set<Int> = []
     @State private var activeItemID: Int?
     @State private var isMuted = false
-    @State private var filter: ShortsFilter = .all
 
-    enum ShortsFilter: String, CaseIterable {
-        case all = "전체"
-        case liked = "팔로잉"
-    }
-
-    private var items: [ShortItem] {
-        switch filter {
-        case .all:
-            return SampleData.shortItems
-        case .liked:
-            return SampleData.shortItems.filter {
-                SampleData.likedCharacterNames.contains($0.characterName)
-            }
-        }
-    }
+    private var items: [ShortItem] { SampleData.shortItems }
 
     var body: some View {
         GeometryReader { geo in
@@ -64,21 +106,14 @@ struct ShortsView: View {
         }
         .background(.black)
         .clipped()
-        .ignoresSafeArea(edges: .top)
+        .ignoresSafeArea()
         .onAppear {
             activeItemID = startItemID ?? items.first?.id
-        }
-        .onChange(of: filter) { _, _ in
-            activeItemID = items.first?.id
         }
     }
 
     private var topBar: some View {
         ZStack {
-            if onBack == nil {
-                filterPicker
-            }
-
             HStack {
                 if let onBack {
                     Button(action: onBack) {
@@ -96,29 +131,6 @@ struct ShortsView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 56)
-    }
-
-    private var filterPicker: some View {
-        HStack(spacing: 4) {
-            ForEach(ShortsFilter.allCases, id: \.self) { item in
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { filter = item }
-                } label: {
-                    Text(item.rawValue)
-                        .font(.app(13, weight: .semibold))
-                        .foregroundStyle(filter == item ? .white : .white.opacity(0.6))
-                        .padding(.horizontal, 14)
-                        .frame(height: 32)
-                        .background(
-                            filter == item ? Color.white.opacity(0.25) : Color.clear,
-                            in: Capsule()
-                        )
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(4)
-        .background(.black.opacity(0.35), in: Capsule())
     }
 
     private func toggleLike(_ id: Int) {

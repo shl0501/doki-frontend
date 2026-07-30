@@ -62,16 +62,18 @@ struct LoginView: View {
 
     private var backgroundLayer: some View {
         ZStack {
-            Image(AppMedia.profileImage)
-                .resizable()
-                .scaledToFill()
-                .ignoresSafeArea()
+            LoopingVideoPlayerView(
+                resourceName: AppMedia.loginBackgroundVideo,
+                isMuted: true
+            )
+            .ignoresSafeArea()
 
             LinearGradient(
+                // 영상은 정지 사진보다 시선을 끌어서 글씨가 묻힌다. 중간을 살짝 더 눌렀다.
                 colors: [
-                    .black.opacity(0.35),
-                    .clear,
-                    .black.opacity(0.55),
+                    .black.opacity(0.4),
+                    .black.opacity(0.15),
+                    .black.opacity(0.6),
                     .black.opacity(0.94),
                 ],
                 startPoint: .top,

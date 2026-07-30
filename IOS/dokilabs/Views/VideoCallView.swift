@@ -4,12 +4,14 @@ import SwiftUI
 struct VideoCallView: View {
     let character: Character
     let onBack: () -> Void
+    /// 결과 화면에서 프로필로 건너뛸 때 쓴다.
+    var onProfile: () -> Void = {}
 
     @State private var messages: [ChatMessage] = []
     @State private var input = ""
     @State private var muted = false
-    @State private var isSpeaking = false
     @State private var showChatLog = true
+    @State private var isSpeaking = false
     @State private var queuedResponses: [CallSessionQueueItem] = []
     @State private var pendingResponses: [UUID: PendingCallResponse] = [:]
     // 서버 통화 클립(ADR-0014). idle 은 현재 무드 풀만 플레이어에 넘긴다.
@@ -21,6 +23,32 @@ struct VideoCallView: View {
     @State private var isResponsePlaying = false
     // 전환 순간 검은 화면 대신 깔아 둘 캐릭터 사진.
     @State private var posterURL: URL?
+    /// 한 통화의 턴 제한. 남은 턴이 줄어드는 게 고백 타이밍의 긴장을 만든다.
+    private static let maxTurns = 10
+    /// 내가 보낸 메시지 수 = 소모한 턴.
+    private var usedTurns: Int { messages.filter(\.fromMe).count }
+    private var remainingTurns: Int { max(Self.maxTurns - usedTurns, 0) }
+
+    /// 고백을 열어 주는 최소 턴. 인사만 하고 바로 고백하면 무게가 없다.
+    private static let confessAfterTurns = 3
+
+    /// 재도전 비용. 통화 비용과 같은 값으로 두었다 — 결국 통화를 한 번 더 하는 것이다.
+    /// 서버에 과금이 붙으면 그 값을 받아 쓴다.
+    private static let retryCreditCost = 100
+
+    /// 이번 통화에서 이미 고백했는지. 한 통화에 한 번만 시도할 수 있다.
+    @State private var didConfess = false
+    @State private var showConfessConfirm = false
+    /// 통화 결과. 턴을 다 쓰거나 '대화 마무리하기'를 누르면 재생한다.
+    @State private var result: CallResult?
+
+    /// 여자친구는 더 고백할 게 없고, 턴을 어느 정도 쌓아야 자격이 생긴다.
+    private var canConfess: Bool {
+        !RelationshipStage.isGirlfriend(character.id)
+            && !didConfess
+            && usedTurns >= Self.confessAfterTurns
+            && remainingTurns > 0
+    }
     @State private var speechPlayer: AVPlayer?
     @State private var isSending = false
     @State private var errorMessage: String?
@@ -44,9 +72,9 @@ struct VideoCallView: View {
 
             VStack(spacing: 0) {
                 headerBar
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 12)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 4)
+                    .padding(.bottom, 8)
 
                 Spacer()
 
@@ -69,6 +97,17 @@ struct VideoCallView: View {
                     .transition(.scale.combined(with: .opacity))
                     .padding(.bottom, 8)
                 }
+
+                HStack(spacing: 8) {
+                    stageHint
+                    Spacer(minLength: 8)
+                    if canConfess {
+                        confessButton
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
 
                 inputBar
                     .padding(.horizontal, 16)
@@ -108,6 +147,36 @@ struct VideoCallView: View {
                 // 통화 UI는 다크 테마(흰 글씨) — 라이트 모드에서도 시트를 어둡게 고정해 가독성 확보
                 .preferredColorScheme(.dark)
         }
+        .fullScreenCover(item: $result) { outcome in
+            CallResultView(
+                outcome: outcome,
+                characterName: character.name,
+                stage: RelationshipStage.index(for: character.id) ?? 0,
+                retryCost: Self.retryCreditCost,
+                onRetry: {
+                    result = nil
+                    restartConversation()
+                },
+                onProfile: {
+                    result = nil
+                    onProfile()
+                },
+                onClose: {
+                    result = nil
+                    onBack()
+                }
+            )
+        }
+        .confirmationDialog(
+            "\(character.name)에게 고백할까요?",
+            isPresented: $showConfessConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("고백하기") { confess() }
+            Button("아직이요", role: .cancel) {}
+        } message: {
+            Text("이번 통화에서 한 번만 시도할 수 있어요.")
+        }
         .alert("오류", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -138,35 +207,130 @@ struct VideoCallView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    /// 한 줄로 끝낸다. 이름은 영상만 봐도 누군지 알 수 있어 뺐고,
+    /// 미션·진행은 버튼 사이 남는 폭에 넣어 화면을 더 가리지 않게 했다.
     private var headerBar: some View {
-        HStack {
+        HStack(spacing: 8) {
             Button(action: onBack) {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 34, height: 34)
                     .background(.white.opacity(0.18), in: Circle())
             }
             .buttonStyle(.plain)
 
-            Spacer()
+            Spacer(minLength: 4)
 
-            Button(action: onBack) {
-                Image(systemName: "phone.down.fill")
-                    .font(.system(size: 17, weight: .bold))
+            // 여자친구는 오를 단계가 없어 미션이 의미 없다. 대신 이름을 보여준다.
+            if RelationshipStage.isGirlfriend(character.id) {
+                Text(character.name)
+                    .font(.app(17, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(AppTheme.hangUpRed, in: Circle())
+                    .lineLimit(1)
+            } else {
+                VStack(spacing: 2) {
+                    missionBar
+                    turnText
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            Button { finishConversation() } label: {
+                Text("결과 보기")
+                    .font(.app(12, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 11)
+                    .frame(height: 34)
+                    .background(AppTheme.hangUpRed, in: Capsule())
                     .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
             }
             .buttonStyle(.plain)
         }
-        .overlay {
-            Text(character.name)
-                .font(.app(17, weight: .bold))
+    }
+
+    /// 위: 지금 어떤 미션을 하는 중인지.
+    private var missionBar: some View {
+        let stage = RelationshipStage.index(for: character.id) ?? 1
+        return HStack(spacing: 7) {
+            Text("STAGE \(min(stage, RelationshipStage.names.count))")
+                .font(.app(9, weight: .black))
                 .foregroundStyle(.white)
+                .padding(.horizontal, 6)
+                .frame(height: 15)
+                .background(AppTheme.callGreen.opacity(0.9), in: Capsule())
+
+            Text(CallMission.objective(forStage: stage))
+                .font(.app(11, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 7)
+        .frame(height: 22)
+        .background(.black.opacity(0.4), in: Capsule())
+        .overlay { Capsule().stroke(.white.opacity(0.15), lineWidth: 1) }
+    }
+
+    /// 아래: 몇 턴을 썼고 몇 턴이 남았는지.
+    private var turnText: some View {
+        let warning = remainingTurns <= 3
+        let used = min(usedTurns, Self.maxTurns)
+        return HStack(spacing: 5) {
+            Text("\(used)/\(Self.maxTurns)턴")
+                .font(.app(10, weight: .black))
+                .foregroundStyle(warning ? Self.warmOrange : .white)
+
+            Text(remainingTurns > 0
+                 ? "· \(remainingTurns)번 뒤 결과를 봅니다"
+                 : "· 결과를 볼 차례예요")
+                .font(.app(9, weight: .semibold))
+                .foregroundStyle(warning ? Self.warmOrange.opacity(0.9) : .white.opacity(0.7))
+        }
+        .animation(.easeOut(duration: 0.25), value: remainingTurns)
+    }
+
+    private static let warmOrange = Color(red: 1, green: 0.55, blue: 0.32)
+
+    /// 지금 무엇을 할 단계인지 한 줄로 알려 준다.
+    /// 턴만 보여주면 '그래서 뭘 하라는 거지'가 남는다.
+    @ViewBuilder
+    private var stageHint: some View {
+        if let (icon, text, tint) = stageHintContent {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(tint)
+                Text(text)
+                    .font(.app(11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 11)
+            .frame(height: 30)
+            .background(.black.opacity(0.45), in: Capsule())
+            .overlay { Capsule().stroke(.white.opacity(0.15), lineWidth: 1) }
         }
     }
+
+    /// 알릴 게 있을 때만 안내를 띄운다. 고백 전 카운트다운은 재촉처럼 읽혀 뺐다.
+    private var stageHintContent: (String, String, Color)? {
+        if RelationshipStage.isGirlfriend(character.id) {
+            return ("heart.fill", "여자친구와의 통화예요", Self.romancePink)
+        }
+        if didConfess {
+            return ("hourglass", "결과를 기다려요", .white)
+        }
+        if canConfess && remainingTurns <= 3 {
+            return ("exclamationmark.circle.fill", "마지막 기회예요. 지금 고백하세요", Self.warmOrange)
+        }
+        if canConfess {
+            return ("heart.circle.fill", "이제 고백할 수 있어요", Self.romancePink)
+        }
+        return nil
+    }
+
+    private static let romancePink = Color(red: 1, green: 0.4, blue: 0.58)
 
     private var chatLogSection: some View {
         ScrollView {
@@ -309,6 +473,52 @@ struct VideoCallView: View {
         return tiers[abs(action.id) % tiers.count]
     }
 
+    /// 아직 성공/실패 판정이 서버에 없어 번갈아 낸다(통화를 넘겨도 순번이 이어진다).
+    /// 재도전 — 턴과 고백 기록을 비우고 같은 상대와 처음부터 다시 한다.
+    private func restartConversation() {
+        messages.removeAll()
+        nextMessageID = 1
+        didConfess = false
+        queuedResponses.removeAll()
+        pendingResponses.removeAll()
+        input = ""
+        Task { await loadGreetingIfNeeded() }
+    }
+
+    private func finishConversation() {
+        guard result == nil else { return }
+        result = AppMedia.nextCallResultIsSuccess() ? .success : .fail
+    }
+
+    /// 고백은 통화의 클라이맥스라 항상 떠 있으면 무게가 없어진다.
+    /// 한 번이라도 말을 주고받은 뒤에야 나타나고, 얼굴을 가리지 않도록
+    /// 이미 조작 영역인 입력 바 바로 위 오른쪽에 붙인다.
+    private var confessButton: some View {
+        Button {
+            showConfessConfirm = true
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "heart.fill")
+                    .font(.system(size: 12, weight: .bold))
+                Text("고백하기")
+                    .font(.app(13, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .frame(height: 38)
+            .background(
+                LinearGradient(
+                    colors: [Color(red: 1, green: 0.34, blue: 0.54),
+                             Color(red: 1, green: 0.45, blue: 0.42)],
+                    startPoint: .leading, endPoint: .trailing
+                ),
+                in: Capsule()
+            )
+            .shadow(color: Color(red: 1, green: 0.34, blue: 0.54).opacity(0.4), radius: 10, y: 3)
+        }
+        .buttonStyle(.plain)
+    }
+
     private var inputBar: some View {
         HStack(spacing: 8) {
             Button {
@@ -437,6 +647,27 @@ struct VideoCallView: View {
         }
     }
 
+    /// 고백은 결국 '특별한 한 마디'다. 별도 API가 없으므로 대화 흐름을 그대로 태우고,
+    /// 이번 통화에서 다시 못 하도록 잠근다.
+    private func confess() {
+        guard canConfess else { return }
+        didConfess = true
+
+        let line = "사실 계속 생각했어. 나랑 만나줄래?"
+        appendMessage(fromMe: true, text: line)
+
+        Task {
+            isSending = true
+            defer { isSending = false }
+            do {
+                try await send(message: line)
+            } catch {
+                errorMessage = error.localizedDescription
+                didConfess = false   // 전송 자체가 실패했으면 다시 시도할 수 있게
+            }
+        }
+    }
+
     private func sendMessage() {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isSending else { return }
@@ -454,6 +685,12 @@ struct VideoCallView: View {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+
+    /// 턴을 다 쓰면 자동으로 결과로 넘어간다.
+    private func finishIfTurnsExhausted() {
+        guard result == nil, usedTurns >= Self.maxTurns else { return }
+        finishConversation()
     }
 
     private func send(message: String) async throws {
@@ -519,9 +756,203 @@ struct VideoCallView: View {
         let message = ChatMessage(id: nextMessageID, fromMe: fromMe, text: text, kind: .call)
         nextMessageID += 1
         messages.append(message)
+        if fromMe { finishIfTurnsExhausted() }
     }
 }
 
 private struct PendingCallResponse {
     let reply: String
+}
+
+
+/// 통화 결과. 지금은 성공/실패 두 갈래다.
+enum CallResult: String, Identifiable {
+    case success, fail
+    var id: String { rawValue }
+
+    var resourceName: String {
+        self == .success ? AppMedia.callResultSuccess : AppMedia.callResultFail
+    }
+}
+
+/// 결과 영상을 끝까지 보여준 뒤 축포와 함께 결과 문구를 띄운다.
+private struct CallResultView: View {
+    let outcome: CallResult
+    let characterName: String
+    /// 이번 통화로 통과한 단계. 보상 문구와 다음 미션을 여기서 뽑는다.
+    let stage: Int
+    let retryCost: Int
+    let onRetry: () -> Void
+    /// 실패했을 때 프로필로 보낸다 — 뭘 좋아하는지 읽고 오라는 안내와 짝이다.
+    let onProfile: () -> Void
+    let onClose: () -> Void
+
+    @State private var finished = false
+    @State private var burst = 0
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            OneShotVideoPlayerView(resourceName: outcome.resourceName) {
+                guard !finished else { return }
+                withAnimation(.spring(response: 0.5, dampingFraction: 0.75)) { finished = true }
+                if outcome == .success { burst += 1 }
+            }
+            .ignoresSafeArea()
+
+            // 영상이 끝나면 화면을 살짝 눌러 문구가 읽히게 한다.
+            if finished {
+                Color.black.opacity(0.45)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+            }
+
+            HeartBurstEffect(trigger: burst)
+
+            if finished {
+                resultCard
+                    .transition(.scale(scale: 0.86).combined(with: .opacity))
+            }
+        }
+    }
+
+    private var resultCard: some View {
+        VStack(spacing: 0) {
+            Spacer()
+
+            VStack(spacing: 10) {
+                Image(systemName: outcome == .success ? "heart.fill" : "heart.slash.fill")
+                    .font(.system(size: 40, weight: .bold))
+                    .foregroundStyle(outcome == .success ? Self.romance : .white.opacity(0.5))
+                    .shadow(color: outcome == .success ? Self.romance.opacity(0.6) : .clear,
+                            radius: 18)
+
+                Text(outcome == .success ? "미션 성공!" : "이번엔 아쉽게 됐어요")
+                    .font(.app(26, weight: .black))
+                    .foregroundStyle(.white)
+
+                // 실패는 '다음에 또 해보라'로 끝내면 배울 게 없다.
+                // 프로필을 읽고 오라는 구체적인 다음 행동을 준다.
+                Text(outcome == .success
+                     ? CallMission.reward(afterStage: stage).unlocked
+                     : "프로필에서 \(characterName)이 좋아하는 걸 알아보고,\n그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요")
+                    .font(.app(15, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+            }
+            .padding(.horizontal, 28)
+
+            Spacer()
+
+            VStack(spacing: 10) {
+                // 성공했으면 다음 미션으로 바로 이어갈 수 있게 한다.
+                if outcome == .success, let next = CallMission.reward(afterStage: stage).next {
+                    Button(action: onRetry) {
+                        HStack(spacing: 8) {
+                            Image(systemName: next.icon)
+                                .font(.system(size: 14, weight: .bold))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("다음 미션")
+                                    .font(.app(10, weight: .bold))
+                                    .foregroundStyle(.white.opacity(0.75))
+                                Text(next.title)
+                                    .font(.app(16, weight: .bold))
+                            }
+
+                            Spacer()
+
+                            HStack(spacing: 4) {
+                                Image(systemName: "diamond.fill")
+                                    .font(.system(size: 10, weight: .bold))
+                                Text("\(retryCost)")
+                                    .font(.app(13, weight: .bold))
+                            }
+                            .foregroundStyle(.white.opacity(0.92))
+                            .padding(.horizontal, 9)
+                            .frame(height: 24)
+                            .background(.black.opacity(0.22), in: Capsule())
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 58)
+                        .background(
+                            LinearGradient(
+                                colors: [Self.romance, Color(red: 1, green: 0.45, blue: 0.42)],
+                                startPoint: .leading, endPoint: .trailing
+                            ),
+                            in: Capsule()
+                        )
+                        .shadow(color: Self.romance.opacity(0.4), radius: 12, y: 4)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                // 실패는 끝이 아니라 다시 시도할 수 있는 지점이다.
+                if outcome == .fail {
+                    Button(action: onRetry) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 14, weight: .bold))
+                            Text("다시 도전하기")
+                                .font(.app(16, weight: .bold))
+
+                            Spacer()
+
+                            HStack(spacing: 4) {
+                                Image(systemName: "diamond.fill")
+                                    .font(.system(size: 10, weight: .bold))
+                                Text("\(retryCost)")
+                                    .font(.app(13, weight: .bold))
+                            }
+                            .foregroundStyle(.white.opacity(0.92))
+                            .padding(.horizontal, 9)
+                            .frame(height: 24)
+                            .background(.black.opacity(0.22), in: Capsule())
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(AppTheme.callButtonGradient, in: Capsule())
+                        .shadow(color: AppTheme.callGreen.opacity(0.3), radius: 10, y: 3)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                // 실패하면 그냥 내보내지 않고 위 안내대로 프로필로 보낸다.
+                if outcome == .fail {
+                    Button(action: onProfile) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "person.text.rectangle.fill")
+                                .font(.system(size: 14, weight: .bold))
+                            Text("프로필 보러가기")
+                                .font(.app(16, weight: .bold))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(Color.white.opacity(0.2), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Button(action: onClose) {
+                        Text("나중에")
+                            .font(.app(16, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 52)
+                            .background(Color.white.opacity(0.2), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 40)
+        }
+    }
+
+    private static let romance = Color(red: 1.0, green: 0.34, blue: 0.54)
 }

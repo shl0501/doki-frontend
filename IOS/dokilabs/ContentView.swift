@@ -97,7 +97,7 @@ struct ContentView: View {
             PlansView(onBack: { screen = .settings })
 
         case .shortsPlayer(let startID):
-            ShortsView(
+            ShortsPlayerView(
                 onProfile: openProfile,
                 onVideoCall: openVideoCall,
                 onBack: { screen = .settings },
@@ -124,7 +124,8 @@ struct ContentView: View {
                     chatRoomReturnScreen = .chat
                     screen = .chatRoom
                 },
-                onVideoCall: openVideoCall
+                onVideoCall: openVideoCall,
+                onProfile: openProfile
             )
 
         case .following:
@@ -140,7 +141,13 @@ struct ContentView: View {
         case .videoCall:
             VideoCallView(
                 character: chatRoomCharacter,
-                onBack: { screen = videoCallReturnScreen }
+                onBack: { screen = videoCallReturnScreen },
+                // 통화를 끝내고 가는 길이라, 프로필에서 뒤로 가면 통화가 아니라 원래 화면으로 돌아간다.
+                onProfile: {
+                    profileCharacter = chatRoomCharacter
+                    previousScreen = videoCallReturnScreen
+                    screen = .profile
+                }
             )
         }
     }

@@ -1,0 +1,71 @@
+import AVFoundation
+import SwiftUI
+
+/// 번들 영상의 첫 프레임을 뽑아 캐시한다.
+///
+/// 쇼츠 그리드는 한 화면에 열 몇 칸이 동시에 뜨는데, 매번 디코딩하면 스크롤이 끊긴다.
+/// 파일명을 키로 메모리에 담아 두고 두 번째부터는 바로 돌려준다.
+final class VideoThumbnailCache {
+    static let shared = VideoThumbnailCache()
+
+    private let cache = NSCache<NSString, UIImage>()
+    private init() { cache.countLimit = 120 }
+
+    func cached(_ resourceName: String) -> UIImage? {
+        cache.object(forKey: resourceName as NSString)
+    }
+
+    /// 첫 프레임(정확히는 0.1초 지점 — 0초는 검은 프레임인 경우가 많다)을 뽑는다.
+    func thumbnail(for resourceName: String) async -> UIImage? {
+        if let hit = cached(resourceName) { return hit }
+        guard let url = Bundle.main.url(forResource: resourceName, withExtension: "mp4")
+                ?? Bundle.main.url(forResource: resourceName, withExtension: "mov")
+        else { return nil }
+
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 400, height: 700)
+
+        let time = CMTime(seconds: 0.1, preferredTimescale: 600)
+        guard let cgImage = try? await generator.image(at: time).image else { return nil }
+
+        let image = UIImage(cgImage: cgImage)
+        cache.setObject(image, forKey: resourceName as NSString)
+        return image
+    }
+}
+
+/// 영상 썸네일 한 칸. 뽑는 동안에는 캐릭터 색 배경으로 자리를 지킨다.
+struct VideoThumbnailView: View {
+    let resourceName: String?
+    let hue: Double
+
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(hue: hue, saturation: 0.45, brightness: 0.55),
+                    Color(hue: hue + 0.08, saturation: 0.6, brightness: 0.32),
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            }
+        }
+        .task(id: resourceName) {
+            guard let resourceName else { return }
+            if let hit = VideoThumbnailCache.shared.cached(resourceName) {
+                image = hit
+                return
+            }
+            image = await VideoThumbnailCache.shared.thumbnail(for: resourceName)
+        }
+    }
+}

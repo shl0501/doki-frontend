@@ -34,19 +34,31 @@ struct ChatListView: View {
     let onFollowing: () -> Void
     let onRoom: (Character) -> Void
     let onVideoCall: (Character) -> Void
+    /// 도전 중 상대는 채팅이 잠겨 있으므로 프로필로 보낸다.
+    var onProfile: (Character) -> Void = { _ in }
 
-    @State private var showsIncomingCallBanner = true
     @State private var rows: [ConversationRow] = []
     @State private var isLoading = true
     @State private var loadError: String?
+    /// 여자친구 / 도전 중 — 두 성격이 달라 한 화면에 섞기보다 토글로 나눈다.
+    @State private var tab: RelationTab = .girlfriend
 
-    private var incomingCallRow: ConversationRow? {
-        rows.first { $0.urgent }
+    private enum RelationTab: String, CaseIterable {
+        case girlfriend = "여자친구"
+        case challenging = "도전 중"
+
+        var icon: String { self == .girlfriend ? "heart.fill" : "flame.fill" }
     }
 
-    private var recentRows: [ConversationRow] {
-        guard showsIncomingCallBanner, let incoming = incomingCallRow else { return rows }
-        return rows.filter { $0.id != incoming.id }
+    private var recentRows: [ConversationRow] { rows }
+
+    /// 여자친구가 된 상대는 위로 따로 모은다 — 도전 중인 상대와 성격이 다르다.
+    private var girlfriendRows: [ConversationRow] {
+        recentRows.filter { RelationshipStage.isGirlfriend(String($0.characterId)) }
+    }
+
+    private var challengingRows: [ConversationRow] {
+        recentRows.filter { !RelationshipStage.isGirlfriend(String($0.characterId)) }
     }
 
     private func loadConversations() async {
@@ -62,45 +74,16 @@ struct ChatListView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("통화")
-                    .font(.app(26, weight: .bold))
-                    .foregroundStyle(AppTheme.primaryText)
-
-                Text("상대를 선택해 바로 영상통화를 시작하세요")
-                    .font(.app(13))
-                    .foregroundStyle(AppTheme.secondaryText)
+            // 타이틀 대신 토글이 이 화면의 머리 역할을 한다.
+            if !rows.isEmpty {
+                relationTabBar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+                    .padding(.bottom, 16)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 16)
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if showsIncomingCallBanner, let incoming = incomingCallRow {
-                        incomingCallBanner(row: incoming, character: incoming.asCharacter)
-                            .padding(.horizontal, 20)
-                            .padding(.bottom, 20)
-                    }
-
-                    HStack {
-                        Text("최근 대화")
-                            .font(.app(15, weight: .bold))
-                            .foregroundStyle(AppTheme.primaryText)
-
-                        Spacer()
-
-                        Button(action: onFollowing) {
-                            Text("전체보기")
-                                .font(.app(12, weight: .semibold))
-                                .foregroundStyle(AppTheme.secondaryText)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 12)
-
                     if isLoading, rows.isEmpty {
                         ProgressView()
                             .frame(maxWidth: .infinity)
@@ -109,25 +92,174 @@ struct ChatListView: View {
                         emptyState
                     }
 
-                    LazyVStack(spacing: 0) {
-                        ForEach(recentRows) { row in
-                            recentConversationRow(row: row, character: row.asCharacter)
-
-                            if row.id != recentRows.last?.id {
-                                Divider()
-                                    .overlay(AppTheme.border)
-                                    .padding(.leading, 76)
-                                    .padding(.trailing, 20)
+                    if !rows.isEmpty {
+                        switch tab {
+                        case .girlfriend:
+                            if girlfriendRows.isEmpty {
+                                tabEmptyState("아직 여자친구가 된 상대가 없어요")
+                            } else {
+                                rowGroup(girlfriendRows)
+                            }
+                        case .challenging:
+                            if challengingRows.isEmpty {
+                                tabEmptyState("도전 중인 상대가 없어요")
+                            } else {
+                                LazyVStack(spacing: 10) {
+                                    ForEach(challengingRows) { row in
+                                        challengeCard(row)
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                                .padding(.bottom, 16)
                             }
                         }
                     }
-                    .padding(.bottom, 16)
                 }
             }
             .refreshable { await loadConversations() }
         }
         .background(AppTheme.background)
         .task { await loadConversations() }
+    }
+
+    private static let romance = Color(red: 1.0, green: 0.34, blue: 0.54)
+    private static let challenge = Color(red: 1.0, green: 0.52, blue: 0.18)
+
+    private func count(for tab: RelationTab) -> Int {
+        tab == .girlfriend ? girlfriendRows.count : challengingRows.count
+    }
+
+    /// 한 줄짜리 세그먼트. 선택된 쪽만 은은하게 색을 얹어 구분하고,
+    /// 나머지는 배경에 묻어 화면이 조용하게 유지되도록 했다.
+    private var relationTabBar: some View {
+        HStack(spacing: 0) {
+            ForEach(RelationTab.allCases, id: \.self) { item in
+                let selected = tab == item
+                let tint = item == .girlfriend ? Self.romance : Self.challenge
+
+                Button {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { tab = item }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: item.icon)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(selected ? tint : AppTheme.secondaryText)
+
+                        Text(item.rawValue)
+                            .font(.app(15, weight: .bold))
+                            .foregroundStyle(selected ? AppTheme.primaryText : AppTheme.secondaryText)
+
+                        Text("\(count(for: item))")
+                            .font(.app(12, weight: .bold))
+                            .foregroundStyle(selected ? tint : AppTheme.secondaryText.opacity(0.7))
+                            .padding(.horizontal, 6)
+                            .frame(height: 19)
+                            .background(
+                                (selected ? tint : AppTheme.secondaryText).opacity(0.16),
+                                in: Capsule()
+                            )
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background {
+                        if selected {
+                            Capsule()
+                                .fill(AppTheme.surface)
+                                .overlay { Capsule().stroke(tint.opacity(0.45), lineWidth: 1) }
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .background(AppTheme.surface.opacity(0.45), in: Capsule())
+    }
+
+    private func tabEmptyState(_ message: String) -> some View {
+        Text(message)
+            .font(.app(12))
+            .foregroundStyle(AppTheme.secondaryText.opacity(0.8))
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 36)
+    }
+
+    private func rowGroup(_ group: [ConversationRow]) -> some View {
+        LazyVStack(spacing: 10) {
+            ForEach(group) { row in
+                recentConversationRow(row: row, character: row.asCharacter)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
+    }
+
+    /// 도전 중 상대는 대화 이력이 없다(텍스트 채팅이 잠겨 있으므로).
+    /// 그래서 미리보기 대신 지금 몇 단계인지와 다음 행동을 보여준다.
+    private func challengeCard(_ row: ConversationRow) -> some View {
+        let cid = String(row.characterId)
+        let step = RelationshipStage.index(for: cid) ?? 0
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                CharacterArtwork(character: row.asCharacter, isCircle: true)
+                    .frame(width: 52, height: 52)
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(row.characterName ?? "")
+                        .font(.app(15, weight: .bold))
+                        .foregroundStyle(AppTheme.primaryText)
+
+                    HStack(spacing: 7) {
+                        HStack(spacing: 4) {
+                            ForEach(1...RelationshipStage.names.count, id: \.self) { i in
+                                Circle()
+                                    .fill(i <= step ? AppTheme.callGreen : AppTheme.secondaryText.opacity(0.3))
+                                    .frame(width: 6, height: 6)
+                            }
+                        }
+                        Text(RelationshipStage.shortLabel(for: cid))
+                            .font(.app(12, weight: .semibold))
+                            .foregroundStyle(AppTheme.secondaryText)
+                    }
+                }
+
+                Spacer()
+            }
+
+            HStack(spacing: 8) {
+                Button { onProfile(row.asCharacter) } label: {
+                    Text("프로필 보기")
+                        .font(.app(13, weight: .semibold))
+                        .foregroundStyle(AppTheme.primaryText)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .background(AppTheme.surface, in: Capsule())
+                        .overlay { Capsule().stroke(AppTheme.border, lineWidth: 1) }
+                }
+                .buttonStyle(.plain)
+
+                Button { onVideoCall(row.asCharacter) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "video.fill")
+                            .font(.system(size: 12, weight: .bold))
+                        Text("통화 도전")
+                            .font(.app(13, weight: .bold))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .background(AppTheme.callButtonGradient, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 18))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18).stroke(Self.challenge.opacity(0.25), lineWidth: 1)
+        }
     }
 
     private var emptyState: some View {
@@ -148,73 +280,18 @@ struct ChatListView: View {
         .padding(.vertical, 40)
     }
 
-    private func incomingCallBanner(row: ConversationRow, character: Character) -> some View {
-        HStack(spacing: 12) {
-            CharacterArtwork(character: character, isCircle: true)
-                .frame(width: 52, height: 52)
-                .overlay { Circle().stroke(.white.opacity(0.35), lineWidth: 2) }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(row.characterName ?? "") · \(row.displayTime)")
-                    .font(.app(14, weight: .bold))
-                    .foregroundStyle(.white)
-
-                Text(row.preview ?? "")
-                    .font(.app(13))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Button {
-                withAnimation(.easeOut(duration: 0.2)) {
-                    showsIncomingCallBanner = false
-                }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 32, height: 32)
-                    .background(.white.opacity(0.2), in: Circle())
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                onVideoCall(character)
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "video.fill")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(AppTheme.callGreen)
-                    Text("받기")
-                        .font(.app(13, weight: .bold))
-                        .foregroundStyle(AppTheme.callGreen)
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 36)
-                .background(.white, in: Capsule())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 14)
-        .background(AppTheme.callBannerGradient, in: RoundedRectangle(cornerRadius: 20))
-        .shadow(color: AppTheme.callViolet.opacity(0.22), radius: 14, y: 6)
-    }
-
     private func recentConversationRow(row: ConversationRow, character: Character) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            Button {
-                onRoom(character)
-            } label: {
+        VStack(alignment: .leading, spacing: 12) {
+            Button { onRoom(character) } label: {
                 HStack(spacing: 12) {
                     CharacterArtwork(character: character, isCircle: true)
                         .frame(width: 52, height: 52)
+                        .overlay { Circle().stroke(Self.romance.opacity(0.5), lineWidth: 2) }
 
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 7) {
                             Text(row.characterName ?? "")
-                                .font(.app(15, weight: .bold))
+                                .font(.app(16, weight: .bold))
                                 .foregroundStyle(AppTheme.primaryText)
 
                             Text(row.displayTime)
@@ -233,12 +310,42 @@ struct ChatListView: View {
             }
             .buttonStyle(.plain)
 
-            videoCallActionButton {
-                onVideoCall(character)
+            HStack(spacing: 8) {
+                Button { onRoom(character) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "message.fill")
+                            .font(.system(size: 12, weight: .bold))
+                        Text("채팅하기")
+                            .font(.app(13, weight: .semibold))
+                    }
+                    .foregroundStyle(AppTheme.primaryText)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .background(AppTheme.surface, in: Capsule())
+                    .overlay { Capsule().stroke(AppTheme.border, lineWidth: 1) }
+                }
+                .buttonStyle(.plain)
+
+                Button { onVideoCall(character) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "video.fill")
+                            .font(.system(size: 12, weight: .bold))
+                        Text("영상통화")
+                            .font(.app(13, weight: .bold))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .background(AppTheme.callButtonGradient, in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        .padding(14)
+        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 18))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18).stroke(Self.romance.opacity(0.3), lineWidth: 1)
+        }
     }
 
     private func videoCallActionButton(action: @escaping () -> Void) -> some View {
