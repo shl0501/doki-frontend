@@ -109,6 +109,8 @@ final class RemotePlayerContainerView: UIView {
     private let player = AVQueuePlayer()
     private let playerLayer = AVPlayerLayer()
     private var currentURL: URL?
+    // 직전 재생 상태. 대기(일시정지) → 활성 전환을 잡아내 처음부터 다시 틀기 위해 쓴다.
+    private var wasPlaying = false
 
     init(
         videoURL: URL?,
@@ -136,11 +138,15 @@ final class RemotePlayerContainerView: UIView {
         playerLayer.frame = bounds
     }
 
+    /// 멈춰 있는 동안에도 아이템은 그대로 버퍼링되므로, 대기 카드를 미리 만들어 두면
+    /// 활성으로 올라온 순간 네트워크 대기 없이 처음부터 재생된다.
     func configure(videoURL: URL?, isPlaying: Bool, isMuted: Bool) {
         if currentURL != videoURL {
             currentURL = videoURL
             playerLooper = nil
             player.removeAllItems()
+            // 새 영상은 언제나 처음부터 시작한다.
+            wasPlaying = false
 
             if let videoURL {
                 let item = AVPlayerItem(url: videoURL)
@@ -149,6 +155,14 @@ final class RemotePlayerContainerView: UIView {
         }
 
         player.isMuted = isMuted
+
+        // 대기 → 활성으로 바뀌는 순간에만 되감는다. 재생 중 재호출(레이아웃 변경 등)에는
+        // 손대지 않아 재생이 끊기지 않는다.
+        if isPlaying, !wasPlaying {
+            player.seek(to: .zero)
+        }
+        wasPlaying = isPlaying
+
         setPlaying(isPlaying)
     }
 
@@ -174,15 +188,40 @@ final class RemotePlayerContainerView: UIView {
 struct CallSessionQueueItem: Equatable {
     let id: UUID
     let videoURL: URL
+    /// 역재생본. 지금은 쓰지 않는다(발화는 정재생만). 서버가 계속 내려주므로 자리는 남겨 둔다.
+    var reverseURL: URL?
+    /// 발화 길이. 값이 있으면 이 시간 동안 정재생을 유지한다 —
+    /// 클립이 먼저 끝나면 처음부터 다시 틀어 시간을 채운다. nil 이면 1회만 재생.
+    var speechDuration: TimeInterval?
+
+    init(
+        id: UUID,
+        videoURL: URL,
+        reverseURL: URL? = nil,
+        speechDuration: TimeInterval? = nil
+    ) {
+        self.id = id
+        self.videoURL = videoURL
+        self.reverseURL = reverseURL
+        self.speechDuration = speechDuration
+    }
 }
 
 struct CallSessionVideoPlayerView: UIViewRepresentable {
     let placeholderResourceName: String
     var fileExtension: String = "mp4"
-    @Binding var queuedResponse: CallSessionQueueItem?
+    /// 서버에서 받은 무드별 대기(idle) 영상 풀. 비어 있으면 번들 placeholder 로 폴백한다.
+    var idleURLs: [URL] = []
+    /// 이번 턴에 순서대로 재생할 클립(reaction -> speaking -> followup).
+    @Binding var queuedResponses: [CallSessionQueueItem]
     var isMuted: Bool = false
     var videoGravity: AVLayerVideoGravity = .resizeAspectFill
+    /// 영상이 아직 첫 프레임을 못 낸 순간에 대신 깔아 둘 이미지(캐릭터 프로필 사진).
+    /// 이게 있으면 전환 중에도 검은 화면이 보이지 않는다.
+    var posterURL: URL?
     var onResponsePlaybackStarted: ((UUID) -> Void)?
+    /// 응답 시퀀스(reaction -> speaking -> followup) 재생 중인지 알린다.
+    var onResponsePlayingChanged: ((Bool) -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -195,22 +234,41 @@ struct CallSessionVideoPlayerView: UIViewRepresentable {
             videoGravity: videoGravity
         )
         view.setMuted(isMuted)
+        view.setIdleURLs(idleURLs)
+        view.setPosterURL(posterURL)
         view.onResponsePlaybackStarted = { id in
             context.coordinator.onResponsePlaybackStarted?(id)
+        }
+        view.onResponsePlayingChanged = { playing in
+            context.coordinator.onResponsePlayingChanged?(playing)
         }
         return view
     }
 
     func updateUIView(_ uiView: CallSessionPlayerContainerView, context: Context) {
         context.coordinator.onResponsePlaybackStarted = onResponsePlaybackStarted
+        context.coordinator.onResponsePlayingChanged = onResponsePlayingChanged
         uiView.onResponsePlaybackStarted = { id in
             context.coordinator.onResponsePlaybackStarted?(id)
         }
+        uiView.onResponsePlayingChanged = { playing in
+            context.coordinator.onResponsePlayingChanged?(playing)
+        }
 
-        if let item = queuedResponse {
-            uiView.enqueueResponse(id: item.id, url: item.videoURL)
+        uiView.setIdleURLs(idleURLs)
+        uiView.setPosterURL(posterURL)
+
+        if !queuedResponses.isEmpty {
+            for item in queuedResponses {
+                uiView.enqueueResponse(
+                    id: item.id,
+                    url: item.videoURL,
+                    reverseURL: item.reverseURL,
+                    speechDuration: item.speechDuration
+                )
+            }
             DispatchQueue.main.async {
-                queuedResponse = nil
+                queuedResponses = []
             }
         }
         uiView.setMuted(isMuted)
@@ -220,6 +278,7 @@ struct CallSessionVideoPlayerView: UIViewRepresentable {
 
     final class Coordinator {
         var onResponsePlaybackStarted: ((UUID) -> Void)?
+        var onResponsePlayingChanged: ((Bool) -> Void)?
     }
 }
 
@@ -233,8 +292,9 @@ final class CallSessionPlayerContainerView: UIView {
         static let duration: TimeInterval = 1.15
     }
 
-    private enum MosaicLevel {
-        static let peak: CGFloat = 1.0
+    /// 모든 통화 영상 재생 속도. idle·reaction·speaking·followup·action 공통.
+    private enum PlaybackRate {
+        static let forward: Float = 1.3
     }
 
     private enum PlayerSlot {
@@ -242,16 +302,19 @@ final class CallSessionPlayerContainerView: UIView {
         case overlay
     }
 
+    // 두 슬롯 모두 큐 플레이어다. 대기 영상은 '다음 편'을 미리 큐에 넣어 두고 자동으로
+    // 넘어가게 해서, 클립이 바뀌는 순간에 버퍼링 공백(검은 화면)이 생기지 않게 한다.
     private let primaryPlayer = AVQueuePlayer()
-    private let overlayPlayer = AVPlayer()
-    private var placeholderLooper: AVPlayerLooper?
+    private let overlayPlayer = AVQueuePlayer()
+    // 영상 뒤에 항상 깔려 있는 정지 이미지. 플레이어가 첫 프레임을 내기 전이나
+    // 아이템을 갈아끼우는 순간에 검은 화면 대신 이게 보인다.
+    private let posterView = UIImageView()
+    private var posterURL: URL?
     private let videoStack = UIView()
     private let primaryContainer = UIView()
     private let overlayContainer = UIView()
     private let primaryLayer = AVPlayerLayer()
     private let overlayLayer = AVPlayerLayer()
-    private let grayMosaicVeil = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterialDark))
-    private let grayTint = UIView()
     private let placeholderURL: URL?
     private var overlayStatusObserver: NSKeyValueObservation?
     private var crossfadeLink: CADisplayLink?
@@ -259,16 +322,33 @@ final class CallSessionPlayerContainerView: UIView {
     private struct QueuedResponse {
         let id: UUID
         let url: URL
+        let reverseURL: URL?
+        let speechDuration: TimeInterval?
     }
 
     private var responseQueue: [QueuedResponse] = []
-    private var mode: Mode = .placeholder
+    // 서버 idle 풀. 대기로 돌아갈 때마다 다음 것으로 돌려 같은 영상만 반복되지 않게 한다.
+    private var idleURLs: [URL] = []
+    private var idleIndex = 0
+    private var mode: Mode = .placeholder {
+        didSet {
+            guard mode != oldValue else { return }
+            onResponsePlayingChanged?(mode == .response)
+        }
+    }
+    // 큐에 올려 둔 대기 아이템들. 종료 알림이 우리 것인지 가리는 데 쓴다.
+    private var idleItems: Set<ObjectIdentifier> = []
+    private var currentResponseItem: AVPlayerItem?
+    // 발화 왕복 상태. 반환점(정→역 전환)과 마감 시각을 들고 있는다.
+    private var speechTurnaroundTimer: DispatchSourceTimer?
+    private var speechEndTimer: DispatchSourceTimer?
     private var leadSlot: PlayerSlot = .primary
     private var endObserver: NSObjectProtocol?
-    private var loopEndObserver: Any?
+    private var failObserver: NSObjectProtocol?
     private var isTransitioning = false
     private var hasStartedPlayback = false
     var onResponsePlaybackStarted: ((UUID) -> Void)?
+    var onResponsePlayingChanged: ((Bool) -> Void)?
 
     init(
         placeholderResourceName: String,
@@ -282,14 +362,25 @@ final class CallSessionPlayerContainerView: UIView {
         backgroundColor = .black
         for player in [primaryPlayer, overlayPlayer] {
             player.automaticallyWaitsToMinimizeStalling = false
-            player.actionAtItemEnd = .pause
+            // 대기 영상은 큐에 쌓인 다음 편으로 스스로 넘어간다.
+            player.actionAtItemEnd = .advance
+            // 통화 클립은 영상 전용이다. 음소거해 두면 오디오 렌더 파이프라인이
+            // 뜨지 않아 시뮬레이터의 오디오 큐 실패(-66681)로 아이템이 버려지지 않는다.
+            player.isMuted = true
         }
 
-        videoStack.backgroundColor = .black
+        posterView.contentMode = .scaleAspectFill
+        posterView.clipsToBounds = true
+        posterView.backgroundColor = .black
+        posterView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(posterView)
+
+        // 컨테이너는 투명하게 둔다 — 검은 배경이면 포스터를 가려 버린다.
+        videoStack.backgroundColor = .clear
         addSubview(videoStack)
 
-        primaryContainer.backgroundColor = .black
-        overlayContainer.backgroundColor = .black
+        primaryContainer.backgroundColor = .clear
+        overlayContainer.backgroundColor = .clear
         overlayContainer.alpha = 0
         videoStack.addSubview(primaryContainer)
         videoStack.addSubview(overlayContainer)
@@ -301,30 +392,61 @@ final class CallSessionPlayerContainerView: UIView {
         primaryContainer.layer.addSublayer(primaryLayer)
         overlayContainer.layer.addSublayer(overlayLayer)
 
-        grayTint.isUserInteractionEnabled = false
-        grayTint.backgroundColor = UIColor(white: 0.52, alpha: 1)
-        grayTint.isHidden = true
-        grayTint.alpha = 0
-        grayTint.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-
-        grayMosaicVeil.isUserInteractionEnabled = false
-        grayMosaicVeil.isHidden = true
-        grayMosaicVeil.alpha = 0
-        grayMosaicVeil.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-
-        addSubview(grayMosaicVeil)
-        addSubview(grayTint)
-
         endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
             object: nil,
             queue: .main
         ) { [weak self] notification in
-            guard let self,
-                  let item = notification.object as? AVPlayerItem,
-                  item === self.activePlayer.currentItem,
-                  self.mode == .response else { return }
-            self.startPlaceholder(animated: true)
+            self?.handleItemFinished(notification.object as? AVPlayerItem)
+        }
+
+        // 재생 실패도 '끝'으로 취급한다. 이걸 안 받으면 아이템이 제거된 채 아무도 다음으로
+        // 넘기지 않아 통화가 그대로 멈춘다(오디오 큐 실패 등으로 실제로 발생했다).
+        failObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            self?.handleItemFinished(notification.object as? AVPlayerItem)
+        }
+    }
+
+    /// 아이템이 끝났거나 실패했을 때의 공통 처리.
+    private func handleItemFinished(_ item: AVPlayerItem?) {
+        guard let item else { return }
+
+        if idleItems.remove(ObjectIdentifier(item)) != nil {
+            // 대기 영상 한 편이 끝났다. 큐에 넣어 둔 다음 편으로 이미 넘어갔으므로
+            // 여기서는 그 다음 편을 채워 넣고 배속만 다시 건다.
+            guard mode == .placeholder else { return }
+            topUpIdleQueue()
+            // 아이템이 실패로 제거됐으면 큐가 비어 재생이 멈출 수 있어 다시 세운다.
+            if activeQueuePlayer.currentItem == nil {
+                startIdleLoop()
+            } else {
+                activeQueuePlayer.rate = PlaybackRate.forward
+            }
+            return
+        }
+
+        guard mode == .response, item === currentResponseItem else { return }
+
+        // 발화 시간을 채우는 중이면 같은 클립을 처음부터 다시 정재생한다.
+        // 넘어가는 시점은 마감 타이머가 정한다.
+        if speechEndTimer != nil {
+            activeQueuePlayer.seek(to: .zero) { [weak self] _ in
+                guard let self, self.mode == .response else { return }
+                self.activeQueuePlayer.rate = PlaybackRate.forward
+            }
+            return
+        }
+
+        // 큐가 남아 있으면 대기로 돌아가지 않고 다음 클립으로 바로 잇는다
+        // (reaction -> speaking -> followup 이 끊기지 않게).
+        if !responseQueue.isEmpty {
+            playResponse(responseQueue.removeFirst())
+        } else {
+            startPlaceholder(animated: true)
         }
     }
 
@@ -337,15 +459,17 @@ final class CallSessionPlayerContainerView: UIView {
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
         }
+        if let failObserver {
+            NotificationCenter.default.removeObserver(failObserver)
+        }
         overlayStatusObserver?.invalidate()
-        removeLoopEndObserver()
         crossfadeLink?.invalidate()
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
         guard window != nil else { return }
-        if !hasStartedPlayback, placeholderURL != nil {
+        if !hasStartedPlayback, placeholderURL != nil || !idleURLs.isEmpty {
             hasStartedPlayback = true
             startPlaceholderLooper()
         } else {
@@ -355,25 +479,67 @@ final class CallSessionPlayerContainerView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        posterView.frame = bounds
         videoStack.frame = bounds
         primaryContainer.frame = videoStack.bounds
         overlayContainer.frame = videoStack.bounds
         primaryLayer.frame = primaryContainer.bounds
         overlayLayer.frame = overlayContainer.bounds
-        grayMosaicVeil.frame = bounds
-        grayTint.frame = bounds
         resumePlaybackIfNeeded()
     }
 
-    func enqueueResponse(id: UUID, url: URL) {
-        responseQueue.append(QueuedResponse(id: id, url: url))
-        refreshLoopEndObserver()
+    /// 대기 중이면 곧바로 재생을 시작한다. 대기 영상이 왕복 한 바퀴를 마칠 때까지
+    /// 기다리면 응답이 눈에 띄게 늦어진다.
+    func enqueueResponse(
+        id: UUID, url: URL, reverseURL: URL? = nil, speechDuration: TimeInterval? = nil
+    ) {
+        responseQueue.append(
+            QueuedResponse(id: id, url: url, reverseURL: reverseURL, speechDuration: speechDuration)
+        )
+        if mode == .placeholder, !isTransitioning, !responseQueue.isEmpty {
+            playResponse(responseQueue.removeFirst())
+        }
     }
 
-    func setMuted(_ isMuted: Bool) {
-        primaryPlayer.isMuted = isMuted
-        overlayPlayer.isMuted = isMuted
+    /// 서버 idle 풀 갱신. 재생 중인 영상은 건드리지 않고 다음에 대기로 돌아갈 때부터 적용된다.
+    /// 아직 번들 placeholder 로 돌고 있었다면 즉시 서버 영상으로 바꾼다.
+    /// 포스터 이미지를 내려받아 깔아 둔다. 같은 URL 이면 다시 받지 않는다.
+    func setPosterURL(_ url: URL?) {
+        guard posterURL != url else { return }
+        posterURL = url
+        guard let url else {
+            posterView.image = nil
+            return
+        }
+        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+            guard let data, let image = UIImage(data: data) else { return }
+            DispatchQueue.main.async {
+                guard let self, self.posterURL == url else { return }
+                self.posterView.image = image
+            }
+        }.resume()
     }
+
+    func setIdleURLs(_ urls: [URL]) {
+        guard urls != idleURLs else { return }
+        let hadNone = idleURLs.isEmpty
+        idleURLs = urls
+        idleIndex = 0
+        if hadNone, !urls.isEmpty, mode == .placeholder, !isTransitioning {
+            startIdleLoop()
+        }
+    }
+
+    /// 다음에 루프할 대기 영상. 서버 풀이 있으면 순서대로 돌리고, 없으면 번들 placeholder.
+    private func nextIdleURL() -> URL? {
+        guard !idleURLs.isEmpty else { return placeholderURL }
+        let url = idleURLs[idleIndex % idleURLs.count]
+        idleIndex = (idleIndex + 1) % idleURLs.count
+        return url
+    }
+
+    /// 통화 클립은 영상 전용이라 항상 음소거를 유지한다. 음성은 별도 TTS 플레이어가 낸다.
+    func setMuted(_ isMuted: Bool) {}
 
     func setVideoGravity(_ gravity: AVLayerVideoGravity) {
         primaryLayer.videoGravity = gravity
@@ -384,48 +550,16 @@ final class CallSessionPlayerContainerView: UIView {
         resumePlaybackIfNeeded()
     }
 
-    private var activePlayer: AVPlayer {
-        player(for: leadSlot)
-    }
+    private var activePlayer: AVPlayer { activeQueuePlayer }
 
-    private func player(for slot: PlayerSlot) -> AVPlayer {
+    private var activeQueuePlayer: AVQueuePlayer { player(for: leadSlot) }
+
+    private func player(for slot: PlayerSlot) -> AVQueuePlayer {
         slot == .primary ? primaryPlayer : overlayPlayer
     }
 
     private func incomingSlot() -> PlayerSlot {
         leadSlot == .primary ? .overlay : .primary
-    }
-
-    private func resetGrayMosaic() {
-        videoStack.layer.shouldRasterize = false
-        videoStack.layer.rasterizationScale = UIScreen.main.scale
-        grayMosaicVeil.isHidden = true
-        grayTint.isHidden = true
-        grayMosaicVeil.alpha = 0
-        grayTint.alpha = 0
-    }
-
-    /// 교차 중간(0.5)에서 최대 — sin 곡선으로 교차 지점에 회색 모자이크
-    private func applyGrayMosaic(progress: CGFloat) {
-        let blend = min(max(progress, 0), 1)
-        let mosaic = sin(blend * .pi) * MosaicLevel.peak
-
-        guard mosaic > 0.02 else {
-            resetGrayMosaic()
-            return
-        }
-
-        grayMosaicVeil.isHidden = false
-        grayTint.isHidden = false
-
-        let blockiness = mosaic * 0.42
-        videoStack.layer.shouldRasterize = true
-        videoStack.layer.rasterizationScale = max(0.18, 0.92 - blockiness)
-        videoStack.layer.magnificationFilter = .nearest
-        videoStack.layer.minificationFilter = .nearest
-
-        grayMosaicVeil.alpha = mosaic * 0.22
-        grayTint.alpha = mosaic * 0.38
     }
 
     private func runCrossfadeAnimation(
@@ -454,45 +588,97 @@ final class CallSessionPlayerContainerView: UIView {
     }
 
     private func startPlaceholderLooper() {
-        guard let placeholderURL else { return }
+        startIdleLoop()
+    }
+
+    /// 대기 재생을 primary 슬롯에서 새로 시작한다(앱 진입·풀 교체 시).
+    private func startIdleLoop() {
         mode = .placeholder
         leadSlot = .primary
-        placeholderLooper = nil
         overlayPlayer.pause()
-        overlayPlayer.replaceCurrentItem(with: nil)
+        overlayPlayer.removeAllItems()
         primaryLayer.player = primaryPlayer
         overlayLayer.player = overlayPlayer
         primaryContainer.alpha = 1
         overlayContainer.alpha = 0
-        resetGrayMosaic()
         primaryPlayer.removeAllItems()
-        let item = AVPlayerItem(url: placeholderURL)
-        placeholderLooper = AVPlayerLooper(player: primaryPlayer, templateItem: item)
-        primaryPlayer.play()
-        refreshLoopEndObserver()
+        idleItems.removeAll()
+
+        topUpIdleQueue()
+        primaryPlayer.rate = PlaybackRate.forward
+    }
+
+    /// 재생 중인 편 뒤로 다음 1편을 항상 미리 넣어 둔다. AVQueuePlayer 가 미리 버퍼링하므로
+    /// 클립이 넘어갈 때 네트워크를 기다리지 않는다(= 검은 화면이 안 뜬다).
+    private func topUpIdleQueue() {
+        let player = activeQueuePlayer
+        while player.items().count < 2, let next = nextIdleURL() {
+            let item = AVPlayerItem(url: next)
+            item.preferredForwardBufferDuration = 0
+            guard player.canInsert(item, after: nil) else { break }
+            player.insert(item, after: nil)
+            idleItems.insert(ObjectIdentifier(item))
+        }
     }
 
     private func startPlaceholder(animated: Bool) {
-        guard let placeholderURL else { return }
+        guard let idleURL = nextIdleURL() else { return }
 
         if animated {
-            crossfade(to: placeholderURL, onIncomingPlaying: nil) { [weak self] in
-                self?.startPlaceholderLooper()
+            // 크로스페이드로 들어온 편을 그대로 이어서 재생한다. 예전처럼 primary 에서
+            // 다시 만들지 않는다 — 그 재생성이 검은 화면과 처음부터 되감김의 원인이었다.
+            crossfade(to: idleURL, onIncomingPlaying: nil) { [weak self] in
+                guard let self else { return }
+                self.mode = .placeholder
+                self.currentResponseItem = nil
+                if let item = self.activeQueuePlayer.currentItem {
+                    self.idleItems.insert(ObjectIdentifier(item))
+                }
+                self.topUpIdleQueue()
             }
         } else {
-            startPlaceholderLooper()
+            startIdleLoop()
         }
     }
 
     private func playResponse(_ item: QueuedResponse) {
-        removeLoopEndObserver()
         crossfade(to: item.url, onIncomingPlaying: { [weak self] in
             self?.onResponsePlaybackStarted?(item.id)
         }) { [weak self] in
             guard let self else { return }
             self.mode = .response
-            self.placeholderLooper = nil
+            self.currentResponseItem = self.activeQueuePlayer.currentItem
+            if let duration = item.speechDuration, duration > 0.4 {
+                self.startSpeechHold(duration: duration)
+            }
         }
+    }
+
+    /// 발화 길이 동안 정재생만 한다. 클립이 먼저 끝나면 처음부터 다시 틀어 시간을 채우고,
+    /// 발화가 끝나는 시점에 다음 클립으로 넘긴다. (역재생은 쓰지 않는다)
+    private func startSpeechHold(duration: TimeInterval) {
+        cancelSpeechTimers()
+
+        let end = DispatchSource.makeTimerSource(queue: .main)
+        end.schedule(deadline: .now() + duration)
+        end.setEventHandler { [weak self] in
+            guard let self, self.mode == .response else { return }
+            self.cancelSpeechTimers()
+            if !self.responseQueue.isEmpty {
+                self.playResponse(self.responseQueue.removeFirst())
+            } else {
+                self.startPlaceholder(animated: true)
+            }
+        }
+        end.resume()
+        speechEndTimer = end
+    }
+
+    private func cancelSpeechTimers() {
+        speechTurnaroundTimer?.cancel()
+        speechTurnaroundTimer = nil
+        speechEndTimer?.cancel()
+        speechEndTimer = nil
     }
 
     private func crossfade(
@@ -519,7 +705,8 @@ final class CallSessionPlayerContainerView: UIView {
         overlayContainer.alpha = 0
 
         let item = AVPlayerItem(url: url)
-        incoming.replaceCurrentItem(with: item)
+        incoming.removeAllItems()
+        incoming.insert(item, after: nil)
 
         let beginCrossfade = { [weak self] in
             guard let self else { return }
@@ -527,20 +714,19 @@ final class CallSessionPlayerContainerView: UIView {
             self.overlayStatusObserver = nil
 
             incoming.seek(to: .zero) { _ in
-                incoming.play()
+                incoming.rate = PlaybackRate.forward
                 onIncomingPlaying?()
 
+                // 알파 교차만 한다(회색 틴트·모자이크 없음).
                 self.runCrossfadeAnimation { progress in
                     self.overlayContainer.alpha = progress
                     self.primaryContainer.alpha = 1 - progress
-                    self.applyGrayMosaic(progress: progress)
                 } completion: {
                     self.leadSlot = incomingSlot
                     self.primaryLayer.player = incoming
                     self.overlayLayer.player = outgoing
                     self.primaryContainer.alpha = 1
                     self.overlayContainer.alpha = 0
-                    self.resetGrayMosaic()
 
                     onCommitted()
                     self.isTransitioning = false
@@ -553,52 +739,52 @@ final class CallSessionPlayerContainerView: UIView {
             return
         }
 
+        // .initial 을 함께 준다 — 관찰자를 붙이기 직전에 이미 준비가 끝났으면 [.new] 만으로는
+        // 콜백이 오지 않아 isTransitioning 이 영영 풀리지 않고 응답 재생이 멈춰 버린다.
         overlayStatusObserver?.invalidate()
-        overlayStatusObserver = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
-            guard observed.status == .readyToPlay else {
-                if observed.status == .failed {
-                    self?.isTransitioning = false
+        overlayStatusObserver = item.observe(
+            \.status, options: [.initial, .new]
+        ) { [weak self] observed, _ in
+            guard let self else { return }
+            switch observed.status {
+            case .readyToPlay:
+                DispatchQueue.main.async { beginCrossfade() }
+            case .failed:
+                // 이 클립은 포기하고 다음 것으로 넘어갈 수 있게 잠금을 푼다.
+                DispatchQueue.main.async {
+                    self.overlayStatusObserver?.invalidate()
+                    self.overlayStatusObserver = nil
+                    self.isTransitioning = false
+                    self.drainResponseQueueOrIdle()
                 }
-                return
+            default:
+                break
             }
-            DispatchQueue.main.async {
-                beginCrossfade()
-            }
+        }
+
+        // 준비도 실패도 아닌 채로 멈춰 있는 경우(네트워크 지연 등)를 대비한 안전장치.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            guard let self, self.isTransitioning, item.status != .readyToPlay else { return }
+            self.overlayStatusObserver?.invalidate()
+            self.overlayStatusObserver = nil
+            self.isTransitioning = false
+            self.drainResponseQueueOrIdle()
+        }
+    }
+
+    /// 전환이 실패했을 때 큐에 남은 응답을 이어서 시도하고, 없으면 대기로 돌아간다.
+    private func drainResponseQueueOrIdle() {
+        if !responseQueue.isEmpty {
+            playResponse(responseQueue.removeFirst())
+        } else if mode == .response {
+            startPlaceholder(animated: true)
         }
     }
 
     private func resumePlaybackIfNeeded() {
         guard window != nil, bounds.width > 0, bounds.height > 0 else { return }
         if activePlayer.currentItem != nil, activePlayer.rate == 0, !isTransitioning {
-            activePlayer.play()
-        }
-    }
-
-    private func refreshLoopEndObserver() {
-        removeLoopEndObserver()
-        guard mode == .placeholder, !responseQueue.isEmpty else { return }
-
-        loopEndObserver = primaryPlayer.addPeriodicTimeObserver(
-            forInterval: CMTime(seconds: 0.1, preferredTimescale: 600),
-            queue: .main
-        ) { [weak self] time in
-            guard let self,
-                  self.mode == .placeholder,
-                  let next = self.responseQueue.first else { return }
-
-            let duration = self.primaryPlayer.currentItem?.duration.seconds ?? 0
-            guard duration.isFinite, duration > 0.5, time.seconds >= duration - 0.2 else { return }
-
-            self.responseQueue.removeFirst()
-            self.removeLoopEndObserver()
-            self.playResponse(next)
-        }
-    }
-
-    private func removeLoopEndObserver() {
-        if let loopEndObserver {
-            primaryPlayer.removeTimeObserver(loopEndObserver)
-            self.loopEndObserver = nil
+            activePlayer.rate = PlaybackRate.forward
         }
     }
 }

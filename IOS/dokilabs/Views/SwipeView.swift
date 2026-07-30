@@ -8,6 +8,8 @@ struct SwipeView: View {
     @State private var imageIndex = 0
     @State private var swipeCards = AppMedia.vivianSwipeCards.shuffled()
     @State private var dragOffset: CGSize = .zero
+    // 백엔드 탐색 피드. 비어 있으면 로컬 목업 이미지로 폴백.
+    @State private var feed: [ExploreCharacter] = []
 
     // 탐색 탭에 들어올 때마다 처음에 보여주는 스와이프 안내(코치마크)
     @State private var showCoach = true
@@ -17,12 +19,38 @@ struct SwipeView: View {
         case left, right
     }
 
+    /// 화면에 유지하는 카드 한 장. `index`(= feed 위치)를 뷰 식별자로 써서
+    /// 스와이프로 순서가 바뀌어도 뒤 카드의 뷰(=플레이어)가 그대로 앞 카드로 이어진다.
+    private struct CardSlot: Identifiable {
+        let index: Int
+        let depth: Int      // 0 = 최상단(현재 프로필), 1 = 뒤에서 대기
+        var id: Int { index }
+        var isFront: Bool { depth == 0 }
+    }
+
+    // 현재 카드와 바로 다음 카드만 유지한다. 다음 카드는 미리 만들어 두되 재생하지 않는다.
+    private var cardSlots: [CardSlot] {
+        guard cardCount > 0 else { return [] }
+        let front = CardSlot(index: imageIndex % cardCount, depth: 0)
+        guard cardCount > 1 else { return [front] }
+        return [front, CardSlot(index: (imageIndex + 1) % cardCount, depth: 1)]
+    }
+
     // 방향별 강조 색상
     private let rejectColor = Color(red: 1.0, green: 0.36, blue: 0.42)   // 거절: 코럴레드
     private let holdColor = Color(red: 1.0, green: 0.58, blue: 0.12)     // 보류: 주황
 
+    // 원격 피드가 있으면 카드로 사용, 없으면 로컬 목업으로 폴백.
+    private var useRemote: Bool { !feed.isEmpty }
+    private var cardCount: Int { useRemote ? feed.count : swipeCards.count }
+
+    private var currentRemote: ExploreCharacter? {
+        useRemote ? feed[imageIndex % feed.count] : nil
+    }
+
     private var character: Character {
-        SampleData.character(named: "Vivian")
+        if let c = currentRemote { return c.asCharacter }
+        return SampleData.character(named: "Vivian")
     }
 
     private var currentImageName: String {
@@ -40,6 +68,20 @@ struct SwipeView: View {
         .background(.black)
         // 탐색 탭에 들어올 때마다 코치마크를 다시 노출
         .onAppear { showCoach = true }
+        .task { await loadFeed() }
+    }
+
+    private func loadFeed() async {
+        guard feed.isEmpty else { return }
+        do {
+            let response = try await ExploreAPI.fetch()
+            if !response.characters.isEmpty {
+                feed = response.characters
+                imageIndex = 0
+            }
+        } catch {
+            // 실패 시 로컬 목업 유지
+        }
     }
 
     private func swipeCard(size: CGSize) -> some View {
@@ -57,51 +99,65 @@ struct SwipeView: View {
         let backOpacity = 0.55 + 0.45 * ratio
 
         return ZStack(alignment: .bottom) {
-            // 뒤에서 대기하는 다음 카드 (스택)
-            cardImage(nextImageName, size: size)
-                .scaleEffect(backScale)
-                .opacity(backOpacity)
-
-            // 최상단 카드 — 밀어낼수록 지수적으로 작아지며 소멸 (기울기 없이 똑바로)
-            cardImage(currentImageName, size: size)
-                .scaleEffect(frontScale)
-                .offset(x: dragOffset.width, y: dragOffset.height * 0.15)
-                .opacity(frontOpacity)
-                .gesture(
-                    DragGesture()
-                        .onChanged { value in
-                            if showCoach { dismissCoach() }
-                            dragOffset = value.translation
-                        }
-                        .onEnded { value in
-                            // 실제 이동 또는 속도(플릭) 반영 예측 이동이 기준을 넘으면 넘김
-                            let actual = value.translation.width
-                            let predicted = value.predictedEndTranslation.width
-                            if abs(actual) > commitThreshold || abs(predicted) > commitThreshold * 1.8 {
-                                advance(actual < 0 ? .left : .right, width: size.width)
-                            } else {
-                                withAnimation(.spring(response: 0.35)) {
-                                    dragOffset = .zero
-                                }
-                            }
-                        }
-                )
+            // 카드는 feed 위치로 식별한다. 뒤 카드는 미리 만들어져 버퍼링만 하고 멈춰 있다가,
+            // 스와이프로 최상단에 올라온 뒤에야 처음부터 재생된다.
+            // (겹침 순서는 선언 순서가 아니라 zIndex로 정한다)
+            ForEach(cardSlots) { slot in
+                cardBackground(index: slot.index, size: size, isActive: slot.isFront)
+                    // 최상단 카드는 밀어낼수록 지수적으로 작아지며 소멸 (기울기 없이 똑바로),
+                    // 뒤 카드는 대기(0.9)에서 앞으로 올라오며 커짐
+                    .scaleEffect(slot.isFront ? frontScale : backScale)
+                    .offset(
+                        x: slot.isFront ? dragOffset.width : 0,
+                        y: slot.isFront ? dragOffset.height * 0.15 : 0
+                    )
+                    .opacity(slot.isFront ? frontOpacity : backOpacity)
+                    .zIndex(slot.isFront ? 1 : 0)
+                    .gesture(
+                        dragGesture(commitThreshold: commitThreshold, width: size.width),
+                        including: slot.isFront ? .all : .subviews
+                    )
+            }
 
             // 스와이프 방향 표시 (컬러 글로우 + 아이콘 배지)
             directionIndicator(goingLeft: dragOffset.width < 0, intensity: ratio, size: size)
+                .zIndex(2)
 
             infoPanel
                 .padding(.horizontal, 20)
                 .padding(.bottom, 16)
+                .zIndex(3)
 
             // 탐색 탭 진입 시마다 보이는 스와이프 튜토리얼
             if showCoach {
                 coachOverlay
                     .transition(.opacity)
+                    .zIndex(4)
             }
         }
         .frame(width: size.width, height: size.height)
         .clipped()
+    }
+
+    // 최상단 카드에만 붙는 드래그 제스처
+    private func dragGesture(commitThreshold: CGFloat, width: CGFloat) -> some Gesture {
+        DragGesture()
+            .onChanged { value in
+                if showCoach { dismissCoach() }
+                dragOffset = value.translation
+            }
+            .onEnded { value in
+                // 실제 이동 또는 속도(플릭) 반영 예측 이동이 기준을 넘으면 넘김
+                let actual = value.translation.width
+                let predicted = value.predictedEndTranslation.width
+                if abs(actual) > commitThreshold || abs(predicted) > commitThreshold * 1.8 {
+                    advance(actual < 0 ? .left : .right, width: width)
+                } else {
+                    withAnimation(.spring(response: 0.35)) {
+                        dragOffset = .zero
+                    }
+                }
+            }
     }
 
     // 스와이프 방향 표시 — 방향 쪽에서 번지는 컬러 글로우 + 프로스티드 글래스 아이콘
@@ -191,6 +247,32 @@ struct SwipeView: View {
         }
     }
 
+    // 카드 배경 — 원격이면 프로필 영상 재생, 없으면 로컬 목업 이미지
+    // isActive가 false면(뒤에서 대기 중) 재생하지 않고 첫 프레임에 멈춰 버퍼링만 한다.
+    @ViewBuilder
+    private func cardBackground(index: Int, size: CGSize, isActive: Bool) -> some View {
+        if useRemote {
+            let card = feed[index % feed.count]
+            ZStack {
+                RemoteVideoPlayerView(
+                    videoURL: card.videoURL,
+                    isPlaying: isActive,
+                    isMuted: true
+                )
+                LinearGradient(
+                    colors: [.black.opacity(0.92), .black.opacity(0.25), .clear],
+                    startPoint: .bottom,
+                    endPoint: .center
+                )
+                .allowsHitTesting(false)
+            }
+            .frame(width: size.width, height: size.height)
+            .clipped()
+        } else {
+            cardImage(swipeCards[index % swipeCards.count].image, size: size)
+        }
+    }
+
     // 카드 이미지 (현재/다음 공통 스타일)
     private func cardImage(_ name: String, size: CGSize) -> some View {
         Image(name)
@@ -213,6 +295,36 @@ struct SwipeView: View {
             Text(character.name)
                 .font(.app(28, weight: .bold))
                 .foregroundStyle(.white)
+
+            if let card = currentRemote {
+                HStack(spacing: 8) {
+                    if let age = card.age, !age.isEmpty {
+                        Text("\(age)세")
+                            .font(.app(13, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.9))
+                    }
+                    if let job = card.job, !job.isEmpty {
+                        Text(job)
+                            .font(.app(12, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.72))
+                    }
+                }
+                .padding(.top, 3)
+
+                if !card.tags.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(card.tags.prefix(4), id: \.self) { tag in
+                            Text("#\(tag)")
+                                .font(.app(11, weight: .medium))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(.white.opacity(0.16), in: Capsule())
+                        }
+                    }
+                    .padding(.top, 7)
+                }
+            }
 
             Button { onVideoCall(character) } label: {
                 Label("영상통화하기", systemImage: "video.fill")
@@ -274,7 +386,7 @@ struct SwipeView: View {
             var tx = Transaction()
             tx.disablesAnimations = true
             withTransaction(tx) {
-                imageIndex = (imageIndex + 1) % swipeCards.count
+                imageIndex = (imageIndex + 1) % max(cardCount, 1)
                 dragOffset = .zero
             }
         }

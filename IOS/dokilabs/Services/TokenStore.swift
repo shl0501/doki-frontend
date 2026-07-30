@@ -44,8 +44,10 @@ enum TokenStore {
         }
     }
 
-    static func save(session: GoogleAuthResponse) {
-        isGuest = false
+    /// 게스트 세션도 토큰을 저장한다(목록·이력 API 가 인증 필수라). 다만 게스트 상태는
+    /// 유지해야 하므로 asGuest 면 isGuest 를 끄지 않는다 — 끄면 로그인 사용자로 오인된다.
+    static func save(session: GoogleAuthResponse, asGuest: Bool = false) {
+        isGuest = asGuest
         accessToken = session.accessToken
         member = session.member
         isNewUser = session.isNewUser

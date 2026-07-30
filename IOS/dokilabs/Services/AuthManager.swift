@@ -24,6 +24,8 @@ final class AuthManager {
             isGuest = false
         } else if TokenStore.isGuest {
             isGuest = true
+            // 이전 실행에서 게스트로 들어왔지만 토큰이 없는 경우(구버전) 보충한다.
+            Task { await ensureGuestSession() }
         }
     }
 
@@ -34,6 +36,13 @@ final class AuthManager {
         currentMember = nil
         isNewUser = false
         TokenStore.isGuest = true
+        // 대화 목록·이력 API 는 토큰이 없으면 401 이라 게스트도 세션을 발급받는다.
+        Task { await ensureGuestSession() }
+    }
+
+    /// 게스트 토큰이 없으면 발급받아 저장한다. 실패해도 앱 진입은 막지 않는다.
+    func ensureGuestSession() async {
+        await GuestSession.ensure()
     }
 
     func clearLoginError() {

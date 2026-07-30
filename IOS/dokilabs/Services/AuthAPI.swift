@@ -61,6 +61,24 @@ enum AuthAPI {
         try await exchange(KakaoAuthRequest(accessToken: accessToken), token: accessToken, path: "/api/v1/auth/kakao", provider: "Kakao")
     }
 
+    /// 게스트 세션 발급. 대화 목록·이력 API 는 인증이 필수라(get_required_member_id)
+    /// 게스트도 실제 토큰을 받아 둬야 한다.
+    static func signInAsGuest() async throws -> GoogleAuthResponse {
+        let url = AppConfig.apiBaseURL.appending(path: "/api/v1/auth/guest")
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data("{}".utf8)
+        request.timeoutInterval = 15
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode) else {
+            throw AuthAPIError.server(message: "게스트 로그인에 실패했습니다.")
+        }
+        return try JSONDecoder().decode(GoogleAuthResponse.self, from: data)
+    }
+
     private static func exchange<Body: Encodable>(
         _ body: Body,
         token: String,

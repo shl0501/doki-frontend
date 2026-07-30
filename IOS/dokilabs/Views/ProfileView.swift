@@ -12,6 +12,8 @@ struct ProfileView: View {
     @State private var isFollowing = false
     @State private var followBurst = 0
     @State private var showCard = false
+    // 서버 프로필 사진(GET /api/v1/characters/{id}). 못 받으면 nil로 두고 기존 폴백을 쓴다.
+    @State private var photoURL: URL?
 
     var body: some View {
         GeometryReader { outer in
@@ -59,7 +61,7 @@ struct ProfileView: View {
                             .ignoresSafeArea()
                             .onTapGesture { dismissCard() }
 
-                        ProfileFlipCard(character: character)
+                        ProfileFlipCard(character: character, photoURL: photoURL)
 
                         VStack {
                             HStack {
@@ -84,6 +86,16 @@ struct ProfileView: View {
             }
         }
         .background(Color.black)
+        .task(id: character.id) { await loadProfileMedia() }
+    }
+
+    private func loadProfileMedia() async {
+        guard let cid = Int(character.id) else { return }
+        do {
+            photoURL = try await CharacterProfileAPI.fetch(characterID: cid).photoURL
+        } catch {
+            // 실패 시 폴백(CharacterArtwork) 유지
+        }
     }
 
     private func toggleFollow() {
@@ -110,7 +122,7 @@ struct ProfileView: View {
 
     private func heroWithOverlay(height: CGFloat) -> some View {
         ZStack(alignment: .bottom) {
-            ParallaxCoverHeader(character: character, height: height)
+            ParallaxCoverHeader(character: character, height: height, photoURL: photoURL)
                 .onTapGesture(count: 2) { doubleTapLike() }
 
             VStack(alignment: .leading, spacing: 0) {
@@ -246,16 +258,8 @@ struct ProfileView: View {
     }
 
     private var profileAvatar: some View {
-        Group {
-            if let imageName = AppMedia.profileImageName(for: character.name) {
-                Image(imageName)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                CharacterArtwork(character: character, isCircle: true, useProfileImage: false)
-            }
-        }
-        .frame(width: avatarSize, height: avatarSize)
+        RemoteCharacterImage(character: character, url: photoURL, isCircle: true)
+            .frame(width: avatarSize, height: avatarSize)
         .clipShape(Circle())
         .overlay { Circle().stroke(.white.opacity(0.6), lineWidth: 2.5) }
     }
@@ -346,6 +350,7 @@ struct ProfileView: View {
 
 private struct ProfileFlipCard: View {
     let character: Character
+    let photoURL: URL?
 
     @State private var shown = false
     @State private var angle: Double = 0   // 0 = 사진 면, 180 = 소개 면
@@ -381,13 +386,7 @@ private struct ProfileFlipCard: View {
     }
 
     private var cardImage: some View {
-        Group {
-            if let imageName = AppMedia.profileImageName(for: character.name) {
-                Image(imageName).resizable().scaledToFill()
-            } else {
-                CharacterArtwork(character: character, useProfileImage: false)
-            }
-        }
+        RemoteCharacterImage(character: character, url: photoURL)
     }
 
     // 앞면: 캐릭터 사진 카드
@@ -458,6 +457,7 @@ private struct ProfileFlipCard: View {
 private struct ParallaxCoverHeader: View {
     let character: Character
     let height: CGFloat
+    let photoURL: URL?
 
     var body: some View {
         GeometryReader { geo in
@@ -491,15 +491,8 @@ private struct ParallaxCoverHeader: View {
         .frame(height: height)
     }
 
-    @ViewBuilder
     private var coverImage: some View {
-        if let imageName = AppMedia.profileImageName(for: character.name) {
-            Image(imageName)
-                .resizable()
-                .scaledToFill()
-        } else {
-            CharacterArtwork(character: character, useProfileImage: false)
-        }
+        RemoteCharacterImage(character: character, url: photoURL)
     }
 }
 

@@ -1,22 +1,63 @@
 import AVFoundation
 import SwiftUI
 
+/// 대화 목록 행을 화면이 쓰는 값으로 옮긴다. 서버는 캐릭터 id·이름·미리보기만 주므로
+/// 팔로워 수 같은 표시용 값은 기본값으로 채운다(목록에서 쓰지 않는다).
+extension ConversationRow {
+    var asCharacter: Character {
+        Character(
+            id: String(characterId),
+            name: characterName ?? "",
+            handle: handle ?? "",
+            desc: "",
+            followers: "",
+            posts: 0,
+            online: true,
+            hue: Double(characterId % 10) / 10
+        )
+    }
+
+    var displayTime: String {
+        guard let lastMessageAt else { return "" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ko_KR")
+        if Calendar.current.isDateInToday(lastMessageAt) {
+            formatter.dateFormat = "a h:mm"
+        } else {
+            formatter.dateFormat = "M월 d일"
+        }
+        return formatter.string(from: lastMessageAt)
+    }
+}
+
 struct ChatListView: View {
     let onFollowing: () -> Void
     let onRoom: (Character) -> Void
     let onVideoCall: (Character) -> Void
 
     @State private var showsIncomingCallBanner = true
+    @State private var rows: [ConversationRow] = []
+    @State private var isLoading = true
+    @State private var loadError: String?
 
-    private var incomingCallRow: ChatRow? {
-        SampleData.chatRows.first { $0.urgent }
+    private var incomingCallRow: ConversationRow? {
+        rows.first { $0.urgent }
     }
 
-    private var recentRows: [ChatRow] {
-        guard showsIncomingCallBanner, let incoming = incomingCallRow else {
-            return SampleData.chatRows
+    private var recentRows: [ConversationRow] {
+        guard showsIncomingCallBanner, let incoming = incomingCallRow else { return rows }
+        return rows.filter { $0.id != incoming.id }
+    }
+
+    private func loadConversations() async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            rows = try await ConversationAPI.list()
+            loadError = nil
+        } catch {
+            loadError = error.localizedDescription
         }
-        return SampleData.chatRows.filter { $0.id != incoming.id }
     }
 
     var body: some View {
@@ -38,12 +79,9 @@ struct ChatListView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if showsIncomingCallBanner, let incoming = incomingCallRow {
-                        incomingCallBanner(
-                            row: incoming,
-                            character: SampleData.character(named: incoming.characterName)
-                        )
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 20)
+                        incomingCallBanner(row: incoming, character: incoming.asCharacter)
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 20)
                     }
 
                     HStack {
@@ -63,10 +101,17 @@ struct ChatListView: View {
                     .padding(.horizontal, 20)
                     .padding(.bottom, 12)
 
+                    if isLoading, rows.isEmpty {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 40)
+                    } else if rows.isEmpty {
+                        emptyState
+                    }
+
                     LazyVStack(spacing: 0) {
                         ForEach(recentRows) { row in
-                            let character = SampleData.character(named: row.characterName)
-                            recentConversationRow(row: row, character: character)
+                            recentConversationRow(row: row, character: row.asCharacter)
 
                             if row.id != recentRows.last?.id {
                                 Divider()
@@ -79,22 +124,42 @@ struct ChatListView: View {
                     .padding(.bottom, 16)
                 }
             }
+            .refreshable { await loadConversations() }
         }
         .background(AppTheme.background)
+        .task { await loadConversations() }
     }
 
-    private func incomingCallBanner(row: ChatRow, character: Character) -> some View {
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "bubble.left.and.bubble.right")
+                .font(.system(size: 30))
+                .foregroundStyle(AppTheme.secondaryText.opacity(0.5))
+            Text(loadError ?? "아직 대화한 캐릭터가 없어요")
+                .font(.app(13, weight: .semibold))
+                .foregroundStyle(AppTheme.secondaryText)
+            Text("탐색에서 마음에 드는 캐릭터와 먼저 이야기해보세요")
+                .font(.app(12))
+                .foregroundStyle(AppTheme.secondaryText.opacity(0.7))
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 32)
+        .padding(.vertical, 40)
+    }
+
+    private func incomingCallBanner(row: ConversationRow, character: Character) -> some View {
         HStack(spacing: 12) {
             CharacterArtwork(character: character, isCircle: true)
                 .frame(width: 52, height: 52)
                 .overlay { Circle().stroke(.white.opacity(0.35), lineWidth: 2) }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(row.characterName) · \(row.time)")
+                Text("\(row.characterName ?? "") · \(row.displayTime)")
                     .font(.app(14, weight: .bold))
                     .foregroundStyle(.white)
 
-                Text(row.preview)
+                Text(row.preview ?? "")
                     .font(.app(13))
                     .foregroundStyle(.white.opacity(0.9))
                     .lineLimit(1)
@@ -137,7 +202,7 @@ struct ChatListView: View {
         .shadow(color: AppTheme.callViolet.opacity(0.22), radius: 14, y: 6)
     }
 
-    private func recentConversationRow(row: ChatRow, character: Character) -> some View {
+    private func recentConversationRow(row: ConversationRow, character: Character) -> some View {
         HStack(alignment: .center, spacing: 12) {
             Button {
                 onRoom(character)
@@ -148,16 +213,16 @@ struct ChatListView: View {
 
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 8) {
-                            Text(row.characterName)
+                            Text(row.characterName ?? "")
                                 .font(.app(15, weight: .bold))
                                 .foregroundStyle(AppTheme.primaryText)
 
-                            Text(row.time)
+                            Text(row.displayTime)
                                 .font(.app(11))
                                 .foregroundStyle(AppTheme.secondaryText)
                         }
 
-                        Text(row.preview)
+                        Text(row.preview ?? "")
                             .font(.app(13))
                             .foregroundStyle(AppTheme.secondaryText)
                             .lineLimit(1)
@@ -273,14 +338,31 @@ struct ChatRoomView: View {
     let onBack: () -> Void
     let onVideoCall: () -> Void
 
-    @State private var messages = SampleData.initialChatMessages
+    @State private var messages: [ChatMessage] = []
     @State private var input = ""
     @State private var showMenu = false
     @State private var isSending = false
     @State private var errorMessage: String?
-    @State private var nextMessageID = 100
+    @State private var nextMessageID = 1
     @State private var speechPlayer: AVPlayer?
     @FocusState private var focused: Bool
+
+    /// 서버 대화 이력을 불러와 말풍선으로 옮긴다. 실패하면 빈 방으로 시작한다.
+    private func loadHistory() async {
+        guard messages.isEmpty, let cid = Int(character.id) else { return }
+        do {
+            let history = try await ConversationAPI.messages(characterID: cid)
+            var id = 1
+            messages = history.compactMap { row in
+                guard let content = row.content, !content.isEmpty else { return nil }
+                defer { id += 1 }
+                return ChatMessage(id: id, fromMe: row.isFromMe, text: content)
+            }
+            nextMessageID = id
+        } catch {
+            // 이력 없거나 인증 실패 — 빈 방으로 둔다(전송은 그대로 동작)
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -310,6 +392,7 @@ struct ChatRoomView: View {
         }
         .background(AppTheme.background)
         .onTapGesture { showMenu = false }
+        .task(id: character.id) { await loadHistory() }
         .alert("오류", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -559,9 +642,12 @@ struct ChatRoomView: View {
             defer { isSending = false }
 
             do {
-                let response = try await ChatAPI.send(message: trimmed)
-                appendMessage(fromMe: false, text: response.reply)
-                playReplyAudio(response)
+                guard let cid = Int(character.id) else { return }
+                let response = try await ConversationAPI.send(characterID: cid, message: trimmed)
+                // 답변은 세그먼트로 쪼개져 온다(ADR-0009) — 말풍선도 그대로 나눠 붙인다.
+                for text in response.replyTexts where !text.isEmpty {
+                    appendMessage(fromMe: false, text: text)
+                }
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -571,12 +657,5 @@ struct ChatRoomView: View {
     private func appendMessage(fromMe: Bool, text: String) {
         messages.append(ChatMessage(id: nextMessageID, fromMe: fromMe, text: text))
         nextMessageID += 1
-    }
-
-    private func playReplyAudio(_ response: ChatResponse) {
-        speechPlayer?.pause()
-        let player = AVPlayer(url: ChatAPI.resolveAudioURL(response.audio.url))
-        speechPlayer = player
-        player.play()
     }
 }

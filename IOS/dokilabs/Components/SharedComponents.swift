@@ -49,6 +49,42 @@ struct CharacterArtwork: View {
     }
 }
 
+/// 서버 프로필 사진을 우선 쓰고, URL이 없거나 로딩 실패면 기존 CharacterArtwork로 폴백한다.
+/// (URL이 도착하기 전에도 폴백이 보여서 화면이 비지 않는다)
+struct RemoteCharacterImage: View {
+    let character: Character
+    let url: URL?
+    var cornerRadius: CGFloat = 0
+    var isCircle = false
+
+    var body: some View {
+        Group {
+            if let url {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    default:
+                        fallback
+                    }
+                }
+            } else {
+                fallback
+            }
+        }
+        .clipShape(isCircle ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: cornerRadius)))
+    }
+
+    private var fallback: some View {
+        CharacterArtwork(
+            character: character,
+            cornerRadius: cornerRadius,
+            isCircle: isCircle,
+            useProfileImage: false
+        )
+    }
+}
+
 struct PostMediaPlaceholder: View {
     let slot: Int
     let character: Character

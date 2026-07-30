@@ -1,0 +1,258 @@
+import Foundation
+
+/// 재생 계획에 실린 클립 1개. 백엔드 `PlaybackClip` 과 1:1 이다.
+///
+/// `GET /call-clips` 의 `CallClip` 과는 필드가 다르다(triggers·description 등이 없다).
+/// 한 타입으로 묶으면 없는 키 때문에 디코딩이 통째로 실패하므로 따로 둔다.
+struct PlaybackClip: Decodable, Equatable {
+    let clipKey: String
+    let url: String
+    /// 발화 클립의 역재생본. 정재생 T초 뒤 이 파일의 (길이-T) 지점부터 이어 재생한다.
+    let reverseURL: String?
+    let title: String?
+    let mood: String?
+    let moodFrom: String?
+
+    enum CodingKeys: String, CodingKey {
+        case url, title, mood
+        case clipKey = "clip_key"
+        case reverseURL = "reverse_url"
+        case moodFrom = "mood_from"
+    }
+
+    var videoURL: URL? { URL(string: url) }
+    var reverseVideoURL: URL? { reverseURL.flatMap(URL.init(string:)) }
+}
+
+/// 대화 턴 1개의 재생 계획(CONTRACT-0001 `playback`).
+/// reaction -> speaking -> followup 순으로 재생하고 `mood` 무드의 idle 풀로 돌아간다.
+/// 각 자리는 해당 역할 클립이 없으면 nil 이고 그 단계를 건너뛴다.
+struct PlaybackPlan: Decodable, Equatable {
+    let mood: String
+    let reaction: PlaybackClip?
+    let speaking: PlaybackClip?
+    let followup: PlaybackClip?
+
+    /// 실제 재생할 클립을 순서대로. 비어 있으면 재생할 영상이 없다.
+    var orderedClips: [PlaybackClip] { [reaction, speaking, followup].compactMap { $0 } }
+}
+
+struct ReplyItem: Decodable, Equatable {
+    let messageId: Int
+    let reply: String
+
+    enum CodingKeys: String, CodingKey {
+        case reply
+        case messageId = "message_id"
+    }
+}
+
+struct SendMessageResponse: Decodable, Equatable {
+    let replies: [ReplyItem]
+    let roomId: Int
+    let model: String
+    let playback: PlaybackPlan?
+
+    enum CodingKeys: String, CodingKey {
+        case replies, model, playback
+        case roomId = "room_id"
+    }
+
+    /// 세그먼트로 쪼개진 답변(ADR-0009)을 화면에 붙일 순서대로.
+    var replyTexts: [String] { replies.map(\.reply) }
+}
+
+/// 대화 목록 한 줄. 백엔드 GET /api/v1/conversations.
+struct ConversationRow: Decodable, Identifiable, Equatable {
+    let characterId: Int
+    let characterName: String?
+    let handle: String?
+    let preview: String?
+    let lastMessageAt: Date?
+    let urgent: Bool
+
+    var id: Int { characterId }
+
+    enum CodingKeys: String, CodingKey {
+        case handle, preview, urgent
+        case characterId = "character_id"
+        case characterName = "character_name"
+        case lastMessageAt = "last_message_at"
+    }
+}
+
+struct ConversationListResponse: Decodable {
+    let conversations: [ConversationRow]
+}
+
+/// 대화 이력 한 건. role 은 보낸 주체(member/character).
+struct ConversationMessage: Decodable, Identifiable, Equatable {
+    let id: Int
+    let role: String?
+    let messageType: String?
+    let content: String?
+    let callId: Int?
+    let createdAt: Date?
+
+    var isFromMe: Bool { role == "member" || role == "user" }
+
+    enum CodingKeys: String, CodingKey {
+        case id, role, content
+        case messageType = "message_type"
+        case callId = "call_id"
+        case createdAt = "created_at"
+    }
+}
+
+struct ConversationMessagesResponse: Decodable {
+    let messages: [ConversationMessage]
+    let nextCursor: String?
+
+    enum CodingKeys: String, CodingKey {
+        case messages
+        case nextCursor = "next_cursor"
+    }
+}
+
+enum ConversationAPIError: LocalizedError {
+    case emptyMessage
+    case server(message: String)
+
+    var errorDescription: String? {
+        switch self {
+        case .emptyMessage: return "메시지를 입력해 주세요."
+        case .server(let message): return message
+        }
+    }
+}
+
+enum ConversationAPI {
+    /// POST /api/v1/conversations/{character_id}/messages
+    /// 인증 헤더가 없으면 백엔드가 DEBUG 에서만 dev 멤버로 폴백한다(CONTRACT-0001).
+    static func send(characterID: Int, message: String) async throws -> SendMessageResponse {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw ConversationAPIError.emptyMessage }
+        // 대화가 게스트 세션에 묶여야 목록·이력에서도 같은 방으로 보인다.
+        await GuestSession.ensure()
+
+        let url = AppConfig.apiBaseURL
+            .appending(path: "/api/v1/conversations/\(characterID)/messages")
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token = TokenStore.accessToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = try JSONEncoder().encode(["message": trimmed])
+        request.timeoutInterval = 60
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch let error as URLError {
+            throw ConversationAPIError.server(message: networkMessage(for: error))
+        }
+
+        guard let http = response as? HTTPURLResponse else {
+            throw ConversationAPIError.server(message: "서버 응답을 처리할 수 없습니다.")
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw ConversationAPIError.server(
+                message: serverMessage(from: data, statusCode: http.statusCode)
+            )
+        }
+        return try JSONDecoder().decode(SendMessageResponse.self, from: data)
+    }
+
+    /// GET /api/v1/conversations — 내 대화 목록. 인증 필수(토큰 없으면 401).
+    static func list() async throws -> [ConversationRow] {
+        let data = try await get(path: "/api/v1/conversations")
+        return try decoder().decode(ConversationListResponse.self, from: data).conversations
+    }
+
+    /// GET /api/v1/conversations/{id}/messages — 최신순으로 내려오므로 화면용으로 뒤집어 준다.
+    static func messages(characterID: Int, limit: Int = 30) async throws -> [ConversationMessage] {
+        let data = try await get(
+            path: "/api/v1/conversations/\(characterID)/messages",
+            query: [URLQueryItem(name: "limit", value: String(limit))]
+        )
+        let rows = try decoder().decode(ConversationMessagesResponse.self, from: data).messages
+        return rows.reversed()
+    }
+
+    private static func decoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }
+
+    /// 인증이 필요한 GET. 토큰이 없으면 먼저 게스트 세션을 받고, 401 이면 한 번 재발급 후 재시도한다.
+    private static func get(path: String, query: [URLQueryItem] = []) async throws -> Data {
+        await GuestSession.ensure()
+
+        let (data, status) = try await rawGet(path: path, query: query)
+        if (200..<300).contains(status) { return data }
+
+        if status == 401 {
+            // 토큰이 만료됐거나 저장이 유실된 경우 — 새로 받고 한 번만 다시 시도한다.
+            await GuestSession.refresh()
+            let (retryData, retryStatus) = try await rawGet(path: path, query: query)
+            if (200..<300).contains(retryStatus) { return retryData }
+            throw ConversationAPIError.server(
+                message: serverMessage(from: retryData, statusCode: retryStatus)
+            )
+        }
+        throw ConversationAPIError.server(message: serverMessage(from: data, statusCode: status))
+    }
+
+    private static func rawGet(
+        path: String, query: [URLQueryItem]
+    ) async throws -> (Data, Int) {
+        var url = AppConfig.apiBaseURL.appending(path: path)
+        if !query.isEmpty {
+            url.append(queryItems: query)
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 15
+        if let token = TokenStore.accessToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            return (data, (response as? HTTPURLResponse)?.statusCode ?? -1)
+        } catch let error as URLError {
+            throw ConversationAPIError.server(message: networkMessage(for: error))
+        }
+    }
+
+    private static func serverMessage(from data: Data, statusCode: Int) -> String {
+        struct Body: Decodable { let detail: String? }
+        if let detail = (try? JSONDecoder().decode(Body.self, from: data))?.detail,
+           !detail.isEmpty {
+            return detail
+        }
+        switch statusCode {
+        case 401: return "로그인이 필요합니다."
+        case 404: return "캐릭터를 찾을 수 없습니다."
+        case 422: return "메시지 형식이 올바르지 않습니다."
+        case 502: return "캐릭터 응답 생성에 실패했습니다. 잠시 후 다시 시도해 주세요."
+        default: return "메시지 전송에 실패했습니다."
+        }
+    }
+
+    private static func networkMessage(for error: URLError) -> String {
+        switch error.code {
+        case .cannotFindHost, .dnsLookupFailed:
+            return "서버 주소를 찾을 수 없습니다. API 주소를 확인해 주세요."
+        case .cannotConnectToHost, .networkConnectionLost, .notConnectedToInternet:
+            return "서버에 연결할 수 없습니다. 백엔드가 실행 중인지 확인해 주세요."
+        case .timedOut:
+            return "서버 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요."
+        default:
+            return "네트워크 오류로 요청에 실패했습니다."
+        }
+    }
+}
