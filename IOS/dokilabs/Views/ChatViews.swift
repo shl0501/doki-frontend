@@ -203,7 +203,7 @@ struct ChatListView: View {
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                CharacterArtwork(character: row.asCharacter, isCircle: true)
+                RemoteCharacterImage(character: row.asCharacter, url: row.photoURL, isCircle: true)
                     .frame(width: 52, height: 52)
 
                 VStack(alignment: .leading, spacing: 5) {
@@ -284,7 +284,7 @@ struct ChatListView: View {
         VStack(alignment: .leading, spacing: 12) {
             Button { onRoom(character) } label: {
                 HStack(spacing: 12) {
-                    CharacterArtwork(character: character, isCircle: true)
+                    RemoteCharacterImage(character: character, url: row.photoURL, isCircle: true)
                         .frame(width: 52, height: 52)
                         .overlay { Circle().stroke(Self.romance.opacity(0.5), lineWidth: 2) }
 
@@ -452,7 +452,14 @@ struct ChatRoomView: View {
     @State private var errorMessage: String?
     @State private var nextMessageID = 1
     @State private var speechPlayer: AVPlayer?
+    /// 헤더·말풍선 아바타에 쓸 실제 프로필 사진. 못 받으면 기본 아트로 떨어진다.
+    @State private var photoURL: URL?
     @FocusState private var focused: Bool
+
+    private func loadPhoto() async {
+        guard photoURL == nil, let cid = Int(character.id) else { return }
+        photoURL = try? await CharacterProfileAPI.fetch(characterID: cid).photoURL
+    }
 
     /// 서버 대화 이력을 불러와 말풍선으로 옮긴다. 실패하면 빈 방으로 시작한다.
     private func loadHistory() async {
@@ -461,6 +468,17 @@ struct ChatRoomView: View {
             let history = try await ConversationAPI.messages(characterID: cid)
             var id = 1
             messages = history.compactMap { row in
+                // 사진 행은 content 가 제목뿐이라, 텍스트 말풍선이 아니라 사진으로 그린다.
+                if let photo = row.photo {
+                    defer { id += 1 }
+                    return ChatMessage(
+                        id: id,
+                        fromMe: false,
+                        text: photo.title ?? "",
+                        kind: .photo,
+                        photo: photo
+                    )
+                }
                 guard let content = row.content, !content.isEmpty else { return nil }
                 defer { id += 1 }
                 return ChatMessage(id: id, fromMe: row.isFromMe, text: content)
@@ -500,6 +518,7 @@ struct ChatRoomView: View {
         .background(AppTheme.background)
         .onTapGesture { showMenu = false }
         .task(id: character.id) { await loadHistory() }
+        .task(id: character.id) { await loadPhoto() }
         .alert("오류", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -514,7 +533,7 @@ struct ChatRoomView: View {
         HStack(spacing: 10) {
             BackCircleButton(action: onBack)
 
-            CharacterArtwork(character: character, isCircle: true)
+            RemoteCharacterImage(character: character, url: photoURL, isCircle: true)
                 .frame(width: 36, height: 36)
 
             Text(character.name)
@@ -642,8 +661,66 @@ struct ChatRoomView: View {
         switch message.kind {
         case .divider:
             callDivider(message.text)
+        case .photo:
+            photoBubble(message)
         default:
             chatBubble(message)
+        }
+    }
+
+    /// 캐릭터가 보낸 사진 말풍선.
+    ///
+    /// 잠긴 사진은 원본 URL이 그대로 오므로 화면에서 블러로 가린다. 가림은 표시일 뿐이라
+    /// 원본 보호는 아니다 — 서버가 blurred 본을 따로 내려주면 그때 이 블러를 걷는다.
+    @ViewBuilder
+    private func photoBubble(_ message: ChatMessage) -> some View {
+        let locked = message.photo?.locked ?? false
+
+        HStack(alignment: .bottom, spacing: 8) {
+            RemoteCharacterImage(character: character, url: photoURL, isCircle: true)
+                .frame(width: 32, height: 32)
+
+            VStack(alignment: .leading, spacing: 4) {
+                CachedAsyncImage(url: message.photo?.imageURL) { image in
+                    image
+                        .resizable()
+                        .scaledToFill()
+                        .blur(radius: locked ? 22 : 0)
+                } placeholder: {
+                    Rectangle().fill(AppTheme.mutedFill)
+                        .overlay { ProgressView() }
+                }
+                .frame(width: 200, height: 267)
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay {
+                    if locked {
+                        VStack(spacing: 6) {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 20, weight: .bold))
+                            if let cost = message.photo?.unlockCost {
+                                Text("\(cost) 크레딧으로 보기")
+                                    .font(.app(12, weight: .bold))
+                            }
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(.black.opacity(0.45), in: Capsule())
+                    }
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1)
+                }
+
+                if let title = message.photo?.title, !title.isEmpty, !locked {
+                    Text(title)
+                        .font(.app(11))
+                        .foregroundStyle(AppTheme.secondaryText)
+                }
+            }
+
+            Spacer(minLength: 48)
         }
     }
 
@@ -673,7 +750,7 @@ struct ChatRoomView: View {
             if message.fromMe {
                 Spacer(minLength: 48)
             } else {
-                CharacterArtwork(character: character, isCircle: true)
+                RemoteCharacterImage(character: character, url: photoURL, isCircle: true)
                     .frame(width: 32, height: 32)
             }
 
@@ -755,6 +832,10 @@ struct ChatRoomView: View {
                 for text in response.replyTexts where !text.isEmpty {
                     appendMessage(fromMe: false, text: text)
                 }
+                // 사진은 말풍선 뒤에 붙는다. 없는 턴이 대부분이다.
+                if let photo = response.photo {
+                    appendPhoto(photo)
+                }
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -763,6 +844,19 @@ struct ChatRoomView: View {
 
     private func appendMessage(fromMe: Bool, text: String) {
         messages.append(ChatMessage(id: nextMessageID, fromMe: fromMe, text: text))
+        nextMessageID += 1
+    }
+
+    private func appendPhoto(_ photo: ChatPhoto) {
+        messages.append(
+            ChatMessage(
+                id: nextMessageID,
+                fromMe: false,
+                text: photo.title ?? "",
+                kind: .photo,
+                photo: photo
+            )
+        )
         nextMessageID += 1
     }
 }

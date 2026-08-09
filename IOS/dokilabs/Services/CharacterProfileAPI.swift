@@ -18,6 +18,12 @@ struct CharacterProfileDetail: Decodable, Equatable {
     let isFollowing: Bool?
     let profilePhotoURL: String?
     let profileVideoURL: String?
+    /// 관계 단계별 미리보기 영상(ADR-0016). 키는 단계 번호 문자열("1"·"2"·"3").
+    ///
+    /// 프로필 영상과 다른 자산이 아니다 — 한 파일을 `explore_video`·`stage_preview` 두 슬롯에
+    /// 같이 걸어 두므로 보통 1단계 영상이 곧 프로필 영상이다. 단계가 오르면 의상·장소가
+    /// 통째로 바뀐 다음 편으로 갈린다.
+    let stagePreviewURLs: [String: String]
 
     enum CodingKeys: String, CodingKey {
         case id, name, handle, gender, age, job, height, description, hobby, likes, tmi
@@ -25,10 +31,40 @@ struct CharacterProfileDetail: Decodable, Equatable {
         case isFollowing = "is_following"
         case profilePhotoURL = "profile_photo_url"
         case profileVideoURL = "profile_video_url"
+        case stagePreviewURLs = "stage_preview_urls"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        name = try c.decodeIfPresent(String.self, forKey: .name)
+        handle = try c.decodeIfPresent(String.self, forKey: .handle)
+        gender = try c.decodeIfPresent(String.self, forKey: .gender)
+        age = try c.decodeIfPresent(String.self, forKey: .age)
+        job = try c.decodeIfPresent(String.self, forKey: .job)
+        height = try c.decodeIfPresent(String.self, forKey: .height)
+        description = try c.decodeIfPresent(String.self, forKey: .description)
+        hobby = try c.decodeIfPresent(String.self, forKey: .hobby)
+        likes = try c.decodeIfPresent(String.self, forKey: .likes)
+        tmi = try c.decodeIfPresent(String.self, forKey: .tmi)
+        galleryCount = try c.decodeIfPresent(Int.self, forKey: .galleryCount) ?? 0
+        isFollowing = try c.decodeIfPresent(Bool.self, forKey: .isFollowing)
+        profilePhotoURL = try c.decodeIfPresent(String.self, forKey: .profilePhotoURL)
+        profileVideoURL = try c.decodeIfPresent(String.self, forKey: .profileVideoURL)
+        stagePreviewURLs = try c.decodeIfPresent([String: String].self, forKey: .stagePreviewURLs) ?? [:]
     }
 
     var photoURL: URL? { profilePhotoURL.flatMap(URL.init(string:)) }
     var videoURL: URL? { profileVideoURL.flatMap(URL.init(string:)) }
+
+    /// 그 단계의 미리보기 영상. 없으면 1단계에 한해 프로필 영상으로 대신한다
+    /// — 둘은 원래 같은 자산이라 대신 틀어도 다른 단계인 척하는 일이 없다.
+    func stagePreviewURL(stage: Int) -> URL? {
+        if let raw = stagePreviewURLs[String(stage)], let url = URL(string: raw) {
+            return url
+        }
+        return stage == 1 ? videoURL : nil
+    }
 }
 
 enum CharacterProfileAPI {

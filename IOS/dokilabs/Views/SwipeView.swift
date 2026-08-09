@@ -5,14 +5,17 @@ struct SwipeView: View {
     let onChat: (Character) -> Void
     let onVideoCall: (Character) -> Void
 
-    @State private var imageIndex = 0
+    /// 지금 보고 있는 카드 위치.
+    ///
+    /// 프로필로 갔다 오면 SwiftUI 가 이 화면을 다시 만들어서 @State 였을 때는 0 으로
+    /// 돌아갔다 — 보던 인물이 사라지고 처음부터 다시 넘겨야 했다. SceneStorage 는
+    /// 뷰가 다시 만들어져도 남는다.
+    @SceneStorage("explore.cardIndex") private var imageIndex = 0
     @State private var swipeCards = AppMedia.vivianSwipeCards.shuffled()
     @State private var dragOffset: CGSize = .zero
     // 백엔드 탐색 피드. 비어 있으면 로컬 목업 이미지로 폴백.
     @State private var feed: [ExploreCharacter] = []
 
-    // 탐색 탭에 들어올 때마다 처음에 보여주는 스와이프 안내(코치마크)
-    @State private var showCoach = true
     /// 잠긴 채팅을 눌렀을 때 이유를 잠깐 알린다.
     @State private var chatLockedToast = false
     /// 좋아요한 캐릭터 id. 낙관적으로 먼저 뒤집고 서버 실패 시 되돌린다.
@@ -71,7 +74,6 @@ struct SwipeView: View {
             withAnimation(.easeOut(duration: 0.25)) { chatLockedToast = false }
         }
     }
-    @State private var coachHandOffset: CGFloat = -70
 
     private enum SwipeDirection {
         case left, right
@@ -95,8 +97,6 @@ struct SwipeView: View {
     }
 
     // 방향별 강조 색상
-    private let rejectColor = Color(red: 1.0, green: 0.36, blue: 0.42)   // 거절: 코럴레드
-    private let holdColor = Color(red: 1.0, green: 0.58, blue: 0.12)     // 보류: 주황
 
     // 원격 피드가 있으면 카드로 사용, 없으면 로컬 목업으로 폴백.
     private var useRemote: Bool { !feed.isEmpty }
@@ -125,7 +125,6 @@ struct SwipeView: View {
         }
         .background(.black)
         // 탐색 탭에 들어올 때마다 코치마크를 다시 노출
-        .onAppear { showCoach = true }
         .task { await loadFeed() }
     }
 
@@ -147,7 +146,9 @@ struct SwipeView: View {
             let response = try await ExploreAPI.fetch()
             if !response.characters.isEmpty {
                 feed = Self.ordered(response.characters)
-                imageIndex = 0
+                // 위치는 건드리지 않는다. 프로필에 갔다 오면 이 화면이 다시 만들어지면서
+                // 피드도 다시 불러오는데, 여기서 0 으로 되돌리면 보던 인물이 사라진다.
+                imageIndex = min(imageIndex, max(feed.count - 1, 0))
             }
         } catch {
             // 실패 시 로컬 목업 유지
@@ -192,9 +193,6 @@ struct SwipeView: View {
                     )
             }
 
-            // 스와이프 방향 표시 (컬러 글로우 + 아이콘 배지)
-            directionIndicator(goingLeft: dragOffset.width < 0, intensity: ratio, size: size)
-                .zIndex(2)
 
             infoPanel
                 .padding(.horizontal, 20)
@@ -225,12 +223,6 @@ struct SwipeView: View {
                 .allowsHitTesting(false)
             }
 
-            // 탐색 탭 진입 시마다 보이는 스와이프 튜토리얼
-            if showCoach {
-                coachOverlay
-                    .transition(.opacity)
-                    .zIndex(4)
-            }
         }
         .frame(width: size.width, height: size.height)
         .clipped()
@@ -240,7 +232,6 @@ struct SwipeView: View {
     private func dragGesture(commitThreshold: CGFloat, width: CGFloat) -> some Gesture {
         DragGesture()
             .onChanged { value in
-                if showCoach { dismissCoach() }
                 dragOffset = value.translation
             }
             .onEnded { value in
@@ -257,95 +248,7 @@ struct SwipeView: View {
             }
     }
 
-    // 스와이프 방향 표시 — 방향 쪽에서 번지는 컬러 글로우 + 프로스티드 글래스 아이콘
-    private func directionIndicator(goingLeft: Bool, intensity: CGFloat, size: CGSize) -> some View {
-        let color = goingLeft ? rejectColor : holdColor
-        let icon = goingLeft ? "xmark" : "clock.fill"
-
-        return ZStack {
-            // 스와이프하는 가장자리에서 안쪽으로 번지는 컬러 그라데이션
-            LinearGradient(
-                colors: [color.opacity(0.5), color.opacity(0.12), .clear],
-                startPoint: goingLeft ? .leading : .trailing,
-                endPoint: goingLeft ? .trailing : .leading
-            )
-
-            // 아이콘 배지
-            Image(systemName: icon)
-                .font(.system(size: 30, weight: .semibold))
-                .foregroundStyle(color)
-                .frame(width: 76, height: 76)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay { Circle().strokeBorder(color.opacity(0.85), lineWidth: 1.5) }
-                .shadow(color: color.opacity(0.55), radius: 16, y: 4)
-                .scaleEffect(0.7 + 0.3 * intensity)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: goingLeft ? .leading : .trailing)
-                .padding(.horizontal, 28)
-                .padding(.bottom, 40)
-        }
-        .opacity(Double(min(intensity * 1.15, 1)))
-        .allowsHitTesting(false)
-    }
-
-    // 스와이프 방법을 손가락 애니메이션으로 시연 — 처음 한 번만 노출
-    private var coachOverlay: some View {
-        ZStack {
-            Color.black.opacity(0.6)
-                .ignoresSafeArea()
-
-            VStack(spacing: 30) {
-                Text("스와이프해서 선택하세요")
-                    .font(.app(18, weight: .bold))
-                    .foregroundStyle(.white)
-
-                // 좌 = 거절 / 우 = 보류
-                HStack {
-                    coachDirection(text: "거절", systemImage: "arrow.left", color: .pink)
-                    Spacer()
-                    coachDirection(text: "보류", systemImage: "arrow.right", color: .yellow)
-                }
-                .padding(.horizontal, 36)
-
-                // 좌우로 둥둥 움직이는 손가락
-                Image(systemName: "hand.point.up.left.fill")
-                    .font(.system(size: 48))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
-                    .rotationEffect(.degrees(coachHandOffset > 0 ? -12 : 12))
-                    .offset(x: coachHandOffset)
-
-                Text("아무 곳이나 탭하면 시작해요")
-                    .font(.app(12, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.7))
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { dismissCoach() }
-        .onAppear {
-            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
-                coachHandOffset = 70
-            }
-        }
-    }
-
-    private func coachDirection(text: String, systemImage: String, color: Color) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: systemImage)
-                .font(.system(size: 22, weight: .bold))
-            Text(text)
-                .font(.app(15, weight: .bold))
-        }
-        .foregroundStyle(color)
-    }
-
-    private func dismissCoach() {
-        withAnimation(.easeOut(duration: 0.3)) {
-            showCoach = false
-        }
-    }
-
     // 카드 배경 — 원격이면 프로필 영상 재생, 없으면 로컬 목업 이미지
-    // isActive가 false면(뒤에서 대기 중) 재생하지 않고 첫 프레임에 멈춰 버퍼링만 한다.
     @ViewBuilder
     private func cardBackground(index: Int, size: CGSize, isActive: Bool) -> some View {
         if useRemote {

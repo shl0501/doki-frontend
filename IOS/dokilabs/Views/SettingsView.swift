@@ -34,7 +34,7 @@ struct SettingsView: View {
         }
         for row in (await talked) ?? [] where merged[row.characterId] == nil {
             merged[row.characterId] = InterestedCharacter(
-                id: String(row.characterId), name: row.characterName ?? "", photoURL: nil
+                id: String(row.characterId), name: row.characterName ?? "", photoURL: row.photoURL
             )
         }
         interestedCharacters = merged.values.sorted { $0.id < $1.id }

@@ -24,7 +24,8 @@ final class VideoThumbnailCache {
 
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 400, height: 700)
+        // 모자이크의 2×2 칸은 화면 2/3 폭까지 커진다. 400px로는 확대되면서 뭉개진다.
+        generator.maximumSize = CGSize(width: 600, height: 1050)
 
         let time = CMTime(seconds: 0.1, preferredTimescale: 600)
         guard let cgImage = try? await generator.image(at: time).image else { return nil }
@@ -33,11 +34,31 @@ final class VideoThumbnailCache {
         cache.setObject(image, forKey: resourceName as NSString)
         return image
     }
+
+    /// 서버 영상의 첫 프레임. 원격 자산이라 앞부분만 받아 와 디코딩한다.
+    /// 캐시 키는 URL 전체라 번들 영상 키와 섞이지 않는다.
+    func thumbnail(forRemote url: URL) async -> UIImage? {
+        let key = url.absoluteString
+        if let hit = cached(key) { return hit }
+
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 600, height: 1050)
+
+        let time = CMTime(seconds: 0.1, preferredTimescale: 600)
+        guard let cgImage = try? await generator.image(at: time).image else { return nil }
+
+        let image = UIImage(cgImage: cgImage)
+        cache.setObject(image, forKey: key as NSString)
+        return image
+    }
 }
 
 /// 영상 썸네일 한 칸. 뽑는 동안에는 캐릭터 색 배경으로 자리를 지킨다.
 struct VideoThumbnailView: View {
     let resourceName: String?
+    /// 서버에서 온 항목의 영상 주소. 있으면 이쪽을 먼저 쓴다.
+    var remoteURL: URL? = nil
     let hue: Double
 
     @State private var image: UIImage?
@@ -59,7 +80,15 @@ struct VideoThumbnailView: View {
                     .scaledToFill()
             }
         }
-        .task(id: resourceName) {
+        .task(id: taskKey) {
+            if let remoteURL {
+                if let hit = VideoThumbnailCache.shared.cached(remoteURL.absoluteString) {
+                    image = hit
+                    return
+                }
+                image = await VideoThumbnailCache.shared.thumbnail(forRemote: remoteURL)
+                return
+            }
             guard let resourceName else { return }
             if let hit = VideoThumbnailCache.shared.cached(resourceName) {
                 image = hit
@@ -67,5 +96,10 @@ struct VideoThumbnailView: View {
             }
             image = await VideoThumbnailCache.shared.thumbnail(for: resourceName)
         }
+    }
+
+    /// 원격·번들 중 실제로 쓰는 쪽이 바뀔 때만 다시 뽑게 하는 키.
+    private var taskKey: String {
+        remoteURL?.absoluteString ?? resourceName ?? ""
     }
 }

@@ -1,0 +1,372 @@
+import SwiftUI
+
+/// 통화를 걸기 전에 '어느 단계의 그녀를 만날지' 고르는 화면. 관계 단계와 무관하게 항상 거친다.
+///
+/// 단계마다 의상·장소가 통째로 다른 클립 세트가 한 벌씩 있다(ADR-0015).
+/// 그래서 고르는 행위 자체가 미리보기여야 한다 — 목록을 훑고 따로 '클립 보기'를 누르는 대신,
+/// 가운데 온 카드가 그 단계의 클립을 바로 튼다.
+///
+/// 양옆으로 이웃 단계를 걸쳐 두는 건 잠긴 단계를 감추지 않기 위해서다.
+/// 다음 단계가 눈에 걸쳐 있어야 '저기까지 가면 저런 게 나온다'가 보인다.
+struct CallStagePickerView: View {
+    let character: Character
+    let onBack: () -> Void
+    let onStart: (CallStage) -> Void
+
+    private let stages: [CallStage]
+
+    /// ScrollView 가 알려 주는 현재 위치. 스크롤 도중이나 첫 배치 직후에는 nil 이 들어온다.
+    @State private var scrollID: Int?
+    /// 실제로 가운데 있다고 보는 카드. scrollID 의 nil 은 무시하고 마지막 값을 지킨다.
+    ///
+    /// 이 둘을 나눈 이유가 있다. 하나로 쓰면 화면에 들어온 직후 바인딩이 nil 로 덮어써서
+    /// 어느 카드도 재생 대상이 되지 못한다 — 스테이지를 한 번 넘겼다 돌아와야 영상이
+    /// 나오던 게 그것이다.
+    @State private var centeredID: Int?
+    /// 단계별 대표 클립. 세트가 아직 없는 단계는 비어 있고 포스터 사진으로 떨어진다.
+    @State private var clipURLs: [Int: URL] = [:]
+    @State private var posterURL: URL?
+    /// 이야기를 펼쳐 놓은 카드. 카드를 눌러야만 열린다.
+    @State private var storyStage: CallStage?
+
+    /// 양옆 카드가 걸쳐 보이는 폭.
+    private static let peek: CGFloat = 26
+    private static let spacing: CGFloat = 12
+    /// 프로필 플립 카드와 같은 비율(345:560) — 같은 '카드'로 읽히게 맞췄다.
+    private static let cardRatio: CGFloat = 345.0 / 560.0
+    private static let cornerRadius: CGFloat = 26
+
+    init(
+        character: Character,
+        onBack: @escaping () -> Void,
+        onStart: @escaping (CallStage) -> Void
+    ) {
+        self.character = character
+        self.onBack = onBack
+        self.onStart = onStart
+
+        let stages = CallStage.all(for: character.id)
+        self.stages = stages
+        // 지금 올라와 있는 단계에서 시작한다. 매번 1단계부터 넘겨 오게 하면 번거롭다.
+        let start = (stages.last(where: \.isUnlocked) ?? stages.first)?.id
+        _scrollID = State(initialValue: start)
+        _centeredID = State(initialValue: start)
+    }
+
+    private var selected: CallStage? {
+        stages.first { $0.id == centeredID }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            carousel
+            pageDots
+            ctaBar
+        }
+        .background(AppTheme.background)
+        .task { await loadArtwork() }
+        .sheet(item: $storyStage) { stage in
+            CallStorylineSheet(
+                character: character,
+                stage: stage,
+                clipURL: clipURLs[stage.index],
+                posterURL: posterURL,
+                onStart: {
+                    storyStage = nil
+                    onStart(stage)
+                },
+                onClose: { storyStage = nil }
+            )
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            // 카드가 이어진 것처럼 보여야 해서 시트도 카드와 같은 어두운 톤으로 고정한다.
+            .preferredColorScheme(.dark)
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Button(action: onBack) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(AppTheme.primaryText)
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(.plain)
+
+                Text("어느 단계에서 만날까요?")
+                    .font(.app(20, weight: .bold))
+                    .foregroundStyle(AppTheme.primaryText)
+
+                Spacer()
+            }
+
+            Text("단계마다 \(character.name)의 모습도 만나는 곳도 달라요")
+                .font(.app(13))
+                .foregroundStyle(AppTheme.secondaryText)
+                .padding(.leading, 44)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+    }
+
+    // MARK: - Carousel
+
+    private var carousel: some View {
+        GeometryReader { geo in
+            let side = Self.peek + Self.spacing
+            let cardWidth = max(geo.size.width - side * 2, 200)
+            let cardHeight = min(geo.size.height, cardWidth / Self.cardRatio)
+
+            ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Self.spacing) {
+                    ForEach(stages) { stage in
+                        card(stage, width: cardWidth, height: cardHeight)
+                            // 가운데를 벗어난 카드는 물러나 있게 해 초점을 하나로 묶는다.
+                            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                                content
+                                    .scaleEffect(phase.isIdentity ? 1 : 0.9)
+                                    .opacity(phase.isIdentity ? 1 : 0.55)
+                            }
+                            .id(stage.id)
+                    }
+                }
+                .scrollTargetLayout()
+                .frame(height: geo.size.height)
+            }
+            .contentMargins(.horizontal, side, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $scrollID, anchor: .center)
+            // nil 은 "아직 모르겠다"는 뜻이지 "선택 없음"이 아니다. 마지막 값을 지킨다.
+            .onChange(of: scrollID) { _, new in
+                guard let new else { return }
+                centeredID = new
+            }
+            // scrollPosition 의 초기값만으로는 첫 배치에서 그 자리로 가지 않을 때가 있다.
+            // 그러면 화면에는 1단계가 보이는데 재생 대상은 지금 단계로 잡혀서, 보이는
+            // 카드가 멈춰 있고 손대야 재생되는 것처럼 보인다. 명시적으로 옮긴다.
+            .onAppear {
+                guard let target = centeredID else { return }
+                DispatchQueue.main.async {
+                    proxy.scrollTo(target, anchor: .center)
+                    scrollID = target
+                }
+            }
+            }
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private func card(_ stage: CallStage, width: CGFloat, height: CGFloat) -> some View {
+        let isCentered = stage.id == centeredID
+
+        return ZStack(alignment: .topLeading) {
+            clipLayer(stage, isPlaying: isCentered)
+                .frame(width: width, height: height)
+                .clipped()
+
+            LinearGradient(
+                colors: [.black.opacity(0.45), .clear, .clear, .black.opacity(0.85)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            // 잠긴 단계도 클립은 튼다. 무엇을 향해 올라가는지 보여야 오르고 싶어진다.
+            if !stage.isUnlocked {
+                Color.black.opacity(0.4)
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top) {
+                    Text(stage.badge)
+                        .font(.app(11, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(.black.opacity(0.4), in: Capsule())
+                        .overlay { Capsule().stroke(.white.opacity(0.28), lineWidth: 1) }
+
+                    Spacer()
+
+                    if !stage.isUnlocked {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 26, height: 26)
+                            .background(.black.opacity(0.45), in: Circle())
+                            .overlay { Circle().stroke(.white.opacity(0.28), lineWidth: 1) }
+                    }
+                }
+
+                Spacer(minLength: 0)
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(stage.name)
+                        .font(.app(26, weight: .bold))
+                        .foregroundStyle(.white)
+
+                    Text(caption(stage))
+                        .font(.app(12))
+                        .foregroundStyle(.white.opacity(0.75))
+
+                    // 눌러야 나오는 걸 누를 수 있다고 알려주는 유일한 표시라, 가운데 카드에는 늘 붙여 둔다.
+                    if isCentered {
+                        HStack(spacing: 5) {
+                            Image(systemName: "text.book.closed.fill")
+                                .font(.system(size: 10, weight: .bold))
+                            Text("어떤 이야기인지 보기")
+                                .font(.app(11, weight: .bold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 11)
+                        .frame(height: 28)
+                        .background(.white.opacity(0.18), in: Capsule())
+                        .overlay { Capsule().stroke(.white.opacity(0.35), lineWidth: 1) }
+                        .padding(.top, 7)
+                    }
+                }
+            }
+            .padding(18)
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                .stroke(
+                    isCentered && stage.isUnlocked ? AppTheme.callGreen : .white.opacity(0.25),
+                    lineWidth: isCentered ? 2 : 1
+                )
+        }
+        .shadow(color: .black.opacity(isCentered ? 0.4 : 0.15), radius: isCentered ? 24 : 10, y: 12)
+        .contentShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        // 옆 카드를 눌렀을 땐 이야기부터 펼치지 않는다. 걸쳐 보이던 걸 끌어오는 게 먼저다.
+        .onTapGesture {
+            if isCentered {
+                storyStage = stage
+            } else {
+                // scrollID 를 움직여야 스크롤이 따라온다. centeredID 는 onChange 가 맞춘다.
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    scrollID = stage.id
+                }
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: isCentered)
+    }
+
+    /// 가운데 카드만 재생한다. 옆 카드도 플레이어는 살아 있어서(멈춘 채 버퍼링)
+    /// 가운데로 오는 순간 기다림 없이 첫 프레임부터 돈다.
+    @ViewBuilder
+    private func clipLayer(_ stage: CallStage, isPlaying: Bool) -> some View {
+        if let url = clipURLs[stage.index] {
+            RemoteVideoPlayerView(videoURL: url, isPlaying: isPlaying, isMuted: true)
+        } else {
+            // 세트가 아직 없는 단계. 다른 단계 영상을 이 단계인 척 틀지 않고 사진으로 둔다.
+            RemoteCharacterImage(character: character, url: posterURL)
+        }
+    }
+
+    private func caption(_ stage: CallStage) -> String {
+        guard !stage.isUnlocked else {
+            return "지금 \(character.name)를 만날 수 있어요"
+        }
+        guard let previous = stage.previousName else {
+            return "아직 잠긴 단계예요"
+        }
+        return "'\(previous)' 단계를 넘기면 열려요"
+    }
+
+    private var pageDots: some View {
+        HStack(spacing: 6) {
+            ForEach(stages) { stage in
+                Capsule()
+                    .fill(dotStyle(stage))
+                    .frame(width: stage.id == centeredID ? 20 : 6, height: 6)
+            }
+        }
+        .animation(.spring(response: 0.32, dampingFraction: 0.85), value: centeredID)
+        .padding(.top, 16)
+    }
+
+    private func dotStyle(_ stage: CallStage) -> Color {
+        if stage.id == centeredID {
+            return stage.isUnlocked ? AppTheme.callGreen : AppTheme.secondaryText
+        }
+        return AppTheme.border
+    }
+
+    // MARK: - CTA
+
+    private var ctaBar: some View {
+        let stage = selected
+        let unlocked = stage?.isUnlocked ?? false
+
+        return Button {
+            guard let stage, stage.isUnlocked else { return }
+            onStart(stage)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: unlocked ? "video.fill" : "lock.fill")
+                    .font(.system(size: 15, weight: .bold))
+                Text(ctaTitle(stage))
+                    .font(.app(16, weight: .bold))
+            }
+            .foregroundStyle(unlocked ? .white : AppTheme.secondaryText)
+            .frame(maxWidth: .infinity)
+            .frame(height: 54)
+            .background {
+                if unlocked {
+                    Capsule().fill(AppTheme.callButtonGradient)
+                } else {
+                    Capsule().fill(AppTheme.mutedFill)
+                        .overlay { Capsule().stroke(AppTheme.border, lineWidth: 1) }
+                }
+            }
+            .shadow(
+                color: unlocked ? AppTheme.callGreen.opacity(0.3) : .clear,
+                radius: 12,
+                y: 5
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(!unlocked)
+        .animation(.easeOut(duration: 0.2), value: unlocked)
+        .padding(.horizontal, 20)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
+        .background(AppTheme.background)
+    }
+
+    private func ctaTitle(_ stage: CallStage?) -> String {
+        guard let stage else { return "통화하기" }
+        guard stage.isUnlocked else {
+            guard let previous = stage.previousName else { return "아직 잠긴 단계예요" }
+            return "'\(previous)'를 넘겨야 열려요"
+        }
+        return "이 단계에서 통화하기"
+    }
+
+    // MARK: - Loading
+
+    /// 카드가 트는 건 통화 클립이 아니라 그 단계의 미리보기 영상(`stage_preview`)이다.
+    /// 프로필 영상과 같은 슬롯 계열이라, 1단계 카드는 대개 프로필에서 보던 그 영상이 그대로 돈다.
+    private func loadArtwork() async {
+        guard let cid = Int(character.id),
+              let detail = try? await CharacterProfileAPI.fetch(characterID: cid)
+        else { return }
+
+        // 영상이 없는 단계에 깔아 둘 사진.
+        posterURL = detail.photoURL
+
+        var urls: [Int: URL] = [:]
+        for stage in stages {
+            // 그 단계 영상이 없으면 비워 둔다. 다른 단계 영상을 이 단계인 척 틀지 않는다.
+            guard let url = detail.stagePreviewURL(stage: stage.index) else { continue }
+            urls[stage.index] = url
+        }
+        clipURLs = urls
+    }
+}

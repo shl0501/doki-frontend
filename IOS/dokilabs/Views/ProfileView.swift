@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct ProfileView: View {
@@ -759,8 +760,16 @@ private struct ParallaxCoverHeader: View {
         .frame(height: height)
     }
 
+    /// 사진이 아직 없거나 실패했을 때는 그냥 검게 둔다.
+    ///
+    /// 예전에는 색 그라데이션에 이름 첫 글자를 얹었는데, 그게 완성된 디자인처럼 보여서
+    /// 사진으로 바뀌는 순간 화면이 튀었다. 헤더는 화면을 꽉 채우는 자리라 더 두드러진다.
     private var coverImage: some View {
-        RemoteCharacterImage(character: character, url: photoURL)
+        CachedAsyncImage(url: photoURL) { image in
+            image.resizable().scaledToFill()
+        } placeholder: {
+            Color.black
+        }
     }
 }
 
@@ -779,12 +788,27 @@ private struct GalleryPostGrid: View {
                     Color.clear
                         .aspectRatio(1, contentMode: .fit)
                         .overlay {
-                            AsyncImage(url: post.thumbnailURL) { phase in
-                                if case .success(let image) = phase {
+                            // 영상 게시글은 대표 프레임을 뽑아 쓴다. AsyncImage 로 그리면
+                            // 이미지 디코딩에 실패해 빈칸이 된다.
+                            if let item = post.thumbnail, item.isVideo {
+                                RemoteVideoPlayerView(
+                                    videoURL: item.url, isPlaying: false, isMuted: true
+                                )
+                            } else {
+                                CachedAsyncImage(url: post.thumbnailURL) { image in
                                     image.resizable().scaledToFill()
-                                } else {
+                                } placeholder: {
                                     Color.white.opacity(0.06)
                                 }
+                            }
+                        }
+                        .overlay(alignment: .topTrailing) {
+                            if post.thumbnail?.isVideo == true {
+                                Image(systemName: "play.circle.fill")
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(.white.opacity(0.9))
+                                    .shadow(color: .black.opacity(0.5), radius: 3)
+                                    .padding(6)
                             }
                         }
                         .clipped()
@@ -796,9 +820,9 @@ private struct GalleryPostGrid: View {
     }
 }
 
-/// 게시글 상세 — 세로로 넘기면 다른 게시글, 가로로 넘기면 같은 게시글의 다음 사진.
+/// 게시글 상세 — 세로로 넘기면 다른 게시글, 가로로 넘기면 같은 게시글의 다음 미디어.
 ///
-/// 한 게시글이 사진 여러 장을 묶는 단위라, 가로 스와이프를 게시글 이동에 쓰면
+/// 한 게시글이 미디어 여러 장을 묶는 단위라, 가로 스와이프를 게시글 이동에 쓰면
 /// 두 축이 충돌한다. 그래서 가로는 묶음 안에서만 돌고 게시글 이동은 세로로 분리했다.
 private struct GalleryViewer: View {
     let posts: [GalleryPost]
@@ -807,6 +831,17 @@ private struct GalleryViewer: View {
 
     @State private var likedIDs: Set<Int> = []
     @State private var burstTrigger = 0
+    /// 지금 화면에 있는 게시글. 이 하나만 영상을 재생한다 — 여러 개가 동시에
+    /// 소리를 내거나, 지나간 게시글이 뒤에서 계속 도는 걸 막는다.
+    @State private var currentIndex = 0
+    /// 게시글 안에서 지금 보고 있는 장(가로 페이지). 한 게시글에 영상이 여러 개면
+    /// 보이는 것만 재생해야 한다.
+    @State private var pageByPost: [Int: Int] = [:]
+    /// 화면을 눌러 직접 멈춘 상태. 스크롤로 벗어나는 것과 구분해야 한다 —
+    /// 돌아왔을 때 유저가 멈춰 둔 것인지 자동으로 멈춘 것인지 알아야 한다.
+    @State private var pausedByTap = false
+    /// 소리. 게시글은 유저가 눌러서 보는 콘텐츠라 기본은 소리를 켠다.
+    @State private var muted = false
 
     var body: some View {
         ZStack {
@@ -816,16 +851,31 @@ private struct GalleryViewer: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(posts.enumerated()), id: \.offset) { offset, post in
-                            postPage(post)
+                            postPage(post, isCurrent: offset == currentIndex)
                                 .containerRelativeFrame(.vertical)
                                 .id(offset)
+                                .onScrollVisibilityChange(threshold: 0.6) { visible in
+                                    if visible {
+                                        currentIndex = offset
+                                        // 다른 게시글로 넘어가면 멈춤을 푼다 — 앞 글에서
+                                        // 멈춰 둔 것이 다음 글까지 따라오면 안 된다.
+                                        pausedByTap = false
+                                    } else {
+                                        // 화면을 벗어난 글은 첫 장으로 되돌린다. 다시 왔을 때
+                                        // 세 번째 사진부터 보이면 어디였는지 헷갈린다.
+                                        pageByPost[post.id] = 0
+                                    }
+                                }
                         }
                     }
                     .scrollTargetLayout()
                 }
                 .scrollTargetBehavior(.paging)
                 .ignoresSafeArea()
-                .onAppear { proxy.scrollTo(startIndex, anchor: .top) }
+                .onAppear {
+                    currentIndex = startIndex
+                    proxy.scrollTo(startIndex, anchor: .top)
+                }
             }
 
             // 쇼츠와 같은 하트 연출
@@ -851,30 +901,80 @@ private struct GalleryViewer: View {
         .onAppear { likedIDs = Set(posts.filter(\.liked).map(\.id)) }
     }
 
-    /// 게시글 한 장 = 사진 묶음(가로 캐러셀) + 설명 + 좋아요.
-    private func postPage(_ post: GalleryPost) -> some View {
-        let urls = post.mediaURLs.compactMap(URL.init(string:))
+    /// 게시글 한 장 = 미디어 묶음(가로 캐러셀) + 설명 + 좋아요.
+    private func postPage(_ post: GalleryPost, isCurrent: Bool) -> some View {
+        let items = post.items
+
+        let page = Binding(
+            get: { pageByPost[post.id] ?? 0 },
+            set: { pageByPost[post.id] = $0 }
+        )
 
         return ZStack {
-            TabView {
-                ForEach(Array(urls.enumerated()), id: \.offset) { _, url in
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image):
+            TabView(selection: page) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { offset, item in
+                    Group {
+                    if item.isVideo {
+                        // 사진과 같은 크기로 보이게 맞춘다(scaledToFit 과 같은 취급).
+                        // isCurrent 가 false 로 내려가면 멈추고, 다시 돌아올 때 처음부터 튼다.
+                        RemoteVideoPlayerView(
+                            videoURL: item.url,
+                            // 이 게시글이 화면에 있고, 그중 이 장을 보고 있고,
+                            // 눌러서 멈춰 두지 않았을 때만 튼다.
+                            isPlaying: isCurrent && page.wrappedValue == offset && !pausedByTap,
+                            isMuted: muted,
+                            videoGravity: .resizeAspect
+                        )
+                    } else {
+                        CachedAsyncImage(url: item.url) { image in
                             image.resizable().scaledToFit()
-                        case .failure:
-                            Image(systemName: "photo")
-                                .font(.system(size: 40))
-                                .foregroundStyle(.white.opacity(0.4))
-                        default:
+                        } placeholder: {
                             ProgressView().tint(.white)
                         }
                     }
+                    }
+                    .tag(offset)
                 }
             }
-            // 사진이 여러 장일 때만 페이지 점을 띄워 '묶음'임을 알린다
-            .tabViewStyle(.page(indexDisplayMode: urls.count > 1 ? .always : .never))
+            // 미디어가 여러 장일 때만 페이지 점을 띄워 '묶음'임을 알린다
+            .tabViewStyle(.page(indexDisplayMode: items.count > 1 ? .always : .never))
+            // 더블탭을 먼저 달아야 한 번 탭이 두 번 탭을 가로채지 않는다.
             .onTapGesture(count: 2) { like(post) }
+            .onTapGesture {
+                guard currentItem(post)?.isVideo == true else { return }
+                pausedByTap.toggle()
+            }
+
+            // 음소거는 지금 보고 있는 장이 영상일 때만 의미가 있다.
+            if currentItem(post)?.isVideo == true {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Button { muted.toggle() } label: {
+                            Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 38, height: 38)
+                                .background(.black.opacity(0.45), in: Circle())
+                                .overlay { Circle().stroke(.white.opacity(0.22), lineWidth: 1) }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.trailing, 24)
+                // 캡션 바(하단 44 + 높이)에 겹치지 않게 그 위로 띄운다.
+                .padding(.bottom, 120)
+            }
+
+            // 눌러서 멈췄을 때만 표시한다. 자동으로 멈춘 건 화면 밖이라 보일 일이 없다.
+            if pausedByTap, currentItem(post)?.isVideo == true {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 54, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .shadow(color: .black.opacity(0.4), radius: 8, y: 2)
+                    .allowsHitTesting(false)
+            }
 
             VStack {
                 Spacer()
@@ -904,6 +1004,13 @@ private struct GalleryViewer: View {
                 .padding(.bottom, 44)
             }
         }
+    }
+
+    /// 지금 보고 있는 장. 탭이 영상에만 반응하도록 판별하는 데 쓴다.
+    private func currentItem(_ post: GalleryPost) -> GalleryPost.Item? {
+        let items = post.items
+        let index = pageByPost[post.id] ?? 0
+        return items.indices.contains(index) ? items[index] : nil
     }
 
     /// 좋아요는 낙관적으로 먼저 뒤집고 서버가 거절하면 되돌린다.

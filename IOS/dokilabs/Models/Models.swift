@@ -31,11 +31,14 @@ struct ChatMessage: Identifiable {
     let fromMe: Bool
     let text: String
     var kind: Kind = .normal
+    /// kind == .photo 일 때만 채워진다.
+    var photo: ChatPhoto? = nil
 
     enum Kind {
         case normal   // 일반 텍스트 채팅
         case divider  // "———— 23:45 통화 종료 ————" 같은 구분선
         case call     // 영상통화 중 나눈 메시지 (식별 표시)
+        case photo    // 캐릭터가 보낸 사진
     }
 }
 
@@ -110,7 +113,80 @@ struct ShortItem: Identifiable {
     let likes: Int
     let comments: Int
     let hue: Double
+    /// 앱 번들에 들어 있는 목업 영상 이름. 서버에서 온 항목은 nil 이다.
     let videoName: String?
+    /// 서버가 내려준 재생 URL. 이게 있으면 번들 영상 대신 이걸 튼다.
+    var videoURL: URL? = nil
+    /// 프로필·통화로 넘어갈 때 쓸 실제 캐릭터 id. 목업 항목은 nil 이다.
+    var characterID: Int? = nil
+    /// 하단 작성자 아바타에 쓸 실제 프로필 사진. 목업 항목은 nil 이다.
+    var photoURL: URL? = nil
+
+    init(
+        id: Int,
+        characterName: String,
+        handle: String,
+        caption: String,
+        sound: String,
+        likes: Int,
+        comments: Int,
+        hue: Double,
+        videoName: String?,
+        videoURL: URL? = nil,
+        characterID: Int? = nil,
+        photoURL: URL? = nil
+    ) {
+        self.id = id
+        self.characterName = characterName
+        self.handle = handle
+        self.caption = caption
+        self.sound = sound
+        self.likes = likes
+        self.comments = comments
+        self.hue = hue
+        self.videoName = videoName
+        self.videoURL = videoURL
+        self.characterID = characterID
+        self.photoURL = photoURL
+    }
+
+    /// 프로필·통화로 넘어갈 때 쓸 캐릭터.
+    ///
+    /// 서버 항목은 characterID 로 만든다. 이름으로 목업을 찾으면 실제 캐릭터(박세라 등)가
+    /// 목록에 없어 항상 첫 번째(Vivian)로 떨어져 엉뚱한 프로필이 열린다.
+    /// Character.id 는 문자열이지만 화면들이 Int(character.id) 로 백엔드 id 를 꺼내 쓴다.
+    var character: Character {
+        guard let characterID else { return SampleData.character(named: characterName) }
+        return Character(
+            id: String(characterID),
+            name: characterName,
+            handle: handle,
+            desc: "",
+            followers: "",
+            posts: 0,
+            online: true,
+            hue: hue
+        )
+    }
+
+    /// 서버 응답 한 편을 화면이 쓰는 항목으로 옮긴다.
+    /// hue 는 영상이 없을 때만 쓰는 배경색이라 서버 항목은 id 로 적당히 흩어 준다.
+    init(feed: ShortsFeedItem) {
+        self.init(
+            id: feed.id,
+            characterName: feed.characterName ?? "",
+            handle: feed.handle ?? "",
+            caption: feed.caption ?? "",
+            sound: feed.sound ?? "",
+            likes: feed.likeCount,
+            comments: feed.commentCount,
+            hue: Double(feed.id % 10) / 10,
+            videoName: nil,
+            videoURL: feed.videoURL.flatMap(URL.init(string:)),
+            characterID: feed.characterID,
+            photoURL: feed.profilePhotoURL.flatMap(URL.init(string:))
+        )
+    }
 }
 
 enum AppScreen: Equatable {
@@ -122,6 +198,8 @@ enum AppScreen: Equatable {
     case settingsDetail
     case plans
     case shortsPlayer(Int)
+    case callStagePicker
+    case callConnecting
     case profile
     case chat
     case following

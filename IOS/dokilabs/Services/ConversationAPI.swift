@@ -47,14 +47,37 @@ struct ReplyItem: Decodable, Equatable {
     }
 }
 
+/// 캐릭터가 채팅에 보낸 사진. 없는 턴이면 nil 이다.
+///
+/// locked 면 크레딧을 써야 원본을 볼 수 있다. url 은 잠금과 무관하게 항상 오므로
+/// 잠긴 사진은 화면에서 가려서(블러) 그려야 한다.
+struct ChatPhoto: Decodable, Equatable {
+    let messageId: Int
+    let photoId: Int
+    let url: String?
+    let title: String?
+    let locked: Bool
+    let unlockCost: Int?
+
+    var imageURL: URL? { url.flatMap(URL.init(string:)) }
+
+    enum CodingKeys: String, CodingKey {
+        case url, title, locked
+        case messageId = "message_id"
+        case photoId = "photo_id"
+        case unlockCost = "unlock_cost"
+    }
+}
+
 struct SendMessageResponse: Decodable, Equatable {
     let replies: [ReplyItem]
     let roomId: Int
     let model: String
     let playback: PlaybackPlan?
+    let photo: ChatPhoto?
 
     enum CodingKeys: String, CodingKey {
-        case replies, model, playback
+        case replies, model, playback, photo
         case roomId = "room_id"
     }
 
@@ -70,14 +93,17 @@ struct ConversationRow: Decodable, Identifiable, Equatable {
     let preview: String?
     let lastMessageAt: Date?
     let urgent: Bool
+    let profilePhotoURL: String?
 
     var id: Int { characterId }
+    var photoURL: URL? { profilePhotoURL.flatMap(URL.init(string:)) }
 
     enum CodingKeys: String, CodingKey {
         case handle, preview, urgent
         case characterId = "character_id"
         case characterName = "character_name"
         case lastMessageAt = "last_message_at"
+        case profilePhotoURL = "profile_photo_url"
     }
 }
 
@@ -93,11 +119,13 @@ struct ConversationMessage: Decodable, Identifiable, Equatable {
     let content: String?
     let callId: Int?
     let createdAt: Date?
+    /// message_type == "photo" 인 행에만 채워진다.
+    let photo: ChatPhoto?
 
     var isFromMe: Bool { role == "member" || role == "user" }
 
     enum CodingKeys: String, CodingKey {
-        case id, role, content
+        case id, role, content, photo
         case messageType = "message_type"
         case callId = "call_id"
         case createdAt = "created_at"
@@ -129,7 +157,14 @@ enum ConversationAPIError: LocalizedError {
 enum ConversationAPI {
     /// POST /api/v1/conversations/{character_id}/messages
     /// 인증 헤더가 없으면 백엔드가 DEBUG 에서만 dev 멤버로 폴백한다(CONTRACT-0001).
-    static func send(characterID: Int, message: String) async throws -> SendMessageResponse {
+    ///
+    /// `stage` 는 이번 통화의 관계 단계다. 서버가 그 단계 세트에서 반응·발화·여운을 고른다 —
+    /// 안 보내면 1단계로 떨어져서 대기 영상만 N단계이고 나머지는 1단계 의상으로 나온다.
+    static func send(
+        characterID: Int,
+        message: String,
+        stage: Int? = nil
+    ) async throws -> SendMessageResponse {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw ConversationAPIError.emptyMessage }
         // 대화가 게스트 세션에 묶여야 목록·이력에서도 같은 방으로 보인다.
@@ -143,7 +178,10 @@ enum ConversationAPI {
         if let token = TokenStore.accessToken {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
-        request.httpBody = try JSONEncoder().encode(["message": trimmed])
+        // stage 는 정수라 ["message": String] 인코딩에 섞을 수 없다. 사전을 직접 만든다.
+        var body: [String: Any] = ["message": trimmed]
+        if let stage { body["stage"] = stage }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
         request.timeoutInterval = 60
 
         let data: Data

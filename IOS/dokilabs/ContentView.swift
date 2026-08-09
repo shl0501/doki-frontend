@@ -12,10 +12,14 @@ struct ContentView: View {
     @State private var videoCallReturnScreen: AppScreen = .chat
     @State private var exploreReturnScreen: AppScreen = .shorts
     @State private var exploreReturnTab: NavTab = .shorts
+    /// 이번 통화를 하기로 한 관계 단계.
+    @State private var callStage: CallStage?
+    @State private var callStageReturnScreen: AppScreen = .chat
 
     private var showsBottomBar: Bool {
         switch screen {
-        case .explore, .chatRoom, .videoCall, .following, .profile, .plans, .shortsPlayer:
+        case .explore, .chatRoom, .videoCall, .following, .profile, .plans, .shortsPlayer,
+             .callStagePicker, .callConnecting:
             false
         default:
             true
@@ -138,9 +142,27 @@ struct ContentView: View {
                 onVideoCall: { openVideoCall(chatRoomCharacter) }
             )
 
+        case .callStagePicker:
+            CallStagePickerView(
+                character: chatRoomCharacter,
+                onBack: { screen = callStageReturnScreen },
+                onStart: { stage in beginConnecting(chatRoomCharacter, stage: stage) }
+            )
+
+        case .callConnecting:
+            CallConnectingView(
+                character: chatRoomCharacter,
+                // 연결 화면은 단계를 고르고 나서만 들어오므로 값이 없을 수 없다.
+                stage: callStage ?? CallStage.all(for: chatRoomCharacter.id)[0],
+                onConnected: { screen = .videoCall },
+                onCancel: { screen = .callStagePicker }
+            )
+            .id("connect-\(chatRoomCharacter.id)-\(callStage?.index ?? 0)")
+
         case .videoCall:
             VideoCallView(
                 character: chatRoomCharacter,
+                stage: callStage,
                 onBack: { screen = videoCallReturnScreen },
                 // 통화를 끝내고 가는 길이라, 프로필에서 뒤로 가면 통화가 아니라 원래 화면으로 돌아간다.
                 onProfile: {
@@ -149,6 +171,13 @@ struct ContentView: View {
                     screen = .profile
                 }
             )
+            // 캐릭터나 단계가 바뀌면 통화 화면을 새로 만든다.
+            //
+            // 이게 없으면 SwiftUI 가 같은 자리의 같은 타입이라고 보고 뷰를 재사용해서
+            // @State 가 그대로 남는다. callClips 는 한 번만 불러오도록 되어 있어서
+            // (callClips == nil 가드), 2단계로 통화하고 나온 뒤 1단계로 들어가면
+            // 이전 단계의 클립이 계속 재생된다.
+            .id("call-\(chatRoomCharacter.id)-\(callStage?.index ?? 0)")
         }
     }
 
@@ -164,9 +193,29 @@ struct ContentView: View {
         screen = .chatRoom
     }
 
+    /// 통화는 언제나 어느 단계에서 만날지 고르는 것부터 시작한다.
+    /// 관계 단계와 무관하게 같은 흐름을 타야 '통화 = 만남'이라는 감각이 일관된다.
     private func openVideoCall(_ character: Character) {
         chatRoomCharacter = character
-        videoCallReturnScreen = screen
+        callStageReturnScreen = screen
+        screen = .callStagePicker
+    }
+
+    /// 통화 화면으로 바로 넘기지 않고 연결 화면을 한 번 거친다.
+    /// 실제 전화가 잠깐 울리는 그 시간에 첫 영상을 받아 두면 통화가 검은 화면으로 시작하지 않는다.
+    private func beginConnecting(_ character: Character, stage: CallStage) {
+        chatRoomCharacter = character
+        callStage = stage
+        // 통화를 끝냈을 때 연결·선택 화면이 아니라 그 앞 화면으로 돌아간다.
+        videoCallReturnScreen = callStageReturnScreen
+        screen = .callConnecting
+    }
+
+    private func startVideoCall(_ character: Character, stage: CallStage?) {
+        chatRoomCharacter = character
+        callStage = stage
+        // 단계를 고르고 왔으면 통화를 끝냈을 때 선택 화면이 아니라 그 앞 화면으로 돌아간다.
+        videoCallReturnScreen = screen == .callStagePicker ? callStageReturnScreen : screen
         screen = .videoCall
     }
 

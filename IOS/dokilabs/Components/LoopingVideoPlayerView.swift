@@ -111,6 +111,8 @@ final class RemotePlayerContainerView: UIView {
     private var currentURL: URL?
     // 직전 재생 상태. 대기(일시정지) → 활성 전환을 잡아내 처음부터 다시 틀기 위해 쓴다.
     private var wasPlaying = false
+    /// 지금 재생 중이어야 하는지. 화면에 붙거나 크기가 잡힐 때 이 값으로 다시 세운다.
+    private var shouldPlay = false
 
     init(
         videoURL: URL?,
@@ -136,11 +138,28 @@ final class RemotePlayerContainerView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         playerLayer.frame = bounds
+        resumeIfNeeded()
+    }
+
+    /// 화면에 붙는 순간 재생을 다시 세운다.
+    ///
+    /// init 에서 부르는 play() 는 뷰가 아직 윈도우에 없고 크기도 0일 때 나가서 먹지 않을 때가
+    /// 있다. 그러면 사용자가 캐러셀을 건드려 updateUIView 가 한 번 더 돌기 전까지 정지해
+    /// 보인다 — 카드를 눌러야만 영상이 시작되던 게 이것이다.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        resumeIfNeeded()
+    }
+
+    private func resumeIfNeeded() {
+        guard shouldPlay, window != nil, bounds.width > 0, bounds.height > 0 else { return }
+        if player.rate == 0 { player.play() }
     }
 
     /// 멈춰 있는 동안에도 아이템은 그대로 버퍼링되므로, 대기 카드를 미리 만들어 두면
     /// 활성으로 올라온 순간 네트워크 대기 없이 처음부터 재생된다.
     func configure(videoURL: URL?, isPlaying: Bool, isMuted: Bool) {
+        shouldPlay = isPlaying
         if currentURL != videoURL {
             currentURL = videoURL
             playerLooper = nil
@@ -338,6 +357,8 @@ final class CallSessionPlayerContainerView: UIView {
     }
     // 큐에 올려 둔 대기 아이템들. 종료 알림이 우리 것인지 가리는 데 쓴다.
     private var idleItems: Set<ObjectIdentifier> = []
+    /// 응답이 도는 동안 미리 물려 둔 다음 대기 아이템(아이템, 슬롯, URL).
+    private var preparedIdle: (item: AVPlayerItem, slot: PlayerSlot, url: URL)?
     private var currentResponseItem: AVPlayerItem?
     // 발화 왕복 상태. 반환점(정→역 전환)과 마감 시각을 들고 있는다.
     private var speechTurnaroundTimer: DispatchSourceTimer?
@@ -347,6 +368,8 @@ final class CallSessionPlayerContainerView: UIView {
     private var failObserver: NSObjectProtocol?
     private var isTransitioning = false
     private var hasStartedPlayback = false
+    /// 첫 영상이 뜬 뒤로는 포스터를 다시 보여 주지 않는다.
+    private var posterRetired = false
     var onResponsePlaybackStarted: ((UUID) -> Void)?
     var onResponsePlayingChanged: ((Bool) -> Void)?
 
@@ -414,6 +437,19 @@ final class CallSessionPlayerContainerView: UIView {
     /// 아이템이 끝났거나 실패했을 때의 공통 처리.
     private func handleItemFinished(_ item: AVPlayerItem?) {
         guard let item else { return }
+
+        // 교차가 도는 중에는 아무것도 하지 않는다.
+        //
+        // 나가는 영상을 미리 멈추지 않게 바꾸면서(화면이 얼어붙던 문제) 전환 도중에 그
+        // 영상이 끝까지 가 종료 알림을 낼 수 있게 됐다. 그대로 두면 여기서 다음 전환을
+        // 요청하는데, crossfade 는 isTransitioning 가드에 걸려 실제 전환 없이 onCommitted
+        // 만 실행한다 — mode 와 currentResponseItem 이 어긋나 그 뒤로 큐가 영영 안 돈다.
+        //
+        // 지금 도는 교차가 끝나면 onCommitted 가 상태를 바로잡으므로 여기서는 흘려보낸다.
+        guard !isTransitioning else {
+            idleItems.remove(ObjectIdentifier(item))
+            return
+        }
 
         if idleItems.remove(ObjectIdentifier(item)) != nil {
             // 대기 영상 한 편이 끝났다. 큐에 넣어 둔 다음 편으로 이미 넘어갔으므로
@@ -504,7 +540,21 @@ final class CallSessionPlayerContainerView: UIView {
     /// 서버 idle 풀 갱신. 재생 중인 영상은 건드리지 않고 다음에 대기로 돌아갈 때부터 적용된다.
     /// 아직 번들 placeholder 로 돌고 있었다면 즉시 서버 영상으로 바꾼다.
     /// 포스터 이미지를 내려받아 깔아 둔다. 같은 URL 이면 다시 받지 않는다.
+    /// 첫 영상이 화면에 뜨면 포스터를 영구히 내린다.
+    ///
+    /// 포스터는 두 영상 레이어 뒤에 깔려 있어서, 전환 중 두 레이어가 잠깐이라도 비면
+    /// 그대로 드러난다. 그런데 이 사진은 프로필 사진이라 통화 중인 단계와 의상·장소가
+    /// 달라서, 잠깐 비쳐도 "다른 단계 영상이 끼어들었다"로 보인다. 통화가 시작된 뒤에는
+    /// 검은 화면이 차라리 낫다.
+    private func retirePoster() {
+        guard !posterRetired else { return }
+        posterRetired = true
+        posterView.image = nil
+        posterView.isHidden = true
+    }
+
     func setPosterURL(_ url: URL?) {
+        guard !posterRetired else { return }
         guard posterURL != url else { return }
         posterURL = url
         guard let url else {
@@ -621,13 +671,34 @@ final class CallSessionPlayerContainerView: UIView {
         }
     }
 
+    /// 응답 영상이 도는 동안 다음 대기 영상을 미리 만들어 반대 슬롯에 물려 둔다.
+    ///
+    /// 이게 없으면 응답이 끝난 *뒤에야* 대기 아이템을 만들기 시작한다. 그 사이 두 플레이어
+    /// 모두 아무것도 안 물고 있어서 뒤에 깔린 포스터 사진이 그대로 비친다 — 통화 중에
+    /// 갑자기 다른 옷차림의 정지 사진이 1초쯤 뜨던 게 이것이다.
+    private func prepareNextIdle() {
+        guard let url = nextIdleURL() else { return }
+        let slot = incomingSlot()
+        let player = player(for: slot)
+        let item = AVPlayerItem(url: url)
+        item.preferredForwardBufferDuration = 0
+        player.removeAllItems()
+        player.insert(item, after: nil)
+        player.pause()
+        preparedIdle = (item, slot, url)
+    }
+
     private func startPlaceholder(animated: Bool) {
-        guard let idleURL = nextIdleURL() else { return }
+        // 미리 물려 둔 게 있으면 그걸 쓴다(이미 버퍼링돼 있어 전환이 즉시 일어난다).
+        let prepared = preparedIdle
+        preparedIdle = nil
+
+        guard let idleURL = prepared?.url ?? nextIdleURL() else { return }
 
         if animated {
             // 크로스페이드로 들어온 편을 그대로 이어서 재생한다. 예전처럼 primary 에서
             // 다시 만들지 않는다 — 그 재생성이 검은 화면과 처음부터 되감김의 원인이었다.
-            crossfade(to: idleURL, onIncomingPlaying: nil) { [weak self] in
+            crossfade(to: idleURL, prepared: prepared?.item, onIncomingPlaying: nil) { [weak self] in
                 guard let self else { return }
                 self.mode = .placeholder
                 self.currentResponseItem = nil
@@ -648,9 +719,17 @@ final class CallSessionPlayerContainerView: UIView {
             guard let self else { return }
             self.mode = .response
             self.currentResponseItem = self.activeQueuePlayer.currentItem
+            // 응답은 다음 편이 큐에 없다. .advance 로 두면 끝나는 순간 아이템이 빠져
+            // 레이어가 비고 뒤에 깔린 포스터 사진이 드러난다 — .pause 로 마지막 프레임을
+            // 붙잡아 두면 교차가 끝날 때까지 화면이 이어진다.
+            self.activeQueuePlayer.actionAtItemEnd = .pause
             if let duration = item.speechDuration, duration > 0.4 {
                 self.startSpeechHold(duration: duration)
             }
+            // 이 응답이 끝나면 대기로 돌아간다. 지금부터 다음 대기 영상을 물려 두면
+            // 끝나는 순간 기다림 없이 넘어간다. 큐에 다음 응답이 남아 있어도 손해가
+            // 없다 — 그때는 준비해 둔 걸 안 쓰고 다음 응답으로 바로 잇는다.
+            self.prepareNextIdle()
         }
     }
 
@@ -683,6 +762,7 @@ final class CallSessionPlayerContainerView: UIView {
 
     private func crossfade(
         to url: URL,
+        prepared: AVPlayerItem? = nil,
         onIncomingPlaying: (() -> Void)?,
         onCommitted: @escaping () -> Void
     ) {
@@ -697,16 +777,27 @@ final class CallSessionPlayerContainerView: UIView {
         let incomingSlot = incomingSlot()
         let incoming = player(for: incomingSlot)
 
-        outgoing.pause()
+        // 나가는 영상은 멈추지 않는다. 들어올 아이템이 readyToPlay 가 될 때까지 최대 8초를
+        // 기다릴 수 있는데, 여기서 pause 하면 그동안 마지막 프레임에 화면이 얼어붙는다
+        // (발화 → 대기 전환에서 끊겨 보이던 원인). 교차가 시작될 때 알파로 덮으면 되고,
+        // 다 덮은 뒤 commit 단계에서 멈춘다.
 
         primaryLayer.player = outgoing
         overlayLayer.player = incoming
         primaryContainer.alpha = 1
         overlayContainer.alpha = 0
 
-        let item = AVPlayerItem(url: url)
-        incoming.removeAllItems()
-        incoming.insert(item, after: nil)
+        // 미리 물려 둔 아이템이 이 슬롯 큐에 그대로 있으면 재사용한다. 다시 만들면
+        // 버퍼링을 처음부터 하게 돼서 미리 준비한 의미가 없어진다.
+        let item: AVPlayerItem
+        if let prepared, incoming.items().first === prepared {
+            item = prepared
+        } else {
+            item = AVPlayerItem(url: url)
+            item.preferredForwardBufferDuration = 0
+            incoming.removeAllItems()
+            incoming.insert(item, after: nil)
+        }
 
         let beginCrossfade = { [weak self] in
             guard let self else { return }
@@ -714,22 +805,41 @@ final class CallSessionPlayerContainerView: UIView {
             self.overlayStatusObserver = nil
 
             incoming.seek(to: .zero) { _ in
+                // 대기 큐는 다음 편으로 스스로 넘어가야 하므로 이 슬롯은 .advance 로 되돌린다
+                // (응답을 틀 때 .pause 로 바꿔 뒀다).
+                incoming.actionAtItemEnd = .advance
                 incoming.rate = PlaybackRate.forward
+                self.retirePoster()
                 onIncomingPlaying?()
+
+                let commit = {
+                    self.leadSlot = incomingSlot
+                    self.primaryLayer.player = incoming
+                    self.overlayLayer.player = outgoing
+                    self.primaryContainer.alpha = 1
+                    self.overlayContainer.alpha = 0
+                    outgoing.pause()
+                    onCommitted()
+                    self.isTransitioning = false
+                }
+
+                // 나가는 쪽이 보여 줄 게 없으면(아이템이 끝나 빠졌다) 교차할 대상이 없다.
+                // 그 상태로 1.15초를 페이드하면 그동안 포스터 사진이 그대로 노출된다.
+                // 이럴 땐 바로 갈아끼운다.
+                guard outgoing.currentItem != nil else {
+                    self.overlayContainer.alpha = 1
+                    self.primaryContainer.alpha = 0
+                    commit()
+                    return
+                }
 
                 // 알파 교차만 한다(회색 틴트·모자이크 없음).
                 self.runCrossfadeAnimation { progress in
                     self.overlayContainer.alpha = progress
                     self.primaryContainer.alpha = 1 - progress
                 } completion: {
-                    self.leadSlot = incomingSlot
-                    self.primaryLayer.player = incoming
-                    self.overlayLayer.player = outgoing
-                    self.primaryContainer.alpha = 1
-                    self.overlayContainer.alpha = 0
-
-                    onCommitted()
-                    self.isTransitioning = false
+                    // 완전히 덮은 뒤에 멈춘다. 교차 전에 멈추면 화면이 얼어붙는다.
+                    commit()
                 }
             }
         }

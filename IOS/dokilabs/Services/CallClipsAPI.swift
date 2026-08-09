@@ -24,13 +24,16 @@ struct CallClip: Decodable, Equatable {
 /// 재생 역할별로 묶인 클립 묶음. idle 만 무드별 dict 다(ADR-0014 ClipMood: good/bad).
 struct CallClips: Decodable, Equatable {
     let characterId: Int
+    /// 서버가 실제로 고른 단계. 요청한 단계의 세트가 아직 없으면 아래 단계로 내려온다(ADR-0015).
+    /// 요청값과 다르면 '그 단계 세트는 없다'는 뜻이다.
+    let stage: Int
     let idle: [String: [CallClip]]
     let speaking: [CallClip]
     let reaction: [CallClip]
     let followup: [CallClip]
 
     enum CodingKeys: String, CodingKey {
-        case idle, speaking, reaction, followup
+        case stage, idle, speaking, reaction, followup
         case characterId = "character_id"
     }
 
@@ -43,8 +46,12 @@ struct CallClips: Decodable, Equatable {
 }
 
 enum CallClipsAPI {
-    static func fetch(characterID: Int) async throws -> CallClips {
-        let url = AppConfig.apiBaseURL.appending(path: "/api/v1/characters/\(characterID)/call-clips")
+    /// `stage`를 주면 그 단계의 세트를 요청한다. 주지 않으면 서버 기본값(1단계)이다.
+    static func fetch(characterID: Int, stage: Int? = nil) async throws -> CallClips {
+        var url = AppConfig.apiBaseURL.appending(path: "/api/v1/characters/\(characterID)/call-clips")
+        if let stage {
+            url.append(queryItems: [URLQueryItem(name: "stage", value: String(stage))])
+        }
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.timeoutInterval = 15

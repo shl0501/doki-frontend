@@ -7,8 +7,23 @@ struct dokilabsApp: App {
     @State private var authManager = AuthManager()
 
     init() {
+        Self.enlargeImageCache()
         GoogleAuthService.configure()
         KakaoAuthService.configure()
+    }
+
+    /// URLCache 를 키운다. 프로필 사진·게시글 이미지가 여기에 담긴다.
+    ///
+    /// iOS 기본값은 메모리 512KB / 디스크 10MB 다. 프로필 사진 한 장이 최대 2.8MB 라
+    /// 네 장이면 캐시가 꽉 차고, 그 뒤로는 화면을 다시 열 때마다 다시 받는다 —
+    /// "봤던 화면인데 또 로딩되는" 체감의 원인이다.
+    ///
+    /// 자산은 키가 곧 내용이라(같은 키면 파일이 안 바뀐다) 오래 들고 있어도 상해가 없다.
+    private static func enlargeImageCache() {
+        URLCache.shared = URLCache(
+            memoryCapacity: 50 * 1024 * 1024,
+            diskCapacity: 300 * 1024 * 1024
+        )
     }
 
     var body: some Scene {

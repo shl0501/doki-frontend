@@ -60,13 +60,12 @@ struct RemoteCharacterImage: View {
     var body: some View {
         Group {
             if let url {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
-                        fallback
-                    }
+                // 직접 캐싱한다. AsyncImage 는 메모리 캐시가 없어 목록에서 셀이
+                // 재사용될 때마다 빈칸부터 다시 그린다.
+                CachedAsyncImage(url: url) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: {
+                    fallback
                 }
             } else {
                 fallback

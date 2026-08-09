@@ -3,6 +3,8 @@ import SwiftUI
 
 struct VideoCallView: View {
     let character: Character
+    /// 이번 통화를 하기로 한 관계 단계. 이 단계의 클립 세트로 통화가 돈다.
+    var stage: CallStage? = nil
     let onBack: () -> Void
     /// 결과 화면에서 프로필로 건너뛸 때 쓴다.
     var onProfile: () -> Void = {}
@@ -35,6 +37,11 @@ struct VideoCallView: View {
     /// 재도전 비용. 통화 비용과 같은 값으로 두었다 — 결국 통화를 한 번 더 하는 것이다.
     /// 서버에 과금이 붙으면 그 값을 받아 쓴다.
     private static let retryCreditCost = 100
+
+    /// 말하는 영상을 재생할지. 테스트 동안 꺼 둔다 —
+    /// 끄면 reaction -> followup 만 돌고 발화 구간은 대기 영상이 이어진다.
+    /// 답변 말풍선은 영상과 무관하게 붙으므로 대화 자체는 그대로 된다.
+    private static let playsSpeakingClip = false
 
     /// 이번 통화에서 이미 고백했는지. 한 통화에 한 번만 시도할 수 있다.
     @State private var didConfess = false
@@ -114,12 +121,9 @@ struct VideoCallView: View {
                     .padding(.bottom, 0)
             }
 
-            if isSending {
-                ProgressView()
-                    .tint(.white)
-                    .padding(16)
-                    .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
-            }
+            // 응답을 기다리는 동안 스피너를 띄우지 않는다. 대기 영상이 이미 돌고 있어서
+            // 화면이 멈춘 것처럼 보이지 않는데, 그 위에 스피너를 덮으면 오히려 통화가
+            // 끊긴 것처럼 읽힌다. 입력 잠금(inputBar 의 disabled)만으로 충분하다.
         }
         .background(.black)
         .animation(.easeInOut(duration: 0.2), value: showChatLog)
@@ -222,16 +226,32 @@ struct VideoCallView: View {
 
             Spacer(minLength: 4)
 
-            // 여자친구는 오를 단계가 없어 미션이 의미 없다. 대신 이름을 보여준다.
+            // 여자친구는 오를 단계가 없어 미션이 의미 없다.
+            // 대신 이름과, 지금 어느 단계에서 만나고 있는지를 보여준다.
             if RelationshipStage.isGirlfriend(character.id) {
-                Text(character.name)
-                    .font(.app(17, weight: .bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
+                VStack(spacing: 1) {
+                    Text(character.name)
+                        .font(.app(17, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+
+                    if let stage {
+                        Text(stage.name)
+                            .font(.app(10, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .lineLimit(1)
+                    }
+                }
             } else {
                 VStack(spacing: 2) {
                     missionBar
                     turnText
+                    if let stage {
+                        Text(stage.name)
+                            .font(.app(9, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.6))
+                            .lineLimit(1)
+                    }
                 }
             }
 
@@ -332,33 +352,43 @@ struct VideoCallView: View {
 
     private static let romancePink = Color(red: 1, green: 0.4, blue: 0.58)
 
+    /// 통화 자막 — 방금 말한 한 줄만 보여 준다.
+    ///
+    /// 통화는 얼굴을 보는 화면이라 대화 로그가 쌓이면 영상을 가린다. 실제 통화에서도
+    /// 지난 말을 다시 읽지 않으니, 자막처럼 마지막 발화만 남기고 지나간 것은 흘려보낸다.
+    /// 전체 이력은 채팅방에서 볼 수 있다.
+    @ViewBuilder
     private var chatLogSection: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(messages) { message in
-                    HStack {
-                        if message.fromMe { Spacer(minLength: 48) }
+        if let latest = messages.last {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(latest.fromMe ? "나" : character.name)
+                    .font(.app(13, weight: .bold))
+                    .foregroundStyle(latest.fromMe ? AppTheme.callGreen : .white)
+                    .lineLimit(1)
+                    .layoutPriority(1)
 
-                        Text(message.text)
-                            .font(.app(14, weight: .medium))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .background(
-                                message.fromMe ? AppTheme.callGreen.opacity(0.85) : .black.opacity(0.35),
-                                in: RoundedRectangle(cornerRadius: 14)
-                            )
-                            .frame(maxWidth: 280, alignment: message.fromMe ? .trailing : .leading)
+                Text(":")
+                    .font(.app(13, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.5))
 
-                        if !message.fromMe { Spacer(minLength: 48) }
-                    }
-                }
+                Text(latest.text)
+                    .font(.app(15, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.12), lineWidth: 1)
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+            // 말이 바뀔 때마다 갈아 끼운다. 밀려 올라가면 자막이 아니라 로그로 읽힌다.
+            .id(latest.id)
+            .transition(.opacity)
+            .animation(.easeOut(duration: 0.22), value: latest.id)
         }
-        .frame(maxHeight: 180)
-        .padding(.horizontal, 16)
-        .padding(.bottom, 12)
     }
 
     // 행동 바텀시트 — 영상이 많아져도 그리드 스크롤로 수용. 잠금/해금은 여기에 얹는다(후속).
@@ -617,10 +647,11 @@ struct VideoCallView: View {
         posterURL = try? await CharacterProfileAPI.fetch(characterID: cid).photoURL
     }
 
+    /// 앞 화면에서 고른 단계의 세트로 통화한다. 고르지 않고 들어왔으면 서버 기본값(1단계).
     private func loadCallClips() async {
         guard callClips == nil, let cid = Int(character.id) else { return }
         do {
-            let clips = try await CallClipsAPI.fetch(characterID: cid)
+            let clips = try await CallClipsAPI.fetch(characterID: cid, stage: stage?.index)
             callClips = clips
             prefetch(clips.idleURLs(mood: mood))
         } catch {
@@ -695,7 +726,13 @@ struct VideoCallView: View {
 
     private func send(message: String) async throws {
         guard let cid = Int(character.id) else { return }
-        let response = try await ConversationAPI.send(characterID: cid, message: message)
+        // 고른 단계를 함께 보낸다. 안 보내면 서버가 1단계 세트에서 반응·발화를 고르는데,
+        // 대기 영상은 이 단계 것이라 클립이 넘어갈 때 의상이 바뀐다.
+        let response = try await ConversationAPI.send(
+            characterID: cid,
+            message: message,
+            stage: stage?.index
+        )
         applyPlayback(response)
     }
 
@@ -721,10 +758,15 @@ struct VideoCallView: View {
         let speechDuration = Self.estimatedSpeechDuration(for: response.replyTexts)
         let speakingKey = plan.speaking?.clipKey
 
-        // 역재생본도 미리 받아 둬야 반환점에서 끊기지 않는다.
-        prefetch(plan.orderedClips.compactMap(\.reverseVideoURL))
+        // 테스트 중에는 말하는 영상을 빼고 reaction -> followup 만 재생한다.
+        let clips = Self.playsSpeakingClip
+            ? plan.orderedClips
+            : plan.orderedClips.filter { $0.clipKey != speakingKey }
 
-        let items = plan.orderedClips.compactMap { clip -> CallSessionQueueItem? in
+        // 역재생본도 미리 받아 둬야 반환점에서 끊기지 않는다.
+        prefetch(clips.compactMap(\.reverseVideoURL))
+
+        let items = clips.compactMap { clip -> CallSessionQueueItem? in
             guard let url = clip.videoURL else { return nil }
             let isSpeaking = clip.clipKey == speakingKey
             return CallSessionQueueItem(

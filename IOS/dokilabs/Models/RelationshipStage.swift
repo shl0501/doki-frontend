@@ -13,6 +13,7 @@ enum RelationshipStage {
     static func index(for characterID: String) -> Int? {
         switch characterID {
         case "3": return 3   // 유이 — 여자친구
+        case "6": return 3   // 한소민 — 여자친구 (채팅 사진 기능 확인용 임시)
         case "2": return 2   // 이서연 — 썸타는 중
         default: return nil
         }

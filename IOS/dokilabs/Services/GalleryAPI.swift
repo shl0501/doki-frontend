@@ -5,17 +5,54 @@ struct GalleryPost: Decodable, Identifiable, Equatable {
     let id: Int
     let caption: String?
     let mediaURLs: [String]
+    /// mediaURLs 와 같은 순서의 타입("image" | "video"). 없으면 전부 이미지로 본다.
+    let mediaTypes: [String]
+    /// 그리드용 축소본. 상세는 mediaURLs 의 원본을 쓴다.
+    let thumbURLs: [String]
     let likeCount: Int
     let liked: Bool
 
     enum CodingKeys: String, CodingKey {
         case id, caption, liked
         case mediaURLs = "media_urls"
+        case mediaTypes = "media_types"
+        case thumbURLs = "thumb_urls"
         case likeCount = "like_count"
     }
 
-    /// 그리드에 쓸 대표 이미지(첫 장).
-    var thumbnailURL: URL? { mediaURLs.first.flatMap(URL.init(string:)) }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        caption = try c.decodeIfPresent(String.self, forKey: .caption)
+        mediaURLs = try c.decodeIfPresent([String].self, forKey: .mediaURLs) ?? []
+        mediaTypes = try c.decodeIfPresent([String].self, forKey: .mediaTypes) ?? []
+        thumbURLs = try c.decodeIfPresent([String].self, forKey: .thumbURLs) ?? []
+        likeCount = try c.decodeIfPresent(Int.self, forKey: .likeCount) ?? 0
+        liked = try c.decodeIfPresent(Bool.self, forKey: .liked) ?? false
+    }
+
+    /// 게시글에 담긴 미디어 한 장. 그리드와 뷰어가 같은 값을 본다.
+    struct Item: Identifiable, Equatable {
+        let url: URL
+        let isVideo: Bool
+        var id: String { url.absoluteString }
+    }
+
+    var items: [Item] {
+        mediaURLs.enumerated().compactMap { offset, raw in
+            guard let url = URL(string: raw) else { return nil }
+            let type = offset < mediaTypes.count ? mediaTypes[offset] : "image"
+            return Item(url: url, isVideo: type == "video")
+        }
+    }
+
+    /// 그리드에 쓸 대표 미디어(첫 장). 축소본이 있으면 그걸 가리킨다.
+    var thumbnail: Item? {
+        guard let first = items.first else { return nil }
+        guard let small = thumbURLs.first.flatMap(URL.init(string:)) else { return first }
+        return Item(url: small, isVideo: first.isVideo)
+    }
+    var thumbnailURL: URL? { thumbnail?.url }
 }
 
 struct GalleryListResponse: Decodable {
