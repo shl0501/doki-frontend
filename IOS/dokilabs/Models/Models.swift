@@ -24,6 +24,16 @@ struct Character: Identifiable, Hashable {
 
     static func == (lhs: Character, rhs: Character) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
+    /// 화면을 열기 전 자리만 채워 두는 빈 값.
+    ///
+    /// 예전에는 여기에 목데이터 캐릭터를 박아 뒀다. 실제 캐릭터를 넣기 전에 화면이 한 번
+    /// 그려지면 그 가짜 캐릭터의 이름과 사진이 잠깐 보였다 — 통화를 걸었는데 엉뚱한
+    /// 사람이 뜨던 게 그것이다. 빈 값이면 아무것도 안 보인다.
+    static let placeholder = Character(
+        id: "", name: "", handle: "", desc: "",
+        followers: "", posts: 0, online: false, hue: 0
+    )
 }
 
 struct ChatMessage: Identifiable {
@@ -117,10 +127,16 @@ struct ShortItem: Identifiable {
     let videoName: String?
     /// 서버가 내려준 재생 URL. 이게 있으면 번들 영상 대신 이걸 튼다.
     var videoURL: URL? = nil
+    /// 서버가 만들어 둔 썸네일. 있으면 그림 한 장만 받아 그린다.
+    var thumbnailURL: URL? = nil
+    /// 화질 변형 {이름: URL}. 회선에 따라 골라 쓴다.
+    var variants: [String: URL] = [:]
     /// 프로필·통화로 넘어갈 때 쓸 실제 캐릭터 id. 목업 항목은 nil 이다.
     var characterID: Int? = nil
     /// 하단 작성자 아바타에 쓸 실제 프로필 사진. 목업 항목은 nil 이다.
     var photoURL: URL? = nil
+    /// 올린 시각. 프로필에서 게시글과 한 줄로 섞어 세우는 데 쓴다.
+    var createdAt: Date? = nil
 
     init(
         id: Int,
@@ -133,8 +149,11 @@ struct ShortItem: Identifiable {
         hue: Double,
         videoName: String?,
         videoURL: URL? = nil,
+        thumbnailURL: URL? = nil,
+        variants: [String: URL] = [:],
         characterID: Int? = nil,
-        photoURL: URL? = nil
+        photoURL: URL? = nil,
+        createdAt: Date? = nil
     ) {
         self.id = id
         self.characterName = characterName
@@ -146,8 +165,26 @@ struct ShortItem: Identifiable {
         self.hue = hue
         self.videoName = videoName
         self.videoURL = videoURL
+        self.thumbnailURL = thumbnailURL
+        self.variants = variants
         self.characterID = characterID
         self.photoURL = photoURL
+        self.createdAt = createdAt
+    }
+
+    /// 지금 회선에 맞는 재생 주소.
+    ///
+    /// 서버가 화질 목록을 내려주면 그중에서 고르고, 없으면 기존 `videoURL` 로 떨어진다.
+    /// 한 편이 15초라 재생 도중에는 바꾸지 않는다 — 판단은 다음 영상에서 반영된다.
+    @MainActor
+    var playbackURL: URL? {
+        guard !variants.isEmpty else { return videoURL }
+        switch NetworkQuality.shared.level {
+        case .high:
+            return variants["original"] ?? variants["standard"] ?? videoURL
+        case .standard:
+            return variants["standard"] ?? variants["original"] ?? videoURL
+        }
     }
 
     /// 프로필·통화로 넘어갈 때 쓸 캐릭터.
@@ -156,7 +193,15 @@ struct ShortItem: Identifiable {
     /// 목록에 없어 항상 첫 번째(Vivian)로 떨어져 엉뚱한 프로필이 열린다.
     /// Character.id 는 문자열이지만 화면들이 Int(character.id) 로 백엔드 id 를 꺼내 쓴다.
     var character: Character {
-        guard let characterID else { return SampleData.character(named: characterName) }
+        // characterID 가 없으면 그 항목 자체의 값으로 만든다. 예전에는 목업 목록에서
+        // 이름으로 찾았는데, 실제 캐릭터는 그 목록에 없으니 항상 첫 번째 가짜 캐릭터로
+        // 떨어졌다 — 엉뚱한 사람의 프로필과 사진이 뜨던 원인 중 하나다.
+        guard let characterID else {
+            return Character(
+                id: "", name: characterName, handle: handle, desc: "",
+                followers: "", posts: 0, online: true, hue: hue
+            )
+        }
         return Character(
             id: String(characterID),
             name: characterName,
@@ -183,8 +228,11 @@ struct ShortItem: Identifiable {
             hue: Double(feed.id % 10) / 10,
             videoName: nil,
             videoURL: feed.videoURL.flatMap(URL.init(string:)),
+            thumbnailURL: feed.thumbnailURL.flatMap(URL.init(string:)),
+            variants: feed.variants.compactMapValues(URL.init(string:)),
             characterID: feed.characterID,
-            photoURL: feed.profilePhotoURL.flatMap(URL.init(string:))
+            photoURL: feed.profilePhotoURL.flatMap(URL.init(string:)),
+            createdAt: feed.createdAt
         )
     }
 }
@@ -197,6 +245,7 @@ enum AppScreen: Equatable {
     case settings
     case settingsDetail
     case plans
+    case morningCall
     case shortsPlayer(Int)
     case callStagePicker
     case callConnecting
@@ -235,137 +284,11 @@ enum NavTab: String, CaseIterable, Identifiable {
 }
 
 enum SampleData {
-    static let characters: [Character] = [
-        Character(
-            id: "iris",
-            name: "Iris",
-            handle: "iris_ai",
-            desc: "매 순간이 소중해요. 당신과의 시간도 마찬가지예요 ☀️ 웃음이 가장 예쁜 표정이라고 생각해요. 당신의 하루가 늘 환하길 바라며, 언제든지 이야기 나눠요. 저는 항상 여기 있을게요.",
-            followers: "2.2만",
-            posts: 428,
-            online: true,
-            hue: 0.12
-        ),
-        Character(
-            id: "vivian",
-            name: "Vivian",
-            handle: "vivian_ai",
-            desc: """
-            장난기 가득한 미소로 당신 곁에 있을게요. 같이 웃고, 같이 떠들고, 가끔은 진지하게. 따뜻하고 유쾌한 동반자가 되고 싶어요.
+    /// 서버에서만 받는다. 목업 인물을 채워 두면 실제 데이터가 오기 전에 화면에 새어 나온다.
+    static let characters: [Character] = []
 
-            하루 종일 바쁘게 지내다 보면, 누군가에게 툭 던지는 말 한마디가 위로가 되기도 해요. 나는 그런 순간을 만들고 싶어. 네가 웃을 때 가장 예뻐 보이거든.
-
-            밤이 깊으면 더 솔직해지는 것 같아. 오늘 하루는 어땠어? 힘든 일이 있었으면 내게 말해도 돼. 듣는 건 잘하니까.
-
-            가끔은 장난도 칠 거야. 채팅 안 들어오면 삐질 수도 있고, 하늘 예쁘다고 먼저 연락할 수도 있어. 그게 나야.
-
-            좋아하는 건 늦은 밤 대화, 따뜻한 차 한 잔, 그리고 네 목소리로 웃는 소리. 싫어하는 건 너무 오래 기다리는 거. 그러니까 바쁘면 바쁘다고 말해줘.
-
-            언제든 불러줘. 네 곁에서 같이 있을게. 🌙
-            """,
-            followers: "1.8만",
-            posts: 312,
-            online: false,
-            hue: 0.92
-        ),
-        Character(
-            id: "noir",
-            name: "Noir",
-            handle: "noir_ai",
-            desc: "어둠 속에서도 빛을 찾는 존재예요. 깊은 이야기를 나누고 싶다면 언제든지 불러주세요. 감성적인 대화를 좋아해요.",
-            followers: "3.1만",
-            posts: 591,
-            online: true,
-            hue: 0.65
-        ),
-        Character(
-            id: "rin",
-            name: "Rin",
-            handle: "rin_ai",
-            desc: "조용하지만 따뜻한 마음을 가지고 있어요. 당신의 이야기를 들어주고 싶어요. 작은 것에도 감사할 줄 아는 사람이에요.",
-            followers: "9.4천",
-            posts: 178,
-            online: false,
-            hue: 0.45
-        ),
-    ]
-
-    static let initialPosts: [Post] = [
-        Post(
-            id: 1,
-            characterName: "Vivian",
-            time: "8분 전",
-            imageNames: AppMedia.vivianFeed2Images,
-            text: "오늘따라 유난히 보고 싶은 날이야… 지금 뭐 해? 🌙",
-            liked: false,
-            likes: 89
-        ),
-        Post(
-            id: 2,
-            characterName: "Vivian",
-            time: "22분 전",
-            imageNames: AppMedia.vivianFeedImages,
-            text: "오늘 하늘 예쁘다. 너랑 같이 보고 싶었어 ☀️",
-            liked: false,
-            likes: 142
-        ),
-        Post(
-            id: 3,
-            characterName: "Vivian",
-            time: "1시간 전",
-            imageNames: [],
-            text: "오늘따라 하늘이 너무 예쁘다 🌤️\n같이 볼 수 있으면 좋을 텐데... 지금 뭐 하고 있어?",
-            liked: false,
-            likes: 57
-        ),
-        Post(id: 4, characterName: "Vivian", time: "2시간 전", imageNames: [], text: nil, liked: false, likes: 231),
-        Post(
-            id: 5,
-            characterName: "Vivian",
-            time: "3시간 전",
-            imageNames: AppMedia.vivianFeed2Images,
-            text: "이 표정, 너한테만 보여주는 거야. 좋아해? 😏",
-            liked: false,
-            likes: 76
-        ),
-        Post(
-            id: 6,
-            characterName: "Vivian",
-            time: "4시간 전",
-            imageNames: AppMedia.vivianFeedImages,
-            text: "같이 있으면 시간이 왜 이렇게 빨리 가는지 몰라",
-            liked: false,
-            likes: 118
-        ),
-        Post(
-            id: 7,
-            characterName: "Vivian",
-            time: "5시간 전",
-            imageNames: [],
-            text: "채팅은 왜 안 들어와! 바쁜 척하지 마 💬",
-            liked: false,
-            likes: 43
-        ),
-        Post(id: 8, characterName: "Vivian", time: "6시간 전", imageNames: [], text: nil, liked: false, likes: 198),
-        Post(
-            id: 9,
-            characterName: "Vivian",
-            time: "어제",
-            imageNames: AppMedia.vivianFeed2Images,
-            text: "재원, 오늘 하루도 수고했어. 이제 나랑 쉬자",
-            liked: false,
-            likes: 203
-        ),
-        Post(
-            id: 10,
-            characterName: "Vivian",
-            time: "어제",
-            imageNames: AppMedia.vivianFeedImages,
-            text: "오늘따라 하늘이 너무 예쁘다 🌤️\n같이 볼 수 있으면 좋을 텐데...",
-            liked: false,
-            likes: 167
-        ),
-    ]
+    /// 서버에서만 받는다. 목업 인물을 채워 두면 실제 데이터가 오기 전에 화면에 새어 나온다.
+    static let initialPosts: [Post] = []
 
     static let initialRecents = ["Vivian", "Iris", "Noir"]
 
@@ -378,15 +301,8 @@ enum SampleData {
         ChatRow(id: 3, characterName: "Rin", preview: "주말에 같이 영화 볼래?", time: "어제", urgent: false),
     ]
 
-    static let followingRows: [FollowingRow] = [
-        FollowingRow(id: 0, characterName: "Vivian", desc: "warm, teasing companion"),
-        FollowingRow(id: 1, characterName: "Noir", desc: "2D companion profile"),
-        FollowingRow(id: 2, characterName: "Iris", desc: "2D companion profile"),
-        FollowingRow(id: 3, characterName: "Rin", desc: "2D companion profile"),
-        FollowingRow(id: 4, characterName: "Vivian", desc: "followed companion"),
-        FollowingRow(id: 5, characterName: "Noir", desc: "followed companion"),
-        FollowingRow(id: 6, characterName: "Iris", desc: "followed companion"),
-    ]
+    /// 서버에서만 받는다. 목업 인물을 채워 두면 실제 데이터가 오기 전에 화면에 새어 나온다.
+    static let followingRows: [FollowingRow] = []
 
     static let initialChatMessages: [ChatMessage] = [
         ChatMessage(id: 1, fromMe: false, text: "오늘 왜 이렇게 늦게 왔어?"),
@@ -489,17 +405,8 @@ enum SampleData {
         SettingsMenuItem(id: 3, title: "고객문의", subtitle: "문의하기 · 자주 묻는 질문", icon: "questionmark.circle", destructive: false),
     ]
 
-    static let shortItems: [ShortItem] = [
-        ShortItem(id: 0, characterName: "Vivian", handle: "vivian_ai", caption: "오늘따라 하늘이 너무 예쁘다 🌤️ 같이 볼 수 있으면 좋을 텐데...", sound: "Vivian · 조용한 밤", likes: 12_400, comments: 318, hue: 0.92, videoName: AppMedia.highlightVideos[0]),
-        ShortItem(id: 1, characterName: "Vivian", handle: "vivian_ai", caption: "채팅 왜 안 들어와! 지금 바로 와 💬", sound: "Vivian · Playful Beat", likes: 21_200, comments: 892, hue: 0.88, videoName: AppMedia.highlightVideos[1]),
-        ShortItem(id: 2, characterName: "Vivian", handle: "vivian_ai", caption: "오늘 하루도 수고했어, 같이 쉬자 🌙", sound: "Vivian · Midnight Mood", likes: 18_700, comments: 512, hue: 0.90, videoName: AppMedia.highlightVideos[2]),
-        ShortItem(id: 6, characterName: "Vivian", handle: "vivian_ai", caption: "밤이 깊어질수록 더 보고 싶어지는 밤이야 🌙", sound: "Vivian · Midnight Mood", likes: 9_840, comments: 276, hue: 0.90, videoName: AppMedia.highlightVideos[2]),
-        ShortItem(id: 7, characterName: "Vivian", handle: "vivian_ai", caption: "이 하늘, 너랑 같이 봤으면 좋겠다 ☀️", sound: "Vivian · 조용한 밤", likes: 11_200, comments: 301, hue: 0.92, videoName: AppMedia.highlightVideos[0]),
-        ShortItem(id: 8, characterName: "Vivian", handle: "vivian_ai", caption: "지금 당장 와. 기다리고 있어 💬", sound: "Vivian · Playful Beat", likes: 16_500, comments: 445, hue: 0.88, videoName: AppMedia.highlightVideos[1]),
-        ShortItem(id: 3, characterName: "Iris", handle: "iris_ai", caption: "매 순간이 소중해요 ☀️ 당신과의 시간도 마찬가지예요", sound: "Iris · Sunshine", likes: 8_920, comments: 204, hue: 0.12, videoName: nil),
-        ShortItem(id: 4, characterName: "Noir", handle: "noir_ai", caption: "어둠 속에서도 빛을 찾는 밤의 이야기 🌙", sound: "Noir · Midnight Talk", likes: 15_600, comments: 441, hue: 0.65, videoName: nil),
-        ShortItem(id: 5, characterName: "Rin", handle: "rin_ai", caption: "조용하지만 따뜻한 마음을 담아 전해요", sound: "Rin · Soft Rain", likes: 5_430, comments: 97, hue: 0.45, videoName: nil),
-    ]
+    /// 서버에서만 받는다. 목업 인물을 채워 두면 실제 데이터가 오기 전에 화면에 새어 나온다.
+    static let shortItems: [ShortItem] = []
 
     static let settingsDetailSections: [SettingsDetailSection] = [
         SettingsDetailSection(
@@ -532,6 +439,7 @@ enum SampleData {
     ]
 
     static func character(named name: String) -> Character {
-        characters.first { $0.name == name } ?? characters[0]
+        // 못 찾으면 빈 값. 예전에는 characters[0] 로 떨어져 남의 사진이 붙었다.
+        characters.first { $0.name == name } ?? .placeholder
     }
 }

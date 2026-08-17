@@ -11,7 +11,6 @@ struct SwipeView: View {
     /// 돌아갔다 — 보던 인물이 사라지고 처음부터 다시 넘겨야 했다. SceneStorage 는
     /// 뷰가 다시 만들어져도 남는다.
     @SceneStorage("explore.cardIndex") private var imageIndex = 0
-    @State private var swipeCards = AppMedia.vivianSwipeCards.shuffled()
     @State private var dragOffset: CGSize = .zero
     // 백엔드 탐색 피드. 비어 있으면 로컬 목업 이미지로 폴백.
     @State private var feed: [ExploreCharacter] = []
@@ -98,30 +97,29 @@ struct SwipeView: View {
 
     // 방향별 강조 색상
 
-    // 원격 피드가 있으면 카드로 사용, 없으면 로컬 목업으로 폴백.
+    // 서버 피드만 쓴다. 목업을 깔아 두면 실제 데이터가 오기 전까지 엉뚱한 인물이 보인다.
     private var useRemote: Bool { !feed.isEmpty }
-    private var cardCount: Int { useRemote ? feed.count : swipeCards.count }
+    private var cardCount: Int { feed.count }
 
     private var currentRemote: ExploreCharacter? {
         useRemote ? feed[imageIndex % feed.count] : nil
     }
 
     private var character: Character {
-        if let c = currentRemote { return c.asCharacter }
-        return SampleData.character(named: "Vivian")
-    }
-
-    private var currentImageName: String {
-        swipeCards[imageIndex % swipeCards.count].image
-    }
-
-    private var nextImageName: String {
-        swipeCards[(imageIndex + 1) % swipeCards.count].image
+        currentRemote?.asCharacter ?? Character(
+            id: "", name: "", handle: "", desc: "",
+            followers: "", posts: 0, online: false, hue: 0
+        )
     }
 
     var body: some View {
         GeometryReader { geo in
-            swipeCard(size: geo.size)
+            if feed.isEmpty {
+                // 아직 못 받았으면 비워 둔다. 목업을 깔면 실제 인물로 바뀔 때 화면이 튄다.
+                Color.black
+            } else {
+                swipeCard(size: geo.size)
+            }
         }
         .background(.black)
         // 탐색 탭에 들어올 때마다 코치마크를 다시 노출
@@ -268,8 +266,6 @@ struct SwipeView: View {
             }
             .frame(width: size.width, height: size.height)
             .clipped()
-        } else {
-            cardImage(swipeCards[index % swipeCards.count].image, size: size)
         }
     }
 

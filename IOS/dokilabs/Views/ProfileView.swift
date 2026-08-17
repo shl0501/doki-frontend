@@ -26,6 +26,13 @@ struct ProfileView: View {
     @State private var isLoadingPosts = true
     // 확대해서 보고 있는 게시글 위치. nil이면 그리드만 보인다.
     @State private var viewerIndex: Int?
+
+    /// 이 캐릭터의 숏츠. 영상 탭이 쓴다.
+    @State private var shorts: [ShortItem] = []
+    @State private var isLoadingShorts = true
+    /// 전체화면 플레이어에 넘길 저장소. 이 캐릭터 것만 담는다.
+    @StateObject private var shortsStore = ShortsStore()
+    @State private var playingShortID: Int?
     /// 잠긴 채팅을 눌렀을 때 이유를 잠깐 띄운다.
     @State private var chatLockedToast = false
 
@@ -123,12 +130,29 @@ struct ProfileView: View {
         .background(Color.black)
         .task(id: character.id) { await loadProfileMedia() }
         .task(id: character.id) { await loadPosts() }
+        .task(id: character.id) { await loadShorts() }
         .fullScreenCover(isPresented: Binding(
             get: { viewerIndex != nil },
             set: { if !$0 { viewerIndex = nil } }
         )) {
             GalleryViewer(posts: posts, startIndex: viewerIndex ?? 0) { viewerIndex = nil }
                 .preferredColorScheme(.dark)
+        }
+        .fullScreenCover(isPresented: Binding(
+            get: { playingShortID != nil },
+            set: { if !$0 { playingShortID = nil } }
+        )) {
+            // 이 캐릭터 것만 담은 저장소를 넘긴다. 안 넘기면 플레이어가 전체 피드를
+            // 새로 불러와 다음 영상이 남의 것으로 이어진다.
+            ShortsPlayerView(
+                onProfile: onProfile,
+                // 이 탭의 영상은 전부 이 캐릭터 것이라 어느 항목에서 걸든 상대는 같다.
+                onVideoCall: { _ in onVideoCall() },
+                onBack: { playingShortID = nil },
+                startItemID: playingShortID,
+                store: shortsStore
+            )
+            .preferredColorScheme(.dark)
         }
     }
 
@@ -138,12 +162,24 @@ struct ProfileView: View {
         posts = (try? await GalleryAPI.fetch(characterID: cid)) ?? []
     }
 
-    private var postsEmptyState: some View {
+    private func loadShorts() async {
+        guard let cid = Int(character.id) else { isLoadingShorts = false; return }
+        defer { isLoadingShorts = false }
+        let response = try? await ShortsAPI.fetch(limit: 60, characterID: cid)
+        // 서버가 아직 character_id 를 모르면 전체 피드가 온다. 여기서 한 번 더 거른다.
+        let mine = (response?.shorts ?? [])
+            .map(ShortItem.init(feed:))
+            .filter { $0.characterID == cid }
+        shorts = mine
+        shortsStore.seed(mine)
+    }
+
+    private func emptyState(icon: String, text: String) -> some View {
         VStack(spacing: 6) {
-            Image(systemName: "photo.on.rectangle.angled")
+            Image(systemName: icon)
                 .font(.system(size: 26))
                 .foregroundStyle(.white.opacity(0.3))
-            Text("아직 올라온 게시글이 없어요")
+            Text(text)
                 .font(.app(12))
                 .foregroundStyle(.white.opacity(0.5))
         }
@@ -157,6 +193,8 @@ struct ProfileView: View {
             let detail = try await CharacterProfileAPI.fetch(characterID: cid)
             profileDetail = detail
             photoURL = detail.photoURL
+            // 이 캐릭터의 단계를 서버 값으로 맞춘다. 잠금·뱃지·고백 버튼이 이걸 본다.
+            RelationshipStage.apply(characterID: character.id, stage: detail.stage)
         } catch {
             // 실패 시 폴백(CharacterArtwork) 유지
         }
@@ -411,9 +449,8 @@ struct ProfileView: View {
         }
     }
 
-    private var recommendedCharacters: [Character] {
-        SampleData.characters.filter { $0.id != character.id }
-    }
+    /// 추천은 아직 서버가 안 준다. 가짜 캐릭터를 채워 넣느니 섹션을 비운다.
+    private var recommendedCharacters: [Character] { [] }
 
     private var recommendedSection: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -454,55 +491,75 @@ struct ProfileView: View {
         .background(Color.black)
     }
 
-    @ViewBuilder
     private func recommendAvatar(_ item: Character) -> some View {
-        if let imageName = AppMedia.profileImageName(for: item.name) {
-            Image(imageName)
-                .resizable()
-                .scaledToFill()
-        } else {
-            CharacterArtwork(character: item, isCircle: true, useProfileImage: false)
-        }
+        CharacterArtwork(character: item, isCircle: true, useProfileImage: false)
     }
 
+    /// 게시물 하나로 합친 그리드.
+    ///
+    /// 예전에는 '게시물'과 '릴스' 탭으로 갈라 뒀다. 만드는 쪽에서는 갤러리 게시글과
+    /// 숏츠가 다른 것이지만, 프로필을 보는 쪽에서는 **이 캐릭터가 올린 것**일 뿐이다.
+    /// 탭을 넘겨야 절반이 보이는 구조라 올린 게 적을수록 텅 비어 보였다.
+    ///
+    /// 눌렀을 때 열리는 화면은 여전히 다르다 — 게시글은 묶음 뷰어로, 숏츠는 세로 플레이어로.
     private var postsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 9) {
+            HStack(spacing: 6) {
                 Image(systemName: "square.grid.2x2.fill")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(.white.opacity(0.85))
-
-                Text("게시글")
-                    .font(.app(18, weight: .bold))
+                Text("게시물")
+                    .font(.app(16, weight: .bold))
                     .foregroundStyle(.white)
-                    .tracking(1.5)
-
-                Text("\(posts.count)")
-                    .font(.app(12, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .padding(.horizontal, 8)
-                    .frame(height: 22)
-                    .background(.white.opacity(0.12), in: Capsule())
-
+                // 0은 적지 않는다. 빈 자리에 '0'을 달아 두면 고장처럼 읽힌다.
+                if !feedTiles.isEmpty {
+                    Text("\(feedTiles.count)")
+                        .font(.app(11, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .padding(.horizontal, 7)
+                        .frame(height: 19)
+                        .background(.white.opacity(0.12), in: Capsule())
+                }
                 Spacer()
             }
             .padding(.horizontal, 16)
             .padding(.top, 6)
 
             Group {
-                if isLoadingPosts, posts.isEmpty {
+                if isLoadingPosts || isLoadingShorts, feedTiles.isEmpty {
                     ProgressView()
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 32)
-                } else if posts.isEmpty {
-                    postsEmptyState
+                } else if feedTiles.isEmpty {
+                    emptyState(icon: "photo.on.rectangle.angled", text: "아직 올라온 게시물이 없어요")
                 } else {
-                    GalleryPostGrid(posts: posts) { post in
-                        viewerIndex = posts.firstIndex(of: post) ?? 0
+                    ProfileFeedGrid(tiles: feedTiles) { tile in
+                        switch tile {
+                        case .post(let post):
+                            viewerIndex = posts.firstIndex(of: post) ?? 0
+                        case .short(let item):
+                            playingShortID = item.id
+                        }
                     }
                 }
             }
             .padding(.horizontal, 16)
+        }
+    }
+
+    /// 게시글과 숏츠를 올린 순서대로(최신 먼저) 한 줄에 세운다.
+    ///
+    /// 시각이 없는 항목은 뒤로 보낸다. 앞에 두면 서버가 값을 안 준 것들이 최신인 척
+    /// 맨 위를 차지한다.
+    private var feedTiles: [ProfileTile] {
+        let tiles = posts.map(ProfileTile.post) + shorts.map(ProfileTile.short)
+        return tiles.sorted { a, b in
+            switch (a.createdAt, b.createdAt) {
+            case let (x?, y?): x > y
+            case (_?, nil): true
+            case (nil, _?): false
+            case (nil, nil): false
+            }
         }
     }
 
@@ -775,39 +832,57 @@ private struct ParallaxCoverHeader: View {
 
 // MARK: - Grids
 
-/// 서버 게시글 3열 그리드. 탭하면 확대해서 본다.
-private struct GalleryPostGrid: View {
-    let posts: [GalleryPost]
-    var onSelect: (GalleryPost) -> Void = { _ in }
+/// 프로필 그리드에 놓이는 한 칸. 게시글이거나 숏츠다.
+enum ProfileTile: Identifiable {
+    case post(GalleryPost)
+    case short(ShortItem)
+
+    /// 둘의 id 가 서로 다른 표에서 와서 겹칠 수 있다. 종류를 붙여 가른다.
+    var id: String {
+        switch self {
+        case .post(let p): "post-\(p.id)"
+        case .short(let s): "short-\(s.id)"
+        }
+    }
+
+    var isVideo: Bool {
+        switch self {
+        case .post(let p): p.thumbnail?.isVideo == true
+        case .short: true
+        }
+    }
+
+    var createdAt: Date? {
+        switch self {
+        case .post(let p): p.createdAt
+        case .short(let s): s.createdAt
+        }
+    }
+}
+
+/// 게시글과 숏츠를 한 그리드에 함께 놓는다.
+///
+/// 칸은 전부 정사각이다. 숏츠는 원래 9:16이지만 섞어 놓으면 줄이 들쭉날쭉해져서
+/// 잘라 맞춘다 — 그리드는 훑는 자리라 비율보다 정렬이 중요하다.
+struct ProfileFeedGrid: View {
+    let tiles: [ProfileTile]
+    var onSelect: (ProfileTile) -> Void = { _ in }
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
 
     var body: some View {
         LazyVGrid(columns: columns, spacing: 2) {
-            ForEach(posts) { post in
-                Button { onSelect(post) } label: {
+            ForEach(tiles) { tile in
+                Button { onSelect(tile) } label: {
                     Color.clear
                         .aspectRatio(1, contentMode: .fit)
-                        .overlay {
-                            // 영상 게시글은 대표 프레임을 뽑아 쓴다. AsyncImage 로 그리면
-                            // 이미지 디코딩에 실패해 빈칸이 된다.
-                            if let item = post.thumbnail, item.isVideo {
-                                RemoteVideoPlayerView(
-                                    videoURL: item.url, isPlaying: false, isMuted: true
-                                )
-                            } else {
-                                CachedAsyncImage(url: post.thumbnailURL) { image in
-                                    image.resizable().scaledToFill()
-                                } placeholder: {
-                                    Color.white.opacity(0.06)
-                                }
-                            }
-                        }
+                        .overlay { thumbnail(tile) }
                         .overlay(alignment: .topTrailing) {
-                            if post.thumbnail?.isVideo == true {
-                                Image(systemName: "play.circle.fill")
-                                    .font(.system(size: 15))
-                                    .foregroundStyle(.white.opacity(0.9))
-                                    .shadow(color: .black.opacity(0.5), radius: 3)
+                            // 영상인지 한눈에 보이게. 숏츠와 영상 게시글 둘 다 붙는다.
+                            if tile.isVideo {
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
                                     .padding(6)
                             }
                         }
@@ -816,6 +891,31 @@ private struct GalleryPostGrid: View {
                 }
                 .buttonStyle(.plain)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func thumbnail(_ tile: ProfileTile) -> some View {
+        switch tile {
+        case .post(let post):
+            // 영상 게시글은 대표 프레임을 뽑아 쓴다. CachedAsyncImage 로 그리면
+            // 이미지 디코딩에 실패해 빈칸이 된다.
+            if let item = post.thumbnail, item.isVideo {
+                RemoteVideoPlayerView(videoURL: item.url, isPlaying: false, isMuted: true)
+            } else {
+                CachedAsyncImage(url: post.thumbnailURL) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: {
+                    Color.white.opacity(0.06)
+                }
+            }
+        case .short(let item):
+            VideoThumbnailView(
+                resourceName: item.videoName,
+                remoteURL: item.videoURL,
+                thumbnailURL: item.thumbnailURL,
+                hue: item.hue
+            )
         }
     }
 }
@@ -919,9 +1019,10 @@ private struct GalleryViewer: View {
                         // isCurrent 가 false 로 내려가면 멈추고, 다시 돌아올 때 처음부터 튼다.
                         RemoteVideoPlayerView(
                             videoURL: item.url,
-                            // 이 게시글이 화면에 있고, 그중 이 장을 보고 있고,
-                            // 눌러서 멈춰 두지 않았을 때만 튼다.
-                            isPlaying: isCurrent && page.wrappedValue == offset && !pausedByTap,
+                            // '보고 있는 장인가'와 '눌러서 멈췄나'는 따로 넘긴다.
+                            // 앞은 되감기 신호, 뒤는 그 자리에서 멈추라는 신호다.
+                            isPlaying: isCurrent && page.wrappedValue == offset,
+                            isPaused: pausedByTap,
                             isMuted: muted,
                             videoGravity: .resizeAspect
                         )

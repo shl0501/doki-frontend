@@ -26,6 +26,8 @@ struct CallStagePickerView: View {
     /// 단계별 대표 클립. 세트가 아직 없는 단계는 비어 있고 포스터 사진으로 떨어진다.
     @State private var clipURLs: [Int: URL] = [:]
     @State private var posterURL: URL?
+    /// 캐시에 파일이 떨어질 때마다 올려 로컬 URL 로 다시 그리게 하는 트리거.
+    @State private var cacheGeneration = 0
     /// 이야기를 펼쳐 놓은 카드. 카드를 눌러야만 열린다.
     @State private var storyStage: CallStage?
 
@@ -162,6 +164,7 @@ struct CallStagePickerView: View {
     }
 
     private func card(_ stage: CallStage, width: CGFloat, height: CGFloat) -> some View {
+        _ = cacheGeneration   // 캐시가 채워지면 다시 그린다
         let isCentered = stage.id == centeredID
 
         return ZStack(alignment: .topLeading) {
@@ -262,7 +265,12 @@ struct CallStagePickerView: View {
     @ViewBuilder
     private func clipLayer(_ stage: CallStage, isPlaying: Bool) -> some View {
         if let url = clipURLs[stage.index] {
-            RemoteVideoPlayerView(videoURL: url, isPlaying: isPlaying, isMuted: true)
+            // 받아 둔 파일이 있으면 로컬로 튼다. 두 번째 진입부터 네트워크를 안 탄다.
+            RemoteVideoPlayerView(
+                videoURL: CallMediaCache.shared.playbackURL(for: url),
+                isPlaying: isPlaying,
+                isMuted: true
+            )
         } else {
             // 세트가 아직 없는 단계. 다른 단계 영상을 이 단계인 척 틀지 않고 사진으로 둔다.
             RemoteCharacterImage(character: character, url: posterURL)
@@ -368,5 +376,7 @@ struct CallStagePickerView: View {
             urls[stage.index] = url
         }
         clipURLs = urls
+        // 파일로 받아 둔다. 받히는 대로 cacheGeneration 이 올라 로컬 경로로 갈아끼워진다.
+        CallMediaCache.shared.prefetch(Array(urls.values)) { cacheGeneration += 1 }
     }
 }

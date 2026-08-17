@@ -12,7 +12,7 @@ struct CharacterArtwork: View {
             return imageName.isEmpty ? nil : imageName
         }
         guard useProfileImage else { return nil }
-        return AppMedia.profileImageName(for: character.name)
+        return nil
     }
 
     var body: some View {

@@ -11,9 +11,12 @@ struct GalleryPost: Decodable, Identifiable, Equatable {
     let thumbURLs: [String]
     let likeCount: Int
     let liked: Bool
+    /// 올린 시각. 프로필에서 숏츠와 한 줄로 섞어 세우는 데 쓴다.
+    let createdAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case id, caption, liked
+        case createdAt = "created_at"
         case mediaURLs = "media_urls"
         case mediaTypes = "media_types"
         case thumbURLs = "thumb_urls"
@@ -29,6 +32,7 @@ struct GalleryPost: Decodable, Identifiable, Equatable {
         thumbURLs = try c.decodeIfPresent([String].self, forKey: .thumbURLs) ?? []
         likeCount = try c.decodeIfPresent(Int.self, forKey: .likeCount) ?? 0
         liked = try c.decodeIfPresent(Bool.self, forKey: .liked) ?? false
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt)
     }
 
     /// 게시글에 담긴 미디어 한 장. 그리드와 뷰어가 같은 값을 본다.
@@ -47,12 +51,22 @@ struct GalleryPost: Decodable, Identifiable, Equatable {
     }
 
     /// 그리드에 쓸 대표 미디어(첫 장). 축소본이 있으면 그걸 가리킨다.
+    ///
+    /// 축소본이 **그림**이면 영상 게시글이라도 `isVideo` 를 내려놓는다. 서버가 영상에도
+    /// thumb 을 만들어 주는데, 여기서 원본 종류만 보고 영상이라고 표시하면 화면이 정지된
+    /// 플레이어를 그려 검은 칸이 된다(영상만 있는 게시글이 까맣게 나오던 이유다).
     var thumbnail: Item? {
         guard let first = items.first else { return nil }
         guard let small = thumbURLs.first.flatMap(URL.init(string:)) else { return first }
-        return Item(url: small, isVideo: first.isVideo)
+        return Item(url: small, isVideo: first.isVideo && Self.isVideoFile(small))
     }
     var thumbnailURL: URL? { thumbnail?.url }
+
+    private static let videoExtensions: Set<String> = ["mp4", "mov", "m4v", "webm"]
+
+    private static func isVideoFile(_ url: URL) -> Bool {
+        videoExtensions.contains(url.pathExtension.lowercased())
+    }
 }
 
 struct GalleryListResponse: Decodable {
@@ -83,7 +97,9 @@ enum GalleryAPI {
               (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
-        return try JSONDecoder().decode(GalleryListResponse.self, from: data).items
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .flexibleISO8601
+        return try decoder.decode(GalleryListResponse.self, from: data).items
     }
 
     /// 좋아요 토글. 나중에 '좋아요한 게시글' 모아보기의 근거가 되는 기록이라

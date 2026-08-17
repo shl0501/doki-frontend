@@ -52,13 +52,28 @@ final class VideoThumbnailCache {
         cache.setObject(image, forKey: key as NSString)
         return image
     }
+
+    /// 서버가 미리 만들어 둔 썸네일. 그림 한 장만 받으면 되니 영상을 여는 것보다 훨씬 싸다.
+    ///
+    /// 첫 프레임을 뽑으려면 영상 앞부분을 받아 디코딩해야 하는데, 그리드처럼 여러 칸이
+    /// 한꺼번에 뜨는 화면에서는 그만큼 느리고 데이터도 많이 쓴다.
+    func thumbnail(forImage url: URL) async -> UIImage? {
+        let key = url.absoluteString
+        if let hit = cached(key) { return hit }
+        guard let (data, _) = try? await URLSession.shared.data(from: url),
+              let image = UIImage(data: data) else { return nil }
+        cache.setObject(image, forKey: key as NSString)
+        return image
+    }
 }
 
 /// 영상 썸네일 한 칸. 뽑는 동안에는 캐릭터 색 배경으로 자리를 지킨다.
 struct VideoThumbnailView: View {
     let resourceName: String?
-    /// 서버에서 온 항목의 영상 주소. 있으면 이쪽을 먼저 쓴다.
+    /// 서버에서 온 항목의 영상 주소. 썸네일이 없을 때 여기서 첫 프레임을 뽑는다.
     var remoteURL: URL? = nil
+    /// 서버가 미리 만들어 둔 썸네일. **있으면 이걸 제일 먼저 쓴다.**
+    var thumbnailURL: URL? = nil
     let hue: Double
 
     @State private var image: UIImage?
@@ -81,6 +96,17 @@ struct VideoThumbnailView: View {
             }
         }
         .task(id: taskKey) {
+            // 서버 썸네일 -> 원격 영상 첫 프레임 -> 번들 영상 첫 프레임 순으로 떨어진다.
+            if let thumbnailURL {
+                if let hit = VideoThumbnailCache.shared.cached(thumbnailURL.absoluteString) {
+                    image = hit
+                    return
+                }
+                if let made = await VideoThumbnailCache.shared.thumbnail(forImage: thumbnailURL) {
+                    image = made
+                    return
+                }
+            }
             if let remoteURL {
                 if let hit = VideoThumbnailCache.shared.cached(remoteURL.absoluteString) {
                     image = hit
@@ -100,6 +126,6 @@ struct VideoThumbnailView: View {
 
     /// 원격·번들 중 실제로 쓰는 쪽이 바뀔 때만 다시 뽑게 하는 키.
     private var taskKey: String {
-        remoteURL?.absoluteString ?? resourceName ?? ""
+        thumbnailURL?.absoluteString ?? remoteURL?.absoluteString ?? resourceName ?? ""
     }
 }

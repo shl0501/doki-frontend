@@ -17,8 +17,6 @@ enum AppMedia {
         let images = vivianFeed2Images + vivianFeedImages
         return zip(images, vivianSwipeCaptions).map { (image: $0.0, caption: $0.1) }
     }
-    static let profileImage = "profile"
-    static let callVideo = "call"
 
     /// 통화 결과 영상. 파일은 dokilabs/Resources/ 에 둔다.
     static let callResultSuccess = "result_success"
@@ -38,8 +36,4 @@ enum AppMedia {
     }
     static let highlightVideos = ["highlight1", "highlight2", "highlight3"]
     static let highlightVideosExpanded = highlightVideos + highlightVideos
-
-    static func profileImageName(for characterName: String) -> String? {
-        characterName == "Vivian" ? profileImage : nil
-    }
 }

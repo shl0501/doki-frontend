@@ -6,7 +6,11 @@ struct SettingsView: View {
     let onViewAllFollowing: () -> Void
     let onViewAllShorts: () -> Void
     let onPlayShort: (Int) -> Void
+    /// 관심 캐릭터를 눌렀을 때 그 캐릭터 프로필로 보낸다.
+    var onOpenCharacter: (Character) -> Void = { _ in }
     let onOpenPlans: () -> Void
+    /// 모닝콜 전체 목록으로 보낸다.
+    let onOpenMorningCall: () -> Void
     let onOpenAppSettings: () -> Void
 
     /// 서버 잔액. 목데이터를 쓰면 실제와 달라 결제·통화 비용 판단이 틀어진다.
@@ -15,6 +19,22 @@ struct SettingsView: View {
     @State private var showRecharge = false
     /// 좋아요(팔로우)한 캐릭터 + 대화한 적 있는 캐릭터를 합친 목록.
     @State private var interestedCharacters: [InterestedCharacter] = []
+    /// 좋아요한 것들. 목데이터가 아니라 서버에서 받는다.
+    @State private var likedShorts: [LikedShort] = []
+    @State private var likedGallery: [LikedGalleryMedia] = []
+    /// 전체보기 — 좋아요한 것만 이어서 훑는 화면.
+    @State private var shortsViewerIndex: Int?
+    @State private var galleryViewerIndex: Int?
+
+    /// 캐릭터별 모닝콜 구독. 서버에 구독 API가 없어 기기에 저장한다(`MorningCall` 참고).
+    @ObservedObject private var morningCalls = MorningCallStore.shared
+
+    private func loadLikes() async {
+        async let shorts = try? LikesAPI.shorts()
+        async let gallery = try? LikesAPI.gallery()
+        likedShorts = (await shorts) ?? []
+        likedGallery = (await gallery) ?? []
+    }
 
     private func loadMe() async {
         guard let profile = try? await MemberAPI.me() else { return }
@@ -23,21 +43,19 @@ struct SettingsView: View {
     }
 
     private func loadInterested() async {
-        async let followed = try? FollowAPI.following()
-        async let talked = try? ConversationAPI.list()
+        let loaded = await InterestedCharacter.loadAll()
+        interestedCharacters = loaded
+        // 여자친구에서 내려온 캐릭터의 구독은 여기서 걷어낸다.
+        //
+        // 단, 목록을 못 받아 왔을 때는 손대지 않는다. 통신 한 번 실패한 걸
+        // '여자친구가 아무도 없다'로 읽으면 멀쩡한 구독이 통째로 날아간다.
+        guard !loaded.isEmpty else { return }
+        morningCalls.prune(keeping: Set(girlfriends.map(\.id)))
+    }
 
-        var merged: [Int: InterestedCharacter] = [:]
-        for c in (await followed) ?? [] {
-            merged[c.id] = InterestedCharacter(
-                id: String(c.id), name: c.name ?? "", photoURL: c.profilePhotoURL.flatMap(URL.init(string:))
-            )
-        }
-        for row in (await talked) ?? [] where merged[row.characterId] == nil {
-            merged[row.characterId] = InterestedCharacter(
-                id: String(row.characterId), name: row.characterName ?? "", photoURL: row.photoURL
-            )
-        }
-        interestedCharacters = merged.values.sorted { $0.id < $1.id }
+    /// 여자친구가 된 캐릭터. 모닝콜 대상이자 '내 여자친구' 줄에 서는 사람들이다.
+    private var girlfriends: [InterestedCharacter] {
+        interestedCharacters.filter { RelationshipStage.isGirlfriend($0.id) }
     }
 
     private let shortThumbWidth: CGFloat = 112
@@ -46,19 +64,16 @@ struct SettingsView: View {
         GridItem(.flexible(), spacing: 10),
     ]
 
-    // 좋아요한 숏츠 썸네일 (샘플)
-    private var likedShorts: [String] {
-        Array(AppMedia.vivianAllFeedImages.prefix(9))
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 headerSection
                 membershipBanner
+                morningCallSection
                 girlfriendSection
                 interestedCharactersSection
                 likedShortsSection
+                likedGallerySection
                 menuSection
             }
             .padding(.horizontal, 20)
@@ -68,6 +83,7 @@ struct SettingsView: View {
         .background(AppTheme.background)
         .task { await loadMe() }
         .task { await loadInterested() }
+        .task { await loadLikes() }
         .sheet(isPresented: $showRecharge) {
             rechargeSheet
         }
@@ -172,16 +188,113 @@ struct SettingsView: View {
         .buttonStyle(.plain)
     }
 
+    // MARK: - 모닝콜
+
+    /// MY 탭에는 요약 한 줄만 둔다. 목록은 `MorningCallView` 가 갖는다 —
+    /// 여기에 캐릭터 수만큼 행을 쌓으면 여자친구가 늘수록 아래 섹션들이 밀려 내려간다.
+    @ViewBuilder
+    private var morningCallSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 6) {
+                Image(systemName: "sunrise.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(MorningCall.tint)
+                Text("모닝콜")
+                    .font(.app(16, weight: .bold))
+                    .foregroundStyle(AppTheme.primaryText)
+                Spacer()
+            }
+
+            Button(action: onOpenMorningCall) {
+                if activeMorningCalls > 0 {
+                    morningCallSummary
+                } else {
+                    morningCallTeaser
+                }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// 신청한 게 있을 때. 몇 명인지와 이번 달 청구액만 알면 되고, 누구인지는 들어가서 본다.
+    private var morningCallSummary: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "alarm.waves.left.and.right.fill")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(MorningCall.tint)
+                .frame(width: 38, height: 38)
+                .background(MorningCall.tint.opacity(0.12), in: Circle())
+
+            Text("\(activeMorningCalls)명 신청 중")
+                .font(.app(14, weight: .semibold))
+                .foregroundStyle(AppTheme.primaryText)
+
+            Spacer(minLength: 8)
+
+            Text(MorningCall.monthlyTotalLabel(count: activeMorningCalls))
+                .font(.app(13, weight: .bold))
+                .foregroundStyle(AppTheme.secondaryText)
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(AppTheme.secondaryText.opacity(0.6))
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 62)
+        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1)
+        }
+    }
+
+    /// 아직 아무도 신청 안 했을 때. 요약 줄로는 상품이 뭔지 안 드러나므로 홍보를 겸한다.
+    private var morningCallTeaser: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "sunrise.fill")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(.white.opacity(0.2), in: Circle())
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("아침마다 여자친구가 깨워줘요")
+                    .font(.app(15, weight: .bold))
+                    .foregroundStyle(.white)
+                Text(girlfriends.isEmpty
+                     ? "여자친구가 되면 신청할 수 있어요"
+                     : "캐릭터마다 따로 신청해요")
+                    .font(.app(12))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            Text(MorningCall.priceLabel)
+                .font(.app(13, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .background(.white.opacity(0.22), in: Capsule())
+        }
+        .padding(16)
+        .background(MorningCall.gradient, in: RoundedRectangle(cornerRadius: 18))
+        .shadow(color: MorningCall.tint.opacity(0.3), radius: 12, y: 5)
+    }
+
+    private var activeMorningCalls: Int {
+        girlfriends.filter { morningCalls.isOn($0.id) }.count
+    }
+
     // MARK: - 내 여자친구
 
     /// 여자친구가 된 캐릭터만. 관심 목록과 성격이 달라 위로 뺀다.
     @ViewBuilder
     private var girlfriendSection: some View {
-        let mine = interestedCharacters.filter { RelationshipStage.isGirlfriend($0.id) }
-        if !mine.isEmpty {
+        if !girlfriends.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
                 sectionHeader(title: "내 여자친구", icon: "heart.fill", tint: Self.romance, action: nil)
-                characterRow(mine, tint: Self.romance)
+                characterRow(girlfriends, tint: Self.romance)
             }
         }
     }
@@ -215,6 +328,7 @@ struct SettingsView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 16) {
                 ForEach(items) { item in
+                    Button { onOpenCharacter(item.asCharacter) } label: {
                     VStack(spacing: 8) {
                         ZStack(alignment: .bottomTrailing) {
                             RemoteCharacterImage(
@@ -240,42 +354,112 @@ struct SettingsView: View {
                             .lineLimit(1)
                     }
                     .frame(width: 70)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 2)
         }
     }
 
-    // MARK: - 좋아요한 숏츠
+    // MARK: - 좋아요한 것들
 
+    @ViewBuilder
     private var likedShortsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionHeader(title: "좋아요한 숏츠", icon: "play.rectangle.fill", tint: AppTheme.primaryText, action: onViewAllShorts)
+            sectionHeader(
+                title: "좋아요한 숏츠", icon: "play.rectangle.fill",
+                tint: AppTheme.primaryText,
+                action: likedShorts.isEmpty ? nil : { shortsViewerIndex = 0 }
+            )
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(Array(likedShorts.enumerated()), id: \.offset) { index, name in
-                        Button {
-                            onPlayShort(index)
-                        } label: {
-                            likedShortThumb(name)
-                                .frame(width: shortThumbWidth)
+            if likedShorts.isEmpty {
+                emptyLine("아직 좋아요한 숏츠가 없어요")
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(Array(likedShorts.enumerated()), id: \.element.id) { index, item in
+                            Button { shortsViewerIndex = index } label: {
+                                likedThumb(item.thumb, isVideo: true)
+                                    .frame(width: shortThumbWidth)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .padding(.horizontal, 2)
                 }
-                .padding(.horizontal, 2)
             }
+        }
+        .fullScreenCover(isPresented: Binding(
+            get: { shortsViewerIndex != nil },
+            set: { if !$0 { shortsViewerIndex = nil } }
+        )) {
+            LikedMediaViewer(
+                items: likedShorts.map {
+                    .init(url: $0.thumb, full: $0.thumb, isVideo: true, title: $0.characterName)
+                },
+                startIndex: shortsViewerIndex ?? 0,
+                onClose: { shortsViewerIndex = nil }
+            )
         }
     }
 
-    private func likedShortThumb(_ name: String) -> some View {
+    @ViewBuilder
+    private var likedGallerySection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader(
+                title: "좋아요한 게시물", icon: "heart.text.square.fill",
+                tint: AppTheme.primaryText,
+                action: likedGallery.isEmpty ? nil : { galleryViewerIndex = 0 }
+            )
+
+            if likedGallery.isEmpty {
+                emptyLine("아직 좋아요한 게시물이 없어요")
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(Array(likedGallery.enumerated()), id: \.element.id) { index, item in
+                            Button { galleryViewerIndex = index } label: {
+                                likedThumb(item.thumb, isVideo: item.isVideo)
+                                    .frame(width: shortThumbWidth)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 2)
+                }
+            }
+        }
+        .fullScreenCover(isPresented: Binding(
+            get: { galleryViewerIndex != nil },
+            set: { if !$0 { galleryViewerIndex = nil } }
+        )) {
+            LikedMediaViewer(
+                items: likedGallery.map {
+                    .init(url: $0.thumb, full: $0.full, isVideo: $0.isVideo, title: nil)
+                },
+                startIndex: galleryViewerIndex ?? 0,
+                onClose: { galleryViewerIndex = nil }
+            )
+        }
+    }
+
+    private func emptyLine(_ text: String) -> some View {
+        Text(text)
+            .font(.app(12))
+            .foregroundStyle(AppTheme.secondaryText.opacity(0.8))
+            .padding(.vertical, 10)
+    }
+
+    private func likedThumb(_ url: URL?, isVideo: Bool) -> some View {
         Color.clear
             .aspectRatio(9.0 / 16.0, contentMode: .fit)
             .overlay {
-                Image(name)
-                    .resizable()
-                    .scaledToFill()
+                CachedAsyncImage(url: url) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: {
+                    Rectangle().fill(AppTheme.mutedFill)
+                }
             }
             .overlay(alignment: .topTrailing) {
                 Image(systemName: "heart.fill")
@@ -285,11 +469,13 @@ struct SettingsView: View {
                     .padding(7)
             }
             .overlay(alignment: .bottomLeading) {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
-                    .padding(7)
+                if isVideo {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
+                        .padding(7)
+                }
             }
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay {
@@ -297,58 +483,64 @@ struct SettingsView: View {
             }
     }
 
-    // MARK: - Menu
+    // MARK: - 메뉴
 
     private var menuSection: some View {
-        VStack(spacing: 10) {
-            ForEach(SampleData.settingsMenuItems) { item in
-                settingsMenuRow(item)
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader(title: "설정", icon: "gearshape.fill",
+                          tint: AppTheme.primaryText, action: nil)
+
+            VStack(spacing: 0) {
+                ForEach(SampleData.settingsMenuItems) { item in
+                    settingsMenuRow(item)
+                    if item.id != SampleData.settingsMenuItems.last?.id {
+                        Divider().padding(.leading, 54)
+                    }
+                }
+            }
+            .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1)
             }
         }
     }
 
-    // MARK: - 충전 시트
+    // MARK: - 크레딧 충전
 
     private var rechargeSheet: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack(spacing: 8) {
-                    Image(systemName: "bolt.fill")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(Color.orange)
-                    Text("크레딧 충전")
-                        .font(.app(20, weight: .bold))
-                        .foregroundStyle(AppTheme.primaryText)
-                    Spacer()
-                }
-
-                HStack(spacing: 6) {
-                    Text("보유 크레딧")
-                        .font(.app(13))
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Text("크레딧 충전")
+                    .font(.app(19, weight: .bold))
+                    .foregroundStyle(AppTheme.primaryText)
+                Spacer()
+                Button { showRecharge = false } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(AppTheme.secondaryText)
-                    Spacer()
-                    Text(creditBalance.formatted())
-                        .font(.app(18, weight: .bold))
-                        .foregroundStyle(AppTheme.primaryText)
+                        .frame(width: 32, height: 32)
+                        .background(AppTheme.mutedFill, in: Circle())
                 }
-                .padding(16)
-                .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
-                .overlay { RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1) }
+                .buttonStyle(.plain)
+            }
 
-                LazyVGrid(columns: packageColumns, spacing: 10) {
-                    ForEach(SampleData.creditPackages) { package in
-                        creditPackageCard(package)
-                    }
+            Text("보유 \(creditBalance.formatted()) 크레딧")
+                .font(.app(13))
+                .foregroundStyle(AppTheme.secondaryText)
+
+            LazyVGrid(columns: packageColumns, spacing: 10) {
+                ForEach(SampleData.creditPackages) { package in
+                    creditPackageCard(package)
                 }
             }
-            .padding(20)
+
+            Spacer(minLength: 0)
         }
+        .padding(20)
         .background(AppTheme.background)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
-
-    // MARK: - Shared header
 
     private func sectionHeader(title: String, icon: String, tint: Color, action: (() -> Void)?) -> some View {
         HStack(spacing: 6) {
@@ -533,6 +725,6 @@ struct SettingsView: View {
 }
 
 #Preview {
-    SettingsView(onViewAllFollowing: {}, onViewAllShorts: {}, onPlayShort: { _ in }, onOpenPlans: {}, onOpenAppSettings: {})
+    SettingsView(onViewAllFollowing: {}, onViewAllShorts: {}, onPlayShort: { _ in }, onOpenPlans: {}, onOpenMorningCall: {}, onOpenAppSettings: {})
         .environment(AuthManager())
 }

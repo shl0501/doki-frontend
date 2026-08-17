@@ -4,8 +4,8 @@ struct ContentView: View {
     @State private var screen: AppScreen = .explore
     @State private var activeTab: NavTab = .explore
     @State private var searchQuery = ""
-    @State private var profileCharacter = SampleData.characters[0]
-    @State private var chatRoomCharacter = SampleData.characters[0]
+    @State private var profileCharacter = Character.placeholder
+    @State private var chatRoomCharacter = Character.placeholder
     @State private var previousScreen: AppScreen = .explore
     @State private var followingReturnScreen: AppScreen = .chat
     @State private var chatRoomReturnScreen: AppScreen = .chat
@@ -38,6 +38,9 @@ struct ContentView: View {
             )
         }
         .background(AppTheme.background)
+        // 관계 단계는 화면마다 흩어져 쓰이는데(잠금·뱃지·고백 버튼) 목록을 부르지 않는
+        // 화면에서 먼저 열릴 수 있다. 켤 때 한 번 채워 둔다.
+        .task { await RelationshipStage.refresh() }
     }
 
     @ViewBuilder
@@ -85,12 +88,11 @@ struct ContentView: View {
                     activeTab = .shorts
                     screen = .shorts
                 },
-                onPlayShort: { index in
-                    let items = SampleData.shortItems
-                    let id = items[index % items.count].id
-                    screen = .shortsPlayer(id)
-                },
+                // 좋아요 목록은 MY 탭 안에서 전체화면으로 훑는다. 여기로는 안 온다.
+                onPlayShort: { _ in },
+                onOpenCharacter: openProfile,
                 onOpenPlans: { screen = .plans },
+                onOpenMorningCall: { screen = .morningCall },
                 onOpenAppSettings: { screen = .settingsDetail }
             )
 
@@ -99,6 +101,9 @@ struct ContentView: View {
 
         case .plans:
             PlansView(onBack: { screen = .settings })
+
+        case .morningCall:
+            MorningCallView(onBack: { screen = .settings })
 
         case .shortsPlayer(let startID):
             ShortsPlayerView(
@@ -230,7 +235,6 @@ struct ContentView: View {
         case .chat:
             screen = .chat
         case .profile:
-            profileCharacter = SampleData.characters[0]
             previousScreen = .settings
             screen = .settings
         }

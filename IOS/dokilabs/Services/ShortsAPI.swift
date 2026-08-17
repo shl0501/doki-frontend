@@ -14,17 +14,26 @@ struct ShortsFeedItem: Decodable, Identifiable, Equatable {
     let caption: String?
     let sound: String?
     let videoURL: String?
+    /// 목록·그리드용 정지 이미지. 없으면 영상 첫 프레임을 뽑아 쓴다.
+    let thumbnailURL: String?
+    /// 화질 변형 {이름: URL}. original 은 원본, standard 는 압축본.
+    let variants: [String: String]
     let likeCount: Int
     let commentCount: Int
     let liked: Bool
+    /// 올린 시각. 프로필에서 게시글과 한 줄로 섞어 세우는 데 쓴다.
+    let createdAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case id, caption, sound, liked
+        case createdAt = "created_at"
         case characterID = "character_id"
         case characterName = "character_name"
         case handle
         case profilePhotoURL = "profile_photo_url"
         case videoURL = "video_url"
+        case thumbnailURL = "thumbnail_url"
+        case variants
         case likeCount = "like_count"
         case commentCount = "comment_count"
     }
@@ -38,7 +47,10 @@ struct ShortsFeedItem: Decodable, Identifiable, Equatable {
         profilePhotoURL = try c.decodeIfPresent(String.self, forKey: .profilePhotoURL)
         caption = try c.decodeIfPresent(String.self, forKey: .caption)
         sound = try c.decodeIfPresent(String.self, forKey: .sound)
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt)
         videoURL = try c.decodeIfPresent(String.self, forKey: .videoURL)
+        thumbnailURL = try c.decodeIfPresent(String.self, forKey: .thumbnailURL)
+        variants = try c.decodeIfPresent([String: String].self, forKey: .variants) ?? [:]
         likeCount = try c.decodeIfPresent(Int.self, forKey: .likeCount) ?? 0
         commentCount = try c.decodeIfPresent(Int.self, forKey: .commentCount) ?? 0
         liked = try c.decodeIfPresent(Bool.self, forKey: .liked) ?? false
@@ -56,10 +68,19 @@ struct ShortsListResponse: Decodable {
 }
 
 enum ShortsAPI {
-    static func fetch(limit: Int = 30, cursor: String? = nil) async throws -> ShortsListResponse {
+    /// `characterID` 를 주면 그 캐릭터의 영상만 청한다(프로필의 영상 탭).
+    ///
+    /// 서버에 아직 이 필터가 없다. 모르는 쿼리는 무시되므로 붙여도 해가 없고,
+    /// 생기는 날 서버만 고치면 된다. 그때까지는 호출부가 받은 목록을 한 번 더 거른다.
+    static func fetch(
+        limit: Int = 30, cursor: String? = nil, characterID: Int? = nil
+    ) async throws -> ShortsListResponse {
         var url = AppConfig.apiBaseURL.appending(path: "/api/v1/shorts")
         var query = [URLQueryItem(name: "limit", value: String(limit))]
         if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
+        if let characterID {
+            query.append(URLQueryItem(name: "character_id", value: String(characterID)))
+        }
         url.append(queryItems: query)
 
         var request = URLRequest(url: url)
@@ -74,7 +95,9 @@ enum ShortsAPI {
               (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
-        return try JSONDecoder().decode(ShortsListResponse.self, from: data)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .flexibleISO8601
+        return try decoder.decode(ShortsListResponse.self, from: data)
     }
 
     /// 좋아요 토글. 실패하면 false를 돌려 UI를 되돌린다.
@@ -100,10 +123,19 @@ enum ShortsAPI {
 /// 서버가 비어 있거나 실패하면 기존 목업으로 떨어져 화면이 비지 않게 한다.
 @MainActor
 final class ShortsStore: ObservableObject {
-    @Published private(set) var items: [ShortItem] = SampleData.shortItems
+    @Published private(set) var items: [ShortItem] = []
     @Published private(set) var isLoaded = false
 
     private var loading = false
+
+    /// 이미 걸러 온 목록으로 채운다(프로필 영상 탭처럼 화면이 직접 받아 온 경우).
+    ///
+    /// 전체화면 플레이어는 저장소를 통해서만 목록을 본다. 이게 없으면 플레이어가
+    /// 스스로 전체 피드를 다시 불러와, 프로필에서 연 영상이 남의 영상으로 이어진다.
+    func seed(_ newItems: [ShortItem]) {
+        items = newItems
+        isLoaded = true
+    }
 
     func load() async {
         guard !loading, !isLoaded else { return }

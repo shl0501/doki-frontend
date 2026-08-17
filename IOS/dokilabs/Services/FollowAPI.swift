@@ -9,9 +9,11 @@ enum FollowAPI {
         let handle: String?
         let description: String?
         let profilePhotoURL: String?
+        /// 이 회원과 이 캐릭터의 관계 단계(0..3).
+        let stage: Int
 
         enum CodingKeys: String, CodingKey {
-            case id, name, handle, description
+            case id, name, handle, description, stage
             case profilePhotoURL = "profile_photo_url"
         }
     }

@@ -11,9 +11,18 @@ import Foundation
 final class CallMediaCache {
     static let shared = CallMediaCache()
 
+    /// 이 용량을 넘으면 오래 안 본 것부터 지운다.
+    ///
+    /// 클립은 한 편이 수십 MB라 캐릭터·단계를 몇 번 돌면 금방 몇 GB가 된다. 상한이 없으면
+    /// 앱이 기기 저장공간을 계속 먹다가 iOS 가 캐시 폴더를 통째로 비우고, 그러면 모아 둔
+    /// 게 한꺼번에 사라진다. 우리가 먼저 조금씩 버리는 게 낫다.
+    private static let capacity: Int64 = 2_000_000_000
+
     private let directory: URL
     private let lock = NSLock()
     private var inFlight: Set<URL> = []
+    /// 이 URL 이 다 받아지기를 기다리고 있는 쪽들. 다 받으면 로컬 URL 을 들고 깨운다.
+    private var waiters: [URL: [(URL) -> Void]] = [:]
 
     private init() {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -33,18 +42,86 @@ final class CallMediaCache {
     /// 재생에 쓸 URL. 받아 둔 파일이 있으면 로컬, 없으면 원격.
     func playbackURL(for remote: URL) -> URL {
         let local = fileURL(for: remote)
-        return FileManager.default.fileExists(atPath: local.path) ? local : remote
+        guard FileManager.default.fileExists(atPath: local.path) else { return remote }
+        // 지금 봤다고 도장을 찍어 둔다. 정리할 때 이걸 보고 오래된 것부터 버린다.
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: local.path)
+        return local
     }
 
     func isCached(_ remote: URL) -> Bool {
         FileManager.default.fileExists(atPath: fileURL(for: remote).path)
     }
 
+    /// 파일이 **끝까지** 받아지기를 기다렸다가 로컬 URL 을 넘긴다.
+    ///
+    /// 절반만 받은 상태로 재생을 시작하면 트는 순간 버퍼링에 걸려 끊긴다. 통화 클립은
+    /// 길어야 몇 초짜리라 통째로 받고 트는 편이 낫다.
+    ///
+    /// `timeout` 안에 못 받으면 원격 URL 을 그대로 넘긴다 — 못 트는 것보다는 스트리밍이 낫다.
+    /// 완료는 항상 메인 스레드에서, 정확히 한 번만 불린다.
+    func localURL(for remote: URL, timeout: TimeInterval, completion: @escaping (URL) -> Void) {
+        if remote.isFileURL {
+            completion(remote)
+            return
+        }
+        let local = fileURL(for: remote)
+        if FileManager.default.fileExists(atPath: local.path) {
+            completion(local)
+            return
+        }
+
+        // settled 는 메인에서만 건드린다(깨우는 쪽도 타임아웃도 메인이다).
+        var settled = false
+        let finish: (URL) -> Void = { url in
+            guard !settled else { return }
+            settled = true
+            completion(url)
+        }
+
+        lock.lock()
+        waiters[remote, default: []].append(finish)
+        lock.unlock()
+
+        prefetch([remote])
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { finish(remote) }
+    }
+
+    /// 앞에서부터 **하나씩 순서대로** 받는다.
+    ///
+    /// 셋을 동시에 걸면 좁은 회선을 나눠 쓰게 돼서 제일 먼저 필요한 것이 제일 늦게 도착한다.
+    /// 이 회선(약 1.2MB/s)에서 5MB 짜리 하나는 혼자 받으면 4초, 셋이 나눠 받으면 11초다.
+    /// 재생 순서대로 한 개씩 받아야 첫 클립이 가장 빨리 준비된다.
+    func prefetchOrdered(_ remotes: [URL]) {
+        guard let head = remotes.first else { return }
+        let rest = Array(remotes.dropFirst())
+        guard !head.isFileURL, !isCached(head) else {
+            prefetchOrdered(rest)
+            return
+        }
+        localURL(for: head, timeout: 120) { [weak self] _ in
+            self?.prefetchOrdered(rest)
+        }
+    }
+
+    /// 기다리던 쪽들을 깨운다. 다 받았으면 로컬 URL, 실패했으면 원격 URL 을 준다.
+    private func wake(_ remote: URL, with url: URL) {
+        lock.lock()
+        let pending = waiters.removeValue(forKey: remote) ?? []
+        lock.unlock()
+        guard !pending.isEmpty else { return }
+        DispatchQueue.main.async { pending.forEach { $0(url) } }
+    }
+
     /// 백그라운드로 미리 받아 둔다. 이미 있거나 받는 중이면 건너뛴다.
     /// 완료되면 `onCached` 가 메인 스레드에서 불린다(호출부가 로컬 URL 로 갈아끼울 수 있게).
     func prefetch(_ remotes: [URL], onCached: (() -> Void)? = nil) {
         for remote in remotes {
-            guard !isCached(remote) else { continue }
+            guard !isCached(remote) else {
+                // 기다리는 쪽이 등록한 직후에 다 받아진 경우. 타임아웃까지 세우지 않게 깨운다.
+                wake(remote, with: fileURL(for: remote))
+                continue
+            }
 
             lock.lock()
             let alreadyRunning = inFlight.contains(remote)
@@ -53,12 +130,25 @@ final class CallMediaCache {
             guard !alreadyRunning else { continue }
 
             let destination = fileURL(for: remote)
+            // 회선 속도를 재기 위한 시작 시각. 받은 바이트 ÷ 걸린 시간으로 추정한다.
+            let startedAt = Date()
             URLSession.shared.downloadTask(with: remote) { [weak self] tempURL, response, _ in
                 guard let self else { return }
+                if let tempURL,
+                   let attrs = try? FileManager.default.attributesOfItem(atPath: tempURL.path),
+                   let size = attrs[.size] as? Int {
+                    let elapsed = Date().timeIntervalSince(startedAt)
+                    Task { @MainActor in
+                        NetworkQuality.shared.record(bytes: size, seconds: elapsed)
+                    }
+                }
                 defer {
                     self.lock.lock()
                     self.inFlight.remove(remote)
                     self.lock.unlock()
+                    // 성공했으면 아래에서 이미 깨웠고 목록도 비었다. 남아 있다면 실패한
+                    // 것이므로 원격 URL 로 깨워 스트리밍으로 이어 가게 한다.
+                    self.wake(remote, with: remote)
                 }
                 guard let tempURL,
                       let http = response as? HTTPURLResponse,
@@ -68,10 +158,41 @@ final class CallMediaCache {
                 guard (try? FileManager.default.moveItem(at: tempURL, to: destination)) != nil else {
                     return
                 }
+                self.wake(remote, with: destination)
                 if let onCached {
                     DispatchQueue.main.async(execute: onCached)
                 }
+                self.trim()
             }.resume()
+        }
+    }
+
+    /// 상한을 넘은 만큼 오래 안 본 파일부터 지운다.
+    ///
+    /// 받은 직후에만 부르므로 평소에는 돌지 않는다. 지금 재생 중인 파일이 지워질 수 있지만
+    /// AVPlayer 는 이미 열어 둔 파일 핸들로 계속 읽으므로 재생이 끊기지는 않는다.
+    private func trim() {
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: keys
+        ) else { return }
+
+        var entries: [(url: URL, date: Date, size: Int64)] = []
+        var total: Int64 = 0
+        for file in files {
+            guard let values = try? file.resourceValues(forKeys: Set(keys)) else { continue }
+            let size = Int64(values.fileSize ?? 0)
+            let date = values.contentModificationDate ?? .distantPast
+            entries.append((file, date, size))
+            total += size
+        }
+        guard total > Self.capacity else { return }
+
+        for entry in entries.sorted(by: { $0.date < $1.date }) {
+            guard total > Self.capacity else { break }
+            guard (try? FileManager.default.removeItem(at: entry.url)) != nil else { continue }
+            total -= entry.size
         }
     }
 }

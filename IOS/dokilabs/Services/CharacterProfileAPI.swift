@@ -24,6 +24,8 @@ struct CharacterProfileDetail: Decodable, Equatable {
     /// 같이 걸어 두므로 보통 1단계 영상이 곧 프로필 영상이다. 단계가 오르면 의상·장소가
     /// 통째로 바뀐 다음 편으로 갈린다.
     let stagePreviewURLs: [String: String]
+    /// 이 회원과 이 캐릭터의 관계 단계(0..3).
+    let stage: Int
 
     enum CodingKeys: String, CodingKey {
         case id, name, handle, gender, age, job, height, description, hobby, likes, tmi
@@ -32,6 +34,7 @@ struct CharacterProfileDetail: Decodable, Equatable {
         case profilePhotoURL = "profile_photo_url"
         case profileVideoURL = "profile_video_url"
         case stagePreviewURLs = "stage_preview_urls"
+        case stage
     }
 
     init(from decoder: Decoder) throws {
@@ -52,6 +55,7 @@ struct CharacterProfileDetail: Decodable, Equatable {
         profilePhotoURL = try c.decodeIfPresent(String.self, forKey: .profilePhotoURL)
         profileVideoURL = try c.decodeIfPresent(String.self, forKey: .profileVideoURL)
         stagePreviewURLs = try c.decodeIfPresent([String: String].self, forKey: .stagePreviewURLs) ?? [:]
+        stage = try c.decodeIfPresent(Int.self, forKey: .stage) ?? 0
     }
 
     var photoURL: URL? { profilePhotoURL.flatMap(URL.init(string:)) }

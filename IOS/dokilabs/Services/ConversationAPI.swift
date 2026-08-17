@@ -94,12 +94,14 @@ struct ConversationRow: Decodable, Identifiable, Equatable {
     let lastMessageAt: Date?
     let urgent: Bool
     let profilePhotoURL: String?
+    /// 이 회원과 이 캐릭터의 관계 단계(0..3). 서버가 유일한 출처다.
+    let stage: Int
 
     var id: Int { characterId }
     var photoURL: URL? { profilePhotoURL.flatMap(URL.init(string:)) }
 
     enum CodingKeys: String, CodingKey {
-        case handle, preview, urgent
+        case handle, preview, urgent, stage
         case characterId = "character_id"
         case characterName = "character_name"
         case lastMessageAt = "last_message_at"
@@ -221,7 +223,7 @@ enum ConversationAPI {
 
     private static func decoder() -> JSONDecoder {
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        decoder.dateDecodingStrategy = .flexibleISO8601
         return decoder
     }
 

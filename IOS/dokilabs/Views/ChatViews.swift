@@ -66,6 +66,9 @@ struct ChatListView: View {
         defer { isLoading = false }
         do {
             rows = try await ConversationAPI.list()
+            RelationshipStage.apply(
+                Dictionary(uniqueKeysWithValues: rows.map { (String($0.characterId), $0.stage) })
+            )
             loadError = nil
         } catch {
             loadError = error.localizedDescription
@@ -373,6 +376,9 @@ struct ChatListView: View {
 struct FollowingListView: View {
     let onBack: () -> Void
 
+    @State private var rows: [FollowAPI.Row] = []
+    @State private var loaded = false
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -400,21 +406,30 @@ struct FollowingListView: View {
 
             ScrollView {
                 LazyVStack(spacing: 10) {
-                    ForEach(SampleData.followingRows) { row in
+                    if rows.isEmpty {
+                        Text(loaded ? "아직 팔로우한 캐릭터가 없어요" : "불러오는 중…")
+                            .font(.app(13))
+                            .foregroundStyle(AppTheme.secondaryText)
+                            .padding(.top, 60)
+                    }
+                    ForEach(rows, id: \.id) { row in
                         HStack(spacing: 12) {
-                            CharacterArtwork(
-                                character: SampleData.character(named: row.characterName),
-                                isCircle: true
-                            )
+                            CachedAsyncImage(url: row.profilePhotoURL.flatMap(URL.init(string:))) { image in
+                                image.resizable().scaledToFill()
+                            } placeholder: {
+                                Color.black
+                            }
                             .frame(width: 40, height: 40)
+                            .clipShape(Circle())
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(row.characterName)
+                                Text(row.name ?? "")
                                     .font(.app(13, weight: .semibold))
                                     .foregroundStyle(AppTheme.primaryText)
-                                Text(row.desc)
+                                Text(row.description ?? "")
                                     .font(.app(11))
                                     .foregroundStyle(AppTheme.secondaryText)
+                                    .lineLimit(1)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -437,6 +452,10 @@ struct FollowingListView: View {
             }
         }
         .background(AppTheme.background)
+        .task {
+            rows = (try? await FollowAPI.following()) ?? []
+            loaded = true
+        }
     }
 }
 

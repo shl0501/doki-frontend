@@ -1,12 +1,8 @@
 import SwiftUI
 
 
-/// 쇼츠 탭 첫 화면 — 크기가 섞인 모자이크 썸네일.
+/// 쇼츠 탭 첫 화면 — 칸이 모두 같은 3열 격자.
 /// 한 칸을 누르면 그 항목부터 기존 전체화면 플레이어가 열린다.
-///
-/// 균일한 3열 격자는 칸이 전부 같아 눈이 머물 곳이 없다.
-/// 세 칸마다 한 칸을 2×2로 키우고 그 자리를 좌/우로 번갈아 두면
-/// 스크롤하는 내내 큰 칸이 지그재그로 지나가며 리듬이 생긴다.
 struct ShortsView: View {
     let onProfile: (Character) -> Void
     let onVideoCall: (Character) -> Void
@@ -20,14 +16,14 @@ struct ShortsView: View {
 
     var body: some View {
         GeometryReader { geo in
-            // 3열 기준 한 칸 크기. 큰 칸은 여기에 여백을 더해 정확히 2칸을 덮는다.
             let cellW = (geo.size.width - sideInset * 2 - gap * 2) / 3
             let cellH = cellW * 16 / 9
+            let columns = Array(repeating: GridItem(.fixed(cellW), spacing: gap), count: 3)
 
             ScrollView(showsIndicators: false) {
-                LazyVStack(spacing: gap) {
-                    ForEach(rows) { row in
-                        rowView(row, cellW: cellW, cellH: cellH)
+                LazyVGrid(columns: columns, spacing: gap) {
+                    ForEach(items) { item in
+                        tile(item, width: cellW, height: cellH)
                     }
                 }
                 .padding(.horizontal, sideInset)
@@ -60,98 +56,17 @@ struct ShortsView: View {
         }
     }
 
-    /// 항목을 셋씩 묶고, 묶음마다 배치를 돌려 쓴다.
-    /// 큰 칸 → 균일 → 큰 칸(반대쪽) → 균일 순서라 같은 모양이 붙어 나오지 않는다.
-    ///
-    /// 큰 칸의 개수와 위치는 이 패턴이 정하고, 그 자리를 누가 차지할지는 중요도가 정한다.
-    /// 크기를 중요도에 통째로 맡기면 3열에 2×2가 두 개 겹치는 순간 빈칸이 생긴다.
-    private var rows: [MosaicRow] {
-        let pattern: [MosaicRow.Style] = [.featuredLeft, .triple, .featuredRight, .triple]
-        var result: [MosaicRow] = []
-        var index = 0
-
-        while index < items.count {
-            let slice = Array(items[index ..< min(index + 3, items.count)])
-            // 세 칸이 다 차지 않은 마지막 묶음은 큰 칸을 만들 수 없다.
-            let style = slice.count == 3 ? pattern[result.count % pattern.count] : .triple
-
-            let arranged: [ShortItem] = switch style {
-            case .featuredLeft: promoting(slice, toSlot: 0)
-            case .featuredRight: promoting(slice, toSlot: 2)
-            case .triple: slice
-            }
-
-            result.append(MosaicRow(id: result.count, style: style, items: arranged))
-            index += 3
-        }
-        return result
-    }
-
-    /// 점수가 가장 높은 항목을 큰 칸 자리로 옮긴다. 나머지는 원래 순서를 지킨다.
-    /// 묶음 안에서 자리만 바꾸는 것이라 줄 구조와 전체 순서 흐름은 그대로다.
-    private func promoting(_ slice: [ShortItem], toSlot slot: Int) -> [ShortItem] {
-        guard let best = slice.max(by: { weight($0) < weight($1) }),
-              let from = slice.firstIndex(where: { $0.id == best.id }),
-              from != slot
-        else { return slice }
-
-        var moved = slice
-        moved.remove(at: from)
-        moved.insert(best, at: slot)
-        return moved
-    }
-
-    /// 큰 칸을 누구에게 줄지 정하는 중요도. 지금은 목업 반응 수를 임시로 쓴다.
-    /// 서버 피드가 붙으면 응답이 내려주는 랭킹 점수로 갈아끼우면 된다.
-    /// 댓글은 좋아요보다 품이 드는 반응이라 가중치를 더 준다.
-    private func weight(_ item: ShortItem) -> Int {
-        item.likes + item.comments * 3
-    }
-
-    @ViewBuilder
-    private func rowView(_ row: MosaicRow, cellW: CGFloat, cellH: CGFloat) -> some View {
-        let bigW = cellW * 2 + gap
-        let bigH = cellH * 2 + gap
-
-        switch row.style {
-        case .triple:
-            HStack(spacing: gap) {
-                ForEach(row.items) { item in
-                    tile(item, width: cellW, height: cellH)
-                }
-            }
-
-        case .featuredLeft:
-            HStack(spacing: gap) {
-                tile(row.items[0], width: bigW, height: bigH, isFeatured: true)
-                VStack(spacing: gap) {
-                    tile(row.items[1], width: cellW, height: cellH)
-                    tile(row.items[2], width: cellW, height: cellH)
-                }
-            }
-
-        case .featuredRight:
-            HStack(spacing: gap) {
-                VStack(spacing: gap) {
-                    tile(row.items[0], width: cellW, height: cellH)
-                    tile(row.items[1], width: cellW, height: cellH)
-                }
-                tile(row.items[2], width: bigW, height: bigH, isFeatured: true)
-            }
-        }
-    }
-
-    private func tile(_ item: ShortItem, width: CGFloat, height: CGFloat, isFeatured: Bool = false) -> some View {
-        // 큰 칸은 반경도 같이 키워야 작은 칸과 곡률이 비슷해 보인다.
-        let shape = RoundedRectangle(cornerRadius: isFeatured ? 20 : 14, style: .continuous)
+    private func tile(_ item: ShortItem, width: CGFloat, height: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
 
         return Button { playingItemID = item.id } label: {
             Color.clear
                 .frame(width: width, height: height)
                 .overlay {
                     VideoThumbnailView(
-                        resourceName: item.videoName,
+                        resourceName: nil,
                         remoteURL: item.videoURL,
+                        thumbnailURL: item.thumbnailURL,
                         hue: item.hue
                     )
                 }
@@ -165,19 +80,6 @@ struct ShortsView: View {
         }
         .buttonStyle(PressableTileStyle())
     }
-}
-
-/// 모자이크 한 줄. 세 항목이 배치 방식 하나를 공유한다.
-private struct MosaicRow: Identifiable {
-    enum Style {
-        case triple
-        case featuredLeft
-        case featuredRight
-    }
-
-    let id: Int
-    let style: Style
-    let items: [ShortItem]
 }
 
 /// 누르는 동안만 살짝 눌리는 카드. 격자가 정적으로 보이지 않게 하는 최소한의 반응.
@@ -207,6 +109,8 @@ struct ShortsPlayerView: View {
     @State private var likedIDs: Set<Int> = []
     @State private var activeItemID: Int?
     @State private var isMuted = false
+    /// 미리 받기 예약. 카드가 바뀌면 취소하고 다시 건다(빠르게 넘길 때 안 받게).
+    @State private var prefetchTask: Task<Void, Never>?
 
     private var feed: ShortsStore { store ?? ownStore }
     private var items: [ShortItem] { feed.items }
@@ -250,6 +154,36 @@ struct ShortsPlayerView: View {
             // 목록에서 누른 항목이 없거나(설정에서 바로 들어옴) 서버 목록에 없으면 첫 편부터.
             let wanted = startItemID.flatMap { id in items.first { $0.id == id }?.id }
             activeItemID = wanted ?? items.first?.id
+            prefetchAhead(of: activeItemID)
+        }
+        .onChange(of: activeItemID) { _, id in
+            prefetchAhead(of: id)
+        }
+    }
+
+    /// 다음 몇 편을 미리 받아 둔다. 넘기는 순간 이미 로컬에 있으면 기다림 없이 시작한다.
+    ///
+    /// **손이 멈춘 뒤에 시작한다.** 쭉쭉 넘기는 동안 매번 받기 시작하면 지나쳐 버린
+    /// 영상까지 계속 받게 되고(받던 것을 중간에 끊을 수단이 없다), 그만큼 회선을
+    /// 나눠 써서 정작 지금 보고 있는 영상이 늦어진다. 0.4초 쉬었다가 시작하면
+    /// 빠르게 지나간 편들은 아예 요청되지 않는다.
+    ///
+    /// 지금 보는 편은 재생기가 이미 받고 있으므로 대상이 아니다. `prefetchOrdered` 는
+    /// 앞에서부터 하나씩 끝내고 다음으로 넘어가므로 한 번에 한 편만 받는다.
+    private func prefetchAhead(of id: Int?) {
+        prefetchTask?.cancel()
+        guard let id, let index = items.firstIndex(where: { $0.id == id }) else { return }
+        prefetchTask = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            // Wi-Fi 면 넉넉히, 셀룰러면 아껴서. 회선이 나쁠수록 미리 받기가 방해가 된다.
+            let depth = NetworkQuality.shared.level == .high ? 3 : 2
+            let upcoming = items
+                .dropFirst(index + 1)
+                .prefix(depth)
+                .compactMap(\.playbackURL)
+            guard !upcoming.isEmpty else { return }
+            CallMediaCache.shared.prefetchOrdered(Array(upcoming))
         }
     }
 
@@ -304,17 +238,26 @@ private struct ShortPageView: View {
 
     private var character: Character { item.character }
 
+    /// 지금 보고 있는 카드인가. **탭으로 멈춘 것은 여기에 섞지 않는다.**
+    ///
+    /// 둘을 한 값으로 합치면 재생기가 탭 재개를 '새로 보러 온 것'으로 읽어 처음으로
+    /// 되감는다. 화면을 벗어났다 돌아오면 처음부터, 탭으로 멈췄다 풀면 멈춘 자리에서
+    /// 이어지도록 `isPlaying`·`isPaused` 를 따로 넘긴다.
     private var isPlaying: Bool {
-        isActive && !isPausedManually
+        isActive
     }
 
     /// 번들 영상이든 서버 영상이든 틀 것이 있는가. 탭 일시정지·재생 표시가 이 값을 본다.
     private var hasVideo: Bool {
-        item.videoURL != nil || item.videoName != nil
+        item.videoURL != nil
     }
 
     @State private var isPausedManually = false
     @State private var burstTrigger = 0
+    /// 플레이바가 그릴 현재 시각·전체 길이.
+    @State private var progress: (current: TimeInterval, duration: TimeInterval) = (0, 0)
+    /// 재생기에 구간 이동을 거는 손잡이. 뷰가 다시 그려져도 같은 객체를 유지한다.
+    @State private var seeker = PlayerSeeker()
 
     private func triggerLike() {
         let willLike = !isLiked
@@ -332,27 +275,15 @@ private struct ShortPageView: View {
         ZStack {
             Color.black
 
-            if let videoURL = item.videoURL {
+            if let videoURL = item.playbackURL {
                 // 서버에서 온 항목. 번들에 파일이 없으므로 원격 재생기를 쓴다.
                 RemoteVideoPlayerView(
                     videoURL: videoURL,
                     isPlaying: isPlaying,
-                    isMuted: isMuted
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-                .overlay {
-                    LinearGradient(
-                        colors: [.clear, .clear, .black.opacity(0.55)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                }
-            } else if let videoName = item.videoName {
-                LoopingVideoPlayerView(
-                    resourceName: videoName,
-                    isPlaying: isPlaying,
-                    isMuted: isMuted
+                    isPaused: isPausedManually,
+                    isMuted: isMuted,
+                    onProgress: { current, duration in progress = (current, duration) },
+                    seeker: seeker
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
@@ -405,6 +336,20 @@ private struct ShortPageView: View {
                     .allowsHitTesting(false)
 
                 bottomControls
+
+                if hasVideo, progress.duration > 0 {
+                    VideoScrubBar(
+                        current: progress.current,
+                        duration: progress.duration,
+                        onBegin: { seeker.beginScrub() },
+                        onCommit: { seconds in
+                            seeker.seek(to: seconds)
+                            seeker.resumeAfterScrub()
+                        }
+                    )
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 4)
+                }
             }
 
             HeartBurstEffect(trigger: burstTrigger)

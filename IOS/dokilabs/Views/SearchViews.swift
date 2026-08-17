@@ -106,12 +106,8 @@ struct SearchResultsView: View {
     let query: String
     let onBack: () -> Void
 
-    private var results: [Character] {
-        let filtered = SampleData.characters.filter {
-            $0.name.localizedCaseInsensitiveContains(query)
-        }
-        return filtered.isEmpty ? SampleData.characters : filtered
-    }
+    /// 검색은 아직 서버가 안 준다. 못 찾았을 때 목데이터를 결과인 척 내놓지 않는다.
+    private var results: [Character] { [] }
 
     var body: some View {
         VStack(spacing: 0) {

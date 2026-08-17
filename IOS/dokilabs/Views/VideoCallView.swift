@@ -46,6 +46,8 @@ struct VideoCallView: View {
     /// 이번 통화에서 이미 고백했는지. 한 통화에 한 번만 시도할 수 있다.
     @State private var didConfess = false
     @State private var showConfessConfirm = false
+    /// 서버에 기록 중인 통화. 끝낼 때 이 id 로 성패를 보낸다.
+    @State private var callID: Int?
     /// 통화 결과. 턴을 다 쓰거나 '대화 마무리하기'를 누르면 재생한다.
     @State private var result: CallResult?
 
@@ -143,6 +145,12 @@ struct VideoCallView: View {
         .task {
             await loadActions()
         }
+        .task {
+            // 통화가 곧 미션이다. 시작을 서버에 남겨야 이번 판이 몇 단계에 도전하는지가
+            // 정해지고, 끝날 때 그 단계까지 올릴 수 있다.
+            guard let cid = Int(character.id) else { return }
+            callID = try? await CallSessionAPI.start(characterID: cid).callID
+        }
         .sheet(isPresented: $showActions) {
             actionSheet
                 .presentationDetents([.medium, .large])
@@ -200,7 +208,9 @@ struct VideoCallView: View {
 
     private var videoBackground: some View {
         CallSessionVideoPlayerView(
-            placeholderResourceName: AppMedia.callVideo,
+            // 번들에 넣어 둔 폴백 영상은 쓰지 않는다. 그건 특정 캐릭터(김민지)의 영상이라
+            // 서버 클립이 늦으면 통화 상대가 아닌 사람이 화면에 떴다. 없으면 검은 화면이 낫다.
+            placeholderResourceName: nil,
             idleURLs: idlePlaybackURLs,
             queuedResponses: $queuedResponses,
             isMuted: muted,
@@ -515,9 +525,26 @@ struct VideoCallView: View {
         Task { await loadGreetingIfNeeded() }
     }
 
+    /// 통화를 끝내고 결과 화면으로 넘어간다.
+    ///
+    /// 성패 기준은 아직 서버가 정하지 않는다(ADR-0015). 지금은 **고백했는지**로 가른다 —
+    /// 이 화면에서 사용자가 하는 유일한 미션 행동이라서다. 예전에는 성공·실패를 번갈아
+    /// 내는 목데이터였는데, 그건 사용자가 무엇을 하든 결과가 정해져 있다는 뜻이었다.
     private func finishConversation() {
         guard result == nil else { return }
-        result = AppMedia.nextCallResultIsSuccess() ? .success : .fail
+        let cleared = didConfess
+        result = cleared ? .success : .fail
+
+        // 서버가 단계를 올리고, 올라간 값을 돌려준다. 실패해도 통화 종료 자체는 막지 않는다.
+        guard let id = callID else { return }
+        callID = nil
+        Task {
+            guard let outcome = try? await CallSessionAPI.end(callID: id, missionCleared: cleared)
+            else { return }
+            if let stage = outcome.stage {
+                RelationshipStage.apply(characterID: character.id, stage: stage)
+            }
+        }
     }
 
     /// 고백은 통화의 클라이맥스라 항상 떠 있으면 무게가 없어진다.
@@ -763,8 +790,15 @@ struct VideoCallView: View {
             ? plan.orderedClips
             : plan.orderedClips.filter { $0.clipKey != speakingKey }
 
-        // 역재생본도 미리 받아 둬야 반환점에서 끊기지 않는다.
-        prefetch(clips.compactMap(\.reverseVideoURL))
+        // 이번 턴에 틀 클립을 재생 순서대로 지금 바로 받기 시작한다.
+        //
+        // 예전에는 쓰지도 않는 역재생본만 받고 있었다(발화는 정재생만 한다). 정작 필요한
+        // reaction·speaking·followup 은 아무도 미리 받지 않아서, 플레이어가 전환하려는
+        // 순간에야 내려받기 시작했다 — 그 몇 초가 그대로 멈춤으로 보였다.
+        //
+        // 서버 응답이 도착한 지금부터 앞 클립이 재생되는 동안 뒤 클립을 받아 두면,
+        // 뒤로 갈수록 기다림이 줄어든다.
+        CallMediaCache.shared.prefetchOrdered(clips.compactMap(\.videoURL))
 
         let items = clips.compactMap { clip -> CallSessionQueueItem? in
             guard let url = clip.videoURL else { return nil }
@@ -878,7 +912,7 @@ private struct CallResultView: View {
                 // 프로필을 읽고 오라는 구체적인 다음 행동을 준다.
                 Text(outcome == .success
                      ? CallMission.reward(afterStage: stage).unlocked
-                     : "프로필에서 \(characterName)이 좋아하는 걸 알아보고,\n그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요")
+                     : "프로필에서 \(characterName.withParticle("이", "가")) 좋아하는 걸 알아보고,\n그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요")
                     .font(.app(15, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.9))
                     .multilineTextAlignment(.center)
