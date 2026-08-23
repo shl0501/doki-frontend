@@ -471,76 +471,44 @@ struct VideoCallView: View {
 
     private static let romancePink = Color(red: 1, green: 0.4, blue: 0.58)
 
-    /// 통화 중 주고받은 말. 눌러서 키보드를 올리고, 길어지면 아래로 따라 내려간다.
+    /// 통화 자막 — 방금 말한 한 줄만 보여 준다.
     ///
-    /// 통화는 얼굴을 보는 화면이라 로그가 무한정 쌓이면 영상을 가린다. 높이를 묶어 두고
-    /// 그 안에서만 스크롤한다 — 지난 말은 위로 밀어 확인하고, 새 말이 오면 자동으로
-    /// 맨 아래에 붙어 늘 최신이 보인다.
+    /// 통화는 얼굴을 보는 화면이라 대화 로그가 쌓이면 영상을 가린다. 실제 통화에서도
+    /// 지난 말을 다시 읽지 않으니, 자막처럼 마지막 발화만 남기고 지나간 것은 흘려보낸다.
+    /// 전체 이력은 채팅방에서 볼 수 있다.
     @ViewBuilder
     private var chatLogSection: some View {
-        if !messages.isEmpty {
-            ScrollViewReader { proxy in
-                ScrollView(showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: 7) {
-                        ForEach(messages) { message in
-                            chatLogLine(message).id(message.id)
-                        }
-                        // 맨 아래로 붙일 때 쓰는 표식.
-                        Color.clear.frame(height: 1).id(Self.chatBottomAnchor)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 11)
-                }
-                .frame(maxHeight: Self.chatLogMaxHeight)
-                .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.12), lineWidth: 1)
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
-                // 로그 아무 데나 누르면 바로 쓸 수 있게 키보드를 올린다.
-                .contentShape(RoundedRectangle(cornerRadius: 14))
-                .onTapGesture { if !turnsExhausted { inputFocused = true } }
-                .onAppear { scrollChatToBottom(proxy, animated: false) }
-                .onChange(of: messages.count) { _, _ in scrollChatToBottom(proxy, animated: true) }
-                // 키보드가 올라오면 가려지므로 그때도 최신으로 맞춘다.
-                .onChange(of: inputFocused) { _, focused in
-                    if focused { scrollChatToBottom(proxy, animated: true) }
-                }
+        if let latest = messages.last {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(latest.fromMe ? "나" : character.name)
+                    .font(.app(13, weight: .bold))
+                    .foregroundStyle(latest.fromMe ? AppTheme.callGreen : .white)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+
+                Text(":")
+                    .font(.app(13, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.5))
+
+                Text(latest.text)
+                    .font(.app(15, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.12), lineWidth: 1)
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+            // 말이 바뀔 때마다 갈아 끼운다. 밀려 올라가면 자막이 아니라 로그로 읽힌다.
+            .id(latest.id)
+            .transition(.opacity)
+            .animation(.easeOut(duration: 0.22), value: latest.id)
         }
     }
-
-    /// 영상을 너무 가리지 않으면서 서너 줄은 읽히는 높이.
-    private static let chatLogMaxHeight: CGFloat = 132
-    private static let chatBottomAnchor = "callChat.bottom"
-
-    private func scrollChatToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
-        guard animated else {
-            proxy.scrollTo(Self.chatBottomAnchor, anchor: .bottom)
-            return
-        }
-        withAnimation(.easeOut(duration: 0.2)) {
-            proxy.scrollTo(Self.chatBottomAnchor, anchor: .bottom)
-        }
-    }
-
-    private func chatLogLine(_ message: ChatMessage) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(message.fromMe ? "나" : character.name)
-                .font(.app(12, weight: .bold))
-                .foregroundStyle(message.fromMe ? AppTheme.callGreen : .white)
-                .lineLimit(1)
-                .layoutPriority(1)
-
-            Text(message.text)
-                .font(.app(14))
-                .foregroundStyle(.white.opacity(0.95))
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
 
     // 행동 바텀시트 — 영상이 많아져도 그리드 스크롤로 수용. 잠금/해금은 여기에 얹는다(후속).
     private var actionSheet: some View {
@@ -700,9 +668,12 @@ struct VideoCallView: View {
     private var inputBar: some View {
         HStack(spacing: 8) {
             Button {
-                showChatLog.toggle()
+                // 채팅 버튼은 입력창을 띄우는 자리다. 자막을 켜고 끄는 건 부수적이라
+                // 눌렀을 때 바로 쓸 수 있는 쪽(키보드)을 기본 동작으로 둔다.
+                showChatLog = true
+                inputFocused = true
             } label: {
-                Image(systemName: showChatLog ? "captions.bubble.fill" : "captions.bubble")
+                Image(systemName: "captions.bubble.fill")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
