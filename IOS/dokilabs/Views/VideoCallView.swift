@@ -749,8 +749,10 @@ struct VideoCallView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .frame(minHeight: 44)
-                .background(.white.opacity(turnsExhausted ? 0.07 : 0.15), in: RoundedRectangle(cornerRadius: 22))
-                .overlay { RoundedRectangle(cornerRadius: 22).stroke(.white.opacity(0.2), lineWidth: 1) }
+                // 흰 반투명이면 밝은 영상 위에서 흰 글씨가 묻힌다. 배경을 어둡게 깔아
+                // 뒤에 무엇이 나오든 글씨가 서게 한다.
+                .background(.black.opacity(turnsExhausted ? 0.35 : 0.6), in: RoundedRectangle(cornerRadius: 22))
+                .overlay { RoundedRectangle(cornerRadius: 22).stroke(.white.opacity(0.25), lineWidth: 1) }
                 // 말하는 중에도 칠 수 있어야 한다. `.disabled` 가 걸린 TextField 는
                 // 탭해도 포커스가 안 잡혀서 키보드가 아예 안 올라온다 — 통화 중엔
                 // isResponsePlaying 이 대부분 참이라 사실상 늘 잠겨 있었다.
