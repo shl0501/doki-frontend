@@ -26,7 +26,7 @@ enum FollowupClipAPI {
         let mood: String?
     }
 
-    static func pick(characterID: Int, replyText: String) async -> Pick? {
+    static func pick(characterID: Int, replyText: String, stage: Int?) async -> Pick? {
         guard !replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         var req = URLRequest(
             url: AppConfig.apiBaseURL.appending(path: "/api/v1/characters/\(characterID)/followup-clip")
@@ -37,7 +37,9 @@ enum FollowupClipAPI {
         if let token = TokenStore.accessToken {
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["reply_text": replyText])
+        var body: [String: Any] = ["reply_text": replyText]
+        if let stage { body["stage"] = stage }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         guard let (data, _) = try? await URLSession.shared.data(for: req) else { return nil }
         return try? JSONDecoder().decode(Pick.self, from: data)
     }

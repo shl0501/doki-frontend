@@ -671,7 +671,9 @@ struct VideoCallView: View {
                 // 채팅 버튼은 입력창을 띄우는 자리다. 자막을 켜고 끄는 건 부수적이라
                 // 눌렀을 때 바로 쓸 수 있는 쪽(키보드)을 기본 동작으로 둔다.
                 showChatLog = true
-                inputFocused = true
+                // 다음 런루프에 올린다. 같은 프레임에서 주면 뷰가 아직 안 서 있어
+                // 포커스가 먹지 않는 경우가 있다.
+                DispatchQueue.main.async { inputFocused = true }
             } label: {
                 Image(systemName: "captions.bubble.fill")
                     .font(.system(size: 15, weight: .semibold))
@@ -724,7 +726,11 @@ struct VideoCallView: View {
                 .frame(height: 44)
                 .background(.white.opacity(turnsExhausted ? 0.07 : 0.15), in: Capsule())
                 .overlay { Capsule().stroke(.white.opacity(0.2), lineWidth: 1) }
-                .disabled(isSending || isResponsePlaying || turnsExhausted)
+                // 말하는 중에도 칠 수 있어야 한다. `.disabled` 가 걸린 TextField 는
+                // 탭해도 포커스가 안 잡혀서 키보드가 아예 안 올라온다 — 통화 중엔
+                // isResponsePlaying 이 대부분 참이라 사실상 늘 잠겨 있었다.
+                // 막아야 하는 건 '보내기'지 '치는 것'이 아니다.
+                .disabled(turnsExhausted)
 
             Button(action: sendMessage) {
                 Image(systemName: "arrow.up")
@@ -758,7 +764,7 @@ struct VideoCallView: View {
     private func loadActions() async {
         guard actions.isEmpty, let cid = Int(character.id) else { return }
         do {
-            actions = try await CallActionAPI.fetch(characterID: cid)
+            actions = try await CallActionAPI.fetch(characterID: cid, stage: stage?.index)
             prefetchActionVideos()
         } catch {
             // 행동 없거나 실패 시 버튼 줄 숨김(빈 목록 유지)
@@ -1004,7 +1010,7 @@ struct VideoCallView: View {
             let texts = response.replyTexts.joined(separator: " ")
             Task { @MainActor in
                 let pickAt = Date()
-                guard let pick = await FollowupClipAPI.pick(characterID: cid, replyText: texts),
+                guard let pick = await FollowupClipAPI.pick(characterID: cid, replyText: texts, stage: stage?.index),
                       let clip = pick.clip, let url = URL(string: clip.url)
                 else { return }
                 AppTrace.send(String(
