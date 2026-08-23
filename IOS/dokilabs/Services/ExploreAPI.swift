@@ -63,6 +63,21 @@ extension ExploreCharacter {
         )
     }
 
+    /// 카드에 붙일 해시태그.
+    ///
+    /// 서버 tags 가 아직 전부 비어 있어서, 있으면 그걸 쓰고 없으면 취미(hobby)를
+    /// 쉼표로 잘라 태그처럼 쓴다. "필름 카메라로 산책 스냅 찍기" 같은 구절이라
+    /// 앞 두 어절만 남겨 태그 길이로 줄인다. 서버가 tags 를 채우기 시작하면
+    /// 그쪽이 우선이므로 이 폴백은 자연히 잠든다.
+    var displayTags: [String] {
+        if !tags.isEmpty { return tags }
+        guard let hobby, !hobby.isEmpty else { return [] }
+        return hobby.split(separator: ",").prefix(4).map { part in
+            part.trimmingCharacters(in: .whitespaces)
+                .split(separator: " ").prefix(2).joined(separator: " ")
+        }
+    }
+
     /// 지금 회선에 맞는 프로필 영상 주소.
     ///
     /// 기본은 원본이다. 카드 한 장이 7~31MB 라 느린 회선에서는 넘길 때마다 멈추므로,

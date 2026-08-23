@@ -357,20 +357,9 @@ struct SwipeView: View {
                 }
                 .padding(.top, 3)
 
-                // 성격 한 줄. 나이·직업이 '누구인지'라면 이건 '어떤 사람인지'다.
-                // 카드가 얼굴을 보는 자리라 길게 늘어놓지 않고 한 줄로 자른다.
-                if let intro = card.description, !intro.isEmpty {
-                    Text(intro)
-                        .font(.app(12))
-                        .foregroundStyle(.white.opacity(0.66))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .padding(.top, 4)
-                }
-
-                if !card.tags.isEmpty {
+                if !card.displayTags.isEmpty {
                     HStack(spacing: 6) {
-                        ForEach(card.tags.prefix(4), id: \.self) { tag in
+                        ForEach(card.displayTags.prefix(4), id: \.self) { tag in
                             Text("#\(tag)")
                                 .font(.app(11, weight: .medium))
                                 .foregroundStyle(.white)
