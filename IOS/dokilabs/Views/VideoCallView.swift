@@ -205,6 +205,7 @@ struct VideoCallView: View {
             // 통화가 곧 미션이다. 시작을 서버에 남겨야 이번 판이 몇 단계에 도전하는지가
             // 정해지고, 끝날 때 그 단계까지 올릴 수 있다.
             guard let cid = Int(character.id) else { return }
+            Track.callStart(characterID: character.id, stage: stage?.index ?? 0)
             callID = try? await CallSessionAPI.start(characterID: cid).callID
         }
         .sheet(isPresented: $showActions) {
@@ -645,6 +646,7 @@ struct VideoCallView: View {
     private func finishConversation() {
         guard result == nil else { return }
         let cleared = didConfess
+        Track.callResult(characterID: character.id, success: cleared, turns: usedTurns)
         result = cleared ? .success : .fail
 
         // 서버가 단계를 올리고, 올라간 값을 돌려준다. 실패해도 통화 종료 자체는 막지 않는다.
@@ -792,6 +794,7 @@ struct VideoCallView: View {
     // pendingResponses에 등록하지 않으므로 재생 시작 콜백이 메시지·음성을 만들지 않는다.
     private func triggerAction(_ action: CallAction) {
         guard let url = action.videoURL else { return }
+        Track.callAction(characterID: character.id, label: action.label)
         let playable = CallMediaCache.shared.playbackURL(for: url)
         CallMediaCache.shared.prefetchOrdered([url])
         // 누르는 즉시 배경 위에 튼다. 재생 중이면 끊고 새로 튼다.
@@ -928,6 +931,7 @@ struct VideoCallView: View {
     /// 이번 통화에서 다시 못 하도록 잠근다.
     private func confess() {
         guard canConfess else { return }
+        Track.confess(characterID: character.id, turn: usedTurns)
         didConfess = true
 
         let line = "사실 계속 생각했어. 나랑 만나줄래?"
@@ -953,6 +957,7 @@ struct VideoCallView: View {
         guard !trimmed.isEmpty, !isSending else { return }
 
         appendMessage(fromMe: true, text: trimmed)
+        Track.callMessage(characterID: character.id, turn: usedTurns)
         input = ""
         // 다 쳤으면 키보드는 내려간다. 통화 화면은 얼굴이 주인공이라
         // 보낸 뒤에도 키보드가 화면 절반을 차지하고 있을 이유가 없다.

@@ -66,7 +66,10 @@ struct ShortsView: View {
     private func tile(_ item: ShortItem, width: CGFloat, height: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
 
-        return Button { playingItemID = item.id } label: {
+        return Button {
+            Track.shortsPlay(shortsID: item.id, characterID: item.characterID.map(String.init) ?? "")
+            playingItemID = item.id
+        } label: {
             Color.clear
                 .frame(width: width, height: height)
                 .overlay {

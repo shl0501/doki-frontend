@@ -267,9 +267,11 @@ private struct MorningCallSheet: View {
 
             Button {
                 if isOn {
+                    Track.morningCall(characterID: girlfriend.id, subscribed: false)
                     morningCalls.unsubscribe(girlfriend.id)
                     onClose()
                 } else {
+                    Track.morningCall(characterID: girlfriend.id, subscribed: true)
                     morningCalls.subscribe(
                         girlfriend.id, name: girlfriend.name, at: MorningCall.defaultSchedule
                     )

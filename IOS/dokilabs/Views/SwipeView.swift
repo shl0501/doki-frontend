@@ -59,6 +59,7 @@ struct SwipeView: View {
             if wasLiked { likedIDs.remove(character.id) } else { likedIDs.insert(character.id) }
         }
         if !wasLiked { likeBurst += 1 }
+        Track.like(characterID: character.id, liked: !wasLiked)
 
         Task {
             let ok = await FollowActionAPI.setFollowed(characterID: cid, followed: !wasLiked)
@@ -146,6 +147,14 @@ struct SwipeView: View {
         guard feed.isEmpty else { return }
         do {
             let response = try await ExploreAPI.fetch()
+            // 단계 캐시를 여기서도 채운다. 대화방 목록만 믿으면 채팅한 적 없는
+            // 캐릭터는 여자친구여도 잠겨 보인다.
+            // 0은 안 덮는다 — 토큰이 빠지는 등 어떤 이유로든 서버가 0을 주면
+            // 이미 알고 있는 단계를 지우는 쪽보다 놔두는 쪽이 안전하다.
+            RelationshipStage.apply(Dictionary(uniqueKeysWithValues:
+                response.characters.compactMap { c in
+                    (c.stage ?? 0) > 0 ? (String(c.id), c.stage!) : nil
+                }))
             if !response.characters.isEmpty {
                 feed = Self.ordered(response.characters)
                 // 위치는 건드리지 않는다. 프로필에 갔다 오면 이 화면이 다시 만들어지면서
@@ -372,7 +381,10 @@ struct SwipeView: View {
                 }
             }
 
-            Button { onVideoCall(character) } label: {
+            Button {
+                Track.openProfile(characterID: character.id, from: "explore_call")
+                onVideoCall(character)
+            } label: {
                 Label(isGirlfriend ? "영상통화하기" : "통화 도전하기", systemImage: "video.fill")
                     .font(.app(12, weight: .semibold))
                     .foregroundStyle(.white)
@@ -426,6 +438,9 @@ struct SwipeView: View {
     }
 
     private func advance(_ direction: SwipeDirection, width: CGFloat) {
+        // 어느 쪽으로 넘겼는지 남긴다. 거절이 몰리는 캐릭터를 찾는 근거가 된다.
+        Track.swipe(direction == .left ? "pass" : "hold", characterID: character.id)
+
         // 임계값 너머로 끝까지 밀어내 지수 축소를 완성 (scale→0.05, opacity→0)
         let targetX = direction == .left ? -width * 1.2 : width * 1.2
         let targetY = -width * 0.35
