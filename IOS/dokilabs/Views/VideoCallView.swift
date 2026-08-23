@@ -40,6 +40,8 @@ struct VideoCallView: View {
     @State private var followupStartedAt: Date?
     /// 지금(또는 예약된) 클립의 구간 재생. 말하기 클립만 쓴다 — 가운데 6초.
     @State private var followupRange: (start: Double, seconds: Double)?
+    /// 클립 재생 배속. 10초짜리 감정 클립이 늘어져 보여서 조금 빠르게 튼다.
+    private static let clipRate: Float = 1.35
     /// 재생이 끝나면 idle 을 이 무드로 잇는다. 좋은 클립 뒤엔 좋은 idle.
     @State private var followupMood: String?
     /// 한 통화의 턴 제한. 남은 턴이 줄어드는 게 고백 타이밍의 긴장을 만든다.
@@ -49,7 +51,8 @@ struct VideoCallView: View {
     private var remainingTurns: Int { max(Self.maxTurns - usedTurns, 0) }
 
     /// 고백을 열어 주는 최소 턴. 인사만 하고 바로 고백하면 무게가 없다.
-    private static let confessAfterTurns = 3
+    /// 고백이 열리는 최소 턴. 한 마디라도 주고받았으면 된다.
+    private static let confessAfterTurns = 1
 
     /// 재도전 비용. 통화 비용과 같은 값으로 두었다 — 결국 통화를 한 번 더 하는 것이다.
     /// 서버에 과금이 붙으면 그 값을 받아 쓴다.
@@ -87,6 +90,8 @@ struct VideoCallView: View {
     // 캐릭터 고유 행동(버튼으로 즉시 발동). 채팅/TTS 없이 영상만 재생.
     @State private var actions: [CallAction] = []
     @State private var showActions = false
+    /// 입력창 포커스. 대화 로그를 누르면 여기로 옮겨 키보드를 올린다.
+    @FocusState private var inputFocused: Bool
 
     var body: some View {
         ZStack {
@@ -132,10 +137,6 @@ struct VideoCallView: View {
                 HStack(spacing: 8) {
                     stageHint
                     Spacer(minLength: 8)
-                    if canConfess {
-                        confessButton
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
-                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
@@ -241,19 +242,24 @@ struct VideoCallView: View {
 
     @ViewBuilder
     private var videoBackground: some View {
-        if let lipsyncURL {
-            // 링과 행동 클립을 **겹쳐 둔다.**
-            //
-            // 바꿀 때 뷰를 새로 만들면 그때부터 8MB 를 열어서 첫 프레임까지 검은
-            // 화면이 남는다. 답변이 오는 즉시 행동 클립을 물려 첫 프레임까지 준비시켜
-            // 두고, 교체 순간에는 보이기와 재생만 바꾼다.
-            ZStack {
+        // 바탕(링 또는 통짜 idle)과 감정/행동 클립을 **겹쳐 둔다.**
+        //
+        // 바꿀 때 뷰를 새로 만들면 그때부터 8MB 를 열어서 첫 프레임까지 검은
+        // 화면이 남는다. 답변이 오는 즉시 클립을 물려 첫 프레임까지 준비시켜
+        // 두고, 교체 순간에는 보이기와 재생만 바꾼다. 립싱크가 없는 캐릭터도
+        // 같은 오버레이를 쓴다 — 바탕만 다르다.
+        ZStack {
+            if let lipsyncURL {
                 lipsyncLayer(lipsyncURL)
-                if let armed = followupURL ?? playingFollowup {
+            } else {
+                legacyVideoBackground
+            }
+            if let armed = followupURL ?? playingFollowup {
                     ActionClipPlayerView(
                         videoURL: armed,
                         isPlaying: playingFollowup != nil,
-                        playRange: followupRange
+                        playRange: followupRange,
+                        rate: Self.clipRate
                     ) {
                         // 클립이 끝났다. 세워 뒀던 링을 같은 프레임에서 다시 돌린다.
                         if let at = followupStartedAt {
@@ -271,10 +277,9 @@ struct VideoCallView: View {
                     }
                     .opacity(playingFollowup != nil ? 1 : 0)
                     .allowsHitTesting(false)
-                }
+                    // 주소가 바뀌면 플레이어를 새로 세운다 — 재사용하면 옛 영상이 나온다.
+                    .id(armed)
             }
-        } else {
-            legacyVideoBackground
         }
     }
 
@@ -354,16 +359,42 @@ struct VideoCallView: View {
 
             Spacer(minLength: 4)
 
-            Button { finishConversation() } label: {
-                Text("결과 보기")
-                    .font(.app(12, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 11)
-                    .frame(height: 34)
-                    .background(AppTheme.hangUpRed, in: Capsule())
-                    .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+            // 고백이 곧 이 통화의 미션이자 끝이다. 예고 문구와 별도 버튼을 두는 대신
+            // 여기 하나로 합쳤다 — 누르면 고백하고, 그 결과가 곧 통화 결과가 된다.
+            //
+            // 10턴째에 자동으로 넘어가던 것도 없앴다. 마지막 대사를 읽기도 전에 화면이
+            // 바뀌어서 무엇 때문에 그 결과가 나왔는지 볼 틈이 없었다.
+            Button { showConfessConfirm = true } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 11, weight: .bold))
+                    Text("고백하기")
+                        .font(.app(12, weight: .bold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, canConfess ? 14 : 11)
+                .frame(height: 34)
+                .background(
+                    LinearGradient(
+                        colors: canConfess
+                            ? [Self.romancePink, Color(red: 1, green: 0.45, blue: 0.42)]
+                            : [.white.opacity(0.22), .white.opacity(0.22)],
+                        startPoint: .leading, endPoint: .trailing
+                    ),
+                    in: Capsule()
+                )
+                .shadow(
+                    color: canConfess ? Self.romancePink.opacity(0.45) : .black.opacity(0.25),
+                    radius: canConfess ? 12 : 8, y: 3
+                )
+                .scaleEffect(canConfess && turnsExhausted ? 1.06 : 1)
             }
             .buttonStyle(.plain)
+            // 몇 마디는 나눠 봐야 고백이 성립한다. 눌러도 아무 일이 없으면 고장으로
+            // 읽히므로, 그 전에는 눌리지 않는다는 걸 흐린 색으로 보여 준다.
+            .disabled(!canConfess)
+            .animation(.spring(response: 0.35, dampingFraction: 0.7), value: canConfess)
+            .animation(.spring(response: 0.35, dampingFraction: 0.7), value: turnsExhausted)
         }
     }
 
@@ -435,58 +466,81 @@ struct VideoCallView: View {
         if RelationshipStage.isGirlfriend(character.id) {
             return ("heart.fill", "여자친구와의 통화예요", Self.romancePink)
         }
-        if didConfess {
-            return ("hourglass", "결과를 기다려요", .white)
-        }
-        if canConfess && remainingTurns <= 3 {
-            return ("exclamationmark.circle.fill", "마지막 기회예요. 지금 고백하세요", Self.warmOrange)
-        }
-        if canConfess {
-            return ("heart.circle.fill", "이제 고백할 수 있어요", Self.romancePink)
-        }
         return nil
     }
 
     private static let romancePink = Color(red: 1, green: 0.4, blue: 0.58)
 
-    /// 통화 자막 — 방금 말한 한 줄만 보여 준다.
+    /// 통화 중 주고받은 말. 눌러서 키보드를 올리고, 길어지면 아래로 따라 내려간다.
     ///
-    /// 통화는 얼굴을 보는 화면이라 대화 로그가 쌓이면 영상을 가린다. 실제 통화에서도
-    /// 지난 말을 다시 읽지 않으니, 자막처럼 마지막 발화만 남기고 지나간 것은 흘려보낸다.
-    /// 전체 이력은 채팅방에서 볼 수 있다.
+    /// 통화는 얼굴을 보는 화면이라 로그가 무한정 쌓이면 영상을 가린다. 높이를 묶어 두고
+    /// 그 안에서만 스크롤한다 — 지난 말은 위로 밀어 확인하고, 새 말이 오면 자동으로
+    /// 맨 아래에 붙어 늘 최신이 보인다.
     @ViewBuilder
     private var chatLogSection: some View {
-        if let latest = messages.last {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(latest.fromMe ? "나" : character.name)
-                    .font(.app(13, weight: .bold))
-                    .foregroundStyle(latest.fromMe ? AppTheme.callGreen : .white)
-                    .lineLimit(1)
-                    .layoutPriority(1)
-
-                Text(":")
-                    .font(.app(13, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.5))
-
-                Text(latest.text)
-                    .font(.app(15, weight: .medium))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        if !messages.isEmpty {
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(alignment: .leading, spacing: 7) {
+                        ForEach(messages) { message in
+                            chatLogLine(message).id(message.id)
+                        }
+                        // 맨 아래로 붙일 때 쓰는 표식.
+                        Color.clear.frame(height: 1).id(Self.chatBottomAnchor)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                }
+                .frame(maxHeight: Self.chatLogMaxHeight)
+                .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.12), lineWidth: 1)
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
+                // 로그 아무 데나 누르면 바로 쓸 수 있게 키보드를 올린다.
+                .contentShape(RoundedRectangle(cornerRadius: 14))
+                .onTapGesture { if !turnsExhausted { inputFocused = true } }
+                .onAppear { scrollChatToBottom(proxy, animated: false) }
+                .onChange(of: messages.count) { _, _ in scrollChatToBottom(proxy, animated: true) }
+                // 키보드가 올라오면 가려지므로 그때도 최신으로 맞춘다.
+                .onChange(of: inputFocused) { _, focused in
+                    if focused { scrollChatToBottom(proxy, animated: true) }
+                }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.12), lineWidth: 1)
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 12)
-            // 말이 바뀔 때마다 갈아 끼운다. 밀려 올라가면 자막이 아니라 로그로 읽힌다.
-            .id(latest.id)
-            .transition(.opacity)
-            .animation(.easeOut(duration: 0.22), value: latest.id)
         }
     }
+
+    /// 영상을 너무 가리지 않으면서 서너 줄은 읽히는 높이.
+    private static let chatLogMaxHeight: CGFloat = 132
+    private static let chatBottomAnchor = "callChat.bottom"
+
+    private func scrollChatToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
+        guard animated else {
+            proxy.scrollTo(Self.chatBottomAnchor, anchor: .bottom)
+            return
+        }
+        withAnimation(.easeOut(duration: 0.2)) {
+            proxy.scrollTo(Self.chatBottomAnchor, anchor: .bottom)
+        }
+    }
+
+    private func chatLogLine(_ message: ChatMessage) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(message.fromMe ? "나" : character.name)
+                .font(.app(12, weight: .bold))
+                .foregroundStyle(message.fromMe ? AppTheme.callGreen : .white)
+                .lineLimit(1)
+                .layoutPriority(1)
+
+            Text(message.text)
+                .font(.app(14))
+                .foregroundStyle(.white.opacity(0.95))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
 
     // 행동 바텀시트 — 영상이 많아져도 그리드 스크롤로 수용. 잠금/해금은 여기에 얹는다(후속).
     private var actionSheet: some View {
@@ -507,8 +561,16 @@ struct VideoCallView: View {
                     ) {
                         ForEach(actions) { action in
                             Button {
-                                triggerAction(action)
+                                // 시트부터 내리고, 다 내려간 뒤에 튼다.
+                                //
+                                // 같은 프레임에서 재생을 시작하면 카드들이 이미 물고 있는
+                                // 플레이어(캐릭터당 특별 영상이 17개다) 위에 새 플레이어와
+                                // 내려받기가 겹쳐, 내려가는 애니메이션이 밀려 시트가 그대로
+                                // 떠 있는 것처럼 보였다.
                                 showActions = false
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                                    triggerAction(action)
+                                }
                             } label: {
                                 actionCard(action)
                             }
@@ -635,34 +697,6 @@ struct VideoCallView: View {
     }
 
     /// 고백은 통화의 클라이맥스라 항상 떠 있으면 무게가 없어진다.
-    /// 한 번이라도 말을 주고받은 뒤에야 나타나고, 얼굴을 가리지 않도록
-    /// 이미 조작 영역인 입력 바 바로 위 오른쪽에 붙인다.
-    private var confessButton: some View {
-        Button {
-            showConfessConfirm = true
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 12, weight: .bold))
-                Text("고백하기")
-                    .font(.app(13, weight: .bold))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 14)
-            .frame(height: 38)
-            .background(
-                LinearGradient(
-                    colors: [Color(red: 1, green: 0.34, blue: 0.54),
-                             Color(red: 1, green: 0.45, blue: 0.42)],
-                    startPoint: .leading, endPoint: .trailing
-                ),
-                in: Capsule()
-            )
-            .shadow(color: Color(red: 1, green: 0.34, blue: 0.54).opacity(0.4), radius: 10, y: 3)
-        }
-        .buttonStyle(.plain)
-    }
-
     private var inputBar: some View {
         HStack(spacing: 8) {
             Button {
@@ -704,14 +738,22 @@ struct VideoCallView: View {
             }
             .buttonStyle(.plain)
 
-            TextField("메시지 입력...", text: $input)
+            // 턴을 다 쓰면 왜 못 쓰는지를 자리표시자가 대신 말한다. 그냥 비활성만 하면
+            // 입력이 안 먹는 이유를 알 수 없어 고장으로 읽힌다.
+            TextField(
+                turnsExhausted ? "10턴을 모두 썼어요 · 고백만 남았어요" : "메시지 입력...",
+                text: $input
+            )
                 .font(.app(14))
                 .foregroundStyle(.white)
+                .focused($inputFocused)
+                .submitLabel(.send)
+                .onSubmit { if canSend { sendMessage() } }
                 .padding(.horizontal, 16)
                 .frame(height: 44)
-                .background(.white.opacity(0.15), in: Capsule())
+                .background(.white.opacity(turnsExhausted ? 0.07 : 0.15), in: Capsule())
                 .overlay { Capsule().stroke(.white.opacity(0.2), lineWidth: 1) }
-                .disabled(isSending || isResponsePlaying)
+                .disabled(isSending || isResponsePlaying || turnsExhausted)
 
             Button(action: sendMessage) {
                 Image(systemName: "arrow.up")
@@ -731,7 +773,11 @@ struct VideoCallView: View {
         !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !isSending
             && !isResponsePlaying
+            && !turnsExhausted
     }
+
+    /// 10턴을 다 썼는가. 다 썼으면 더 보내지 못하고 고백만 남는다.
+    private var turnsExhausted: Bool { usedTurns >= Self.maxTurns }
 
     /// 행동 영상도 버튼을 누르는 즉시 떠야 하므로 미리 받아 둔다.
     private func prefetchActionVideos() {
@@ -847,11 +893,19 @@ struct VideoCallView: View {
             if !manifests.isEmpty {
                 lipsyncURL = await LipsyncServer.shared.start(manifests: manifests)
                 AppTrace.send("립싱크 시작 → \(lipsyncURL?.absoluteString ?? "nil")")
-                if lipsyncURL != nil { startLipTracking() }
             }
             if lipsyncURL == nil {
                 prefetch(clips.idleURLs(mood: mood))
             }
+            // **립싱크와 무관하게** 돌아야 한다.
+            //
+            // 이 티커가 소리의 끝을 잡아 감정 클립을 트는 신호를 낸다. 예전에는
+            // 립싱크가 있을 때만 켜서, 매니페스트가 없는 캐릭터(이하은 v2 idle 등)는
+            // 클립을 다 골라 받아 놓고도 영영 재생되지 않았다.
+            startLipTracking()
+            // 말하기 클립은 감정이 안 잡히는 턴마다 쓰는 기본 연출이다.
+            // idle 처럼 지금 받아 두면 그 턴에 내려받기 없이 바로 뜬다.
+            prefetch(clips.speakingURLs)
         } catch {
             // 실패 시 번들 placeholder 루프 유지
         }
@@ -891,6 +945,9 @@ struct VideoCallView: View {
             defer { isSending = false }
             do {
                 try await send(message: line)
+                // 고백을 서버가 받은 뒤에 결과로 넘어간다. 보내기도 전에 넘기면
+                // 이번 판이 무엇으로 판정됐는지가 서버 기록과 어긋난다.
+                finishConversation()
             } catch {
                 errorMessage = error.localizedDescription
                 didConfess = false   // 전송 자체가 실패했으면 다시 시도할 수 있게
@@ -917,16 +974,11 @@ struct VideoCallView: View {
         }
     }
 
-    /// 턴을 다 쓰면 자동으로 결과로 넘어간다.
-    private func finishIfTurnsExhausted() {
-        guard result == nil, usedTurns >= Self.maxTurns else { return }
-        finishConversation()
-    }
-
     private func send(message: String) async throws {
         guard let cid = Int(character.id) else { return }
         // 고른 단계를 함께 보낸다. 안 보내면 서버가 1단계 세트에서 반응·발화를 고르는데,
         // 대기 영상은 이 단계 것이라 클립이 넘어갈 때 의상이 바뀐다.
+        let sentAt = Date()
         let response = try await ConversationAPI.send(
             characterID: cid,
             message: message,
@@ -934,6 +986,7 @@ struct VideoCallView: View {
             // 음성 회선이 열려 있으면 서버가 mp3 를 안 만든다 — 4초가 빠진다.
             ttsClientID: voice.isConnected ? voice.clientID : nil
         )
+        AppTrace.send(String(format: "⏱ 채팅 왕복 %.2f초", Date().timeIntervalSince(sentAt)))
         applyPlayback(response)
     }
 
@@ -976,21 +1029,33 @@ struct VideoCallView: View {
         // 답변에 끼워 오지 않고 따로 부르는 이유는 지연이다 — 이 클립은 말이 끝난
         // **뒤에야** 쓰이므로 답변을 붙잡을 이유가 없다. 음성이 흐르는 6~10초 안에
         // 고르기(가벼운 모델)와 내려받기(8MB 남짓)가 다 끝난다.
-        if lipsyncURL != nil, let cid = Int(character.id) {
+        if let cid = Int(character.id) {
             let texts = response.replyTexts.joined(separator: " ")
             Task { @MainActor in
+                let pickAt = Date()
                 guard let pick = await FollowupClipAPI.pick(characterID: cid, replyText: texts),
                       let clip = pick.clip, let url = URL(string: clip.url)
                 else { return }
-                AppTrace.send("클립 선택 \(pick.kind)/\(clip.clipKey)")
-                CallMediaCache.shared.prefetchOrdered([url])
+                AppTrace.send(String(
+                    format: "⏱ 클립 추론 %.2f초 → \(pick.kind)/\(clip.clipKey)",
+                    Date().timeIntervalSince(pickAt)
+                ))
+                let downAt = Date()
+                let cached = CallMediaCache.shared.isCached(url)
+                CallMediaCache.shared.prefetch([url]) {
+                    AppTrace.send(String(
+                        format: "⏱ 클립 다운로드 %.2f초\(cached ? " (캐시)" : "") \(clip.clipKey)",
+                        Date().timeIntervalSince(downAt)
+                    ))
+                }
                 let playable = CallMediaCache.shared.playbackURL(for: url)
                 followupMood = pick.mood
 
                 if pick.kind == "speaking" {
                     // 감정이 안 잡힌 평범한 말 — 말하는 영상을 TTS 가 나오는 동안 튼다.
                     // 원본이 12초(정재생+역재생)라 가운데 6초만 쓴다. 끝 시각은 안 맞춘다.
-                    followupRange = (start: 3, seconds: 6)
+                    // 말하기 원본이 15초라 가운데 6초는 4.5~10.5초 구간이다.
+                    followupRange = (start: 4.5, seconds: 6)
                     startFollowup(playable)
                 } else {
                     // 감정 클립 — 말이 끝나는 순간 준비돼 있으면 바로 튼다.
@@ -1106,7 +1171,6 @@ struct VideoCallView: View {
         let message = ChatMessage(id: nextMessageID, fromMe: fromMe, text: text, kind: .call)
         nextMessageID += 1
         messages.append(message)
-        if fromMe { finishIfTurnsExhausted() }
     }
 }
 
@@ -1165,6 +1229,27 @@ private struct CallResultView: View {
                     .transition(.scale(scale: 0.86).combined(with: .opacity))
             }
         }
+        .overlay(alignment: .topLeading) { backButton }
+    }
+
+    /// 결과 화면에서 나가는 길. 다른 화면들과 같은 좌상단 꺾쇠다.
+    ///
+    /// 영상이 도는 동안에도 띄운다. 예전에는 영상이 끝나 카드가 떠야 버튼이 생겼는데,
+    /// 재생이 끝났다는 신호가 안 오면 나갈 방법이 아예 없었다.
+    ///
+    /// 실패했을 때는 카드가 떠도 '다시 도전'(크레딧 소모)과 '프로필 보러가기'뿐이라
+    /// 그냥 나가려는 사람이 갈 곳이 없었다 — 그 막다른 길도 이걸로 열린다.
+    private var backButton: some View {
+        Button(action: onClose) {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 36, height: 36)
+                .background(.black.opacity(0.4), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 10)
+        .padding(.top, 8)
     }
 
     private var resultCard: some View {

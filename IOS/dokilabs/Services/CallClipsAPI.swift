@@ -52,6 +52,12 @@ struct CallClips: Decodable, Equatable {
         return resolved.compactMap(\.lipsyncManifestURL).compactMap(URL.init(string:))
     }
 
+    /// 말하기 클립. 감정이 안 잡히는 턴의 기본 연출이라 언제 필요할지 몰라
+    /// idle 처럼 통화 시작 때 미리 받아 둔다.
+    var speakingURLs: [URL] {
+        speaking.compactMap(\.videoURL)
+    }
+
     func idleURLs(mood: String) -> [URL] {
         let pool = idle[mood] ?? []
         let resolved = pool.isEmpty ? idle.values.flatMap { $0 } : pool

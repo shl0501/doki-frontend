@@ -26,6 +26,8 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     @Published private(set) var isConnected = false
 
     private var peer: RTCPeerConnection?
+    /// 지금까지 모인 ICE 후보 수. 수집을 언제 끊을지 여기서 판단한다.
+    private var gatheredCandidates = 0
     private var sessionID: String?
     private var instanceURL: String?
 
@@ -160,12 +162,19 @@ final class RtcVoiceSession: NSObject, ObservableObject {
         return pc
     }
 
-    /// 후보 수집이 끝나기를 기다린다. relay 전용에서 라우팅 안 되는 인터페이스 때문에
-    /// 영영 안 끝날 수 있어 상한을 둔다(참고 구현도 5초를 쓴다).
+    /// 후보 수집을 기다리되 **오래 기다리지 않는다.**
+    ///
+    /// TURN relay 후보는 라우팅 안 되는 인터페이스 때문에 수집이 영영 안 끝날 수
+    /// 있고, 그러면 예전 코드는 상한 5초를 매번 다 태웠다 — 통화 초반 메시지가
+    /// 전부 mp3 폴백(+1.6초)을 무는 원인이었다. 로컬 게이트웨이는 호스트 후보만
+    /// 있어도 붙으므로, 후보가 하나라도 모이면 0.3초 여유만 주고 진행한다.
     private func waitForGathering(_ pc: RTCPeerConnection) async {
-        for _ in 0..<50 {
+        var waited = 0
+        while waited < 50 {
             if pc.iceGatheringState == .complete { return }
+            if gatheredCandidates > 0, waited >= 5 { return }   // 후보 있음 + 0.5초 경과
             try? await Task.sleep(nanoseconds: 100_000_000)
+            waited += 1
         }
     }
 
@@ -249,7 +258,9 @@ extension RtcVoiceSession: RTCPeerConnectionDelegate {
     nonisolated func peerConnectionShouldNegotiate(_: RTCPeerConnection) {}
     nonisolated func peerConnection(_: RTCPeerConnection, didChange _: RTCIceConnectionState) {}
     nonisolated func peerConnection(_: RTCPeerConnection, didChange _: RTCIceGatheringState) {}
-    nonisolated func peerConnection(_: RTCPeerConnection, didGenerate _: RTCIceCandidate) {}
+    nonisolated func peerConnection(_: RTCPeerConnection, didGenerate _: RTCIceCandidate) {
+        Task { @MainActor in gatheredCandidates += 1 }
+    }
     nonisolated func peerConnection(_: RTCPeerConnection, didRemove _: [RTCIceCandidate]) {}
     nonisolated func peerConnection(_: RTCPeerConnection, didOpen _: RTCDataChannel) {}
 }

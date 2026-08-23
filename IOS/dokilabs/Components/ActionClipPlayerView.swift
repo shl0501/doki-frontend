@@ -14,9 +14,14 @@ struct ActionClipPlayerView: UIViewRepresentable {
     let videoURL: URL
     /// 참이 되는 순간 재생을 시작한다. 거짓인 동안은 첫 프레임에서 멈춰 대기한다.
     var isPlaying: Bool = true
-    /// 일부 구간만 튼다 — (시작 초, 길이). 말하기 클립은 12초(정+역재생)라
+    /// 일부 구간만 튼다 — (시작 초, 길이). 말하기 클립은 15초(정+역재생)라
     /// 가운데 6초만 잘라 쓴다.
     var playRange: (start: Double, seconds: Double)? = nil
+    /// 재생 배속. 1.0 이 원본 속도다.
+    ///
+    /// 클립이 10초라 감정 하나가 너무 길게 늘어진다. 1.2~1.5배면 동작이
+    /// 또렷해지면서 대화 흐름을 안 끊는다.
+    var rate: Float = 1.0
     var videoGravity: AVLayerVideoGravity = .resizeAspectFill
     var onFinished: (() -> Void)?
 
@@ -25,7 +30,7 @@ struct ActionClipPlayerView: UIViewRepresentable {
     func makeUIView(context: Context) -> ActionClipContainerView {
         let view = ActionClipContainerView(
             videoURL: videoURL, isPlaying: isPlaying, playRange: playRange,
-            videoGravity: videoGravity
+            rate: rate, videoGravity: videoGravity
         )
         view.onFinished = { context.coordinator.onFinished?() }
         context.coordinator.onFinished = onFinished
@@ -53,13 +58,18 @@ final class ActionClipContainerView: UIView {
     private var started = false
 
     private let playRange: (start: Double, seconds: Double)?
+    private let rate: Float
 
     init(videoURL: URL, isPlaying: Bool,
          playRange: (start: Double, seconds: Double)? = nil,
+         rate: Float = 1.0,
          videoGravity: AVLayerVideoGravity) {
         self.playRange = playRange
+        self.rate = rate
         super.init(frame: .zero)
-        backgroundColor = .black
+        // 투명 배경 — 영상이 뜰 때까지 밑의 idle 이 계속 보인다. 검게 가리면
+        // '눌렀는데 안 나온다' 로 보인다.
+        backgroundColor = .clear
         playerLayer.videoGravity = videoGravity
         playerLayer.player = player
         layer.addSublayer(playerLayer)
@@ -71,6 +81,8 @@ final class ActionClipContainerView: UIView {
 
         // 소리는 WebRTC 로 따로 온다. 클립의 오디오 트랙이 겹쳐 들리면 안 된다.
         player.isMuted = true
+        // 첫 프레임이 준비되는 즉시 시작한다. 버퍼를 채우느라 미루지 않는다.
+        player.automaticallyWaitsToMinimizeStalling = false
         player.replaceCurrentItem(with: item)
         // 구간 재생이면 시작점으로 미리 가 둔다 — 미리보기 프레임도 그 지점이 된다.
         if let r = playRange {
@@ -86,13 +98,16 @@ final class ActionClipContainerView: UIView {
     func setPlaying(_ on: Bool) {
         guard on, !started else { return }
         started = true
-        player.play()
+        // rate 를 넣으면 그 속도로 재생이 시작된다(play() 는 항상 1.0 이다).
+        player.rate = rate
         if let r = playRange {
             // 구간이 끝나면 거기서 끝낸다. 파일 끝 알림은 안 온다.
-            DispatchQueue.main.asyncAfter(deadline: .now() + r.seconds) { [weak self] in self?.finish() }
+            // 배속하면 그만큼 빨리 지나가므로 실제 걸리는 시간으로 잰다.
+            let wall = r.seconds / Double(max(rate, 0.1))
+            DispatchQueue.main.asyncAfter(deadline: .now() + wall) { [weak self] in self?.finish() }
         }
         // 끝 알림이 안 오는 경우(디코딩 실패·빈 자산)에도 대기 링으로는 돌아가야 한다.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in self?.finish() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 14) { [weak self] in self?.finish() }
     }
 
     @available(*, unavailable)
