@@ -98,6 +98,8 @@ struct RemoteVideoPlayerView: UIViewRepresentable {
     var onProgress: ((TimeInterval, TimeInterval) -> Void)? = nil
     /// 밖에서 구간 이동을 걸 때 쓰는 손잡이. 화면이 슬라이더를 놓는 순간 부른다.
     var seeker: PlayerSeeker? = nil
+    /// 앞부분만 받아 두고 나머지를 이어받는 캐시를 거칠지. 쇼츠에서만 켠다.
+    var useStreamingCache: Bool = false
 
     func makeUIView(context: Context) -> RemotePlayerContainerView {
         let view = RemotePlayerContainerView(
@@ -105,7 +107,8 @@ struct RemoteVideoPlayerView: UIViewRepresentable {
             isPlaying: isPlaying,
             isPaused: isPaused,
             isMuted: isMuted,
-            videoGravity: videoGravity
+            videoGravity: videoGravity,
+            useStreamingCache: useStreamingCache
         )
         view.onProgress = onProgress
         seeker?.bind(view)
@@ -156,20 +159,29 @@ final class RemotePlayerContainerView: UIView {
     private var timeObserver: Any?
     /// 슬라이더를 잡고 있는 동안은 진행 보고를 멈춘다(손가락과 싸우지 않게).
     private var isScrubbing = false
+    /// 앞부분 캐시를 거칠지. 켜면 미리 받아 둔 앞부분으로 즉시 시작한다.
+    private let useStreamingCache: Bool
+    /// 캐시 경로에서 반복 재생을 직접 처리하기 위한 관찰자.
+    private var loopObserver: NSObjectProtocol?
 
     init(
         videoURL: URL?,
         isPlaying: Bool,
         isPaused: Bool = false,
         isMuted: Bool,
-        videoGravity: AVLayerVideoGravity
+        videoGravity: AVLayerVideoGravity,
+        useStreamingCache: Bool = false
     ) {
+        self.useStreamingCache = useStreamingCache
         super.init(frame: .zero)
 
         backgroundColor = .black
         playerLayer.videoGravity = videoGravity
         playerLayer.player = player
         layer.addSublayer(playerLayer)
+        // 끝나도 큐에서 빼지 않는다. 빼 버리면 currentItem 이 사라져서 되감을 대상이
+        // 없어지고, 마지막 프레임에서 멈춘 채로 남는다(반복 재생이 안 되던 이유다).
+        player.actionAtItemEnd = .none
 
         configure(videoURL: videoURL, isPlaying: isPlaying, isPaused: isPaused, isMuted: isMuted)
     }
@@ -209,8 +221,15 @@ final class RemotePlayerContainerView: UIView {
         // 재생하면서 같은 파일을 동시에 내려받으면 좁은 회선을 둘이 나눠 쓰게 돼서 지금 보고
         // 있는 영상이 오히려 끊긴다. 탐색 카드는 옆 카드가 멈춘 채로 미리 만들어지므로,
         // 그때 받아 두면 넘겼을 때는 이미 로컬에 있다.
-        let resolved = videoURL.map { CallMediaCache.shared.playbackURL(for: $0) }
-        if !isPlaying, let videoURL, resolved == videoURL {
+        // 캐시를 거칠 때는 여기서 또 받지 않는다.
+        //
+        // 중계기가 이미 Range 로 받아 파일에 쌓고 있는데 CallMediaCache 가 같은 파일을
+        // 통째로 또 받으면(200) 회선이 반으로 갈린다. 실제로 12MB 짜리가 두 번씩
+        // 흘러 90초가 걸렸다. 중계기가 켜진 화면은 그쪽에만 맡긴다.
+        let resolved = useStreamingCache
+            ? videoURL
+            : videoURL.map { CallMediaCache.shared.playbackURL(for: $0) }
+        if !useStreamingCache, !isPlaying, let videoURL, resolved == videoURL {
             CallMediaCache.shared.prefetch([videoURL])
         }
 
@@ -226,13 +245,38 @@ final class RemotePlayerContainerView: UIView {
             sourceURL = videoURL
             currentURL = resolved
             playerLooper = nil
+            if let loopObserver {
+                NotificationCenter.default.removeObserver(loopObserver)
+                self.loopObserver = nil
+            }
             player.removeAllItems()
             // 새 영상은 언제나 처음부터 시작한다.
             wasPlaying = false
 
             if let resolved {
-                let item = AVPlayerItem(url: resolved)
-                playerLooper = AVPlayerLooper(player: player, templateItem: item)
+                if useStreamingCache && !resolved.isFileURL {
+                    // 캐시를 거칠 때는 **AVPlayerLooper 를 쓰지 않는다.**
+                    //
+                    // Looper 는 템플릿 아이템을 복사해 큐에 계속 채워 넣는데, 그 복사본이
+                    // 우리가 붙인 resourceLoader 델리게이트를 물고 가지 못한다. 그러면
+                    // 재생기가 `dokistream://` 을 열 줄 몰라 `unsupported URL` 로 죽고
+                    // 화면이 검은 채로 남는다.
+                    //
+                    // 대신 끝까지 가면 처음으로 되감아 다시 트는 방식으로 반복한다.
+                    let item = StreamingCache.shared.playerItem(for: resolved)
+                    player.insert(item, after: nil)
+                    loopObserver = NotificationCenter.default.addObserver(
+                        forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
+                    ) { [weak self] _ in
+                        guard let self else { return }
+                        self.player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { _ in
+                            if self.shouldPlay { self.player.play() }
+                        }
+                    }
+                } else {
+                    let item = AVPlayerItem(url: resolved)
+                    playerLooper = AVPlayerLooper(player: player, templateItem: item)
+                }
                 startProgressUpdates()
             } else {
                 stopProgressUpdates()
@@ -310,12 +354,14 @@ final class RemotePlayerContainerView: UIView {
         }
     }
 
-    /// 슬라이더를 놓았을 때. 키프레임 허용치를 기본값으로 둬서 즉각 반응하게 한다
-    /// (정확히 그 프레임으로 가려면 toleranceBefore/After 를 .zero 로 둬야 하는데,
-    ///  그러면 앞 키프레임부터 다시 디코딩해서 눈에 띄게 느리다).
+    /// 슬라이더를 놓았을 때. **정확히 그 지점으로** 간다.
+    ///
+    /// 허용치를 기본값으로 두면 가장 가까운 키프레임으로 스냅되는데, 우리 파일은
+    /// 키프레임이 맨 앞 하나뿐이라(x264 기본 간격이 250프레임) 어디를 눌러도 처음으로
+    /// 돌아간다. 15초짜리는 앞 키프레임부터 다시 디코딩해도 금방이라 정확도를 택한다.
     func seek(to seconds: TimeInterval) {
         let time = CMTime(seconds: seconds, preferredTimescale: 600)
-        player.seek(to: time)
+        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
         pausedAt = time
     }
 
@@ -333,6 +379,7 @@ final class RemotePlayerContainerView: UIView {
 
     deinit {
         if let timeObserver { player.removeTimeObserver(timeObserver) }
+        if let loopObserver { NotificationCenter.default.removeObserver(loopObserver) }
     }
 }
 

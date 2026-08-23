@@ -13,9 +13,21 @@ struct GalleryPost: Decodable, Identifiable, Equatable {
     let liked: Bool
     /// 올린 시각. 프로필에서 숏츠와 한 줄로 섞어 세우는 데 쓴다.
     let createdAt: Date?
+    /// 누구까지 볼 수 있는 글인지.
+    ///
+    /// 서버에 아직 이 필드가 없다. 없으면 전체 공개로 읽는다 — 못 받았다고 비공개로
+    /// 취급하면 멀쩡한 글이 통째로 잠긴 탭에 갇힌다.
+    let visibility: Visibility
+
+    enum Visibility: String, Decodable {
+        /// 누구나.
+        case published = "public"
+        /// 여자친구가 된 사람만.
+        case girlfriend
+    }
 
     enum CodingKeys: String, CodingKey {
-        case id, caption, liked
+        case id, caption, liked, visibility
         case createdAt = "created_at"
         case mediaURLs = "media_urls"
         case mediaTypes = "media_types"
@@ -33,7 +45,12 @@ struct GalleryPost: Decodable, Identifiable, Equatable {
         likeCount = try c.decodeIfPresent(Int.self, forKey: .likeCount) ?? 0
         liked = try c.decodeIfPresent(Bool.self, forKey: .liked) ?? false
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt)
+        // 모르는 값이 와도 전체 공개로 떨어뜨린다. 새 등급이 생겼을 때 화면이 비는 것보다
+        // 낫고, 어차피 잠긴 탭은 서버가 girlfriend 라고 명시한 것만 받는다.
+        visibility = (try? c.decodeIfPresent(Visibility.self, forKey: .visibility)) ?? .published
     }
+
+    var isGirlfriendOnly: Bool { visibility == .girlfriend }
 
     /// 게시글에 담긴 미디어 한 장. 그리드와 뷰어가 같은 값을 본다.
     struct Item: Identifiable, Equatable {

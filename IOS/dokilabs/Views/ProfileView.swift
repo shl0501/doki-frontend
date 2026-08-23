@@ -36,6 +36,19 @@ struct ProfileView: View {
     /// 잠긴 채팅을 눌렀을 때 이유를 잠깐 띄운다.
     @State private var chatLockedToast = false
 
+    /// 프로필 하단을 공개분과 여자친구 전용으로 가른다.
+    ///
+    /// 예전에 게시글/숏츠로 갈랐던 것과는 축이 다르다. 그때는 **같은 공개 콘텐츠**를
+    /// 둘로 쪼개서 올린 게 적을수록 양쪽이 다 비어 보였다. 이건 볼 수 있는 사람이
+    /// 아예 달라서, 섞어 두면 잠긴 것과 안 잠긴 것이 한 그리드에 뒤엉킨다.
+    private enum FeedTab {
+        case all
+        case girlfriendOnly
+    }
+
+    @State private var feedTab: FeedTab = .all
+
+
     var body: some View {
         GeometryReader { outer in
             // 히어로를 살짝 줄여 하단에 게시글이 미리 보이도록 → 자연스러운 스크롤 유도
@@ -165,7 +178,7 @@ struct ProfileView: View {
     private func loadShorts() async {
         guard let cid = Int(character.id) else { isLoadingShorts = false; return }
         defer { isLoadingShorts = false }
-        let response = try? await ShortsAPI.fetch(limit: 60, characterID: cid)
+        let response = try? await ShortsAPI.fetch(limit: 50, characterID: cid)
         // 서버가 아직 character_id 를 모르면 전체 피드가 온다. 여기서 한 번 더 거른다.
         let mine = (response?.shorts ?? [])
             .map(ShortItem.init(feed:))
@@ -504,46 +517,136 @@ struct ProfileView: View {
     /// 눌렀을 때 열리는 화면은 여전히 다르다 — 게시글은 묶음 뷰어로, 숏츠는 세로 플레이어로.
     private var postsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 6) {
-                Image(systemName: "square.grid.2x2.fill")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.85))
-                Text("게시물")
-                    .font(.app(16, weight: .bold))
-                    .foregroundStyle(.white)
-                // 0은 적지 않는다. 빈 자리에 '0'을 달아 두면 고장처럼 읽힌다.
-                if !feedTiles.isEmpty {
-                    Text("\(feedTiles.count)")
-                        .font(.app(11, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.75))
-                        .padding(.horizontal, 7)
-                        .frame(height: 19)
-                        .background(.white.opacity(0.12), in: Capsule())
-                }
-                Spacer()
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 6)
+            feedTabBar
 
             Group {
-                if isLoadingPosts || isLoadingShorts, feedTiles.isEmpty {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 32)
-                } else if feedTiles.isEmpty {
-                    emptyState(icon: "photo.on.rectangle.angled", text: "아직 올라온 게시물이 없어요")
-                } else {
-                    ProfileFeedGrid(tiles: feedTiles) { tile in
-                        switch tile {
-                        case .post(let post):
-                            viewerIndex = posts.firstIndex(of: post) ?? 0
-                        case .short(let item):
-                            playingShortID = item.id
-                        }
-                    }
+                switch feedTab {
+                case .all: allTab
+                case .girlfriendOnly: girlfriendOnlyTab
                 }
             }
             .padding(.horizontal, 16)
+        }
+    }
+
+    private var feedTabBar: some View {
+        HStack(spacing: 0) {
+            feedTabButton(
+                .all, title: "게시물", icon: "square.grid.2x2.fill", count: feedTiles.count
+            )
+            feedTabButton(
+                .girlfriendOnly,
+                title: Self.girlfriendOnlyTitle,
+                // 잠겨 있는 동안은 자물쇠가 곧 설명이다. 열리면 평범한 하트로 바꿔
+                // '잠긴 곳'이 아니라 '우리 것'으로 읽히게 한다.
+                icon: isGirlfriend ? "heart.fill" : "lock.fill",
+                count: girlfriendOnlyTiles.count
+            )
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+    }
+
+    private func feedTabButton(
+        _ target: FeedTab, title: String, icon: String, count: Int
+    ) -> some View {
+        let selected = feedTab == target
+
+        return Button {
+            withAnimation(.easeInOut(duration: 0.18)) { feedTab = target }
+        } label: {
+            VStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: icon)
+                        .font(.system(size: 12, weight: .bold))
+                    Text(title)
+                        .font(.app(15, weight: .bold))
+                    // 0은 적지 않는다. 빈 자리에 '0'을 달아 두면 고장처럼 읽힌다.
+                    if count > 0 {
+                        Text("\(count)")
+                            .font(.app(11, weight: .bold))
+                            .padding(.horizontal, 7)
+                            .frame(height: 19)
+                            .background(.white.opacity(selected ? 0.18 : 0.10), in: Capsule())
+                    }
+                }
+                .foregroundStyle(.white.opacity(selected ? 1 : 0.45))
+
+                Rectangle()
+                    .fill(selected ? Color.white : Color.clear)
+                    .frame(height: 2)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var allTab: some View {
+        if isLoadingPosts || isLoadingShorts, feedTiles.isEmpty {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 32)
+        } else if feedTiles.isEmpty {
+            emptyState(icon: "photo.on.rectangle.angled", text: "아직 올라온 게시물이 없어요")
+        } else {
+            feedGrid(feedTiles)
+        }
+    }
+
+    /// 여자친구가 아니면 잠금 안내만 보여 준다.
+    ///
+    /// 탭 자체를 숨기지 않는 이유는, 안 보이면 이런 게 있다는 걸 알 길이 없어서
+    /// 관계를 올릴 이유가 안 생기기 때문이다. 채팅 잠금과 같은 방식이다.
+    @ViewBuilder
+    private var girlfriendOnlyTab: some View {
+        if !isGirlfriend {
+            girlfriendOnlyLocked
+        } else if isLoadingPosts, girlfriendOnlyTiles.isEmpty {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 32)
+        } else if girlfriendOnlyTiles.isEmpty {
+            emptyState(icon: "heart.slash", text: "아직 \(Self.girlfriendOnlyTitle) 보여준 게 없어요")
+        } else {
+            feedGrid(girlfriendOnlyTiles)
+        }
+    }
+
+    private var girlfriendOnlyLocked: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 26))
+                .foregroundStyle(.white.opacity(0.35))
+
+            Text("여자친구가 되면 \(Self.girlfriendOnlyTitle) 보여줄게")
+                .font(.app(13, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.75))
+
+            if girlfriendOnlyTiles.isEmpty {
+                Text("통화로 관계를 올려보세요")
+                    .font(.app(12))
+                    .foregroundStyle(.white.opacity(0.45))
+            } else {
+                // 몇 개가 기다리는지 알려 준다. 빈 자물쇠보다 훨씬 당긴다.
+                Text("\(girlfriendOnlyTiles.count)개가 기다리고 있어요")
+                    .font(.app(12))
+                    .foregroundStyle(.white.opacity(0.45))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+    }
+
+    private func feedGrid(_ tiles: [ProfileTile]) -> some View {
+        ProfileFeedGrid(tiles: tiles) { tile in
+            switch tile {
+            case .post(let post):
+                viewerIndex = posts.firstIndex(of: post) ?? 0
+            case .short(let item):
+                playingShortID = item.id
+            }
         }
     }
 
@@ -552,8 +655,19 @@ struct ProfileView: View {
     /// 시각이 없는 항목은 뒤로 보낸다. 앞에 두면 서버가 값을 안 준 것들이 최신인 척
     /// 맨 위를 차지한다.
     private var feedTiles: [ProfileTile] {
-        let tiles = posts.map(ProfileTile.post) + shorts.map(ProfileTile.short)
-        return tiles.sorted { a, b in
+        // 숏츠는 공개 범위가 없다(전부 공개). 전용은 갤러리 글에서만 나온다.
+        let open = posts.filter { !$0.isGirlfriendOnly }
+        return sortedByRecency(open.map(ProfileTile.post) + shorts.map(ProfileTile.short))
+    }
+
+    /// 여자친구만 볼 수 있는 글. 잠겨 있어도 개수는 세어 탭에 띄운다 —
+    /// 몇 개가 기다리는지 보여야 관계를 올릴 이유가 생긴다.
+    private var girlfriendOnlyTiles: [ProfileTile] {
+        sortedByRecency(posts.filter(\.isGirlfriendOnly).map(ProfileTile.post))
+    }
+
+    private func sortedByRecency(_ tiles: [ProfileTile]) -> [ProfileTile] {
+        tiles.sorted { a, b in
             switch (a.createdAt, b.createdAt) {
             case let (x?, y?): x > y
             case (_?, nil): true
@@ -562,6 +676,9 @@ struct ProfileView: View {
             }
         }
     }
+
+    /// 여자친구 전용 탭 이름. 탭 라벨·잠금 문구·빈 상태가 모두 이 값을 쓴다.
+    private static let girlfriendOnlyTitle = "너에게만"
 
     private var backButton: some View {
         HStack {

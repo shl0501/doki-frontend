@@ -137,15 +137,47 @@ final class ShortsStore: ObservableObject {
         isLoaded = true
     }
 
+    /// 다음 장을 가리키는 커서. nil 이면 더 없다.
+    private var nextCursor: String?
+    /// 다음 장이 남아 있는지. 목록 끝에 닿았을 때 더 부를지 판단한다.
+    private(set) var hasMore = true
+
+    /// 한 번에 받아 오는 개수.
+    ///
+    /// 27편을 한꺼번에 받으면 썸네일 요청도 한꺼번에 뜨고, 화면에 보이지도 않는 아래쪽
+    /// 칸까지 회선을 나눠 쓴다. 첫 화면에 보이는 만큼(3열 × 4줄)만 받고 스크롤하면
+    /// 이어 받는다.
+    private static let pageSize = 12
+
     func load() async {
         guard !loading, !isLoaded else { return }
+        await fetchPage(reset: true)
+        isLoaded = true
+    }
+
+    /// 목록 끝이 보이면 다음 장을 받는다.
+    func loadMore() async {
+        guard !loading, hasMore, nextCursor != nil else { return }
+        await fetchPage(reset: false)
+    }
+
+    private func fetchPage(reset: Bool) async {
         loading = true
         defer { loading = false }
 
-        guard let response = try? await ShortsAPI.fetch() else { return }
+        guard let response = try? await ShortsAPI.fetch(
+            limit: Self.pageSize, cursor: reset ? nil : nextCursor
+        ) else { return }
+
         let mapped = response.shorts.map(ShortItem.init(feed:))
-        guard !mapped.isEmpty else { return }
-        items = mapped
-        isLoaded = true
+        if reset {
+            items = mapped
+        } else {
+            // 같은 항목이 두 번 들어오지 않게 거른다(서버 순서가 흔들려도 안전하게).
+            let known = Set(items.map(\.id))
+            items += mapped.filter { !known.contains($0.id) }
+        }
+        nextCursor = response.nextCursor
+        hasMore = response.nextCursor != nil && !mapped.isEmpty
     }
 }

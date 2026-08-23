@@ -75,10 +75,19 @@ struct SendMessageResponse: Decodable, Equatable {
     let model: String
     let playback: PlaybackPlan?
     let photo: ChatPhoto?
+    /// 캐릭터 음성. 서버가 매 턴 만들어 올려 두는데 앱이 받지 않고 있었다.
+    let audioURL: String?
 
     enum CodingKeys: String, CodingKey {
         case replies, model, playback, photo
         case roomId = "room_id"
+        case audioURL = "audio_url"
+    }
+
+    /// 비어 있는 문자열도 내려오므로 URL 로 못 만들면 nil 이다.
+    var audio: URL? {
+        guard let raw = audioURL, !raw.isEmpty else { return nil }
+        return URL(string: raw)
     }
 
     /// 세그먼트로 쪼개진 답변(ADR-0009)을 화면에 붙일 순서대로.
@@ -165,7 +174,9 @@ enum ConversationAPI {
     static func send(
         characterID: Int,
         message: String,
-        stage: Int? = nil
+        stage: Int? = nil,
+        /// 열려 있는 WebRTC 음성 채널. 있으면 서버가 mp3 를 만들지 않는다(4초 절약).
+        ttsClientID: String? = nil
     ) async throws -> SendMessageResponse {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw ConversationAPIError.emptyMessage }
@@ -183,6 +194,7 @@ enum ConversationAPI {
         // stage 는 정수라 ["message": String] 인코딩에 섞을 수 없다. 사전을 직접 만든다.
         var body: [String: Any] = ["message": trimmed]
         if let stage { body["stage"] = stage }
+        if let ttsClientID { body["tts_client_id"] = ttsClientID }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         request.timeoutInterval = 60
 

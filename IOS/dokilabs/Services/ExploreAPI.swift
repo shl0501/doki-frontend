@@ -16,12 +16,35 @@ struct ExploreCharacter: Decodable, Identifiable, Equatable {
     let tmi: String?
     let profileVideoURL: String?
     let profilePhotoURL: String?
+    /// 프로필 영상의 화질 목록 {이름: 주소}. 서버가 안 주면 비어 있고, 그러면
+    /// `profileVideoURL` 하나로 간다.
+    let variants: [String: String]
     let tags: [String]
 
     enum CodingKeys: String, CodingKey {
         case id, name, handle, gender, age, job, height, description, hobby, likes, tmi, tags
+        case variants
         case profileVideoURL = "profile_video_url"
         case profilePhotoURL = "profile_photo_url"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        name = try c.decodeIfPresent(String.self, forKey: .name)
+        handle = try c.decodeIfPresent(String.self, forKey: .handle)
+        gender = try c.decodeIfPresent(String.self, forKey: .gender)
+        age = try c.decodeIfPresent(String.self, forKey: .age)
+        job = try c.decodeIfPresent(String.self, forKey: .job)
+        height = try c.decodeIfPresent(String.self, forKey: .height)
+        description = try c.decodeIfPresent(String.self, forKey: .description)
+        hobby = try c.decodeIfPresent(String.self, forKey: .hobby)
+        likes = try c.decodeIfPresent(String.self, forKey: .likes)
+        tmi = try c.decodeIfPresent(String.self, forKey: .tmi)
+        profileVideoURL = try c.decodeIfPresent(String.self, forKey: .profileVideoURL)
+        profilePhotoURL = try c.decodeIfPresent(String.self, forKey: .profilePhotoURL)
+        variants = try c.decodeIfPresent([String: String].self, forKey: .variants) ?? [:]
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
     }
 }
 
@@ -40,9 +63,21 @@ extension ExploreCharacter {
         )
     }
 
+    /// 지금 회선에 맞는 프로필 영상 주소.
+    ///
+    /// 기본은 원본이다. 카드 한 장이 7~31MB 라 느린 회선에서는 넘길 때마다 멈추므로,
+    /// 그때만 압축본(standard)으로 물러선다. 쇼츠의 `ShortItem.playbackURL` 과 같은 규칙이다.
+    @MainActor
     var videoURL: URL? {
-        guard let profileVideoURL, !profileVideoURL.isEmpty else { return nil }
-        return URL(string: profileVideoURL)
+        let fallback = profileVideoURL.flatMap { $0.isEmpty ? nil : URL(string: $0) }
+        guard !variants.isEmpty else { return fallback }
+        let order: [String] = NetworkQuality.shared.level == .high
+            ? ["original", "hq", "standard"]
+            : ["standard", "hq", "original"]
+        for name in order {
+            if let raw = variants[name], let url = URL(string: raw) { return url }
+        }
+        return fallback
     }
 }
 

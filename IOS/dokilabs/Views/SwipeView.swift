@@ -12,6 +12,8 @@ struct SwipeView: View {
     /// 뷰가 다시 만들어져도 남는다.
     @SceneStorage("explore.cardIndex") private var imageIndex = 0
     @State private var dragOffset: CGSize = .zero
+    /// 다음 카드 미리 받기 예약. 카드가 바뀌면 취소하고 다시 건다.
+    @State private var prefetchTask: Task<Void, Never>?
     // 백엔드 탐색 피드. 비어 있으면 로컬 목업 이미지로 폴백.
     @State private var feed: [ExploreCharacter] = []
 
@@ -128,7 +130,9 @@ struct SwipeView: View {
 
     /// 탐색에 보여줄 순서. 서버는 id 오름차순으로 주는데 노출 순서는 따로 정한다.
     /// 목록에 없는 캐릭터는 뒤에 id 순으로 붙는다.
-    private static let preferredOrder = [2, 3, 4, 1]
+    ///
+    /// 이서연(2) → 이하은(5) → 서지안(8).
+    private static let preferredOrder = [2, 5, 8]
 
     private static func ordered(_ items: [ExploreCharacter]) -> [ExploreCharacter] {
         items.sorted { a, b in
@@ -147,9 +151,31 @@ struct SwipeView: View {
                 // 위치는 건드리지 않는다. 프로필에 갔다 오면 이 화면이 다시 만들어지면서
                 // 피드도 다시 불러오는데, 여기서 0 으로 되돌리면 보던 인물이 사라진다.
                 imageIndex = min(imageIndex, max(feed.count - 1, 0))
+                prefetchAhead()
             }
         } catch {
             // 실패 시 로컬 목업 유지
+        }
+    }
+
+    /// 다음 카드들의 프로필 영상 앞부분을 미리 받아 둔다.
+    ///
+    /// 카드를 넘기는 순간 영상이 바로 돌아야 하는데, 그때부터 받기 시작하면 검은
+    /// 화면이 잠깐 보인다. 앞 1.2MB(색인 + 초반 2초)만 있으면 기다림이 사라진다.
+    /// 나머지는 재생하면서 이어받는다.
+    private func prefetchAhead() {
+        guard !feed.isEmpty else { return }
+        prefetchTask?.cancel()
+        prefetchTask = Task {
+            // 지금 카드가 먼저다. 2초 뒤에 다음 카드들의 앞부분을 받는다.
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            for step in 1...2 {
+                let card = feed[(imageIndex + step) % feed.count]
+                if let url = card.videoURL {
+                    StreamingCache.shared.prefetchHead(url)
+                }
+            }
         }
     }
 
@@ -255,7 +281,11 @@ struct SwipeView: View {
                 RemoteVideoPlayerView(
                     videoURL: card.videoURL,
                     isPlaying: isActive,
-                    isMuted: true
+                    isMuted: true,
+                    // 중계기를 거친다. 안 그러면 대기 중인 카드가 CallMediaCache 로
+                    // 프로필 영상 27MB 를 통째로 받고, 그 다운로드가 탭을 떠난 뒤에도
+                    // 계속 흘러 쇼츠 재생과 회선을 나눠 쓴다.
+                    useStreamingCache: true
                 )
                 LinearGradient(
                     colors: [.black.opacity(0.92), .black.opacity(0.25), .clear],
@@ -415,6 +445,7 @@ struct SwipeView: View {
             tx.disablesAnimations = true
             withTransaction(tx) {
                 imageIndex = (imageIndex + 1) % max(cardCount, 1)
+                prefetchAhead()
                 dragOffset = .zero
             }
         }

@@ -1,6 +1,7 @@
 import Foundation
 
-/// 캐릭터 고유 행동(영상통화에서 유저가 버튼으로 발동). 백엔드 GET /api/v1/characters/{id}/actions.
+/// 특별 지정 클립(행동 시트). 자동 감정 선택에서 제외된 애교·포즈 계열이 여기로 온다.
+/// 백엔드 GET /api/v1/characters/{id}/special-clips — 누르면 즉시 재생한다.
 struct CallAction: Decodable, Identifiable, Equatable {
     let id: Int
     let label: String
@@ -25,7 +26,7 @@ struct CallActionsResponse: Decodable {
 enum CallActionAPI {
     /// 캐릭터의 활성 고유 행동을 순서대로 불러온다. 실패 시 throw(호출부에서 빈 목록 유지).
     static func fetch(characterID: Int) async throws -> [CallAction] {
-        let url = AppConfig.apiBaseURL.appending(path: "/api/v1/characters/\(characterID)/actions")
+        let url = AppConfig.apiBaseURL.appending(path: "/api/v1/characters/\(characterID)/special-clips")
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.timeoutInterval = 15

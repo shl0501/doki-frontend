@@ -1,0 +1,255 @@
+import AVFoundation
+import Combine
+import Foundation
+import WebRTC
+
+/// 통화 음성을 WebRTC 로 받는 회선.
+///
+/// 지금까지는 서버가 mp3 를 다 만들어 S3 에 올리고 앱이 그 URL 을 받아 틀었다. 한 턴에
+/// 4.3초가 그 만드는 시간이라, 말이 끝나고 나서야 소리가 시작됐다. 스트리밍으로 바꾸면
+/// 첫 소리까지 1초대다 — 다 만들 때까지 기다리지 않고 나오는 대로 흘려보내기 때문이다.
+///
+/// 세션은 **앱이 연다.** 게이트웨이가 offer 를 만들 수 없어서다(WebRTC 는 부르는 쪽이
+/// offer 를 낸다). 대신 무엇을 말할지는 서버가 정한다 — 앱은 회선만 열어 두고 기다린다.
+///
+/// 순서:
+///   1. `/api/config`   어느 인스턴스에 붙고 어떤 ICE 를 쓸지 배정받는다
+///   2. `/api/session`  offer 를 보내고 answer 와 session_id 를 받는다
+///   3. 다리에 등록      client_id → session_id. 이걸 알아야 서버가 발화를 쏜다
+@MainActor
+final class RtcVoiceSession: NSObject, ObservableObject {
+    /// 이 회선을 가리키는 이름. 세션보다 오래 살아야 해서 앱이 만든다 —
+    /// 망이 끊겨 세션이 갈려도 서버는 이 값으로 같은 사용자를 찾는다.
+    let clientID: String
+
+    @Published private(set) var state: String = "idle"
+    @Published private(set) var isConnected = false
+
+    private var peer: RTCPeerConnection?
+    private var sessionID: String?
+    private var instanceURL: String?
+
+    /// 마이크를 안 여는 오디오 장치. 팩토리가 약하게 잡을 수 있어 여기서 붙들어 둔다.
+    private static let audioDevice = PlaybackOnlyAudioDevice()
+
+    private static let factory: RTCPeerConnectionFactory = {
+        RTCInitializeSSL()
+        // audioDevice 를 주는 게 핵심이다. 안 주면 WebRTC 가 기본 ADM 을 쓰고,
+        // 그 ADM 은 AUVoiceIO(음성처리 유닛)를 초기화하다 시뮬레이터에서 abort 한다.
+        return RTCPeerConnectionFactory(
+            encoderFactory: RTCDefaultVideoEncoderFactory(),
+            decoderFactory: RTCDefaultVideoDecoderFactory(),
+            audioDevice: audioDevice
+        )
+    }()
+
+    init(clientID: String) {
+        self.clientID = clientID
+        super.init()
+    }
+
+
+    /// 진행 상황을 서버에도 남긴다.
+    ///
+    /// 시뮬레이터의 print·NSLog 가 콘솔로 안 올라오는 경우가 있어, 어디까지 갔는지
+    /// 알 방법이 없었다. 다리에 한 줄 보내면 서버 로그에서 바로 보인다. 진단용이라
+    /// 실패해도 무시한다.
+    private nonisolated func trace(_ step: String) {
+        Task {
+            var req = URLRequest(url: await AppConfig.audioBridgeBaseURL.appending(path: "/trace"))
+            req.httpMethod = "POST"
+            req.timeoutInterval = 5
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: ["step": step])
+            _ = try? await URLSession.shared.data(for: req)
+        }
+        print("[rtc] \(step)")
+    }
+
+    // MARK: - 열기
+
+    func connect() async {
+        guard peer == nil else { return }
+
+        // 시뮬레이터에서도 연다.
+        //
+        // 예전에는 여기서 막았다 — WebRTC 기본 오디오 장치가 음성처리 유닛(AUVoiceIO)을
+        // 초기화하다 시뮬레이터에서 abort 했기 때문이다. 지금은 마이크를 안 여는
+        // PlaybackOnlyAudioDevice 를 끼워서 그 경로를 아예 타지 않는다.
+        state = "연결 중"
+
+        do {
+            trace("연결 시작 client=\(clientID)")
+            let config = try await fetchConfig()
+            trace("config ice=\(config.iceServers.count)")
+            let pc = try makePeer(ice: config.iceServers)
+            peer = pc
+
+            // 받기만 한다. 마이크는 안 쓴다 — 사용자 발화는 텍스트로 온다.
+            pc.addTransceiver(of: .audio, init: {
+                let t = RTCRtpTransceiverInit()
+                t.direction = .recvOnly
+                return t
+            }())
+
+            let offer = try await pc.offer(for: .init(mandatoryConstraints: nil, optionalConstraints: nil))
+            try await pc.setLocalDescription(offer)
+            // 후보를 다 모은 뒤 한 번에 보낸다(비-trickle). 게이트웨이가 그 형태를 받는다.
+            await waitForGathering(pc)
+
+            trace("후보수집 \(pc.iceGatheringState.rawValue)")
+            let answer = try await openSession(sdp: pc.localDescription?.sdp ?? offer.sdp)
+            trace("세션 \(answer.sessionID) @ \(answer.instanceURL)")
+            sessionID = answer.sessionID
+            instanceURL = answer.instanceURL
+            try await pc.setRemoteDescription(
+                RTCSessionDescription(type: .answer, sdp: answer.sdp)
+            )
+
+            try await registerWithBridge(sessionID: answer.sessionID, instanceURL: answer.instanceURL)
+            trace("다리 등록 완료")
+            state = "연결됨"
+        } catch {
+            trace("실패: \(error)")
+            state = "실패: \(error.localizedDescription)"
+            close()
+        }
+    }
+
+    func close() {
+        peer?.close()
+        peer = nil
+        sessionID = nil
+        isConnected = false
+        state = "idle"
+    }
+
+    // MARK: - 조각들
+
+    private struct GatewayConfig: Decodable {
+        struct Server: Decodable {
+            let urls: String
+            let username: String?
+            let credential: String?
+        }
+        let iceServers: [Server]
+        let instanceURL: String?
+
+        enum CodingKeys: String, CodingKey {
+            case iceServers = "ice_servers"
+            case instanceURL = "instance_url"
+        }
+    }
+
+    private func fetchConfig() async throws -> GatewayConfig {
+        let url = AppConfig.gatewayBaseURL.appending(path: "/api/config")
+        let (data, _) = try await URLSession.shared.data(from: url)
+        return try JSONDecoder().decode(GatewayConfig.self, from: data)
+    }
+
+    private func makePeer(ice: [GatewayConfig.Server]) throws -> RTCPeerConnection {
+        let config = RTCConfiguration()
+        config.iceServers = ice.map {
+            RTCIceServer(urlStrings: [$0.urls], username: $0.username, credential: $0.credential)
+        }
+        config.sdpSemantics = .unifiedPlan
+        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        guard let pc = Self.factory.peerConnection(with: config, constraints: constraints, delegate: self) else {
+            throw NSError(domain: "rtc", code: -1, userInfo: [NSLocalizedDescriptionKey: "PeerConnection 생성 실패"])
+        }
+        return pc
+    }
+
+    /// 후보 수집이 끝나기를 기다린다. relay 전용에서 라우팅 안 되는 인터페이스 때문에
+    /// 영영 안 끝날 수 있어 상한을 둔다(참고 구현도 5초를 쓴다).
+    private func waitForGathering(_ pc: RTCPeerConnection) async {
+        for _ in 0..<50 {
+            if pc.iceGatheringState == .complete { return }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
+    private struct SessionAnswer {
+        let sdp: String
+        let sessionID: String
+        let instanceURL: String
+    }
+
+    private func openSession(sdp: String) async throws -> SessionAnswer {
+        let body: [String: Any] = ["sdp": sdp, "type": "offer", "client_id": clientID]
+        let json = try await post(AppConfig.gatewayBaseURL.appending(path: "/api/session"), body)
+        guard
+            let answerSDP = json["sdp"] as? String,
+            let sid = json["session_id"] as? String
+        else { throw NSError(domain: "rtc", code: -2, userInfo: [NSLocalizedDescriptionKey: "answer 형식 오류"]) }
+        let instance = json["instance_url"] as? String ?? AppConfig.gatewayBaseURL.absoluteString
+        return SessionAnswer(sdp: answerSDP, sessionID: sid, instanceURL: instance)
+    }
+
+    /// 다리에 회선을 알려 준다. 이게 없으면 서버가 어디로 발화를 쏠지 모른다 —
+    /// 게이트웨이의 세션 목록에는 client_id 가 실리지 않기 때문이다.
+    private func registerWithBridge(sessionID: String, instanceURL: String) async throws {
+        _ = try await post(
+            AppConfig.audioBridgeBaseURL.appending(path: "/session"),
+            ["client_id": clientID, "session_id": sessionID, "instance_url": instanceURL]
+        )
+    }
+
+    @discardableResult
+    private func post(_ url: URL, _ body: [String: Any]) async throws -> [String: Any] {
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard
+            let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode)
+        else {
+            let text = String(data: data, encoding: .utf8)?.prefix(200) ?? ""
+            throw NSError(domain: "rtc", code: -3, userInfo: [NSLocalizedDescriptionKey: String(text)])
+        }
+        return (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+    }
+
+    /// 원격 오디오는 엘리먼트 없이 자동 재생되지만 **기본 라우팅이 수화부**라
+    /// 스피커를 강제해야 한다. 참고 구현(mobile/src/audio/routing.ts)이 짚어 둔 함정이다.
+    ///
+    /// 카테고리는 `.playback` 이다. 받기만 하므로 마이크가 필요 없고,
+    /// `.playAndRecord` + `.voiceChat` 은 음성처리 유닛을 끌어들여 얻는 것 없이
+    /// 초기화 실패 위험만 늘린다.
+    private func routeToSpeaker() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: [])
+        try? session.setActive(true)
+    }
+}
+
+// MARK: - RTCPeerConnectionDelegate
+
+extension RtcVoiceSession: RTCPeerConnectionDelegate {
+    nonisolated func peerConnection(_ pc: RTCPeerConnection, didChange newState: RTCPeerConnectionState) {
+        trace("상태 \(newState.rawValue)")
+        Task { @MainActor in
+            isConnected = newState == .connected
+            state = switch newState {
+            case .connected: "연결됨"
+            case .connecting: "연결 중"
+            case .failed: "실패"
+            case .disconnected: "끊김"
+            case .closed: "종료"
+            default: "대기"
+            }
+        }
+    }
+
+    nonisolated func peerConnection(_: RTCPeerConnection, didChange _: RTCSignalingState) {}
+    nonisolated func peerConnection(_: RTCPeerConnection, didAdd _: RTCMediaStream) {}
+    nonisolated func peerConnection(_: RTCPeerConnection, didRemove _: RTCMediaStream) {}
+    nonisolated func peerConnectionShouldNegotiate(_: RTCPeerConnection) {}
+    nonisolated func peerConnection(_: RTCPeerConnection, didChange _: RTCIceConnectionState) {}
+    nonisolated func peerConnection(_: RTCPeerConnection, didChange _: RTCIceGatheringState) {}
+    nonisolated func peerConnection(_: RTCPeerConnection, didGenerate _: RTCIceCandidate) {}
+    nonisolated func peerConnection(_: RTCPeerConnection, didRemove _: [RTCIceCandidate]) {}
+    nonisolated func peerConnection(_: RTCPeerConnection, didOpen _: RTCDataChannel) {}
+}

@@ -179,11 +179,15 @@ struct ShortItem: Identifiable {
     @MainActor
     var playbackURL: URL? {
         guard !variants.isEmpty else { return videoURL }
+        // 기본은 원본이다. 화질을 깎는 건 회선이 감당 못 할 때뿐이고, 그때도 원본을
+        // 버리는 게 아니라 다음 후보로 물러설 뿐이다.
+        //
+        // hq 는 원본과 눈으로 구분되지 않는 재인코딩본이라 원본이 없을 때만 쓴다.
         switch NetworkQuality.shared.level {
         case .high:
-            return variants["original"] ?? variants["standard"] ?? videoURL
+            return variants["original"] ?? variants["hq"] ?? variants["standard"] ?? videoURL
         case .standard:
-            return variants["standard"] ?? variants["original"] ?? videoURL
+            return variants["standard"] ?? variants["hq"] ?? variants["original"] ?? videoURL
         }
     }
 

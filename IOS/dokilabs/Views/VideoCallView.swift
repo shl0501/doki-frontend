@@ -25,6 +25,23 @@ struct VideoCallView: View {
     @State private var isResponsePlaying = false
     // 전환 순간 검은 화면 대신 깔아 둘 캐릭터 사진.
     @State private var posterURL: URL?
+    /// 립싱크 세그먼트를 AVPlayer 에 먹이는 로컬 HLS 주소. 세트가 없으면 nil 이고
+    /// 예전처럼 통짜 클립을 튼다.
+    @State private var lipsyncURL: URL?
+    @State private var lipTicker: Task<Void, Never>?
+    /// 이번 턴에 말하기 뒤로 붙일 행동 클립. 답변이 오는 즉시 서버가 골라 준다.
+    @State private var followupURL: URL?
+    /// 지금 화면에 트는 행동 클립. nil 이면 대기 링이 보인다.
+    @State private var playingFollowup: URL?
+    /// 링의 재생 위치와 그걸 읽은 시각. 첫 프레임으로 돌아오는 순간을 계산하는 데 쓴다.
+    @State private var lipTime: TimeInterval = 0
+    @State private var lipTimeAt = Date()
+    /// 행동 클립을 틀기 시작한 시각. 끝난 뒤 링 기준점을 그만큼 미는 데 쓴다.
+    @State private var followupStartedAt: Date?
+    /// 지금(또는 예약된) 클립의 구간 재생. 말하기 클립만 쓴다 — 가운데 6초.
+    @State private var followupRange: (start: Double, seconds: Double)?
+    /// 재생이 끝나면 idle 을 이 무드로 잇는다. 좋은 클립 뒤엔 좋은 idle.
+    @State private var followupMood: String?
     /// 한 통화의 턴 제한. 남은 턴이 줄어드는 게 고백 타이밍의 긴장을 만든다.
     private static let maxTurns = 10
     /// 내가 보낸 메시지 수 = 소모한 턴.
@@ -59,6 +76,11 @@ struct VideoCallView: View {
             && remainingTurns > 0
     }
     @State private var speechPlayer: AVPlayer?
+    /// 음성을 WebRTC 로 받는 회선. 통화 한 번에 하나.
+    ///
+    /// client_id 는 세션보다 오래 살아야 해서 앱이 만든다 — 망이 끊겨 WebRTC 세션이
+    /// 갈려도 서버는 이 값으로 같은 회선을 찾는다.
+    @StateObject private var voice = RtcVoiceSession(clientID: "call-\(UUID().uuidString.prefix(8))")
     @State private var isSending = false
     @State private var errorMessage: String?
     @State private var nextMessageID = 1
@@ -135,6 +157,7 @@ struct VideoCallView: View {
         .onDisappear {
             speechPlayer?.pause()
             speechPlayer = nil
+            voice.close()
         }
         .task {
             // 포스터를 먼저 깔아 첫 프레임 전까지 검은 화면이 없게 한다.
@@ -144,6 +167,16 @@ struct VideoCallView: View {
         }
         .task {
             await loadActions()
+        }
+        .task {
+            // 회선을 미리 열어 둔다. 첫 답변이 올 때 열기 시작하면 그만큼 늦다.
+            await voice.connect()
+        }
+        .onDisappear {
+            lipTicker?.cancel()
+            playingFollowup = nil
+            followupURL = nil
+            LipsyncServer.shared.stop()
         }
         .task {
             // 통화가 곧 미션이다. 시작을 서버에 남겨야 이번 판이 몇 단계에 도전하는지가
@@ -206,7 +239,61 @@ struct VideoCallView: View {
         return remote.map { CallMediaCache.shared.playbackURL(for: $0) }
     }
 
+    @ViewBuilder
     private var videoBackground: some View {
+        if let lipsyncURL {
+            // 링과 행동 클립을 **겹쳐 둔다.**
+            //
+            // 바꿀 때 뷰를 새로 만들면 그때부터 8MB 를 열어서 첫 프레임까지 검은
+            // 화면이 남는다. 답변이 오는 즉시 행동 클립을 물려 첫 프레임까지 준비시켜
+            // 두고, 교체 순간에는 보이기와 재생만 바꾼다.
+            ZStack {
+                lipsyncLayer(lipsyncURL)
+                if let armed = followupURL ?? playingFollowup {
+                    ActionClipPlayerView(
+                        videoURL: armed,
+                        isPlaying: playingFollowup != nil,
+                        playRange: followupRange
+                    ) {
+                        // 클립이 끝났다. 세워 뒀던 링을 같은 프레임에서 다시 돌린다.
+                        if let at = followupStartedAt {
+                            LipsyncServer.shared.shiftAnchor(by: Date().timeIntervalSince(at))
+                            followupStartedAt = nil
+                        }
+                        playingFollowup = nil
+                        followupRange = nil
+                        // 좋은 클립 뒤엔 좋은 idle, 나쁜 클립 뒤엔 나쁜 idle 로 잇는다.
+                        if let m = followupMood, m != mood {
+                            mood = m
+                            prefetch(callClips?.idleURLs(mood: m) ?? [])
+                        }
+                        followupMood = nil
+                    }
+                    .opacity(playingFollowup != nil ? 1 : 0)
+                    .allowsHitTesting(false)
+                }
+            }
+        } else {
+            legacyVideoBackground
+        }
+    }
+
+    /// 입이 움직이는 세그먼트 링. 소리가 나는 동안만 talking 조각이 끼어든다.
+    ///
+    /// 전용 뷰를 쓴다 — RemoteVideoPlayerView 의 AVPlayerLooper 는 유한한 자산을
+    /// 전제해서 끝없는 라이브 HLS 를 물리면 재생이 시작되지 않는다.
+    private func lipsyncLayer(_ url: URL) -> some View {
+        LipsyncPlayerView(
+            playlistURL: url,
+            onTime: { t in
+                lipTime = t
+                lipTimeAt = Date()
+            },
+            isPaused: playingFollowup != nil
+        )
+    }
+
+    private var legacyVideoBackground: some View {
         CallSessionVideoPlayerView(
             // 번들에 넣어 둔 폴백 영상은 쓰지 않는다. 그건 특정 캐릭터(김민지)의 영상이라
             // 서버 클립이 늦으면 통화 상대가 아닌 사람이 화면에 떴다. 없으면 검은 화면이 낫다.
@@ -666,7 +753,74 @@ struct VideoCallView: View {
     private func triggerAction(_ action: CallAction) {
         guard let url = action.videoURL else { return }
         let playable = CallMediaCache.shared.playbackURL(for: url)
-        queuedResponses.append(CallSessionQueueItem(id: UUID(), videoURL: playable))
+        CallMediaCache.shared.prefetchOrdered([url])
+        if lipsyncURL != nil {
+            // 세그먼트 통화 — 지정 행동은 누르는 즉시 링 위에 튼다.
+            AppTrace.send("지정 행동 \(action.label)")
+            followupRange = nil
+            followupMood = nil
+            playingFollowup = nil          // 도중이면 끊고 새로 튼다
+            followupStartedAt = Date()
+            playingFollowup = playable
+        } else {
+            queuedResponses.append(CallSessionQueueItem(id: UUID(), videoURL: playable))
+        }
+    }
+
+    /// 나가는 소리에 맞춰 입을 여닫는다.
+    ///
+    /// 50ms 마다 본다. 세그먼트가 0.5초라 그보다 잘게 봐도 화면에는 안 나타나지만,
+    /// 말이 시작되는 순간을 놓치면 그 조각을 통째로 놓친다.
+    private func startLipTracking() {
+        lipTicker?.cancel()
+        lipTicker = Task { @MainActor in
+            var was = false
+            var ticks = 0
+            while !Task.isCancelled {
+                let now = SpeechActivity.shared.isSpeaking
+                if now != was {
+                    AppTrace.send("입 \(now ? "ON" : "OFF")")
+                    // 말이 끝났다. 준비된 행동 클립이 있으면 링이 첫 프레임으로
+                    // 돌아오는 순간에 갈아 끼운다.
+                    if !now, let url = followupURL {
+                        // 준비돼 있으면 바로 튼다 — 링이 한 바퀴 돌기를 기다리지 않는다.
+                        startFollowup(url)
+                    }
+                    was = now
+                }
+                LipsyncServer.shared.isTalking = now
+                ticks += 1
+                // 다리에 남은 발화 시간을 물어본다. 합성이 끝나야 값이 생기므로
+                // 계속 물어야 한다. 로컬 컨테이너라 200ms 마다도 부담이 없다.
+                if ticks % 4 == 0 { await pollRemaining() }
+                if ticks % 20 == 0 {
+                    let d = SpeechActivity.shared.drain()
+                    AppTrace.send("오디오 렌더=\(d.renders) 최대RMS=\(d.peak) 말하는중=\(now)")
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+    }
+
+    /// 다리가 아는 "소리가 얼마나 남았는지"를 받아 온다.
+    private func pollRemaining() async {
+        guard voice.isConnected else { return }
+        let url = AppConfig.audioBridgeBaseURL.appending(path: "/speech/\(voice.clientID)")
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 2
+        guard let (data, _) = try? await URLSession.shared.data(for: req),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return }
+        if let left = json["remaining"] as? Double {
+            SpeechActivity.shared.noteRemaining(left)
+        }
+    }
+
+    private func startFollowup(_ url: URL) {
+        guard playingFollowup == nil else { return }
+        followupStartedAt = Date()
+        playingFollowup = url
+        followupURL = nil
     }
 
     private func loadPoster() async {
@@ -676,11 +830,28 @@ struct VideoCallView: View {
 
     /// 앞 화면에서 고른 단계의 세트로 통화한다. 고르지 않고 들어왔으면 서버 기본값(1단계).
     private func loadCallClips() async {
-        guard callClips == nil, let cid = Int(character.id) else { return }
+        guard callClips == nil, let cid = Int(character.id) else {
+            AppTrace.send("클립 로드 건너뜀 (이미 있음)")
+            return
+        }
         do {
             let clips = try await CallClipsAPI.fetch(characterID: cid, stage: stage?.index)
             callClips = clips
-            prefetch(clips.idleURLs(mood: mood))
+
+            // 립싱크 세트가 있으면 그쪽을 쓴다. 세그먼트가 0.5초라 통짜 클립처럼
+            // 통째로 받을 필요가 없다 — 재생하면서 필요한 조각만 가져온다.
+            // idle 매니페스트가 여러 벌이면 다 넘긴다. 한 벌만 쓰면 12초짜리 같은
+            // 동작이 통화 내내 반복돼 티가 난다.
+            let manifests = clips.lipsyncManifests(mood: mood)
+            AppTrace.send("클립 mood=\(mood) 매니페스트=\(manifests.count)")
+            if !manifests.isEmpty {
+                lipsyncURL = await LipsyncServer.shared.start(manifests: manifests)
+                AppTrace.send("립싱크 시작 → \(lipsyncURL?.absoluteString ?? "nil")")
+                if lipsyncURL != nil { startLipTracking() }
+            }
+            if lipsyncURL == nil {
+                prefetch(clips.idleURLs(mood: mood))
+            }
         } catch {
             // 실패 시 번들 placeholder 루프 유지
         }
@@ -692,18 +863,19 @@ struct VideoCallView: View {
         CallMediaCache.shared.prefetch(urls) { cacheGeneration += 1 }
     }
 
-    private func loadGreetingIfNeeded() async {
-        guard messages.isEmpty else { return }
-
-        isSending = true
-        defer { isSending = false }
-
-        do {
-            try await send(message: "안녕")
-        } catch {
-            // 백엔드 미연결 시 대기 영상만 계속 재생
-        }
-    }
+    /// 첫 인사는 서버에 보내지 않는다.
+    ///
+    /// 예전에는 들어가자마자 "안녕"을 유저 발화로 보냈다. 문제가 셋이었다.
+    ///
+    /// - 그동안 `isSending` 이 켜져 **입력이 막힌다.** 대화를 chat-svc 로 넘기면서
+    ///   한 턴이 7~12초가 되어, 통화에 들어가면 10초 넘게 아무것도 못 친다.
+    /// - 10턴 제한에서 **한 턴을 그냥 쓴다.** 유저가 아무 말도 안 했는데.
+    /// - 유저가 쓰지도 않은 말이 기록에 남는다.
+    ///
+    /// 캐릭터의 첫 마디는 chat-svc 가 run 을 열 때 이미 갖고 있다(`turnNo: 0`).
+    /// 그걸 가져다 붙이는 건 별개 작업이고, 지금은 빈 화면으로 시작한다 —
+    /// 대기 영상이 돌고 있어서 비어 보이지 않는다.
+    private func loadGreetingIfNeeded() async {}
 
     /// 고백은 결국 '특별한 한 마디'다. 별도 API가 없으므로 대화 흐름을 그대로 태우고,
     /// 이번 통화에서 다시 못 하도록 잠근다.
@@ -758,7 +930,9 @@ struct VideoCallView: View {
         let response = try await ConversationAPI.send(
             characterID: cid,
             message: message,
-            stage: stage?.index
+            stage: stage?.index,
+            // 음성 회선이 열려 있으면 서버가 mp3 를 안 만든다 — 4초가 빠진다.
+            ttsClientID: voice.isConnected ? voice.clientID : nil
         )
         applyPlayback(response)
     }
@@ -773,6 +947,66 @@ struct VideoCallView: View {
             appendMessage(fromMe: false, text: text)
         }
 
+        // 음성. 회선이 열려 있으면 스트리밍으로 받고, 아니면 예전처럼 mp3 를 튼다.
+        //
+        // 둘을 같이 틀면 겹쳐 들리므로 하나만 고른다. 스트리밍이 첫 소리까지 1초대라
+        // 열려 있는 한 그쪽이 낫다.
+        if voice.isConnected {
+            Task { await streamSpeech(response.replyTexts) }
+        } else {
+            speak(response.audio)
+        }
+
+        // 말하는 동안만 입이 움직인다.
+        //
+        // 회선이 열려 있으면 **실제로 나가는 소리**를 재서 연다(startLipTracking).
+        // 여기서 할 일이 없다. 회선이 없어 mp3 를 트는 경우에만 글자 수 추정치로
+        // 대신한다 — AVPlayer 가 트는 소리는 오디오 장치를 안 거쳐서 잴 수가 없다.
+        if lipsyncURL != nil, !voice.isConnected {
+            let talkFor = Self.estimatedSpeechDuration(for: response.replyTexts)
+            LipsyncServer.shared.isTalking = true
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(talkFor * 1_000_000_000))
+                LipsyncServer.shared.isTalking = false
+            }
+        }
+
+        // 말하기 뒤에 붙일 행동 클립을 지금 고르러 보낸다.
+        //
+        // 답변에 끼워 오지 않고 따로 부르는 이유는 지연이다 — 이 클립은 말이 끝난
+        // **뒤에야** 쓰이므로 답변을 붙잡을 이유가 없다. 음성이 흐르는 6~10초 안에
+        // 고르기(가벼운 모델)와 내려받기(8MB 남짓)가 다 끝난다.
+        if lipsyncURL != nil, let cid = Int(character.id) {
+            let texts = response.replyTexts.joined(separator: " ")
+            Task { @MainActor in
+                guard let pick = await FollowupClipAPI.pick(characterID: cid, replyText: texts),
+                      let clip = pick.clip, let url = URL(string: clip.url)
+                else { return }
+                AppTrace.send("클립 선택 \(pick.kind)/\(clip.clipKey)")
+                CallMediaCache.shared.prefetchOrdered([url])
+                let playable = CallMediaCache.shared.playbackURL(for: url)
+                followupMood = pick.mood
+
+                if pick.kind == "speaking" {
+                    // 감정이 안 잡힌 평범한 말 — 말하는 영상을 TTS 가 나오는 동안 튼다.
+                    // 원본이 12초(정재생+역재생)라 가운데 6초만 쓴다. 끝 시각은 안 맞춘다.
+                    followupRange = (start: 3, seconds: 6)
+                    startFollowup(playable)
+                } else {
+                    // 감정 클립 — 말이 끝나는 순간 준비돼 있으면 바로 튼다.
+                    followupRange = nil
+                    followupURL = playable
+                }
+            }
+        }
+
+        // 세그먼트로 도는 통화는 클립을 쓰지 않는다.
+        //
+        // 입이 움직이는 링이 이미 화면을 채우고 있어서, 여기서 클립을 큐에 넣어도
+        // 트는 곳이 없다. 그런데 받기는 받아서 회선만 잡아먹고 있었다 — 지금 나가야
+        // 할 음성과 경쟁한다.
+        guard lipsyncURL == nil else { return }
+
         guard let plan = response.playback else { return }
 
         if mood != plan.mood {
@@ -781,7 +1015,8 @@ struct VideoCallView: View {
             prefetch(callClips?.idleURLs(mood: plan.mood) ?? [])
         }
 
-        // 발화 클립만 말하는 시간만큼 붙잡아 둔다. reaction·followup 은 1회씩.
+        // 발화 클립만 말하는 시간만큼 붙잡아 둔다. followup 은 1회.
+        // reaction 은 서버가 더 이상 고르지 않는다(세그먼트로 대체).
         let speechDuration = Self.estimatedSpeechDuration(for: response.replyTexts)
         let speakingKey = plan.speaking?.clipKey
 
@@ -811,6 +1046,45 @@ struct VideoCallView: View {
             )
         }
         queuedResponses.append(contentsOf: items)
+    }
+
+    /// 답변을 문장 단위로 다리에 넘긴다.
+    ///
+    /// 문장마다 따로 보내는 이유는 발화 경계가 있어야 그 단위로 재전송·순서 보장·취소가
+    /// 서기 때문이다(voice-service 문서: "한 이벤트 = 한 발화"). 오디오를 여기서
+    /// 기다리지 않는다 — 소리는 WebRTC 로 따로 흘러 들어온다.
+    private func streamSpeech(_ texts: [String]) async {
+        // 소리가 도착하기 전에 입을 연다. 조각이 화면에 뜨기까지 버퍼만큼 걸리므로
+        // 소리를 듣고 열면 그만큼 늦는다.
+        SpeechActivity.shared.expectSoon()
+        for text in texts where !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            var request = URLRequest(url: AppConfig.audioBridgeBaseURL.appending(path: "/speak"))
+            request.httpMethod = "POST"
+            request.timeoutInterval = 20
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONSerialization.data(withJSONObject: [
+                "client_id": voice.clientID,
+                "text": text,
+                "voice_set": "1-ai",
+            ])
+            _ = try? await URLSession.shared.data(for: request)
+        }
+    }
+
+    /// 이번 턴의 음성을 재생한다.
+    ///
+    /// 발화 영상 길이는 여전히 글자 수로 추정한다. 오디오를 로드해야 정확한 길이를 알 수
+    /// 있는데, 그걸 기다리면 영상이 그만큼 늦게 시작한다. 오디오와 영상은 각자 시작하고
+    /// 각자 끝난다 — 입모양을 맞추는 구성이 아니라 어긋나도 티가 안 난다.
+    private func speak(_ url: URL?) {
+        speechPlayer?.pause()
+        speechPlayer = nil
+        guard let url else { return }
+
+        let player = AVPlayer(url: url)
+        player.isMuted = muted
+        speechPlayer = player
+        player.play()
     }
 
     /// 답변을 읽는 데 걸리는 시간 추정치.

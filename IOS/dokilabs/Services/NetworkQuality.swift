@@ -59,11 +59,15 @@ final class NetworkQuality: ObservableObject {
     }
 
     /// 경계에서 오르내리지 않도록 올릴 때와 내릴 때 기준을 다르게 둔다.
+    ///
+    /// **웬만하면 원본을 쓴다.** 앞부분만 미리 받는 구조라 원본을 골라도 넘길 때
+    /// 버려지는 양이 작다(편당 1.2MB). 그래서 내리는 기준을 낮게 잡아, 정말 느릴
+    /// 때만 압축본으로 떨어진다.
     private func updateLevel() {
         switch level {
-        case .high where measured < 6:
+        case .high where measured < 4:
             level = .standard
-        case .standard where measured > 10:
+        case .standard where measured > 7:
             level = .high
         default:
             break

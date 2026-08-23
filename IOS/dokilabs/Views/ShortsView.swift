@@ -24,6 +24,13 @@ struct ShortsView: View {
                 LazyVGrid(columns: columns, spacing: gap) {
                     ForEach(items) { item in
                         tile(item, width: cellW, height: cellH)
+                            .onAppear {
+                                // 끝에서 여섯 칸(두 줄) 앞에 닿으면 다음 장을 받아 둔다.
+                                // 바닥에 닿고 나서 받으면 스크롤이 한 번 멈춘다.
+                                guard let idx = items.firstIndex(where: { $0.id == item.id }),
+                                      idx >= items.count - 6 else { return }
+                                Task { await store.loadMore() }
+                            }
                     }
                 }
                 .padding(.horizontal, sideInset)
@@ -65,7 +72,10 @@ struct ShortsView: View {
                 .overlay {
                     VideoThumbnailView(
                         resourceName: nil,
-                        remoteURL: item.videoURL,
+                        // 썸네일이 있으면 영상 주소를 넘기지 않는다. 넘기면 썸네일을
+                        // 못 받았을 때 영상을 열어 첫 프레임을 뽑는데, 목록 화면에서
+                        // 그러면 영상 여러 개가 동시에 열려 정작 누른 영상이 밀린다.
+                        remoteURL: item.thumbnailURL == nil ? item.videoURL : nil,
                         thumbnailURL: item.thumbnailURL,
                         hue: item.hue
                     )
@@ -111,9 +121,22 @@ struct ShortsPlayerView: View {
     @State private var isMuted = false
     /// 미리 받기 예약. 카드가 바뀌면 취소하고 다시 건다(빠르게 넘길 때 안 받게).
     @State private var prefetchTask: Task<Void, Never>?
+    /// 미리 받아 둘 앞부분 크기. 색인 + 초반 2초 남짓이면 즉시 재생이 시작된다.
+    private static let headBytes = 1_200_000
 
     private var feed: ShortsStore { store ?? ownStore }
-    private var items: [ShortItem] { feed.items }
+
+    /// 재생기에 보여 줄 목록. **누른 편부터 아래로만** 담는다.
+    ///
+    /// 목록에서 5번째를 눌렀는데 위로 스와이프해서 1~4번으로 거슬러 올라갈 수 있으면
+    /// "지금부터 이어서 본다"는 흐름이 깨진다. 재생은 한 방향으로만 흐르고, 되돌아가는
+    /// 것은 **이미 지나온 편까지만** 허용한다.
+    private var items: [ShortItem] {
+        let all = feed.items
+        guard let startItemID, let start = all.firstIndex(where: { $0.id == startItemID })
+        else { return all }
+        return Array(all[start...])
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -171,19 +194,33 @@ struct ShortsPlayerView: View {
     /// 지금 보는 편은 재생기가 이미 받고 있으므로 대상이 아니다. `prefetchOrdered` 는
     /// 앞에서부터 하나씩 끝내고 다음으로 넘어가므로 한 번에 한 편만 받는다.
     private func prefetchAhead(of id: Int?) {
+        // 보고 있는 편과 다음 편을 **디스크에 남긴다.**
+        //
+        // AVPlayer 의 버퍼는 메모리라 재생이 끝나면 버려진다. 그래서 한 번 본 영상도
+        // 되돌아오면 다시 받아야 하고, 중간으로 건너뛰면 그 구간을 또 받는다.
+        // 파일로 갖고 있으면 두 번째부터는 네트워크를 아예 안 쓴다
+        // (`CallMediaCache.playbackURL` 이 로컬 파일을 돌려준다).
+        //
+        // **1.5초 늦춰 시작한다.** 재생기가 초반 버퍼를 채우는 동안 같은 파일을 또
+        // 받으면 회선을 나눠 써서 지금 보는 영상이 먼저 끊긴다. 쭉쭉 넘길 때
+        // 지나친 편이 받아지지 않는 효과도 겸한다.
         prefetchTask?.cancel()
         guard let id, let index = items.firstIndex(where: { $0.id == id }) else { return }
         prefetchTask = Task {
-            try? await Task.sleep(for: .milliseconds(400))
+            // **지금 보는 영상이 먼저다.** 2초 기다렸다가 다음 편을 받는다.
+            //
+            // 누르자마자 다음 편들까지 받기 시작하면 회선을 나눠 써서 정작 사용자가
+            // 누른 영상이 늦게 뜬다. 쭉쭉 넘기는 동안 아무것도 안 받는 효과도 겸한다.
+            try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            // Wi-Fi 면 넉넉히, 셀룰러면 아껴서. 회선이 나쁠수록 미리 받기가 방해가 된다.
-            let depth = NetworkQuality.shared.level == .high ? 3 : 2
-            let upcoming = items
-                .dropFirst(index + 1)
-                .prefix(depth)
-                .compactMap(\.playbackURL)
-            guard !upcoming.isEmpty else { return }
-            CallMediaCache.shared.prefetchOrdered(Array(upcoming))
+            // 앞부분만 받으므로 편당 1.2MB. 넉넉히 앞을 대비한다.
+            // 지금 보는 영상이 우선이다. 앞은 2편이면 충분하다.
+            let depth = NetworkQuality.shared.level == .high ? 2 : 1
+            for url in items.dropFirst(index + 1).prefix(depth).compactMap(\.playbackURL) {
+                // 앞부분(1.2MB)만 받는다. 통째로 받으면 다음 편 전체가 지금 보는
+                // 영상과 회선을 나눠 쓴다 — 예전에 이걸로 재생이 끊겼다.
+                StreamingCache.shared.prefetchHead(url)
+            }
         }
     }
 
@@ -283,7 +320,8 @@ private struct ShortPageView: View {
                     isPaused: isPausedManually,
                     isMuted: isMuted,
                     onProgress: { current, duration in progress = (current, duration) },
-                    seeker: seeker
+                    seeker: seeker,
+                    useStreamingCache: true
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()

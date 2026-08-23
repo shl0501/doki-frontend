@@ -10,12 +10,15 @@ struct CallClip: Decodable, Equatable {
     let mood: String?
     let triggers: [String]
     let moodFrom: String?
+    /// 입이 움직이는 세그먼트 세트. idle 계열에만 있다.
+    let lipsyncManifestURL: String?
 
     enum CodingKeys: String, CodingKey {
         case url, title, description, mood, triggers
         case clipKey = "clip_key"
         case reverseURL = "reverse_url"
         case moodFrom = "mood_from"
+        case lipsyncManifestURL = "lipsync_manifest_url"
     }
 
     var videoURL: URL? { URL(string: url) }
@@ -38,6 +41,17 @@ struct CallClips: Decodable, Equatable {
     }
 
     /// 해당 무드의 대기 영상 URL. 무드 풀이 비면 다른 무드로 폴백한다(빈 화면 방지).
+    /// 이 무드의 립싱크 세트. 있으면 통짜 idle 대신 세그먼트로 튼다.
+    ///
+    /// 첫 번째 것만 쓴다 — 세그먼트 재생은 링 하나를 계속 도는 구조라 여러 벌을
+    /// 번갈아 틀 자리가 없다. 무드가 바뀌면 그때 다시 고른다.
+    /// 이 기분에 쓸 idle 립싱크 세트 **전부**. 하나만 쓰면 같은 12초가 계속 돈다.
+    func lipsyncManifests(mood: String) -> [URL] {
+        let pool = idle[mood] ?? []
+        let resolved = pool.isEmpty ? idle.values.flatMap { $0 } : pool
+        return resolved.compactMap(\.lipsyncManifestURL).compactMap(URL.init(string:))
+    }
+
     func idleURLs(mood: String) -> [URL] {
         let pool = idle[mood] ?? []
         let resolved = pool.isEmpty ? idle.values.flatMap { $0 } : pool
