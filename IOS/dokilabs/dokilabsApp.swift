@@ -4,12 +4,15 @@ import SwiftUI
 
 @main
 struct dokilabsApp: App {
+    /// APNs 토큰 콜백을 받으려면 델리게이트가 필요하다. SwiftUI 앱이라 이 어댑터로 잇는다.
+    @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var pushDelegate
     @State private var authManager = AuthManager()
 
     init() {
         Self.enlargeImageCache()
         GoogleAuthService.configure()
         KakaoAuthService.configure()
+        PushService.shared.start()
     }
 
     /// URLCache 를 키운다. 프로필 사진·게시글 이미지가 여기에 담긴다.

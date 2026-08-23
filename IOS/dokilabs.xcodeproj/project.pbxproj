@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		173F1C482FEA601000A78738 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = A17F20022FE9200000A78738 /* GoogleSignIn */; };
+		17BD9E40303B9A8200BF83D2 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = DE0000000000000000000041 /* FirebaseMessaging */; };
 		DE0000000000000000000020 /* KakaoSDKCommon in Frameworks */ = {isa = PBXBuildFile; productRef = DE0000000000000000000010 /* KakaoSDKCommon */; };
 		DE0000000000000000000021 /* KakaoSDKAuth in Frameworks */ = {isa = PBXBuildFile; productRef = DE0000000000000000000011 /* KakaoSDKAuth */; };
 		DE0000000000000000000022 /* KakaoSDKUser in Frameworks */ = {isa = PBXBuildFile; productRef = DE0000000000000000000012 /* KakaoSDKUser */; };
@@ -47,6 +48,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				17BD9E40303B9A8200BF83D2 /* FirebaseMessaging in Frameworks */,
 				173F1C482FEA601000A78738 /* GoogleSignIn in Frameworks */,
 				DE0000000000000000000020 /* KakaoSDKCommon in Frameworks */,
 				DE0000000000000000000021 /* KakaoSDKAuth in Frameworks */,
@@ -110,6 +112,7 @@
 				DE0000000000000000000011 /* KakaoSDKAuth */,
 				DE0000000000000000000012 /* KakaoSDKUser */,
 				DE0000000000000000000031 /* WebRTC */,
+				DE0000000000000000000041 /* FirebaseMessaging */,
 			);
 			productName = dokilabs;
 			productReference = 173F1B092FE917D600A78738 /* dokilabs.app */;
@@ -143,6 +146,7 @@
 				A17F20012FE9200000A78738 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
 				DE0000000000000000000001 /* XCRemoteSwiftPackageReference "kakao-ios-sdk" */,
 				DE0000000000000000000030 /* XCRemoteSwiftPackageReference "WebRTC" */,
+				DE0000000000000000000040 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 173F1B0A2FE917D600A78738 /* Products */;
@@ -410,6 +414,14 @@
 				minimumVersion = 138.0.0;
 			};
 		};
+		DE0000000000000000000040 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 11.0.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -437,6 +449,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = DE0000000000000000000030 /* XCRemoteSwiftPackageReference "WebRTC" */;
 			productName = WebRTC;
+		};
+		DE0000000000000000000041 /* FirebaseMessaging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DE0000000000000000000040 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseMessaging;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
