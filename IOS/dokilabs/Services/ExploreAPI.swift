@@ -65,17 +65,43 @@ extension ExploreCharacter {
 
     /// 카드에 붙일 해시태그.
     ///
-    /// 서버 tags 가 아직 전부 비어 있어서, 있으면 그걸 쓰고 없으면 취미(hobby)를
-    /// 쉼표로 잘라 태그처럼 쓴다. "필름 카메라로 산책 스냅 찍기" 같은 구절이라
-    /// 앞 두 어절만 남겨 태그 길이로 줄인다. 서버가 tags 를 채우기 시작하면
-    /// 그쪽이 우선이므로 이 폴백은 자연히 잠든다.
+    /// 서버 tags 가 있으면 그걸 쓰고, 비어 있으면 취미(hobby)에서 뽑는다.
+    /// 서버가 tags 를 채우기 시작하면 그쪽이 우선이므로 이 폴백은 자연히 잠든다.
+    ///
+    /// 취미는 "필름 카메라로 산책 스냅 찍기" 같은 구절이라 그대로 자르면
+    /// "#필름 카메라로"처럼 조사가 어정쩡하게 남는다. 구절에서 **온전한 명사
+    /// 한 단어**만 골라낸다 — 조사(로/에서/랑…)가 붙은 어절은 조사를 벗겨 쓴다.
     var displayTags: [String] {
         if !tags.isEmpty { return tags }
         guard let hobby, !hobby.isEmpty else { return [] }
-        return hobby.split(separator: ",").prefix(4).map { part in
-            part.trimmingCharacters(in: .whitespaces)
-                .split(separator: " ").prefix(2).joined(separator: " ")
+        return hobby.split(separator: ",")
+            .compactMap { Self.keyword(from: String($0)) }
+            .prefix(4)
+            .map { $0 }
+    }
+
+    /// 구절에서 태그로 쓸 단어 하나를 고른다.
+    ///
+    /// 규칙은 단순하다: 어절 중 가장 긴 것을 고르고, 흔한 조사가 붙어 있으면 벗긴다.
+    /// "야구장 직관" → "야구장", "뮤지컬 보러 가기" → "뮤지컬".
+    /// 형태소 분석기가 아니라서 틀릴 수 있지만, 서버 tags 가 채워질 때까지의
+    /// 자리채움이라 이 정도로 충분하다.
+    private static func keyword(from phrase: String) -> String? {
+        let particles = ["으로", "에서", "이랑", "하고", "로", "랑", "와", "과", "의", "에"]
+        let words = phrase.split(separator: " ").map(String.init)
+
+        let stripped: [String] = words.map { word in
+            for p in particles where word.hasSuffix(p) && word.count > p.count + 1 {
+                return String(word.dropLast(p.count))
+            }
+            return word
         }
+        // '보러', '가기', '찍기' 같은 동사 어간은 태그감이 아니다. 명사가 대개
+        // 가장 길고 앞쪽에 온다 — 같은 길이면 앞의 것을 고른다.
+        let verbish = ["하기", "가기", "찍기", "쓰기", "보기", "타기", "듣기", "만들기", "보러", "먹기"]
+        let candidates = stripped.filter { w in !verbish.contains(where: { w.hasSuffix($0) }) }
+        return (candidates.isEmpty ? stripped : candidates)
+            .max { a, b in a.count == b.count ? false : a.count < b.count }
     }
 
     /// 지금 회선에 맞는 프로필 영상 주소.
