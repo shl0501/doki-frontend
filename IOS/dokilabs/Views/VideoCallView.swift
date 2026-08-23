@@ -106,6 +106,15 @@ struct VideoCallView: View {
             )
             .ignoresSafeArea()
 
+            // 입력 중에 바깥을 누르면 키보드를 내린다. 상시 탭 제스처를 배경에 깔면
+            // 다른 버튼과 경합하므로, 키보드가 떠 있는 동안에만 얇은 막을 하나 덮는다.
+            if inputFocused {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .onTapGesture { inputFocused = false }
+            }
+
             VStack(spacing: 0) {
                 headerBar
                     .padding(.horizontal, 10)
