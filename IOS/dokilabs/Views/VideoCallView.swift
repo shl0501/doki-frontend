@@ -152,6 +152,7 @@ struct VideoCallView: View {
         }
         .background(.black)
         .animation(.easeInOut(duration: 0.2), value: showChatLog)
+        .animation(.easeOut(duration: 0.18), value: inputFocused)
         .onChange(of: muted) { _, isMuted in
             speechPlayer?.isMuted = isMuted
         }
@@ -666,66 +667,73 @@ struct VideoCallView: View {
 
     /// 고백은 통화의 클라이맥스라 항상 떠 있으면 무게가 없어진다.
     private var inputBar: some View {
-        HStack(spacing: 8) {
-            Button {
-                // 채팅 버튼은 입력창을 띄우는 자리다. 자막을 켜고 끄는 건 부수적이라
-                // 눌렀을 때 바로 쓸 수 있는 쪽(키보드)을 기본 동작으로 둔다.
-                showChatLog = true
-                // 다음 런루프에 올린다. 같은 프레임에서 주면 뷰가 아직 안 서 있어
-                // 포커스가 먹지 않는 경우가 있다.
-                DispatchQueue.main.async { inputFocused = true }
-            } label: {
-                Image(systemName: "captions.bubble.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(.white.opacity(0.15), in: Circle())
-                    .overlay { Circle().stroke(.white.opacity(0.2), lineWidth: 1) }
-            }
-            .buttonStyle(.plain)
+        // 입력 중에는 왼쪽 버튼 셋을 접는다. 키보드가 올라온 동안은 쓰는 게 일이라
+        // 자막·마이크·행동은 잠깐 비켜 주고, 그 폭을 입력창이 다 차지한다.
+        HStack(alignment: .bottom, spacing: 8) {
+            if !inputFocused {
+                Button {
+                    // 채팅 버튼은 입력창을 띄우는 자리다. 자막을 켜고 끄는 건 부수적이라
+                    // 눌렀을 때 바로 쓸 수 있는 쪽(키보드)을 기본 동작으로 둔다.
+                    showChatLog = true
+                    // 다음 런루프에 올린다. 같은 프레임에서 주면 뷰가 아직 안 서 있어
+                    // 포커스가 먹지 않는 경우가 있다.
+                    DispatchQueue.main.async { inputFocused = true }
+                } label: {
+                    Image(systemName: "captions.bubble.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(.white.opacity(0.15), in: Circle())
+                        .overlay { Circle().stroke(.white.opacity(0.2), lineWidth: 1) }
+                }
+                .buttonStyle(.plain)
 
-            Button {
-                withAnimation(.easeOut(duration: 0.15)) { isSpeaking.toggle() }
-            } label: {
-                Image(systemName: isSpeaking ? "mic.fill" : "mic")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(isSpeaking ? AppTheme.callGreen : .white.opacity(0.15), in: Circle())
-                    .overlay { Circle().stroke(isSpeaking ? .clear : .white.opacity(0.2), lineWidth: 1) }
-                    .scaleEffect(isSpeaking ? 1.06 : 1)
-            }
-            .buttonStyle(.plain)
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) { isSpeaking.toggle() }
+                } label: {
+                    Image(systemName: isSpeaking ? "mic.fill" : "mic")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(isSpeaking ? AppTheme.callGreen : .white.opacity(0.15), in: Circle())
+                        .overlay { Circle().stroke(isSpeaking ? .clear : .white.opacity(0.2), lineWidth: 1) }
+                        .scaleEffect(isSpeaking ? 1.06 : 1)
+                }
+                .buttonStyle(.plain)
 
-            // 고유 행동 바텀시트 열기 — 통화 화면 공통 컴포넌트라 등록된 행동 유무와 무관하게 항상 있다.
-            // (행동이 없는 캐릭터는 시트 안에서 빈 상태로 안내한다)
-            Button {
-                showActions = true
-            } label: {
-                Image(systemName: "wand.and.stars")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(.white.opacity(0.15), in: Circle())
-                    .overlay { Circle().stroke(.white.opacity(0.2), lineWidth: 1) }
+                // 고유 행동 바텀시트 열기 — 통화 화면 공통 컴포넌트라 등록된 행동 유무와 무관하게 항상 있다.
+                // (행동이 없는 캐릭터는 시트 안에서 빈 상태로 안내한다)
+                Button {
+                    showActions = true
+                } label: {
+                    Image(systemName: "wand.and.stars")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(.white.opacity(0.15), in: Circle())
+                        .overlay { Circle().stroke(.white.opacity(0.2), lineWidth: 1) }
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
 
             // 턴을 다 쓰면 왜 못 쓰는지를 자리표시자가 대신 말한다. 그냥 비활성만 하면
             // 입력이 안 먹는 이유를 알 수 없어 고장으로 읽힌다.
+            //
+            // axis: .vertical — 길게 치면 캡슐이 개행되며 위로 자란다(최대 5줄).
             TextField(
                 turnsExhausted ? "10턴을 모두 썼어요 · 고백만 남았어요" : "메시지 입력...",
-                text: $input
+                text: $input,
+                axis: .vertical
             )
                 .font(.app(14))
                 .foregroundStyle(.white)
+                .lineLimit(1 ... 5)
                 .focused($inputFocused)
-                .submitLabel(.send)
-                .onSubmit { if canSend { sendMessage() } }
                 .padding(.horizontal, 16)
-                .frame(height: 44)
-                .background(.white.opacity(turnsExhausted ? 0.07 : 0.15), in: Capsule())
-                .overlay { Capsule().stroke(.white.opacity(0.2), lineWidth: 1) }
+                .padding(.vertical, 12)
+                .frame(minHeight: 44)
+                .background(.white.opacity(turnsExhausted ? 0.07 : 0.15), in: RoundedRectangle(cornerRadius: 22))
+                .overlay { RoundedRectangle(cornerRadius: 22).stroke(.white.opacity(0.2), lineWidth: 1) }
                 // 말하는 중에도 칠 수 있어야 한다. `.disabled` 가 걸린 TextField 는
                 // 탭해도 포커스가 안 잡혀서 키보드가 아예 안 올라온다 — 통화 중엔
                 // isResponsePlaying 이 대부분 참이라 사실상 늘 잠겨 있었다.
