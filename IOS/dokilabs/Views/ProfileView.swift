@@ -172,13 +172,26 @@ struct ProfileView: View {
     private func loadPosts() async {
         guard let cid = Int(character.id) else { isLoadingPosts = false; return }
         defer { isLoadingPosts = false }
-        posts = (try? await GalleryAPI.fetch(characterID: cid)) ?? []
+        do {
+            posts = try await GalleryAPI.fetch(characterID: cid)
+        } catch {
+            // 실패하면 '아직 올라온 게시물이 없어요'가 뜬다 — 정말 없는 것과
+            // 구분이 안 되므로 여기서 남겨야 나중에 가릴 수 있다.
+            AppTrace.record(error, context: "갤러리 cid=\(cid)")
+            posts = []
+        }
     }
 
     private func loadShorts() async {
         guard let cid = Int(character.id) else { isLoadingShorts = false; return }
         defer { isLoadingShorts = false }
-        let response = try? await ShortsAPI.fetch(limit: 50, characterID: cid)
+        // limit 상한(50)을 넘겨 422 를 받고도 조용히 빈 목록이 되던 적이 있다.
+        var response: ShortsListResponse?
+        do {
+            response = try await ShortsAPI.fetch(limit: 50, characterID: cid)
+        } catch {
+            AppTrace.record(error, context: "릴스 cid=\(cid)")
+        }
         // 서버가 아직 character_id 를 모르면 전체 피드가 온다. 여기서 한 번 더 거른다.
         let mine = (response?.shorts ?? [])
             .map(ShortItem.init(feed:))

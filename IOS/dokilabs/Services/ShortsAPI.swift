@@ -165,9 +165,16 @@ final class ShortsStore: ObservableObject {
         loading = true
         defer { loading = false }
 
-        guard let response = try? await ShortsAPI.fetch(
-            limit: Self.pageSize, cursor: reset ? nil : nextCursor
-        ) else { return }
+        let response: ShortsListResponse
+        do {
+            response = try await ShortsAPI.fetch(
+                limit: Self.pageSize, cursor: reset ? nil : nextCursor
+            )
+        } catch {
+            // 실패하면 그리드가 빈 채로 남는다. 서버가 비어 있는 것과 구분이 안 되므로 남긴다.
+            AppTrace.record(error, context: "숏츠 피드 reset=\(reset)")
+            return
+        }
 
         let mapped = response.shorts.map(ShortItem.init(feed:))
         if reset {

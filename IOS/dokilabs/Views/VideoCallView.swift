@@ -206,7 +206,13 @@ struct VideoCallView: View {
             // 정해지고, 끝날 때 그 단계까지 올릴 수 있다.
             guard let cid = Int(character.id) else { return }
             Track.callStart(characterID: character.id, stage: stage?.index ?? 0)
-            callID = try? await CallSessionAPI.start(characterID: cid).callID
+            do {
+                callID = try await CallSessionAPI.start(characterID: cid).callID
+            } catch {
+                // 시작이 안 남으면 끝날 때 단계를 올릴 수 없다. 통화는 되는데
+                // 관계만 안 오르는, 설명하기 어려운 상태가 된다.
+                AppTrace.record(error, context: "통화 시작 cid=\(cid)")
+            }
         }
         .sheet(isPresented: $showActions) {
             actionSheet
@@ -653,10 +659,14 @@ struct VideoCallView: View {
         guard let id = callID else { return }
         callID = nil
         Task {
-            guard let outcome = try? await CallSessionAPI.end(callID: id, missionCleared: cleared)
-            else { return }
-            if let stage = outcome.stage {
-                RelationshipStage.apply(characterID: character.id, stage: stage)
+            do {
+                let outcome = try await CallSessionAPI.end(callID: id, missionCleared: cleared)
+                if let stage = outcome.stage {
+                    RelationshipStage.apply(characterID: character.id, stage: stage)
+                }
+            } catch {
+                // 여기서 실패하면 미션을 깼는데도 단계가 그대로다.
+                AppTrace.record(error, context: "통화 종료 callID=\(id) cleared=\(cleared)")
             }
         }
     }

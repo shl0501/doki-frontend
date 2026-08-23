@@ -453,7 +453,12 @@ struct FollowingListView: View {
         }
         .background(AppTheme.background)
         .task {
-            rows = (try? await FollowAPI.following()) ?? []
+            do {
+                rows = try await FollowAPI.following()
+            } catch {
+                AppTrace.record(error, context: "팔로우 목록")
+                rows = []
+            }
             loaded = true
         }
     }

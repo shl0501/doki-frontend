@@ -14,11 +14,21 @@ struct InterestedCharacter: Identifiable, Equatable {
     /// '여자친구'가 어긋날 수 있다. 못 받아 오면 빈 배열이다 — 호출부는 그걸 '아무도 없음'과
     /// 구분해서 다뤄야 한다(구독 정리 같은 파괴적 동작의 근거로 쓰면 안 된다).
     static func loadAll() async -> [InterestedCharacter] {
-        async let followed = try? FollowAPI.following()
-        async let talked = try? ConversationAPI.list()
+        async let followed = FollowAPI.following()
+        async let talked = ConversationAPI.list()
 
-        let followRows = (await followed) ?? []
-        let talkRows = (await talked) ?? []
+        var followRows: [FollowAPI.Row] = []
+        var talkRows: [ConversationRow] = []
+        do {
+            followRows = try await followed
+        } catch {
+            AppTrace.record(error, context: "관심 목록(팔로우)")
+        }
+        do {
+            talkRows = try await talked
+        } catch {
+            AppTrace.record(error, context: "관심 목록(대화)")
+        }
 
         // 두 목록 모두 캐릭터마다 단계를 싣고 온다. 지나가는 김에 캐시를 채운다 —
         // MY 탭·채팅 목록의 여자친구 구분이 이 값을 본다.

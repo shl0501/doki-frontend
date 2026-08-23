@@ -158,11 +158,21 @@ struct CallConnectingView: View {
         }
 
         // 사진 먼저 — 배경이 비어 있는 시간을 없앤다.
-        if let detail = try? await CharacterProfileAPI.fetch(characterID: cid) {
-            photoURL = detail.photoURL
+        do {
+            photoURL = try await CharacterProfileAPI.fetch(characterID: cid).photoURL
+        } catch {
+            AppTrace.record(error, context: "프로필 사진 cid=\(cid)")
         }
 
-        let clips = try? await CallClipsAPI.fetch(characterID: cid, stage: stage.index)
+        // 이 단계의 클립 세트. 실패하면 이전 단계 영상이 그대로 돌아 '단계를 골랐는데
+        // 옛날 영상이 나온다'로 보인다 — 조용히 삼키면 원인을 찾을 수가 없다.
+        var clips: CallClips?
+        do {
+            clips = try await CallClipsAPI.fetch(characterID: cid, stage: stage.index)
+            AppTrace.send("클립 세트 cid=\(cid) stage=\(stage.index)")
+        } catch {
+            AppTrace.record(error, context: "클립 세트 cid=\(cid) stage=\(stage.index)")
+        }
 
         if let clips {
             // 발화 영상과 나머지 대기 영상은 붙잡지 않는다 — 필요해지는 건 한참 뒤다.

@@ -37,9 +37,14 @@ struct SettingsView: View {
     }
 
     private func loadMe() async {
-        guard let profile = try? await MemberAPI.me() else { return }
-        me = profile
-        creditBalance = profile.creditBalance
+        do {
+            let profile = try await MemberAPI.me()
+            me = profile
+            creditBalance = profile.creditBalance
+        } catch {
+            // 실패하면 잔액이 0 으로 남는다 — 정말 0 인 것과 구분이 안 된다.
+            AppTrace.record(error, context: "회원 정보")
+        }
     }
 
     private func loadInterested() async {
