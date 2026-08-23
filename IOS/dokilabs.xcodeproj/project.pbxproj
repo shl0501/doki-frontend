@@ -97,6 +97,7 @@
 				173F1B052FE917D600A78738 /* Sources */,
 				173F1B062FE917D600A78738 /* Frameworks */,
 				173F1B072FE917D600A78738 /* Resources */,
+				DE0000000000000000000050 /* Upload Crashlytics dSYM */,
 			);
 			buildRules = (
 			);
@@ -113,6 +114,8 @@
 				DE0000000000000000000012 /* KakaoSDKUser */,
 				DE0000000000000000000031 /* WebRTC */,
 				DE0000000000000000000041 /* FirebaseMessaging */,
+				DE0000000000000000000042 /* FirebaseCrashlytics */,
+				DE0000000000000000000043 /* FirebaseAnalytics */,
 			);
 			productName = dokilabs;
 			productReference = 173F1B092FE917D600A78738 /* dokilabs.app */;
@@ -167,6 +170,30 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		DE0000000000000000000050 /* Upload Crashlytics dSYM */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}",
+				"$(SRCROOT)/dokilabs/GoogleService-Info.plist",
+			);
+			name = "Upload Crashlytics dSYM";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# 크래시 리포트에 심볼을 붙이려면 dSYM 을 올려야 한다.\n# 없으면 스택이 주소만 나와 읽을 수 없다. SPM 경로는 빌드마다 달라 찾아서 실행한다.\nRUN=$(find \"${BUILD_DIR%Build/*}SourcePackages/checkouts\" -name upload-symbols -type f 2>/dev/null | head -1)\nif [ -z \"$RUN\" ]; then echo \"warning: upload-symbols 없음 — dSYM 업로드 건너뜀\"; exit 0; fi\n\"$RUN\" -gsp \"${PROJECT_DIR}/dokilabs/GoogleService-Info.plist\" -p ios \"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		173F1B052FE917D600A78738 /* Sources */ = {
@@ -454,6 +481,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = DE0000000000000000000040 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseMessaging;
+		};
+		DE0000000000000000000042 /* FirebaseCrashlytics */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DE0000000000000000000040 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCrashlytics;
+		};
+		DE0000000000000000000043 /* FirebaseAnalytics */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DE0000000000000000000040 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAnalytics;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
