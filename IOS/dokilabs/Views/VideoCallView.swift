@@ -341,19 +341,11 @@ struct VideoCallView: View {
             // 여자친구는 오를 단계가 없어 미션이 의미 없다.
             // 대신 이름과, 지금 어느 단계에서 만나고 있는지를 보여준다.
             if RelationshipStage.isGirlfriend(character.id) {
-                VStack(spacing: 1) {
-                    Text(character.name)
-                        .font(.app(17, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-
-                    if let stage {
-                        Text(stage.name)
-                            .font(.app(10, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.7))
-                            .lineLimit(1)
-                    }
-                }
+                // 이미 여자친구다. 단계도 미션도 끝난 얘기라 이름만 남긴다.
+                Text(character.name)
+                    .font(.app(17, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
             } else {
                 VStack(spacing: 2) {
                     missionBar
@@ -369,42 +361,46 @@ struct VideoCallView: View {
 
             Spacer(minLength: 4)
 
-            // 고백이 곧 이 통화의 미션이자 끝이다. 예고 문구와 별도 버튼을 두는 대신
-            // 여기 하나로 합쳤다 — 누르면 고백하고, 그 결과가 곧 통화 결과가 된다.
-            //
-            // 10턴째에 자동으로 넘어가던 것도 없앴다. 마지막 대사를 읽기도 전에 화면이
-            // 바뀌어서 무엇 때문에 그 결과가 나왔는지 볼 틈이 없었다.
-            Button { showConfessConfirm = true } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 11, weight: .bold))
-                    Text("고백하기")
-                        .font(.app(12, weight: .bold))
+            // 여자친구가 되면 고백할 일이 없다. 비활성으로 남겨 두면
+            // '눌러야 하는데 안 눌리는 것'으로 읽히므로 아예 지운다.
+            if !RelationshipStage.isGirlfriend(character.id) {
+                // 고백이 곧 이 통화의 미션이자 끝이다. 예고 문구와 별도 버튼을 두는 대신
+                // 여기 하나로 합쳤다 — 누르면 고백하고, 그 결과가 곧 통화 결과가 된다.
+                //
+                // 10턴째에 자동으로 넘어가던 것도 없앴다. 마지막 대사를 읽기도 전에 화면이
+                // 바뀌어서 무엇 때문에 그 결과가 나왔는지 볼 틈이 없었다.
+                Button { showConfessConfirm = true } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("고백하기")
+                            .font(.app(12, weight: .bold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, canConfess ? 14 : 11)
+                    .frame(height: 34)
+                    .background(
+                        LinearGradient(
+                            colors: canConfess
+                                ? [Self.romancePink, Color(red: 1, green: 0.45, blue: 0.42)]
+                                : [.white.opacity(0.22), .white.opacity(0.22)],
+                            startPoint: .leading, endPoint: .trailing
+                        ),
+                        in: Capsule()
+                    )
+                    .shadow(
+                        color: canConfess ? Self.romancePink.opacity(0.45) : .black.opacity(0.25),
+                        radius: canConfess ? 12 : 8, y: 3
+                    )
+                    .scaleEffect(canConfess && turnsExhausted ? 1.06 : 1)
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, canConfess ? 14 : 11)
-                .frame(height: 34)
-                .background(
-                    LinearGradient(
-                        colors: canConfess
-                            ? [Self.romancePink, Color(red: 1, green: 0.45, blue: 0.42)]
-                            : [.white.opacity(0.22), .white.opacity(0.22)],
-                        startPoint: .leading, endPoint: .trailing
-                    ),
-                    in: Capsule()
-                )
-                .shadow(
-                    color: canConfess ? Self.romancePink.opacity(0.45) : .black.opacity(0.25),
-                    radius: canConfess ? 12 : 8, y: 3
-                )
-                .scaleEffect(canConfess && turnsExhausted ? 1.06 : 1)
+                .buttonStyle(.plain)
+                // 몇 마디는 나눠 봐야 고백이 성립한다. 눌러도 아무 일이 없으면 고장으로
+                // 읽히므로, 그 전에는 눌리지 않는다는 걸 흐린 색으로 보여 준다.
+                .disabled(!canConfess)
+                .animation(.spring(response: 0.35, dampingFraction: 0.7), value: canConfess)
+                .animation(.spring(response: 0.35, dampingFraction: 0.7), value: turnsExhausted)
             }
-            .buttonStyle(.plain)
-            // 몇 마디는 나눠 봐야 고백이 성립한다. 눌러도 아무 일이 없으면 고장으로
-            // 읽히므로, 그 전에는 눌리지 않는다는 걸 흐린 색으로 보여 준다.
-            .disabled(!canConfess)
-            .animation(.spring(response: 0.35, dampingFraction: 0.7), value: canConfess)
-            .animation(.spring(response: 0.35, dampingFraction: 0.7), value: turnsExhausted)
         }
     }
 
@@ -473,9 +469,6 @@ struct VideoCallView: View {
 
     /// 알릴 게 있을 때만 안내를 띄운다. 고백 전 카운트다운은 재촉처럼 읽혀 뺐다.
     private var stageHintContent: (String, String, Color)? {
-        if RelationshipStage.isGirlfriend(character.id) {
-            return ("heart.fill", "여자친구와의 통화예요", Self.romancePink)
-        }
         return nil
     }
 
