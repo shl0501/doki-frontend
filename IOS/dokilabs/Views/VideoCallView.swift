@@ -729,6 +729,14 @@ struct VideoCallView: View {
                 .foregroundStyle(.white)
                 .lineLimit(1 ... 5)
                 .focused($inputFocused)
+                // 리턴키로도 보낸다. 여러 줄 입력에서는 onSubmit 이 안 오고 개행이
+                // 들어오므로, 끝에 붙은 개행을 전송 신호로 읽는다. 줄이 길어질 때
+                // 자라는 건 자동 줄바꿈이 맡으니 수동 개행을 잃어도 아쉽지 않다.
+                .onChange(of: input) { _, text in
+                    guard text.hasSuffix("\n") else { return }
+                    input = String(text.dropLast())
+                    if canSend { sendMessage() }
+                }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .frame(minHeight: 44)
@@ -946,6 +954,9 @@ struct VideoCallView: View {
 
         appendMessage(fromMe: true, text: trimmed)
         input = ""
+        // 다 쳤으면 키보드는 내려간다. 통화 화면은 얼굴이 주인공이라
+        // 보낸 뒤에도 키보드가 화면 절반을 차지하고 있을 이유가 없다.
+        inputFocused = false
 
         Task {
             isSending = true
