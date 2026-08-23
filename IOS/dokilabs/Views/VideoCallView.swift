@@ -27,7 +27,6 @@ struct VideoCallView: View {
     @State private var posterURL: URL?
     /// 립싱크 세그먼트를 AVPlayer 에 먹이는 로컬 HLS 주소. 세트가 없으면 nil 이고
     /// 예전처럼 통짜 클립을 튼다.
-    @State private var lipsyncURL: URL?
     @State private var lipTicker: Task<Void, Never>?
     /// 이번 턴에 말하기 뒤로 붙일 행동 클립. 답변이 오는 즉시 서버가 골라 준다.
     @State private var followupURL: URL?
@@ -42,8 +41,22 @@ struct VideoCallView: View {
     @State private var followupRange: (start: Double, seconds: Double)?
     /// 클립 재생 배속. 10초짜리 감정 클립이 늘어져 보여서 조금 빠르게 튼다.
     private static let clipRate: Float = 1.35
+    /// 지금 클립에 적용할 배속. 말하기 클립은 배경 연출이라 원속도로 둔다.
+    @State private var followupRate: Float = 1.35
     /// 재생이 끝나면 idle 을 이 무드로 잇는다. 좋은 클립 뒤엔 좋은 idle.
     @State private var followupMood: String?
+    /// 지금 오버레이가 어떤 갈래인가 — speaking 만 TTS 종료에 맞춰 끊는다.
+    @State private var followupKind: String?
+    /// 지금 턴의 번호. 새 답변이 올 때마다 올라간다.
+    ///
+    /// 클립 선택·다운로드에 1~2초 걸리는데 그 사이 사용자가 다음 메시지를 보내면
+    /// 지난 턴의 클립이 뒤늦게 화면에 얹힌다. 세대가 다르면 그냥 버린다.
+    @State private var turnSeq = 0
+    /// 이번 턴에 이미 행동을 고른 발화. 한 대화에 하나만 고른다.
+    ///
+    /// applyPlayback 이 한 턴에 두 번 불리는 경우가 있어(재시도·화면 갱신) 같은
+    /// 발화로 선택이 두 번 나갔다. 그러면 클립이 연달아 두 개 뜬다.
+    @State private var pickedFor: String?
     /// 한 통화의 턴 제한. 남은 턴이 줄어드는 게 고백 타이밍의 긴장을 만든다.
     private static let maxTurns = 10
     /// 내가 보낸 메시지 수 = 소모한 턴.
@@ -187,7 +200,6 @@ struct VideoCallView: View {
             lipTicker?.cancel()
             playingFollowup = nil
             followupURL = nil
-            LipsyncServer.shared.stop()
         }
         .task {
             // 통화가 곧 미션이다. 시작을 서버에 남겨야 이번 판이 몇 단계에 도전하는지가
@@ -259,23 +271,16 @@ struct VideoCallView: View {
         // 두고, 교체 순간에는 보이기와 재생만 바꾼다. 립싱크가 없는 캐릭터도
         // 같은 오버레이를 쓴다 — 바탕만 다르다.
         ZStack {
-            if let lipsyncURL {
-                lipsyncLayer(lipsyncURL)
-            } else {
-                legacyVideoBackground
-            }
+            legacyVideoBackground
             if let armed = followupURL ?? playingFollowup {
                     ActionClipPlayerView(
                         videoURL: armed,
                         isPlaying: playingFollowup != nil,
                         playRange: followupRange,
-                        rate: Self.clipRate
+                        rate: followupRate
                     ) {
                         // 클립이 끝났다. 세워 뒀던 링을 같은 프레임에서 다시 돌린다.
-                        if let at = followupStartedAt {
-                            LipsyncServer.shared.shiftAnchor(by: Date().timeIntervalSince(at))
-                            followupStartedAt = nil
-                        }
+                        followupStartedAt = nil
                         playingFollowup = nil
                         followupRange = nil
                         // 좋은 클립 뒤엔 좋은 idle, 나쁜 클립 뒤엔 나쁜 idle 로 잇는다.
@@ -293,20 +298,6 @@ struct VideoCallView: View {
         }
     }
 
-    /// 입이 움직이는 세그먼트 링. 소리가 나는 동안만 talking 조각이 끼어든다.
-    ///
-    /// 전용 뷰를 쓴다 — RemoteVideoPlayerView 의 AVPlayerLooper 는 유한한 자산을
-    /// 전제해서 끝없는 라이브 HLS 를 물리면 재생이 시작되지 않는다.
-    private func lipsyncLayer(_ url: URL) -> some View {
-        LipsyncPlayerView(
-            playlistURL: url,
-            onTime: { t in
-                lipTime = t
-                lipTimeAt = Date()
-            },
-            isPaused: playingFollowup != nil
-        )
-    }
 
     private var legacyVideoBackground: some View {
         CallSessionVideoPlayerView(
@@ -641,6 +632,7 @@ struct VideoCallView: View {
         didConfess = false
         queuedResponses.removeAll()
         pendingResponses.removeAll()
+        pickedFor = nil
         input = ""
         Task { await loadGreetingIfNeeded() }
     }
@@ -774,7 +766,12 @@ struct VideoCallView: View {
     }
 
     /// 10턴을 다 썼는가. 다 썼으면 더 보내지 못하고 고백만 남는다.
-    private var turnsExhausted: Bool { usedTurns >= Self.maxTurns }
+    ///
+    /// 여자친구는 예외다 — 미션이 아니라 그냥 통화라서 턴 개념이 없다.
+    /// 여기서 잠그면 고백 버튼도 없는 화면이라 갈 곳이 없는 막다른 길이 된다.
+    private var turnsExhausted: Bool {
+        !RelationshipStage.isGirlfriend(character.id) && usedTurns >= Self.maxTurns
+    }
 
     /// 행동 영상도 버튼을 누르는 즉시 떠야 하므로 미리 받아 둔다.
     private func prefetchActionVideos() {
@@ -797,23 +794,16 @@ struct VideoCallView: View {
         guard let url = action.videoURL else { return }
         let playable = CallMediaCache.shared.playbackURL(for: url)
         CallMediaCache.shared.prefetchOrdered([url])
-        if lipsyncURL != nil {
-            // 세그먼트 통화 — 지정 행동은 누르는 즉시 링 위에 튼다.
-            AppTrace.send("지정 행동 \(action.label)")
-            followupRange = nil
-            followupMood = nil
-            playingFollowup = nil          // 도중이면 끊고 새로 튼다
-            followupStartedAt = Date()
-            playingFollowup = playable
-        } else {
-            queuedResponses.append(CallSessionQueueItem(id: UUID(), videoURL: playable))
-        }
+        // 누르는 즉시 배경 위에 튼다. 재생 중이면 끊고 새로 튼다.
+        AppTrace.send("지정 행동 \(action.label)")
+        followupRange = nil
+        followupMood = nil
+        followupRate = Self.clipRate
+        followupStartedAt = Date()
+        playingFollowup = playable
     }
 
-    /// 나가는 소리에 맞춰 입을 여닫는다.
-    ///
-    /// 50ms 마다 본다. 세그먼트가 0.5초라 그보다 잘게 봐도 화면에는 안 나타나지만,
-    /// 말이 시작되는 순간을 놓치면 그 조각을 통째로 놓친다.
+    /// 소리가 끝나는 순간을 잡는다. 그때 준비된 감정 클립을 튼다.
     private func startLipTracking() {
         lipTicker?.cancel()
         lipTicker = Task { @MainActor in
@@ -825,13 +815,26 @@ struct VideoCallView: View {
                     AppTrace.send("입 \(now ? "ON" : "OFF")")
                     // 말이 끝났다. 준비된 행동 클립이 있으면 링이 첫 프레임으로
                     // 돌아오는 순간에 갈아 끼운다.
-                    if !now, let url = followupURL {
-                        // 준비돼 있으면 바로 튼다 — 링이 한 바퀴 돌기를 기다리지 않는다.
-                        startFollowup(url)
+                    if !now {
+                        // TTS 가 멎었다. 말하기 영상이 돌고 있으면 여기서 끊는다 —
+                        // 소리 없이 입만 움직이는 15초를 끝까지 틀 이유가 없다.
+                        if followupKind == "speaking", playingFollowup != nil {
+                            AppTrace.send("말하기 영상 끊음 (TTS 종료)")
+                            playingFollowup = nil
+                            followupKind = nil
+                            if let m = followupMood, m != mood {
+                                mood = m
+                                prefetch(callClips?.idleURLs(mood: m) ?? [])
+                            }
+                            followupMood = nil
+                        }
+                        // 준비된 감정 클립이 있으면 바로 튼다.
+                        if let url = followupURL {
+                            startFollowup(url)
+                        }
                     }
                     was = now
                 }
-                LipsyncServer.shared.isTalking = now
                 ticks += 1
                 // 다리에 남은 발화 시간을 물어본다. 합성이 끝나야 값이 생기므로
                 // 계속 물어야 한다. 로컬 컨테이너라 200ms 마다도 부담이 없다.
@@ -860,7 +863,7 @@ struct VideoCallView: View {
     }
 
     private func startFollowup(_ url: URL) {
-        guard playingFollowup == nil else { return }
+        // 재생 중이어도 끊고 새 것을 튼다. 지난 턴이 화면을 붙잡고 있으면 안 된다.
         followupStartedAt = Date()
         playingFollowup = url
         followupURL = nil
@@ -885,15 +888,8 @@ struct VideoCallView: View {
             // 통째로 받을 필요가 없다 — 재생하면서 필요한 조각만 가져온다.
             // idle 매니페스트가 여러 벌이면 다 넘긴다. 한 벌만 쓰면 12초짜리 같은
             // 동작이 통화 내내 반복돼 티가 난다.
-            let manifests = clips.lipsyncManifests(mood: mood)
-            AppTrace.send("클립 mood=\(mood) 매니페스트=\(manifests.count)")
-            if !manifests.isEmpty {
-                lipsyncURL = await LipsyncServer.shared.start(manifests: manifests)
-                AppTrace.send("립싱크 시작 → \(lipsyncURL?.absoluteString ?? "nil")")
-            }
-            if lipsyncURL == nil {
-                prefetch(clips.idleURLs(mood: mood))
-            }
+            AppTrace.send("클립 mood=\(mood) idle=\(clips.idleURLs(mood: mood).count)")
+            prefetch(clips.idleURLs(mood: mood))
             // **립싱크와 무관하게** 돌아야 한다.
             //
             // 이 티커가 소리의 끝을 잡아 감정 클립을 트는 신호를 낸다. 예전에는
@@ -996,6 +992,15 @@ struct VideoCallView: View {
     /// 재생을 시작하는 콜백에 묶어 뒀는데, 클립 로딩이 막히면 답변이 영영 안 보였다.
     /// 대화는 영상이 없어도 성립해야 한다.
     private func applyPlayback(_ response: SendMessageResponse) {
+        // 새 턴이다. 지난 턴이 남긴 것은 재생 중이든 대기 중이든 다 버린다 —
+        // 사용자가 말을 끊고 다음 얘기를 시작했으니 화면도 따라가야 한다.
+        turnSeq += 1
+        playingFollowup = nil
+        followupURL = nil
+        followupRange = nil
+        followupMood = nil
+        followupStartedAt = nil
+
         for text in response.replyTexts where !text.isEmpty {
             appendMessage(fromMe: false, text: text)
         }
@@ -1015,15 +1020,6 @@ struct VideoCallView: View {
         // 회선이 열려 있으면 **실제로 나가는 소리**를 재서 연다(startLipTracking).
         // 여기서 할 일이 없다. 회선이 없어 mp3 를 트는 경우에만 글자 수 추정치로
         // 대신한다 — AVPlayer 가 트는 소리는 오디오 장치를 안 거쳐서 잴 수가 없다.
-        if lipsyncURL != nil, !voice.isConnected {
-            let talkFor = Self.estimatedSpeechDuration(for: response.replyTexts)
-            LipsyncServer.shared.isTalking = true
-            Task {
-                try? await Task.sleep(nanoseconds: UInt64(talkFor * 1_000_000_000))
-                LipsyncServer.shared.isTalking = false
-            }
-        }
-
         // 말하기 뒤에 붙일 행동 클립을 지금 고르러 보낸다.
         //
         // 답변에 끼워 오지 않고 따로 부르는 이유는 지연이다 — 이 클립은 말이 끝난
@@ -1031,6 +1027,10 @@ struct VideoCallView: View {
         // 고르기(가벼운 모델)와 내려받기(8MB 남짓)가 다 끝난다.
         if let cid = Int(character.id) {
             let texts = response.replyTexts.joined(separator: " ")
+            // 같은 발화로는 한 번만 고른다.
+            guard pickedFor != texts else { return }
+            pickedFor = texts
+            let mine = turnSeq
             Task { @MainActor in
                 let pickAt = Date()
                 guard let pick = await FollowupClipAPI.pick(characterID: cid, replyText: texts, stage: stage?.index),
@@ -1040,6 +1040,11 @@ struct VideoCallView: View {
                     format: "⏱ 클립 추론 %.2f초 → \(pick.kind)/\(clip.clipKey)",
                     Date().timeIntervalSince(pickAt)
                 ))
+                // 고르는 사이에 다음 턴이 시작됐으면 이 결과는 버린다.
+                guard mine == turnSeq else {
+                    AppTrace.send("지난 턴 클립 폐기 \(clip.clipKey)")
+                    return
+                }
                 let downAt = Date()
                 let cached = CallMediaCache.shared.isCached(url)
                 CallMediaCache.shared.prefetch([url]) {
@@ -1052,25 +1057,25 @@ struct VideoCallView: View {
                 followupMood = pick.mood
 
                 if pick.kind == "speaking" {
-                    // 감정이 안 잡힌 평범한 말 — 말하는 영상을 TTS 가 나오는 동안 튼다.
-                    // 원본이 12초(정재생+역재생)라 가운데 6초만 쓴다. 끝 시각은 안 맞춘다.
-                    // 말하기 원본이 15초라 가운데 6초는 4.5~10.5초 구간이다.
-                    followupRange = (start: 4.5, seconds: 6)
+                    // 감정이 안 잡힌 평범한 말 — 말하는 영상을 TTS 가 나오는 동안만.
+                    // 원속도로 틀되, 소리가 멎으면 아래 티커가 곧바로 끊는다.
+                    followupRange = nil
+                    followupRate = 1.0
+                    followupKind = "speaking"
                     startFollowup(playable)
                 } else {
-                    // 감정 클립 — 말이 끝나는 순간 준비돼 있으면 바로 튼다.
+                    // 감정 클립 — 말이 끝나는 순간 준비돼 있으면 바로 튼다. 배속.
                     followupRange = nil
+                    followupRate = Self.clipRate
+                    followupKind = "emotion"
                     followupURL = playable
                 }
             }
         }
 
-        // 세그먼트로 도는 통화는 클립을 쓰지 않는다.
-        //
-        // 입이 움직이는 링이 이미 화면을 채우고 있어서, 여기서 클립을 큐에 넣어도
-        // 트는 곳이 없다. 그런데 받기는 받아서 회선만 잡아먹고 있었다 — 지금 나가야
-        // 할 음성과 경쟁한다.
-        guard lipsyncURL == nil else { return }
+        // 예전 재생 계획(reaction → speaking → followup)은 쓰지 않는다.
+        // 지금은 감정 클립 하나를 골라 오버레이로 튼다.
+        return
 
         guard let plan = response.playback else { return }
 
