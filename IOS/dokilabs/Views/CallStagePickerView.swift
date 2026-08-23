@@ -98,14 +98,16 @@ struct CallStagePickerView: View {
                 }
                 .buttonStyle(.plain)
 
-                Text("어느 단계에서 만날까요?")
+                Text(isGirlfriend ? "오늘은 어디서 만날까요?" : "어느 단계에서 만날까요?")
                     .font(.app(20, weight: .bold))
                     .foregroundStyle(AppTheme.primaryText)
 
                 Spacer()
             }
 
-            Text("단계마다 \(character.name)의 모습도 만나는 곳도 달라요")
+            Text(isGirlfriend
+                 ? "만나는 곳마다 \(character.name)의 모습이 달라요"
+                 : "단계마다 \(character.name)의 모습도 만나는 곳도 달라요")
                 .font(.app(13))
                 .foregroundStyle(AppTheme.secondaryText)
                 .padding(.leading, 44)
@@ -185,13 +187,15 @@ struct CallStagePickerView: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
-                    Text(stage.badge)
-                        .font(.app(11, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .frame(height: 26)
-                        .background(.black.opacity(0.4), in: Capsule())
-                        .overlay { Capsule().stroke(.white.opacity(0.28), lineWidth: 1) }
+                    if !isGirlfriend {
+                        Text(stage.badge)
+                            .font(.app(11, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .frame(height: 26)
+                            .background(.black.opacity(0.4), in: Capsule())
+                            .overlay { Capsule().stroke(.white.opacity(0.28), lineWidth: 1) }
+                    }
 
                     Spacer()
 
@@ -208,7 +212,9 @@ struct CallStagePickerView: View {
                 Spacer(minLength: 0)
 
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(stage.name)
+                    Text(isGirlfriend
+                         ? CallStoryline.of(stage: stage, characterName: character.name).place
+                         : stage.name)
                         .font(.app(26, weight: .bold))
                         .foregroundStyle(.white)
 
@@ -279,7 +285,9 @@ struct CallStagePickerView: View {
 
     private func caption(_ stage: CallStage) -> String {
         guard !stage.isUnlocked else {
-            return "지금 \(character.name)를 만날 수 있어요"
+            return isGirlfriend
+                ? "\(character.name)\(recallSuffix)"
+                : "지금 \(character.name)를 만날 수 있어요"
         }
         guard let previous = stage.previousName else {
             return "아직 잠긴 단계예요"
@@ -354,8 +362,13 @@ struct CallStagePickerView: View {
             guard let previous = stage.previousName else { return "아직 잠긴 단계예요" }
             return "'\(previous)'를 넘겨야 열려요"
         }
-        return "이 단계에서 통화하기"
+        return isGirlfriend ? "여기서 만나기" : "이 단계에서 통화하기"
     }
+
+    /// 여자친구 카드 밑줄 — 함께 갔던 곳이라는 뉘앙스.
+    private var recallSuffix: String { "와 추억이 있는 곳이에요" }
+
+    private var isGirlfriend: Bool { RelationshipStage.isGirlfriend(character.id) }
 
     // MARK: - Loading
 
