@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		173F1C482FEA601000A78738 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = A17F20022FE9200000A78738 /* GoogleSignIn */; };
 		17BD9E40303B9A8200BF83D2 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = DE0000000000000000000041 /* FirebaseMessaging */; };
+		17BDA04C303BAB9E00BF83D2 /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = DE0000000000000000000042 /* FirebaseCrashlytics */; };
+		17BDA04D303BAB9E00BF83D2 /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = DE0000000000000000000043 /* FirebaseAnalytics */; };
 		DE0000000000000000000020 /* KakaoSDKCommon in Frameworks */ = {isa = PBXBuildFile; productRef = DE0000000000000000000010 /* KakaoSDKCommon */; };
 		DE0000000000000000000021 /* KakaoSDKAuth in Frameworks */ = {isa = PBXBuildFile; productRef = DE0000000000000000000011 /* KakaoSDKAuth */; };
 		DE0000000000000000000022 /* KakaoSDKUser in Frameworks */ = {isa = PBXBuildFile; productRef = DE0000000000000000000012 /* KakaoSDKUser */; };
@@ -48,6 +50,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				17BDA04D303BAB9E00BF83D2 /* FirebaseAnalytics in Frameworks */,
+				17BDA04C303BAB9E00BF83D2 /* FirebaseCrashlytics in Frameworks */,
 				17BD9E40303B9A8200BF83D2 /* FirebaseMessaging in Frameworks */,
 				173F1C482FEA601000A78738 /* GoogleSignIn in Frameworks */,
 				DE0000000000000000000020 /* KakaoSDKCommon in Frameworks */,
