@@ -578,11 +578,21 @@ struct VideoCallView: View {
     private func actionCard(_ action: CallAction) -> some View {
         VStack(spacing: 8) {
             ZStack {
-                // 네모 안: 실제 영상 미리보기를 모자이크(블러)로 가림
+                // 네모 안: 실제 영상의 첫 프레임을 모자이크(블러)로 가림.
+                //
+                // 여기서 영상을 '틀면' 안 된다. 행동은 캐릭터당 17개고 칸마다 플레이어가
+                // 하나씩 붙는데, 통화 화면이 이미 물고 있는 플레이어까지 더하면 20개가
+                // 넘는다. 그만큼의 디코더가 동시에 열리면 AVFoundation 이 서로의 큐를
+                // 기다리다 멈추고, 메인 스레드까지 그 잠금에 걸려 화면 전체가 굳었다.
+                // 어차피 blur 16 을 먹여 움직임은 보이지도 않으므로 정지 프레임이면 족하다.
                 if let url = action.videoURL {
-                    RemoteVideoPlayerView(videoURL: url, isPlaying: true, isMuted: true)
-                        .blur(radius: 16)
-                        .scaleEffect(1.3)   // 블러 가장자리 투명 방지
+                    VideoThumbnailView(
+                        resourceName: nil,
+                        remoteURL: url,
+                        hue: Double(action.id % 12) / 12
+                    )
+                    .blur(radius: 16)
+                    .scaleEffect(1.3)   // 블러 가장자리 투명 방지
                 } else {
                     LinearGradient(
                         colors: [.gray.opacity(0.5), .black.opacity(0.6)],
@@ -1016,14 +1026,21 @@ struct VideoCallView: View {
         followupMood = nil
         followupStartedAt = nil
 
-        for text in response.replyTexts where !text.isEmpty {
-            appendMessage(fromMe: false, text: text)
+        // 한 턴의 답변은 **한 덩어리로** 넣는다.
+        //
+        // 조각마다 따로 넣으면 자막이 마지막 조각만 보여 준다(자막은 `messages.last`
+        // 하나만 그린다). 소리는 조각 전부가 이어서 나오므로, 앞 문단은 들리는데
+        // 화면에는 없는 상태가 됐다. 들리는 말과 보이는 말이 어긋나면 안 된다.
+        let whole = response.replyTexts
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        if !whole.isEmpty {
+            appendMessage(fromMe: false, text: whole)
         }
 
-        // 음성. 회선이 열려 있으면 스트리밍으로 받고, 아니면 예전처럼 mp3 를 튼다.
-        //
-        // 둘을 같이 틀면 겹쳐 들리므로 하나만 고른다. 스트리밍이 첫 소리까지 1초대라
-        // 열려 있는 한 그쪽이 낫다.
+        // 음성. 회선이 열려 있으면 서버가 이미 보냈다 — 앱은 입 열 준비만 한다.
+        // 아니면 예전처럼 mp3 를 튼다. 둘을 같이 틀면 겹쳐 들리므로 하나만 고른다.
         if voice.isConnected {
             Task { await streamSpeech(response.replyTexts) }
         } else {
