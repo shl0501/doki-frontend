@@ -329,33 +329,44 @@ struct ProfileView: View {
 
             Button(action: onVideoCall) {
                 HStack(spacing: 8) {
-                    Image(systemName: "video.fill")
+                    Image(systemName: callEnabled ? "video.fill" : "video.slash.fill")
                         .font(.system(size: 16, weight: .bold))
                     Text(callButtonTitle)
                         .font(.app(16, weight: .bold))
 
                     Spacer()
 
-                    HStack(spacing: 4) {
-                        Image(systemName: "diamond.fill")
-                            .font(.system(size: 10, weight: .bold))
-                        Text("\(Self.callCreditCost)")
-                            .font(.app(13, weight: .bold))
+                    if callEnabled {
+                        HStack(spacing: 4) {
+                            Image(systemName: "diamond.fill")
+                                .font(.system(size: 10, weight: .bold))
+                            Text("\(Self.callCreditCost)")
+                                .font(.app(13, weight: .bold))
+                        }
+                        .foregroundStyle(.white.opacity(0.92))
+                        .padding(.horizontal, 9)
+                        .frame(height: 24)
+                        .background(.black.opacity(0.22), in: Capsule())
                     }
-                    .foregroundStyle(.white.opacity(0.92))
-                    .padding(.horizontal, 9)
-                    .frame(height: 24)
-                    .background(.black.opacity(0.22), in: Capsule())
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(callEnabled ? .white : .white.opacity(0.55))
                 .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity)
                 .frame(height: 44)
-                .background(AppTheme.callButtonGradient, in: Capsule())
-                .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
-                .shadow(color: AppTheme.callGreen.opacity(0.28), radius: 12, y: 4)
+                .background {
+                    // 준비 안 된 캐릭터는 회색으로 눕힌다. 감추지 않는 이유는
+                    // "곧 열린다"를 알리는 편이 아무것도 없는 것보다 낫기 때문이다.
+                    if callEnabled {
+                        Capsule().fill(AppTheme.callButtonGradient)
+                    } else {
+                        Capsule().fill(.white.opacity(0.08))
+                    }
+                }
+                .overlay { Capsule().stroke(.white.opacity(callEnabled ? 0.25 : 0.12), lineWidth: 1) }
+                .shadow(color: AppTheme.callGreen.opacity(callEnabled ? 0.28 : 0), radius: 12, y: 4)
             }
             .buttonStyle(.plain)
+            .disabled(!callEnabled)
 
         }
         .padding(.horizontal, 14)
@@ -392,8 +403,13 @@ struct ProfileView: View {
 
     private static let romance = Color(red: 1.0, green: 0.38, blue: 0.56)
 
+    /// 서버가 준비됐다고 한 캐릭터만 통화를 연다. 응답이 오기 전에는 열어 둔다 —
+    /// 잠깐 눌러도 서버가 다시 막으므로, 깜빡였다 열리는 쪽이 거슬린다.
+    private var callEnabled: Bool { profileDetail?.callEnabled ?? true }
+
     private var callButtonTitle: String {
         if isGirlfriend { return "여자친구와 통화하기" }
+        guard callEnabled else { return "통화 준비 중" }
         return stageIndex == nil ? "영상통화 시작하기" : "영상통화 도전하기"
     }
 

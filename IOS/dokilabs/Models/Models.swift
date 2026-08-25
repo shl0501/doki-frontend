@@ -21,6 +21,9 @@ struct Character: Identifiable, Hashable {
     let posts: Int
     let online: Bool
     let hue: Double
+    /// 통화 버튼을 열어 줄지. 영상 세트나 대화 콘텐츠가 아직 없는 캐릭터는 false 다.
+    /// 서버가 정본이고, 값을 모르는 자리에서는 열어 둔다(서버가 다시 막는다).
+    var callEnabled: Bool = true
 
     static func == (lhs: Character, rhs: Character) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }

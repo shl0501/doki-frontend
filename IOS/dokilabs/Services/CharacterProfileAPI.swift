@@ -26,6 +26,8 @@ struct CharacterProfileDetail: Decodable, Equatable {
     let stagePreviewURLs: [String: String]
     /// 이 회원과 이 캐릭터의 관계 단계(0..3).
     let stage: Int
+    /// 통화 버튼을 열어 줄지. 영상 세트나 대화 콘텐츠가 아직 없는 캐릭터는 false 다.
+    let callEnabled: Bool
 
     enum CodingKeys: String, CodingKey {
         case id, name, handle, gender, age, job, height, description, hobby, likes, tmi
@@ -35,6 +37,7 @@ struct CharacterProfileDetail: Decodable, Equatable {
         case profileVideoURL = "profile_video_url"
         case stagePreviewURLs = "stage_preview_urls"
         case stage
+        case callEnabled = "call_enabled"
     }
 
     init(from decoder: Decoder) throws {
@@ -56,6 +59,7 @@ struct CharacterProfileDetail: Decodable, Equatable {
         profileVideoURL = try c.decodeIfPresent(String.self, forKey: .profileVideoURL)
         stagePreviewURLs = try c.decodeIfPresent([String: String].self, forKey: .stagePreviewURLs) ?? [:]
         stage = try c.decodeIfPresent(Int.self, forKey: .stage) ?? 0
+        callEnabled = try c.decodeIfPresent(Bool.self, forKey: .callEnabled) ?? true
     }
 
     var photoURL: URL? { profilePhotoURL.flatMap(URL.init(string:)) }

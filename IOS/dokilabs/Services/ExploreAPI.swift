@@ -4,6 +4,11 @@ import Foundation
 /// 백엔드 GET /api/v1/explore 응답과 1:1 대응.
 struct ExploreCharacter: Decodable, Identifiable, Equatable {
     let id: Int
+    /// 이 회원과의 관계 단계(0~3). 단계 캐시를 채우는 데 쓴다 — 대화방이 없는
+    /// 캐릭터도 탐색에서 바로 통화 도전으로 갈 수 있어야 한다.
+    let stage: Int?
+    /// 통화 버튼을 열어 줄지. 준비가 안 된 캐릭터는 false 다.
+    let callEnabled: Bool?
     let name: String?
     let handle: String?
     let gender: String?
@@ -22,10 +27,11 @@ struct ExploreCharacter: Decodable, Identifiable, Equatable {
     let tags: [String]
 
     enum CodingKeys: String, CodingKey {
-        case id, name, handle, gender, age, job, height, description, hobby, likes, tmi, tags
+        case id, stage, name, handle, gender, age, job, height, description, hobby, likes, tmi, tags
         case variants
         case profileVideoURL = "profile_video_url"
         case profilePhotoURL = "profile_photo_url"
+        case callEnabled = "call_enabled"
     }
 
     init(from decoder: Decoder) throws {
@@ -45,6 +51,8 @@ struct ExploreCharacter: Decodable, Identifiable, Equatable {
         profilePhotoURL = try c.decodeIfPresent(String.self, forKey: .profilePhotoURL)
         variants = try c.decodeIfPresent([String: String].self, forKey: .variants) ?? [:]
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        stage = try c.decodeIfPresent(Int.self, forKey: .stage)
+        callEnabled = try c.decodeIfPresent(Bool.self, forKey: .callEnabled)
     }
 }
 
@@ -59,7 +67,8 @@ extension ExploreCharacter {
             followers: "",
             posts: 0,
             online: false,
-            hue: 0.9
+            hue: 0.9,
+            callEnabled: callEnabled ?? true
         )
     }
 
@@ -143,6 +152,11 @@ enum ExploreAPI {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.timeoutInterval = 15
+        // 토큰을 싣는다. 안 실으면 서버가 비로그인으로 보고 관계 단계를 전부 0으로
+        // 내려주는데, 그 0이 단계 캐시를 덮어서 여자친구가 잠겨 보였다.
+        if let token = TokenStore.accessToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
 
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse,

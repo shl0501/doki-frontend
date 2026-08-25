@@ -27,6 +27,9 @@ struct SwipeView: View {
 
     private var isGirlfriend: Bool { RelationshipStage.isGirlfriend(character.id) }
 
+    /// 서버가 준비됐다고 한 캐릭터만 통화를 연다. 값이 없으면(구 응답) 열어 둔다.
+    private var callEnabled: Bool { character.callEnabled ?? true }
+
     private var isLiked: Bool { likedIDs.contains(character.id) }
 
     /// 관심 표시. 여기서 누른 좋아요가 MY 탭의 '관심있는 캐릭터'로 모인다.
@@ -385,16 +388,27 @@ struct SwipeView: View {
                 Track.openProfile(characterID: character.id, from: "explore_call")
                 onVideoCall(character)
             } label: {
-                Label(isGirlfriend ? "영상통화하기" : "통화 도전하기", systemImage: "video.fill")
+                Label(
+                    callEnabled ? (isGirlfriend ? "영상통화하기" : "통화 도전하기") : "통화 준비 중",
+                    systemImage: callEnabled ? "video.fill" : "video.slash.fill"
+                )
                     .font(.app(12, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.white.opacity(callEnabled ? 1 : 0.55))
                     .frame(maxWidth: .infinity)
                     .frame(height: 38)
-                    .background(AppTheme.callButtonGradient, in: Capsule())
-                    .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
-                    .shadow(color: AppTheme.callGreen.opacity(0.25), radius: 6, y: 2)
+                    .background {
+                        // 준비 안 된 캐릭터는 눌리지 않게 눕힌다.
+                        if callEnabled {
+                            Capsule().fill(AppTheme.callButtonGradient)
+                        } else {
+                            Capsule().fill(.white.opacity(0.08))
+                        }
+                    }
+                    .overlay { Capsule().stroke(.white.opacity(callEnabled ? 0.25 : 0.12), lineWidth: 1) }
+                    .shadow(color: AppTheme.callGreen.opacity(callEnabled ? 0.25 : 0), radius: 6, y: 2)
             }
             .buttonStyle(.plain)
+            .disabled(!callEnabled)
             .padding(.top, 12)
 
             HStack(spacing: 10) {
