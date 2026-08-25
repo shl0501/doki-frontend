@@ -45,13 +45,6 @@ struct CallClips: Decodable, Equatable {
     ///
     /// 첫 번째 것만 쓴다 — 세그먼트 재생은 링 하나를 계속 도는 구조라 여러 벌을
     /// 번갈아 틀 자리가 없다. 무드가 바뀌면 그때 다시 고른다.
-    /// 이 기분에 쓸 idle 립싱크 세트 **전부**. 하나만 쓰면 같은 12초가 계속 돈다.
-    func lipsyncManifests(mood: String) -> [URL] {
-        let pool = idle[mood] ?? []
-        let resolved = pool.isEmpty ? idle.values.flatMap { $0 } : pool
-        return resolved.compactMap(\.lipsyncManifestURL).compactMap(URL.init(string:))
-    }
-
     /// 말하기 클립. 감정이 안 잡히는 턴의 기본 연출이라 언제 필요할지 몰라
     /// idle 처럼 통화 시작 때 미리 받아 둔다.
     var speakingURLs: [URL] {
