@@ -3,14 +3,14 @@ import FirebaseMessaging
 import UIKit
 import UserNotifications
 
-/// FCM 푸시 배선. 지금 하는 일은 세 가지다 —
-/// Firebase 초기화, 알림 권한·APNs 등록, FCM 토큰 확보.
-///
-/// 토큰을 서버로 보내는 일은 아직 없다. 백엔드에 저장할 곳이 생기면
-/// `didReceiveRegistrationToken` 에서 올리면 된다. 그전까지는 로그로 남겨
-/// Firebase 콘솔의 '테스트 메시지'로 기기까지 오는지 확인할 수 있게 한다.
+/// FCM 푸시 배선. 하는 일은 넷이다 — Firebase 초기화, 알림 권한·APNs 등록,
+/// FCM 토큰 확보, 그 토큰을 서버에 등록.
 final class PushService: NSObject {
     static let shared = PushService()
+
+    /// 마지막으로 Firebase 가 준 토큰. 로그인이 늦게 끝나 등록을 못 했을 때
+    /// `PushTokenAPI.resend()` 가 이걸 집어 다시 올린다.
+    private(set) var currentToken: String?
 
     /// 앱 시작 시 한 번. GoogleService-Info.plist 가 번들에 있어야 한다 —
     /// 없으면 configure() 가 즉시 죽으므로, 파일이 없는 빌드에서는 조용히 건너뛴다.
@@ -41,8 +41,8 @@ final class PushService: NSObject {
 extension PushService: MessagingDelegate {
     func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
         guard let fcmToken else { return }
-        // 서버 저장 엔드포인트가 생기면 여기서 올린다 (POST /api/v1/me/push-token).
-        print("[push] FCM token: \(fcmToken)")
+        currentToken = fcmToken
+        Task { await PushTokenAPI.register(fcmToken) }
     }
 }
 

@@ -33,6 +33,9 @@ actor GuestSession {
                 let session = try await AuthAPI.signInAsGuest()
                 TokenStore.save(session: session, asGuest: true)
                 AuthLog.info("Guest session issued | memberId=\(session.member.id)")
+                // 이제 토큰을 붙일 주인이 생겼다. 푸시 토큰이 로그인보다 먼저
+                // 도착했다면 그때는 못 올렸으므로 여기서 다시 올린다.
+                await PushTokenAPI.resend()
             } catch {
                 AuthLog.error("Guest session failed | \(error.localizedDescription)")
             }
