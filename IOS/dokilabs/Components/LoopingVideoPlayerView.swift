@@ -862,6 +862,27 @@ final class CallSessionPlayerContainerView: UIView {
     ///
     /// 레이어가 비는 순간(아이템 교체·큐 자동 전환·재시작)은 길어야 몇 프레임이지만,
     /// 그동안 뒤가 검으면 눈에 확 띈다. 정지 프레임으로 덮으면 그 틈이 보이지 않는다.
+    /// backdrop 을 늘 "방금 나온 프레임"으로 유지한다.
+    ///
+    /// idle 클립이 다음 편으로 넘어가는 순간 플레이어 레이어가 한 프레임 비는데,
+    /// 그때 뒤에 깔린 그림이 그대로 비친다. 예전에는 그게 프로필 포스터라
+    /// 전혀 다른 사진이 번쩍였다. 0.5초마다 현재 프레임을 찍어 두면 이음새에
+    /// 비치는 것도 방금 그 장면이라 눈에 안 띈다.
+    private var freezeTimer: Timer?
+
+    override func removeFromSuperview() {
+        freezeTimer?.invalidate()
+        freezeTimer = nil
+        super.removeFromSuperview()
+    }
+
+    private func startFreezeRefresher() {
+        guard freezeTimer == nil else { return }
+        freezeTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            self?.captureFreezeFrame()
+        }
+    }
+
     private func captureFreezeFrame() {
         guard window != nil, videoStack.bounds.width > 1, videoStack.bounds.height > 1 else { return }
         // 실제로 영상이 떠 있을 때만 찍는다. 비어 있을 때 찍으면 검은 사각형을
@@ -898,6 +919,29 @@ final class CallSessionPlayerContainerView: UIView {
         let hadNone = idleURLs.isEmpty
         idleURLs = urls
         idleIndex = 0
+
+        // **미리 물려 둔 옛 목록의 아이템을 걷어낸다.**
+        //
+        // 목록만 갈아 끼우면 큐와 반대 슬롯에 이미 들어간 이전 단계 클립이 그대로
+        // 남는다. 3단계 통화 중에 1단계 영상이 튀어나오던 게 이것이다.
+        // 지금 화면에 나오는 것(currentItem)은 건드리지 않는다 — 그건 끊긴다.
+        if !hadNone {
+            let keep = Set(urls.map { CallMediaCache.shared.playbackURL(for: $0) })
+            for slot in [PlayerSlot.primary, .overlay] {
+                let p = player(for: slot)
+                for item in p.items() where item !== p.currentItem {
+                    guard let asset = item.asset as? AVURLAsset, !keep.contains(asset.url) else { continue }
+                    p.remove(item)
+                    idleItems.remove(ObjectIdentifier(item))
+                }
+            }
+            if let prepared = preparedIdle, !urls.contains(prepared.url) {
+                player(for: prepared.slot).removeAllItems()
+                preparedIdle = nil
+            }
+            topUpIdleQueue()
+        }
+
         if hadNone, !urls.isEmpty, mode == .placeholder, !isTransitioning {
             startIdleLoop()
         }
@@ -958,6 +1002,7 @@ final class CallSessionPlayerContainerView: UIView {
 
         topUpIdleQueue()
         primaryPlayer.rate = PlaybackRate.forward
+        startFreezeRefresher()
     }
 
     /// 재생 중인 편 뒤로 다음 1편을 항상 미리 넣어 둔다. AVQueuePlayer 가 미리 버퍼링하므로

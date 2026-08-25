@@ -106,8 +106,9 @@ final class ActionClipContainerView: UIView {
             let wall = r.seconds / Double(max(rate, 0.1))
             DispatchQueue.main.asyncAfter(deadline: .now() + wall) { [weak self] in self?.finish() }
         }
-        // 끝 알림이 안 오는 경우(디코딩 실패·빈 자산)에도 대기 링으로는 돌아가야 한다.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 14) { [weak self] in self?.finish() }
+        // 끝 알림이 안 오는 경우(디코딩 실패·빈 자산)에도 대기 화면으로는 돌아가야 한다.
+        // 말하기 클립이 15초 통짜라 그보다 넉넉해야 한다.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 17) { [weak self] in self?.finish() }
     }
 
     @available(*, unavailable)
