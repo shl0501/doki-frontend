@@ -28,6 +28,10 @@ final class CallMediaCache {
     private var urgentCount = 0
     /// 급한 것에 자리를 내주고 세워 둔 배경 줄. 급한 게 끝나면 여기서 이어 간다.
     private var parkedDrain: [URL]?
+    /// 배경 줄이 언제 시작했고 무엇을 받기로 했는지. 다 받은 뒤 총 시간을 알려 주려고 든다.
+    private var drainStartedAt: Date?
+    private var drainTargets: [URL] = []
+    private var drainDone: ((Double, Int64, Int) -> Void)?
     /// 이 URL 이 다 받아지기를 기다리고 있는 쪽들. 다 받으면 로컬 URL 을 들고 깨운다.
     private var waiters: [URL: [(URL) -> Void]] = [:]
 
@@ -94,6 +98,40 @@ final class CallMediaCache {
         DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { finish(remote) }
     }
 
+    /// 여러 편을 한꺼번에 받되, **다 끝나야** 알려 준다.
+    ///
+    /// 통화 시작 다운로드가 실제로 몇 초인지 재려고 둔 자리다. 한 편씩의 완료로는
+    /// "통화가 붙기까지 얼마나 기다렸나"를 알 수 없다 — 마지막 한 편이 기준이다.
+    /// 실패한 편은 세지 않는다(받힌 것만 ok 로 친다).
+    func prefetchAll(
+        _ remotes: [URL],
+        timeout: TimeInterval = 120,
+        onDone: @escaping (_ seconds: Double, _ bytes: Int64, _ ok: Int, _ total: Int) -> Void
+    ) {
+        let targets = Array(Set(remotes))
+        guard !targets.isEmpty else { onDone(0, 0, 0, 0); return }
+
+        let startedAt = Date()
+        var remaining = targets.count
+
+        for url in targets {
+            localURL(for: url, timeout: timeout) { [weak self] _ in
+                remaining -= 1
+                guard remaining == 0, let self else { return }
+                let done = targets.filter { self.isCached($0) }
+                let bytes = done.reduce(Int64(0)) { $0 + self.fileSize(of: $1) }
+                onDone(Date().timeIntervalSince(startedAt), bytes, done.count, targets.count)
+            }
+        }
+    }
+
+    /// 받아 둔 파일 크기. 없으면 0.
+    private func fileSize(of remote: URL) -> Int64 {
+        let local = fileURL(for: remote)
+        let attrs = try? FileManager.default.attributesOfItem(atPath: local.path)
+        return (attrs?[.size] as? NSNumber)?.int64Value ?? 0
+    }
+
     /// 앞에서부터 **하나씩 순서대로** 받는다.
     ///
     /// 셋을 동시에 걸면 좁은 회선을 나눠 쓰게 돼서 제일 먼저 필요한 것이 제일 늦게 도착한다.
@@ -122,10 +160,13 @@ final class CallMediaCache {
     ///
     /// 통화를 나가면 반드시 `stopDraining()` 으로 끊는다 — 안 그러면 화면을 떠난 뒤에도
     /// 수백 MB 를 계속 받는다.
-    func startDraining(_ remotes: [URL]) {
+    func startDraining(_ remotes: [URL], onDone: ((_ seconds: Double, _ bytes: Int64, _ total: Int) -> Void)? = nil) {
         lock.lock()
         drainToken += 1
         let token = drainToken
+        drainStartedAt = Date()
+        drainTargets = remotes
+        drainDone = onDone
         lock.unlock()
         drain(remotes, token: token)
     }
@@ -179,11 +220,32 @@ final class CallMediaCache {
         if let parked { drain(parked, token: token) }
     }
 
+    /// 배경 줄이 끝까지 갔다. 한 번만 알린다.
+    private func reportDrainFinished() {
+        lock.lock()
+        guard let startedAt = drainStartedAt, let done = drainDone else {
+            lock.unlock()
+            return
+        }
+        let targets = drainTargets
+        drainStartedAt = nil
+        drainDone = nil
+        drainTargets = []
+        lock.unlock()
+
+        let bytes = targets.reduce(Int64(0)) { $0 + fileSize(of: $1) }
+        done(Date().timeIntervalSince(startedAt), bytes, targets.count)
+    }
+
     private func drain(_ remotes: [URL], token: Int) {
         lock.lock()
         let alive = token == drainToken
         lock.unlock()
-        guard alive, let head = remotes.first else { return }
+        guard alive else { return }
+        guard let head = remotes.first else {
+            reportDrainFinished()
+            return
+        }
 
         // 급한 것이 받는 중이면 여기서 멈춰 서고, 그쪽이 끝나면 이어서 간다.
         lock.lock()

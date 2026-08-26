@@ -914,6 +914,16 @@ struct VideoCallView: View {
             // idle 매니페스트가 여러 벌이면 다 넘긴다. 한 벌만 쓰면 12초짜리 같은
             // 동작이 통화 내내 반복돼 티가 난다.
             AppTrace.send("클립 mood=\(mood) idle=\(clips.idleURLs(mood: mood).count)")
+
+            // ① 통화가 붙기까지 미리 받는 것 — idle + speaking. 마지막 한 편이 기준이다.
+            let startSet = clips.idleURLs(mood: mood) + clips.speakingURLs
+            CallMediaCache.shared.prefetchAll(startSet) { seconds, bytes, ok, total in
+                AppTrace.send(String(
+                    format: "⏱ 시작 다운로드 %.1f초 %d/%d편 %.0fMB",
+                    seconds, ok, total, Double(bytes) / 1_000_000
+                ))
+                cacheGeneration += 1
+            }
             prefetch(clips.idleURLs(mood: mood))
             // **립싱크와 무관하게** 돌아야 한다.
             //
@@ -931,8 +941,16 @@ struct VideoCallView: View {
             // 턴이 올 때마다 8MB 를 그 자리에서 받는 게 지금의 기다림이다. 미리 받아
             // 두면 서버가 고른 클립이 이미 손에 있을 확률이 올라간다. 회선을 다투지
             // 않도록 한 번에 한 편만 받는다.
-            AppTrace.send("배경 다운로드 시작 \(clips.backgroundURLs(mood: mood).count)편")
-            CallMediaCache.shared.startDraining(clips.backgroundURLs(mood: mood))
+            // ② 붙은 뒤 뒤에서 받는 것. 다 받는 데 얼마나 걸리는지가 이 통화의 여유다.
+            let background = clips.backgroundURLs(mood: mood)
+            AppTrace.send("배경 다운로드 시작 \(background.count)편")
+            CallMediaCache.shared.startDraining(background) { seconds, bytes, total in
+                AppTrace.send(String(
+                    format: "⏱ 배경 다운로드 완료 %.0f초 %d편 %.0fMB (평균 %.1fMB/s)",
+                    seconds, total, Double(bytes) / 1_000_000,
+                    seconds > 0 ? Double(bytes) / 1_000_000 / seconds : 0
+                ))
+            }
         } catch {
             // 실패 시 번들 placeholder 루프 유지
         }

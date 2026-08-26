@@ -17,12 +17,24 @@ enum AppConfig {
     /// Info.plist 에 없으면 개발 기본값으로 떨어진다 — 시뮬레이터는 맥의 localhost 에
     /// 닿지만 실기기는 안 닿으므로, 기기로 볼 때는 맥의 LAN 주소를 Secrets.xcconfig 에 넣는다.
     static var gatewayBaseURL: URL {
-        url(for: "GatewayBaseURL", fallback: "http://127.0.0.1:8090")
+        url(for: "GatewayBaseURL", fallback: sameHostAsAPI(port: 8090))
     }
 
     /// 음성 다리. 세션 등록과 "말해라"가 이쪽으로 간다.
     static var audioBridgeBaseURL: URL {
-        url(for: "AudioBridgeBaseURL", fallback: "http://127.0.0.1:8099")
+        url(for: "AudioBridgeBaseURL", fallback: sameHostAsAPI(port: 8099))
+    }
+
+    /// 게이트웨이·다리 주소를 따로 안 적었으면 **API 와 같은 호스트**로 본다.
+    ///
+    /// 셋 다 같은 맥에서 도는 게 개발 환경의 기본인데 주소를 세 군데 적게 해 두면
+    /// 하나만 고치고 나머지를 잊는다. 시뮬레이터에서는 셋 다 127.0.0.1 이라 티가 안 나고,
+    /// 실기기로 옮기는 순간 음성과 로그만 조용히 안 붙는다 — 찾기 어려운 쪽으로 고장난다.
+    private static func sameHostAsAPI(port: Int) -> String {
+        guard let raw = optionalString(for: "APIBaseURL"),
+              let host = URL(string: raw)?.host
+        else { return "http://127.0.0.1:\(port)" }
+        return "http://\(host):\(port)"
     }
 
     private static func url(for key: String, fallback: String) -> URL {
