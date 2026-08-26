@@ -203,7 +203,30 @@ struct ContentView: View {
     private func openVideoCall(_ character: Character) {
         chatRoomCharacter = character
         callStageReturnScreen = screen
-        screen = .callStagePicker
+
+        // 여자친구는 단계를 고르지 않는다.
+        //
+        // 단계는 원래 '넘어야 할 관문'이라 고르는 행위 자체가 도전 선언이었다.
+        // 다 넘고 나면 그 의미가 사라지고 '오늘 어디서 만날까'만 남는데, 그걸 매번
+        // 통화 전에 묻는 건 사귀는 사이에 어울리지 않는다. 아무 데서나 만나고,
+        // 마음이 바뀌면 통화하다 바꾼다(통화 화면의 갈아입기).
+        guard RelationshipStage.isGirlfriend(character.id) else {
+            screen = .callStagePicker
+            return
+        }
+
+        Task {
+            guard let cid = Int(character.id),
+                  let detail = try? await CharacterProfileAPI.fetch(characterID: cid),
+                  let index = LastCallStage.pick(character.id, from: detail.availableStages),
+                  let stage = CallStage.all(for: character.id).first(where: { $0.index == index })
+            else {
+                // 목록을 못 받았으면 고르게 한다 — 아무 단계나 넣고 빈 통화로 들어가는 것보다 낫다.
+                screen = .callStagePicker
+                return
+            }
+            beginConnecting(character, stage: stage)
+        }
     }
 
     /// 통화 화면으로 바로 넘기지 않고 연결 화면을 한 번 거친다.

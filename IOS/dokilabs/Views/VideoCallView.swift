@@ -3,11 +3,23 @@ import SwiftUI
 
 struct VideoCallView: View {
     let character: Character
-    /// 이번 통화를 하기로 한 관계 단계. 이 단계의 클립 세트로 통화가 돈다.
+    /// 통화를 시작할 때 정해진 관계 단계. 여자친구는 통화 중에 바꿀 수 있어서
+    /// 이건 '시작값'일 뿐이다 — 지금 도는 단계는 `activeStage` 를 봐야 한다.
     var stage: CallStage? = nil
     let onBack: () -> Void
     /// 결과 화면에서 프로필로 건너뛸 때 쓴다.
     var onProfile: () -> Void = {}
+
+    /// 통화 중에 갈아입은 단계. nil 이면 아직 시작값 그대로다.
+    @State private var liveStage: CallStage?
+    /// 지금 실제로 도는 단계.
+    private var activeStage: CallStage? { liveStage ?? stage }
+    /// 갈아입을 수 있는 단계들(서버가 세트 있는 것만 골라 준다)과 그 미리보기.
+    @State private var wardrobe: [Int] = []
+    @State private var wardrobePreviews: [Int: URL] = [:]
+    @State private var showWardrobe = false
+    /// 갈아입는 중 — 새 세트를 받아 오는 동안 잠깐 덮는다.
+    @State private var changing = false
 
     @State private var messages: [ChatMessage] = []
     @State private var input = ""
@@ -202,6 +214,9 @@ struct VideoCallView: View {
             await loadActions()
         }
         .task {
+            await loadWardrobe()
+        }
+        .task {
             // 회선을 미리 열어 둔다. 첫 답변이 올 때 열기 시작하면 그만큼 늦다.
             await voice.connect()
         }
@@ -216,7 +231,7 @@ struct VideoCallView: View {
             // 통화가 곧 미션이다. 시작을 서버에 남겨야 이번 판이 몇 단계에 도전하는지가
             // 정해지고, 끝날 때 그 단계까지 올릴 수 있다.
             guard let cid = Int(character.id) else { return }
-            Track.callStart(characterID: character.id, stage: stage?.index ?? 0)
+            Track.callStart(characterID: character.id, stage: activeStage?.index ?? 0)
             do {
                 callID = try await CallSessionAPI.start(characterID: cid).callID
             } catch {
@@ -224,6 +239,22 @@ struct VideoCallView: View {
                 // 관계만 안 오르는, 설명하기 어려운 상태가 된다.
                 AppTrace.record(error, context: "통화 시작 cid=\(cid)")
             }
+        }
+        .sheet(isPresented: $showWardrobe) {
+            WardrobeSheet(
+                character: character,
+                stages: wardrobe,
+                previews: wardrobePreviews,
+                current: activeStage?.index,
+                onPick: { index in
+                    showWardrobe = false
+                    changeStage(to: index)
+                }
+            )
+            .presentationDetents([.height(360)])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(.ultraThinMaterial)
+            .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $showActions) {
             actionSheet
@@ -376,7 +407,7 @@ struct VideoCallView: View {
                 VStack(spacing: 2) {
                     missionBar
                     turnText
-                    if let stage {
+                    if let stage = activeStage {
                         Text(stage.name)
                             .font(.app(9, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.6))
@@ -758,6 +789,22 @@ struct VideoCallView: View {
                         .overlay { Circle().stroke(.white.opacity(0.2), lineWidth: 1) }
                 }
                 .buttonStyle(.plain)
+
+                // 갈아입기 — 고를 게 둘 이상일 때만 낸다. 세트가 하나뿐인 캐릭터에게
+                // 버튼만 띄우면 눌렀을 때 바꿀 것이 없어 고장으로 읽힌다.
+                if wardrobe.count > 1 {
+                    Button {
+                        showWardrobe = true
+                    } label: {
+                        Image(systemName: "tshirt.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(.white.opacity(0.15), in: Circle())
+                            .overlay { Circle().stroke(.white.opacity(0.2), lineWidth: 1) }
+                    }
+                    .buttonStyle(.plain)
+                }
             }
 
             // 턴을 다 쓰면 왜 못 쓰는지를 자리표시자가 대신 말한다. 그냥 비활성만 하면
@@ -831,7 +878,7 @@ struct VideoCallView: View {
     private func loadActions() async {
         guard actions.isEmpty, let cid = Int(character.id) else { return }
         do {
-            actions = try await CallActionAPI.fetch(characterID: cid, stage: stage?.index)
+            actions = try await CallActionAPI.fetch(characterID: cid, stage: activeStage?.index)
             prefetchActionVideos()
         } catch {
             // 행동 없거나 실패 시 버튼 줄 숨김(빈 목록 유지)
@@ -929,6 +976,65 @@ struct VideoCallView: View {
         followupURL = nil
     }
 
+    /// 갈아입을 수 있는 단계와 미리보기를 받아 둔다.
+    ///
+    /// 1·2·3 이 늘 있다고 가정하면 안 된다 — 세트가 하나뿐인 캐릭터도 있고,
+    /// 클립이 몇 편뿐이라 통화가 성립하지 않는 단계도 있다. 서버가 걸러 준 목록만 쓴다.
+    private func loadWardrobe() async {
+        guard let cid = Int(character.id),
+              let detail = try? await CharacterProfileAPI.fetch(characterID: cid)
+        else { return }
+        wardrobe = detail.availableStages
+        var previews: [Int: URL] = [:]
+        for index in detail.availableStages {
+            // 미리보기가 없는 단계는 비워 둔다 — 시트가 프로필 사진으로 대신 채운다.
+            guard let url = detail.stagePreviewURL(stage: index) else { continue }
+            previews[index] = url
+        }
+        wardrobePreviews = previews
+    }
+
+    /// 통화 중에 세트를 갈아입는다.
+    ///
+    /// 세트가 통째로 바뀌므로 대기 영상부터 다시 받아야 한다. 그 사이 몇 초는
+    /// 스트리밍으로 도느라 버벅이는데, 그걸 그대로 보여 주면 고장으로 읽힌다.
+    /// 짧게 덮어 두고 새 대기 영상이 손에 들어오면 걷는다.
+    private func changeStage(to index: Int) {
+        guard index != activeStage?.index,
+              let cid = Int(character.id),
+              let next = CallStage.all(for: character.id).first(where: { $0.index == index })
+        else { return }
+
+        AppTrace.send("갈아입기 \(activeStage?.index ?? 0) → \(index)")
+        changing = true
+        liveStage = next
+        // 이전 단계 세트를 계속 받고 있으면 그건 이제 쓸 데가 없다.
+        CallMediaCache.shared.stopDraining()
+
+        Task {
+            defer { changing = false }
+            guard let clips = try? await CallClipsAPI.fetch(characterID: cid, stage: index) else {
+                return
+            }
+            callClips = clips
+            mood = "good"
+
+            // 새 세트의 대기 영상이 손에 들어와야 화면이 그 단계가 된다. 먼저 받는다.
+            let start = clips.idleURLs(mood: mood) + clips.speakingURLs
+            CallMediaCache.shared.prefetchAll(start) { seconds, bytes, ok, total in
+                AppTrace.send(String(
+                    format: "⏱ 갈아입기 다운로드 %.1f초 %d/%d편 %.0fMB",
+                    seconds, ok, total, Double(bytes) / 1_000_000
+                ))
+                cacheGeneration += 1
+            }
+            // 나머지는 뒤에서. 행동 목록도 단계마다 다르므로 같이 새로 받는다.
+            CallMediaCache.shared.startDraining(clips.backgroundURLs(mood: mood))
+            actions = (try? await CallActionAPI.fetch(characterID: cid, stage: index)) ?? []
+            prefetchActionVideos()
+        }
+    }
+
     private func loadPoster() async {
         guard posterURL == nil, let cid = Int(character.id) else { return }
         posterURL = try? await CharacterProfileAPI.fetch(characterID: cid).photoURL
@@ -941,7 +1047,7 @@ struct VideoCallView: View {
             return
         }
         do {
-            let clips = try await CallClipsAPI.fetch(characterID: cid, stage: stage?.index)
+            let clips = try await CallClipsAPI.fetch(characterID: cid, stage: activeStage?.index)
             callClips = clips
 
             // 립싱크 세트가 있으면 그쪽을 쓴다. 세그먼트가 0.5초라 통짜 클립처럼
@@ -1068,7 +1174,7 @@ struct VideoCallView: View {
         let response = try await ConversationAPI.send(
             characterID: cid,
             message: message,
-            stage: stage?.index,
+            stage: activeStage?.index,
             // 음성 회선이 열려 있으면 서버가 mp3 를 안 만든다 — 4초가 빠진다.
             ttsClientID: voice.isConnected ? voice.clientID : nil
         )
@@ -1135,7 +1241,7 @@ struct VideoCallView: View {
                 let pickAt = Date()
                 let picked = await FollowupClipAPI.pick(
                     characterID: cid, replyText: texts,
-                    userMessage: lastUserMessage, stage: stage?.index
+                    userMessage: lastUserMessage, stage: activeStage?.index
                 )
                 let pickSeconds = Date().timeIntervalSince(pickAt)
 

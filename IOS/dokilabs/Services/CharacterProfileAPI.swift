@@ -26,6 +26,10 @@ struct CharacterProfileDetail: Decodable, Equatable {
     let stagePreviewURLs: [String: String]
     /// 이 회원과 이 캐릭터의 관계 단계(0..3).
     let stage: Int
+    /// 실제로 세트가 있어 통화를 걸 수 있는 단계. 서버가 클립 수를 보고 거른 것이라
+    /// 1·2·3 이 늘 있다고 가정하면 안 된다 — 세트가 하나뿐인 캐릭터도 있고,
+    /// 관계 단계가 아닌 별도 세트(4)가 붙은 캐릭터도 있다.
+    let availableStages: [Int]
     /// 통화 버튼을 열어 줄지. 영상 세트나 대화 콘텐츠가 아직 없는 캐릭터는 false 다.
     let callEnabled: Bool
 
@@ -38,6 +42,7 @@ struct CharacterProfileDetail: Decodable, Equatable {
         case stagePreviewURLs = "stage_preview_urls"
         case stage
         case callEnabled = "call_enabled"
+        case availableStages = "available_stages"
     }
 
     init(from decoder: Decoder) throws {
@@ -59,6 +64,7 @@ struct CharacterProfileDetail: Decodable, Equatable {
         profileVideoURL = try c.decodeIfPresent(String.self, forKey: .profileVideoURL)
         stagePreviewURLs = try c.decodeIfPresent([String: String].self, forKey: .stagePreviewURLs) ?? [:]
         stage = try c.decodeIfPresent(Int.self, forKey: .stage) ?? 0
+        availableStages = try c.decodeIfPresent([Int].self, forKey: .availableStages) ?? []
         callEnabled = try c.decodeIfPresent(Bool.self, forKey: .callEnabled) ?? true
     }
 
