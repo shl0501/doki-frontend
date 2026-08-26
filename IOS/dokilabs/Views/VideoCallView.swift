@@ -19,6 +19,9 @@ struct VideoCallView: View {
     // 서버 통화 클립(ADR-0014). idle 은 현재 무드 풀만 플레이어에 넘긴다.
     @State private var callClips: CallClips?
     @State private var mood = "good"
+    /// 이번 턴을 보낸 시각. 소리가 처음 나오기까지 몇 초 걸렸는지 재려고 든다.
+    /// 첫 소리를 알리고 나면 비운다 — 한 턴에 한 번만 남긴다.
+    @State private var turnSentAt: Date?
     // 캐시에 새 파일이 떨어질 때마다 올려 로컬 URL로 갈아끼우게 만드는 트리거.
     @State private var cacheGeneration = 0
     // 응답 영상(reaction -> speaking -> followup)이 도는 동안 참. 이때는 전송을 막는다.
@@ -839,6 +842,13 @@ struct VideoCallView: View {
             while !Task.isCancelled {
                 let now = SpeechActivity.shared.isSpeaking
                 if now != was {
+                    if now, let sentAt = turnSentAt {
+                        AppTrace.send(String(
+                            format: "⏱ TTS 첫 소리 %.2f초 (전송 후)",
+                            Date().timeIntervalSince(sentAt)
+                        ))
+                        turnSentAt = nil
+                    }
                     AppTrace.send("입 \(now ? "ON" : "OFF")")
                     // 말이 끝났다. 준비된 행동 클립이 있으면 링이 첫 프레임으로
                     // 돌아오는 순간에 갈아 끼운다.
@@ -1039,6 +1049,9 @@ struct VideoCallView: View {
             ttsClientID: voice.isConnected ? voice.clientID : nil
         )
         AppTrace.send(String(format: "⏱ 채팅 왕복 %.2f초", Date().timeIntervalSince(sentAt)))
+        // 소리는 회선으로 따로 흘러온다. 글자가 도착한 시각과 첫 소리가 난 시각은
+        // 다르고, 사용자가 "느리다"고 느끼는 건 뒤엣것이다.
+        turnSentAt = sentAt
         applyPlayback(response)
     }
 

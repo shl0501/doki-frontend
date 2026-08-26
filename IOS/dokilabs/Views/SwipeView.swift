@@ -335,6 +335,10 @@ struct SwipeView: View {
                     .font(.app(28, weight: .bold))
                     .foregroundStyle(.white)
 
+                if let card = currentRemote {
+                    profileMeta(card)
+                }
+
                 if isGirlfriend {
                     HStack(spacing: 4) {
                         Image(systemName: "heart.fill")
@@ -355,20 +359,6 @@ struct SwipeView: View {
             }
 
             if let card = currentRemote {
-                HStack(spacing: 8) {
-                    if let age = card.age, !age.isEmpty {
-                        Text("\(age)세")
-                            .font(.app(13, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.9))
-                    }
-                    if let job = card.job, !job.isEmpty {
-                        Text(job)
-                            .font(.app(12, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.72))
-                    }
-                }
-                .padding(.top, 3)
-
                 if !card.displayTags.isEmpty {
                     HStack(spacing: 6) {
                         ForEach(card.displayTags.prefix(4), id: \.self) { tag in
@@ -449,6 +439,35 @@ struct SwipeView: View {
             .padding(.top, 8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func profileMeta(_ card: ExploreCharacter) -> some View {
+        let age = card.age?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let job = card.job?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+        if !age.isEmpty || !job.isEmpty {
+            HStack(spacing: 5) {
+                if !age.isEmpty {
+                    Text("\(age)세")
+                        .font(.app(13, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.9))
+                }
+
+                if !age.isEmpty && !job.isEmpty {
+                    Text("·")
+                        .font(.app(12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.62))
+                }
+
+                if !job.isEmpty {
+                    Text(job)
+                        .font(.app(12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .lineLimit(1)
+                }
+            }
+        }
     }
 
     private func advance(_ direction: SwipeDirection, width: CGFloat) {
