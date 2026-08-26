@@ -214,6 +214,7 @@ struct VideoCallView: View {
             await loadActions()
         }
         .task {
+            guard RelationshipStage.isGirlfriend(character.id) else { return }
             await loadWardrobe()
         }
         .task {
@@ -790,9 +791,16 @@ struct VideoCallView: View {
                 }
                 .buttonStyle(.plain)
 
-                // 갈아입기 — 고를 게 둘 이상일 때만 낸다. 세트가 하나뿐인 캐릭터에게
-                // 버튼만 띄우면 눌렀을 때 바꿀 것이 없어 고장으로 읽힌다.
-                if wardrobe.count > 1 {
+                // 갈아입기 — **여자친구일 때만.**
+                //
+                // 아직 단계를 오르는 중이면 이 통화가 어느 단계에 도전하는지가 곧
+                // 미션이다. 도중에 갈아입게 하면 1단계에 도전하다 3단계로 건너뛸 수
+                // 있어 단계 자체가 무의미해진다. 다 오른 뒤에야 단계는 '관문'이
+                // 아니라 '오늘 어디서 만날까'가 되고, 그때 비로소 바꿀 것이 된다.
+                //
+                // 고를 게 둘 이상일 때만 낸다. 세트가 하나뿐인 캐릭터에게 버튼만
+                // 띄우면 눌렀을 때 바꿀 것이 없어 고장으로 읽힌다.
+                if RelationshipStage.isGirlfriend(character.id), wardrobe.count > 1 {
                     Button {
                         showWardrobe = true
                     } label: {
