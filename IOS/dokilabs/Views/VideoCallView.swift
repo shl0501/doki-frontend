@@ -19,6 +19,8 @@ struct VideoCallView: View {
     // 서버 통화 클립(ADR-0014). idle 은 현재 무드 풀만 플레이어에 넘긴다.
     @State private var callClips: CallClips?
     @State private var mood = "good"
+    /// 이번 턴에 사용자가 한 말. 클립을 고를 때 캐릭터 대사와 함께 넘긴다.
+    @State private var lastUserMessage = ""
     /// 이번 턴을 보낸 시각. 소리가 처음 나오기까지 몇 초 걸렸는지 재려고 든다.
     /// 첫 소리를 알리고 나면 비운다 — 한 턴에 한 번만 남긴다.
     @State private var turnSentAt: Date?
@@ -1041,6 +1043,7 @@ struct VideoCallView: View {
         // 고른 단계를 함께 보낸다. 안 보내면 서버가 1단계 세트에서 반응·발화를 고르는데,
         // 대기 영상은 이 단계 것이라 클립이 넘어갈 때 의상이 바뀐다.
         let sentAt = Date()
+        lastUserMessage = message
         let response = try await ConversationAPI.send(
             characterID: cid,
             message: message,
@@ -1110,7 +1113,8 @@ struct VideoCallView: View {
             Task { @MainActor in
                 let pickAt = Date()
                 let picked = await FollowupClipAPI.pick(
-                    characterID: cid, replyText: texts, stage: stage?.index
+                    characterID: cid, replyText: texts,
+                    userMessage: lastUserMessage, stage: stage?.index
                 )
                 let pickSeconds = Date().timeIntervalSince(pickAt)
 

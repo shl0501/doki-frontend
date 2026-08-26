@@ -26,7 +26,11 @@ enum FollowupClipAPI {
         let mood: String?
     }
 
-    static func pick(characterID: Int, replyText: String, stage: Int?) async -> Pick? {
+    /// `userMessage` 는 그 턴에 사용자가 한 말이다. 캐릭터 대사만 보면 같은 "괜찮아요" 가
+    /// 웃음인지 서운함인지 안 갈린다 — 서버가 이 두 줄로 맥락을 만든다.
+    static func pick(
+        characterID: Int, replyText: String, userMessage: String, stage: Int?
+    ) async -> Pick? {
         guard !replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         var req = URLRequest(
             url: AppConfig.apiBaseURL.appending(path: "/api/v1/characters/\(characterID)/followup-clip")
@@ -38,6 +42,8 @@ enum FollowupClipAPI {
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         var body: [String: Any] = ["reply_text": replyText]
+        let trimmed = userMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { body["user_message"] = trimmed }
         if let stage { body["stage"] = stage }
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         guard let (data, _) = try? await URLSession.shared.data(for: req) else { return nil }
