@@ -86,15 +86,19 @@ final class ActionClipContainerView: UIView {
         playerLayer.player = player
         layer.addSublayer(playerLayer)
 
-        // 레이어가 그릴 준비가 된 순간이 곧 화면에 첫 프레임이 뜬 순간이다.
-        readyObservation = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) {
-            [weak self] layer, _ in
-            guard let self, layer.isReadyForDisplay, !self.announcedFirstFrame else { return }
+        let item = AVPlayerItem(url: videoURL)
+
+        // 아이템이 준비된 순간을 본다. 레이어의 isReadyForDisplay 를 보면 안 된다 —
+        // 물려만 둔 동안 이 뷰는 opacity 0 이라 iOS 가 레이어를 그리지 않고,
+        // 그리지 않으면 그 값은 영영 true 가 되지 않는다. 실제로 그것 때문에
+        // "첫 프레임 준비됨" 신호가 한 번도 오지 않아, 클립이 예전처럼 말이
+        // 끝나기를 기다렸다(자막 뜨고 몇 초 멈춘 것처럼 보이던 것이 이것이다).
+        readyObservation = item.observe(\.status, options: [.initial, .new]) {
+            [weak self] item, _ in
+            guard let self, item.status == .readyToPlay, !self.announcedFirstFrame else { return }
             self.announcedFirstFrame = true
             DispatchQueue.main.async { self.onFirstFrame?() }
         }
-
-        let item = AVPlayerItem(url: videoURL)
         observer = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
         ) { [weak self] _ in self?.finish() }
