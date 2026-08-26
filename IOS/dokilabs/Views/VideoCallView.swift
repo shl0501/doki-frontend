@@ -19,6 +19,8 @@ struct VideoCallView: View {
     // 서버 통화 클립(ADR-0014). idle 은 현재 무드 풀만 플레이어에 넘긴다.
     @State private var callClips: CallClips?
     @State private var mood = "good"
+    /// 이번 턴 클립이 손에 들어온 시각. 여기서부터 화면에 뜨기까지가 얼마인지 잰다.
+    @State private var clipReadyAt: Date?
     /// 이번 턴에 사용자가 한 말. 클립을 고를 때 캐릭터 대사와 함께 넘긴다.
     @State private var lastUserMessage = ""
     /// 이번 턴을 보낸 시각. 소리가 처음 나오기까지 몇 초 걸렸는지 재려고 든다.
@@ -293,7 +295,24 @@ struct VideoCallView: View {
                         videoURL: armed,
                         isPlaying: playingFollowup != nil,
                         playRange: followupRange,
-                        rate: followupRate
+                        rate: followupRate,
+                        onFirstFrame: {
+                            // 첫 프레임이 준비됐다 = 지금 틀면 검은 화면이 없다.
+                            //
+                            // 예전에는 여기서 말이 끝나기를 기다렸다. 감정 표현은 말을
+                            // 마치고 짓는 표정이라는 전제였는데, 실제로는 자막이 뜨고도
+                            // 몇 초 동안 화면이 그대로라 굳은 것처럼 보였다.
+                            // 고른 즉시 트는 게 낫다 — 말과 겹쳐도 화면은 살아 있다.
+                            if let armed = followupURL, playingFollowup == nil {
+                                if let readyAt = clipReadyAt {
+                                    AppTrace.send(String(
+                                        format: "⏱ 클립 재생 시작 %.2f초 (준비 완료 → 화면)",
+                                        Date().timeIntervalSince(readyAt)
+                                    ))
+                                }
+                                startFollowup(armed)
+                            }
+                        }
                     ) {
                         // 클립이 끝났다. 세워 뒀던 링을 같은 프레임에서 다시 돌린다.
                         followupStartedAt = nil
@@ -867,7 +886,9 @@ struct VideoCallView: View {
                             }
                             followupMood = nil
                         }
-                        // 준비된 감정 클립이 있으면 바로 튼다.
+                        // 감정 클립은 더 이상 여기서 기다리지 않는다 — 첫 프레임이
+                        // 준비되는 즉시 재생한다(onFirstFrame). 늦게 준비된 것만
+                        // 혹시 남아 있으면 여기서 마저 튼다.
                         if let url = followupURL {
                             startFollowup(url)
                         }
@@ -1141,6 +1162,7 @@ struct VideoCallView: View {
                 // 안 받혀 있으면 아래 playbackURL 이 원격을 돌려줘 **스트리밍으로 튼다** —
                 // 기다리지 않는다. 다만 그 버퍼링이 배경 다운로드와 회선을 나눠 쓰면
                 // 그만큼 늦으므로, fetchNow 가 받는 동안 배경 줄을 세워 준다.
+                clipReadyAt = Date()
                 CallMediaCache.shared.fetchNow(url) { _ in
                     let down = Date().timeIntervalSince(downAt)
                     // 한 줄로 총합까지 남긴다. 이 숫자가 캐릭터가 말하는 시간(6~10초)보다

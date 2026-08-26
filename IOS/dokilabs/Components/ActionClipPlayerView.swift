@@ -23,6 +23,10 @@ struct ActionClipPlayerView: UIViewRepresentable {
     /// 또렷해지면서 대화 흐름을 안 끊는다.
     var rate: Float = 1.0
     var videoGravity: AVLayerVideoGravity = .resizeAspectFill
+    /// 첫 프레임이 실제로 화면에 올라온 순간. "틀라고 시킨 때"와 "보이기 시작한 때"는
+    /// 다르고, 사용자가 보는 건 뒤엣것이다.
+    var onFirstFrame: (() -> Void)?
+    /// 마지막 인자라 호출부가 trailing closure 로 쓴다.
     var onFinished: (() -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -33,22 +37,30 @@ struct ActionClipPlayerView: UIViewRepresentable {
             rate: rate, videoGravity: videoGravity
         )
         view.onFinished = { context.coordinator.onFinished?() }
+        view.onFirstFrame = { context.coordinator.onFirstFrame?() }
         context.coordinator.onFinished = onFinished
+        context.coordinator.onFirstFrame = onFirstFrame
         return view
     }
 
     func updateUIView(_ uiView: ActionClipContainerView, context: Context) {
         context.coordinator.onFinished = onFinished
+        context.coordinator.onFirstFrame = onFirstFrame
         uiView.setPlaying(isPlaying)
     }
 
     final class Coordinator {
         var onFinished: (() -> Void)?
+        var onFirstFrame: (() -> Void)?
     }
 }
 
 final class ActionClipContainerView: UIView {
     var onFinished: (() -> Void)?
+    var onFirstFrame: (() -> Void)?
+    /// 첫 프레임은 한 번만 알린다.
+    private var announcedFirstFrame = false
+    private var readyObservation: NSKeyValueObservation?
 
     private let player = AVPlayer()
     private let playerLayer = AVPlayerLayer()
@@ -73,6 +85,14 @@ final class ActionClipContainerView: UIView {
         playerLayer.videoGravity = videoGravity
         playerLayer.player = player
         layer.addSublayer(playerLayer)
+
+        // 레이어가 그릴 준비가 된 순간이 곧 화면에 첫 프레임이 뜬 순간이다.
+        readyObservation = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) {
+            [weak self] layer, _ in
+            guard let self, layer.isReadyForDisplay, !self.announcedFirstFrame else { return }
+            self.announcedFirstFrame = true
+            DispatchQueue.main.async { self.onFirstFrame?() }
+        }
 
         let item = AVPlayerItem(url: videoURL)
         observer = NotificationCenter.default.addObserver(
