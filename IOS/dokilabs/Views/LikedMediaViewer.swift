@@ -95,13 +95,7 @@ struct LikedMediaViewer: View {
             pausedByTap.toggle()
         }
         .overlay {
-            if pausedByTap, item.isVideo, isCurrent {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 54, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .shadow(color: .black.opacity(0.4), radius: 8, y: 2)
-                    .allowsHitTesting(false)
-            }
+            PausedIndicator(isPaused: pausedByTap && item.isVideo && isCurrent)
         }
         .overlay(alignment: .bottomTrailing) {
             if item.isVideo {

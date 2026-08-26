@@ -511,3 +511,43 @@ private struct BurstFlyingHeartView: View {
         Double(1 - max(0, (t - 0.55) / 0.45))
     }
 }
+
+/// 눌러서 멈췄을 때 가운데 잠깐 떴다 사라지는 표시.
+///
+/// 계속 띄워 두면 정작 보려던 화면을 가린다. 멈췄다는 사실은 한 번 알려 주면 되고,
+/// 그다음부터는 멈춰 있는 화면 자체가 그걸 말한다. 다시 누르면 또 잠깐 뜬다.
+///
+/// 조건(활성 페이지인가·영상인가)은 호출부가 이미 알고 있으므로 `isPaused` 하나로
+/// 합쳐 받는다. 뷰를 조건부로 만들지 않고 늘 두는 건, 사라질 때도 사라지는 게
+/// 보여야 하기 때문이다 — `if` 로 걷어내면 페이드 없이 툭 끊긴다.
+struct PausedIndicator: View {
+    let isPaused: Bool
+    var size: CGFloat = 54
+
+    /// 이만큼 보였다가 사라진다.
+    private static let visibleSeconds: Double = 0.7
+
+    @State private var shown = false
+
+    var body: some View {
+        Image(systemName: "play.fill")
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.9))
+            .shadow(color: .black.opacity(0.4), radius: 8, y: 2)
+            .opacity(shown ? 1 : 0)
+            .scaleEffect(shown ? 1 : 0.86)
+            // 뜰 때는 빠르게, 질 때는 천천히. 눈에 띄되 거슬리지 않는다.
+            .animation(.easeOut(duration: shown ? 0.12 : 0.32), value: shown)
+            .allowsHitTesting(false)
+            .task(id: isPaused) {
+                guard isPaused else {
+                    shown = false
+                    return
+                }
+                shown = true
+                try? await Task.sleep(nanoseconds: UInt64(Self.visibleSeconds * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                shown = false
+            }
+    }
+}

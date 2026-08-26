@@ -356,13 +356,10 @@ private struct ShortPageView: View {
             Color.clear
                 .contentShape(Rectangle())
                 .overlay {
-                    if isPausedManually, isActive, hasVideo {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 56, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.9))
-                            .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
-                            .allowsHitTesting(false)
-                    }
+                    PausedIndicator(
+                        isPaused: isPausedManually && isActive && hasVideo,
+                        size: 56
+                    )
                 }
                 .onTapGesture(count: 2) {
                     doubleTapLike()

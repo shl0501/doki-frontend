@@ -1215,13 +1215,7 @@ private struct GalleryViewer: View {
             }
 
             // 눌러서 멈췄을 때만 표시한다. 자동으로 멈춘 건 화면 밖이라 보일 일이 없다.
-            if pausedByTap, currentItem(post)?.isVideo == true {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 54, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .shadow(color: .black.opacity(0.4), radius: 8, y: 2)
-                    .allowsHitTesting(false)
-            }
+            PausedIndicator(isPaused: pausedByTap && currentItem(post)?.isVideo == true)
 
             VStack {
                 Spacer()
