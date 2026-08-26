@@ -66,6 +66,13 @@ struct VideoCallView: View {
     @State private var followupRate: Float = 1.4
     /// 재생이 끝나면 idle 을 이 무드로 잇는다. 좋은 클립 뒤엔 좋은 idle.
     @State private var followupMood: String?
+    /// 곰곰히 클립을 번갈아 쓰기 위한 커서. 지금은 클립이 하나뿐이라 늘 같은 것이
+    /// 나오지만, `thinking_bad` 가 등록되면 이 값만으로 교차가 시작된다.
+    @State private var thinkingCursor = 0
+    /// 지금 오버레이가 "기다리는 중" 클립인가. 새 턴이 와도 이건 지우지 않는다 —
+    /// 답(2.5초)과 행동 선택(1초)이 따로 도착하는데, 답에서 지우면 그 1초 동안
+    /// 대기 영상이 보였다가 다시 클립으로 넘어가 두 번 튄다.
+    @State private var thinkingActive = false
     /// 지금 오버레이가 어떤 갈래인가 — speaking 만 TTS 종료에 맞춰 끊는다.
     @State private var followupKind: String?
     /// 지금 턴의 번호. 새 답변이 올 때마다 올라간다.
@@ -747,20 +754,23 @@ struct VideoCallView: View {
         // 자막·마이크·행동은 잠깐 비켜 주고, 그 폭을 입력창이 다 차지한다.
         HStack(alignment: .bottom, spacing: 8) {
             if !inputFocused {
+                // 자막 켜고 끄기.
+                //
+                // 예전에는 이 버튼이 자막을 켜고 키보드를 올리기만 했다. 끄는 자리가
+                // 어디에도 없어서 아이콘은 자막이라고 말하는데 눌러도 자막이 안 꺼졌다.
+                // 키보드는 바로 옆 입력창을 누르면 올라오므로 이 버튼은 아이콘이
+                // 말하는 일만 한다.
                 Button {
-                    // 채팅 버튼은 입력창을 띄우는 자리다. 자막을 켜고 끄는 건 부수적이라
-                    // 눌렀을 때 바로 쓸 수 있는 쪽(키보드)을 기본 동작으로 둔다.
-                    showChatLog = true
-                    // 다음 런루프에 올린다. 같은 프레임에서 주면 뷰가 아직 안 서 있어
-                    // 포커스가 먹지 않는 경우가 있다.
-                    DispatchQueue.main.async { inputFocused = true }
+                    withAnimation(.easeInOut(duration: 0.2)) { showChatLog.toggle() }
                 } label: {
-                    Image(systemName: "captions.bubble.fill")
+                    Image(systemName: showChatLog ? "captions.bubble.fill" : "captions.bubble")
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.white.opacity(showChatLog ? 1 : 0.5))
                         .frame(width: 44, height: 44)
-                        .background(.white.opacity(0.15), in: Circle())
-                        .overlay { Circle().stroke(.white.opacity(0.2), lineWidth: 1) }
+                        .background(.white.opacity(showChatLog ? 0.15 : 0.06), in: Circle())
+                        .overlay {
+                            Circle().stroke(.white.opacity(showChatLog ? 0.2 : 0.12), lineWidth: 1)
+                        }
                 }
                 .buttonStyle(.plain)
 
@@ -977,11 +987,38 @@ struct VideoCallView: View {
         }
     }
 
-    private func startFollowup(_ url: URL) {
+    /// 기다리는 동안 곰곰히 생각하는 클립을 튼다.
+    ///
+    /// 답이 오면 `startFollowup` 이 이걸 끊고 감정 클립으로 갈아탄다 — 오버레이가
+    /// 하나라 교체만 하면 된다. 무드는 옮기지 않는다: 생각하는 건 중립이라
+    /// 이것 때문에 idle 분위기가 바뀌면 안 된다.
+    private func startThinking() {
+        let pool = callClips?.thinkingURLs ?? []
+        guard !pool.isEmpty else { return }
+        let url = pool[thinkingCursor % pool.count]
+        thinkingCursor += 1
+        followupRange = nil
+        followupRate = Self.clipRate
+        followupMood = nil
+        startFollowup(CallMediaCache.shared.playbackURL(for: url), thinking: true)
+    }
+
+    private func startFollowup(_ url: URL, thinking: Bool = false) {
+        // 이미 같은 영상이 돌고 있으면 그대로 둔다.
+        //
+        // 기다리는 동안 곰곰히를 틀었는데 고른 것도 곰곰히인 경우가 있다. 그때
+        // 다시 틀면 같은 장면이 처음부터 되감겨 눈에 띄게 튄다. 이어서 보여 주는
+        // 편이 자연스럽다 — 어차피 같은 몸짓이다.
+        if playingFollowup == url {
+            followupURL = nil
+            thinkingActive = thinking
+            return
+        }
         // 재생 중이어도 끊고 새 것을 튼다. 지난 턴이 화면을 붙잡고 있으면 안 된다.
         followupStartedAt = Date()
         playingFollowup = url
         followupURL = nil
+        thinkingActive = thinking
     }
 
     /// 갈아입을 수 있는 단계와 미리보기를 받아 둔다.
@@ -1064,8 +1101,11 @@ struct VideoCallView: View {
             // 동작이 통화 내내 반복돼 티가 난다.
             AppTrace.send("클립 mood=\(mood) idle=\(clips.idleURLs(mood: mood).count)")
 
-            // ① 통화가 붙기까지 미리 받는 것 — idle + speaking. 마지막 한 편이 기준이다.
-            let startSet = clips.idleURLs(mood: mood) + clips.speakingURLs
+            // ① 통화가 붙기까지 미리 받는 것 — idle + speaking + 곰곰히.
+            //
+            // 곰곰히는 **첫 채팅 직후 바로** 필요하다. 그때 받기 시작하면 3초 기다림을
+            // 채우려던 클립이 그 기다림 안에 못 뜬다.
+            let startSet = clips.idleURLs(mood: mood) + clips.speakingURLs + clips.thinkingURLs
             CallMediaCache.shared.prefetchAll(startSet) { seconds, bytes, ok, total in
                 AppTrace.send(String(
                     format: "⏱ 시작 다운로드 %.1f초 %d/%d편 %.0fMB",
@@ -1179,6 +1219,9 @@ struct VideoCallView: View {
         // 대기 영상은 이 단계 것이라 클립이 넘어갈 때 의상이 바뀐다.
         let sentAt = Date()
         lastUserMessage = message
+        // 답과 행동이 정해질 때까지(3초 남짓) 곰곰히 생각하는 모습을 보여 준다.
+        // 그 사이 대기 영상만 돌면 말을 걸었는데 아무 반응이 없는 것처럼 보인다.
+        startThinking()
         let response = try await ConversationAPI.send(
             characterID: cid,
             message: message,
@@ -1202,11 +1245,14 @@ struct VideoCallView: View {
         // 새 턴이다. 지난 턴이 남긴 것은 재생 중이든 대기 중이든 다 버린다 —
         // 사용자가 말을 끊고 다음 얘기를 시작했으니 화면도 따라가야 한다.
         turnSeq += 1
-        playingFollowup = nil
+        // 기다리는 중이면 그대로 둔다. 행동이 도착하면 그때 갈아탄다.
+        if !thinkingActive {
+            playingFollowup = nil
+            followupStartedAt = nil
+        }
         followupURL = nil
         followupRange = nil
         followupMood = nil
-        followupStartedAt = nil
 
         // 한 턴의 답변은 **한 덩어리로** 넣는다.
         //

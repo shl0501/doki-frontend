@@ -51,6 +51,20 @@ struct CallClips: Decodable, Equatable {
         speaking.compactMap(\.videoURL)
     }
 
+    /// 기다리는 동안 트는 "곰곰히 생각하는" 클립.
+    ///
+    /// 사용자가 채팅을 보내면 답과 행동이 정해질 때까지 3초 남짓 빈다. 그 사이
+    /// 대기 영상만 돌면 말을 걸었는데 아무 반응이 없는 것처럼 보인다.
+    ///
+    /// 세트에 따라 이름이 `thinking` 이거나 `thinking_good` 이다(신·구 체계).
+    /// 지금은 진입상태가 하나뿐이라 한 개만 쓴다 — `thinking_bad` 가 생기면
+    /// 여기서 둘을 번갈아 내주면 된다.
+    var thinkingURLs: [URL] {
+        (reaction + followup)
+            .filter { $0.clipKey.hasPrefix("thinking") }
+            .compactMap(\.videoURL)
+    }
+
     func idleURLs(mood: String) -> [URL] {
         let pool = idle[mood] ?? []
         let resolved = pool.isEmpty ? idle.values.flatMap { $0 } : pool
