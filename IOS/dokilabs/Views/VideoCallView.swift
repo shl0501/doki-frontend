@@ -1094,12 +1094,23 @@ struct VideoCallView: View {
             let mine = turnSeq
             Task { @MainActor in
                 let pickAt = Date()
-                guard let pick = await FollowupClipAPI.pick(characterID: cid, replyText: texts, stage: stage?.index),
-                      let clip = pick.clip, let url = URL(string: clip.url)
-                else { return }
+                let picked = await FollowupClipAPI.pick(
+                    characterID: cid, replyText: texts, stage: stage?.index
+                )
+                let pickSeconds = Date().timeIntervalSince(pickAt)
+
+                // 못 골랐어도 남긴다. 조용히 지나가면 "왜 아무 반응이 없지"의 원인을
+                // 로그에서 찾을 수 없다 — 추론이 느린 건지, 고를 게 없었던 건지 갈린다.
+                guard let pick = picked, let clip = pick.clip, let url = URL(string: clip.url) else {
+                    AppTrace.send(String(
+                        format: "⏱ 클립 추론 %.2f초 → %@",
+                        pickSeconds, picked == nil ? "실패" : "고른 것 없음"
+                    ))
+                    return
+                }
                 AppTrace.send(String(
                     format: "⏱ 클립 추론 %.2f초 → \(pick.kind)/\(clip.clipKey)",
-                    Date().timeIntervalSince(pickAt)
+                    pickSeconds
                 ))
                 // 고르는 사이에 다음 턴이 시작됐으면 이 결과는 버린다.
                 guard mine == turnSeq else {
@@ -1112,9 +1123,12 @@ struct VideoCallView: View {
                 // 기다리지 않는다. 다만 그 버퍼링이 배경 다운로드와 회선을 나눠 쓰면
                 // 그만큼 늦으므로, fetchNow 가 받는 동안 배경 줄을 세워 준다.
                 CallMediaCache.shared.fetchNow(url) { _ in
+                    let down = Date().timeIntervalSince(downAt)
+                    // 한 줄로 총합까지 남긴다. 이 숫자가 캐릭터가 말하는 시간(6~10초)보다
+                    // 크면 그 턴은 클립이 늦어 빈 화면이 보인 것이다.
                     AppTrace.send(String(
-                        format: "⏱ 클립 다운로드 %.2f초\(cached ? " (캐시)" : "") \(clip.clipKey)",
-                        Date().timeIntervalSince(downAt)
+                        format: "⏱ 클립 준비 %.2f초 (추론 %.2f + 다운 %.2f%@) \(clip.clipKey)",
+                        pickSeconds + down, pickSeconds, down, cached ? " 캐시" : ""
                     ))
                 }
                 let playable = CallMediaCache.shared.playbackURL(for: url)
