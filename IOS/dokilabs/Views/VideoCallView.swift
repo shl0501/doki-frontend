@@ -200,6 +200,8 @@ struct VideoCallView: View {
             lipTicker?.cancel()
             playingFollowup = nil
             followupURL = nil
+            // 통화를 나갔는데 계속 받고 있으면 수백 MB 를 그냥 흘린다.
+            CallMediaCache.shared.stopDraining()
         }
         .task {
             // 통화가 곧 미션이다. 시작을 서버에 남겨야 이번 판이 몇 단계에 도전하는지가
@@ -922,6 +924,15 @@ struct VideoCallView: View {
             // 말하기 클립은 감정이 안 잡히는 턴마다 쓰는 기본 연출이다.
             // idle 처럼 지금 받아 두면 그 턴에 내려받기 없이 바로 뜬다.
             prefetch(clips.speakingURLs)
+
+            // 여기까지가 '지금 당장 필요한 것'이다. 통화가 붙었으니 나머지는 뒤에서
+            // 한 편씩 계속 받는다 — 인사부터, 그다음은 재생될 법한 순서대로.
+            //
+            // 턴이 올 때마다 8MB 를 그 자리에서 받는 게 지금의 기다림이다. 미리 받아
+            // 두면 서버가 고른 클립이 이미 손에 있을 확률이 올라간다. 회선을 다투지
+            // 않도록 한 번에 한 편만 받는다.
+            AppTrace.send("배경 다운로드 시작 \(clips.backgroundURLs(mood: mood).count)편")
+            CallMediaCache.shared.startDraining(clips.backgroundURLs(mood: mood))
         } catch {
             // 실패 시 번들 placeholder 루프 유지
         }
@@ -1079,7 +1090,10 @@ struct VideoCallView: View {
                 }
                 let downAt = Date()
                 let cached = CallMediaCache.shared.isCached(url)
-                CallMediaCache.shared.prefetch([url]) {
+                // 안 받혀 있으면 아래 playbackURL 이 원격을 돌려줘 **스트리밍으로 튼다** —
+                // 기다리지 않는다. 다만 그 버퍼링이 배경 다운로드와 회선을 나눠 쓰면
+                // 그만큼 늦으므로, fetchNow 가 받는 동안 배경 줄을 세워 준다.
+                CallMediaCache.shared.fetchNow(url) { _ in
                     AppTrace.send(String(
                         format: "⏱ 클립 다운로드 %.2f초\(cached ? " (캐시)" : "") \(clip.clipKey)",
                         Date().timeIntervalSince(downAt)

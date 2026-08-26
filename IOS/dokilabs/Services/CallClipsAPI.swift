@@ -56,6 +56,38 @@ struct CallClips: Decodable, Equatable {
         let resolved = pool.isEmpty ? idle.values.flatMap { $0 } : pool
         return resolved.compactMap(\.videoURL)
     }
+
+    /// 인사에 쓰일 만한 클립. 통화가 붙고 **처음 트는 게 이것**이라 제일 먼저 받아야 한다.
+    ///
+    /// 어느 클립이 뽑힐지는 서버가 첫 턴에 정하므로 미리 알 수 없다. 대신 인사 자리에
+    /// 올 만한 것들(손 흔들기·인사·고개 숙이기)을 앞에 세워 둔다 — 맞으면 기다림이 없고,
+    /// 빗나가도 어차피 이번 단계에서 쓸 클립이라 버려지지 않는다.
+    var greetingURLs: [URL] {
+        reaction
+            .filter { clip in
+                ["greet", "wave", "bow"].contains { clip.clipKey.contains($0) }
+            }
+            .compactMap(\.videoURL)
+    }
+
+    /// 통화가 붙은 뒤 뒤에서 순서대로 받아 둘 이번 단계 클립 전부.
+    ///
+    /// 순서가 곧 우선순위다. 인사 → reaction(턴마다 고르는 축이라 가장 자주 쓰인다)
+    /// → followup → 지금 무드가 아닌 idle. 앞엣것이 늦게 오면 그만큼 화면이 기다린다.
+    ///
+    /// 이미 받아 둔 것은 `CallMediaCache` 가 알아서 건너뛰므로 여기서 거르지 않는다.
+    func backgroundURLs(mood: String) -> [URL] {
+        let greetings = greetingURLs
+        let seen = Set(greetings)
+
+        let rest = (reaction + followup).compactMap(\.videoURL).filter { !seen.contains($0) }
+        let otherMoodIdle = idle
+            .filter { $0.key != mood }
+            .values.flatMap { $0 }
+            .compactMap(\.videoURL)
+
+        return greetings + rest + otherMoodIdle
+    }
 }
 
 enum CallClipsAPI {

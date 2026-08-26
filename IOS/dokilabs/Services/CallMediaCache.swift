@@ -21,6 +21,13 @@ final class CallMediaCache {
     private let directory: URL
     private let lock = NSLock()
     private var inFlight: Set<URL> = []
+    /// 지금 살아 있는 배경 다운로드 줄의 번호. 통화를 나가거나 새로 시작하면 올려서
+    /// 돌고 있던 줄을 버린다.
+    private var drainToken = 0
+    /// 지금 당장 필요한 다운로드가 몇 건 도는 중인지. 0 보다 크면 배경 줄은 쉰다.
+    private var urgentCount = 0
+    /// 급한 것에 자리를 내주고 세워 둔 배경 줄. 급한 게 끝나면 여기서 이어 간다.
+    private var parkedDrain: [URL]?
     /// 이 URL 이 다 받아지기를 기다리고 있는 쪽들. 다 받으면 로컬 URL 을 들고 깨운다.
     private var waiters: [URL: [(URL) -> Void]] = [:]
 
@@ -101,6 +108,99 @@ final class CallMediaCache {
         }
         localURL(for: head, timeout: 120) { [weak self] _ in
             self?.prefetchOrdered(rest)
+        }
+    }
+
+    /// 통화가 붙은 뒤, 이번 단계 클립을 뒤에서 한 편씩 계속 받아 둔다.
+    ///
+    /// 턴마다 서버가 클립 하나를 고르는데, 그때 받기 시작하면 말이 흐르는 6~10초 안에
+    /// 8MB 를 받아야 한다. 회선이 좁으면 못 맞추고 그 몇 초가 멈춤으로 보인다.
+    /// 통화가 붙은 순간부터 뒤에서 미리 받아 두면 고른 클립이 이미 손에 있을 확률이 올라간다.
+    ///
+    /// **한 편씩** 받는 게 중요하다. 한꺼번에 걸면 지금 당장 화면에 뜰 클립과 회선을
+    /// 다투게 돼, 미리 받으려던 게 오히려 재생을 늦춘다.
+    ///
+    /// 통화를 나가면 반드시 `stopDraining()` 으로 끊는다 — 안 그러면 화면을 떠난 뒤에도
+    /// 수백 MB 를 계속 받는다.
+    func startDraining(_ remotes: [URL]) {
+        lock.lock()
+        drainToken += 1
+        let token = drainToken
+        lock.unlock()
+        drain(remotes, token: token)
+    }
+
+    func stopDraining() {
+        lock.lock()
+        drainToken += 1
+        lock.unlock()
+    }
+
+    /// 지금 화면에 뜰 클립을 받는 동안 배경 줄을 세운다.
+    ///
+    /// 안 받힌 클립을 틀어야 하면 원격 URL 로 스트리밍한다 — 멈추지는 않는다. 다만 그때
+    /// 배경 다운로드가 같은 회선을 물고 있으면 그 버퍼링이 그만큼 길어진다. 좁은 회선일수록
+    /// 손해가 커서, 급한 것이 끝날 때까지 배경은 잠시 쉬게 한다.
+    ///
+    /// 겹쳐 불릴 수 있으므로 세어서 0 이 될 때만 다시 흐른다.
+    func pauseDraining() {
+        lock.lock()
+        urgentCount += 1
+        lock.unlock()
+    }
+
+    /// 지금 틀어야 하는 클립을 받는다.
+    ///
+    /// 받는 동안 배경 줄을 세우고, **끝나면 성공이든 실패든 반드시 다시 흐르게 한다.**
+    /// 성공 콜백만 보고 풀면 다운로드가 깨졌을 때 배경 줄이 영영 서 있게 된다.
+    ///
+    /// 기다리지는 않는다 — 호출부는 곧바로 `playbackURL` 로 원격을 받아 스트리밍을 시작한다.
+    /// 여기서 받아 둔 건 다음번(같은 클립이 또 뽑힐 때)을 위한 것이다.
+    func fetchNow(_ remote: URL, onDone: ((URL) -> Void)? = nil) {
+        guard !isCached(remote) else {
+            onDone?(fileURL(for: remote))
+            return
+        }
+        pauseDraining()
+        localURL(for: remote, timeout: 60) { [weak self] url in
+            self?.resumeDraining()
+            onDone?(url)
+        }
+    }
+
+    func resumeDraining() {
+        lock.lock()
+        urgentCount = max(0, urgentCount - 1)
+        let parked = urgentCount == 0 ? parkedDrain : nil
+        if parked != nil { parkedDrain = nil }
+        let token = drainToken
+        lock.unlock()
+
+        if let parked { drain(parked, token: token) }
+    }
+
+    private func drain(_ remotes: [URL], token: Int) {
+        lock.lock()
+        let alive = token == drainToken
+        lock.unlock()
+        guard alive, let head = remotes.first else { return }
+
+        // 급한 것이 받는 중이면 여기서 멈춰 서고, 그쪽이 끝나면 이어서 간다.
+        lock.lock()
+        if urgentCount > 0 {
+            parkedDrain = remotes
+            lock.unlock()
+            return
+        }
+        lock.unlock()
+
+        let rest = Array(remotes.dropFirst())
+        guard !head.isFileURL, !isCached(head) else {
+            drain(rest, token: token)
+            return
+        }
+        localURL(for: head, timeout: 120) { [weak self] _ in
+            self?.drain(rest, token: token)
         }
     }
 
