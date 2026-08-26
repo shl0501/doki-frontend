@@ -507,10 +507,24 @@ final class CallSessionPlayerContainerView: UIView {
     /// 재생이 이만큼 앞으로 못 나가면 멈춘 것으로 보고 손을 쓴다.
     private static let stallWatchdog: TimeInterval = 3
 
-    /// 모든 통화 영상 재생 속도. idle·reaction·speaking·followup·action 공통.
+    /// 통화 영상 재생 속도.
+    ///
+    /// 대기(idle)와 발화(speaking)는 **원속도**다. 대기는 계속 도는 배경이라 빨리 감으면
+    /// 안절부절 못하는 사람처럼 보이고, 발화는 입 모양이 소리와 어긋나기 때문이다.
+    /// 나머지(반응·감정·행동)는 한 번 보고 지나가는 연출이라 늘어지지 않게 빠르게 튼다.
     private enum PlaybackRate {
-        static let forward: Float = 1.3
+        static let normal: Float = 1.0
+        static let quick: Float = 1.4
     }
+
+    /// 지금 틀어야 할 속도. 무엇을 재생 중인지에 따라 갈린다.
+    private var currentRate: Float {
+        guard mode == .response, !isSpeakingClip else { return PlaybackRate.normal }
+        return PlaybackRate.quick
+    }
+
+    /// 지금 도는 응답이 발화 클립인가. `speechDuration` 이 있는 항목이 발화다.
+    private var isSpeakingClip = false
 
     private enum PlayerSlot {
         case primary
@@ -663,7 +677,7 @@ final class CallSessionPlayerContainerView: UIView {
                 self.stallRecoveryObserver?.invalidate()
                 self.stallRecoveryObserver = nil
                 guard item === self.activeQueuePlayer.currentItem, !self.isTransitioning else { return }
-                self.activeQueuePlayer.rate = PlaybackRate.forward
+                self.activeQueuePlayer.rate = self.currentRate
             }
         }
     }
@@ -698,7 +712,7 @@ final class CallSessionPlayerContainerView: UIView {
 
             if item.isPlaybackLikelyToKeepUp {
                 // 버퍼는 찼는데 안 나간다 — 밀어 준다.
-                player.rate = PlaybackRate.forward
+                player.rate = currentRate
             } else {
                 self.recoverFromStall(item)
             }
@@ -738,7 +752,7 @@ final class CallSessionPlayerContainerView: UIView {
             if activeQueuePlayer.currentItem == nil {
                 startIdleLoop()
             } else {
-                activeQueuePlayer.rate = PlaybackRate.forward
+                activeQueuePlayer.rate = currentRate
             }
             return
         }
@@ -750,7 +764,7 @@ final class CallSessionPlayerContainerView: UIView {
         if speechEndTimer != nil {
             activeQueuePlayer.seek(to: .zero) { [weak self] _ in
                 guard let self, self.mode == .response else { return }
-                self.activeQueuePlayer.rate = PlaybackRate.forward
+                self.activeQueuePlayer.rate = self.currentRate
             }
             return
         }
@@ -780,7 +794,7 @@ final class CallSessionPlayerContainerView: UIView {
     private func replayCurrentResponse() {
         activeQueuePlayer.seek(to: .zero) { [weak self] _ in
             guard let self, self.mode == .response else { return }
-            self.activeQueuePlayer.rate = PlaybackRate.forward
+            self.activeQueuePlayer.rate = self.currentRate
         }
     }
 
@@ -985,6 +999,7 @@ final class CallSessionPlayerContainerView: UIView {
 
     /// 대기 재생을 primary 슬롯에서 새로 시작한다(앱 진입·풀 교체 시).
     private func startIdleLoop() {
+        isSpeakingClip = false
         // 아래에서 두 큐를 다 비운다. 새 아이템이 첫 프레임을 낼 때까지 레이어가 비므로
         // 지금 화면을 찍어 두지 않으면 그 틈이 검게 뜬다(교차 없이 갈아끼우는 경로다).
         captureFreezeFrame()
@@ -1001,7 +1016,7 @@ final class CallSessionPlayerContainerView: UIView {
         idleItems.removeAll()
 
         topUpIdleQueue()
-        primaryPlayer.rate = PlaybackRate.forward
+        primaryPlayer.rate = currentRate
         startFreezeRefresher()
     }
 
@@ -1078,6 +1093,7 @@ final class CallSessionPlayerContainerView: UIView {
             switchClip(to: idleURL, prepared: prepared?.item, onIncomingPlaying: nil) { [weak self] in
                 guard let self else { return }
                 self.mode = .placeholder
+                self.isSpeakingClip = false
                 self.currentResponseItem = nil
                 if let item = self.activeQueuePlayer.currentItem {
                     self.idleItems.insert(ObjectIdentifier(item))
@@ -1100,8 +1116,11 @@ final class CallSessionPlayerContainerView: UIView {
             self?.onResponsePlaybackStarted?(item.id)
         }) { [weak self] in
             guard let self else { return }
+            self.isSpeakingClip = (item.speechDuration ?? 0) > 0.4
             self.mode = .response
             self.currentResponseItem = self.activeQueuePlayer.currentItem
+            // 종류가 정해진 뒤라야 맞는 속도가 나온다 — 위 switchClip 은 아직 옛 값으로 걸었다.
+            self.activeQueuePlayer.rate = self.currentRate
             // 응답은 다음 편이 큐에 없다. .advance 로 두면 끝나는 순간 아이템이 빠져
             // 레이어가 비고 뒤에 깔린 포스터 사진이 드러난다 — .pause 로 마지막 프레임을
             // 붙잡아 두면 교차가 끝날 때까지 화면이 이어진다.
@@ -1186,7 +1205,7 @@ final class CallSessionPlayerContainerView: UIView {
                 // 대기 큐는 다음 편으로 스스로 넘어가야 하므로 이 슬롯은 .advance 로 되돌린다
                 // (응답을 틀 때 .pause 로 바꿔 뒀다).
                 incoming.actionAtItemEnd = .advance
-                incoming.rate = PlaybackRate.forward
+                incoming.rate = self.currentRate
                 self.retirePoster()
                 onIncomingPlaying?()
 
@@ -1307,7 +1326,7 @@ final class CallSessionPlayerContainerView: UIView {
     private func resumePlaybackIfNeeded() {
         guard window != nil, bounds.width > 0, bounds.height > 0 else { return }
         if activePlayer.currentItem != nil, activePlayer.rate == 0, !isTransitioning {
-            activePlayer.rate = PlaybackRate.forward
+            activePlayer.rate = currentRate
         }
     }
 }

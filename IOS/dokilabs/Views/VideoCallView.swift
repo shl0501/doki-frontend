@@ -39,10 +39,12 @@ struct VideoCallView: View {
     @State private var followupStartedAt: Date?
     /// 지금(또는 예약된) 클립의 구간 재생. 말하기 클립만 쓴다 — 가운데 6초.
     @State private var followupRange: (start: Double, seconds: Double)?
-    /// 클립 재생 배속. 10초짜리 감정 클립이 늘어져 보여서 조금 빠르게 튼다.
-    private static let clipRate: Float = 1.35
-    /// 지금 클립에 적용할 배속. 말하기 클립은 배경 연출이라 원속도로 둔다.
-    @State private var followupRate: Float = 1.35
+    /// 클립 재생 배속. 10초짜리 감정 클립이 늘어져 보여서 빠르게 튼다.
+    /// 대기(idle)·발화(speaking)는 여기 해당 없음 — 그 둘은 원속도다
+    /// (`LoopingVideoPlayerView.PlaybackRate` 와 같은 규칙).
+    private static let clipRate: Float = 1.4
+    /// 지금 클립에 적용할 배속. 말하기 클립은 입 모양이 소리와 맞아야 해 원속도로 둔다.
+    @State private var followupRate: Float = 1.4
     /// 재생이 끝나면 idle 을 이 무드로 잇는다. 좋은 클립 뒤엔 좋은 idle.
     @State private var followupMood: String?
     /// 지금 오버레이가 어떤 갈래인가 — speaking 만 TTS 종료에 맞춰 끊는다.
