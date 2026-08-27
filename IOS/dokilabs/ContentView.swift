@@ -28,16 +28,34 @@ struct ContentView: View {
         }
     }
 
+    /// 탐색은 사진이 화면을 꽉 채워야 하는 화면이라 바가 콘텐츠를 밀지 않는다.
+    /// 대신 사진 위에 띄운다 — 바가 탐색에서만 사라지면 다른 탭으로 가는 길이
+    /// 끊겨 낯설고, 그렇다고 밀어 올리면 전면 사진이라는 이 화면의 성격을 잃는다.
+    private var overlaysBottomBar: Bool { screen == .explore }
+
     var body: some View {
         VStack(spacing: 0) {
-            screenContent
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ZStack(alignment: .bottom) {
+                screenContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            CustomBottomBar(
-                activeTab: $activeTab,
-                isVisible: showsBottomBar,
-                onSelect: handleNav
-            )
+                if overlaysBottomBar {
+                    CustomBottomBar(
+                        activeTab: $activeTab,
+                        isVisible: showsBottomBar,
+                        onSelect: handleNav,
+                        floating: true
+                    )
+                }
+            }
+
+            if !overlaysBottomBar {
+                CustomBottomBar(
+                    activeTab: $activeTab,
+                    isVisible: showsBottomBar,
+                    onSelect: handleNav
+                )
+            }
         }
         .background(AppTheme.background)
         // 관계 단계는 화면마다 흩어져 쓰이는데(잠금·뱃지·고백 버튼) 목록을 부르지 않는
