@@ -1,14 +1,21 @@
 import SwiftUI
 
-/// 단계 카드를 눌렀을 때 올라오는 이야기 시트.
+/// 단계를 고르고 통화에 들어가기 직전에 읽는 화면.
 ///
-/// 카드 위쪽은 그 카드가 틀던 클립을 그대로 이어 튼다 — 누른 카드가 그대로 커진 것처럼 보여야
-/// '다른 화면으로 넘어왔다'는 끊김이 없다.
-/// 통화 시작 버튼을 여기에도 두는 건, 이야기를 읽고 마음이 선 자리에서 바로 걸 수 있어야 하기 때문이다.
+/// 두 장이다. 앞장은 **이번 판의 규칙**, 뒷장은 **이 챕터의 이야기**다.
+/// 규칙을 앞에 두는 건, 통화 안에서 처음 알게 되면 이미 늦기 때문이다 — 열 번뿐이라는
+/// 것도 중간에 고백할 수 있다는 것도 다 쓰고 나서 알면 계획할 방법이 없다.
+///
+/// 위쪽 단계 표시와 아래 버튼은 넘겨도 자리를 지킨다. 두 장 다 같은 도전에 대한
+/// 이야기라, 넘길 때마다 제목이 바뀌면 다른 화면으로 온 것처럼 보인다.
 struct CallStorylineSheet: View {
     let character: Character
     let stage: CallStage
+    /// 서버가 준 이 단계의 이야기. 없으면 앱 안의 기본 문구로 떨어진다.
+    var serverStory: String? = nil
     let onStart: () -> Void
+
+    @State private var page = 0
 
     private var story: CallStoryline {
         CallStoryline.of(stage: stage, characterName: character.name)
@@ -16,47 +23,31 @@ struct CallStorylineSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 0) {
-                    stageHeader
-                    details
-                }
+            stageHeader
+
+            TabView(selection: $page) {
+                rulesPage.tag(0)
+                storyPage.tag(1)
             }
-            .scrollIndicators(.hidden)
+            .tabViewStyle(.page(indexDisplayMode: .always))
+            .indexViewStyle(.page(backgroundDisplayMode: .always))
 
             ctaBar
         }
         .background(Color(white: 0.1))
     }
 
-    /// 어느 단계의 이야기인지.
-    ///
-    /// 예전에는 여기에 그 단계 클립을 크게 틀었다. 카드에서 이어지는 느낌은 좋았지만,
-    /// 이 시트는 읽으라고 세운 화면이다 — 움직이는 그림이 위에 있으면 눈이 계속
-    /// 그리로 가서 정작 목표와 규칙을 안 읽는다. 이름만 남긴다.
-    private var stageHeader: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Text(stage.badge)
-                    .font(.app(11, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.8))
-                    .padding(.horizontal, 10)
-                    .frame(height: 24)
-                    .background(.white.opacity(0.1), in: Capsule())
+    // MARK: - 고정 머리
 
-                if !stage.isUnlocked {
-                    HStack(spacing: 4) {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 9, weight: .bold))
-                        Text("잠김")
-                            .font(.app(11, weight: .bold))
-                    }
-                    .foregroundStyle(.white.opacity(0.8))
-                    .padding(.horizontal, 10)
-                    .frame(height: 24)
-                    .background(.white.opacity(0.1), in: Capsule())
-                }
-            }
+    /// 어느 단계의 도전인지. 넘겨도 자리를 지킨다.
+    private var stageHeader: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(stage.badge)
+                .font(.app(11, weight: .bold))
+                .foregroundStyle(.white.opacity(0.75))
+                .padding(.horizontal, 10)
+                .frame(height: 24)
+                .background(.white.opacity(0.1), in: Capsule())
 
             Text(stage.name)
                 .font(.app(28, weight: .bold))
@@ -64,33 +55,127 @@ struct CallStorylineSheet: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 22)
-        .padding(.top, 22)
+        .padding(.top, 20)
+        .padding(.bottom, 16)
     }
 
-    // MARK: - Details
+    // MARK: - 앞장: 규칙
 
-    private var details: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            Text(story.logline)
-                .font(.app(17, weight: .bold))
-                .foregroundStyle(.white)
-                .fixedSize(horizontal: false, vertical: true)
+    private var rulesPage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                objectiveCard
 
-            HStack(spacing: 8) {
-                settingChip(icon: "mappin.and.ellipse", text: story.place)
-                settingChip(icon: "clock", text: story.time)
+                VStack(alignment: .leading, spacing: 14) {
+                    rule(icon: "bubble.left.and.bubble.right.fill",
+                         title: "\(CallMission.turnLimit)번 말할 수 있어요",
+                         detail: "\(CallMission.turnLimit)번을 다 쓰면 이번 이야기는 거기서 끝나요")
+
+                    rule(icon: "heart.fill",
+                         title: "중간에 고백할 수 있어요",
+                         detail: "마음이 통했다 싶으면 열 번을 다 쓰지 않아도 돼요")
+
+                    rule(icon: "chart.line.uptrend.xyaxis",
+                         title: "호감도를 쌓아야 넘어가요",
+                         detail: "친밀 · 신뢰 · 편안 · 끌림 네 가지를 봐요")
+
+                    rule(icon: "lightbulb.fill",
+                         title: "무슨 얘길 할지 모르겠다면",
+                         detail: "프로필에서 \(character.name.withParticle("이", "가")) 좋아하는 걸 알아보고 그 이야기를 꺼내 보세요")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 22)
+            .padding(.bottom, 28)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private var objectiveCard: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "target")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(AppTheme.romancePink)
+                .frame(width: 38, height: 38)
+                .background(AppTheme.romancePink.opacity(0.15), in: Circle())
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("이번 도전의 목표")
+                    .font(.app(11, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.5))
+                Text(story.objective)
+                    .font(.app(16, weight: .bold))
+                    .foregroundStyle(.white)
             }
 
-            beatList
-
-            objectiveCard
-
-            rulesCard
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 22)
-        .padding(.top, 18)
-        .padding(.bottom, 24)
+        .padding(14)
+        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func rule(icon: String, title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white.opacity(0.6))
+                .frame(width: 26, height: 26)
+                .background(.white.opacity(0.08), in: Circle())
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.app(15, weight: .bold))
+                    .foregroundStyle(.white)
+                Text(detail)
+                    .font(.app(13))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    // MARK: - 뒷장: 이야기
+
+    /// 서버가 쓴 글이 있으면 그대로 읽는다. 문단만 나눠 소설처럼 앉힌다.
+    private var storyPage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 8) {
+                    settingChip(icon: "mappin.and.ellipse", text: story.place)
+                    settingChip(icon: "clock", text: story.time)
+                }
+
+                ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                    Text(paragraph)
+                        .font(.app(15))
+                        .foregroundStyle(.white.opacity(0.88))
+                        .lineSpacing(7)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 22)
+            .padding(.bottom, 28)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    /// 읽을 문단.
+    ///
+    /// 서버 글은 빈 줄로 문단을 나눈 그대로 쓴다. 없으면 앱 안 문구를 이어 붙여
+    /// 한 덩이로 읽히게 만든다 — 예전처럼 번호를 매겨 늘어놓으면 이야기가 아니라
+    /// 할 일 목록으로 읽힌다.
+    private var paragraphs: [String] {
+        if let raw = serverStory?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
+            let split = raw.components(separatedBy: "\n\n")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            return split.isEmpty ? [raw] : split
+        }
+        return [story.logline, story.beats.joined(separator: " ")]
+            .filter { !$0.isEmpty }
     }
 
     private func settingChip(icon: String, text: String) -> some View {
@@ -106,127 +191,31 @@ struct CallStorylineSheet: View {
         .background(.white.opacity(0.08), in: Capsule())
     }
 
-    /// 왼쪽 세로선으로 묶어 '순서대로 이어지는 이야기'로 읽히게 한다.
-    private var beatList: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ForEach(Array(story.beats.enumerated()), id: \.offset) { index, beat in
-                HStack(alignment: .top, spacing: 12) {
-                    ZStack {
-                        // 마지막 비트 아래로는 선을 잇지 않는다 — 거기서 통화가 시작된다.
-                        if index < story.beats.count - 1 {
-                            Rectangle()
-                                .fill(.white.opacity(0.15))
-                                .frame(width: 1)
-                                .frame(maxHeight: .infinity, alignment: .top)
-                                .offset(y: 14)
-                        }
-
-                        Circle()
-                            .fill(AppTheme.callGreen.opacity(0.22))
-                            .frame(width: 22, height: 22)
-                            .overlay {
-                                Text("\(index + 1)")
-                                    .font(.app(11, weight: .bold))
-                                    .foregroundStyle(AppTheme.callGreen)
-                            }
-                            .frame(maxHeight: .infinity, alignment: .top)
-                    }
-                    .frame(width: 22)
-
-                    Text(beat)
-                        .font(.app(14))
-                        .foregroundStyle(.white.opacity(0.8))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 2)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private var objectiveCard: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "target")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(AppTheme.callGreen)
-                .frame(width: 38, height: 38)
-                .background(AppTheme.callGreen.opacity(0.15), in: Circle())
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("이번 통화의 목표")
-                    .font(.app(11, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.5))
-                Text(story.objective)
-                    .font(.app(15, weight: .bold))
-                    .foregroundStyle(.white)
-            }
-
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    /// 들어가기 전에 규칙을 알려 준다.
-    ///
-    /// 턴 제한은 통화 안에서 카운터로만 보였다. 다 쓰고 나서야 '아, 열 번이었구나'를
-    /// 알게 되면 남은 턴을 어떻게 쓸지 계획할 방법이 없다. 무엇을 걸고 몇 번 만에
-    /// 해야 하는지는 들어가기 전에 알아야 하는 일이다.
-    private var rulesCard: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            rule(icon: "bubble.left.and.bubble.right.fill",
-                 text: "내가 말할 수 있는 건 \(CallMission.turnLimit)번이에요")
-            rule(icon: "hourglass",
-                 text: "\(CallMission.turnLimit)번을 다 쓰면 이번 이야기는 여기서 끝나요")
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    private func rule(icon: String, text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.white.opacity(0.55))
-                .frame(width: 18)
-
-            Text(text)
-                .font(.app(13, weight: .medium))
-                .foregroundStyle(.white.opacity(0.8))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
     // MARK: - CTA
 
-    /// 시트를 닫는 버튼은 두지 않는다. '다른 단계 보기'가 있었는데 하는 일이
-    /// 닫기뿐이었고, 위쪽 드래그 손잡이가 이미 그 일을 하고 있었다.
+    /// 닫기 버튼은 두지 않는다. 위쪽 드래그 손잡이가 그 일을 한다.
     private var ctaBar: some View {
-        VStack(spacing: 8) {
-            Button(action: onStart) {
-                HStack(spacing: 8) {
-                    Image(systemName: stage.isCleared ? "checkmark.circle.fill" : (stage.isUnlocked ? "video.fill" : "lock.fill"))
-                        .font(.system(size: 15, weight: .bold))
-                    Text(ctaTitle)
-                        .font(.app(16, weight: .bold))
-                }
-                .foregroundStyle(stage.isPlayable ? .white : .white.opacity(0.45))
-                .frame(maxWidth: .infinity)
-                .frame(height: 54)
-                .background {
-                    if stage.isPlayable {
-                        Capsule().fill(AppTheme.romanceRose)
-                    } else {
-                        Capsule().fill(.white.opacity(0.08))
-                            .overlay { Capsule().stroke(.white.opacity(0.15), lineWidth: 1) }
-                    }
+        Button(action: onStart) {
+            HStack(spacing: 8) {
+                Image(systemName: stage.isPlayable ? "video.fill" : "lock.fill")
+                    .font(.system(size: 15, weight: .bold))
+                Text(ctaTitle)
+                    .font(.app(16, weight: .bold))
+            }
+            .foregroundStyle(stage.isPlayable ? .white : .white.opacity(0.45))
+            .frame(maxWidth: .infinity)
+            .frame(height: 54)
+            .background {
+                if stage.isPlayable {
+                    Capsule().fill(AppTheme.romanceRose)
+                } else {
+                    Capsule().fill(.white.opacity(0.08))
+                        .overlay { Capsule().stroke(.white.opacity(0.15), lineWidth: 1) }
                 }
             }
-            .buttonStyle(.plain)
-            .disabled(!stage.isPlayable)
-
         }
+        .buttonStyle(.plain)
+        .disabled(!stage.isPlayable)
         .padding(.horizontal, 22)
         .padding(.top, 10)
         .padding(.bottom, 12)
@@ -234,7 +223,7 @@ struct CallStorylineSheet: View {
     }
 
     private var ctaTitle: String {
-        if stage.isCleared { return "이미 넘긴 사이예요" }
+        if stage.isCleared { return "클리어한 이야기예요" }
         guard stage.isUnlocked else {
             guard let previous = stage.previousName else { return "아직 잠긴 단계예요" }
             return "'\(previous)'를 넘겨야 열려요"

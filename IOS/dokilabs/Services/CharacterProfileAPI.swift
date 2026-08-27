@@ -17,6 +17,9 @@ struct CallStageOption: Decodable, Identifiable, Equatable {
     /// 영상을 틀면 통화 영상과 디코더를 다툰다.
     let photoURL: String?
 
+    /// 이 단계의 이야기(서버 글). 없으면 앱이 제 안의 기본 문구로 떨어진다.
+    let story: String?
+
     var id: Int { index }
     var isBonus: Bool { kind == "bonus" }
     var preview: URL? { previewURL.flatMap(URL.init(string:)) }
@@ -26,6 +29,7 @@ struct CallStageOption: Decodable, Identifiable, Equatable {
         case index, label, kind, unlocked
         case previewURL = "preview_url"
         case photoURL = "photo_url"
+        case story
     }
 }
 

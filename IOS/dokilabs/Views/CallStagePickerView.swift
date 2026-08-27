@@ -26,6 +26,8 @@ struct CallStagePickerView: View {
     /// 단계별 대표 클립. 세트가 아직 없는 단계는 비어 있고 포스터 사진으로 떨어진다.
     @State private var clipURLs: [Int: URL] = [:]
     @State private var posterURL: URL?
+    /// 서버가 쓴 단계별 이야기. 프로필 상세와 같은 응답에서 온다.
+    @State private var stageStories: [Int: String] = [:]
     /// 단계별 사진. 도전 단계를 뺀 나머지 카드가 쓴다.
     @State private var photoURLs: [Int: URL] = [:]
     /// 캐시에 파일이 떨어질 때마다 올려 로컬 URL 로 다시 그리게 하는 트리거.
@@ -89,6 +91,7 @@ struct CallStagePickerView: View {
             CallStorylineSheet(
                 character: character,
                 stage: stage,
+                serverStory: stageStories[stage.index],
                 onStart: {
                     storyStage = nil
                     onStart(stage)
@@ -428,6 +431,11 @@ struct CallStagePickerView: View {
 
         // 영상이 없는 단계에 깔아 둘 사진.
         posterURL = detail.photoURL
+        stageStories = Dictionary(
+            uniqueKeysWithValues: detail.stages.compactMap { option in
+                option.story.map { (option.index, $0) }
+            }
+        )
 
         // 단계별 사진. 도전하지 않는 단계는 이걸로 둔다.
         photoURLs = Dictionary(uniqueKeysWithValues:

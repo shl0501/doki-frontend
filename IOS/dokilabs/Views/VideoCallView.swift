@@ -1079,7 +1079,8 @@ struct VideoCallView: View {
                     kind: "relationship",
                     unlocked: true,
                     previewURL: detail.stagePreviewURL(stage: $0)?.absoluteString,
-                    photoURL: nil
+                    photoURL: nil,
+                    story: nil
                 )
             }
             : detail.stages
