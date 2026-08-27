@@ -221,9 +221,9 @@ struct SwipeView: View {
 
             infoPanel
                 .padding(.horizontal, 20)
-                // 하단바가 사진 위에 떠 있다. 그 높이만큼 비워 둬야 버튼이 바에
-                // 가리지 않는다 — 사진은 계속 화면 끝까지 간다.
-                .padding(.bottom, CustomBottomBar.overlayHeight + 14)
+                // 하단바가 영상 위에 떠 있다. 그 높이만큼만 비운다 — 더 띄우면
+                // 이름·태그·버튼이 화면 한가운데로 올라와 얼굴을 가린다.
+                .padding(.bottom, CustomBottomBar.overlayHeight + 2)
                 .zIndex(3)
 
             HeartBurstEffect(trigger: likeBurst)
@@ -340,12 +340,14 @@ struct SwipeView: View {
                                 .background(.white.opacity(0.16), in: Capsule())
                         }
                     }
-                    .padding(.top, 7)
+                    .padding(.top, 5)
                 }
             }
 
-            // 이 화면에서 할 일은 하나다. 하나뿐이라 크게 둔다 — 카드마다 눈이
-            // 어디로 가야 하는지 다시 찾지 않아도 되게, 자리도 높이도 고정이다.
+            // 영상 위에 얹는 버튼이라 색을 들이지 않는다. 이 화면의 주인공은
+            // 영상이고, 버튼은 다음 화면으로 가는 문일 뿐이다.
+            //
+            // 폭도 글자만큼만 쓴다. 가로를 다 먹으면 그만큼 영상을 가린다.
             //
             // 통화 준비 여부로 잠그지 않는다. 프로필은 그냥 읽는 화면이고,
             // 걸 수 있는지는 거기 가서 통화 버튼이 답할 일이다.
@@ -353,23 +355,22 @@ struct SwipeView: View {
                 Track.openProfile(characterID: character.id, from: "explore")
                 onProfile(character)
             } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Text("프로필 보러 가기")
-                        .font(.app(15, weight: .bold))
+                        .font(.app(13, weight: .semibold))
                     // 어디론가 넘어간다는 뜻. 통화처럼 그 자리에서 벌어지는 일이 아니다.
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .bold))
-                        .opacity(0.85)
+                        .font(.system(size: 10, weight: .bold))
+                        .opacity(0.75)
                 }
                 .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 50)
-                .background { Capsule().fill(AppTheme.profileButtonGradient) }
+                .padding(.horizontal, 16)
+                .frame(height: 38)
+                .background(.white.opacity(0.18), in: Capsule())
                 .overlay { Capsule().stroke(.white.opacity(0.28), lineWidth: 1) }
-                .shadow(color: AppTheme.callViolet.opacity(0.38), radius: 10, y: 3)
             }
             .buttonStyle(.plain)
-            .padding(.top, 14)
+            .padding(.top, 8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -24,19 +24,6 @@ enum AppTheme {
         )
     }
 
-    /// 프로필로 넘어가는 버튼.
-    ///
-    /// 초록은 이 앱에서 '지금 여기서 전화가 걸린다'는 뜻이다. 다른 화면으로
-    /// 넘어가는 버튼이 같은 색을 쓰면 색이 거짓말을 한다. 보라는 팔레트에
-    /// 진작 있었는데 아직 아무도 안 쓰던 자리라 여기에 준다.
-    static var profileButtonGradient: LinearGradient {
-        LinearGradient(
-            colors: [callViolet, callVioletDark],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
     static var callBannerGradient: LinearGradient {
         LinearGradient(
             colors: [callViolet, callVioletDark],
