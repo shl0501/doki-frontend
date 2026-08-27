@@ -26,6 +26,8 @@ struct CallStagePickerView: View {
     /// 단계별 대표 클립. 세트가 아직 없는 단계는 비어 있고 포스터 사진으로 떨어진다.
     @State private var clipURLs: [Int: URL] = [:]
     @State private var posterURL: URL?
+    /// 단계별 사진. 도전 단계를 뺀 나머지 카드가 쓴다.
+    @State private var photoURLs: [Int: URL] = [:]
     /// 캐시에 파일이 떨어질 때마다 올려 로컬 URL 로 다시 그리게 하는 트리거.
     @State private var cacheGeneration = 0
     /// 이야기를 펼쳐 놓은 카드. 카드를 눌러야만 열린다.
@@ -87,8 +89,6 @@ struct CallStagePickerView: View {
             CallStorylineSheet(
                 character: character,
                 stage: stage,
-                clipURL: clipURLs[stage.index],
-                posterURL: posterURL,
                 onStart: {
                     storyStage = nil
                     onStart(stage)
@@ -311,8 +311,8 @@ struct CallStagePickerView: View {
                 isMuted: true
             )
         } else {
-            // 세트가 아직 없는 단계. 다른 단계 영상을 이 단계인 척 틀지 않고 사진으로 둔다.
-            RemoteCharacterImage(character: character, url: posterURL)
+            // 도전하지 않는 단계는 사진이다. 그 단계 사진이 없으면 프로필 사진으로 떨어진다.
+            RemoteCharacterImage(character: character, url: photoURLs[stage.index] ?? posterURL)
         }
     }
 
@@ -430,11 +430,18 @@ struct CallStagePickerView: View {
         // 영상이 없는 단계에 깔아 둘 사진.
         posterURL = detail.photoURL
 
+        // 단계별 사진. 도전하지 않는 단계는 이걸로 둔다.
+        photoURLs = Dictionary(uniqueKeysWithValues:
+            detail.stages.compactMap { option in option.photo.map { (option.index, $0) } })
+
+        // **영상은 지금 도전하는 단계 하나만 받는다.**
+        //
+        // 카드가 셋인데 셋 다 영상이면 화면을 열자마자 20MB 를 먹는다. 옆 카드는
+        // 스쳐 지나갈 뿐이라 그 값을 못 한다 — 사진이면 충분하다.
         var urls: [Int: URL] = [:]
-        for stage in stages {
-            // 그 단계 영상이 없으면 비워 둔다. 다른 단계 영상을 이 단계인 척 틀지 않는다.
-            guard let url = detail.stagePreviewURL(stage: stage.index) else { continue }
-            urls[stage.index] = url
+        if let challenge = Self.startStage(in: stages)?.index,
+           let url = detail.stagePreviewURL(stage: challenge) {
+            urls[challenge] = url
         }
         clipURLs = urls
         // 파일로 받아 둔다. 받히는 대로 cacheGeneration 이 올라 로컬 경로로 갈아끼워진다.

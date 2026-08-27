@@ -8,9 +8,6 @@ import SwiftUI
 struct CallStorylineSheet: View {
     let character: Character
     let stage: CallStage
-    /// 카드가 틀던 그 단계 클립. 없으면 포스터 사진으로 떨어진다.
-    let clipURL: URL?
-    let posterURL: URL?
     let onStart: () -> Void
     let onClose: () -> Void
 
@@ -22,7 +19,7 @@ struct CallStorylineSheet: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 0) {
-                    hero
+                    stageHeader
                     details
                 }
             }
@@ -33,77 +30,42 @@ struct CallStorylineSheet: View {
         .background(Color(white: 0.1))
     }
 
-    // MARK: - Hero
+    /// 어느 단계의 이야기인지.
+    ///
+    /// 예전에는 여기에 그 단계 클립을 크게 틀었다. 카드에서 이어지는 느낌은 좋았지만,
+    /// 이 시트는 읽으라고 세운 화면이다 — 움직이는 그림이 위에 있으면 눈이 계속
+    /// 그리로 가서 정작 목표와 규칙을 안 읽는다. 이름만 남긴다.
+    private var stageHeader: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(stage.badge)
+                    .font(.app(11, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(.white.opacity(0.1), in: Capsule())
 
-    private var hero: some View {
-        ZStack(alignment: .bottomLeading) {
-            Group {
-                if let clipURL {
-                    RemoteVideoPlayerView(videoURL: clipURL, isPlaying: true, isMuted: true)
-                } else {
-                    RemoteCharacterImage(character: character, url: posterURL)
-                }
-            }
-            .frame(height: 260)
-            .frame(maxWidth: .infinity)
-            .clipped()
-
-            LinearGradient(
-                colors: [.clear, .black.opacity(0.5), Color(white: 0.1)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: 160)
-            .frame(maxHeight: .infinity, alignment: .bottom)
-
-            if !stage.isPlayable {
-                Color.black.opacity(0.4)
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Text(stage.badge)
-                        .font(.app(11, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .frame(height: 24)
-                        .background(.white.opacity(0.18), in: Capsule())
-                        .overlay { Capsule().stroke(.white.opacity(0.3), lineWidth: 1) }
-
-                    if stage.isCleared {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 9, weight: .black))
-                            Text("클리어")
-                                .font(.app(11, weight: .bold))
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .frame(height: 24)
-                        .background(AppTheme.romanceRose, in: Capsule())
-                    } else if !stage.isUnlocked {
-                        HStack(spacing: 4) {
-                            Image(systemName: "lock.fill")
-                                .font(.system(size: 9, weight: .bold))
-                            Text("잠김")
-                                .font(.app(11, weight: .bold))
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .frame(height: 24)
-                        .background(.black.opacity(0.45), in: Capsule())
-                        .overlay { Capsule().stroke(.white.opacity(0.3), lineWidth: 1) }
+                if !stage.isUnlocked {
+                    HStack(spacing: 4) {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 9, weight: .bold))
+                        Text("잠김")
+                            .font(.app(11, weight: .bold))
                     }
+                    .foregroundStyle(.white.opacity(0.8))
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(.white.opacity(0.1), in: Capsule())
                 }
-
-                Text(stage.name)
-                    .font(.app(28, weight: .bold))
-                    .foregroundStyle(.white)
             }
-            .padding(.horizontal, 22)
-            .padding(.bottom, 4)
+
+            Text(stage.name)
+                .font(.app(28, weight: .bold))
+                .foregroundStyle(.white)
         }
-        .frame(height: 260)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 22)
+        .padding(.top, 22)
     }
 
     // MARK: - Details
