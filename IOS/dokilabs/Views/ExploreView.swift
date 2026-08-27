@@ -3,27 +3,14 @@ import SwiftUI
 struct ExploreView: View {
     let onProfile: (Character) -> Void
     let onVideoCall: (Character) -> Void
-    let onBack: () -> Void
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            SwipeView(
-                onProfile: onProfile,
-                onVideoCall: onVideoCall
-            )
-            .ignoresSafeArea(edges: .top)
-
-            Button(action: onBack) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 38, height: 38)
-                    .background(.black.opacity(0.35), in: Circle())
-                    .overlay { Circle().stroke(.white.opacity(0.2), lineWidth: 1) }
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-        }
+        // 탐색은 이제 하단바를 달고 있다. 나가는 길은 탭이 대신하므로 위쪽
+        // 뒤로가기는 영상만 가리는 자리가 됐다.
+        SwipeView(
+            onProfile: onProfile,
+            onVideoCall: onVideoCall
+        )
+        .ignoresSafeArea(edges: .top)
     }
 }

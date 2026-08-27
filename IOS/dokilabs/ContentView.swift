@@ -10,8 +10,6 @@ struct ContentView: View {
     @State private var followingReturnScreen: AppScreen = .chat
     @State private var chatRoomReturnScreen: AppScreen = .chat
     @State private var videoCallReturnScreen: AppScreen = .chat
-    @State private var exploreReturnScreen: AppScreen = .shorts
-    @State private var exploreReturnTab: NavTab = .shorts
     /// 이번 통화를 하기로 한 관계 단계.
     @State private var callStage: CallStage?
     @State private var callStageReturnScreen: AppScreen = .chat
@@ -69,11 +67,7 @@ struct ContentView: View {
         case .explore:
             ExploreView(
                 onProfile: openProfile,
-                onVideoCall: openVideoCall,
-                onBack: {
-                    activeTab = exploreReturnTab
-                    screen = exploreReturnScreen
-                }
+                onVideoCall: openVideoCall
             )
 
         case .search:
@@ -269,8 +263,6 @@ struct ContentView: View {
     private func handleNav(_ tab: NavTab) {
         switch tab {
         case .explore:
-            exploreReturnScreen = screen
-            exploreReturnTab = activeTab
             screen = .explore
         case .shorts:
             screen = .shorts

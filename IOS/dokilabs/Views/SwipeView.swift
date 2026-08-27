@@ -20,7 +20,7 @@ struct SwipeView: View {
     @State private var likedIDs: Set<String> = []
     @State private var likeBurst = 0
 
-    private static let romance = Color(red: 1.0, green: 0.34, blue: 0.54)
+    private static let romance = AppTheme.romancePink
 
     private var isGirlfriend: Bool { RelationshipStage.isGirlfriend(character.id) }
 
@@ -369,7 +369,7 @@ struct SwipeView: View {
                 .frame(height: 48)
                 .background { Capsule().fill(AppTheme.profileButtonGradient) }
                 .overlay { Capsule().stroke(.white.opacity(0.28), lineWidth: 1) }
-                .shadow(color: AppTheme.callViolet.opacity(0.38), radius: 10, y: 3)
+                .shadow(color: AppTheme.romancePink.opacity(0.4), radius: 10, y: 3)
             }
             .buttonStyle(.plain)
             .padding(.top, 8)
