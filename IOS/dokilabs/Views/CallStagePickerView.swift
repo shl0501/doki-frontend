@@ -87,36 +87,26 @@ struct CallStagePickerView: View {
         }
     }
 
+    /// 위쪽은 뒤로가기만 남긴다.
+    ///
+    /// 제목과 설명이 있었는데, 카드가 이미 단계 이름과 밑줄로 무엇을 고르는지
+    /// 말하고 있었다. 같은 말을 위에서 한 번 더 하느라 카드가 그만큼 밀려
+    /// 내려갔다.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Button(action: onBack) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(AppTheme.primaryText)
-                        .frame(width: 32, height: 32)
-                }
-                .buttonStyle(.plain)
-
-                // '단계'는 우리가 쓰는 말이지 사용자가 쓰는 말이 아니다. 고르는
-                // 것은 몇 번째 칸이 아니라 오늘 둘이 어떤 사이로 만나는가다.
-                Text(isGirlfriend ? "오늘은 어디서 만날까요?" : "어떤 사이로 만날까요?")
-                    .font(.app(20, weight: .bold))
+        HStack(spacing: 12) {
+            Button(action: onBack) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(AppTheme.primaryText)
-
-                Spacer()
+                    .frame(width: 32, height: 32)
             }
+            .buttonStyle(.plain)
 
-            Text(isGirlfriend
-                 ? "만나는 곳마다 \(character.name)의 모습이 달라요"
-                 : "고른 자리에서 이야기가 시작돼요. 사이가 달라지면 \(character.name)의 모습도 만나는 곳도 달라져요")
-                .font(.app(13))
-                .foregroundStyle(AppTheme.secondaryText)
-                .padding(.leading, 44)
+            Spacer()
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
-        .padding(.bottom, 12)
+        .padding(.bottom, 4)
     }
 
     // MARK: - Carousel
