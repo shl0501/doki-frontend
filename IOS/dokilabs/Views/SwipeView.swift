@@ -364,9 +364,9 @@ struct SwipeView: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)
-                .background { Capsule().fill(AppTheme.callButtonGradient) }
-                .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
-                .shadow(color: AppTheme.callGreen.opacity(0.3), radius: 10, y: 3)
+                .background { Capsule().fill(AppTheme.profileButtonGradient) }
+                .overlay { Capsule().stroke(.white.opacity(0.28), lineWidth: 1) }
+                .shadow(color: AppTheme.callViolet.opacity(0.38), radius: 10, y: 3)
             }
             .buttonStyle(.plain)
             .padding(.top, 14)
