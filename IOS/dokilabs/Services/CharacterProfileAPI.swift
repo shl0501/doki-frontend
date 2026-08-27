@@ -13,14 +13,19 @@ struct CallStageOption: Decodable, Identifiable, Equatable {
     let kind: String
     let unlocked: Bool
     let previewURL: String?
+    /// 그 단계의 사진. 캐러셀은 이걸 쓴다 — 카드 여러 장이 동시에 뜨는 자리라
+    /// 영상을 틀면 통화 영상과 디코더를 다툰다.
+    let photoURL: String?
 
     var id: Int { index }
     var isBonus: Bool { kind == "bonus" }
     var preview: URL? { previewURL.flatMap(URL.init(string:)) }
+    var photo: URL? { photoURL.flatMap(URL.init(string:)) }
 
     enum CodingKeys: String, CodingKey {
         case index, label, kind, unlocked
         case previewURL = "preview_url"
+        case photoURL = "photo_url"
     }
 }
 

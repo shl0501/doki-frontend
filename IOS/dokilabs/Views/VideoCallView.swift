@@ -94,7 +94,7 @@ struct VideoCallView: View {
     /// 발화로 선택이 두 번 나갔다. 그러면 클립이 연달아 두 개 뜬다.
     @State private var pickedFor: String?
     /// 한 통화의 턴 제한. 남은 턴이 줄어드는 게 고백 타이밍의 긴장을 만든다.
-    private static let maxTurns = 10
+    private static let maxTurns = CallMission.turnLimit
     /// 내가 보낸 메시지 수 = 소모한 턴.
     private var usedTurns: Int { messages.filter(\.fromMe).count }
     private var remainingTurns: Int { max(Self.maxTurns - usedTurns, 0) }
@@ -236,8 +236,9 @@ struct VideoCallView: View {
             guard RelationshipStage.isGirlfriend(character.id) else { return }
             await loadWardrobe()
             // 지금 단계 세트가 먼저다. 그게 자리를 잡은 뒤에 옷장을 채운다 —
-            // 같이 받으면 통화 시작이 그만큼 늦어진다.
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            // 같이 받으면 통화 시작이 그만큼 늦어진다. 다만 너무 늦으면 사용자가
+            // 먼저 옷장을 열어 기다리게 되므로 짧게만 양보한다.
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
             await prefetchWardrobeIdles()
         }
         .task {
@@ -1081,7 +1082,8 @@ struct VideoCallView: View {
                     label: "\($0)단계",
                     kind: "relationship",
                     unlocked: true,
-                    previewURL: detail.stagePreviewURL(stage: $0)?.absoluteString
+                    previewURL: detail.stagePreviewURL(stage: $0)?.absoluteString,
+                    photoURL: nil
                 )
             }
             : detail.stages
@@ -1109,25 +1111,29 @@ struct VideoCallView: View {
             guard let clips = try? await CallClipsAPI.fetch(characterID: cid, stage: index) else {
                 return
             }
+
+            // **파일이 손에 들어온 뒤에 갈아 끼운다.**
+            //
+            // 예전에는 세트를 먼저 물리고 받기 시작했다. 그러면 플레이어가 캐시에 없는
+            // 원격 주소를 잡아 스트리밍으로 돌기 시작하는데, 그게 몇 초씩 버벅여
+            // "느리다"로 보였다. 받아 놓고 바꾸면 로컬 파일이라 즉시 뜬다.
+            //
+            // 통화 시작 3초 뒤 옷장 대기 영상을 미리 받아 두므로 대개 이미 캐시에 있고,
+            // 그때는 여기서 기다리는 시간이 0 이다.
+            let idles = clips.idleURLs(mood: "good")
+            if let first = idles.first {
+                let began = Date()
+                await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                    // 못 받으면 3초에 포기하고 스트리밍으로라도 넘어간다 — 영영 안 바뀌는 것보다 낫다.
+                    CallMediaCache.shared.localURL(for: first, timeout: 3) { _ in done.resume() }
+                }
+                AppTrace.send(String(format: "⏱ 갈아입기 대기영상 %.2f초", Date().timeIntervalSince(began)))
+            }
+
             callClips = clips
             mood = "good"
+            cacheGeneration += 1
 
-            // 새 세트의 대기 영상이 손에 들어와야 화면이 그 단계가 된다. 먼저 받는다.
-            // **화면을 바꾸는 데 필요한 건 대기 영상 한 편뿐이다.**
-            //
-            // 예전에는 대기·곰곰히·말하기를 다 받고 나서야 갈아입었다. 그게 3~6편
-            // 40MB 라 캐시가 비면 6초가 걸렸다(실측). 대기 한 편은 7MB 라 1초 안쪽이고,
-            // 곰곰히는 다음 채팅을 칠 때, 말하기는 답이 올 때 필요하니 그 사이에
-            // 받아도 늦지 않는다.
-            let idles = clips.idleURLs(mood: mood)
-            let gate = Array(idles.prefix(1))
-            CallMediaCache.shared.prefetchAll(gate) { seconds, bytes, ok, total in
-                AppTrace.send(String(
-                    format: "⏱ 갈아입기 다운로드 %.1f초 %d/%d편 %.0fMB",
-                    seconds, ok, total, Double(bytes) / 1_000_000
-                ))
-                cacheGeneration += 1
-            }
             // 곧 쓸 것들 — 급한 통로로 이어서. 배경 큐를 밀어내고 먼저 받는다.
             CallMediaCache.shared.prefetch(
                 clips.thinkingURLs + clips.speakingURLs + Array(idles.dropFirst())
@@ -1150,12 +1156,18 @@ struct VideoCallView: View {
         guard let cid = Int(character.id) else { return }
         let others = wardrobe.filter { $0.unlocked && $0.index != activeStage?.index }
         guard !others.isEmpty else { return }
+        // 단계마다 조회를 순서대로 기다리면 그만큼 늦다. 한꺼번에 던진다.
         var first: [URL] = []
-        for option in others {
-            guard let clips = try? await CallClipsAPI.fetch(characterID: cid, stage: option.index),
-                  let url = clips.idleURLs(mood: "good").first
-            else { continue }
-            first.append(url)
+        await withTaskGroup(of: URL?.self) { group in
+            for option in others {
+                group.addTask {
+                    let clips = try? await CallClipsAPI.fetch(characterID: cid, stage: option.index)
+                    return clips?.idleURLs(mood: "good").first
+                }
+            }
+            for await url in group {
+                if let url { first.append(url) }
+            }
         }
         guard !first.isEmpty else { return }
         AppTrace.send("옷장 대기영상 미리받기 \(first.count)편")

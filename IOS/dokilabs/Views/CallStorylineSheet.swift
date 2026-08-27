@@ -123,6 +123,8 @@ struct CallStorylineSheet: View {
             beatList
 
             objectiveCard
+
+            rulesCard
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 22)
@@ -202,6 +204,37 @@ struct CallStorylineSheet: View {
         }
         .padding(14)
         .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// 들어가기 전에 규칙을 알려 준다.
+    ///
+    /// 턴 제한은 통화 안에서 카운터로만 보였다. 다 쓰고 나서야 '아, 열 번이었구나'를
+    /// 알게 되면 남은 턴을 어떻게 쓸지 계획할 방법이 없다. 무엇을 걸고 몇 번 만에
+    /// 해야 하는지는 들어가기 전에 알아야 하는 일이다.
+    private var rulesCard: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            rule(icon: "bubble.left.and.bubble.right.fill",
+                 text: "내가 말할 수 있는 건 \(CallMission.turnLimit)번이에요")
+            rule(icon: "hourglass",
+                 text: "\(CallMission.turnLimit)번을 다 쓰면 이번 이야기는 여기서 끝나요")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func rule(icon: String, text: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.white.opacity(0.55))
+                .frame(width: 18)
+
+            Text(text)
+                .font(.app(13, weight: .medium))
+                .foregroundStyle(.white.opacity(0.8))
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     // MARK: - CTA

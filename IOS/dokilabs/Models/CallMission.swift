@@ -5,6 +5,10 @@ import Foundation
 /// 지금은 단계별 문구가 앱 안에 고정돼 있다. 서버가 미션을 내려주게 되면
 /// `success(afterStage:)`와 `next(afterStage:)`만 그 값으로 바꾸면 화면은 그대로 쓴다.
 enum CallMission {
+    /// 한 판에 쓸 수 있는 턴. 통화 화면의 카운터와 들어가기 전 안내가 같은 값을
+    /// 봐야 한다 — 한쪽만 고치면 "10턴"이라고 알려 주고 12턴을 주는 일이 생긴다.
+    static let turnLimit = 10
+
     struct Reward {
         /// 이번 미션을 깬 결과 — 무엇이 가능해졌는지.
         let unlocked: String

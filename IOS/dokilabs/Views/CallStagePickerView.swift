@@ -249,8 +249,8 @@ struct CallStagePickerView: View {
                         .font(.app(26, weight: .bold))
                         .foregroundStyle(.white)
 
-                    if !stage.isCleared {
-                        Text(caption(stage))
+                    if let caption = caption(stage) {
+                        Text(caption)
                             .font(.app(12))
                             .foregroundStyle(.white.opacity(0.75))
                     }
@@ -316,16 +316,17 @@ struct CallStagePickerView: View {
         }
     }
 
-    private func caption(_ stage: CallStage) -> String {
+    /// 카드 아래 한 줄. 왜 못 고르는지는 설명이 필요하지만, 고를 수 있다는 건
+    /// 아래 버튼이 이미 말하고 있어서 되풀이하지 않는다.
+    private func caption(_ stage: CallStage) -> String? {
+        if stage.isCleared { return nil }
         guard !stage.isUnlocked else {
-            return isGirlfriend
-                ? "\(character.name)\(recallSuffix)"
-                : "지금 \(character.name)를 만날 수 있어요"
+            return isGirlfriend ? "\(character.name)\(recallSuffix)" : nil
         }
         guard let previous = stage.previousName else {
             return "아직 잠긴 단계예요"
         }
-        return "'\(previous)' 단계를 넘기면 열려요"
+        return "'\(previous)'를 넘기면 열려요"
     }
 
     private var pageDots: some View {
@@ -353,9 +354,15 @@ struct CallStagePickerView: View {
         let stage = selected
         let playable = stage?.isPlayable ?? false
 
+        // 바로 걸지 않고 이야기부터 편다.
+        //
+        // 무엇을 해야 하는 판인지(목표)와 몇 번 만에 해야 하는지(턴)를 통화 안에서
+        // 처음 보면 이미 늦다. 들어가기 전에 한 번 읽고 들어가야 계획을 세울 수
+        // 있다 — 시트의 통화 버튼이 실제로 거는 자리다.
         return Button {
             guard let stage, stage.isPlayable else { return }
-            onStart(stage)
+            // 여자친구는 도전이 아니라 그냥 만나는 거라 이야기를 다시 펴지 않는다.
+            if isGirlfriend { onStart(stage) } else { storyStage = stage }
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: ctaIcon(stage))
@@ -397,7 +404,7 @@ struct CallStagePickerView: View {
             guard let previous = stage.previousName else { return "아직 잠긴 단계예요" }
             return "'\(previous)'를 넘겨야 열려요"
         }
-        return isGirlfriend ? "여기서 만나기" : "여기서부터 만나기"
+        return isGirlfriend ? "여기서 만나기" : "여기서 시작하기"
     }
 
     private func ctaIcon(_ stage: CallStage?) -> String {
