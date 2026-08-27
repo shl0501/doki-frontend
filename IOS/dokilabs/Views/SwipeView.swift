@@ -357,15 +357,15 @@ struct SwipeView: View {
             } label: {
                 HStack(spacing: 5) {
                     Text("프로필 보러 가기")
-                        .font(.app(13, weight: .semibold))
+                        .font(.app(15, weight: .bold))
                     // 어디론가 넘어간다는 뜻. 통화처럼 그 자리에서 벌어지는 일이 아니다.
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .bold))
-                        .opacity(0.75)
+                        .font(.system(size: 12, weight: .bold))
+                        .opacity(0.8)
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, 16)
-                .frame(height: 38)
+                .padding(.horizontal, 24)
+                .frame(height: 48)
                 .background(.white.opacity(0.18), in: Capsule())
                 .overlay { Capsule().stroke(.white.opacity(0.28), lineWidth: 1) }
             }
