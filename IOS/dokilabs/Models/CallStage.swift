@@ -11,6 +11,12 @@ struct CallStage: Identifiable, Equatable {
     let name: String
     /// 아직 못 올라간 단계. 카드는 보여 주되 통화는 막는다.
     let isUnlocked: Bool
+    /// 이미 깬 단계. 관계는 되돌아가지 않으므로 다시 고를 수 없다.
+    let isCleared: Bool
+
+    /// 지금 고를 수 있는가. 열려 있고 아직 안 깬 단계, 그러니까 딱 지금 자리
+    /// 하나뿐이다.
+    var isPlayable: Bool { isUnlocked && !isCleared }
 
     var id: Int { index }
 
@@ -30,7 +36,13 @@ extension CallStage {
         let reached = max(RelationshipStage.index(for: characterID) ?? 1, 1)
         return RelationshipStage.names.enumerated().map { offset, name in
             let index = offset + 1
-            return CallStage(index: index, name: name, isUnlocked: index <= reached)
+            return CallStage(
+                index: index,
+                name: name,
+                isUnlocked: index <= reached,
+                // 지금 자리(reached)까지 왔다는 건 그 앞은 다 넘겼다는 뜻이다.
+                isCleared: index < reached
+            )
         }
     }
 }

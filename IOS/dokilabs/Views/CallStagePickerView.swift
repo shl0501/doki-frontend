@@ -50,7 +50,7 @@ struct CallStagePickerView: View {
         let stages = CallStage.all(for: character.id)
         self.stages = stages
         // 지금 올라와 있는 단계에서 시작한다. 매번 1단계부터 넘겨 오게 하면 번거롭다.
-        let start = (stages.last(where: \.isUnlocked) ?? stages.first)?.id
+        let start = (stages.first(where: \.isPlayable) ?? stages.last(where: \.isUnlocked) ?? stages.first)?.id
         _scrollID = State(initialValue: start)
         _centeredID = State(initialValue: start)
     }
@@ -98,7 +98,9 @@ struct CallStagePickerView: View {
                 }
                 .buttonStyle(.plain)
 
-                Text(isGirlfriend ? "오늘은 어디서 만날까요?" : "어느 단계에서 만날까요?")
+                // '단계'는 우리가 쓰는 말이지 사용자가 쓰는 말이 아니다. 고르는
+                // 것은 몇 번째 칸이 아니라 오늘 둘이 어떤 사이로 만나는가다.
+                Text(isGirlfriend ? "오늘은 어디서 만날까요?" : "어떤 사이로 만날까요?")
                     .font(.app(20, weight: .bold))
                     .foregroundStyle(AppTheme.primaryText)
 
@@ -107,7 +109,7 @@ struct CallStagePickerView: View {
 
             Text(isGirlfriend
                  ? "만나는 곳마다 \(character.name)의 모습이 달라요"
-                 : "단계마다 \(character.name)의 모습도 만나는 곳도 달라요")
+                 : "고른 자리에서 이야기가 시작돼요. 사이가 달라지면 \(character.name)의 모습도 만나는 곳도 달라져요")
                 .font(.app(13))
                 .foregroundStyle(AppTheme.secondaryText)
                 .padding(.leading, 44)
@@ -181,7 +183,8 @@ struct CallStagePickerView: View {
             )
 
             // 잠긴 단계도 클립은 튼다. 무엇을 향해 올라가는지 보여야 오르고 싶어진다.
-            if !stage.isUnlocked {
+            // 이미 깬 단계도 같은 이유로 튼다 — 지나온 자리를 보여 주는 것이다.
+            if !stage.isPlayable {
                 Color.black.opacity(0.4)
             }
 
@@ -199,7 +202,18 @@ struct CallStagePickerView: View {
 
                     Spacer()
 
-                    if !stage.isUnlocked {
+                    if stage.isCleared {
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 10, weight: .black))
+                            Text("클리어")
+                                .font(.app(11, weight: .bold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9)
+                        .frame(height: 26)
+                        .background(AppTheme.romanceRose, in: Capsule())
+                    } else if !stage.isUnlocked {
                         Image(systemName: "lock.fill")
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(.white)
@@ -246,7 +260,7 @@ struct CallStagePickerView: View {
         .overlay {
             RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                 .stroke(
-                    isCentered && stage.isUnlocked ? AppTheme.callGreen : .white.opacity(0.25),
+                    isCentered && stage.isPlayable ? AppTheme.romanceRose : .white.opacity(0.25),
                     lineWidth: isCentered ? 2 : 1
                 )
         }
@@ -284,6 +298,7 @@ struct CallStagePickerView: View {
     }
 
     private func caption(_ stage: CallStage) -> String {
+        if stage.isCleared { return "이미 지나온 사이예요" }
         guard !stage.isUnlocked else {
             return isGirlfriend
                 ? "\(character.name)\(recallSuffix)"
@@ -309,7 +324,7 @@ struct CallStagePickerView: View {
 
     private func dotStyle(_ stage: CallStage) -> Color {
         if stage.id == centeredID {
-            return stage.isUnlocked ? AppTheme.callGreen : AppTheme.secondaryText
+            return stage.isPlayable ? AppTheme.romanceRose : AppTheme.secondaryText
         }
         return AppTheme.border
     }
@@ -318,38 +333,38 @@ struct CallStagePickerView: View {
 
     private var ctaBar: some View {
         let stage = selected
-        let unlocked = stage?.isUnlocked ?? false
+        let playable = stage?.isPlayable ?? false
 
         return Button {
-            guard let stage, stage.isUnlocked else { return }
+            guard let stage, stage.isPlayable else { return }
             onStart(stage)
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: unlocked ? "video.fill" : "lock.fill")
+                Image(systemName: ctaIcon(stage))
                     .font(.system(size: 15, weight: .bold))
                 Text(ctaTitle(stage))
                     .font(.app(16, weight: .bold))
             }
-            .foregroundStyle(unlocked ? .white : AppTheme.secondaryText)
+            .foregroundStyle(playable ? .white : AppTheme.secondaryText)
             .frame(maxWidth: .infinity)
             .frame(height: 54)
             .background {
-                if unlocked {
-                    Capsule().fill(AppTheme.callButtonGradient)
+                if playable {
+                    Capsule().fill(AppTheme.romanceRose)
                 } else {
                     Capsule().fill(AppTheme.mutedFill)
                         .overlay { Capsule().stroke(AppTheme.border, lineWidth: 1) }
                 }
             }
             .shadow(
-                color: unlocked ? AppTheme.callGreen.opacity(0.3) : .clear,
+                color: playable ? AppTheme.romanceRose.opacity(0.35) : .clear,
                 radius: 12,
                 y: 5
             )
         }
         .buttonStyle(.plain)
-        .disabled(!unlocked)
-        .animation(.easeOut(duration: 0.2), value: unlocked)
+        .disabled(!playable)
+        .animation(.easeOut(duration: 0.2), value: playable)
         .padding(.horizontal, 20)
         .padding(.top, 14)
         .padding(.bottom, 10)
@@ -358,11 +373,19 @@ struct CallStagePickerView: View {
 
     private func ctaTitle(_ stage: CallStage?) -> String {
         guard let stage else { return "통화하기" }
+        // 깬 단계는 다시 고를 수 없다. 왜 못 누르는지를 버튼이 직접 말한다.
+        if stage.isCleared { return "이미 넘긴 사이예요" }
         guard stage.isUnlocked else {
             guard let previous = stage.previousName else { return "아직 잠긴 단계예요" }
             return "'\(previous)'를 넘겨야 열려요"
         }
-        return isGirlfriend ? "여기서 만나기" : "이 단계에서 통화하기"
+        return isGirlfriend ? "여기서 만나기" : "여기서부터 만나기"
+    }
+
+    private func ctaIcon(_ stage: CallStage?) -> String {
+        guard let stage else { return "video.fill" }
+        if stage.isCleared { return "checkmark.circle.fill" }
+        return stage.isUnlocked ? "video.fill" : "lock.fill"
     }
 
     /// 여자친구 카드 밑줄 — 함께 갔던 곳이라는 뉘앙스.

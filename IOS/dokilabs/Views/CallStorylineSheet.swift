@@ -56,7 +56,7 @@ struct CallStorylineSheet: View {
             .frame(height: 160)
             .frame(maxHeight: .infinity, alignment: .bottom)
 
-            if !stage.isUnlocked {
+            if !stage.isPlayable {
                 Color.black.opacity(0.4)
             }
 
@@ -70,7 +70,18 @@ struct CallStorylineSheet: View {
                         .background(.white.opacity(0.18), in: Capsule())
                         .overlay { Capsule().stroke(.white.opacity(0.3), lineWidth: 1) }
 
-                    if !stage.isUnlocked {
+                    if stage.isCleared {
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 9, weight: .black))
+                            Text("클리어")
+                                .font(.app(11, weight: .bold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                        .background(AppTheme.romanceRose, in: Capsule())
+                    } else if !stage.isUnlocked {
                         HStack(spacing: 4) {
                             Image(systemName: "lock.fill")
                                 .font(.system(size: 9, weight: .bold))
@@ -199,17 +210,17 @@ struct CallStorylineSheet: View {
         VStack(spacing: 8) {
             Button(action: onStart) {
                 HStack(spacing: 8) {
-                    Image(systemName: stage.isUnlocked ? "video.fill" : "lock.fill")
+                    Image(systemName: stage.isCleared ? "checkmark.circle.fill" : (stage.isUnlocked ? "video.fill" : "lock.fill"))
                         .font(.system(size: 15, weight: .bold))
                     Text(ctaTitle)
                         .font(.app(16, weight: .bold))
                 }
-                .foregroundStyle(stage.isUnlocked ? .white : .white.opacity(0.45))
+                .foregroundStyle(stage.isPlayable ? .white : .white.opacity(0.45))
                 .frame(maxWidth: .infinity)
                 .frame(height: 54)
                 .background {
-                    if stage.isUnlocked {
-                        Capsule().fill(AppTheme.callButtonGradient)
+                    if stage.isPlayable {
+                        Capsule().fill(AppTheme.romanceRose)
                     } else {
                         Capsule().fill(.white.opacity(0.08))
                             .overlay { Capsule().stroke(.white.opacity(0.15), lineWidth: 1) }
@@ -217,7 +228,7 @@ struct CallStorylineSheet: View {
                 }
             }
             .buttonStyle(.plain)
-            .disabled(!stage.isUnlocked)
+            .disabled(!stage.isPlayable)
 
             Button(action: onClose) {
                 Text("다른 단계 보기")
@@ -235,6 +246,7 @@ struct CallStorylineSheet: View {
     }
 
     private var ctaTitle: String {
+        if stage.isCleared { return "이미 넘긴 사이예요" }
         guard stage.isUnlocked else {
             guard let previous = stage.previousName else { return "아직 잠긴 단계예요" }
             return "'\(previous)'를 넘겨야 열려요"
