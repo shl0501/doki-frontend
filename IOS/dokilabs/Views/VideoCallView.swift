@@ -9,11 +9,19 @@ struct VideoCallView: View {
     let onBack: () -> Void
     /// 결과 화면에서 프로필로 건너뛸 때 쓴다.
     var onProfile: () -> Void = {}
+    /// 미션에 성공해 다음 단계로 이어 갈 때. 그 단계로 통화를 새로 건다.
+    var onNextStage: (CallStage) -> Void = { _ in }
 
     /// 통화 중에 갈아입은 단계. nil 이면 아직 시작값 그대로다.
     @State private var liveStage: CallStage?
     /// 지금 실제로 도는 단계.
     private var activeStage: CallStage? { liveStage ?? stage }
+
+    /// 이번 통화를 깨면 이어질 단계. 마지막 단계였다면 넘어갈 곳이 없다.
+    private var nextStage: CallStage? {
+        let current = activeStage?.index ?? RelationshipStage.index(for: character.id) ?? 1
+        return CallStage.all(for: character.id).first { $0.index == current + 1 }
+    }
     /// 갈아입을 수 있는 단계들(서버가 세트 있는 것만 골라 준다)과 그 미리보기.
     /// 통화 중에 고를 수 있는 단계들. 이름·잠금까지 서버가 준다.
     @State private var wardrobe: [CallStageOption] = []
@@ -276,10 +284,16 @@ struct VideoCallView: View {
                 outcome: outcome,
                 characterName: character.name,
                 stage: RelationshipStage.index(for: character.id) ?? 0,
+                nextStageName: nextStage?.name,
                 retryCost: Self.retryCreditCost,
                 onRetry: {
                     result = nil
                     restartConversation()
+                },
+                onNextStage: {
+                    guard let next = nextStage else { return }
+                    result = nil
+                    onNextStage(next)
                 },
                 onProfile: {
                     result = nil
@@ -1269,6 +1283,7 @@ struct VideoCallView: View {
             .joined(separator: " ")
         if !whole.isEmpty {
             appendMessage(fromMe: false, text: whole)
+            finishIfTurnsExhausted()
         }
 
         // 음성. 회선이 열려 있으면 서버가 이미 보냈다 — 앱은 입 열 준비만 한다.
@@ -1453,6 +1468,22 @@ struct VideoCallView: View {
     private func handleResponsePlaybackStarted(_ id: UUID) {
         guard let pending = pendingResponses.removeValue(forKey: id) else { return }
         appendMessage(fromMe: false, text: pending.reply)
+        finishIfTurnsExhausted()
+    }
+
+    /// 마지막 턴의 답까지 듣고 나면 판정으로 넘어간다.
+    ///
+    /// 10턴을 다 쓰고도 고백을 안 했으면 이번 통화는 실패다. 예전에는 여기서
+    /// 아무 일도 일어나지 않아서, 더 보낼 수도 고백할 수도 없는 화면에 갇혔다
+    /// — 성공은 고백으로만 났고 실패는 아예 날 길이 없었다.
+    private func finishIfTurnsExhausted() {
+        guard result == nil, !didConfess, turnsExhausted else { return }
+        // 마지막 대사를 읽을 틈을 준다. 답이 뜨자마자 결과로 덮으면 무슨 말을
+        // 들었는지 모른 채 통화가 끝난다.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+            guard result == nil else { return }
+            finishConversation()
+        }
     }
 
     private func appendMessage(fromMe: Bool, text: String) {
@@ -1483,8 +1514,12 @@ private struct CallResultView: View {
     let characterName: String
     /// 이번 통화로 통과한 단계. 보상 문구와 다음 미션을 여기서 뽑는다.
     let stage: Int
+    /// 이어서 갈 단계 이름. 마지막 단계였으면 nil 이고, 그러면 넘어가기 버튼도 없다.
+    let nextStageName: String?
     let retryCost: Int
     let onRetry: () -> Void
+    /// 성공했을 때 다음 단계로 통화를 새로 건다.
+    let onNextStage: () -> Void
     /// 실패했을 때 프로필로 보낸다 — 뭘 좋아하는지 읽고 오라는 안내와 짝이다.
     let onProfile: () -> Void
     let onClose: () -> Void
@@ -1570,32 +1605,23 @@ private struct CallResultView: View {
             Spacer()
 
             VStack(spacing: 10) {
-                // 성공했으면 다음 미션으로 바로 이어갈 수 있게 한다.
-                if outcome == .success, let next = CallMission.reward(afterStage: stage).next {
-                    Button(action: onRetry) {
+                // 성공은 다음 단계를 연다. 여기서 바로 이어 걸 수 있게 한다 —
+                // 나갔다가 단계 선택 화면을 다시 거치게 하면 방금 딴 것이 무엇인지
+                // 흐려진다.
+                if outcome == .success, let nextStageName {
+                    Button(action: onNextStage) {
                         HStack(spacing: 8) {
-                            Image(systemName: next.icon)
-                                .font(.system(size: 14, weight: .bold))
+                            Image(systemName: "arrow.up.forward.circle.fill")
+                                .font(.system(size: 16, weight: .bold))
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("다음 미션")
-                                    .font(.app(10, weight: .bold))
-                                    .foregroundStyle(.white.opacity(0.75))
-                                Text(next.title)
+                                Text("다음 스테이지로 넘어가기")
                                     .font(.app(16, weight: .bold))
+                                Text(nextStageName)
+                                    .font(.app(11, weight: .bold))
+                                    .foregroundStyle(.white.opacity(0.75))
                             }
 
                             Spacer()
-
-                            HStack(spacing: 4) {
-                                Image(systemName: "diamond.fill")
-                                    .font(.system(size: 10, weight: .bold))
-                                Text("\(retryCost)")
-                                    .font(.app(13, weight: .bold))
-                            }
-                            .foregroundStyle(.white.opacity(0.92))
-                            .padding(.horizontal, 9)
-                            .frame(height: 24)
-                            .background(.black.opacity(0.22), in: Capsule())
                         }
                         .foregroundStyle(.white)
                         .padding(.horizontal, 18)
@@ -1677,5 +1703,5 @@ private struct CallResultView: View {
         }
     }
 
-    private static let romance = Color(red: 1.0, green: 0.34, blue: 0.54)
+    private static let romance = AppTheme.romancePink
 }

@@ -187,7 +187,10 @@ struct ContentView: View {
                     profileCharacter = chatRoomCharacter
                     previousScreen = videoCallReturnScreen
                     screen = .profile
-                }
+                },
+                // 방금 깬 단계의 다음으로 바로 이어 건다. 단계 선택 화면을 다시
+                // 거치지 않는 건, 결과 화면이 이미 어디로 가는지 말했기 때문이다.
+                onNextStage: { stage in beginConnecting(chatRoomCharacter, stage: stage) }
             )
             // 캐릭터나 단계가 바뀌면 통화 화면을 새로 만든다.
             //
