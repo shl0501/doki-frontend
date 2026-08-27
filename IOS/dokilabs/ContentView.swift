@@ -51,7 +51,6 @@ struct ContentView: View {
         case .explore:
             ExploreView(
                 onProfile: openProfile,
-                onChat: openChat,
                 onVideoCall: openVideoCall,
                 onBack: {
                     activeTab = exploreReturnTab

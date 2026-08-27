@@ -2,7 +2,6 @@ import SwiftUI
 
 struct SwipeView: View {
     let onProfile: (Character) -> Void
-    let onChat: (Character) -> Void
     let onVideoCall: (Character) -> Void
 
     /// 지금 보고 있는 카드 위치.
@@ -17,8 +16,6 @@ struct SwipeView: View {
     // 백엔드 탐색 피드. 비어 있으면 로컬 목업 이미지로 폴백.
     @State private var feed: [ExploreCharacter] = []
 
-    /// 잠긴 채팅을 눌렀을 때 이유를 잠깐 알린다.
-    @State private var chatLockedToast = false
     /// 좋아요한 캐릭터 id. 낙관적으로 먼저 뒤집고 서버 실패 시 되돌린다.
     @State private var likedIDs: Set<String> = []
     @State private var likeBurst = 0
@@ -69,14 +66,6 @@ struct SwipeView: View {
             if !ok {
                 if wasLiked { likedIDs.insert(character.id) } else { likedIDs.remove(character.id) }
             }
-        }
-    }
-
-    private func showChatLockedToast() {
-        withAnimation(.spring(response: 0.35)) { chatLockedToast = true }
-        Task {
-            try? await Task.sleep(nanoseconds: 2_200_000_000)
-            withAnimation(.easeOut(duration: 0.25)) { chatLockedToast = false }
         }
     }
 
@@ -238,27 +227,6 @@ struct SwipeView: View {
             HeartBurstEffect(trigger: likeBurst)
                 .zIndex(4)
 
-            if chatLockedToast {
-                VStack {
-                    Spacer()
-                    HStack(spacing: 7) {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 11, weight: .bold))
-                        Text("여자친구가 되면 채팅할 수 있어요")
-                            .font(.app(13, weight: .semibold))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 11)
-                    .background(.black.opacity(0.82), in: Capsule())
-                    .overlay { Capsule().stroke(.white.opacity(0.15), lineWidth: 1) }
-                    .padding(.bottom, 210)
-                }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                .zIndex(5)
-                .allowsHitTesting(false)
-            }
-
         }
         .frame(width: size.width, height: size.height)
         .clipped()
@@ -374,69 +342,45 @@ struct SwipeView: View {
                 }
             }
 
-            Button {
-                Track.openProfile(characterID: character.id, from: "explore_call")
-                onVideoCall(character)
-            } label: {
-                Label(
-                    callEnabled ? (isGirlfriend ? "영상통화하기" : "통화 도전하기") : "통화 준비 중",
-                    systemImage: callEnabled ? "video.fill" : "video.slash.fill"
-                )
-                    .font(.app(12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(callEnabled ? 1 : 0.55))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 38)
-                    .background {
-                        // 준비 안 된 캐릭터는 눌리지 않게 눕힌다.
-                        if callEnabled {
-                            Capsule().fill(AppTheme.callButtonGradient)
-                        } else {
-                            Capsule().fill(.white.opacity(0.08))
-                        }
-                    }
-                    .overlay { Capsule().stroke(.white.opacity(callEnabled ? 0.25 : 0.12), lineWidth: 1) }
-                    .shadow(color: AppTheme.callGreen.opacity(callEnabled ? 0.25 : 0), radius: 6, y: 2)
-            }
-            .buttonStyle(.plain)
-            .disabled(!callEnabled)
-            .padding(.top, 12)
-
+            // 통화가 이 화면의 목적이라 가로를 다 먹고, 프로필은 옆에서 폭만 지킨다.
             HStack(spacing: 10) {
                 Button {
-                    if isGirlfriend {
-                        onChat(character)
-                    } else {
-                        showChatLockedToast()
-                    }
+                    Track.openProfile(characterID: character.id, from: "explore_call")
+                    onVideoCall(character)
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: isGirlfriend ? "message.fill" : "lock.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text("채팅하기")
-                            .font(.app(11, weight: .semibold))
-                    }
-                    .foregroundStyle(.white.opacity(isGirlfriend ? 1 : 0.4))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 32)
-                    .background(.white.opacity(isGirlfriend ? 0.18 : 0.08), in: Capsule())
-                    .overlay {
-                        Capsule().stroke(.white.opacity(isGirlfriend ? 0.28 : 0.14), lineWidth: 1)
-                    }
+                    Label(
+                        callEnabled ? (isGirlfriend ? "영상통화하기" : "통화 도전하기") : "통화 준비 중",
+                        systemImage: callEnabled ? "video.fill" : "video.slash.fill"
+                    )
+                        .font(.app(12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(callEnabled ? 1 : 0.55))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 38)
+                        .background {
+                            // 준비 안 된 캐릭터는 눌리지 않게 눕힌다.
+                            if callEnabled {
+                                Capsule().fill(AppTheme.callButtonGradient)
+                            } else {
+                                Capsule().fill(.white.opacity(0.08))
+                            }
+                        }
+                        .overlay { Capsule().stroke(.white.opacity(callEnabled ? 0.25 : 0.12), lineWidth: 1) }
+                        .shadow(color: AppTheme.callGreen.opacity(callEnabled ? 0.25 : 0), radius: 6, y: 2)
                 }
                 .buttonStyle(.plain)
+                .disabled(!callEnabled)
 
                 Button { onProfile(character) } label: {
                     Label("프로필 보기", systemImage: "person.fill")
-                        .font(.app(11, weight: .semibold))
+                        .font(.app(12, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 32)
+                        .frame(width: 116, height: 38)
                         .background(.white.opacity(0.18), in: Capsule())
                         .overlay { Capsule().stroke(.white.opacity(0.28), lineWidth: 1) }
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.top, 8)
+            .padding(.top, 12)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

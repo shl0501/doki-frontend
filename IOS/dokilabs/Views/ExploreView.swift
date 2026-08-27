@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ExploreView: View {
     let onProfile: (Character) -> Void
-    let onChat: (Character) -> Void
     let onVideoCall: (Character) -> Void
     let onBack: () -> Void
 
@@ -10,7 +9,6 @@ struct ExploreView: View {
         ZStack(alignment: .topLeading) {
             SwipeView(
                 onProfile: onProfile,
-                onChat: onChat,
                 onVideoCall: onVideoCall
             )
             .ignoresSafeArea(edges: .top)
