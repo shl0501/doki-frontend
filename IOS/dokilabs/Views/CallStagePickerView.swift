@@ -50,9 +50,14 @@ struct CallStagePickerView: View {
         let stages = CallStage.all(for: character.id)
         self.stages = stages
         // 지금 올라와 있는 단계에서 시작한다. 매번 1단계부터 넘겨 오게 하면 번거롭다.
-        let start = (stages.first(where: \.isPlayable) ?? stages.last(where: \.isUnlocked) ?? stages.first)?.id
+        let start = Self.startStage(in: stages)?.id
         _scrollID = State(initialValue: start)
         _centeredID = State(initialValue: start)
+    }
+
+    /// 들어왔을 때 가운데 놓일 카드. 지금 도전할 수 있는 자리다.
+    private static func startStage(in stages: [CallStage]) -> CallStage? {
+        stages.first(where: \.isPlayable) ?? stages.last(where: \.isUnlocked) ?? stages.first
     }
 
     private var selected: CallStage? {
@@ -67,6 +72,16 @@ struct CallStagePickerView: View {
             ctaBar
         }
         .background(AppTheme.background)
+        // ScrollView 는 첫 배치에서 처음 카드로 돌아간다. init 에서 잡아 둔 자리를
+        // 한 박자 뒤에 다시 건다 — 안 그러면 깬 단계가 가운데 놓여, 들어오자마자
+        // 누를 수 없는 카드를 보게 된다.
+        .onAppear {
+            let target = Self.startStage(in: stages)?.id
+            DispatchQueue.main.async {
+                scrollID = target
+                centeredID = target
+            }
+        }
         .task { await loadArtwork() }
         .sheet(item: $storyStage) { stage in
             CallStorylineSheet(
@@ -178,6 +193,29 @@ struct CallStagePickerView: View {
                 Color.black.opacity(0.4)
             }
 
+            // 깬 단계는 카드 한가운데에 도장을 찍는다. 구석의 작은 뱃지로는
+            // '이미 지나온 자리'라는 게 카드를 훑는 눈에 안 걸린다.
+            if stage.isCleared {
+                VStack(spacing: 9) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 24, weight: .black))
+                        .foregroundStyle(.white)
+                        .frame(width: 56, height: 56)
+                        .background(AppTheme.romanceRose, in: Circle())
+                        .overlay { Circle().stroke(.white.opacity(0.4), lineWidth: 2) }
+
+                    Text("클리어")
+                        .font(.app(17, weight: .black))
+                        .foregroundStyle(.white)
+
+                    Text("이미 넘긴 이야기예요")
+                        .font(.app(11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.8))
+                }
+                .shadow(color: .black.opacity(0.5), radius: 8, y: 2)
+                .frame(width: width, height: height)
+            }
+
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
                     if !isGirlfriend {
@@ -192,18 +230,7 @@ struct CallStagePickerView: View {
 
                     Spacer()
 
-                    if stage.isCleared {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 10, weight: .black))
-                            Text("클리어")
-                                .font(.app(11, weight: .bold))
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 9)
-                        .frame(height: 26)
-                        .background(AppTheme.romanceRose, in: Capsule())
-                    } else if !stage.isUnlocked {
+                    if !stage.isUnlocked {
                         Image(systemName: "lock.fill")
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(.white)
@@ -222,9 +249,11 @@ struct CallStagePickerView: View {
                         .font(.app(26, weight: .bold))
                         .foregroundStyle(.white)
 
-                    Text(caption(stage))
-                        .font(.app(12))
-                        .foregroundStyle(.white.opacity(0.75))
+                    if !stage.isCleared {
+                        Text(caption(stage))
+                            .font(.app(12))
+                            .foregroundStyle(.white.opacity(0.75))
+                    }
 
                     // 눌러야 나오는 걸 누를 수 있다고 알려주는 유일한 표시라, 가운데 카드에는 늘 붙여 둔다.
                     if isCentered {
@@ -288,7 +317,6 @@ struct CallStagePickerView: View {
     }
 
     private func caption(_ stage: CallStage) -> String {
-        if stage.isCleared { return "이미 지나온 사이예요" }
         guard !stage.isUnlocked else {
             return isGirlfriend
                 ? "\(character.name)\(recallSuffix)"
@@ -364,7 +392,7 @@ struct CallStagePickerView: View {
     private func ctaTitle(_ stage: CallStage?) -> String {
         guard let stage else { return "통화하기" }
         // 깬 단계는 다시 고를 수 없다. 왜 못 누르는지를 버튼이 직접 말한다.
-        if stage.isCleared { return "이미 넘긴 사이예요" }
+        if stage.isCleared { return "클리어한 이야기예요" }
         guard stage.isUnlocked else {
             guard let previous = stage.previousName else { return "아직 잠긴 단계예요" }
             return "'\(previous)'를 넘겨야 열려요"
