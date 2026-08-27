@@ -344,44 +344,33 @@ struct SwipeView: View {
                 }
             }
 
-            // 통화가 이 화면의 목적이라 가로를 다 먹고, 프로필은 옆에서 폭만 지킨다.
-            HStack(spacing: 10) {
-                Button {
-                    Track.openProfile(characterID: character.id, from: "explore_call")
-                    onVideoCall(character)
-                } label: {
-                    Label(
-                        callEnabled ? (isGirlfriend ? "영상통화하기" : "통화 도전하기") : "통화 준비 중",
-                        systemImage: callEnabled ? "video.fill" : "video.slash.fill"
-                    )
-                        .font(.app(12, weight: .semibold))
-                        .foregroundStyle(.white.opacity(callEnabled ? 1 : 0.55))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 38)
-                        .background {
-                            // 준비 안 된 캐릭터는 눌리지 않게 눕힌다.
-                            if callEnabled {
-                                Capsule().fill(AppTheme.callButtonGradient)
-                            } else {
-                                Capsule().fill(.white.opacity(0.08))
-                            }
+            // 이 화면에서 할 일은 하나다. 카드가 이미 그 사람을 다 보여주고 있어서
+            // 프로필로 한 번 더 들르는 건 만나기까지 한 걸음을 늘릴 뿐이다.
+            Button {
+                Track.openProfile(characterID: character.id, from: "explore_call")
+                onVideoCall(character)
+            } label: {
+                Label(
+                    callEnabled ? "만나러 가기" : "만날 준비 중",
+                    systemImage: callEnabled ? "video.fill" : "video.slash.fill"
+                )
+                    .font(.app(14, weight: .bold))
+                    .foregroundStyle(.white.opacity(callEnabled ? 1 : 0.55))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background {
+                        // 준비 안 된 캐릭터는 눌리지 않게 눕힌다.
+                        if callEnabled {
+                            Capsule().fill(AppTheme.callButtonGradient)
+                        } else {
+                            Capsule().fill(.white.opacity(0.08))
                         }
-                        .overlay { Capsule().stroke(.white.opacity(callEnabled ? 0.25 : 0.12), lineWidth: 1) }
-                        .shadow(color: AppTheme.callGreen.opacity(callEnabled ? 0.25 : 0), radius: 6, y: 2)
-                }
-                .buttonStyle(.plain)
-                .disabled(!callEnabled)
-
-                Button { onProfile(character) } label: {
-                    Label("프로필 보기", systemImage: "person.fill")
-                        .font(.app(12, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 116, height: 38)
-                        .background(.white.opacity(0.18), in: Capsule())
-                        .overlay { Capsule().stroke(.white.opacity(0.28), lineWidth: 1) }
-                }
-                .buttonStyle(.plain)
+                    }
+                    .overlay { Capsule().stroke(.white.opacity(callEnabled ? 0.25 : 0.12), lineWidth: 1) }
+                    .shadow(color: AppTheme.callGreen.opacity(callEnabled ? 0.3 : 0), radius: 8, y: 2)
             }
+            .buttonStyle(.plain)
+            .disabled(!callEnabled)
             .padding(.top, 12)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

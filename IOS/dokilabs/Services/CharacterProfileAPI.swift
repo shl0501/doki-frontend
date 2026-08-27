@@ -2,6 +2,28 @@ import Foundation
 
 /// 캐릭터 프로필 상세. 백엔드 GET /api/v1/characters/{id} 응답과 1:1 대응.
 /// 프로필 슬롯 미디어(ADR-0010)는 탐색 피드와 같은 파일을 가리킨다.
+/// 통화에서 고를 수 있는 단계 하나.
+///
+/// 이름과 잠금 여부를 **서버가 준다.** 예전에는 앱이 이름 배열을 들고 있었는데
+/// 항목이 3개뿐이라 이하은의 특전(4단계)은 표시할 이름이 없었다.
+struct CallStageOption: Decodable, Identifiable, Equatable {
+    let index: Int
+    let label: String
+    /// relationship = 관계 단계 · bonus = 특전
+    let kind: String
+    let unlocked: Bool
+    let previewURL: String?
+
+    var id: Int { index }
+    var isBonus: Bool { kind == "bonus" }
+    var preview: URL? { previewURL.flatMap(URL.init(string:)) }
+
+    enum CodingKeys: String, CodingKey {
+        case index, label, kind, unlocked
+        case previewURL = "preview_url"
+    }
+}
+
 struct CharacterProfileDetail: Decodable, Equatable {
     let id: Int
     let name: String?
@@ -30,6 +52,8 @@ struct CharacterProfileDetail: Decodable, Equatable {
     /// 1·2·3 이 늘 있다고 가정하면 안 된다 — 세트가 하나뿐인 캐릭터도 있고,
     /// 관계 단계가 아닌 별도 세트(4)가 붙은 캐릭터도 있다.
     let availableStages: [Int]
+    /// 이름·잠금까지 담긴 단계 목록. 서버가 안 주면 비어 있다(구버전 호환).
+    let stages: [CallStageOption]
     /// 통화 버튼을 열어 줄지. 영상 세트나 대화 콘텐츠가 아직 없는 캐릭터는 false 다.
     let callEnabled: Bool
 
@@ -43,6 +67,7 @@ struct CharacterProfileDetail: Decodable, Equatable {
         case stage
         case callEnabled = "call_enabled"
         case availableStages = "available_stages"
+        case stages
     }
 
     init(from decoder: Decoder) throws {
@@ -65,6 +90,7 @@ struct CharacterProfileDetail: Decodable, Equatable {
         stagePreviewURLs = try c.decodeIfPresent([String: String].self, forKey: .stagePreviewURLs) ?? [:]
         stage = try c.decodeIfPresent(Int.self, forKey: .stage) ?? 0
         availableStages = try c.decodeIfPresent([Int].self, forKey: .availableStages) ?? []
+        stages = try c.decodeIfPresent([CallStageOption].self, forKey: .stages) ?? []
         callEnabled = try c.decodeIfPresent(Bool.self, forKey: .callEnabled) ?? true
     }
 

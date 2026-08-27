@@ -15,8 +15,8 @@ struct VideoCallView: View {
     /// 지금 실제로 도는 단계.
     private var activeStage: CallStage? { liveStage ?? stage }
     /// 갈아입을 수 있는 단계들(서버가 세트 있는 것만 골라 준다)과 그 미리보기.
-    @State private var wardrobe: [Int] = []
-    @State private var wardrobePreviews: [Int: URL] = [:]
+    /// 통화 중에 고를 수 있는 단계들. 이름·잠금까지 서버가 준다.
+    @State private var wardrobe: [CallStageOption] = []
     @State private var showWardrobe = false
     /// 갈아입는 중 — 새 세트를 받아 오는 동안 잠깐 덮는다.
     @State private var changing = false
@@ -252,7 +252,6 @@ struct VideoCallView: View {
             WardrobeSheet(
                 character: character,
                 stages: wardrobe,
-                previews: wardrobePreviews,
                 current: activeStage?.index,
                 onPick: { index in
                     showWardrobe = false
@@ -810,7 +809,8 @@ struct VideoCallView: View {
                 //
                 // 고를 게 둘 이상일 때만 낸다. 세트가 하나뿐인 캐릭터에게 버튼만
                 // 띄우면 눌렀을 때 바꿀 것이 없어 고장으로 읽힌다.
-                if RelationshipStage.isGirlfriend(character.id), wardrobe.count > 1 {
+                if RelationshipStage.isGirlfriend(character.id),
+               wardrobe.filter(\.unlocked).count > 1 {
                     Button {
                         showWardrobe = true
                     } label: {
@@ -1029,14 +1029,18 @@ struct VideoCallView: View {
         guard let cid = Int(character.id),
               let detail = try? await CharacterProfileAPI.fetch(characterID: cid)
         else { return }
-        wardrobe = detail.availableStages
-        var previews: [Int: URL] = [:]
-        for index in detail.availableStages {
-            // 미리보기가 없는 단계는 비워 둔다 — 시트가 프로필 사진으로 대신 채운다.
-            guard let url = detail.stagePreviewURL(stage: index) else { continue }
-            previews[index] = url
-        }
-        wardrobePreviews = previews
+        // 서버가 이름·잠금까지 준다. 구버전 응답(목록만)이면 번호로 채워 둔다.
+        wardrobe = detail.stages.isEmpty
+            ? detail.availableStages.map {
+                CallStageOption(
+                    index: $0,
+                    label: "\($0)단계",
+                    kind: "relationship",
+                    unlocked: true,
+                    previewURL: detail.stagePreviewURL(stage: $0)?.absoluteString
+                )
+            }
+            : detail.stages
     }
 
     /// 통화 중에 세트를 갈아입는다.
