@@ -20,11 +20,15 @@ enum CallSessionAPI {
         let missionCleared: Bool?
         /// 종료 후 이 캐릭터와의 현재 단계(0..3).
         let stage: Int?
+        /// 판정을 보여 줄 결말 영상. 도전한 단계의 성공본·실패본 중 결과에 맞는 쪽이다.
+        /// 아직 안 올린 단계면 nil 이고, 그러면 앱은 번들의 기본 영상으로 떨어진다.
+        let resultVideoURL: String?
 
         enum CodingKeys: String, CodingKey {
             case missionStage = "mission_stage"
             case missionCleared = "mission_cleared"
             case stage
+            case resultVideoURL = "result_video_url"
         }
     }
 

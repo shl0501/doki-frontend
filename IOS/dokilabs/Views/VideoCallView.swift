@@ -119,6 +119,8 @@ struct VideoCallView: View {
     @State private var callID: Int?
     /// 통화 결과. 턴을 다 쓰거나 고백하면 서버 판정을 받아 재생한다.
     @State private var result: CallResult?
+    /// 서버가 준 결말 영상. 캐릭터·단계마다 다르므로 번들 영상보다 이쪽이 우선이다.
+    @State private var resultVideoURL: URL?
     /// 판정을 받는 중. 답이 오기 전에 두 번 끝내지 않게 잠근다.
     @State private var finishing = false
 
@@ -288,6 +290,7 @@ struct VideoCallView: View {
         .fullScreenCover(item: $result) { outcome in
             CallResultView(
                 outcome: outcome,
+                videoURL: resultVideoURL,
                 characterName: character.name,
                 stage: RelationshipStage.index(for: character.id) ?? 0,
                 nextStageName: nextStage?.name,
@@ -767,6 +770,7 @@ struct VideoCallView: View {
                 if let stage = outcome.stage {
                     RelationshipStage.apply(characterID: character.id, stage: stage)
                 }
+                resultVideoURL = outcome.resultVideoURL.flatMap(URL.init(string:))
             } catch {
                 // 여기서 실패하면 미션을 깼는데도 단계가 그대로다.
                 AppTrace.record(error, context: "통화 종료 callID=\(id) cleared=\(guess)")
@@ -1555,6 +1559,8 @@ enum CallResult: String, Identifiable {
 /// 결과 영상을 끝까지 보여준 뒤 축포와 함께 결과 문구를 띄운다.
 private struct CallResultView: View {
     let outcome: CallResult
+    /// 서버가 준 결말 영상. nil 이면 번들의 기본 영상으로 떨어진다.
+    let videoURL: URL?
     let characterName: String
     /// 이번 통화로 통과한 단계. 보상 문구와 다음 미션을 여기서 뽑는다.
     let stage: Int
@@ -1575,7 +1581,7 @@ private struct CallResultView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            OneShotVideoPlayerView(resourceName: outcome.resourceName) {
+            OneShotVideoPlayerView(resourceName: outcome.resourceName, remoteURL: videoURL) {
                 guard !finished else { return }
                 withAnimation(.spring(response: 0.5, dampingFraction: 0.75)) { finished = true }
                 if outcome == .success { burst += 1 }

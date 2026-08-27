@@ -347,8 +347,12 @@ struct SwipeView: View {
                 }
             }
 
-            // 이 화면에서 할 일은 하나뿐이라 한 줄을 다 준다. 자리도 폭도 고정이라
-            // 카드가 바뀌어도 엄지가 같은 곳으로 간다.
+            // 폭은 글자만큼만, 색은 비친다.
+            //
+            // 한 줄을 다 채우고 분홍을 꽉 칠했더니 영상 아래가 통째로 덮였다.
+            // 이 화면의 주인공은 영상이고 버튼은 그 위에 얹히는 것이라, 뒤가
+            // 비쳐야 얹혀 있는 것으로 보인다. 대신 높이는 지켜서 누를 것으로는
+            // 계속 보이게 한다.
             //
             // 통화 준비 여부로 잠그지 않는다. 프로필은 그냥 읽는 화면이고,
             // 걸 수 있는지는 거기 가서 통화 버튼이 답할 일이다.
@@ -365,11 +369,20 @@ struct SwipeView: View {
                         .opacity(0.8)
                 }
                 .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 48)
-                .background { Capsule().fill(AppTheme.profileButtonGradient) }
-                .overlay { Capsule().stroke(.white.opacity(0.28), lineWidth: 1) }
-                .shadow(color: AppTheme.romancePink.opacity(0.4), radius: 10, y: 3)
+                .padding(.horizontal, 22)
+                .frame(height: 46)
+                .background {
+                    // 어두운 유리 위에 관계의 분홍을 얹는다. 색은 남기되 영상을
+                    // 지우지는 않는 정도까지만.
+                    //
+                    // 서리유리(.ultraThinMaterial)로 해 봤더니 밝은 장면에서 뒤를
+                    // 따라 하얗게 떠서 흰 글씨가 묻혔다. 좋아요 버튼과 같은 검은
+                    // 유리로 깔면 어떤 영상 위에서도 글씨가 같은 밝기로 읽힌다.
+                    Capsule().fill(.black.opacity(0.32))
+                        .overlay { Capsule().fill(AppTheme.romancePink.opacity(0.32)) }
+                }
+                .overlay { Capsule().stroke(.white.opacity(0.35), lineWidth: 1) }
+                .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
             }
             .buttonStyle(.plain)
             .padding(.top, 8)

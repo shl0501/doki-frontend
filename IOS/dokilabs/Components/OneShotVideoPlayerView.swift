@@ -5,6 +5,9 @@ import SwiftUI
 /// 결과 영상처럼 '다 보고 나서 다음이 있는' 연출에 쓴다.
 struct OneShotVideoPlayerView: UIViewRepresentable {
     let resourceName: String
+    /// 서버에서 받은 영상. 있으면 이걸 틀고, 없으면 번들의 resourceName 으로 떨어진다.
+    /// 결과 영상처럼 캐릭터·단계마다 달라지는 자리는 서버가 주는 값이 정본이다.
+    var remoteURL: URL? = nil
     var fileExtension: String = "mp4"
     var isMuted: Bool = false
     var videoGravity: AVLayerVideoGravity = .resizeAspectFill
@@ -15,6 +18,7 @@ struct OneShotVideoPlayerView: UIViewRepresentable {
     func makeUIView(context: Context) -> OneShotPlayerContainerView {
         let view = OneShotPlayerContainerView(
             resourceName: resourceName,
+            remoteURL: remoteURL,
             fileExtension: fileExtension,
             isMuted: isMuted,
             videoGravity: videoGravity
@@ -42,6 +46,7 @@ final class OneShotPlayerContainerView: UIView {
 
     init(
         resourceName: String,
+        remoteURL: URL?,
         fileExtension: String,
         isMuted: Bool,
         videoGravity: AVLayerVideoGravity
@@ -53,7 +58,10 @@ final class OneShotPlayerContainerView: UIView {
         layer.addSublayer(playerLayer)
 
         player.isMuted = isMuted
-        if let url = Bundle.main.url(forResource: resourceName, withExtension: fileExtension) {
+        // 서버가 준 영상이 정본이다. 아직 안 올린 캐릭터·단계도 있으므로 없으면
+        // 번들에 넣어 둔 기본 영상으로 떨어진다 — 결과 화면이 비면 안 된다.
+        if let url = remoteURL
+            ?? Bundle.main.url(forResource: resourceName, withExtension: fileExtension) {
             player.replaceCurrentItem(with: AVPlayerItem(url: url))
         }
 
