@@ -329,7 +329,7 @@ struct ProfileView: View {
 
             Button(action: onVideoCall) {
                 HStack(spacing: 8) {
-                    Image(systemName: callEnabled ? "video.fill" : "video.slash.fill")
+                    Image(systemName: callButtonIcon)
                         .font(.system(size: 16, weight: .bold))
                     Text(callButtonTitle)
                         .font(.app(16, weight: .bold))
@@ -356,14 +356,16 @@ struct ProfileView: View {
                 .background {
                     // 준비 안 된 캐릭터는 회색으로 눕힌다. 감추지 않는 이유는
                     // "곧 열린다"를 알리는 편이 아무것도 없는 것보다 낫기 때문이다.
+                    // 초록은 이 앱에서 '기능으로서의 통화' 색이다. 여기서 거는 건
+                    // 관계를 한 칸 올리려는 시도라, 탐색 카드와 같은 장미빛을 쓴다.
                     if callEnabled {
-                        Capsule().fill(AppTheme.callButtonGradient)
+                        Capsule().fill(AppTheme.romanceRose)
                     } else {
                         Capsule().fill(.white.opacity(0.08))
                     }
                 }
                 .overlay { Capsule().stroke(.white.opacity(callEnabled ? 0.25 : 0.12), lineWidth: 1) }
-                .shadow(color: AppTheme.callGreen.opacity(callEnabled ? 0.28 : 0), radius: 12, y: 4)
+                .shadow(color: .black.opacity(callEnabled ? 0.3 : 0), radius: 12, y: 4)
             }
             .buttonStyle(.plain)
             .disabled(!callEnabled)
@@ -407,10 +409,21 @@ struct ProfileView: View {
     /// 잠깐 눌러도 서버가 다시 막으므로, 깜빡였다 열리는 쪽이 거슬린다.
     private var callEnabled: Bool { profileDetail?.callEnabled ?? true }
 
+    /// 아직 여자친구가 아니면 이 통화는 그냥 통화가 아니라 미션이다.
+    ///
+    /// '영상통화 도전하기'는 무슨 일이 벌어지는지만 말하고 무엇을 걸고 하는지는
+    /// 말하지 않는다. 바로 위 사다리가 '알아가는 중 → 썸타는 중 → 여자친구'라고
+    /// 적어 두었으니, 버튼은 그 끝을 가리키면 된다. 탐색 카드와 같은 말이다.
     private var callButtonTitle: String {
         if isGirlfriend { return "여자친구와 통화하기" }
         guard callEnabled else { return "통화 준비 중" }
-        return stageIndex == nil ? "영상통화 시작하기" : "영상통화 도전하기"
+        return "여자친구 만들기"
+    }
+
+    /// 여자친구면 그냥 거는 전화라 카메라, 아니면 마음을 얻으러 가는 길이라 하트다.
+    private var callButtonIcon: String {
+        guard callEnabled else { return "video.slash.fill" }
+        return isGirlfriend ? "video.fill" : "heart.fill"
     }
 
     /// 스테이지를 다 올랐으면 사다리는 의미가 없다. 대신 도달한 관계를 못박아 보여준다.

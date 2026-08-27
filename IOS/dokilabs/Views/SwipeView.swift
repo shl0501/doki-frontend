@@ -225,7 +225,7 @@ struct SwipeView: View {
                 likeButton
                 infoPanel
             }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 20)
                 // 하단바가 영상 위에 떠 있다. 그 높이만큼만 비운다 — 더 띄우면
                 // 이름·태그·버튼이 화면 한가운데로 올라와 얼굴을 가린다.
                 .padding(.bottom, CustomBottomBar.overlayHeight + 2)
@@ -303,16 +303,15 @@ struct SwipeView: View {
             }
     }
 
-    /// 카드 아래 정보 판.
+    /// 카드 아래 정보.
     ///
-    /// 예전에는 뱃지·이름·태그·버튼이 저마다 제 배경판을 달고 떠 있었다. 하나씩
-    /// 붙일 때는 자연스러웠는데 다 모아 놓으니 크기도 채도도 제각각인 알약이
-    /// 여섯 개 쌓인 그림이 됐다. 판을 하나로 합치고 안에 든 것들은 배경을 벗긴다
-    /// — 글자가 영상에 먹히지 않게 받쳐 주는 일은 이 판 하나가 다 한다.
+    /// 판을 깔지 않는다. 한 번 깔아 봤더니 검은 상자가 영상 아래를 통째로 덮어,
+    /// 정작 이 화면의 주인공이 가려졌다. 글자는 카드에 이미 깔린 아래쪽
+    /// 그라데이션이 받치고, 회색 판은 태그만 두른다 — 여러 개가 붙어 있어
+    /// 하나하나 끊어 읽어야 하는 건 그것뿐이다.
     private var infoPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // 관계는 이름보다 먼저 읽혀야 한다. 판 안에서 유일하게 색을 가진
-            // 것이라 눈이 여기서 시작한다.
+            // 관계는 이름보다 먼저 읽혀야 한다.
             if isGirlfriend {
                 HStack(spacing: 4) {
                     Image(systemName: "heart.fill")
@@ -337,33 +336,37 @@ struct SwipeView: View {
 
                 Spacer(minLength: 0)
             }
+            // 판이 없으니 밝은 장면에서는 글자가 배경에 먹힌다. 그림자로 받친다 —
+            // 어두운 판을 다시 까는 것보다 영상을 덜 가린다.
+            .shadow(color: .black.opacity(0.55), radius: 6, y: 1)
 
-            // 태그도 알약을 벗는다. # 하나로 이미 태그로 읽히고, 판이 대비를
-            // 책임지므로 배경이 더 필요하지 않다.
             if let card = currentRemote, !card.displayTags.isEmpty {
-                Text(card.displayTags.prefix(4).map { "#\($0)" }.joined(separator: "  "))
-                    .font(.app(12, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.72))
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    ForEach(card.displayTags.prefix(4), id: \.self) { tag in
+                        Text("#\(tag)")
+                            .font(.app(11, weight: .medium))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(.white.opacity(0.16), in: Capsule())
+                    }
+                }
             }
 
             actionRow
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(.black.opacity(0.4))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .stroke(.white.opacity(0.12), lineWidth: 1)
-                }
-        }
     }
 
     /// 통화와 프로필. 통화가 남는 폭을 다 갖고 프로필은 정해진 폭만 지킨다 —
     /// 둘이 같은 크기면 어느 쪽이 이 화면의 일인지 흐려진다.
+    /// 통화 버튼의 아이콘. 여자친구면 그냥 거는 전화라 카메라, 아니면 마음을
+    /// 얻으러 가는 길이라 하트다.
+    private var callIcon: String {
+        guard callEnabled else { return "video.slash.fill" }
+        return isGirlfriend ? "video.fill" : "heart.fill"
+    }
+
     private var actionRow: some View {
         HStack(spacing: 8) {
             // 탐색은 사람을 고르는 자리라 관계 쪽 색을 쓴다. 초록은 통화라는
@@ -373,9 +376,12 @@ struct SwipeView: View {
                 onVideoCall(character)
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: callEnabled ? "video.fill" : "video.slash.fill")
+                    Image(systemName: callIcon)
                         .font(.system(size: 13, weight: .bold))
-                    Text(callEnabled ? "통화하기" : "통화 준비 중")
+                    // 아직 여자친구가 아니면 이 통화는 그냥 통화가 아니라 미션이다.
+                    // '통화하기'는 무슨 일이 벌어지는지만 말하고 왜 거는지는 말하지
+                    // 않는다 — 이 화면에서 사람을 고르는 이유가 버튼에 적혀야 한다.
+                    Text(callEnabled ? (isGirlfriend ? "통화하기" : "여자친구 만들기") : "통화 준비 중")
                         .font(.app(15, weight: .bold))
                 }
                 .foregroundStyle(.white.opacity(callEnabled ? 1 : 0.5))
