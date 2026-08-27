@@ -117,8 +117,10 @@ struct VideoCallView: View {
     @State private var showConfessConfirm = false
     /// 서버에 기록 중인 통화. 끝낼 때 이 id 로 성패를 보낸다.
     @State private var callID: Int?
-    /// 통화 결과. 턴을 다 쓰거나 '대화 마무리하기'를 누르면 재생한다.
+    /// 통화 결과. 턴을 다 쓰거나 고백하면 서버 판정을 받아 재생한다.
     @State private var result: CallResult?
+    /// 판정을 받는 중. 답이 오기 전에 두 번 끝내지 않게 잠근다.
+    @State private var finishing = false
 
     /// 여자친구는 더 고백할 게 없고, 턴을 어느 정도 쌓아야 자격이 생긴다.
     private var canConfess: Bool {
@@ -231,6 +233,10 @@ struct VideoCallView: View {
         .task {
             guard RelationshipStage.isGirlfriend(character.id) else { return }
             await loadWardrobe()
+            // 지금 단계 세트가 먼저다. 그게 자리를 잡은 뒤에 옷장을 채운다 —
+            // 같이 받으면 통화 시작이 그만큼 늦어진다.
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            await prefetchWardrobeIdles()
         }
         .task {
             // 회선을 미리 열어 둔다. 첫 답변이 올 때 열기 시작하면 그만큼 늦다.
@@ -736,29 +742,44 @@ struct VideoCallView: View {
 
     /// 통화를 끝내고 결과 화면으로 넘어간다.
     ///
-    /// 성패 기준은 아직 서버가 정하지 않는다(ADR-0015). 지금은 **고백했는지**로 가른다 —
-    /// 이 화면에서 사용자가 하는 유일한 미션 행동이라서다. 예전에는 성공·실패를 번갈아
-    /// 내는 목데이터였는데, 그건 사용자가 무엇을 하든 결과가 정해져 있다는 뜻이었다.
+    /// 판정은 서버 몫이다. 앱은 끝났다는 것만 알리고 답을 기다린다.
     private func finishConversation() {
-        guard result == nil else { return }
-        let cleared = didConfess
-        Track.callResult(characterID: character.id, success: cleared, turns: usedTurns)
-        result = cleared ? .success : .fail
+        guard result == nil, !finishing else { return }
+        finishing = true
 
-        // 서버가 단계를 올리고, 올라간 값을 돌려준다. 실패해도 통화 종료 자체는 막지 않는다.
-        guard let id = callID else { return }
+        // 앱이 아는 건 고백했는지뿐이다. 판정은 서버가 한다 — chat-svc 가 run 을
+        // finalize 하면서 4축을 평가해 챕터를 PASSED/FAILED 로 확정하고, 그 값이
+        // 종료 응답의 mission_cleared 로 돌아온다. 앱의 추측은 서버가 아무 말도
+        // 안 할 때(구 응답·오프라인)만 쓴다.
+        let guess = didConfess
+
+        guard let id = callID else {
+            settle(cleared: guess)
+            return
+        }
         callID = nil
+
         Task {
+            var cleared = guess
             do {
-                let outcome = try await CallSessionAPI.end(callID: id, missionCleared: cleared)
+                let outcome = try await CallSessionAPI.end(callID: id, missionCleared: guess)
+                cleared = outcome.missionCleared ?? guess
                 if let stage = outcome.stage {
                     RelationshipStage.apply(characterID: character.id, stage: stage)
                 }
             } catch {
                 // 여기서 실패하면 미션을 깼는데도 단계가 그대로다.
-                AppTrace.record(error, context: "통화 종료 callID=\(id) cleared=\(cleared)")
+                AppTrace.record(error, context: "통화 종료 callID=\(id) cleared=\(guess)")
             }
+            settle(cleared: cleared)
         }
+    }
+
+    /// 판정이 정해졌다. 결과 화면으로 넘긴다.
+    private func settle(cleared: Bool) {
+        Track.callResult(characterID: character.id, success: cleared, turns: usedTurns)
+        result = cleared ? .success : .fail
+        finishing = false
     }
 
     /// 고백은 통화의 클라이맥스라 항상 떠 있으면 무게가 없어진다.
@@ -1083,7 +1104,8 @@ struct VideoCallView: View {
             mood = "good"
 
             // 새 세트의 대기 영상이 손에 들어와야 화면이 그 단계가 된다. 먼저 받는다.
-            let start = clips.idleURLs(mood: mood) + clips.speakingURLs
+            // 곰곰히도 첫 묶음이다 — 갈아입은 직후 채팅을 치면 바로 필요하다.
+            let start = clips.idleURLs(mood: mood) + clips.thinkingURLs + clips.speakingURLs
             CallMediaCache.shared.prefetchAll(start) { seconds, bytes, ok, total in
                 AppTrace.send(String(
                     format: "⏱ 갈아입기 다운로드 %.1f초 %d/%d편 %.0fMB",
@@ -1096,6 +1118,29 @@ struct VideoCallView: View {
             actions = (try? await CallActionAPI.fetch(characterID: cid, stage: index)) ?? []
             prefetchActionVideos()
         }
+    }
+
+    /// 다른 단계의 대기 영상을 한 편씩 미리 받아 둔다.
+    ///
+    /// 갈아입기는 **대기 영상이 손에 있어야** 화면이 그 단계가 된다. 세트를 통째로
+    /// 받으면 단계당 360MB 라 회선을 다 먹지만, 대기 한 편(약 7MB)이면 즉시 바뀌고
+    /// 나머지는 갈아입은 뒤에 받아도 늦지 않다.
+    ///
+    /// 지금 단계와 잠긴 단계는 건너뛴다.
+    private func prefetchWardrobeIdles() async {
+        guard let cid = Int(character.id) else { return }
+        let others = wardrobe.filter { $0.unlocked && $0.index != activeStage?.index }
+        guard !others.isEmpty else { return }
+        var first: [URL] = []
+        for option in others {
+            guard let clips = try? await CallClipsAPI.fetch(characterID: cid, stage: option.index),
+                  let url = clips.idleURLs(mood: "good").first
+            else { continue }
+            first.append(url)
+        }
+        guard !first.isEmpty else { return }
+        AppTrace.send("옷장 대기영상 미리받기 \(first.count)편")
+        CallMediaCache.shared.prefetch(first)
     }
 
     private func loadPoster() async {
@@ -1477,11 +1522,10 @@ struct VideoCallView: View {
     /// 아무 일도 일어나지 않아서, 더 보낼 수도 고백할 수도 없는 화면에 갇혔다
     /// — 성공은 고백으로만 났고 실패는 아예 날 길이 없었다.
     private func finishIfTurnsExhausted() {
-        guard result == nil, !didConfess, turnsExhausted else { return }
+        guard result == nil, !finishing, !didConfess, turnsExhausted else { return }
         // 마지막 대사를 읽을 틈을 준다. 답이 뜨자마자 결과로 덮으면 무슨 말을
         // 들었는지 모른 채 통화가 끝난다.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
-            guard result == nil else { return }
             finishConversation()
         }
     }
