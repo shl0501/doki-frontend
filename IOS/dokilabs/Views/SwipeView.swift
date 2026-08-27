@@ -223,7 +223,7 @@ struct SwipeView: View {
                 .padding(.horizontal, 20)
                 // 하단바가 사진 위에 떠 있다. 그 높이만큼 비워 둬야 버튼이 바에
                 // 가리지 않는다 — 사진은 계속 화면 끝까지 간다.
-                .padding(.bottom, CustomBottomBar.overlayHeight + 8)
+                .padding(.bottom, CustomBottomBar.overlayHeight + 14)
                 .zIndex(3)
 
             HeartBurstEffect(trigger: likeBurst)
@@ -344,34 +344,32 @@ struct SwipeView: View {
                 }
             }
 
-            // 이 화면에서 할 일은 하나다. 카드가 이미 그 사람을 다 보여주고 있어서
-            // 프로필로 한 번 더 들르는 건 만나기까지 한 걸음을 늘릴 뿐이다.
+            // 이 화면에서 할 일은 하나다. 하나뿐이라 크게 둔다 — 카드마다 눈이
+            // 어디로 가야 하는지 다시 찾지 않아도 되게, 자리도 높이도 고정이다.
+            //
+            // 통화 준비 여부로 잠그지 않는다. 프로필은 그냥 읽는 화면이고,
+            // 걸 수 있는지는 거기 가서 통화 버튼이 답할 일이다.
             Button {
-                Track.openProfile(characterID: character.id, from: "explore_call")
-                onVideoCall(character)
+                Track.openProfile(characterID: character.id, from: "explore")
+                onProfile(character)
             } label: {
-                Label(
-                    callEnabled ? "만나러 가기" : "만날 준비 중",
-                    systemImage: callEnabled ? "video.fill" : "video.slash.fill"
-                )
-                    .font(.app(14, weight: .bold))
-                    .foregroundStyle(.white.opacity(callEnabled ? 1 : 0.55))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 46)
-                    .background {
-                        // 준비 안 된 캐릭터는 눌리지 않게 눕힌다.
-                        if callEnabled {
-                            Capsule().fill(AppTheme.callButtonGradient)
-                        } else {
-                            Capsule().fill(.white.opacity(0.08))
-                        }
-                    }
-                    .overlay { Capsule().stroke(.white.opacity(callEnabled ? 0.25 : 0.12), lineWidth: 1) }
-                    .shadow(color: AppTheme.callGreen.opacity(callEnabled ? 0.3 : 0), radius: 8, y: 2)
+                HStack(spacing: 6) {
+                    Text("프로필 보러 가기")
+                        .font(.app(15, weight: .bold))
+                    // 어디론가 넘어간다는 뜻. 통화처럼 그 자리에서 벌어지는 일이 아니다.
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .bold))
+                        .opacity(0.85)
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 50)
+                .background { Capsule().fill(AppTheme.callButtonGradient) }
+                .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
+                .shadow(color: AppTheme.callGreen.opacity(0.3), radius: 10, y: 3)
             }
             .buttonStyle(.plain)
-            .disabled(!callEnabled)
-            .padding(.top, 12)
+            .padding(.top, 14)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
