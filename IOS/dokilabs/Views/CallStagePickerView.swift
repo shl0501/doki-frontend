@@ -195,24 +195,27 @@ struct CallStagePickerView: View {
                 Color.black.opacity(0.4)
             }
 
-            // 깬 단계는 카드 한가운데에 도장을 찍는다. 구석의 작은 뱃지로는
-            // '이미 지나온 자리'라는 게 카드를 훑는 눈에 안 걸린다.
-            if stage.isCleared {
+            // 못 고르는 카드는 한가운데에 이유를 찍는다. 구석의 작은 표시로는
+            // 왜 못 고르는지가 카드를 훑는 눈에 안 걸린다. 깬 것과 잠긴 것 모두
+            // 같은 자리에 같은 모양으로 둔다 — 눈이 한 군데만 보면 된다.
+            if let stamp = stamp(for: stage) {
                 VStack(spacing: 9) {
-                    Image(systemName: "checkmark")
+                    Image(systemName: stamp.icon)
                         .font(.system(size: 24, weight: .black))
                         .foregroundStyle(.white)
                         .frame(width: 56, height: 56)
-                        .background(AppTheme.romanceRose, in: Circle())
+                        .background(stamp.tint, in: Circle())
                         .overlay { Circle().stroke(.white.opacity(0.4), lineWidth: 2) }
 
-                    Text("클리어")
+                    Text(stamp.title)
                         .font(.app(17, weight: .black))
                         .foregroundStyle(.white)
 
-                    Text("이미 넘긴 이야기예요")
+                    Text(stamp.detail)
                         .font(.app(11, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.8))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 18)
                 }
                 .shadow(color: .black.opacity(0.5), radius: 8, y: 2)
                 .frame(width: width, height: height)
@@ -232,14 +235,6 @@ struct CallStagePickerView: View {
 
                     Spacer()
 
-                    if !stage.isUnlocked {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 26, height: 26)
-                            .background(.black.opacity(0.45), in: Circle())
-                            .overlay { Circle().stroke(.white.opacity(0.28), lineWidth: 1) }
-                    }
                 }
 
                 Spacer(minLength: 0)
@@ -318,17 +313,45 @@ struct CallStagePickerView: View {
         }
     }
 
+    /// 카드 한가운데 도장. 고를 수 있는 단계에는 찍지 않는다.
+    private struct StageStamp {
+        let icon: String
+        let title: String
+        let detail: String
+        let tint: Color
+    }
+
+    private func stamp(for stage: CallStage) -> StageStamp? {
+        if stage.isCleared {
+            return StageStamp(
+                icon: "checkmark",
+                title: "클리어",
+                detail: "이미 넘긴 이야기예요",
+                tint: AppTheme.romanceRose
+            )
+        }
+        guard !stage.isUnlocked else { return nil }
+        guard let previous = stage.previousName else {
+            return StageStamp(
+                icon: "lock.fill",
+                title: "잠김",
+                detail: "아직 열리지 않은 이야기예요",
+                tint: .black.opacity(0.55)
+            )
+        }
+        return StageStamp(
+            icon: "lock.fill",
+            title: "잠김",
+            detail: "'\(previous)'를 먼저 넘겨야 열려요",
+            tint: .black.opacity(0.55)
+        )
+    }
+
     /// 카드 아래 한 줄. 왜 못 고르는지는 설명이 필요하지만, 고를 수 있다는 건
     /// 아래 버튼이 이미 말하고 있어서 되풀이하지 않는다.
     private func caption(_ stage: CallStage) -> String? {
-        if stage.isCleared { return nil }
-        guard !stage.isUnlocked else {
-            return isGirlfriend ? "\(character.name)\(recallSuffix)" : nil
-        }
-        guard let previous = stage.previousName else {
-            return "아직 잠긴 단계예요"
-        }
-        return "'\(previous)'를 넘기면 열려요"
+        guard stage.isPlayable else { return nil }
+        return isGirlfriend ? "\(character.name)\(recallSuffix)" : nil
     }
 
     private var pageDots: some View {

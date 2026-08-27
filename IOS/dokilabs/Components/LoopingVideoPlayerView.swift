@@ -460,8 +460,20 @@ struct CallSessionVideoPlayerView: UIViewRepresentable {
         }
 
         // 단계가 바뀌었으면 지금 나오는 것까지 끊고 즉시 갈아 끼운다.
-        let switched = context.coordinator.lastStage != nil && context.coordinator.lastStage != stage
+        //
+        // 단, 갈아입기는 단계 변경(liveStage)이 먼저 오고 새 단계의 대기 목록은
+        // 다운로드가 끝난 뒤 별도 업데이트로 온다. 단계가 바뀐 그 패스에서만
+        // immediate 를 켜면 이전 목록에 헛발질하고, 정작 새 목록이 온 패스에서는
+        // 꺼져 있어 한 바퀴를 기다리게 된다. 그래서 신호를 들고 있다가
+        // 목록이 실제로 바뀌는 순간 발동한다.
+        if context.coordinator.lastStage != nil, context.coordinator.lastStage != stage {
+            context.coordinator.awaitingStageIdleSwap = true
+        }
         context.coordinator.lastStage = stage
+        let urlsChanged = idleURLs != context.coordinator.lastIdleURLs
+        context.coordinator.lastIdleURLs = idleURLs
+        let switched = context.coordinator.awaitingStageIdleSwap && urlsChanged
+        if switched { context.coordinator.awaitingStageIdleSwap = false }
         uiView.setIdleURLs(idleURLs, immediate: switched)
         uiView.setPosterURL(posterURL)
 
