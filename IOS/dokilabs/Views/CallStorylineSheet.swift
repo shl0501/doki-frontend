@@ -17,6 +17,10 @@ struct CallStorylineSheet: View {
 
     @State private var page = 0
 
+    /// 마지막 장. 지금은 규칙 · 이야기 두 장이다.
+    private static let lastPage = 1
+    private var isLastPage: Bool { page >= Self.lastPage }
+
     private var story: CallStoryline {
         CallStoryline.of(stage: stage, characterName: character.name)
     }
@@ -66,22 +70,22 @@ struct CallStorylineSheet: View {
             VStack(alignment: .leading, spacing: 18) {
                 objectiveCard
 
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 16) {
                     rule(icon: "bubble.left.and.bubble.right.fill",
-                         title: "\(CallMission.turnLimit)번 말할 수 있어요",
-                         detail: "\(CallMission.turnLimit)번을 다 쓰면 이번 이야기는 거기서 끝나요")
+                         title: "내가 말할 수 있는 건 \(CallMission.turnLimit)번이에요",
+                         detail: "내가 보내는 말만 세요. \(character.name.withParticle("이", "가")) 하는 대답은 횟수에 들어가지 않아요. \(CallMission.turnLimit)번을 다 쓰면 이번 도전은 거기서 끝나요.")
 
                     rule(icon: "heart.fill",
                          title: "중간에 고백할 수 있어요",
-                         detail: "마음이 통했다 싶으면 열 번을 다 쓰지 않아도 돼요")
+                         detail: "몇 마디 나눈 뒤부터 고백할 수 있어요. 다만 고백하면 그 자리에서 판정이 나고 통화가 끝나요 — 남은 횟수는 사라져요.")
 
                     rule(icon: "chart.line.uptrend.xyaxis",
-                         title: "호감도를 쌓아야 넘어가요",
-                         detail: "친밀 · 신뢰 · 편안 · 끌림 네 가지를 봐요")
+                         title: "나눈 이야기로 호감도가 매겨져요",
+                         detail: "통화가 끝나면 친밀 · 신뢰 · 편안 · 끌림 네 가지를 매겨서 이번 사이를 넘겼는지 정해요. 넘기면 다음 이야기가 열려요.")
 
                     rule(icon: "lightbulb.fill",
                          title: "무슨 얘길 할지 모르겠다면",
-                         detail: "프로필에서 \(character.name.withParticle("이", "가")) 좋아하는 걸 알아보고 그 이야기를 꺼내 보세요")
+                         detail: "프로필에 \(character.name.withParticle("이", "가")) 좋아하는 것과 TMI가 적혀 있어요. 아무 말이나 꺼내는 것보다 그 사람이 좋아하는 이야기를 꺼내는 쪽이 훨씬 잘 통해요.")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -193,14 +197,35 @@ struct CallStorylineSheet: View {
 
     // MARK: - CTA
 
+    /// 아래 버튼은 마지막 장에 닿기 전까지 '다음 장'이다.
+    ///
+    /// 규칙만 보고 바로 시작해 버리면 이야기를 못 읽고 들어간다. 그렇다고 버튼을
+    /// 잠가 두면 왜 안 눌리는지 모른 채 화면을 노려보게 되므로, 잠그는 대신
+    /// 다음 장으로 넘긴다 — 스와이프로 넘겨도 되고 이 버튼을 눌러도 된다.
+    ///
     /// 닫기 버튼은 두지 않는다. 위쪽 드래그 손잡이가 그 일을 한다.
     private var ctaBar: some View {
-        Button(action: onStart) {
+        Button {
+            if isLastPage {
+                onStart()
+            } else {
+                withAnimation(.easeOut(duration: 0.25)) { page += 1 }
+            }
+        } label: {
             HStack(spacing: 8) {
-                Image(systemName: stage.isPlayable ? "video.fill" : "lock.fill")
-                    .font(.system(size: 15, weight: .bold))
+                // 다음 장으로 넘기는 버튼일 때는 꺾쇠가 글 뒤에 온다 — 앞에 두면
+                // 뒤로 가는 것처럼 읽힌다.
+                if !isNextButton {
+                    Image(systemName: ctaIcon)
+                        .font(.system(size: 15, weight: .bold))
+                }
                 Text(ctaTitle)
                     .font(.app(16, weight: .bold))
+                if isNextButton {
+                    Image(systemName: ctaIcon)
+                        .font(.system(size: 13, weight: .bold))
+                        .opacity(0.85)
+                }
             }
             .foregroundStyle(stage.isPlayable ? .white : .white.opacity(0.45))
             .frame(maxWidth: .infinity)
@@ -228,6 +253,14 @@ struct CallStorylineSheet: View {
             guard let previous = stage.previousName else { return "아직 잠긴 단계예요" }
             return "'\(previous)'를 넘겨야 열려요"
         }
-        return "도전 시작하기"
+        return isLastPage ? "도전 시작하기" : "어떤 이야기인지 보기"
+    }
+
+    /// 지금 이 버튼이 '다음 장'인가.
+    private var isNextButton: Bool { stage.isPlayable && !isLastPage }
+
+    private var ctaIcon: String {
+        guard stage.isPlayable else { return "lock.fill" }
+        return isLastPage ? "video.fill" : "chevron.right"
     }
 }
