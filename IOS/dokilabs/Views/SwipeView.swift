@@ -355,14 +355,12 @@ struct SwipeView: View {
                 }
             }
 
-            // 통화와 프로필, 둘.
-            //
-            // 폭은 둘을 합쳐도 글자만큼만 쓴다. 한 줄을 다 채웠더니 영상 아래가
-            // 통째로 덮였다 — 이 화면의 주인공은 영상이고 버튼은 그 위에 얹히는
-            // 것이라, 옆이 비어 있어야 얹혀 있는 것으로 보인다.
+            // 통화와 프로필이 한 줄을 나눠 쓴다. 통화가 남는 폭을 다 갖고 프로필은
+            // 정해진 폭만 지킨다 — 둘이 같은 크기면 어느 쪽이 이 화면의 일인지
+            // 흐려진다.
             HStack(spacing: 8) {
-                // 초록은 이 앱에서 '지금 여기서 전화가 걸린다'는 뜻이다. 이 버튼이
-                // 정확히 그 일을 하므로 색을 그대로 쓴다.
+                // 탐색은 사람을 고르는 자리다. 초록은 '기능으로서의 통화'라
+                // 여기서는 관계 쪽 색을 쓴다 — 여자친구 뱃지와 같은 계열이다.
                 Button {
                     Track.openProfile(characterID: character.id, from: "explore_call")
                     onVideoCall(character)
@@ -374,24 +372,26 @@ struct SwipeView: View {
                             .font(.app(15, weight: .bold))
                     }
                     .foregroundStyle(.white.opacity(callEnabled ? 1 : 0.55))
-                    .padding(.horizontal, 20)
+                    .frame(maxWidth: .infinity)
                     .frame(height: 46)
                     .background {
                         // 준비 안 된 캐릭터는 눌리지 않게 눕힌다.
                         if callEnabled {
-                            Capsule().fill(AppTheme.callButtonGradient)
+                            Capsule().fill(AppTheme.romanceRose)
                         } else {
                             Capsule().fill(.black.opacity(0.35))
                         }
                     }
                     .overlay { Capsule().stroke(.white.opacity(callEnabled ? 0.25 : 0.14), lineWidth: 1) }
-                    .shadow(color: AppTheme.callGreen.opacity(callEnabled ? 0.3 : 0), radius: 8, y: 3)
+                    .shadow(color: .black.opacity(callEnabled ? 0.28 : 0), radius: 8, y: 3)
                 }
                 .buttonStyle(.plain)
                 .disabled(!callEnabled)
 
-                // 프로필은 통화로 가기 전에 들르는 곳이라 한 치수 작게 둔다.
-                // 둘이 같은 크기면 어느 쪽이 이 화면의 일인지 흐려진다.
+                // 프로필은 통화로 가기 전에 들르는 곳이라 폭을 묶고 속을 비운다.
+                // 테두리만 남기면 옆 버튼과 무게가 확실히 갈리고, 그만큼 영상도
+                // 덜 가린다. 높이는 옆과 맞춘다 — 한 줄에 선 둘의 키가 다르면
+                // 줄이 어그러진다.
                 //
                 // 통화 준비 여부로 잠그지 않는다. 프로필은 그냥 읽는 화면이고,
                 // 걸 수 있는지는 옆 버튼이 이미 답하고 있다.
@@ -402,14 +402,11 @@ struct SwipeView: View {
                     Text("프로필")
                         .font(.app(13, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .frame(height: 38)
-                        .background(.black.opacity(0.32), in: Capsule())
-                        .overlay { Capsule().stroke(.white.opacity(0.3), lineWidth: 1) }
+                        .frame(width: 88, height: 46)
+                        .background(.black.opacity(0.14), in: Capsule())
+                        .overlay { Capsule().stroke(.white.opacity(0.5), lineWidth: 1) }
                 }
                 .buttonStyle(.plain)
-
-                Spacer(minLength: 0)
             }
             .padding(.top, 8)
         }
