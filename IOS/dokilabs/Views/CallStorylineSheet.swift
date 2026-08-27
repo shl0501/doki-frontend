@@ -9,7 +9,6 @@ struct CallStorylineSheet: View {
     let character: Character
     let stage: CallStage
     let onStart: () -> Void
-    let onClose: () -> Void
 
     private var story: CallStoryline {
         CallStoryline.of(stage: stage, characterName: character.name)
@@ -201,6 +200,8 @@ struct CallStorylineSheet: View {
 
     // MARK: - CTA
 
+    /// 시트를 닫는 버튼은 두지 않는다. '다른 단계 보기'가 있었는데 하는 일이
+    /// 닫기뿐이었고, 위쪽 드래그 손잡이가 이미 그 일을 하고 있었다.
     private var ctaBar: some View {
         VStack(spacing: 8) {
             Button(action: onStart) {
@@ -225,14 +226,6 @@ struct CallStorylineSheet: View {
             .buttonStyle(.plain)
             .disabled(!stage.isPlayable)
 
-            Button(action: onClose) {
-                Text("다른 단계 보기")
-                    .font(.app(14, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 40)
-            }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 22)
         .padding(.top, 10)
@@ -246,6 +239,6 @@ struct CallStorylineSheet: View {
             guard let previous = stage.previousName else { return "아직 잠긴 단계예요" }
             return "'\(previous)'를 넘겨야 열려요"
         }
-        return "이 이야기로 통화하기"
+        return "도전 시작하기"
     }
 }

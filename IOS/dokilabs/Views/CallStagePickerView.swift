@@ -92,8 +92,7 @@ struct CallStagePickerView: View {
                 onStart: {
                     storyStage = nil
                     onStart(stage)
-                },
-                onClose: { storyStage = nil }
+                }
             )
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
@@ -404,7 +403,7 @@ struct CallStagePickerView: View {
             guard let previous = stage.previousName else { return "아직 잠긴 단계예요" }
             return "'\(previous)'를 넘겨야 열려요"
         }
-        return isGirlfriend ? "여기서 만나기" : "여기서 시작하기"
+        return isGirlfriend ? "여기서 만나기" : "스테이지 도전하기"
     }
 
     private func ctaIcon(_ stage: CallStage?) -> String {

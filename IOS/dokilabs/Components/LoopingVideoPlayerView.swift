@@ -413,6 +413,9 @@ struct CallSessionVideoPlayerView: UIViewRepresentable {
     var fileExtension: String = "mp4"
     /// 서버에서 받은 무드별 대기(idle) 영상 풀. 비어 있으면 번들 placeholder 로 폴백한다.
     var idleURLs: [URL] = []
+    /// 지금 그리는 단계. 이 값이 바뀌면 **돌던 영상을 끊고** 즉시 갈아 끼운다 —
+    /// 옷을 갈아입었는데 한 바퀴(최대 10초)를 기다리면 고장으로 읽힌다.
+    var stage: Int?
     /// 이번 턴에 순서대로 재생할 클립(reaction -> speaking -> followup).
     @Binding var queuedResponses: [CallSessionQueueItem]
     var isMuted: Bool = false
@@ -456,7 +459,10 @@ struct CallSessionVideoPlayerView: UIViewRepresentable {
             context.coordinator.onResponsePlayingChanged?(playing)
         }
 
-        uiView.setIdleURLs(idleURLs)
+        // 단계가 바뀌었으면 지금 나오는 것까지 끊고 즉시 갈아 끼운다.
+        let switched = context.coordinator.lastStage != nil && context.coordinator.lastStage != stage
+        context.coordinator.lastStage = stage
+        uiView.setIdleURLs(idleURLs, immediate: switched)
         uiView.setPosterURL(posterURL)
 
         if !queuedResponses.isEmpty {
@@ -480,6 +486,8 @@ struct CallSessionVideoPlayerView: UIViewRepresentable {
     final class Coordinator {
         var onResponsePlaybackStarted: ((UUID) -> Void)?
         var onResponsePlayingChanged: ((Bool) -> Void)?
+        /// 직전에 그리던 단계. 이 값이 바뀌면 옷을 갈아입은 것이라 즉시 교체한다.
+        var lastStage: Int?
     }
 }
 
@@ -928,7 +936,13 @@ final class CallSessionPlayerContainerView: UIView {
         }.resume()
     }
 
-    func setIdleURLs(_ urls: [URL]) {
+    /// 대기 영상 목록을 갈아 끼운다.
+    ///
+    /// `immediate` 가 켜지면 **지금 나오는 것까지 끊고** 새 목록으로 다시 시작한다.
+    /// 옷을 갈아입을 때가 그 경우다 — 사용자가 방금 고른 것이 한 바퀴(최대 10초)를
+    /// 기다려야 나오면 고장으로 읽힌다. 무드가 바뀌는 정도라면 이음매가 없는 쪽이
+    /// 나으므로 끄고 부른다.
+    func setIdleURLs(_ urls: [URL], immediate: Bool = false) {
         guard urls != idleURLs else { return }
         let hadNone = idleURLs.isEmpty
         idleURLs = urls
@@ -956,7 +970,9 @@ final class CallSessionPlayerContainerView: UIView {
             topUpIdleQueue()
         }
 
-        if hadNone, !urls.isEmpty, mode == .placeholder, !isTransitioning {
+        // 갈아입기는 지금 나오는 것부터 바꾼다. `startIdleLoop` 이 두 큐를 비우고
+        // 새 목록으로 다시 시작하며, 정지 프레임을 찍어 두어 검은 틈이 없다.
+        if (hadNone || immediate), !urls.isEmpty, mode == .placeholder, !isTransitioning {
             startIdleLoop()
         }
     }

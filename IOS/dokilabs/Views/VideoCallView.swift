@@ -235,11 +235,6 @@ struct VideoCallView: View {
         .task {
             guard RelationshipStage.isGirlfriend(character.id) else { return }
             await loadWardrobe()
-            // 지금 단계 세트가 먼저다. 그게 자리를 잡은 뒤에 옷장을 채운다 —
-            // 같이 받으면 통화 시작이 그만큼 늦어진다. 다만 너무 늦으면 사용자가
-            // 먼저 옷장을 열어 기다리게 되므로 짧게만 양보한다.
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            await prefetchWardrobeIdles()
         }
         .task {
             // 회선을 미리 열어 둔다. 첫 답변이 올 때 열기 시작하면 그만큼 늦다.
@@ -402,6 +397,7 @@ struct VideoCallView: View {
             // 서버 클립이 늦으면 통화 상대가 아닌 사람이 화면에 떴다. 없으면 검은 화면이 낫다.
             placeholderResourceName: nil,
             idleURLs: idlePlaybackURLs,
+            stage: activeStage?.index,
             queuedResponses: $queuedResponses,
             isMuted: muted,
             posterURL: posterURL,
@@ -1145,6 +1141,39 @@ struct VideoCallView: View {
         }
     }
 
+    /// 다른 열린 단계의 대기 영상 한 편씩. 통화가 붙기 전에 같이 받는다.
+    ///
+    /// 갈아입기는 **대기 영상이 손에 있어야** 화면이 그 단계가 된다. 진입 묶음에
+    /// 넣어 두면 사용자가 언제 눌러도 즉시 바뀐다. 세트 전체(단계당 360MB)가
+    /// 아니라 한 편씩이라 비용이 작다.
+    private func otherStageIdles(characterID cid: Int, except current: Int) async -> [URL] {
+        // 옷장 목록이 아직 없으면(진입 직후) 프로필에서 바로 읽는다.
+        let options: [CallStageOption]
+        if !wardrobe.isEmpty {
+            options = wardrobe
+        } else if let detail = try? await CharacterProfileAPI.fetch(characterID: cid) {
+            options = detail.stages
+        } else {
+            return []
+        }
+        let others = options.filter { $0.unlocked && $0.index != current }
+        guard !others.isEmpty else { return [] }
+
+        var urls: [URL] = []
+        await withTaskGroup(of: URL?.self) { group in
+            for option in others {
+                group.addTask {
+                    let clips = try? await CallClipsAPI.fetch(characterID: cid, stage: option.index)
+                    return clips?.idleURLs(mood: "good").first
+                }
+            }
+            for await url in group where url != nil {
+                urls.append(url!)
+            }
+        }
+        return urls
+    }
+
     /// 다른 단계의 대기 영상을 한 편씩 미리 받아 둔다.
     ///
     /// 갈아입기는 **대기 영상이 손에 있어야** 화면이 그 단계가 된다. 세트를 통째로
@@ -1195,11 +1224,16 @@ struct VideoCallView: View {
             // 동작이 통화 내내 반복돼 티가 난다.
             AppTrace.send("클립 mood=\(mood) idle=\(clips.idleURLs(mood: mood).count)")
 
-            // ① 통화가 붙기까지 미리 받는 것 — idle + speaking + 곰곰히.
+            // ① 통화가 붙기까지 받는 것 — **모든 단계의 대기 영상** + 말하기 + 곰곰히.
+            //
+            // 여자친구는 통화 중에 옷을 갈아입는다. 그때 바로 바뀌려면 그 단계의 대기
+            // 영상이 이미 손에 있어야 한다 — 눌러 놓고 받기 시작하면 몇 초를 기다린다.
+            // 단계당 한 편(약 7MB)이라 셋을 다 받아도 20MB 남짓이다.
             //
             // 곰곰히는 **첫 채팅 직후 바로** 필요하다. 그때 받기 시작하면 3초 기다림을
             // 채우려던 클립이 그 기다림 안에 못 뜬다.
             let startSet = clips.idleURLs(mood: mood) + clips.speakingURLs + clips.thinkingURLs
+                + (await otherStageIdles(characterID: cid, except: clips.stage))
             CallMediaCache.shared.prefetchAll(startSet) { seconds, bytes, ok, total in
                 AppTrace.send(String(
                     format: "⏱ 시작 다운로드 %.1f초 %d/%d편 %.0fMB",
