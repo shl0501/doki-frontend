@@ -38,13 +38,28 @@ enum RelationshipStage {
     }
 
     /// 서버가 준 값을 반영한다. 목록 응답처럼 여러 건을 한 번에 받은 경우에 쓴다.
+    /// 서버 값을 반영하되 **내려가지는 않는다.**
+    ///
+    /// 관계는 오르기만 하는 값인데, 응답 하나가 0 이나 낮은 값을 주면 화면에서
+    /// 여자친구가 남으로 돌아간다. 실제로 그랬다 — 토큰 없이 부른 프로필 조회가
+    /// 비로그인으로 처리돼 0 을 내려주고, 그 0 이 캐시를 덮었다.
+    ///
+    /// 서버가 진짜로 단계를 낮추는 일은 없다(미러링도 올리기 전용이다). 그러니
+    /// 낮은 값은 언제나 "이 응답이 내 것이 아니다"라는 뜻이다.
     static func apply(_ stages: [String: Int]) {
         var changed = false
-        for (id, stage) in stages where cache[id] != stage {
+        for (id, stage) in stages where stage > (cache[id] ?? 0) {
             cache[id] = stage
             changed = true
         }
         if changed { generation += 1 }
+    }
+
+    /// 로그아웃·계정 전환처럼 **주인이 바뀔 때만** 비운다.
+    static func clear() {
+        guard !cache.isEmpty else { return }
+        cache.removeAll()
+        generation += 1
     }
 
     static func apply(characterID: String, stage: Int) {

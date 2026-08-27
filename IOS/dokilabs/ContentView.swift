@@ -18,7 +18,9 @@ struct ContentView: View {
 
     private var showsBottomBar: Bool {
         switch screen {
-        case .explore, .chatRoom, .videoCall, .following, .profile, .plans, .shortsPlayer,
+        // 탐색은 바를 단다. 스와이프는 카드를 넘기는 화면이지 몰입해서 보는 화면이
+        // 아니라, 여기서 바가 사라지면 다른 탭으로 가는 길이 뒤로가기 하나뿐이 된다.
+        case .chatRoom, .videoCall, .following, .profile, .plans, .shortsPlayer,
              .callStagePicker, .callConnecting:
             false
         default:

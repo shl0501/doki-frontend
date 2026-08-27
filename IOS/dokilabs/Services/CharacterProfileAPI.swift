@@ -86,6 +86,11 @@ enum CharacterProfileAPI {
     static func fetch(characterID: Int) async throws -> CharacterProfileDetail {
         let url = AppConfig.apiBaseURL.appending(path: "/api/v1/characters/\(characterID)")
         var request = URLRequest(url: url)
+        // 토큰을 싣는다. 없으면 서버가 비로그인으로 보고 stage 0 을 주는데,
+        // 그 0 이 관계 캐시를 덮어 여자친구 뱃지가 사라진다.
+        if let token = TokenStore.accessToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         request.httpMethod = "GET"
         request.timeoutInterval = 15
 

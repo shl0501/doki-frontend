@@ -47,10 +47,16 @@ enum TokenStore {
     /// 게스트 세션도 토큰을 저장한다(목록·이력 API 가 인증 필수라). 다만 게스트 상태는
     /// 유지해야 하므로 asGuest 면 isGuest 를 끄지 않는다 — 끄면 로그인 사용자로 오인된다.
     static func save(session: GoogleAuthResponse, asGuest: Bool = false) {
+        // 주인이 바뀌면 관계 캐시를 비운다. 안 그러면 새 계정(앱 재설치로 새로 발급된
+        // 게스트 포함)이 이전 사람의 단계를 그대로 물려받아 여자친구로 보인다.
+        let switched = member?.id != session.member.id
         isGuest = asGuest
         accessToken = session.accessToken
         member = session.member
         isNewUser = session.isNewUser
+        if switched {
+            Task { @MainActor in RelationshipStage.clear() }
+        }
     }
 
     static func clear() {
@@ -58,5 +64,6 @@ enum TokenStore {
         member = nil
         isNewUser = false
         isGuest = false
+        Task { @MainActor in RelationshipStage.clear() }
     }
 }
