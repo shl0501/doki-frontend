@@ -219,8 +219,13 @@ struct SwipeView: View {
             }
 
 
-            infoPanel
-                .padding(.horizontal, 20)
+            VStack(alignment: .trailing, spacing: 10) {
+                // 좋아요는 판 밖에 둔다. 통화·프로필과 나란히 앉으면 셋 다 같은
+                // 무게로 보이는데, 이건 넘기면서 툭 누르는 것이지 고르는 게 아니다.
+                likeButton
+                infoPanel
+            }
+                .padding(.horizontal, 16)
                 // 하단바가 영상 위에 떠 있다. 그 높이만큼만 비운다 — 더 띄우면
                 // 이름·태그·버튼이 화면 한가운데로 올라와 얼굴을 가린다.
                 .padding(.bottom, CustomBottomBar.overlayHeight + 2)
@@ -298,10 +303,16 @@ struct SwipeView: View {
             }
     }
 
+    /// 카드 아래 정보 판.
+    ///
+    /// 예전에는 뱃지·이름·태그·버튼이 저마다 제 배경판을 달고 떠 있었다. 하나씩
+    /// 붙일 때는 자연스러웠는데 다 모아 놓으니 크기도 채도도 제각각인 알약이
+    /// 여섯 개 쌓인 그림이 됐다. 판을 하나로 합치고 안에 든 것들은 배경을 벗긴다
+    /// — 글자가 영상에 먹히지 않게 받쳐 주는 일은 이 판 하나가 다 한다.
     private var infoPanel: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // 관계는 이름보다 먼저 읽혀야 한다. 이름 옆에 끼우면 나이·직업과
-            // 한 줄에서 자리를 다투다가 긴 이름에서는 밀려난다.
+        VStack(alignment: .leading, spacing: 10) {
+            // 관계는 이름보다 먼저 읽혀야 한다. 판 안에서 유일하게 색을 가진
+            // 것이라 눈이 여기서 시작한다.
             if isGirlfriend {
                 HStack(spacing: 4) {
                     Image(systemName: "heart.fill")
@@ -312,105 +323,86 @@ struct SwipeView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 9)
                 .frame(height: 22)
-                .background(Self.romance, in: Capsule())
-                .shadow(color: Self.romance.opacity(0.5), radius: 6, y: 2)
-                .padding(.bottom, 6)
+                .background(AppTheme.romanceRose, in: Capsule())
             }
 
-            // 이름도 태그와 같은 판 위에 앉힌다. 영상 위에 글자만 얹으면 밝은
-            // 장면에서 흰 글씨가 배경에 먹힌다 — 태그만 판을 깔고 정작 제일 크게
-            // 읽혀야 할 이름이 맨몸이었다.
-            HStack(spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(character.name)
-                        .font(.app(26, weight: .bold))
-                        .foregroundStyle(.white)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(character.name)
+                    .font(.app(26, weight: .bold))
+                    .foregroundStyle(.white)
 
-                    if let card = currentRemote {
-                        profileMeta(card)
-                    }
+                if let card = currentRemote {
+                    profileMeta(card)
                 }
-                .padding(.horizontal, 13)
-                .padding(.vertical, 7)
-                .background(.white.opacity(0.16), in: Capsule())
 
                 Spacer(minLength: 0)
-
-                likeButton
             }
 
-            if let card = currentRemote {
-                if !card.displayTags.isEmpty {
-                    HStack(spacing: 6) {
-                        ForEach(card.displayTags.prefix(4), id: \.self) { tag in
-                            Text("#\(tag)")
-                                .font(.app(11, weight: .medium))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 4)
-                                .background(.white.opacity(0.16), in: Capsule())
-                        }
-                    }
-                    .padding(.top, 5)
-                }
+            // 태그도 알약을 벗는다. # 하나로 이미 태그로 읽히고, 판이 대비를
+            // 책임지므로 배경이 더 필요하지 않다.
+            if let card = currentRemote, !card.displayTags.isEmpty {
+                Text(card.displayTags.prefix(4).map { "#\($0)" }.joined(separator: "  "))
+                    .font(.app(12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.72))
+                    .lineLimit(1)
             }
 
-            // 통화와 프로필이 한 줄을 나눠 쓴다. 통화가 남는 폭을 다 갖고 프로필은
-            // 정해진 폭만 지킨다 — 둘이 같은 크기면 어느 쪽이 이 화면의 일인지
-            // 흐려진다.
-            HStack(spacing: 8) {
-                // 탐색은 사람을 고르는 자리다. 초록은 '기능으로서의 통화'라
-                // 여기서는 관계 쪽 색을 쓴다 — 여자친구 뱃지와 같은 계열이다.
-                Button {
-                    Track.openProfile(characterID: character.id, from: "explore_call")
-                    onVideoCall(character)
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: callEnabled ? "video.fill" : "video.slash.fill")
-                            .font(.system(size: 13, weight: .bold))
-                        Text(callEnabled ? "통화하기" : "통화 준비 중")
-                            .font(.app(15, weight: .bold))
-                    }
-                    .foregroundStyle(.white.opacity(callEnabled ? 1 : 0.55))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 46)
-                    .background {
-                        // 준비 안 된 캐릭터는 눌리지 않게 눕힌다.
-                        if callEnabled {
-                            Capsule().fill(AppTheme.romanceRose)
-                        } else {
-                            Capsule().fill(.black.opacity(0.35))
-                        }
-                    }
-                    .overlay { Capsule().stroke(.white.opacity(callEnabled ? 0.25 : 0.14), lineWidth: 1) }
-                    .shadow(color: .black.opacity(callEnabled ? 0.28 : 0), radius: 8, y: 3)
-                }
-                .buttonStyle(.plain)
-                .disabled(!callEnabled)
-
-                // 프로필은 통화로 가기 전에 들르는 곳이라 폭을 묶고 속을 비운다.
-                // 테두리만 남기면 옆 버튼과 무게가 확실히 갈리고, 그만큼 영상도
-                // 덜 가린다. 높이는 옆과 맞춘다 — 한 줄에 선 둘의 키가 다르면
-                // 줄이 어그러진다.
-                //
-                // 통화 준비 여부로 잠그지 않는다. 프로필은 그냥 읽는 화면이고,
-                // 걸 수 있는지는 옆 버튼이 이미 답하고 있다.
-                Button {
-                    Track.openProfile(characterID: character.id, from: "explore")
-                    onProfile(character)
-                } label: {
-                    Text("프로필")
-                        .font(.app(13, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 88, height: 46)
-                        .background(.black.opacity(0.14), in: Capsule())
-                        .overlay { Capsule().stroke(.white.opacity(0.5), lineWidth: 1) }
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.top, 8)
+            actionRow
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(.black.opacity(0.4))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 26, style: .continuous)
+                        .stroke(.white.opacity(0.12), lineWidth: 1)
+                }
+        }
+    }
+
+    /// 통화와 프로필. 통화가 남는 폭을 다 갖고 프로필은 정해진 폭만 지킨다 —
+    /// 둘이 같은 크기면 어느 쪽이 이 화면의 일인지 흐려진다.
+    private var actionRow: some View {
+        HStack(spacing: 8) {
+            // 탐색은 사람을 고르는 자리라 관계 쪽 색을 쓴다. 초록은 통화라는
+            // 기능의 색이고, 여기서 고르는 건 기능이 아니라 사람이다.
+            Button {
+                Track.openProfile(characterID: character.id, from: "explore_call")
+                onVideoCall(character)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: callEnabled ? "video.fill" : "video.slash.fill")
+                        .font(.system(size: 13, weight: .bold))
+                    Text(callEnabled ? "통화하기" : "통화 준비 중")
+                        .font(.app(15, weight: .bold))
+                }
+                .foregroundStyle(.white.opacity(callEnabled ? 1 : 0.5))
+                .frame(maxWidth: .infinity)
+                .frame(height: 46)
+                // 준비 안 된 캐릭터는 눌리지 않게 눕힌다.
+                .background(callEnabled ? AppTheme.romanceRose : .white.opacity(0.1), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(!callEnabled)
+
+            // 프로필은 통화로 가기 전에 들르는 곳이라 속을 비우고 테두리만 남긴다.
+            //
+            // 통화 준비 여부로 잠그지 않는다. 프로필은 그냥 읽는 화면이고,
+            // 걸 수 있는지는 옆 버튼이 이미 답하고 있다.
+            Button {
+                Track.openProfile(characterID: character.id, from: "explore")
+                onProfile(character)
+            } label: {
+                Text("프로필")
+                    .font(.app(13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 88, height: 46)
+                    .overlay { Capsule().stroke(.white.opacity(0.45), lineWidth: 1) }
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     @ViewBuilder

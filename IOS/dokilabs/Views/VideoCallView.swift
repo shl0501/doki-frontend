@@ -1113,15 +1113,25 @@ struct VideoCallView: View {
             mood = "good"
 
             // 새 세트의 대기 영상이 손에 들어와야 화면이 그 단계가 된다. 먼저 받는다.
-            // 곰곰히도 첫 묶음이다 — 갈아입은 직후 채팅을 치면 바로 필요하다.
-            let start = clips.idleURLs(mood: mood) + clips.thinkingURLs + clips.speakingURLs
-            CallMediaCache.shared.prefetchAll(start) { seconds, bytes, ok, total in
+            // **화면을 바꾸는 데 필요한 건 대기 영상 한 편뿐이다.**
+            //
+            // 예전에는 대기·곰곰히·말하기를 다 받고 나서야 갈아입었다. 그게 3~6편
+            // 40MB 라 캐시가 비면 6초가 걸렸다(실측). 대기 한 편은 7MB 라 1초 안쪽이고,
+            // 곰곰히는 다음 채팅을 칠 때, 말하기는 답이 올 때 필요하니 그 사이에
+            // 받아도 늦지 않는다.
+            let idles = clips.idleURLs(mood: mood)
+            let gate = Array(idles.prefix(1))
+            CallMediaCache.shared.prefetchAll(gate) { seconds, bytes, ok, total in
                 AppTrace.send(String(
                     format: "⏱ 갈아입기 다운로드 %.1f초 %d/%d편 %.0fMB",
                     seconds, ok, total, Double(bytes) / 1_000_000
                 ))
                 cacheGeneration += 1
             }
+            // 곧 쓸 것들 — 급한 통로로 이어서. 배경 큐를 밀어내고 먼저 받는다.
+            CallMediaCache.shared.prefetch(
+                clips.thinkingURLs + clips.speakingURLs + Array(idles.dropFirst())
+            )
             // 나머지는 뒤에서. 행동 목록도 단계마다 다르므로 같이 새로 받는다.
             CallMediaCache.shared.startDraining(clips.backgroundURLs(mood: mood))
             actions = (try? await CallActionAPI.fetch(characterID: cid, stage: index)) ?? []
