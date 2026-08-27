@@ -27,21 +27,6 @@ enum AppTheme {
         )
     }
 
-    /// 프로필로 넘어가는 버튼.
-    ///
-    /// 초록은 이 앱에서 '지금 여기서 전화가 걸린다'는 뜻이다. 다른 화면으로
-    /// 넘어가는 버튼이 같은 색을 쓰면 색이 거짓말을 한다.
-    ///
-    /// 대신 관계의 분홍을 쓴다. 탐색은 사람을 고르는 자리라, 이 화면의 색은
-    /// 기능이 아니라 관계 쪽에 서는 게 맞다 — 여자친구 뱃지와 같은 계열이다.
-    static var profileButtonGradient: LinearGradient {
-        LinearGradient(
-            colors: [romancePink, romancePinkDark],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
     static var callBannerGradient: LinearGradient {
         LinearGradient(
             colors: [callViolet, callVioletDark],

@@ -767,6 +767,11 @@ struct VideoCallView: View {
             do {
                 let outcome = try await CallSessionAPI.end(callID: id, missionCleared: guess)
                 cleared = outcome.missionCleared ?? guess
+                // 정산이 쓴 마지막 대사. 판정과 같은 자리에서 나온 말이라
+                // 결과 화면과 어긋나지 않는다.
+                if let line = outcome.finalDialogue, !line.isEmpty {
+                    appendMessage(fromMe: false, text: line)
+                }
                 if let stage = outcome.stage {
                     RelationshipStage.apply(characterID: character.id, stage: stage)
                 }
@@ -1232,29 +1237,17 @@ struct VideoCallView: View {
     /// 대기 영상이 돌고 있어서 비어 보이지 않는다.
     private func loadGreetingIfNeeded() async {}
 
-    /// 고백은 결국 '특별한 한 마디'다. 별도 API가 없으므로 대화 흐름을 그대로 태우고,
-    /// 이번 통화에서 다시 못 하도록 잠근다.
+    /// 결과 보기 — 이 판을 닫고 판정을 받는다.
+    ///
+    /// 예전에는 고백 문장을 앱이 지어내 평범한 채팅으로 보냈다. 그런데 chat-svc 는
+    /// **자유 텍스트로는 챕터를 끝내지 않는다** — 그 문장은 턴만 하나 쓰고 판정에
+    /// 아무 영향이 없었다. 지금은 종료 API 가 저쪽 `finalize` 를 불러 성패를 받고,
+    /// 캐릭터의 마지막 대사(수락·거절)도 거기서 온다.
     private func confess() {
         guard canConfess else { return }
         Track.confess(characterID: character.id, turn: usedTurns)
         didConfess = true
-
-        let line = "사실 계속 생각했어. 나랑 만나줄래?"
-        appendMessage(fromMe: true, text: line)
-
-        Task {
-            isSending = true
-            defer { isSending = false }
-            do {
-                try await send(message: line)
-                // 고백을 서버가 받은 뒤에 결과로 넘어간다. 보내기도 전에 넘기면
-                // 이번 판이 무엇으로 판정됐는지가 서버 기록과 어긋난다.
-                finishConversation()
-            } catch {
-                errorMessage = error.localizedDescription
-                didConfess = false   // 전송 자체가 실패했으면 다시 시도할 수 있게
-            }
-        }
+        finishConversation()
     }
 
     private func sendMessage() {

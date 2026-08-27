@@ -317,16 +317,24 @@ struct SwipeView: View {
                 .padding(.bottom, 6)
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(character.name)
-                    .font(.app(28, weight: .bold))
-                    .foregroundStyle(.white)
+            // 이름도 태그와 같은 판 위에 앉힌다. 영상 위에 글자만 얹으면 밝은
+            // 장면에서 흰 글씨가 배경에 먹힌다 — 태그만 판을 깔고 정작 제일 크게
+            // 읽혀야 할 이름이 맨몸이었다.
+            HStack(spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(character.name)
+                        .font(.app(26, weight: .bold))
+                        .foregroundStyle(.white)
 
-                if let card = currentRemote {
-                    profileMeta(card)
+                    if let card = currentRemote {
+                        profileMeta(card)
+                    }
                 }
+                .padding(.horizontal, 13)
+                .padding(.vertical, 7)
+                .background(.white.opacity(0.16), in: Capsule())
 
-                Spacer()
+                Spacer(minLength: 0)
 
                 likeButton
             }
@@ -347,44 +355,62 @@ struct SwipeView: View {
                 }
             }
 
-            // 폭은 글자만큼만, 색은 비친다.
+            // 통화와 프로필, 둘.
             //
-            // 한 줄을 다 채우고 분홍을 꽉 칠했더니 영상 아래가 통째로 덮였다.
-            // 이 화면의 주인공은 영상이고 버튼은 그 위에 얹히는 것이라, 뒤가
-            // 비쳐야 얹혀 있는 것으로 보인다. 대신 높이는 지켜서 누를 것으로는
-            // 계속 보이게 한다.
-            //
-            // 통화 준비 여부로 잠그지 않는다. 프로필은 그냥 읽는 화면이고,
-            // 걸 수 있는지는 거기 가서 통화 버튼이 답할 일이다.
-            Button {
-                Track.openProfile(characterID: character.id, from: "explore")
-                onProfile(character)
-            } label: {
-                HStack(spacing: 5) {
-                    Text("프로필 보러 가기")
-                        .font(.app(15, weight: .bold))
-                    // 어디론가 넘어간다는 뜻. 통화처럼 그 자리에서 벌어지는 일이 아니다.
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .bold))
-                        .opacity(0.8)
+            // 폭은 둘을 합쳐도 글자만큼만 쓴다. 한 줄을 다 채웠더니 영상 아래가
+            // 통째로 덮였다 — 이 화면의 주인공은 영상이고 버튼은 그 위에 얹히는
+            // 것이라, 옆이 비어 있어야 얹혀 있는 것으로 보인다.
+            HStack(spacing: 8) {
+                // 초록은 이 앱에서 '지금 여기서 전화가 걸린다'는 뜻이다. 이 버튼이
+                // 정확히 그 일을 하므로 색을 그대로 쓴다.
+                Button {
+                    Track.openProfile(characterID: character.id, from: "explore_call")
+                    onVideoCall(character)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: callEnabled ? "video.fill" : "video.slash.fill")
+                            .font(.system(size: 13, weight: .bold))
+                        Text(callEnabled ? "통화하기" : "통화 준비 중")
+                            .font(.app(15, weight: .bold))
+                    }
+                    .foregroundStyle(.white.opacity(callEnabled ? 1 : 0.55))
+                    .padding(.horizontal, 20)
+                    .frame(height: 46)
+                    .background {
+                        // 준비 안 된 캐릭터는 눌리지 않게 눕힌다.
+                        if callEnabled {
+                            Capsule().fill(AppTheme.callButtonGradient)
+                        } else {
+                            Capsule().fill(.black.opacity(0.35))
+                        }
+                    }
+                    .overlay { Capsule().stroke(.white.opacity(callEnabled ? 0.25 : 0.14), lineWidth: 1) }
+                    .shadow(color: AppTheme.callGreen.opacity(callEnabled ? 0.3 : 0), radius: 8, y: 3)
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 22)
-                .frame(height: 46)
-                .background {
-                    // 어두운 유리 위에 관계의 분홍을 얹는다. 색은 남기되 영상을
-                    // 지우지는 않는 정도까지만.
-                    //
-                    // 서리유리(.ultraThinMaterial)로 해 봤더니 밝은 장면에서 뒤를
-                    // 따라 하얗게 떠서 흰 글씨가 묻혔다. 좋아요 버튼과 같은 검은
-                    // 유리로 깔면 어떤 영상 위에서도 글씨가 같은 밝기로 읽힌다.
-                    Capsule().fill(.black.opacity(0.32))
-                        .overlay { Capsule().fill(AppTheme.romancePink.opacity(0.32)) }
+                .buttonStyle(.plain)
+                .disabled(!callEnabled)
+
+                // 프로필은 통화로 가기 전에 들르는 곳이라 한 치수 작게 둔다.
+                // 둘이 같은 크기면 어느 쪽이 이 화면의 일인지 흐려진다.
+                //
+                // 통화 준비 여부로 잠그지 않는다. 프로필은 그냥 읽는 화면이고,
+                // 걸 수 있는지는 옆 버튼이 이미 답하고 있다.
+                Button {
+                    Track.openProfile(characterID: character.id, from: "explore")
+                    onProfile(character)
+                } label: {
+                    Text("프로필")
+                        .font(.app(13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .frame(height: 38)
+                        .background(.black.opacity(0.32), in: Capsule())
+                        .overlay { Capsule().stroke(.white.opacity(0.3), lineWidth: 1) }
                 }
-                .overlay { Capsule().stroke(.white.opacity(0.35), lineWidth: 1) }
-                .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+                .buttonStyle(.plain)
+
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
             .padding(.top, 8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -23,12 +23,18 @@ enum CallSessionAPI {
         /// 판정을 보여 줄 결말 영상. 도전한 단계의 성공본·실패본 중 결과에 맞는 쪽이다.
         /// 아직 안 올린 단계면 nil 이고, 그러면 앱은 번들의 기본 영상으로 떨어진다.
         let resultVideoURL: String?
+        /// 정산이 만든 캐릭터의 마지막 대사(수락·거절). 결말 화면에 띄운다.
+        let finalDialogue: String?
+        /// 왜 그렇게 판정됐는지. 실패 안내에 쓸 수 있다.
+        let reasonCodes: [String]
 
         enum CodingKeys: String, CodingKey {
             case missionStage = "mission_stage"
             case missionCleared = "mission_cleared"
             case stage
             case resultVideoURL = "result_video_url"
+            case finalDialogue = "final_dialogue"
+            case reasonCodes = "reason_codes"
         }
     }
 
