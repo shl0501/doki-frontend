@@ -300,6 +300,23 @@ struct SwipeView: View {
 
     private var infoPanel: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // 관계는 이름보다 먼저 읽혀야 한다. 이름 옆에 끼우면 나이·직업과
+            // 한 줄에서 자리를 다투다가 긴 이름에서는 밀려난다.
+            if isGirlfriend {
+                HStack(spacing: 4) {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 9, weight: .bold))
+                    Text("여자친구")
+                        .font(.app(11, weight: .bold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 9)
+                .frame(height: 22)
+                .background(Self.romance, in: Capsule())
+                .shadow(color: Self.romance.opacity(0.5), radius: 6, y: 2)
+                .padding(.bottom, 6)
+            }
+
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(character.name)
                     .font(.app(28, weight: .bold))
@@ -307,20 +324,6 @@ struct SwipeView: View {
 
                 if let card = currentRemote {
                     profileMeta(card)
-                }
-
-                if isGirlfriend {
-                    HStack(spacing: 4) {
-                        Image(systemName: "heart.fill")
-                            .font(.system(size: 9, weight: .bold))
-                        Text("여자친구")
-                            .font(.app(11, weight: .bold))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 9)
-                    .frame(height: 22)
-                    .background(Self.romance, in: Capsule())
-                    .shadow(color: Self.romance.opacity(0.5), radius: 6, y: 2)
                 }
 
                 Spacer()
@@ -344,10 +347,8 @@ struct SwipeView: View {
                 }
             }
 
-            // 영상 위에 얹는 버튼이라 색을 들이지 않는다. 이 화면의 주인공은
-            // 영상이고, 버튼은 다음 화면으로 가는 문일 뿐이다.
-            //
-            // 폭도 글자만큼만 쓴다. 가로를 다 먹으면 그만큼 영상을 가린다.
+            // 이 화면에서 할 일은 하나뿐이라 한 줄을 다 준다. 자리도 폭도 고정이라
+            // 카드가 바뀌어도 엄지가 같은 곳으로 간다.
             //
             // 통화 준비 여부로 잠그지 않는다. 프로필은 그냥 읽는 화면이고,
             // 걸 수 있는지는 거기 가서 통화 버튼이 답할 일이다.
@@ -364,10 +365,11 @@ struct SwipeView: View {
                         .opacity(0.8)
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity)
                 .frame(height: 48)
-                .background(.white.opacity(0.18), in: Capsule())
+                .background { Capsule().fill(AppTheme.profileButtonGradient) }
                 .overlay { Capsule().stroke(.white.opacity(0.28), lineWidth: 1) }
+                .shadow(color: AppTheme.callViolet.opacity(0.38), radius: 10, y: 3)
             }
             .buttonStyle(.plain)
             .padding(.top, 8)
