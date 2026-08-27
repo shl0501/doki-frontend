@@ -240,14 +240,7 @@ struct TopIconButton: View {
 struct CustomBottomBar: View {
     @Binding var activeTab: NavTab
     let isVisible: Bool
-
-    /// 사진 위에 띄워 쓸 때 콘텐츠가 비워 둬야 하는 높이.
-    /// 아이콘(26) + 라벨 + 안쪽 여백 + 바깥 아래 여백을 더한 값이다.
-    static let overlayHeight: CGFloat = 74
     let onSelect: (NavTab) -> Void
-    /// 사진 위에 띄울 때는 바깥 배경판을 깐다. 캡슐 뒤에 불투명한 판이 같이
-    /// 따라오면 전면 사진이 그만큼 잘려 보이므로, 띄울 때는 캡슐만 남긴다.
-    var floating: Bool = false
 
     var body: some View {
         if isVisible {
@@ -291,7 +284,7 @@ struct CustomBottomBar: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 6)
             .padding(.top, 6)
-            .background(floating ? Color.clear : AppTheme.background)
+            .background(AppTheme.background)
         }
     }
 

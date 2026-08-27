@@ -232,9 +232,7 @@ struct SwipeView: View {
 
             infoPanel
                 .padding(.horizontal, 20)
-                // 하단바가 사진 위에 떠 있다. 그 높이만큼 비워 둬야 버튼이 바에
-                // 가리지 않는다 — 사진은 계속 화면 끝까지 간다.
-                .padding(.bottom, CustomBottomBar.overlayHeight + 8)
+                .padding(.bottom, 16)
                 .zIndex(3)
 
             HeartBurstEffect(trigger: likeBurst)
