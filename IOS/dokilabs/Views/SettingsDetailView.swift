@@ -2,6 +2,9 @@ import SwiftUI
 
 struct SettingsDetailView: View {
     @Environment(AuthManager.self) private var authManager
+    @State private var showsTermsPolicies = false
+    @State private var showsAccountSettings = false
+    @State private var showsNotificationSettings = false
 
     let onBack: () -> Void
 
@@ -21,6 +24,15 @@ struct SettingsDetailView: View {
             }
         }
         .background(AppTheme.background)
+        .sheet(isPresented: $showsTermsPolicies) {
+            TermsPolicyListView()
+        }
+        .sheet(isPresented: $showsAccountSettings) {
+            AccountSettingsView()
+        }
+        .sheet(isPresented: $showsNotificationSettings) {
+            NotificationSettingsView()
+        }
     }
 
     private var header: some View {
@@ -69,7 +81,15 @@ struct SettingsDetailView: View {
     }
 
     private func detailRow(_ item: SettingsDetailItem) -> some View {
-        Button {} label: {
+        Button {
+            // 아직 항목별 화면이 다 없어서 되는 것부터 잇는다.
+            switch item.title {
+            case "약관 및 정책": showsTermsPolicies = true
+            case "계정 설정": showsAccountSettings = true
+            case "알림 설정": showsNotificationSettings = true
+            default: break
+            }
+        } label: {
             HStack(spacing: 14) {
                 if let icon = item.icon {
                     Image(systemName: icon)

@@ -51,7 +51,10 @@ private struct AppRootView: View {
 
     var body: some View {
         Group {
-            if authManager.canAccessApp {
+            if authManager.needsTermsConsent {
+                // 로그인은 됐지만 필수 약관 동의 전 — 앱 진입을 막고 동의부터 받는다.
+                TermsConsentView()
+            } else if authManager.canAccessApp {
                 ContentView()
             } else {
                 LoginView()
@@ -59,5 +62,6 @@ private struct AppRootView: View {
         }
         .environment(authManager)
         .animation(.easeInOut(duration: 0.2), value: authManager.canAccessApp)
+        .animation(.easeInOut(duration: 0.2), value: authManager.needsTermsConsent)
     }
 }

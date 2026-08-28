@@ -31,4 +31,20 @@ enum MemberAPI {
         }
         return try JSONDecoder().decode(MemberMe.self, from: data)
     }
+
+    /// DELETE /api/v1/members/me — 회원 탈퇴. App Store 심사 요건(5.1.1)이라 앱 내에 필요하다.
+    static func deleteAccount() async throws {
+        let url = AppConfig.apiBaseURL.appending(path: "/api/v1/members/me")
+        var request = URLRequest(url: url)
+        request.httpMethod = "DELETE"
+        request.timeoutInterval = 15
+        if let token = TokenStore.accessToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        let (_, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+    }
 }

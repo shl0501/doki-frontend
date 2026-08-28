@@ -10,6 +10,9 @@ final class AuthManager {
     private(set) var isLoading = false
     private(set) var currentMember: AuthMember?
     private(set) var isNewUser = false
+    /// 필수 약관 동의가 없는 계정은 앱 진입 전에 동의 화면을 거친다.
+    /// 게스트는 계정이 없으므로 대상이 아니다.
+    private(set) var needsTermsConsent = false
     var errorMessage: String?
 
     var canAccessApp: Bool {
@@ -22,6 +25,7 @@ final class AuthManager {
             isNewUser = TokenStore.isNewUser
             isAuthenticated = true
             isGuest = false
+            needsTermsConsent = requiresTermsConsent(for: currentMember)
         } else if TokenStore.isGuest {
             isGuest = true
             // 이전 실행에서 게스트로 들어왔지만 토큰이 없는 경우(구버전) 보충한다.
@@ -35,6 +39,7 @@ final class AuthManager {
         isAuthenticated = false
         currentMember = nil
         isNewUser = false
+        needsTermsConsent = false
         TokenStore.isGuest = true
         // 대화 목록·이력 API 는 토큰이 없으면 401 이라 게스트도 세션을 발급받는다.
         Task { await ensureGuestSession() }
@@ -47,6 +52,17 @@ final class AuthManager {
 
     func clearLoginError() {
         errorMessage = nil
+    }
+
+    private func requiresTermsConsent(for member: AuthMember?) -> Bool {
+        guard let member else { return false }
+        return !ConsentStore.hasAgreedRequiredTerms(memberId: member.id)
+    }
+
+    func completeTermsConsent(marketingOptIn: Bool) {
+        guard let member = currentMember else { return }
+        ConsentStore.saveAgreement(memberId: member.id, marketingOptIn: marketingOptIn)
+        needsTermsConsent = false
     }
 
     func signInWithApple(idToken: String) async {
@@ -63,6 +79,7 @@ final class AuthManager {
             isNewUser = session.isNewUser
             isAuthenticated = true
             isGuest = false
+            needsTermsConsent = requiresTermsConsent(for: session.member)
             AuthLog.info("Apple sign-in: success | memberId=\(session.member.id)")
         } catch let error as AppleAuthError {
             if case .cancelled = error { return }
@@ -105,6 +122,7 @@ final class AuthManager {
             isNewUser = session.isNewUser
             isAuthenticated = true
             isGuest = false
+            needsTermsConsent = requiresTermsConsent(for: session.member)
             AuthLog.info("Google sign-in: success | memberId=\(session.member.id)")
         } catch let error as GoogleAuthError {
             if case .cancelled = error { return }
@@ -138,6 +156,7 @@ final class AuthManager {
             isNewUser = session.isNewUser
             isAuthenticated = true
             isGuest = false
+            needsTermsConsent = requiresTermsConsent(for: session.member)
             AuthLog.info("Kakao sign-in: success | memberId=\(session.member.id)")
         } catch let error as KakaoAuthError {
             if case .cancelled = error { return }
@@ -152,6 +171,20 @@ final class AuthManager {
         }
     }
 
+    /// 회원 탈퇴. 서버 삭제가 성공해야만 로컬 세션을 정리한다 —
+    /// 실패했는데 로그아웃만 되면 계정이 살아있는 채로 사라진 것처럼 보인다.
+    func deleteAccount() async throws {
+        let memberId = currentMember?.id
+        isLoading = true
+        defer { isLoading = false }
+
+        try await MemberAPI.deleteAccount()
+        if let memberId {
+            ConsentStore.clear(memberId: memberId)
+        }
+        signOut()
+    }
+
     func signOut() {
         GoogleAuthService.signOut()
         TokenStore.clear()
@@ -159,6 +192,7 @@ final class AuthManager {
         isNewUser = false
         isAuthenticated = false
         isGuest = false
+        needsTermsConsent = false
         errorMessage = nil
     }
 }

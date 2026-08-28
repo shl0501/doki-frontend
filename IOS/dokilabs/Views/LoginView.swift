@@ -5,6 +5,7 @@ struct LoginView: View {
     @State private var presenter: UIViewController?
     @State private var showsErrorAlert = false
     @State private var appleSignInCoordinator = AppleSignInCoordinator()
+    @State private var presentedDocument: TermsDocument?
 
     var body: some View {
         ZStack {
@@ -26,10 +27,7 @@ struct LoginView: View {
                 guestButton
                     .padding(.top, 6)
 
-                Text("계속 진행하면 이용약관 및 개인정보처리방침에 동의하게 됩니다")
-                    .font(.app(11))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .multilineTextAlignment(.center)
+                termsNotice
                     .padding(.horizontal, 44)
                     .padding(.top, 14)
 
@@ -48,6 +46,9 @@ struct LoginView: View {
         }
         .onChange(of: authManager.errorMessage) { _, message in
             showsErrorAlert = message != nil
+        }
+        .sheet(item: $presentedDocument) { document in
+            TermsDocumentView(document: document)
         }
         .alert("로그인 실패", isPresented: $showsErrorAlert) {
             Button("확인", role: .cancel) {
@@ -163,6 +164,22 @@ struct LoginView: View {
         .buttonStyle(.plain)
         .disabled(authManager.isLoading)
         .padding(.horizontal, 24)
+    }
+
+    private var termsNotice: some View {
+        // 마크다운 링크를 커스텀 URL 로 잡아채 앱 내 문서 시트로 연다.
+        Text("계속 진행하면 [이용약관](doc://termsOfService) 및 [개인정보처리방침](doc://privacyPolicy)에 동의하게 됩니다")
+            .font(.app(11))
+            .foregroundStyle(.white.opacity(0.55))
+            .tint(.white.opacity(0.8))
+            .multilineTextAlignment(.center)
+            .environment(\.openURL, OpenURLAction { url in
+                if let document = TermsDocument(rawValue: url.host() ?? "") {
+                    presentedDocument = document
+                    return .handled
+                }
+                return .discarded
+            })
     }
 
     private var loadingOverlay: some View {
