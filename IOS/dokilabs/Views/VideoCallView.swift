@@ -76,11 +76,21 @@ struct VideoCallView: View {
     @State private var followupMood: String?
     /// 곰곰히 클립을 번갈아 쓰기 위한 커서. 지금은 클립이 하나뿐이라 늘 같은 것이
     /// 나오지만, `thinking_bad` 가 등록되면 이 값만으로 교차가 시작된다.
-    @State private var thinkingCursor = 0
     /// 지금 오버레이가 "기다리는 중" 클립인가. 새 턴이 와도 이건 지우지 않는다 —
     /// 답(2.5초)과 행동 선택(1초)이 따로 도착하는데, 답에서 지우면 그 1초 동안
     /// 대기 영상이 보였다가 다시 클립으로 넘어가 두 번 튄다.
     @State private var thinkingActive = false
+    /// 이번 턴을 스트리밍으로 받아 화면·음성에 이미 썼는가. 폴백 여부를 이걸로 가른다.
+    @State private var streamedThisTurn = false
+    /// 음성 발송을 한 줄로 세운다. 겹쳐 보내면 순서가 뒤섞인다.
+    @State private var speechChain: Task<Void, Never>?
+    /// 이 턴의 문장을 전부 보냈는가. 말하는 영상을 끊는 기준이다.
+    @State private var speechDispatchDone = false
+    /// 지금 자막을 흘리고 있는 페이서. 새 턴이 시작되면 재운다.
+    @State private var activePacer: StreamTextPacer?
+    /// 이만큼 조용해야 말이 끝난 것으로 본다. 문장 사이 틈(실측 0.1초)보다
+    /// 넉넉해야 하고, 너무 길면 입만 움직이는 구간이 늘어난다.
+    private static let speechGapTolerance: TimeInterval = 0.8
     /// 지금 오버레이가 어떤 갈래인가 — speaking 만 TTS 종료에 맞춰 끊는다.
     @State private var followupKind: String?
     /// 지금 턴의 번호. 새 답변이 올 때마다 올라간다.
@@ -966,8 +976,31 @@ struct VideoCallView: View {
         lipTicker = Task { @MainActor in
             var was = false
             var ticks = 0
+            var silentSince: Date?
             while !Task.isCancelled {
                 let now = SpeechActivity.shared.isSpeaking
+
+                // **침묵이 이어질 때만 "말이 끝났다"로 본다.**
+                //
+                // 음성을 문장 단위로 보내면서 문장 사이에 100ms 안팎의 틈이 생긴다
+                // (실측: 입 OFF 44.109 → 입 ON 44.209). 그 순간의 false 로 영상을
+                // 끊었더니 클립이 뜬 지 0.4초 만에 죽었다. 발송 완료 여부로는 못
+                // 막는다 — `/speak` POST 는 브릿지가 접수하면 바로 끝나고 소리는
+                // 그 뒤에 나기 때문이다.
+                if now {
+                    silentSince = nil
+                } else if silentSince == nil {
+                    silentSince = Date()
+                }
+                let settledSilence = (silentSince.map { Date().timeIntervalSince($0) } ?? 0)
+                    >= Self.speechGapTolerance
+
+                if now, followupKind == "speaking", playingFollowup == nil,
+                   let armed = followupURL {
+                    // 틈 사이에 끊겼다가 다시 말하기 시작했다. 영상도 되살린다.
+                    startFollowup(armed)
+                }
+
                 if now != was {
                     if now, let sentAt = turnSentAt {
                         AppTrace.send(String(
@@ -982,7 +1015,13 @@ struct VideoCallView: View {
                     if !now {
                         // TTS 가 멎었다. 말하기 영상이 돌고 있으면 여기서 끊는다 —
                         // 소리 없이 입만 움직이는 15초를 끝까지 틀 이유가 없다.
-                        if followupKind == "speaking", playingFollowup != nil {
+                        //
+                        // **단, 이 턴의 문장을 다 보낸 뒤에만.** 음성을 문장 단위로
+                        // 보내면서 문장 사이에 소리가 잠깐 멎는다. 브릿지가 알려주는
+                        // `remaining` 은 보낸 문장까지만 아는 값이라, 첫 문장이 끝나는
+                        // 순간 "다 말했다"로 읽혀 영상이 일찍 죽었다.
+                        if settledSilence, speechDispatchDone,
+                           followupKind == "speaking", playingFollowup != nil {
                             AppTrace.send("말하기 영상 끊음 (TTS 종료)")
                             playingFollowup = nil
                             followupKind = nil
@@ -995,12 +1034,27 @@ struct VideoCallView: View {
                         // 감정 클립은 더 이상 여기서 기다리지 않는다 — 첫 프레임이
                         // 준비되는 즉시 재생한다(onFirstFrame). 늦게 준비된 것만
                         // 혹시 남아 있으면 여기서 마저 튼다.
-                        if let url = followupURL {
+                        if settledSilence, speechDispatchDone, let url = followupURL {
                             startFollowup(url)
                         }
                     }
                     was = now
                 }
+
+                // 전이 순간에만 보면 "OFF 로 바뀐 뒤 계속 조용한" 상태를 못 잡는다.
+                // 매 틱 다시 확인한다.
+                if !now, settledSilence, speechDispatchDone,
+                   followupKind == "speaking", playingFollowup != nil {
+                    AppTrace.send("말하기 영상 끊음 (침묵 지속)")
+                    playingFollowup = nil
+                    followupKind = nil
+                    if let m = followupMood, m != mood {
+                        mood = m
+                        prefetch(callClips?.idleURLs(mood: m) ?? [])
+                    }
+                    followupMood = nil
+                }
+
                 ticks += 1
                 // 다리에 남은 발화 시간을 물어본다. 합성이 끝나야 값이 생기므로
                 // 계속 물어야 한다. 로컬 컨테이너라 200ms 마다도 부담이 없다.
@@ -1033,17 +1087,6 @@ struct VideoCallView: View {
     /// 답이 오면 `startFollowup` 이 이걸 끊고 감정 클립으로 갈아탄다 — 오버레이가
     /// 하나라 교체만 하면 된다. 무드는 옮기지 않는다: 생각하는 건 중립이라
     /// 이것 때문에 idle 분위기가 바뀌면 안 된다.
-    private func startThinking() {
-        let pool = callClips?.thinkingURLs ?? []
-        guard !pool.isEmpty else { return }
-        let url = pool[thinkingCursor % pool.count]
-        thinkingCursor += 1
-        followupRange = nil
-        followupRate = Self.clipRate
-        followupMood = nil
-        startFollowup(CallMediaCache.shared.playbackURL(for: url), thinking: true)
-    }
-
     private func startFollowup(_ url: URL, thinking: Bool = false) {
         // 이미 같은 영상이 돌고 있으면 그대로 둔다.
         //
@@ -1133,7 +1176,7 @@ struct VideoCallView: View {
 
             // 곧 쓸 것들 — 급한 통로로 이어서. 배경 큐를 밀어내고 먼저 받는다.
             CallMediaCache.shared.prefetch(
-                clips.thinkingURLs + clips.speakingURLs + Array(idles.dropFirst())
+                clips.speakingURLs + Array(idles.dropFirst())
             )
             // 나머지는 뒤에서. 행동 목록도 단계마다 다르므로 같이 새로 받는다.
             CallMediaCache.shared.startDraining(clips.backgroundURLs(mood: mood))
@@ -1230,10 +1273,7 @@ struct VideoCallView: View {
             // 여자친구는 통화 중에 옷을 갈아입는다. 그때 바로 바뀌려면 그 단계의 대기
             // 영상이 이미 손에 있어야 한다 — 눌러 놓고 받기 시작하면 몇 초를 기다린다.
             // 단계당 한 편(약 7MB)이라 셋을 다 받아도 20MB 남짓이다.
-            //
-            // 곰곰히는 **첫 채팅 직후 바로** 필요하다. 그때 받기 시작하면 3초 기다림을
-            // 채우려던 클립이 그 기다림 안에 못 뜬다.
-            let startSet = clips.idleURLs(mood: mood) + clips.speakingURLs + clips.thinkingURLs
+            let startSet = clips.idleURLs(mood: mood) + clips.speakingURLs
                 + (await otherStageIdles(characterID: cid, except: clips.stage))
             CallMediaCache.shared.prefetchAll(startSet) { seconds, bytes, ok, total in
                 AppTrace.send(String(
@@ -1336,9 +1376,27 @@ struct VideoCallView: View {
         // 대기 영상은 이 단계 것이라 클립이 넘어갈 때 의상이 바뀐다.
         let sentAt = Date()
         lastUserMessage = message
-        // 답과 행동이 정해질 때까지(3초 남짓) 곰곰히 생각하는 모습을 보여 준다.
-        // 그 사이 대기 영상만 돌면 말을 걸었는데 아무 반응이 없는 것처럼 보인다.
-        startThinking()
+        // 곰곰히 생각하는 영상은 더 이상 틀지 않는다.
+        //
+        // 답이 3초 남짓 걸리던 시절의 가림막이었다. 지금은 스트리밍이라 첫 문장이
+        // 1.8초쯤 도착하고 자막이 바로 흐르기 시작한다 — 그 위에 생각하는 영상을
+        // 덮으면 이미 말하고 있는데 아직 고민하는 모습이 된다.
+
+        // 스트리밍을 먼저 시도한다. 위임 캐릭터는 서버가 재생 계획을 만들지 않으므로
+        // (`_SkipPlayback`) 스트림으로 바꿔도 클립 쪽에서 잃는 것이 없다.
+        do {
+            try await streamTurn(message: message, sentAt: sentAt)
+            return
+        } catch let error as ConversationStreamAPI.StreamError where error.shouldFallBack {
+            // 위임 대상이 아니거나 서버가 스트림을 껐다. 예전 경로로 내려간다.
+        } catch {
+            if streamedThisTurn {
+                // 대사를 이미 받아 화면과 음성에 썼다. 다시 보내면 같은 말을 두 번
+                // 한다 — 서버에도 이미 저장돼 있다.
+                throw error
+            }
+        }
+
         let response = try await ConversationAPI.send(
             characterID: cid,
             message: message,
@@ -1351,6 +1409,182 @@ struct VideoCallView: View {
         // 다르고, 사용자가 "느리다"고 느끼는 건 뒤엣것이다.
         turnSentAt = sentAt
         applyPlayback(response)
+    }
+
+    /// 한 턴을 스트리밍으로 받는다.
+    ///
+    /// **말풍선을 늘리지 않는다.** 자막은 `messages.last` 하나만 그리므로, 문장마다
+    /// 새 말풍선을 붙이면 마지막 조각만 보이고 앞 문단은 들리는데 안 보이게 된다.
+    /// 대신 한 덩어리를 두고 문장이 완성될 때마다 **그 안을 키운다.**
+    ///
+    /// 음성은 문장 단위로 바로 내보낸다. 전체를 기다렸다 보내면 스트리밍으로 얻은
+    /// 시간을 소리에서 그대로 반납한다.
+    private func streamTurn(message: String, sentAt: Date) async throws {
+        streamedThisTurn = false
+        speechDispatchDone = false
+        var pending = ""
+        var spoken = ""
+
+        // **도착 즉시 그리면 뭉텅이로 보인다.** Gemini 가 45자씩 묶어 보내기 때문에
+        // (실측 39~56자) "오는 대로"는 곧 "45자씩 한 번에"다. 그래서 도착과 표시를
+        // 분리한다 — 받은 건 페이서에 넣고, 화면에는 어절 단위로 흘린다.
+        var revealed = ""
+        // 지난 턴 페이서를 먼저 재운다.
+        //
+        // 자막은 서버보다 훨씬 느리게 흐른다(9초 대 2.8초). 사용자가 그 사이에 다음
+        // 말을 보내면 **죽지 않은 옛 페이서가 새 말풍선을 지난 턴 대사로 덮어썼다.**
+        // 화면에는 방금 한 말과 상관없는 문장이 떴다.
+        activePacer?.reset()
+
+        let mine = turnSeq + 1   // 이 턴의 번호. 아래 콜백이 자기 턴인지 확인한다.
+        let pacer = StreamTextPacer { [self] word in
+            // 늦게 도착한 지난 턴의 조각은 버린다. reset 과 이 확인이 겹쳐야
+            // 취소 직전에 예약된 콜백까지 막힌다.
+            guard mine == turnSeq else { return }
+            revealed += word
+            replaceLastReply(with: revealed
+                .trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        activePacer = pacer
+
+        for try await event in ConversationStreamAPI.send(
+            characterRef: character.id,
+            message: message,
+            ttsClientID: voice.isConnected ? voice.clientID : nil
+        ) {
+            switch event {
+            case .draftDelta(let text):
+                if !streamedThisTurn {
+                    // 첫 조각이다. 지금부터가 이 턴의 답이다.
+                    streamedThisTurn = true
+                    turnSeq += 1
+                    turnSentAt = sentAt
+                    AppTrace.send(String(
+                        format: "⏱ 첫 조각 %.2f초", Date().timeIntervalSince(sentAt)
+                    ))
+                }
+                // 자막만 페이서를 거친다. 말풍선을 늘리지 않는 이유는 자막이
+                // `messages.last` 하나만 그리기 때문이다.
+                pacer.append(text)
+                // **음성은 도착 즉시 보낸다.** 자막 속도에 묶으면 소리까지 느려진다.
+                pending += text
+                speakCompletedSentences(&pending, spoken: &spoken)
+
+            case .draftReset:
+                // 초안이 무효가 됐다. 이 턴에 그린 말풍선을 걷는다.
+                pacer.reset()
+                revealed = ""
+                if streamedThisTurn { dropLastReply() }
+                streamedThisTurn = false
+                pending = ""
+
+            case .sentence:
+                // 표시는 초안이 이미 했다. 서버 확정본은 output_ready 에서 맞춘다.
+                break
+
+            case .outputReady(let segments):
+                // **비우지 않는다.** 서버는 2.8초에 끝나지만 자막 표시는 그보다 길다.
+                // 여기서 쏟으면 남은 대사가 통째로 튀어나온다. 붙잡아 두던 마지막
+                // 어절 규칙만 푼다.
+                pacer.finishInput()
+                let whole = segments
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                    .joined(separator: " ")
+
+                // **영상과 정산은 자막을 기다리지 않는다.** 여기서 자막이 다 흐를
+                // 때까지 기다렸더니(await drain) 클립 선택이 15초 뒤에야 시작돼
+                // 영상이 한참 뒤에 떴다.
+                if !whole.isEmpty, !streamedThisTurn {
+                    turnSeq += 1
+                    turnSentAt = sentAt
+                    appendMessage(fromMe: false, text: whole)
+                    streamedThisTurn = true
+                    if voice.isConnected { Task { await streamSpeech(segments) } }
+                }
+                pending = ""
+                // 더 보낼 문장이 없다. 마지막 발송까지 끝나야 "다 보냈다"이다 —
+                // 그 전에 표시하면 아래 티커가 남은 소리를 두고 영상을 끊는다.
+                let chain = speechChain
+                Task { @MainActor in
+                    await chain?.value
+                    speechDispatchDone = true
+                }
+                finishIfTurnsExhausted()
+                pickFollowupClip(for: whole)
+
+                // 정본 맞추기는 자막이 다 흐른 뒤 뒤에서 한다. 초안으로 그린 글과
+                // 서버 확정본이 다를 때(안전 가드가 고친 경우)만 티가 난다.
+                if !whole.isEmpty, streamedThisTurn {
+                    let mine = turnSeq
+                    Task { @MainActor in
+                        await pacer.drain()
+                        guard mine == turnSeq else { return }   // 다음 턴이 시작됐다
+                        replaceLastReply(with: whole)
+                    }
+                }
+
+            case .failed(let code):
+                pacer.reset()
+                revealed = ""
+                if streamedThisTurn { dropLastReply() }
+                streamedThisTurn = false
+                throw ConversationStreamAPI.StreamError.server(status: 200, code: code)
+            }
+        }
+
+        if !streamedThisTurn {
+            // 한 마디도 못 받았다. 폴백이 이어받게 둔다.
+            throw ConversationStreamAPI.StreamError.server(status: 200, code: "EMPTY_STREAM")
+        }
+    }
+
+    /// 화면에 드러난 만큼에서 완성된 문장을 음성으로 내보낸다.
+    ///
+    /// **문장마다 Task 를 새로 띄우면 안 된다.** 동시에 떠서 순서가 뒤섞이고 소리가
+    /// 겹친다 — voice-service 는 "한 이벤트 = 한 발화"를 전제로 순서대로 받는다.
+    /// 앞 발송이 끝난 뒤에 다음을 보내도록 하나의 줄에 이어 붙인다.
+    private func speakCompletedSentences(_ pending: inout String, spoken: inout String) {
+        while let sentence = Self.takeSentence(&pending) {
+            // 음성 회선이 열려 있을 때만 앱이 읽어 준다. 회선이 없으면
+            // 서버가 mp3 를 만들지 않으므로 이 턴은 무음이다.
+            guard voice.isConnected, !spoken.contains(sentence) else { continue }
+            spoken += sentence
+            let line = sentence
+            let previous = speechChain
+            speechChain = Task {
+                await previous?.value
+                await streamSpeech([line])
+            }
+        }
+    }
+
+    /// 완성된 문장 하나를 잘라 낸다. chat-svc 와 같은 부호를 쓴다.
+    private static func takeSentence(_ buffer: inout String) -> String? {
+        guard let end = buffer.firstIndex(where: { ".!?…~".contains($0) }) else { return nil }
+        var cut = buffer.index(after: end)
+        while cut < buffer.endIndex, ".!?…~".contains(buffer[cut]) {
+            cut = buffer.index(after: cut)
+        }
+        let sentence = String(buffer[buffer.startIndex..<cut])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        buffer = String(buffer[cut...])
+        guard !sentence.isEmpty else { return takeSentence(&buffer) }
+        return sentence
+    }
+
+    private func replaceLastReply(with text: String) {
+        guard let last = messages.last, !last.fromMe else {
+            appendMessage(fromMe: false, text: text)
+            return
+        }
+        messages[messages.count - 1] = ChatMessage(
+            id: last.id, fromMe: false, text: text, kind: .call
+        )
+    }
+
+    private func dropLastReply() {
+        if let last = messages.last, !last.fromMe { messages.removeLast() }
     }
 
     /// 답변을 화면에 붙이고 재생 계획을 큐에 싣는다.
@@ -1403,8 +1637,16 @@ struct VideoCallView: View {
         // 답변에 끼워 오지 않고 따로 부르는 이유는 지연이다 — 이 클립은 말이 끝난
         // **뒤에야** 쓰이므로 답변을 붙잡을 이유가 없다. 음성이 흐르는 6~10초 안에
         // 고르기(가벼운 모델)와 내려받기(8MB 남짓)가 다 끝난다.
+        pickFollowupClip(for: response.replyTexts.joined(separator: " "))
+    }
+
+    /// 말이 끝난 뒤 붙일 행동 클립을 고르러 보낸다.
+    ///
+    /// 답변에 끼워 오지 않고 따로 부르는 이유는 지연이다 — 이 클립은 말이 끝난
+    /// **뒤에야** 쓰이므로 답변을 붙잡을 이유가 없다.
+    private func pickFollowupClip(for texts: String) {
+        guard !texts.isEmpty else { return }
         if let cid = Int(character.id) {
-            let texts = response.replyTexts.joined(separator: " ")
             // 같은 발화로는 한 번만 고른다.
             guard pickedFor != texts else { return }
             pickedFor = texts
@@ -1471,48 +1713,10 @@ struct VideoCallView: View {
         }
 
         // 예전 재생 계획(reaction → speaking → followup)은 쓰지 않는다.
-        // 지금은 감정 클립 하나를 골라 오버레이로 튼다.
-        return
-
-        guard let plan = response.playback else { return }
-
-        if mood != plan.mood {
-            mood = plan.mood
-            // 무드가 바뀌면 그 무드의 대기 영상도 미리 받아 둔다.
-            prefetch(callClips?.idleURLs(mood: plan.mood) ?? [])
-        }
-
-        // 발화 클립만 말하는 시간만큼 붙잡아 둔다. followup 은 1회.
-        // reaction 은 서버가 더 이상 고르지 않는다(세그먼트로 대체).
-        let speechDuration = Self.estimatedSpeechDuration(for: response.replyTexts)
-        let speakingKey = plan.speaking?.clipKey
-
-        // 테스트 중에는 말하는 영상을 빼고 reaction -> followup 만 재생한다.
-        let clips = Self.playsSpeakingClip
-            ? plan.orderedClips
-            : plan.orderedClips.filter { $0.clipKey != speakingKey }
-
-        // 이번 턴에 틀 클립을 재생 순서대로 지금 바로 받기 시작한다.
+        // 지금은 감정 클립 하나를 골라 오버레이로 튼다 — 위 pickFollowupClip 이 그 일을 한다.
         //
-        // 예전에는 쓰지도 않는 역재생본만 받고 있었다(발화는 정재생만 한다). 정작 필요한
-        // reaction·speaking·followup 은 아무도 미리 받지 않아서, 플레이어가 전환하려는
-        // 순간에야 내려받기 시작했다 — 그 몇 초가 그대로 멈춤으로 보였다.
-        //
-        // 서버 응답이 도착한 지금부터 앞 클립이 재생되는 동안 뒤 클립을 받아 두면,
-        // 뒤로 갈수록 기다림이 줄어든다.
-        CallMediaCache.shared.prefetchOrdered(clips.compactMap(\.videoURL))
-
-        let items = clips.compactMap { clip -> CallSessionQueueItem? in
-            guard let url = clip.videoURL else { return nil }
-            let isSpeaking = clip.clipKey == speakingKey
-            return CallSessionQueueItem(
-                id: UUID(),
-                videoURL: CallMediaCache.shared.playbackURL(for: url),
-                reverseURL: clip.reverseVideoURL.map { CallMediaCache.shared.playbackURL(for: $0) },
-                speechDuration: isSpeaking ? speechDuration : nil
-            )
-        }
-        queuedResponses.append(contentsOf: items)
+        // 여기 있던 옛 계획 처리 코드는 `return` 뒤라 실행되지 않았고, 스트리밍 경로가
+        // 클립 선택을 따로 부르게 되면서 `response` 를 참조할 수도 없어 걷어냈다.
     }
 
     /// 답변을 문장 단위로 다리에 넘긴다.

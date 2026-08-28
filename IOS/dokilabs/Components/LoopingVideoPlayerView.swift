@@ -500,6 +500,11 @@ struct CallSessionVideoPlayerView: UIViewRepresentable {
         var onResponsePlayingChanged: ((Bool) -> Void)?
         /// 직전에 그리던 단계. 이 값이 바뀌면 옷을 갈아입은 것이라 즉시 교체한다.
         var lastStage: Int?
+        /// 갈아입기 뒤 새 단계의 대기 목록을 기다리는 중. 목록이 실제로 바뀌는
+        /// 업데이트에서 즉시 교체를 발동하고 끈다.
+        var awaitingStageIdleSwap = false
+        /// 직전에 뷰로 넘긴 대기 목록. 목록이 바뀐 패스를 알아보는 용도.
+        var lastIdleURLs: [URL] = []
     }
 }
 

@@ -473,6 +473,13 @@ struct ChatRoomView: View {
     @State private var input = ""
     @State private var showMenu = false
     @State private var isSending = false
+    /// 아직 확정되지 않은 캐릭터 대사. 문장이 확정되면 지워지고 말풍선으로 바뀐다.
+    @State private var draft: String?
+    /// 이번 턴에 스트림으로 대사를 하나라도 받았는가. 폴백 여부를 이걸로 가른다 —
+    /// 받은 뒤에 끊겼는데 다시 보내면 같은 말을 두 번 하게 된다.
+    @State private var hasStreamedReply = false
+    /// 초안 말풍선의 스크롤 앵커. 메시지 id 와 겹치지 않는 값이어야 한다.
+    private let draftAnchor = -1
     @State private var errorMessage: String?
     @State private var nextMessageID = 1
     @State private var speechPlayer: AVPlayer?
@@ -524,6 +531,9 @@ struct ChatRoomView: View {
                             messageRow(message)
                                 .id(message.id)
                         }
+                        if let draft, !draft.isEmpty {
+                            draftBubble(draft).id(draftAnchor)
+                        }
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 16)
@@ -532,6 +542,11 @@ struct ChatRoomView: View {
                     if let last = messages.last {
                         withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
                     }
+                }
+                .onChange(of: draft) { _, value in
+                    // 초안이 길어지는 동안에도 화면이 따라 내려가야 한다.
+                    guard value?.isEmpty == false else { return }
+                    withAnimation { proxy.scrollTo(draftAnchor, anchor: .bottom) }
                 }
                 .onTapGesture { focused = false }
             }
@@ -847,23 +862,164 @@ struct ChatRoomView: View {
 
         Task {
             isSending = true
-            defer { isSending = false }
+            defer {
+                isSending = false
+                draft = nil
+            }
 
+            // 스트리밍을 먼저 시도한다. 이 캐릭터가 chat-svc 위임 대상이 아니거나
+            // 서버가 스트림을 꺼 뒀으면 기존 방식으로 내려간다.
             do {
-                guard let cid = Int(character.id) else { return }
-                let response = try await ConversationAPI.send(characterID: cid, message: trimmed)
-                // 답변은 세그먼트로 쪼개져 온다(ADR-0009) — 말풍선도 그대로 나눠 붙인다.
-                for text in response.replyTexts where !text.isEmpty {
-                    appendMessage(fromMe: false, text: text)
-                }
-                // 사진은 말풍선 뒤에 붙는다. 없는 턴이 대부분이다.
-                if let photo = response.photo {
-                    appendPhoto(photo)
-                }
+                try await streamReply(message: trimmed)
+                return
+            } catch let error as ConversationStreamAPI.StreamError where error.shouldFallBack {
+                draft = nil
             } catch {
-                errorMessage = error.localizedDescription
+                // 스트림이 도중에 끊겼다. 이미 붙은 말풍선은 서버에도 저장돼 있으므로
+                // 다시 보내지 않는다 — 같은 말을 두 번 하게 된다.
+                draft = nil
+                if hasStreamedReply {
+                    return
+                }
+            }
+
+            await sendWithoutStreaming(message: trimmed)
+        }
+    }
+
+    /// SSE 로 답변을 받아 문장이 완성될 때마다 말풍선을 붙인다.
+    ///
+    /// **말풍선은 `draft_delta` 를 보고 붙인다.** `sentence` 는 생성이 끝난 뒤에야
+    /// 한꺼번에 오는데(실측 7문장이 10ms 안에), 그걸 기다리면 화면에는 통째로 튀어나온다.
+    /// 초안은 0.9초에 걸쳐 흘러오므로 여기서 문장을 잘라야 한 줄씩 쌓인다.
+    ///
+    /// `sentence` 는 그래서 표시가 아니라 **대조용**이다. 서버가 확정한 문장이
+    /// 내가 그린 것과 다르면(안전 가드가 고쳐 보낸 경우) 그때 바로잡는다.
+    private func streamReply(message: String) async throws {
+        hasStreamedReply = false
+        draft = nil
+        var pending = ""          // 아직 문장이 안 된 꼬리
+        var shownCount = 0        // 초안에서 그려 낸 말풍선 수
+
+        // 도착하는 즉시 그린다. 속도를 고르게 다듬는 층(StreamTextPacer)을 뒀었는데,
+        // 지금은 지연 없이 보이는 쪽을 택했다 — 음성과 속도가 달라도 상관없다.
+        for try await event in ConversationStreamAPI.send(
+            characterRef: character.id, message: message
+        ) {
+            switch event {
+            case .draftDelta(let text):
+                pending += text
+                // 문장 부호가 나온 만큼 끊어서 말풍선으로 굳힌다.
+                while let sentence = Self.takeSentence(&pending) {
+                    appendMessage(fromMe: false, text: sentence)
+                    shownCount += 1
+                    hasStreamedReply = true
+                }
+                // 아직 문장이 안 된 꼬리는 흐린 초안으로 바로 보여 준다.
+                draft = pending.isEmpty ? nil : pending
+
+            case .draftReset:
+                // 초안이 무효가 됐다. 그려 둔 말풍선까지 걷어내고 다시 받는다.
+                removeLastMessages(shownCount)
+                shownCount = 0
+                pending = ""
+                draft = nil
+                hasStreamedReply = false
+
+            case .sentence:
+                // 표시는 초안이 이미 했다. 여기서는 아무것도 그리지 않는다.
+                break
+
+            case .outputReady(let segments):
+                draft = nil
+                // 서버가 확정한 문장으로 맞춘다. 초안으로 그린 것과 다르면
+                // (안전 가드가 고쳤거나 끊겼다 이어붙은 경우) 그 부분만 다시 그린다.
+                let shown = shownCount
+                let tail = pending.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !segments.isEmpty, segments != lastTexts(shown) || !tail.isEmpty {
+                    removeLastMessages(shown)
+                    for text in segments {
+                        appendMessage(fromMe: false, text: text)
+                    }
+                }
+                pending = ""
+                hasStreamedReply = !segments.isEmpty || shown > 0
+
+            case .failed(let code):
+                removeLastMessages(shownCount)
+                draft = nil
+                throw ConversationStreamAPI.StreamError.server(status: 200, code: code)
             }
         }
+    }
+
+    /// 완성된 문장 하나를 잘라 낸다. 아직 문장이 안 됐으면 nil.
+    ///
+    /// chat-svc 가 문장을 나누는 기준과 같은 부호를 쓴다 — 다르게 자르면
+    /// `output_ready` 에서 매번 다시 그리게 된다.
+    private static func takeSentence(_ buffer: inout String) -> String? {
+        guard let end = buffer.firstIndex(where: { ".!?…~".contains($0) }) else { return nil }
+        // 부호가 연달아 오면(…, ?!) 다 포함한다.
+        var cut = buffer.index(after: end)
+        while cut < buffer.endIndex, ".!?…~".contains(buffer[cut]) {
+            cut = buffer.index(after: cut)
+        }
+        let sentence = String(buffer[buffer.startIndex..<cut])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        buffer = String(buffer[cut...])
+        guard !sentence.isEmpty else { return takeSentence(&buffer) }
+        return sentence
+    }
+
+    private func lastTexts(_ count: Int) -> [String] {
+        guard count > 0, messages.count >= count else { return [] }
+        return messages.suffix(count).map(\.text)
+    }
+
+    private func removeLastMessages(_ count: Int) {
+        guard count > 0 else { return }
+        messages.removeLast(min(count, messages.count))
+    }
+
+    /// 기존 방식. 답변이 다 만들어질 때까지 기다렸다가 한 번에 받는다.
+    private func sendWithoutStreaming(message: String) async {
+        do {
+            guard let cid = Int(character.id) else { return }
+            let response = try await ConversationAPI.send(characterID: cid, message: message)
+            // 답변은 세그먼트로 쪼개져 온다(ADR-0009) — 말풍선도 그대로 나눠 붙인다.
+            for text in response.replyTexts where !text.isEmpty {
+                appendMessage(fromMe: false, text: text)
+            }
+            // 사진은 말풍선 뒤에 붙는다. 없는 턴이 대부분이다.
+            if let photo = response.photo {
+                appendPhoto(photo)
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// 아직 확정되지 않은 대사. 흐리게 두고 커서를 붙인다.
+    private func draftBubble(_ text: String) -> some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            RemoteCharacterImage(character: character, url: photoURL, isCircle: true)
+                .frame(width: 32, height: 32)
+
+            Text(text)
+                .font(.app(14))
+                .foregroundStyle(AppTheme.primaryText.opacity(0.55))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(AppTheme.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: 18))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18)
+                        .stroke(AppTheme.border.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                }
+                .frame(maxWidth: 260, alignment: .leading)
+
+            Spacer(minLength: 48)
+        }
+        .transition(.opacity)
     }
 
     private func appendMessage(fromMe: Bool, text: String) {
