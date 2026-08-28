@@ -1,159 +1,152 @@
 import Foundation
 
-/// 대화 SSE 스트리밍. 답변이 다 만들어질 때까지 기다리지 않고, 문장이 확정될 때마다
-/// 받아서 말풍선을 하나씩 붙인다.
-///
-/// 기존 `ConversationAPI.send()` 는 그대로 남는다. 이 엔드포인트는 chat-svc 에 콘텐츠가
-/// 저작된 캐릭터에만 열리고(그 외에는 409), 서버 설정으로 꺼 둘 수도 있어서(404),
-/// 두 경로 모두 살아 있어야 한다.
-///
-/// `EventSource` 를 못 쓴다 — 그건 GET 전용인데 발화는 POST 다. `URLSession.bytes(for:)`
-/// 로 바이트를 직접 읽어 SSE 프레임을 만든다.
-enum ConversationStreamAPI {
+struct ConversationTurnRequest: Equatable, Sendable {
+    let characterRef: String
+    let message: String
+    let clientMessageID: String
+    let ttsClientID: String?
+}
 
-    /// 서버가 흘려보내는 한 조각.
+struct ConversationStreamEnvelope: Equatable, Sendable {
+    let id: Int64?
+    let event: ConversationStreamEvent
+}
+
+enum ConversationStreamEvent: Equatable, Sendable {
+    case accepted(Accepted)
+    case draftDelta(DraftDelta)
+    case draftReset(DraftReset)
+    case sentence(Sentence)
+    case outputReady(OutputReady)
+    case failed(StreamFailure)
+    case ignored
+
+    struct Accepted: Equatable, Sendable, Decodable {
+        let generationJobId: String
+        let attempt: Int
+        let executionMode: String
+    }
+
+    struct DraftDelta: Equatable, Sendable, Decodable {
+        let generationJobId: String
+        let attempt: Int
+        let draftId: String
+        let seq: Int
+        let text: String
+    }
+
+    struct DraftReset: Equatable, Sendable, Decodable {
+        let attempt: Int
+        let discardedDraftId: String
+        let reasonCode: String
+    }
+
+    struct Sentence: Equatable, Sendable, Decodable {
+        let generationJobId: String
+        let attempt: Int
+        let text: String
+    }
+
+    struct OutputReady: Equatable, Sendable, Decodable {
+        let generationJobId: String
+        let attempt: Int
+        let turnNo: Int
+        let segments: [Segment]
+
+        struct Segment: Equatable, Sendable, Decodable {
+            let segmentId: String
+            let text: String
+        }
+    }
+
+    struct StreamFailure: Equatable, Sendable, Decodable {
+        let errorCode: String
+        let retryable: Bool
+    }
+}
+
+struct ConversationStreamConnection {
+    let turnID: String?
+    let events: AsyncThrowingStream<ConversationStreamEnvelope, Error>
+}
+
+protocol ConversationStreamTransport: Sendable {
+    func post(_ request: ConversationTurnRequest) async throws -> ConversationStreamConnection
+    func events(characterRef: String, turnID: String, afterEventID: Int64?) async throws -> ConversationStreamConnection
+}
+
+enum ConversationStreamAPI {
     enum Event {
-        /// 아직 확정되지 않은 초안. 화면에만 흐르고 저장되지 않는다.
         case draftDelta(String)
-        /// 초안이 무효가 됐다. 지금까지 그린 초안을 지운다.
         case draftReset
-        /// 문장 하나가 확정됐다. **말풍선은 여기서 붙인다.**
         case sentence(String)
-        /// 이 턴이 끝났다. 세그먼트 전체가 들어 있다(재접속 시 이것만 올 수 있다).
         case outputReady(segments: [String])
-        /// 생성 실패.
         case failed(code: String?)
     }
 
     enum StreamError: LocalizedError {
-        /// 이 캐릭터는 스트리밍을 지원하지 않는다(chat-svc 위임 대상이 아님).
         case notAvailable
-        /// 서버가 스트리밍을 꺼 뒀거나 라우트가 없다.
         case notEnabled
         case server(status: Int, code: String?)
+        case protocolViolation(String)
 
         var errorDescription: String? {
             switch self {
             case .notAvailable, .notEnabled:
-                return "이 캐릭터는 실시간 대화를 지원하지 않습니다."
+                return "This character does not support live chat."
             case .server(_, let code):
-                return code ?? "대화 서버에 연결하지 못했습니다."
+                return code ?? "Could not connect to the conversation server."
+            case .protocolViolation:
+                return "The conversation stream was damaged."
             }
         }
 
-        /// 기존 방식으로 되돌아가도 되는 실패인가.
         var shouldFallBack: Bool {
             switch self {
-            case .notAvailable, .notEnabled: return true
-            case .server(let status, _): return status == 404 || status == 409
+            case .notEnabled: return true
+            case .server(let status, let code):
+                return status == 404 || code == "CHAT_STREAM_NOT_AVAILABLE"
+            default: return false
+            }
+        }
+
+        var shouldRetryStream: Bool {
+            switch self {
+            case .server(let status, let code):
+                if ["GENERATION_IN_PROGRESS", "ASSESSMENT_BACKLOG", "GENERATION_CAPACITY_EXCEEDED", "CHAT_STREAM_CAPACITY_EXCEEDED"].contains(code) {
+                    return true
+                }
+                if status >= 500 && status < 600 { return true }
+                return false
+            default:
+                return false
             }
         }
     }
 
-    /// 한 턴을 보내고 서버가 흘려보내는 조각을 순서대로 받는다.
-    ///
-    /// `clientMessageID` 는 재시도해도 같은 값을 써야 한다 — 서버가 이 값으로 같은 턴을
-    /// 알아보고 중복 생성을 막는다.
+    static var live: ConversationStreamTransport { LiveConversationStreamTransport() }
+
     static func send(
         characterRef: String,
         message: String,
         clientMessageID: String = UUID().uuidString,
         ttsClientID: String? = nil
     ) -> AsyncThrowingStream<Event, Error> {
-        AsyncThrowingStream { continuation in
+        let request = ConversationTurnRequest(
+            characterRef: characterRef,
+            message: message,
+            clientMessageID: clientMessageID,
+            ttsClientID: ttsClientID
+        )
+        return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let (bytes, response) = try await open(
-                        characterRef: characterRef,
-                        message: message,
-                        clientMessageID: clientMessageID,
-                        ttsClientID: ttsClientID
-                    )
-                    try check(response)
-                    for try await event in frames(from: bytes) {
-                        continuation.yield(event)
-                    }
-                    continuation.finish()
-                } catch is CancellationError {
-                    continuation.finish()
-                } catch {
-                    continuation.finish(throwing: error)
-                }
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
-    }
-
-    // MARK: - 전송
-
-    private static func open(
-        characterRef: String,
-        message: String,
-        clientMessageID: String,
-        ttsClientID: String?
-    ) async throws -> (URLSession.AsyncBytes, URLResponse) {
-        await GuestSession.ensure()
-
-        let url = AppConfig.apiBaseURL
-            .appending(path: "/api/v1/conversations/\(characterRef)/messages:stream")
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        if let token = TokenStore.accessToken {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
-        var body: [String: Any] = ["message": message, "client_message_id": clientMessageID]
-        if let ttsClientID { body["tts_client_id"] = ttsClientID }
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        // 스트림은 오래 열려 있다. 요청 타임아웃은 연결까지만 걸린다.
-        request.timeoutInterval = 30
-
-        return try await URLSession.shared.bytes(for: request)
-    }
-
-    private static func check(_ response: URLResponse) throws {
-        guard let http = response as? HTTPURLResponse else {
-            throw StreamError.server(status: -1, code: nil)
-        }
-        switch http.statusCode {
-        case 200: return
-        case 404: throw StreamError.notEnabled
-        case 409: throw StreamError.notAvailable
-        default: throw StreamError.server(status: http.statusCode, code: nil)
-        }
-    }
-
-    // MARK: - SSE 파싱
-
-    /// 바이트를 프레임으로 자른다.
-    ///
-    /// **`bytes.lines` 를 쓸 수 없다.** `AsyncLineSequence` 는 빈 줄을 걸러 버리는데,
-    /// SSE 에서 빈 줄이 곧 프레임 경계다. 그걸로 읽으면 프레임이 영영 확정되지 않아
-    /// 스트림을 끝까지 소비하고도 이벤트가 하나도 안 나온다.
-    ///
-    /// 그래서 바이트를 직접 모아 `\n\n` 에서 끊는다. 경계까지 모인 뒤에 디코딩하므로
-    /// 한글이 청크 경계에서 잘려도 깨지지 않는다.
-    private static func frames(
-        from bytes: URLSession.AsyncBytes
-    ) -> AsyncThrowingStream<Event, Error> {
-        AsyncThrowingStream { continuation in
-            let task = Task {
-                var buffer = Data()
-                do {
-                    for try await byte in bytes {
-                        buffer.append(byte)
-                        while let range = buffer.firstRange(of: Data([0x0A, 0x0A])) {
-                            let frame = buffer[buffer.startIndex..<range.lowerBound]
-                            buffer.removeSubrange(buffer.startIndex..<range.upperBound)
-                            if let text = String(data: frame, encoding: .utf8),
-                               let event = parse(text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)) {
-                                continuation.yield(event)
-                            }
+                    let connection = try await live.post(request)
+                    for try await envelope in connection.events {
+                        if let legacy = legacyEvent(envelope.event) {
+                            continuation.yield(legacy)
                         }
                     }
-                    // 마지막 프레임이 빈 줄 없이 끝났으면 버린다. SSE 는 빈 줄에서만
-                    // 프레임이 확정된다 — 잘린 조각을 그리면 반쪽 문장이 남는다.
                     continuation.finish()
                 } catch is CancellationError {
                     continuation.finish()
@@ -165,48 +158,166 @@ enum ConversationStreamAPI {
         }
     }
 
-    private static func parse(_ lines: [String]) -> Event? {
-        var name: String?
-        var dataLines: [String] = []
-        for line in lines {
-            if line.hasPrefix(":") { continue }   // 킵얼라이브 주석
-            guard let colon = line.firstIndex(of: ":") else { continue }
-            let field = String(line[line.startIndex..<colon])
-            var value = String(line[line.index(after: colon)...])
-            if value.hasPrefix(" ") { value.removeFirst() }
-            switch field {
-            case "event": name = value
-            case "data": dataLines.append(value)
-            default: break   // id 는 재접속용이라 이 화면에서는 안 쓴다
-            }
+    private static func legacyEvent(_ event: ConversationStreamEvent) -> Event? {
+        switch event {
+        case .draftDelta(let delta): return .draftDelta(delta.text)
+        case .draftReset: return .draftReset
+        case .sentence(let sentence): return .sentence(sentence.text)
+        case .outputReady(let ready): return .outputReady(segments: ready.segments.map(\.text).filter { !$0.isEmpty })
+        case .failed(let failure): return .failed(code: failure.errorCode)
+        case .accepted, .ignored: return nil
         }
-        guard let name else { return nil }
+    }
+}
 
-        let payload = json(dataLines.joined(separator: "\n"))
-        switch name {
-        case "draft_delta":
-            guard let text = payload?["text"] as? String, !text.isEmpty else { return nil }
-            return .draftDelta(text)
-        case "draft_reset":
-            return .draftReset
-        case "sentence":
-            guard let text = payload?["text"] as? String, !text.isEmpty else { return nil }
-            return .sentence(text)
-        case "output_ready":
-            let segments = (payload?["segments"] as? [[String: Any]] ?? [])
-                .compactMap { $0["text"] as? String }
-                .filter { !$0.isEmpty }
-            return .outputReady(segments: segments)
-        case "failed":
-            return .failed(code: payload?["errorCode"] as? String)
-        default:
-            // audio·video·accepted 는 이 화면이 쓰지 않는다.
-            return nil
+struct LiveConversationStreamTransport: ConversationStreamTransport {
+    var session: URLSession = .shared
+    private let decoder = JSONDecoder()
+
+    func post(_ request: ConversationTurnRequest) async throws -> ConversationStreamConnection {
+        await GuestSession.ensure()
+        let url = AppConfig.apiBaseURL.appending(path: "/api/v1/conversations/\(request.characterRef)/messages:stream")
+        var urlRequest = URLRequest(url: url)
+        urlRequest.httpMethod = "POST"
+        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        urlRequest.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        if let token = TokenStore.accessToken {
+            urlRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        var body: [String: Any] = ["message": request.message, "client_message_id": request.clientMessageID]
+        if let ttsClientID = request.ttsClientID { body["tts_client_id"] = ttsClientID }
+        urlRequest.httpBody = try JSONSerialization.data(withJSONObject: body)
+        urlRequest.timeoutInterval = 30
+        return try await open(urlRequest)
+    }
+
+    func events(characterRef: String, turnID: String, afterEventID: Int64?) async throws -> ConversationStreamConnection {
+        await GuestSession.ensure()
+        let url = AppConfig.apiBaseURL.appending(path: "/api/v1/conversations/\(characterRef)/turns/\(turnID)/events")
+        var urlRequest = URLRequest(url: url)
+        urlRequest.httpMethod = "GET"
+        urlRequest.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        if let token = TokenStore.accessToken {
+            urlRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        if let afterEventID {
+            urlRequest.setValue(String(afterEventID), forHTTPHeaderField: "Last-Event-ID")
+        }
+        urlRequest.timeoutInterval = 30
+        return try await open(urlRequest)
+    }
+
+    private func open(_ request: URLRequest) async throws -> ConversationStreamConnection {
+        let (bytes, response) = try await session.bytes(for: request)
+        try throwIfNeeded(response)
+        let turnID = turnID(from: response)
+        let events = stream(from: bytes)
+        return ConversationStreamConnection(turnID: turnID, events: events)
+    }
+
+    private func stream(from bytes: URLSession.AsyncBytes) -> AsyncThrowingStream<ConversationStreamEnvelope, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                var decoder = ConversationSSEDecoder()
+                do {
+                    var buffer = Data()
+                    for try await byte in bytes {
+                        buffer.append(byte)
+                        if buffer.count >= 4096 || byte == 0x0A {
+                            for frame in try decoder.feed(buffer) {
+                                continuation.yield(try envelope(from: frame))
+                            }
+                            buffer.removeAll(keepingCapacity: true)
+                        }
+                    }
+                    if !buffer.isEmpty {
+                        for frame in try decoder.feed(buffer) {
+                            continuation.yield(try envelope(from: frame))
+                        }
+                    }
+                    decoder.finish()
+                    continuation.finish()
+                } catch is CancellationError {
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
         }
     }
 
-    private static func json(_ text: String) -> [String: Any]? {
-        guard let data = text.data(using: .utf8) else { return nil }
-        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    func envelope(from frame: SSEFrame) throws -> ConversationStreamEnvelope {
+        guard let name = frame.event else {
+            return ConversationStreamEnvelope(id: frame.id, event: .ignored)
+        }
+        let data = frame.data ?? Data("{}".utf8)
+        switch name {
+        case "accepted":
+            return ConversationStreamEnvelope(id: try requireID(frame.id, name), event: .accepted(try decode(data)))
+        case "draft_delta":
+            let payload: ConversationStreamEvent.DraftDelta = try decode(data)
+            try require(payload.generationJobId, payload.draftId, payload.text, attempt: payload.attempt, seq: payload.seq)
+            return ConversationStreamEnvelope(id: frame.id, event: .draftDelta(payload))
+        case "draft_reset":
+            let payload: ConversationStreamEvent.DraftReset = try decode(data)
+            try require(payload.discardedDraftId, payload.reasonCode, attempt: payload.attempt)
+            return ConversationStreamEnvelope(id: frame.id, event: .draftReset(payload))
+        case "sentence":
+            let payload: ConversationStreamEvent.Sentence = try decode(data)
+            try require(payload.generationJobId, payload.text, attempt: payload.attempt)
+            return ConversationStreamEnvelope(id: try requireID(frame.id, name), event: .sentence(payload))
+        case "output_ready":
+            let payload: ConversationStreamEvent.OutputReady = try decode(data)
+            try require(payload.generationJobId, attempt: payload.attempt)
+            if payload.segments.contains(where: { $0.segmentId.isEmpty || $0.text.isEmpty }) {
+                throw ConversationStreamAPI.StreamError.protocolViolation(name)
+            }
+            return ConversationStreamEnvelope(id: try requireID(frame.id, name), event: .outputReady(payload))
+        case "failed":
+            let payload: ConversationStreamEvent.StreamFailure = try decode(data)
+            try require(payload.errorCode)
+            return ConversationStreamEnvelope(id: try requireID(frame.id, name), event: .failed(payload))
+        default:
+            return ConversationStreamEnvelope(id: frame.id, event: .ignored)
+        }
+    }
+
+    private func decode<T: Decodable>(_ data: Data) throws -> T {
+        do { return try decoder.decode(T.self, from: data) }
+        catch { throw ConversationStreamAPI.StreamError.protocolViolation(String(describing: T.self)) }
+    }
+
+    private func requireID(_ id: Int64?, _ name: String) throws -> Int64 {
+        guard let id, id >= 0 else { throw ConversationStreamAPI.StreamError.protocolViolation(name) }
+        return id
+    }
+
+    private func require(_ values: String..., attempt: Int = 1, seq: Int? = nil) throws {
+        if values.contains(where: \.isEmpty) || attempt < 1 || (seq ?? 0) < 0 {
+            throw ConversationStreamAPI.StreamError.protocolViolation("payload")
+        }
+    }
+
+    private func turnID(from response: URLResponse) -> String? {
+        guard let http = response as? HTTPURLResponse else { return nil }
+        let key = http.allHeaderFields.keys.first { String(describing: $0).lowercased() == "x-chat-turn-id" }
+        guard let key else { return nil }
+        return http.allHeaderFields[key] as? String
+    }
+
+    private func throwIfNeeded(_ response: URLResponse) throws {
+        guard let http = response as? HTTPURLResponse else {
+            throw ConversationStreamAPI.StreamError.server(status: -1, code: nil)
+        }
+        if http.statusCode == 200 { return }
+        if http.statusCode == 404 { throw ConversationStreamAPI.StreamError.notEnabled }
+        let code = errorCode(from: http)
+        if code == "CHAT_STREAM_NOT_AVAILABLE" { throw ConversationStreamAPI.StreamError.notAvailable }
+        throw ConversationStreamAPI.StreamError.server(status: http.statusCode, code: code)
+    }
+
+    private func errorCode(from http: HTTPURLResponse) -> String? {
+        nil
     }
 }
