@@ -1836,9 +1836,7 @@ private struct CallResultView: View {
             Color.black.ignoresSafeArea()
 
             OneShotVideoPlayerView(resourceName: outcome.resourceName, remoteURL: videoURL) {
-                guard !finished else { return }
-                withAnimation(.spring(response: 0.5, dampingFraction: 0.75)) { finished = true }
-                if outcome == .success { burst += 1 }
+                reveal()
             }
             .ignoresSafeArea()
 
@@ -1857,6 +1855,40 @@ private struct CallResultView: View {
             }
         }
         .overlay(alignment: .topLeading) { backButton }
+        .overlay(alignment: .bottomTrailing) {
+            // 영상을 끝까지 안 보고도 결과를 볼 수 있는 길. 영상은 뒤에서 계속 흐른다.
+            if !finished {
+                skipButton
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    /// 결과 공개. 영상이 끝났을 때와 건너뛰기 버튼이 같은 길로 들어온다 —
+    /// 건너뛴 뒤 영상이 끝나도 finished 가드가 있어 두 번 뜨지 않는다.
+    private func reveal() {
+        guard !finished else { return }
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.75)) { finished = true }
+        if outcome == .success { burst += 1 }
+    }
+
+    private var skipButton: some View {
+        Button(action: reveal) {
+            HStack(spacing: 6) {
+                Image(systemName: "forward.end.fill")
+                    .font(.system(size: 11, weight: .bold))
+                Text("결과 바로 보기")
+                    .font(.app(13, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .background(.black.opacity(0.45), in: Capsule())
+            .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, 16)
+        .padding(.bottom, 40)
     }
 
     /// 결과 화면에서 나가는 길. 다른 화면들과 같은 좌상단 꺾쇠다.
