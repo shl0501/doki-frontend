@@ -30,6 +30,7 @@ struct VideoCallView: View {
     @State private var changing = false
 
     @State private var messages: [ChatMessage] = []
+    @State private var provisionalSubtitle: String?
     @State private var input = ""
     @State private var muted = false
     @State private var showChatLog = true
@@ -573,9 +574,16 @@ struct VideoCallView: View {
     /// 통화는 얼굴을 보는 화면이라 대화 로그가 쌓이면 영상을 가린다. 실제 통화에서도
     /// 지난 말을 다시 읽지 않으니, 자막처럼 마지막 발화만 남기고 지나간 것은 흘려보낸다.
     /// 전체 이력은 채팅방에서 볼 수 있다.
+    private var subtitleMessage: ChatMessage? {
+        if let provisionalSubtitle, !provisionalSubtitle.isEmpty {
+            return ChatMessage(id: -2, fromMe: false, text: provisionalSubtitle, kind: .call)
+        }
+        return messages.last
+    }
+
     @ViewBuilder
     private var chatLogSection: some View {
-        if let latest = messages.last {
+        if let latest = subtitleMessage {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(latest.fromMe ? "나" : character.name)
                     .font(.app(13, weight: .bold))
@@ -1364,6 +1372,8 @@ struct VideoCallView: View {
 
             do {
                 try await send(message: trimmed)
+            } catch is CancellationError {
+                return
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -1411,166 +1421,70 @@ struct VideoCallView: View {
         applyPlayback(response)
     }
 
-    /// 한 턴을 스트리밍으로 받는다.
-    ///
-    /// **말풍선을 늘리지 않는다.** 자막은 `messages.last` 하나만 그리므로, 문장마다
-    /// 새 말풍선을 붙이면 마지막 조각만 보이고 앞 문단은 들리는데 안 보이게 된다.
-    /// 대신 한 덩어리를 두고 문장이 완성될 때마다 **그 안을 키운다.**
-    ///
-    /// 음성은 문장 단위로 바로 내보낸다. 전체를 기다렸다 보내면 스트리밍으로 얻은
-    /// 시간을 소리에서 그대로 반납한다.
     private func streamTurn(message: String, sentAt: Date) async throws {
         streamedThisTurn = false
         speechDispatchDone = false
-        var pending = ""
-        var spoken = ""
-
-        // **도착 즉시 그리면 뭉텅이로 보인다.** Gemini 가 45자씩 묶어 보내기 때문에
-        // (실측 39~56자) "오는 대로"는 곧 "45자씩 한 번에"다. 그래서 도착과 표시를
-        // 분리한다 — 받은 건 페이서에 넣고, 화면에는 어절 단위로 흘린다.
-        var revealed = ""
-        // 지난 턴 페이서를 먼저 재운다.
-        //
-        // 자막은 서버보다 훨씬 느리게 흐른다(9초 대 2.8초). 사용자가 그 사이에 다음
-        // 말을 보내면 **죽지 않은 옛 페이서가 새 말풍선을 지난 턴 대사로 덮어썼다.**
-        // 화면에는 방금 한 말과 상관없는 문장이 떴다.
+        provisionalSubtitle = nil
         activePacer?.reset()
-
-        let mine = turnSeq + 1   // 이 턴의 번호. 아래 콜백이 자기 턴인지 확인한다.
-        let pacer = StreamTextPacer { [self] word in
-            // 늦게 도착한 지난 턴의 조각은 버린다. reset 과 이 확인이 겹쳐야
-            // 취소 직전에 예약된 콜백까지 막힌다.
-            guard mine == turnSeq else { return }
-            revealed += word
-            replaceLastReply(with: revealed
-                .trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-        activePacer = pacer
-
-        for try await event in ConversationStreamAPI.send(
+        let request = ConversationTurnRequest(
             characterRef: character.id,
             message: message,
+            clientMessageID: UUID().uuidString,
             ttsClientID: voice.isConnected ? voice.clientID : nil
-        ) {
-            switch event {
-            case .draftDelta(let text):
-                if !streamedThisTurn {
-                    // 첫 조각이다. 지금부터가 이 턴의 답이다.
-                    streamedThisTurn = true
-                    turnSeq += 1
-                    turnSentAt = sentAt
-                    AppTrace.send(String(
-                        format: "⏱ 첫 조각 %.2f초", Date().timeIntervalSince(sentAt)
-                    ))
-                }
-                // 자막만 페이서를 거친다. 말풍선을 늘리지 않는 이유는 자막이
-                // `messages.last` 하나만 그리기 때문이다.
-                pacer.append(text)
-                // **음성은 도착 즉시 보낸다.** 자막 속도에 묶으면 소리까지 느려진다.
-                pending += text
-                speakCompletedSentences(&pending, spoken: &spoken)
-
-            case .draftReset:
-                // 초안이 무효가 됐다. 이 턴에 그린 말풍선을 걷는다.
-                pacer.reset()
-                revealed = ""
-                if streamedThisTurn { dropLastReply() }
-                streamedThisTurn = false
-                pending = ""
-
-            case .sentence:
-                // 표시는 초안이 이미 했다. 서버 확정본은 output_ready 에서 맞춘다.
-                break
-
-            case .outputReady(let segments):
-                // **비우지 않는다.** 서버는 2.8초에 끝나지만 자막 표시는 그보다 길다.
-                // 여기서 쏟으면 남은 대사가 통째로 튀어나온다. 붙잡아 두던 마지막
-                // 어절 규칙만 푼다.
-                pacer.finishInput()
-                let whole = segments
-                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .filter { !$0.isEmpty }
-                    .joined(separator: " ")
-
-                // **영상과 정산은 자막을 기다리지 않는다.** 여기서 자막이 다 흐를
-                // 때까지 기다렸더니(await drain) 클립 선택이 15초 뒤에야 시작돼
-                // 영상이 한참 뒤에 떴다.
-                if !whole.isEmpty, !streamedThisTurn {
-                    turnSeq += 1
-                    turnSentAt = sentAt
-                    appendMessage(fromMe: false, text: whole)
-                    streamedThisTurn = true
-                    if voice.isConnected { Task { await streamSpeech(segments) } }
-                }
-                pending = ""
-                // 더 보낼 문장이 없다. 마지막 발송까지 끝나야 "다 보냈다"이다 —
-                // 그 전에 표시하면 아래 티커가 남은 소리를 두고 영상을 끊는다.
-                let chain = speechChain
-                Task { @MainActor in
-                    await chain?.value
-                    speechDispatchDone = true
-                }
-                finishIfTurnsExhausted()
-                pickFollowupClip(for: whole)
-
-                // 정본 맞추기는 자막이 다 흐른 뒤 뒤에서 한다. 초안으로 그린 글과
-                // 서버 확정본이 다를 때(안전 가드가 고친 경우)만 티가 난다.
-                if !whole.isEmpty, streamedThisTurn {
-                    let mine = turnSeq
-                    Task { @MainActor in
-                        await pacer.drain()
-                        guard mine == turnSeq else { return }   // 다음 턴이 시작됐다
-                        replaceLastReply(with: whole)
-                    }
-                }
-
-            case .failed(let code):
-                pacer.reset()
-                revealed = ""
-                if streamedThisTurn { dropLastReply() }
-                streamedThisTurn = false
-                throw ConversationStreamAPI.StreamError.server(status: 200, code: code)
-            }
+        )
+        try await ConversationTurnStream(transport: ConversationStreamAPI.live).run(request: request) { effect in
+            applyCallTurnEffect(effect, sentAt: sentAt)
         }
-
         if !streamedThisTurn {
-            // 한 마디도 못 받았다. 폴백이 이어받게 둔다.
             throw ConversationStreamAPI.StreamError.server(status: 200, code: "EMPTY_STREAM")
         }
     }
 
-    /// 화면에 드러난 만큼에서 완성된 문장을 음성으로 내보낸다.
-    ///
-    /// **문장마다 Task 를 새로 띄우면 안 된다.** 동시에 떠서 순서가 뒤섞이고 소리가
-    /// 겹친다 — voice-service 는 "한 이벤트 = 한 발화"를 전제로 순서대로 받는다.
-    /// 앞 발송이 끝난 뒤에 다음을 보내도록 하나의 줄에 이어 붙인다.
-    private func speakCompletedSentences(_ pending: inout String, spoken: inout String) {
-        while let sentence = Self.takeSentence(&pending) {
-            // 음성 회선이 열려 있을 때만 앱이 읽어 준다. 회선이 없으면
-            // 서버가 mp3 를 만들지 않으므로 이 턴은 무음이다.
-            guard voice.isConnected, !spoken.contains(sentence) else { continue }
-            spoken += sentence
-            let line = sentence
-            let previous = speechChain
-            speechChain = Task {
-                await previous?.value
-                await streamSpeech([line])
+    private func applyCallTurnEffect(_ effect: ConversationTurnEffect, sentAt: Date) {
+        switch effect {
+        case .accepted:
+            break
+        case .appendDraft(let delta, let complete):
+            if !streamedThisTurn {
+                streamedThisTurn = true
+                turnSeq += 1
+                turnSentAt = sentAt
             }
+            if activePacer == nil {
+                let mine = turnSeq
+                activePacer = StreamTextPacer { [self] word in
+                    guard mine == turnSeq else { return }
+                    provisionalSubtitle = (provisionalSubtitle ?? "") + word
+                }
+            }
+            activePacer?.append(delta)
+            if (provisionalSubtitle ?? "").isEmpty {
+                provisionalSubtitle = complete
+            }
+        case .clearDraft:
+            activePacer?.reset()
+            activePacer = nil
+            provisionalSubtitle = nil
+        case .commit(let segments):
+            activePacer?.reset()
+            activePacer = nil
+            provisionalSubtitle = nil
+            let whole = segments
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .joined(separator: " ")
+            if !whole.isEmpty {
+                if !streamedThisTurn {
+                    turnSeq += 1
+                    turnSentAt = sentAt
+                    streamedThisTurn = true
+                }
+                appendMessage(fromMe: false, text: whole)
+            }
+            speechDispatchDone = true
+            finishIfTurnsExhausted()
+            pickFollowupClip(for: whole)
         }
-    }
-
-    /// 완성된 문장 하나를 잘라 낸다. chat-svc 와 같은 부호를 쓴다.
-    private static func takeSentence(_ buffer: inout String) -> String? {
-        guard let end = buffer.firstIndex(where: { ".!?…~".contains($0) }) else { return nil }
-        var cut = buffer.index(after: end)
-        while cut < buffer.endIndex, ".!?…~".contains(buffer[cut]) {
-            cut = buffer.index(after: cut)
-        }
-        let sentence = String(buffer[buffer.startIndex..<cut])
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        buffer = String(buffer[cut...])
-        guard !sentence.isEmpty else { return takeSentence(&buffer) }
-        return sentence
     }
 
     private func replaceLastReply(with text: String) {
@@ -1622,7 +1536,7 @@ struct VideoCallView: View {
         // 음성. 회선이 열려 있으면 서버가 이미 보냈다 — 앱은 입 열 준비만 한다.
         // 아니면 예전처럼 mp3 를 튼다. 둘을 같이 틀면 겹쳐 들리므로 하나만 고른다.
         if voice.isConnected {
-            Task { await streamSpeech(response.replyTexts) }
+            // Server-owned voice already dispatched committed text on the live channel.
         } else {
             speak(response.audio)
         }
@@ -1717,29 +1631,6 @@ struct VideoCallView: View {
         //
         // 여기 있던 옛 계획 처리 코드는 `return` 뒤라 실행되지 않았고, 스트리밍 경로가
         // 클립 선택을 따로 부르게 되면서 `response` 를 참조할 수도 없어 걷어냈다.
-    }
-
-    /// 답변을 문장 단위로 다리에 넘긴다.
-    ///
-    /// 문장마다 따로 보내는 이유는 발화 경계가 있어야 그 단위로 재전송·순서 보장·취소가
-    /// 서기 때문이다(voice-service 문서: "한 이벤트 = 한 발화"). 오디오를 여기서
-    /// 기다리지 않는다 — 소리는 WebRTC 로 따로 흘러 들어온다.
-    private func streamSpeech(_ texts: [String]) async {
-        // 소리가 도착하기 전에 입을 연다. 조각이 화면에 뜨기까지 버퍼만큼 걸리므로
-        // 소리를 듣고 열면 그만큼 늦는다.
-        SpeechActivity.shared.expectSoon()
-        for text in texts where !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            var request = URLRequest(url: AppConfig.audioBridgeBaseURL.appending(path: "/speak"))
-            request.httpMethod = "POST"
-            request.timeoutInterval = 20
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try? JSONSerialization.data(withJSONObject: [
-                "client_id": voice.clientID,
-                "text": text,
-                "voice_set": "1-ai",
-            ])
-            _ = try? await URLSession.shared.data(for: request)
-        }
     }
 
     /// 이번 턴의 음성을 재생한다.

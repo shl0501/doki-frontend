@@ -872,84 +872,52 @@ struct ChatRoomView: View {
             do {
                 try await streamReply(message: trimmed)
                 return
+            } catch is CancellationError {
+                return
             } catch let error as ConversationStreamAPI.StreamError where error.shouldFallBack {
                 draft = nil
             } catch {
-                // 스트림이 도중에 끊겼다. 이미 붙은 말풍선은 서버에도 저장돼 있으므로
-                // 다시 보내지 않는다 — 같은 말을 두 번 하게 된다.
                 draft = nil
                 if hasStreamedReply {
                     return
                 }
+                errorMessage = error.localizedDescription
+                return
             }
 
             await sendWithoutStreaming(message: trimmed)
         }
     }
 
-    /// SSE 로 답변을 받아 문장이 완성될 때마다 말풍선을 붙인다.
-    ///
-    /// **말풍선은 `draft_delta` 를 보고 붙인다.** `sentence` 는 생성이 끝난 뒤에야
-    /// 한꺼번에 오는데(실측 7문장이 10ms 안에), 그걸 기다리면 화면에는 통째로 튀어나온다.
-    /// 초안은 0.9초에 걸쳐 흘러오므로 여기서 문장을 잘라야 한 줄씩 쌓인다.
-    ///
-    /// `sentence` 는 그래서 표시가 아니라 **대조용**이다. 서버가 확정한 문장이
-    /// 내가 그린 것과 다르면(안전 가드가 고쳐 보낸 경우) 그때 바로잡는다.
     private func streamReply(message: String) async throws {
         hasStreamedReply = false
         draft = nil
-        var pending = ""          // 아직 문장이 안 된 꼬리
-        var shownCount = 0        // 초안에서 그려 낸 말풍선 수
+        let request = ConversationTurnRequest(
+            characterRef: character.id,
+            message: message,
+            clientMessageID: UUID().uuidString,
+            ttsClientID: nil
+        )
+        let stream = ConversationTurnStream(transport: ConversationStreamAPI.live)
+        try await stream.run(request: request) { effect in
+            applyTurnEffect(effect)
+        }
+    }
 
-        // 도착하는 즉시 그린다. 속도를 고르게 다듬는 층(StreamTextPacer)을 뒀었는데,
-        // 지금은 지연 없이 보이는 쪽을 택했다 — 음성과 속도가 달라도 상관없다.
-        for try await event in ConversationStreamAPI.send(
-            characterRef: character.id, message: message
-        ) {
-            switch event {
-            case .draftDelta(let text):
-                pending += text
-                // 문장 부호가 나온 만큼 끊어서 말풍선으로 굳힌다.
-                while let sentence = Self.takeSentence(&pending) {
-                    appendMessage(fromMe: false, text: sentence)
-                    shownCount += 1
-                    hasStreamedReply = true
-                }
-                // 아직 문장이 안 된 꼬리는 흐린 초안으로 바로 보여 준다.
-                draft = pending.isEmpty ? nil : pending
-
-            case .draftReset:
-                // 초안이 무효가 됐다. 그려 둔 말풍선까지 걷어내고 다시 받는다.
-                removeLastMessages(shownCount)
-                shownCount = 0
-                pending = ""
-                draft = nil
-                hasStreamedReply = false
-
-            case .sentence:
-                // 표시는 초안이 이미 했다. 여기서는 아무것도 그리지 않는다.
-                break
-
-            case .outputReady(let segments):
-                draft = nil
-                // 서버가 확정한 문장으로 맞춘다. 초안으로 그린 것과 다르면
-                // (안전 가드가 고쳤거나 끊겼다 이어붙은 경우) 그 부분만 다시 그린다.
-                let shown = shownCount
-                let tail = pending.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !segments.isEmpty, segments != lastTexts(shown) || !tail.isEmpty {
-                    removeLastMessages(shown)
-                    for text in segments {
-                        appendMessage(fromMe: false, text: text)
-                    }
-                }
-                pending = ""
-                hasStreamedReply = !segments.isEmpty || shown > 0
-
-            case .failed(let code):
-                removeLastMessages(shownCount)
-                draft = nil
-                throw ConversationStreamAPI.StreamError.server(status: 200, code: code)
+    private func applyTurnEffect(_ effect: ConversationTurnEffect) {
+        switch effect {
+        case .accepted:
+            break
+        case .appendDraft(_, let complete):
+            draft = complete.isEmpty ? nil : complete
+        case .clearDraft:
+            draft = nil
+        case .commit(let segments):
+            draft = nil
+            for text in segments where !text.isEmpty {
+                appendMessage(fromMe: false, text: text)
             }
+            hasStreamedReply = hasStreamedReply || !segments.isEmpty
         }
     }
 
