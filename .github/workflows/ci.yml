@@ -3,8 +3,14 @@ name: ci
 
 on:
   pull_request:
+    paths:
+      - "WEB/**"
+      - ".github/workflows/ci.yml"
   push:
     branches: [main]
+    paths:
+      - "WEB/**"
+      - ".github/workflows/ci.yml"
 
 permissions:
   contents: read
