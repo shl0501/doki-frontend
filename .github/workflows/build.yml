@@ -1,0 +1,89 @@
+# 웹은 ECR 이미지가 아니라 정적 번들이다. 그래서 ECR 자리에 공용 아티팩트 버킷을 쓴다 —
+# CI는 releases/<sha>/ 에만 올리고, 환경 서빙 버킷으로 옮기는 것은 배포 레포의 CD가 한다.
+# 그래서 이 워크플로는 prod 버킷 권한을 갖지 않는다.
+#
+# GitHub 설정 화면에 넣어야 하는 것:
+#   secrets.DEPLOY_APP_ID / DEPLOY_APP_PRIVATE_KEY   배포 레포에 알림을 보낼 GitHub App
+#   vars.VITE_GOOGLE_WEB_CLIENT_ID / vars.VITE_KAKAO_JS_KEY
+#     — 번들에 실리는 공개 클라이언트 ID다(비밀 아님). 환경 무관 번들 한 벌을 쓰기로 했으므로
+#       dev·prod 도메인을 같은 OAuth 클라이언트에 등록해 두고 같은 값을 쓴다.
+name: build
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-northeast-2
+  ARTIFACT_BUCKET: dokilabs-influencer-web-artifacts
+  DEPLOYMENT_REPO: deployments
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: WEB/.nvmrc
+          cache: npm
+          cache-dependency-path: WEB/package-lock.json
+
+      - run: npm ci
+        working-directory: WEB
+
+      # VITE_API_BASE_URL은 비운다. 빈 값이면 앱이 same-origin 상대 경로(/api, /gateway,
+      # /voice, /bridge)를 부르고, 그 경로를 뒤로 보내는 것은 CloudFront의 몫이다.
+      # 덕분에 번들이 도메인을 모르고 환경 간 승격이 성립한다.
+      - name: 빌드
+        working-directory: WEB
+        env:
+          VITE_API_BASE_URL: ""
+          VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.VITE_GOOGLE_WEB_CLIENT_ID }}
+          VITE_KAKAO_JS_KEY: ${{ vars.VITE_KAKAO_JS_KEY }}
+        run: npm run build
+
+      # 역할 이름은 규칙이다 — envs/shared/oidc.tf가 만드는 gha-publish-web.
+      # 아래 두 액션은 태그 고정이다 — 나머지처럼 커밋 SHA로 고정해 두는 편이 낫다.
+      - name: AWS 자격증명 (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::000000000001:role/gha-publish-web
+          aws-region: ap-northeast-2
+
+      - name: 아티팩트 업로드
+        run: |
+          set -euo pipefail
+          aws s3 sync WEB/dist "s3://$ARTIFACT_BUCKET/releases/$GITHUB_SHA/" --delete
+
+      - name: 배포 레포 토큰
+        id: token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.DEPLOY_APP_ID }}
+          private-key: ${{ secrets.DEPLOY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: deployments
+
+      - name: 배포 후보 알림
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          gh api "repos/$OWNER/$DEPLOYMENT_REPO/dispatches" \
+            -f event_type=artifact-published \
+            -f "client_payload[service]=frontend" \
+            -f "client_payload[revision]=$GITHUB_SHA" \
+            -f "client_payload[bucket]=$ARTIFACT_BUCKET" \
+            -f "client_payload[prefix]=releases/$GITHUB_SHA/" \
+            -f "client_payload[run_url]=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
