@@ -1,27 +1,35 @@
 import Foundation
 
-/// 서버가 덩어리로 주는 대사를 화면에서 **단어 단위로** 풀어 준다.
+/// 서버가 덩어리로 주는 대사를 화면에서 **한 글자씩** 풀어 준다.
 ///
 /// chat-svc 는 Gemini 가 주는 청크를 그대로 흘려보내고, 그 청크는 45자쯤 된다(실측
 /// 24개 델타 중 대부분이 39~56자). 받는 즉시 그리면 45자가 한 번에 튀어나온다.
 ///
-/// 그렇다고 글자 하나씩 그리면 어절 중간에서 끊겨 읽기가 불편하다 — "안녕하" 까지만
-/// 보이는 순간이 계속 생긴다. 그래서 **어절(공백으로 나뉜 덩어리) 단위로** 드러낸다.
-/// 한국어는 어절이 3~4자라 이 단위가 눈이 따라가기에 자연스럽다.
+/// 예전에는 어절(공백으로 나뉜 덩어리) 단위로 냈다. 어절 중간에서 끊기는 게
+/// 어색하다고 봤기 때문인데, 실제로는 두 가지가 나빴다.
 ///
-/// 속도는 글자 수로 잰다. 어절마다 길이가 달라서 "초당 몇 어절"로 잡으면 긴 어절이
-/// 나올 때 확 빨라 보인다.
+/// - **첫 글자가 늦다.** 어절은 공백이 와야 확정되므로, 말이 시작되는 순간을
+///   3~4자만큼 미룬다. 서버 응답이 이미 2.4초 걸리는데 거기에 더 붙었다.
+/// - **간격이 튄다.** 어절 길이가 1자에서 7자까지 제각각이라, 같은 평균 속도라도
+///   긴 어절이 나올 때 화면이 멈췄다가 훅 움직이는 것처럼 보였다.
+///
+/// 한 글자씩 내면 둘 다 사라진다. 첫 글자가 도착 즉시 나가고, 간격이 늘 일정하다.
+/// 어절 중간에서 끊기는 건 타자를 치는 모습 그 자체라 오히려 자연스럽다.
+/// 대신 **문장 끝에서만** 한 박자 쉬어 숨 고르는 자리를 만든다.
 @MainActor
 final class StreamTextPacer {
 
-    /// 새로 드러난 글자. 호출부는 이걸 받아 말풍선을 그린다.
+    /// 새로 드러난 글자 하나. 호출부는 이걸 받아 말풍선에 이어붙인다.
     private let onReveal: (String) -> Void
 
     /// 기본 속도(초당 글자).
     ///
-    /// 읽으면서 따라갈 수 있는 속도로 잡는다. 한국어 묵독은 초당 12~18자쯤이고,
-    /// 그보다 빠르면 "떠 있는 걸 나중에 읽는" 느낌이 된다. 28자로 뒀더니 따라잡기까지
-    /// 붙어 실효 40자/초가 나왔고, 눈이 못 따라간다는 지적을 받았다.
+    /// 어절 단위로 낼 때는 11자였다. 그때는 한 번에 2~3자가 함께 튀어나와서, 같은
+    /// 초당 11자라도 **화면이 움직이는 순간**은 초당 4번쯤이었다. 글자 단위로 바꾸니
+    /// 같은 값이 "한 글자씩 또박또박"이 되어 눈에 띄게 느려졌다.
+    ///
+    /// 그래서 글자 단위에 맞춰 다시 잡는다. 한국어 묵독은 초당 12~18자인데, 읽는
+    /// 속도보다 조금 빠른 편이 "쓰는 걸 지켜본다"가 아니라 "말이 흐른다"로 읽힌다.
     private let baseRate: Double
 
     /// 이만큼 밀리면 속도를 올린다.
@@ -30,21 +38,37 @@ final class StreamTextPacer {
     /// 실제로 40자 문턱에서는 대부분의 턴이 계속 가속 상태였다.
     private let catchUpThreshold: Int
 
-    /// 공백 없이 이만큼 쌓이면 어절이 안 끝나도 내보낸다. 긴 URL 이나 공백 없는
-    /// 문장에서 화면이 멈춰 보이는 걸 막는다.
-    private let maxHeldTail = 24
+    /// 이번 턴에 쓸 속도(초당 글자). **턴이 시작될 때 한 번 정하고 끝까지 안 바꾼다.**
+    ///
+    /// 매 글자마다 남은 버퍼를 보고 다시 계산하면, 글자가 줄어드는 동안 속도가 계속
+    /// 변해 한 문장 안에서도 빨라졌다 느려진다. 사람이 타자 치는 리듬은 그렇지 않다.
+    private var lockedRate: Double?
+
+    /// 문장이 끝나면 이만큼 더 쉰다(초). 사람이 숨을 고르는 자리라, 여기서 한 박자
+    /// 쉬면 다음 문장이 새로 시작하는 느낌이 난다.
+    ///
+    /// 짧게 잡는다. 길면 "일정하게 흐른다"는 느낌 자체가 깨져서, 문장마다 멈칫하는
+    /// 것처럼 보인다.
+    private let sentencePause: Double = 0.12
+
+    /// 문장이 끝났다고 보는 부호. chat-svc 가 문장을 나누는 기준과 같아야
+    /// 쉬는 자리와 말풍선이 굳는 자리가 어긋나지 않는다.
+    ///
+    /// `Swift.Character` 로 적는 이유는 이 앱에 `Character` 모델(캐릭터)이 따로 있어
+    /// 그냥 `Character` 라고 쓰면 그쪽이 잡히기 때문이다.
+    private static let sentenceEnders: Set<Swift.Character> = [".", "!", "?", "…", "~"]
 
     /// 노출 시각(초). 진단용 — flush 때 한 번에 보고한다.
     private var revealTimes: [Double] = []
     private let startedAt = Date()
 
     private var buffer = ""
-    /// 서버가 더 보낼 게 없다. 마지막 어절을 붙잡아 둘 이유가 사라진다.
+    /// 서버가 더 보낼 게 없다. 남은 글자만 흘려보내면 이 턴이 끝난다.
     private var inputFinished = false
     private var task: Task<Void, Never>?
 
     init(
-        baseRate: Double = 11,
+        baseRate: Double = 22,
         catchUpThreshold: Int = 120,
         onReveal: @escaping (String) -> Void
     ) {
@@ -63,7 +87,6 @@ final class StreamTextPacer {
 
     /// 서버 전송이 끝났다고 알린다. **남은 걸 쏟아내지 않는다** —
     /// 서버는 2.8초에 끝나는데 표시는 15초짜리라, 여기서 비우면 나머지가 통째로 튄다.
-    /// 마지막 어절까지 붙잡아 두던 규칙만 풀어 준다.
     func finishInput() {
         inputFinished = true
     }
@@ -95,73 +118,75 @@ final class StreamTextPacer {
         task = nil
         buffer = ""
         inputFinished = false
+        lockedRate = nil
     }
 
     private func start() {
         guard task == nil else { return }
         task = Task { [weak self] in
+            // **첫 글자는 즉시 내보낸다.** 여기서 쉬고 시작하면 말이 시작되는 순간이
+            // 통째로 늦어진다 — 서버 응답이 이미 2.4초 걸리는데 거기에 더 붙는다.
+            //
+            // 다음 글자를 낼 **시각**을 기준으로 돈다. `sleep(간격)` 을 반복하면 매번
+            // 늦은 만큼이 쌓여(스케줄러는 요청보다 늘 조금 더 잔다) 뒤로 갈수록
+            // 느려진다. 목표 시각에서 지금을 빼면 그 오차가 다음 번에 상쇄된다.
+            var due = Date()
             while let self, !Task.isCancelled {
-                guard let word = self.takeWord() else {
-                    // 아직 어절이 안 끝났다. 다음 조각을 기다린다.
-                    if self.buffer.isEmpty { break }
-                    try? await Task.sleep(nanoseconds: 30_000_000)
-                    continue
-                }
+                guard let letter = self.takeCharacter() else { break }
                 self.revealTimes.append(Date().timeIntervalSince(self.startedAt))
-                self.onReveal(word)
-                // **어절 길이에 비례해 쉰다.** 예산을 적립하는 방식은 남은 예산에 따라
-                // 간격이 0.04~0.44초로 들쭉날쭉해서, 같은 평균 속도라도 훅 빨라지는
-                // 순간이 생긴다. 길이로 직접 계산하면 리듬이 고르다.
-                let seconds = Double(word.count) / self.currentRate()
-                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                self.onReveal(String(letter))
+                // 한 글자마다 같은 간격으로 쉰다. 어절 단위로 묶으면 긴 어절이 나올 때
+                // 확 튀는데, 글자 단위는 간격이 늘 일정해서 리듬이 고르다.
+                var seconds = 1 / self.currentRate()
+                // 문장 끝에서만 한 박자 더 쉰다.
+                if Self.sentenceEnders.contains(letter) {
+                    seconds += self.sentencePause
+                }
+                due = due.addingTimeInterval(seconds)
+                let wait = due.timeIntervalSinceNow
+                // 이미 지났으면(앱이 잠깐 바빴다) 쉬지 않고 바로 다음 글자로 간다.
+                if wait > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                } else {
+                    // 너무 많이 밀렸으면 기준을 지금으로 당긴다. 안 그러면 밀린 만큼
+                    // 글자가 한꺼번에 쏟아진다.
+                    if wait < -0.5 { due = Date() }
+                }
             }
             self?.task = nil
         }
     }
 
-    /// 지금 속도(초당 글자). 너무 밀리면 조금 빨라진다 — 2배까지만.
+    /// 이번 턴의 속도(초당 글자). **한 번 정하면 턴이 끝날 때까지 그대로다.**
     ///
-    /// 자막이 소리보다 늦어도 된다고 정했지만, 한없이 늦으면 다음 턴이 시작된 뒤에도
-    /// 지난 대사가 흐른다. 그 선만 막는 장치라 평소에는 걸리지 않아야 한다.
+    /// 예전에는 남은 버퍼를 매 글자마다 다시 봤다. 그러면 글자가 줄어드는 동안 속도가
+    /// 계속 변해서, 같은 문장 안에서도 앞은 빠르고 뒤는 느려진다. "주르르륵 일정하게"
+    /// 흐르는 느낌이 여기서 깨졌다.
+    ///
+    /// **서버 전송이 끝난 뒤에** 정한다. 첫 델타는 2자짜리라, 그때 재면 아무리 긴
+    /// 대사여도 늘 기본 속도로 잠긴다 — 뒤이어 40자가 몰려와도 반영되지 않는다.
+    /// 전송이 끝나면 전체 길이를 알 수 있으니 그때 한 번만 판단한다.
     private func currentRate() -> Double {
+        if let lockedRate { return lockedRate }
         let backlog = buffer.count
-        guard backlog > catchUpThreshold else { return baseRate }
-        return baseRate * min(2.0, Double(backlog) / Double(catchUpThreshold))
+        let rate = backlog > catchUpThreshold
+            ? baseRate * min(2.0, Double(backlog) / Double(catchUpThreshold))
+            : baseRate
+        // 아직 더 올 게 있으면 잠그지 않는다. 길이를 다 모르는 상태다.
+        if inputFinished { lockedRate = rate }
+        return rate
     }
 
-    /// 확정된 어절 하나를 꺼낸다. 아직 안 끝났으면 nil.
+    /// 글자 하나를 꺼낸다. 비었으면 nil.
     ///
-    /// 마지막 어절은 남겨 둔다 — 뒤에 글자가 더 붙을 수 있어서, 지금 내보내면
-    /// 그 어절이 두 번에 나뉘어 그려진다. 공백이 한참 안 오면 그때는 내보낸다.
-    private func takeWord() -> String? {
+    /// **붙잡아 두지 않는다.** 어절 단위로 낼 때는 마지막 어절을 남겨야 했다 — 뒤에
+    /// 글자가 더 붙으면 그 어절이 두 번에 나뉘어 그려지니까. 글자는 한 번 나가면
+    /// 뒤에 뭐가 오든 그 글자 자체는 변하지 않아서 기다릴 이유가 없다.
+    ///
+    /// 그 덕에 첫 글자가 도착 즉시 나간다. 어절 단위였을 때는 공백이 올 때까지
+    /// 기다리느라 말이 시작되는 순간이 통째로 늦어졌다.
+    private func takeCharacter() -> Swift.Character? {
         guard !buffer.isEmpty else { return nil }
-
-        let settled: String.Index
-        if let lastSpace = buffer.lastIndex(where: { $0.isWhitespace }) {
-            settled = buffer.index(after: lastSpace)
-        } else if inputFinished || buffer.count >= maxHeldTail {
-            // 더 올 게 없거나(전송 완료), 공백이 한참 안 온다. 붙잡아 둘 이유가 없다.
-            settled = buffer.endIndex
-        } else {
-            return nil
-        }
-
-        guard let next = wordEnd(from: buffer.startIndex, limit: settled) else { return nil }
-        let word = String(buffer[buffer.startIndex..<next])
-        buffer.removeSubrange(buffer.startIndex..<next)
-        return word
-    }
-
-    /// `from` 에서 시작하는 어절의 끝(뒤따르는 공백 포함).
-    private func wordEnd(from start: String.Index, limit: String.Index) -> String.Index? {
-        guard start < limit else { return nil }
-        var index = start
-        while index < limit, !buffer[index].isWhitespace {
-            index = buffer.index(after: index)
-        }
-        while index < limit, buffer[index].isWhitespace {
-            index = buffer.index(after: index)
-        }
-        return index > start ? index : nil
+        return buffer.removeFirst()
     }
 }

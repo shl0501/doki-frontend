@@ -475,6 +475,12 @@ struct ChatRoomView: View {
     @State private var isSending = false
     /// 아직 확정되지 않은 캐릭터 대사. 문장이 확정되면 지워지고 말풍선으로 바뀐다.
     @State private var draft: String?
+    /// 아직 문장이 안 된 꼬리. 문장 부호가 나오면 잘려 나가 말풍선이 된다.
+    @State private var pending = ""
+    /// 이번 턴에 초안으로 그린 말풍선 수. 정본과 어긋나면 이만큼 걷어내고 다시 그린다.
+    @State private var shownCount = 0
+    /// 서버 청크를 어절 단위로 풀어 주는 완충 큐. 턴마다 새로 만든다.
+    @State private var pacer: StreamTextPacer?
     /// 이번 턴에 스트림으로 대사를 하나라도 받았는가. 폴백 여부를 이걸로 가른다 —
     /// 받은 뒤에 끊겼는데 다시 보내면 같은 말을 두 번 하게 된다.
     @State private var hasStreamedReply = false
@@ -517,65 +523,6 @@ struct ChatRoomView: View {
             nextMessageID = id
         } catch {
             // 이력 없거나 인증 실패 — 빈 방으로 둔다(전송은 그대로 동작)
-        }
-    }
-
-    /// 빈 방이면 캐릭터가 먼저 말을 걸게 한다.
-    ///
-    /// `loadHistory` 뒤에 부른다 — 이력이 있으면 이미 시작된 대화라 첫 마디를 넣을 자리가
-    /// 없다. 서버가 이 기능을 꺼 뒀거나(404) 이미 대화가 시작된 방이면(409) 조용히 넘어가고,
-    /// 방은 지금처럼 빈 채로 열린다.
-    private func loadOpening() async {
-        guard messages.isEmpty, draft == nil, !isSending else { return }
-        do {
-            try await streamOpening()
-        } catch {
-            // 첫 마디는 없어도 대화는 시작할 수 있다. 화면에 오류를 띄우지 않는다.
-            draft = nil
-        }
-    }
-
-    /// 오프닝 SSE 를 받아 일반 턴과 같은 방식으로 말풍선을 붙인다.
-    private func streamOpening() async throws {
-        var pending = ""
-        var shownCount = 0
-
-        for try await event in ConversationStreamAPI.opening(characterRef: character.id) {
-            switch event {
-            case .draftDelta(let text):
-                pending += text
-                while let sentence = Self.takeSentence(&pending) {
-                    appendMessage(fromMe: false, text: sentence)
-                    shownCount += 1
-                }
-                draft = pending.isEmpty ? nil : pending
-
-            case .draftReset:
-                removeLastMessages(shownCount)
-                shownCount = 0
-                pending = ""
-                draft = nil
-
-            case .sentence:
-                break
-
-            case .outputReady(let segments):
-                draft = nil
-                let shown = shownCount
-                let tail = pending.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !segments.isEmpty, segments != lastTexts(shown) || !tail.isEmpty {
-                    removeLastMessages(shown)
-                    for text in segments {
-                        appendMessage(fromMe: false, text: text)
-                    }
-                }
-                pending = ""
-
-            case .failed(let code):
-                removeLastMessages(shownCount)
-                draft = nil
-                throw ConversationStreamAPI.StreamError.server(status: 200, code: code)
-            }
         }
     }
 
@@ -932,114 +879,138 @@ struct ChatRoomView: View {
             // 스트리밍을 먼저 시도한다. 이 캐릭터가 chat-svc 위임 대상이 아니거나
             // 서버가 스트림을 꺼 뒀으면 기존 방식으로 내려간다.
             do {
-                try await streamReplyRetryingWhileBusy(message: trimmed)
+                try await streamReply(message: trimmed)
+                return
+            } catch is CancellationError {
                 return
             } catch let error as ConversationStreamAPI.StreamError where error.shouldFallBack {
                 draft = nil
             } catch {
-                // 스트림이 도중에 끊겼다. 이미 붙은 말풍선은 서버에도 저장돼 있으므로
-                // 다시 보내지 않는다 — 같은 말을 두 번 하게 된다.
                 draft = nil
                 if hasStreamedReply {
                     return
                 }
+                errorMessage = error.localizedDescription
+                return
             }
 
             await sendWithoutStreaming(message: trimmed)
         }
     }
 
-    /// 서버가 "지금은 말고"라고 하면 잠깐 기다렸다 같은 턴을 다시 보낸다.
-    ///
-    /// 관계 평가가 밀리면 새 턴이 잠시 막힌다. 답을 읽자마자 바로 답장하는 속도가
-    /// 평가 처리 속도와 비슷해서, 빠르게 주고받으면 실제로 걸린다. 사용자에게는 살짝
-    /// 느린 것으로만 보이면 된다.
-    ///
-    /// `clientMessageID` 를 고정해 보내는 것이 핵심이다 — 서버가 이 값으로 같은 턴을
-    /// 알아보므로, 앞선 시도가 이미 접수됐더라도 말이 두 번 들어가지 않는다.
-    private func streamReplyRetryingWhileBusy(message: String) async throws {
-        let clientMessageID = UUID().uuidString
-        // 사람이 기다려 줄 만한 선까지만 시도하고, 그 뒤로는 평소 실패로 다룬다.
-        for attempt in 0..<Self.busyRetryLimit {
-            do {
-                try await streamReply(message: message, clientMessageID: clientMessageID)
-                return
-            } catch let error as ConversationStreamAPI.StreamError {
-                guard case .busy(_, let after) = error, attempt + 1 < Self.busyRetryLimit else {
-                    throw error
-                }
-                try await Task.sleep(nanoseconds: UInt64(after * 1_000_000_000))
-            }
+    private func streamReply(message: String) async throws {
+        hasStreamedReply = false
+        beginTurn()
+        let request = ConversationTurnRequest(
+            characterRef: character.id,
+            message: message,
+            clientMessageID: UUID().uuidString,
+            ttsClientID: nil
+        )
+        let stream = ConversationTurnStream(transport: ConversationStreamAPI.live)
+        try await stream.run(request: request) { effect in
+            applyTurnEffect(effect)
         }
     }
 
-    /// 밀린 평가가 빠지기를 기다리는 최대 시도 횟수.
-    private static let busyRetryLimit = 4
-
-    /// SSE 로 답변을 받아 문장이 완성될 때마다 말풍선을 붙인다.
+    /// 빈 방이면 캐릭터가 먼저 말을 걸게 한다.
     ///
-    /// **말풍선은 `draft_delta` 를 보고 붙인다.** `sentence` 는 생성이 끝난 뒤에야
-    /// 한꺼번에 오는데(실측 7문장이 10ms 안에), 그걸 기다리면 화면에는 통째로 튀어나온다.
-    /// 초안은 0.9초에 걸쳐 흘러오므로 여기서 문장을 잘라야 한 줄씩 쌓인다.
-    ///
-    /// `sentence` 는 그래서 표시가 아니라 **대조용**이다. 서버가 확정한 문장이
-    /// 내가 그린 것과 다르면(안전 가드가 고쳐 보낸 경우) 그때 바로잡는다.
-    private func streamReply(message: String, clientMessageID: String) async throws {
-        hasStreamedReply = false
-        draft = nil
-        var pending = ""          // 아직 문장이 안 된 꼬리
-        var shownCount = 0        // 초안에서 그려 낸 말풍선 수
-
-        // 도착하는 즉시 그린다. 속도를 고르게 다듬는 층(StreamTextPacer)을 뒀었는데,
-        // 지금은 지연 없이 보이는 쪽을 택했다 — 음성과 속도가 달라도 상관없다.
-        for try await event in ConversationStreamAPI.send(
-            characterRef: character.id, message: message, clientMessageID: clientMessageID
-        ) {
-            switch event {
-            case .draftDelta(let text):
-                pending += text
-                // 문장 부호가 나온 만큼 끊어서 말풍선으로 굳힌다.
-                while let sentence = Self.takeSentence(&pending) {
-                    appendMessage(fromMe: false, text: sentence)
-                    shownCount += 1
-                    hasStreamedReply = true
-                }
-                // 아직 문장이 안 된 꼬리는 흐린 초안으로 바로 보여 준다.
-                draft = pending.isEmpty ? nil : pending
-
-            case .draftReset:
-                // 초안이 무효가 됐다. 그려 둔 말풍선까지 걷어내고 다시 받는다.
-                removeLastMessages(shownCount)
-                shownCount = 0
-                pending = ""
-                draft = nil
-                hasStreamedReply = false
-
-            case .sentence:
-                // 표시는 초안이 이미 했다. 여기서는 아무것도 그리지 않는다.
-                break
-
-            case .outputReady(let segments):
-                draft = nil
-                // 서버가 확정한 문장으로 맞춘다. 초안으로 그린 것과 다르면
-                // (안전 가드가 고쳤거나 끊겼다 이어붙은 경우) 그 부분만 다시 그린다.
-                let shown = shownCount
-                let tail = pending.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !segments.isEmpty, segments != lastTexts(shown) || !tail.isEmpty {
-                    removeLastMessages(shown)
-                    for text in segments {
-                        appendMessage(fromMe: false, text: text)
-                    }
-                }
-                pending = ""
-                hasStreamedReply = !segments.isEmpty || shown > 0
-
-            case .failed(let code):
-                removeLastMessages(shownCount)
-                draft = nil
-                throw ConversationStreamAPI.StreamError.server(status: 200, code: code)
-            }
+    /// `loadHistory` 뒤에 부른다 — 이력이 있으면 이미 시작된 대화라 첫 마디를 넣을
+    /// 자리가 없다. 서버가 이 기능을 꺼 뒀거나(404) 이미 시작된 방이면(409) 조용히
+    /// 넘어가고, 방은 지금처럼 빈 채로 열린다.
+    private func loadOpening() async {
+        guard messages.isEmpty, draft == nil, !isSending else { return }
+        do {
+            try await streamOpening()
+        } catch {
+            // 첫 마디는 없어도 대화는 시작할 수 있다. 화면에 오류를 띄우지 않는다.
+            pacer?.reset()
+            draft = nil
+            pending = ""
         }
+    }
+
+    /// 오프닝 SSE 를 일반 턴과 똑같이 받는다.
+    ///
+    /// 재접속·초안 검증이 전부 일반 턴과 같은 경로를 타므로, 첫 마디만 다르게
+    /// 동작할 여지가 없다.
+    private func streamOpening() async throws {
+        beginTurn()
+        let request = ConversationTurnRequest.opening(characterRef: character.id)
+        let stream = ConversationTurnStream(transport: ConversationStreamAPI.live)
+        try await stream.run(request: request) { effect in
+            applyTurnEffect(effect)
+        }
+    }
+
+    private func applyTurnEffect(_ effect: ConversationTurnEffect) {
+        switch effect {
+        case .accepted:
+            break
+        case .appendDraft(let delta, _):
+            // 서버가 주는 청크는 40자를 넘는다. 받는 즉시 그리면 한 덩이가 통째로
+            // 튀어나오므로, 완충 큐에 넣어 어절 단위로 고르게 풀어 놓는다.
+            pacer?.append(delta)
+        case .clearDraft:
+            pacer?.reset()
+            removeLastMessages(shownCount)
+            shownCount = 0
+            pending = ""
+            draft = nil
+        case .commit(let segments):
+            commit(segments)
+        }
+    }
+
+    /// 완충 큐가 풀어 준 어절을 받아 화면에 반영한다.
+    ///
+    /// **말풍선은 여기서 붙인다.** 문장 부호가 나온 만큼 끊어 확정 말풍선으로 굳히고,
+    /// 아직 문장이 안 된 꼬리만 흐린 초안으로 남긴다. `output_ready` 를 기다렸다가
+    /// 한꺼번에 그리면 초안이 흐르다 말풍선 여러 개가 동시에 튀어나온다.
+    private func reveal(_ word: String) {
+        pending += word
+        while let sentence = Self.takeSentence(&pending) {
+            appendMessage(fromMe: false, text: sentence)
+            shownCount += 1
+            hasStreamedReply = true
+        }
+        draft = pending.isEmpty ? nil : pending
+    }
+
+    /// 서버가 확정한 문장으로 화면을 맞춘다.
+    ///
+    /// 완충 큐에 남은 글자를 먼저 다 흘려보낸다 — 여기서 잘라 버리면 읽는 도중에
+    /// 문장이 사라진다. 다 흐른 뒤 초안으로 그린 것과 정본이 다르면(안전 가드가
+    /// 고쳤거나 끊겼다 이어붙은 경우) 그 부분만 다시 그린다.
+    private func commit(_ segments: [String]) {
+        let texts = segments.filter { !$0.isEmpty }
+        pacer?.finishInput()
+        let mine = pacer
+        Task { @MainActor in
+            await mine?.drain()
+            guard mine === pacer else { return }
+            let shown = shownCount
+            let tail = pending.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !texts.isEmpty, texts != lastTexts(shown) || !tail.isEmpty {
+                removeLastMessages(shown)
+                for text in texts {
+                    appendMessage(fromMe: false, text: text)
+                }
+                shownCount = texts.count
+            }
+            pending = ""
+            draft = nil
+            hasStreamedReply = hasStreamedReply || !texts.isEmpty || shown > 0
+        }
+    }
+
+    /// 한 턴을 받을 준비. 완충 큐를 새로 만들어 이전 턴의 잔여 글자와 섞이지 않게 한다.
+    private func beginTurn() {
+        pacer?.reset()
+        pending = ""
+        shownCount = 0
+        draft = nil
+        pacer = StreamTextPacer { word in reveal(word) }
     }
 
     /// 완성된 문장 하나를 잘라 낸다. 아직 문장이 안 됐으면 nil.

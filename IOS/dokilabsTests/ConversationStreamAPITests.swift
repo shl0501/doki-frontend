@@ -1,0 +1,87 @@
+import XCTest
+@testable import dokilabs
+
+final class ConversationStreamAPITests: XCTestCase {
+    func testFallbackIsOnlyExplicitlyUnsupported() {
+        XCTAssertTrue(ConversationStreamAPI.StreamError.notEnabled.shouldFallBack)
+        XCTAssertTrue(ConversationStreamAPI.StreamError.server(status: 404, code: nil).shouldFallBack)
+        XCTAssertTrue(ConversationStreamAPI.StreamError.server(status: 409, code: "CHAT_STREAM_NOT_AVAILABLE").shouldFallBack)
+        XCTAssertFalse(ConversationStreamAPI.StreamError.server(status: 409, code: "GENERATION_IN_PROGRESS").shouldFallBack)
+        XCTAssertFalse(ConversationStreamAPI.StreamError.server(status: 409, code: "ASSESSMENT_BACKLOG").shouldFallBack)
+        XCTAssertFalse(ConversationStreamAPI.StreamError.server(status: 429, code: "GENERATION_CAPACITY_EXCEEDED").shouldFallBack)
+        XCTAssertFalse(ConversationStreamAPI.StreamError.server(status: 503, code: "CHAT_STREAM_CAPACITY_EXCEEDED").shouldFallBack)
+    }
+
+    func testRetryableBusyErrorsRetryTheSameStream() {
+        XCTAssertTrue(ConversationStreamAPI.StreamError.server(status: 409, code: "GENERATION_IN_PROGRESS").shouldRetryStream)
+        XCTAssertTrue(ConversationStreamAPI.StreamError.server(status: 409, code: "ASSESSMENT_BACKLOG").shouldRetryStream)
+        XCTAssertTrue(ConversationStreamAPI.StreamError.server(status: 429, code: "GENERATION_CAPACITY_EXCEEDED").shouldRetryStream)
+        XCTAssertTrue(ConversationStreamAPI.StreamError.server(status: 503, code: "CHAT_STREAM_CAPACITY_EXCEEDED").shouldRetryStream)
+        XCTAssertTrue(ConversationStreamAPI.StreamError.server(status: 502, code: nil).shouldRetryStream)
+        XCTAssertFalse(ConversationStreamAPI.StreamError.server(status: 400, code: "PROVIDER_REQUEST_REJECTED").shouldRetryStream)
+        XCTAssertFalse(ConversationStreamAPI.StreamError.notEnabled.shouldRetryStream)
+    }
+
+    func testTurnRequestHasNoDefaultClientMessageID() {
+        let request = ConversationTurnRequest(characterRef: "lee", message: "hi", clientMessageID: "id-1", ttsClientID: "tts")
+        XCTAssertEqual(request.clientMessageID, "id-1")
+        XCTAssertEqual(request.ttsClientID, "tts")
+    }
+
+    /// 오프닝은 유저 발화가 없다. 서버 스키마가 추가 필드를 거부하므로 몸통에서
+    /// `message` 와 `client_message_id` 가 빠져야 한다.
+    func testOpeningRequestCarriesNoUserTurnFields() {
+        let request = ConversationTurnRequest.opening(characterRef: "lee", ttsClientID: "tts")
+        XCTAssertEqual(request.kind, .opening)
+        XCTAssertNil(request.message)
+        XCTAssertNil(request.clientMessageID)
+        XCTAssertEqual(request.ttsClientID, "tts")
+        XCTAssertEqual(request.characterRef, "lee")
+    }
+
+    /// 일반 발화는 기본이 `message` 경로다. 오프닝 분기가 새는지 본다.
+    func testMessageRequestKeepsMessageKind() {
+        let request = ConversationTurnRequest(
+            characterRef: "lee", message: "hi", clientMessageID: "id-1", ttsClientID: nil
+        )
+        XCTAssertEqual(request.kind, .message)
+    }
+
+    /// 이미 대화가 시작된 방이면 첫 마디를 넣을 자리가 없다. 재시도해도 결과가 같으니
+    /// 조용히 내려가야지, 스트림을 다시 열면 안 된다.
+    func testOpeningUnavailableFallsBackAndDoesNotRetry() {
+        let error = ConversationStreamAPI.StreamError.notAvailable
+        XCTAssertTrue(error.shouldFallBack)
+        XCTAssertFalse(error.shouldRetryStream)
+    }
+
+    func testDraftDeltaHasNoDurableIDAndOutputReadyRequiresOne() throws {
+        let transport = LiveConversationStreamTransport()
+        let draft = SSEFrame(
+            event: "draft_delta",
+            id: nil,
+            data: Data("{\"generationJobId\":\"job\",\"attempt\":1,\"draftId\":\"d1\",\"seq\":0,\"text\":\"hi\"}".utf8)
+        )
+        let draftEnvelope = try transport.envelope(from: draft)
+        XCTAssertNil(draftEnvelope.id)
+        guard case .draftDelta(let payload) = draftEnvelope.event else {
+            return XCTFail("expected draft")
+        }
+        XCTAssertEqual(payload.seq, 0)
+        XCTAssertEqual(payload.text, "hi")
+
+        let readyMissingID = SSEFrame(
+            event: "output_ready",
+            id: nil,
+            data: Data("{\"generationJobId\":\"job\",\"attempt\":1,\"turnNo\":1,\"segments\":[{\"segmentId\":\"s1\",\"text\":\"hi\"}]}".utf8)
+        )
+        XCTAssertThrowsError(try transport.envelope(from: readyMissingID))
+    }
+
+    func testUnknownEventsAreIgnoredAndMalformedKnownEventsFail() throws {
+        let transport = LiveConversationStreamTransport()
+        let ignored = try transport.envelope(from: SSEFrame(event: "audio", id: 3, data: Data("{}".utf8)))
+        guard case .ignored = ignored.event else { return XCTFail("expected ignored") }
+        XCTAssertThrowsError(try transport.envelope(from: SSEFrame(event: "accepted", id: 1, data: Data("{}".utf8))))
+    }
+}
