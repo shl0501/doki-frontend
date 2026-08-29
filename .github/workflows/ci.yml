@@ -1,4 +1,4 @@
-# 웹 클라이언트 검증. iOS는 별도 클라이언트 배포 절차를 밟으므로 이 워크플로 범위 밖이다.
+# 웹 클라이언트 검증과 발행. iOS는 별도 클라이언트 배포 절차를 밟으므로 범위 밖이다.
 name: ci
 
 on:
@@ -34,3 +34,68 @@ jobs:
 
       # 타입체크. build에도 tsc -b가 들어 있지만 여기서 먼저 끊어야 실패 지점이 분명하다.
       - run: npx tsc -b
+
+  publish:
+    if: github.event_name == 'push' && needs.web.result == 'success'
+    needs: [web]
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AWS_REGION: ap-northeast-2
+      ARTIFACT_BUCKET: dokilabs-influencer-web-artifacts
+      DEPLOYMENT_REPO: deployments
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: WEB/.nvmrc
+          cache: npm
+          cache-dependency-path: WEB/package-lock.json
+
+      - run: npm ci
+        working-directory: WEB
+
+      - name: 빌드
+        working-directory: WEB
+        env:
+          VITE_API_BASE_URL: ""
+          VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.VITE_GOOGLE_WEB_CLIENT_ID }}
+          VITE_KAKAO_JS_KEY: ${{ vars.VITE_KAKAO_JS_KEY }}
+        run: npm run build
+
+      - name: AWS 자격증명 (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::000000000001:role/gha-publish-web
+          aws-region: ap-northeast-2
+
+      - name: 아티팩트 업로드
+        run: |
+          set -euo pipefail
+          aws s3 sync WEB/dist "s3://$ARTIFACT_BUCKET/releases/$GITHUB_SHA/" --delete
+
+      - name: 배포 레포 토큰
+        id: token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.DEPLOY_APP_ID }}
+          private-key: ${{ secrets.DEPLOY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: deployments
+
+      - name: 배포 후보 알림
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          gh api "repos/$OWNER/$DEPLOYMENT_REPO/dispatches" \
+            -f event_type=artifact-published \
+            -f "client_payload[service]=frontend" \
+            -f "client_payload[revision]=$GITHUB_SHA" \
+            -f "client_payload[bucket]=$ARTIFACT_BUCKET" \
+            -f "client_payload[prefix]=releases/$GITHUB_SHA/" \
+            -f "client_payload[run_url]=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
