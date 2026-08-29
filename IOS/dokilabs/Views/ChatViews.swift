@@ -520,6 +520,65 @@ struct ChatRoomView: View {
         }
     }
 
+    /// 빈 방이면 캐릭터가 먼저 말을 걸게 한다.
+    ///
+    /// `loadHistory` 뒤에 부른다 — 이력이 있으면 이미 시작된 대화라 첫 마디를 넣을 자리가
+    /// 없다. 서버가 이 기능을 꺼 뒀거나(404) 이미 대화가 시작된 방이면(409) 조용히 넘어가고,
+    /// 방은 지금처럼 빈 채로 열린다.
+    private func loadOpening() async {
+        guard messages.isEmpty, draft == nil, !isSending else { return }
+        do {
+            try await streamOpening()
+        } catch {
+            // 첫 마디는 없어도 대화는 시작할 수 있다. 화면에 오류를 띄우지 않는다.
+            draft = nil
+        }
+    }
+
+    /// 오프닝 SSE 를 받아 일반 턴과 같은 방식으로 말풍선을 붙인다.
+    private func streamOpening() async throws {
+        var pending = ""
+        var shownCount = 0
+
+        for try await event in ConversationStreamAPI.opening(characterRef: character.id) {
+            switch event {
+            case .draftDelta(let text):
+                pending += text
+                while let sentence = Self.takeSentence(&pending) {
+                    appendMessage(fromMe: false, text: sentence)
+                    shownCount += 1
+                }
+                draft = pending.isEmpty ? nil : pending
+
+            case .draftReset:
+                removeLastMessages(shownCount)
+                shownCount = 0
+                pending = ""
+                draft = nil
+
+            case .sentence:
+                break
+
+            case .outputReady(let segments):
+                draft = nil
+                let shown = shownCount
+                let tail = pending.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !segments.isEmpty, segments != lastTexts(shown) || !tail.isEmpty {
+                    removeLastMessages(shown)
+                    for text in segments {
+                        appendMessage(fromMe: false, text: text)
+                    }
+                }
+                pending = ""
+
+            case .failed(let code):
+                removeLastMessages(shownCount)
+                draft = nil
+                throw ConversationStreamAPI.StreamError.server(status: 200, code: code)
+            }
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             headerBar
@@ -556,7 +615,10 @@ struct ChatRoomView: View {
         }
         .background(AppTheme.background)
         .onTapGesture { showMenu = false }
-        .task(id: character.id) { await loadHistory() }
+        .task(id: character.id) {
+            await loadHistory()
+            await loadOpening()
+        }
         .task(id: character.id) { await loadPhoto() }
         .alert("오류", isPresented: Binding(
             get: { errorMessage != nil },
@@ -870,7 +932,7 @@ struct ChatRoomView: View {
             // 스트리밍을 먼저 시도한다. 이 캐릭터가 chat-svc 위임 대상이 아니거나
             // 서버가 스트림을 꺼 뒀으면 기존 방식으로 내려간다.
             do {
-                try await streamReply(message: trimmed)
+                try await streamReplyRetryingWhileBusy(message: trimmed)
                 return
             } catch let error as ConversationStreamAPI.StreamError where error.shouldFallBack {
                 draft = nil
@@ -887,6 +949,33 @@ struct ChatRoomView: View {
         }
     }
 
+    /// 서버가 "지금은 말고"라고 하면 잠깐 기다렸다 같은 턴을 다시 보낸다.
+    ///
+    /// 관계 평가가 밀리면 새 턴이 잠시 막힌다. 답을 읽자마자 바로 답장하는 속도가
+    /// 평가 처리 속도와 비슷해서, 빠르게 주고받으면 실제로 걸린다. 사용자에게는 살짝
+    /// 느린 것으로만 보이면 된다.
+    ///
+    /// `clientMessageID` 를 고정해 보내는 것이 핵심이다 — 서버가 이 값으로 같은 턴을
+    /// 알아보므로, 앞선 시도가 이미 접수됐더라도 말이 두 번 들어가지 않는다.
+    private func streamReplyRetryingWhileBusy(message: String) async throws {
+        let clientMessageID = UUID().uuidString
+        // 사람이 기다려 줄 만한 선까지만 시도하고, 그 뒤로는 평소 실패로 다룬다.
+        for attempt in 0..<Self.busyRetryLimit {
+            do {
+                try await streamReply(message: message, clientMessageID: clientMessageID)
+                return
+            } catch let error as ConversationStreamAPI.StreamError {
+                guard case .busy(_, let after) = error, attempt + 1 < Self.busyRetryLimit else {
+                    throw error
+                }
+                try await Task.sleep(nanoseconds: UInt64(after * 1_000_000_000))
+            }
+        }
+    }
+
+    /// 밀린 평가가 빠지기를 기다리는 최대 시도 횟수.
+    private static let busyRetryLimit = 4
+
     /// SSE 로 답변을 받아 문장이 완성될 때마다 말풍선을 붙인다.
     ///
     /// **말풍선은 `draft_delta` 를 보고 붙인다.** `sentence` 는 생성이 끝난 뒤에야
@@ -895,7 +984,7 @@ struct ChatRoomView: View {
     ///
     /// `sentence` 는 그래서 표시가 아니라 **대조용**이다. 서버가 확정한 문장이
     /// 내가 그린 것과 다르면(안전 가드가 고쳐 보낸 경우) 그때 바로잡는다.
-    private func streamReply(message: String) async throws {
+    private func streamReply(message: String, clientMessageID: String) async throws {
         hasStreamedReply = false
         draft = nil
         var pending = ""          // 아직 문장이 안 된 꼬리
@@ -904,7 +993,7 @@ struct ChatRoomView: View {
         // 도착하는 즉시 그린다. 속도를 고르게 다듬는 층(StreamTextPacer)을 뒀었는데,
         // 지금은 지연 없이 보이는 쪽을 택했다 — 음성과 속도가 달라도 상관없다.
         for try await event in ConversationStreamAPI.send(
-            characterRef: character.id, message: message
+            characterRef: character.id, message: message, clientMessageID: clientMessageID
         ) {
             switch event {
             case .draftDelta(let text):

@@ -30,12 +30,16 @@ enum ConversationStreamAPI {
         case notAvailable
         /// 서버가 스트리밍을 꺼 뒀거나 라우트가 없다.
         case notEnabled
+        /// 지금은 받아 줄 수 없지만 잠시 뒤 같은 요청이 통한다. `after` 는 서버가 준 대기 초.
+        case busy(code: String, after: TimeInterval)
         case server(status: Int, code: String?)
 
         var errorDescription: String? {
             switch self {
             case .notAvailable, .notEnabled:
                 return "이 캐릭터는 실시간 대화를 지원하지 않습니다."
+            case .busy:
+                return "잠시 뒤 다시 시도해 주세요."
             case .server(_, let code):
                 return code ?? "대화 서버에 연결하지 못했습니다."
             }
@@ -45,6 +49,7 @@ enum ConversationStreamAPI {
         var shouldFallBack: Bool {
             switch self {
             case .notAvailable, .notEnabled: return true
+            case .busy: return false
             case .server(let status, _): return status == 404 || status == 409
             }
         }
@@ -69,7 +74,43 @@ enum ConversationStreamAPI {
                         clientMessageID: clientMessageID,
                         ttsClientID: ttsClientID
                     )
-                    try check(response)
+                    try await check(response, bytes: bytes)
+                    for try await event in frames(from: bytes) {
+                        continuation.yield(event)
+                    }
+                    continuation.finish()
+                } catch is CancellationError {
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// 세션을 여는 캐릭터의 첫 마디를 받는다. 유저 발화 없이 turn 0 을 만든다.
+    ///
+    /// 유저 입력을 활성화하기 전에 부른다. 이미 만들어진 방이면 같은 endpoint 가 저장된
+    /// 첫 마디를 그대로 재생하므로, 앱을 다시 켜도 화면이 같다.
+    ///
+    /// 404 `notEnabled` 는 서버가 이 기능을 꺼 둔 상태다 — 호출자는 기존 고정 인사말로
+    /// 되돌아가야 한다. 409 `notAvailable` 은 이미 대화가 시작된 방이라 첫 마디를 넣을
+    /// 자리가 없다는 뜻이고, 이때도 조용히 넘어간다.
+    static func opening(
+        characterRef: String,
+        ttsClientID: String? = nil
+    ) -> AsyncThrowingStream<Event, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let (bytes, response) = try await open(
+                        characterRef: characterRef,
+                        message: nil,
+                        clientMessageID: nil,
+                        ttsClientID: ttsClientID
+                    )
+                    try await check(response, bytes: bytes)
                     for try await event in frames(from: bytes) {
                         continuation.yield(event)
                     }
@@ -88,14 +129,18 @@ enum ConversationStreamAPI {
 
     private static func open(
         characterRef: String,
-        message: String,
-        clientMessageID: String,
+        message: String?,
+        clientMessageID: String?,
         ttsClientID: String?
     ) async throws -> (URLSession.AsyncBytes, URLResponse) {
         await GuestSession.ensure()
 
+        // 발화가 없으면 오프닝 경로다. 두 endpoint 는 같은 SSE 프레임을 쓴다.
+        let path = message == nil
+            ? "/api/v1/conversations/\(characterRef)/opening:stream"
+            : "/api/v1/conversations/\(characterRef)/messages:stream"
         let url = AppConfig.apiBaseURL
-            .appending(path: "/api/v1/conversations/\(characterRef)/messages:stream")
+            .appending(path: path)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -103,7 +148,10 @@ enum ConversationStreamAPI {
         if let token = TokenStore.accessToken {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
-        var body: [String: Any] = ["message": message, "client_message_id": clientMessageID]
+        // 오프닝은 유저 발화가 없어 턴 식별자도 없다. 서버 스키마가 추가 필드를 거부한다.
+        var body: [String: Any] = [:]
+        if let clientMessageID { body["client_message_id"] = clientMessageID }
+        if let message { body["message"] = message }
         if let ttsClientID { body["tts_client_id"] = ttsClientID }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         // 스트림은 오래 열려 있다. 요청 타임아웃은 연결까지만 걸린다.
@@ -112,16 +160,60 @@ enum ConversationStreamAPI {
         return try await URLSession.shared.bytes(for: request)
     }
 
-    private static func check(_ response: URLResponse) throws {
+    /// 409 는 두 가지다 — 이 방에서 영영 안 되는 것과, 잠시 뒤면 되는 것.
+    ///
+    /// 관계 평가가 밀리면 서버가 `ASSESSMENT_BACKLOG` 로 새 턴을 잠시 막는다. 이건 실패가
+    /// 아니라 "지금은 말고"라서, 기존 방식으로 내려가면 안 된다 — 같은 발화를 다른 경로로
+    /// 두 번 보내게 된다. 몸통의 code 를 봐야 둘을 가른다.
+    private static func check(
+        _ response: URLResponse,
+        bytes: URLSession.AsyncBytes
+    ) async throws {
         guard let http = response as? HTTPURLResponse else {
             throw StreamError.server(status: -1, code: nil)
         }
         switch http.statusCode {
         case 200: return
         case 404: throw StreamError.notEnabled
-        case 409: throw StreamError.notAvailable
+        case 409:
+            let code = await errorCode(from: bytes)
+            if code == "ASSESSMENT_BACKLOG" || code == "GENERATION_IN_PROGRESS" {
+                throw StreamError.busy(code: code ?? "", after: retryAfter(http))
+            }
+            throw StreamError.notAvailable
+        case 429, 503:
+            throw StreamError.busy(
+                code: await errorCode(from: bytes) ?? "", after: retryAfter(http)
+            )
         default: throw StreamError.server(status: http.statusCode, code: nil)
         }
+    }
+
+    /// 오류 몸통의 `detail.error.code`. 스트림이 아니라 JSON 한 덩이로 온다.
+    private static func errorCode(from bytes: URLSession.AsyncBytes) async -> String? {
+        var data = Data()
+        // 오류 몸통은 짧다. 상한을 둬서 서버가 이상하게 길게 보내도 여기서 멈추지 않는다.
+        do {
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count > 8192 { break }
+            }
+        } catch {
+            // 몸통을 다 못 읽어도 상태 코드만으로 분기할 수 있다.
+        }
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        let detail = root["detail"] as? [String: Any]
+        let error = detail?["error"] as? [String: Any]
+        return error?["code"] as? String ?? detail?["code"] as? String
+    }
+
+    /// 서버가 준 `Retry-After`. 없거나 이상하면 1초로 본다.
+    private static func retryAfter(_ http: HTTPURLResponse) -> TimeInterval {
+        let raw = http.value(forHTTPHeaderField: "Retry-After")
+        let parsed = raw.flatMap(TimeInterval.init) ?? 1
+        return min(max(parsed, 0.5), 5)
     }
 
     // MARK: - SSE 파싱

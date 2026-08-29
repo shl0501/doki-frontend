@@ -237,6 +237,10 @@ struct VideoCallView: View {
             // 포스터를 먼저 깔아 첫 프레임 전까지 검은 화면이 없게 한다.
             await loadPoster()
             await loadCallClips()
+        }
+        .task {
+            // 첫 마디는 클립 준비를 기다리지 않는다. 같은 `task` 에 두면 클립을 다 받은
+            // 뒤에야 말이 시작돼 통화 앞머리가 그만큼 조용하다.
             await loadGreetingIfNeeded()
         }
         .task {
@@ -1329,10 +1333,97 @@ struct VideoCallView: View {
     /// - 10턴 제한에서 **한 턴을 그냥 쓴다.** 유저가 아무 말도 안 했는데.
     /// - 유저가 쓰지도 않은 말이 기록에 남는다.
     ///
-    /// 캐릭터의 첫 마디는 chat-svc 가 run 을 열 때 이미 갖고 있다(`turnNo: 0`).
-    /// 그걸 가져다 붙이는 건 별개 작업이고, 지금은 빈 화면으로 시작한다 —
-    /// 대기 영상이 돌고 있어서 비어 보이지 않는다.
-    private func loadGreetingIfNeeded() async {}
+    /// 대신 **캐릭터가 먼저 말을 건다.** 유저 발화 없이 만들어지는 turn 0 이라
+    /// 턴 예산을 쓰지 않고 기록에도 유저 말이 남지 않는다.
+    ///
+    /// 음성 회선이 붙은 뒤에 부른다 — `ttsClientID` 가 있어야 첫 마디도 소리로 나간다.
+    /// 서버가 이 기능을 꺼 뒀거나(404) 이미 대화가 시작된 run 이면(409) 조용히 넘어가고
+    /// 예전처럼 빈 화면으로 시작한다. 대기 영상이 돌고 있어 비어 보이지 않는다.
+    private func loadGreetingIfNeeded() async {
+        guard messages.isEmpty, !isSending else { return }
+        // 회선이 붙기를 잠깐 기다린다. 못 붙어도 글자는 받는다 — 소리만 없다.
+        for _ in 0..<20 where !voice.isConnected {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        do {
+            try await streamOpening()
+        } catch {
+            // 첫 마디는 없어도 통화는 된다. 화면에 오류를 띄우지 않는다.
+        }
+    }
+
+    /// 오프닝 SSE 를 일반 턴과 같은 방식으로 그리고 읽는다.
+    private func streamOpening() async throws {
+        var pending = ""
+        var spoken = ""
+        var shown = false
+
+        var revealed = ""
+        activePacer?.reset()
+        let mine = turnSeq + 1
+        let pacer = StreamTextPacer { [self] word in
+            guard mine == turnSeq else { return }
+            revealed += word
+            replaceLastReply(with: revealed
+                .trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        activePacer = pacer
+
+        for try await event in ConversationStreamAPI.opening(
+            characterRef: character.id,
+            ttsClientID: voice.isConnected ? voice.clientID : nil
+        ) {
+            switch event {
+            case .draftDelta(let text):
+                if !shown {
+                    shown = true
+                    turnSeq += 1
+                }
+                pacer.append(text)
+                pending += text
+                speakCompletedSentences(&pending, spoken: &spoken)
+
+            case .draftReset:
+                pacer.reset()
+                revealed = ""
+                if shown { dropLastReply() }
+                shown = false
+                pending = ""
+
+            case .sentence:
+                break
+
+            case .outputReady(let segments):
+                pacer.finishInput()
+                let whole = segments
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                    .joined(separator: " ")
+                if !whole.isEmpty, !shown {
+                    turnSeq += 1
+                    appendMessage(fromMe: false, text: whole)
+                    shown = true
+                    if voice.isConnected { Task { await streamSpeech(segments) } }
+                }
+                pending = ""
+                pickFollowupClip(for: whole)
+                if !whole.isEmpty, shown {
+                    let turn = turnSeq
+                    Task { @MainActor in
+                        await pacer.drain()
+                        guard turn == turnSeq else { return }
+                        replaceLastReply(with: whole)
+                    }
+                }
+
+            case .failed(let code):
+                pacer.reset()
+                revealed = ""
+                if shown { dropLastReply() }
+                throw ConversationStreamAPI.StreamError.server(status: 200, code: code)
+            }
+        }
+    }
 
     /// 결과 보기 — 이 판을 닫고 판정을 받는다.
     ///
