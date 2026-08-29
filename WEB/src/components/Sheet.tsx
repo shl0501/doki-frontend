@@ -45,7 +45,13 @@ export function Sheet({
         aria-label="닫기"
         onClick={onClose}
       />
-      <div className={`sheet sheet--${detent} sheet--${tone}`} role="dialog" aria-modal="true">
+      <div
+        className={`sheet sheet--${detent} sheet--${tone}`}
+        // 다크 톤 시트는 토큰까지 다크로 뒤집는다 — iOS .preferredColorScheme(.dark) 시트 대응.
+        data-theme={tone === 'dark' ? 'dark' : undefined}
+        role="dialog"
+        aria-modal="true"
+      >
         <div className="sheet__grabber" />
         {title && <h2 className="sheet__title">{title}</h2>}
         <div className="sheet__body">{children}</div>

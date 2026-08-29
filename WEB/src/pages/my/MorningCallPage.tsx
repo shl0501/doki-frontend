@@ -96,12 +96,6 @@ export default function MorningCallPage() {
           </div>
         </div>
 
-        {/* 웹 한정 안내. iOS 는 로컬 알림을 실제로 예약한다. */}
-        <p className="morning__web-note">
-          <Icon name="info" size={13} filled />
-          웹에서는 알림을 보낼 수 없어 예약만 저장돼요. 앱에서 신청하면 아침에 실제로 울려요.
-        </p>
-
         {girlfriends.length === 0 ? (
           <p className="morning__empty">
             {isLoaded

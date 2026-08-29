@@ -32,7 +32,6 @@ export default function MyPage() {
 
   const authStatus = useAuthStore((state) => state.status)
   const member = useAuthStore((state) => state.member)
-  const signOut = useAuthStore((state) => state.signOut)
   const applyStages = useStageStore((state) => state.apply)
   const stages = useStageStore((state) => state.stages)
   const schedules = useMorningCallStore((state) => state.schedules)
@@ -328,25 +327,6 @@ export default function MyPage() {
               <Icon name="chevron_right" size={12} bold color="var(--secondary-text)" />
             </button>
           ))}
-
-          {/* 웹 전용: 브라우저에는 앱을 지우는 행위가 없어 여기서 나갈 길이 필요하다. */}
-          <button
-            type="button"
-            className="my__menu-row my__menu-row--destructive"
-            onClick={() => {
-              signOut()
-              navigate('/login', { replace: true })
-            }}
-          >
-            <span className="my__menu-icon">
-              <Icon name="logout" size={16} bold />
-            </span>
-            <span className="my__menu-text">
-              <strong>로그아웃</strong>
-              <span>{authStatus === 'guest' ? '게스트 세션을 지웁니다' : '이 브라우저에서 로그아웃합니다'}</span>
-            </span>
-            <Icon name="chevron_right" size={12} bold />
-          </button>
         </div>
       </section>
 

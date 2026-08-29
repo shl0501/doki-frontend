@@ -29,6 +29,25 @@
   background: rgba(0, 0, 0, 0.4);
 }
 
+/* 영상을 끝까지 안 보고도 결과를 여는 길 (iOS skipButton) */
+.call-result__skip {
+  position: absolute;
+  right: 16px;
+  bottom: 40px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .call-result__card {
   position: absolute;
   inset: 0;

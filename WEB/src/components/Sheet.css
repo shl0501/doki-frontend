@@ -32,7 +32,7 @@
   border-top-left-radius: 20px;
   border-top-right-radius: 20px;
   border-top: 1px solid var(--border);
-  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.3);
   animation: sheet-rise 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 
@@ -51,15 +51,20 @@
 .sheet--dark {
   background: #14161a;
   color: #fff;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55);
 }
 
 .sheet__grabber {
   width: 36px;
   height: 5px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.28);
+  background: color-mix(in srgb, var(--secondary-text) 45%, transparent);
   margin: 8px auto 4px;
   flex: none;
+}
+
+.sheet--dark .sheet__grabber {
+  background: rgba(255, 255, 255, 0.28);
 }
 
 .sheet__title {

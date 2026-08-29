@@ -11,18 +11,26 @@ import './CallResultView.css'
  *
  * 결과 영상을 끝까지 보여준 뒤 축포와 함께 문구를 띄운다. 좌상단 뒤로가기는 영상이
  * 도는 동안에도 띄운다 — 재생이 끝났다는 신호가 안 오면 나갈 방법이 아예 없어진다.
+ * 우하단 "결과 바로 보기"는 영상을 끝까지 안 보고도 결과를 여는 길이다(영상은 뒤에서
+ * 계속 흐른다).
  *
- * 영상은 iOS 번들의 `result_success.mp4` / `result_fail.mp4` 를 그대로 옮겨 왔다.
- * 못 받으면(`onError`) 곧바로 카드를 띄운다 — 검은 화면에 갇히지 않게.
+ * 영상은 서버가 준 `result_video_url`(캐릭터·단계별 결말)이 우선이고, 없거나 못 틀면
+ * iOS 번들에서 옮겨 온 `result_success.mp4` / `result_fail.mp4` 로 떨어진다.
  */
 export type CallOutcome = 'success' | 'fail'
 
 interface CallResultViewProps {
   outcome: CallOutcome
+  /** 서버가 준 결말 영상. null 이면 번들 기본 영상으로 떨어진다. */
+  videoUrl: string | null
   characterName: string
-  /** 이번 통화로 통과한 단계. 보상 문구와 다음 미션을 여기서 뽑는다. */
+  /** 이번 통화로 통과한 단계. 보상 문구를 여기서 뽑는다. */
   stage: number
+  /** 이어서 갈 단계 이름. 마지막 단계였으면 null 이고, 그러면 넘어가기 버튼도 없다. */
+  nextStageName: string | null
   onRetry: () => void
+  /** 성공했을 때 다음 단계로 통화를 새로 건다. */
+  onNextStage: () => void
   /** 실패했을 때 프로필로 보낸다 — 뭘 좋아하는지 읽고 오라는 안내와 짝이다. */
   onProfile: () => void
   onClose: () => void
@@ -30,18 +38,26 @@ interface CallResultViewProps {
 
 export function CallResultView({
   outcome,
+  videoUrl,
   characterName,
   stage,
+  nextStageName,
   onRetry,
+  onNextStage,
   onProfile,
   onClose,
 }: CallResultViewProps) {
   const [finished, setFinished] = useState(false)
   const [burst, setBurst] = useState(0)
+  /** 서버 영상이 안 틀리면 번들로 한 번 더 시도한다. */
+  const [useFallbackVideo, setUseFallbackVideo] = useState(videoUrl === null)
 
   const reward = missionReward(stage)
+  const bundled =
+    outcome === 'success' ? '/media/call-result-success.mp4' : '/media/call-result-fail.mp4'
+  const src = useFallbackVideo || !videoUrl ? bundled : videoUrl
 
-  /** 영상이 끝난(또는 못 튼) 순간이 곧 카드가 뜨는 순간이다. 축포도 여기서 같이 튄다. */
+  /** 영상이 끝났을 때와 건너뛰기가 같은 길로 들어온다 — 가드가 있어 두 번 뜨지 않는다. */
   const reveal = () => {
     if (finished) return
     setFinished(true)
@@ -49,16 +65,21 @@ export function CallResultView({
   }
 
   return (
-    <div className="call-result">
+    <div className="call-result" data-theme="dark">
       <video
+        key={src}
         className="call-result__video"
-        src={outcome === 'success' ? '/media/call-result-success.mp4' : '/media/call-result-fail.mp4'}
+        src={src}
         autoPlay
         muted
         playsInline
         preload="auto"
         onEnded={reveal}
-        onError={reveal}
+        onError={() => {
+          // 서버 영상이 죽었으면 번들로 갈아탄다. 번들마저 못 틀면 바로 카드를 연다.
+          if (!useFallbackVideo && videoUrl) setUseFallbackVideo(true)
+          else reveal()
+        }}
       />
 
       {finished && <div className="call-result__dim" />}
@@ -68,6 +89,13 @@ export function CallResultView({
       <button type="button" className="call-result__back icon-btn" aria-label="닫기" onClick={onClose}>
         <Icon name="chevron_left" size={18} bold />
       </button>
+
+      {!finished && (
+        <button type="button" className="call-result__skip" onClick={reveal}>
+          <Icon name="skip_next" size={13} filled bold />
+          결과 바로 보기
+        </button>
+      )}
 
       {finished && (
         <div className="call-result__card fade-in">
@@ -93,18 +121,14 @@ export function CallResultView({
           </div>
 
           <div className="call-result__actions">
-            {outcome === 'success' && reward.next && (
-              <button type="button" className="call-result__next" onClick={onRetry}>
-                <Icon name={reward.next.icon} size={14} filled bold />
+            {outcome === 'success' && nextStageName && (
+              <button type="button" className="call-result__next" onClick={onNextStage}>
+                <Icon name="arrow_outward" size={16} filled bold />
                 <span className="call-result__next-text">
-                  <small>다음 미션</small>
-                  <strong>{reward.next.title}</strong>
+                  <strong>다음 스테이지로 넘어가기</strong>
+                  <small>{nextStageName}</small>
                 </span>
                 <div className="spacer" />
-                <span className="call-result__cost">
-                  <Icon name="diamond" size={10} filled />
-                  {RETRY_CREDIT_COST}
-                </span>
               </button>
             )}
 

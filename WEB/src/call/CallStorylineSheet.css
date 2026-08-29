@@ -1,86 +1,148 @@
+/* 통화 전 이야기/규칙 시트 — 2장 페이저 (iOS CallStorylineSheet, 다크 고정) */
+
 .storyline {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
   color: #fff;
 }
 
-.storyline__hero {
-  position: relative;
-  height: 260px;
-  overflow: hidden;
-}
+/* ---------- 고정 머리 ---------- */
 
-.storyline__hero video,
-.storyline__hero img,
-.storyline__hero-blank {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  background: #0a0a0c;
-}
-
-.storyline__hero-scrim {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 160px;
-  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.5), #14161a);
-}
-
-.storyline__hero-lock-dim {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.4);
-}
-
-.storyline__hero-caption {
-  position: absolute;
-  left: 22px;
-  right: 22px;
-  bottom: 4px;
+.storyline__header {
+  flex: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-
-.storyline__badges {
-  display: flex;
+  align-items: flex-start;
   gap: 6px;
+  padding: 8px 22px 16px;
 }
 
 .storyline__badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
   height: 24px;
   padding: 0 10px;
   border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.18);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.1);
   font-size: 11px;
   font-weight: 700;
+  color: rgba(255, 255, 255, 0.75);
 }
 
-.storyline__badge--lock {
-  background: rgba(0, 0, 0, 0.45);
-}
-
-.storyline__hero-caption h2 {
+.storyline__header h2 {
   font-size: 28px;
   font-weight: 700;
 }
 
-.storyline__details {
+/* ---------- 페이저 ---------- */
+
+.storyline__pager {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
-  flex-direction: column;
-  gap: 22px;
-  padding: 18px 22px 24px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
 }
 
-.storyline__logline {
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 1.5;
+.storyline__pager::-webkit-scrollbar {
+  display: none;
 }
+
+.storyline__page {
+  flex: none;
+  width: 100%;
+  scroll-snap-align: start;
+  overflow-y: auto;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0 22px 28px;
+}
+
+.storyline__page::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---------- 앞장: 규칙 ---------- */
+
+.storyline__objective {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--r-row);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.storyline__objective-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(255, 87, 137, 0.15);
+  color: var(--romance);
+}
+
+.storyline__objective-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.storyline__objective-text small {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.storyline__objective-text strong {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.storyline__rule {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.storyline__rule-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.storyline__rule-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.storyline__rule-text strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.storyline__rule-text span {
+  font-size: 13px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+/* ---------- 뒷장: 이야기 ---------- */
 
 .storyline__chips {
   display: flex;
@@ -100,98 +162,37 @@
   color: rgba(255, 255, 255, 0.7);
 }
 
-/* 왼쪽 세로선으로 묶어 '순서대로 이어지는 이야기'로 읽히게 한다. */
-.storyline__beats {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.storyline__beats li {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.storyline__beats li:not(:last-child)::before {
-  content: '';
-  position: absolute;
-  left: 11px;
-  top: 22px;
-  bottom: -14px;
-  width: 1px;
-  background: rgba(255, 255, 255, 0.15);
-}
-
-.storyline__beat-num {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  flex: none;
-  border-radius: 50%;
-  background: rgba(51, 168, 133, 0.22);
-  color: var(--call-green);
-  font-size: 11px;
-  font-weight: 700;
-  z-index: 1;
-}
-
-.storyline__beat-text {
-  padding-top: 2px;
-  font-size: 14px;
-  line-height: 1.55;
-  color: rgba(255, 255, 255, 0.8);
-}
-
-.storyline__objective {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px;
-  border-radius: var(--r-row);
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.storyline__objective-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  flex: none;
-  border-radius: 50%;
-  background: rgba(51, 168, 133, 0.15);
-  color: var(--call-green);
-}
-
-.storyline__objective-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.storyline__objective-text small {
-  font-size: 11px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.5);
-}
-
-.storyline__objective-text strong {
+.storyline__paragraph {
   font-size: 15px;
-  font-weight: 700;
+  line-height: 1.75;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+/* ---------- 페이지 점 + CTA ---------- */
+
+.storyline__dots {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 0 2px;
+}
+
+.storyline__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.25);
+  transition: background 0.2s ease-out;
+}
+
+.storyline__dot.is-on {
+  background: #fff;
 }
 
 .storyline__cta-bar {
   flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   padding: 10px 22px 12px;
-  background: #14161a;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .storyline__cta {
@@ -199,23 +200,17 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
+  width: 100%;
   height: 54px;
   border-radius: var(--r-pill);
-  background: var(--call-button-gradient);
+  background: var(--romance-rose);
   color: #fff;
   font-size: 16px;
   font-weight: 700;
 }
 
-.storyline__cta:disabled {
+.storyline__cta.is-locked {
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.15);
   color: rgba(255, 255, 255, 0.45);
-}
-
-.storyline__close {
-  height: 40px;
-  font-size: 14px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.6);
 }

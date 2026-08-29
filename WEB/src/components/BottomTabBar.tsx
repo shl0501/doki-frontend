@@ -54,12 +54,12 @@ const TABS: Tab[] = [
   },
 ]
 
-export function BottomTabBar() {
+export function BottomTabBar({ floating = false }: { floating?: boolean } = {}) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
 
   return (
-    <nav className="tabbar" aria-label="주요 메뉴">
+    <nav className={`tabbar${floating ? ' tabbar--floating' : ''}`} aria-label="주요 메뉴">
       <div className="tabbar__card">
         {TABS.map((tab) => {
           const active = tab.match.some(

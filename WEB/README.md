@@ -56,15 +56,25 @@ npm run lint              # oxlint (경고는 허용, 에러는 0)
 | `VITE_GOOGLE_WEB_CLIENT_ID` | 빈 값 | 없으면 구글 버튼이 아예 안 뜬다(게스트는 그대로 동작). |
 | `VITE_KAKAO_JS_KEY` | 빈 값 | 없으면 카카오 버튼이 안 뜬다. |
 | `VITE_SPEECH_BRIDGE_POLL` | `0` | `1` 이면 발화 감지에 audio-bridge 폴링을 병행한다(iOS 패리티 비교용 디버그). |
+| `VITE_TTS_DELIVERY` | `pull` | TTS 배송 전략. `pull`(기본, `/voice` 제품 API 로 발화 등록) 또는 `bridge`(iOS 원형 — `/bridge/speak`). |
+| `VOICE_API_TOKEN` | 빈 값 | `/voice` 프록시가 **서버 사이드에서** 주입하는 Bearer 토큰. `VITE_` 접두어가 없어 번들에 실리지 않는다. |
+
+### 테마
+
+기본은 **라이트(iOS `AppTheme` 패리티)** 다. 기존 몰입형 다크는 토큰 세트로 남아 있어
+`localStorage['dokilabs.theme']='dark'` 또는 `?theme=dark` 로 전환된다(`src/theme/theme.ts`).
+iOS 에 토글 UI 가 없으므로 웹에도 없다. iOS 가 화면 단위로 다크를 강제하는 곳(로그인·탐색·
+숏츠·프로필·통화·연결·결과·다크 시트)은 그 화면 루트의 `data-theme="dark"` 가 같은 일을 한다.
 
 ### 프록시가 필수인 이유
 
-`vite.config.ts` 가 세 대상을 같은 오리진으로 끌어온다.
+`vite.config.ts` 가 네 대상을 같은 오리진으로 끌어온다.
 
 ```
 /api      → http://127.0.0.1:8000   (rewrite 없음 — 실제 경로가 /api/v1/...)
 /gateway  → http://127.0.0.1:8090   (접두어 제거)
 /bridge   → http://127.0.0.1:8099   (접두어 제거)
+/voice    → http://127.0.0.1:8787   (접두어 제거, Authorization 서버 주입)
 ```
 
 backend2 에는 CORS 미들웨어가 있지만 **streaming-gateway 와 audio-bridge 에는 없다.**
@@ -138,10 +148,13 @@ src/
 
 ### 라우팅
 
+`AuthGate` 는 iOS `AppRootView` 의 3-way 게이트를 재현한다: 동의 기록 없는 **회원** →
+약관 동의 화면(제자리 렌더, 전 경로 차단) / 회원·게스트 → 앱 / 그 외 → `/login`.
+
 | Route | iOS | 하단바 |
 |---|---|---|
 | `/login` | LoginView | – |
-| `/explore` | .explore | 숨김 |
+| `/explore` | .explore | **투명 오버레이**(iOS overlayHeight 74) |
 | `/search`, `/search/results?q=` | .search(Results) | 표시 |
 | `/shorts`, `/shorts/player?start=` | .shorts, .shortsPlayer | 표시 / 숨김 |
 | `/chat`, `/chat/:characterId`, `/following` | .chat, .chatRoom, .following | 표시 / 숨김 / 숨김 |
@@ -151,6 +164,11 @@ src/
 
 connecting→video 가 `replace` 라 history 는 `[원래 화면, 픽커, 통화]` 가 된다.
 통화 종료 시 `navigate(-2)` 가 픽커 이전 화면으로 정확히 돌아간다(iOS `videoCallReturnScreen` 재현).
+
+**여자친구는 픽커를 건너뛴다**(iOS `openVideoCall`): `src/call/openVideoCall.ts` 가
+`available_stages` 에서 직전 스테이지를 뺀 하나를 뽑아(`lastCallStage`) 바로
+`/connecting?stage=N&direct=1` 로 간다. `direct=1` 은 `/video` 까지 전달돼 뒤로가기가
+`-1` 이 된다.
 
 ---
 
@@ -165,13 +183,17 @@ connecting→video 가 `replace` 라 history 는 `[원래 화면, 픽커, 통화
       → POST /bridge/session {client_id, session_id, instance_url}
       → ontrack: <audio muted> 부착 + WebAudio(Source→Analyser→Gain→destination)
 
-턴    POST /conversations/{id}/messages {message, stage, tts_client_id?}   (60s)
-      → replies[] 자막
-      → 연결됨 ? 문장별 POST /bridge/speak {client_id, text, voice_set:"1-ai"}
+턴    ① 스트리밍 우선: POST /conversations/{ref}/messages:stream (SSE, fetch 수동 파싱)
+         draft_delta → StreamTextPacer 로 자막 한 버블을 어절 단위로 키움(11자/초)
+                       + 완성 문장은 즉시 직렬 speechChain 으로 발화
+         output_ready → speechDispatchDone · followup-clip 선택 · drain 후 정본 정합
+      ② 404/409(미지원)면 기존 POST /conversations/{id}/messages 로 폴백.
+         부분 수신 뒤 오류면 재전송하지 않는다(이미 서버에 저장돼 있다).
+      → 연결됨 ? 문장별 발화(pull: /voice 등록, bridge: POST /bridge/speak)
                : 응답 audio_url 을 <audio> 로 재생
-      → POST /characters/{id}/followup-clip (8s)
-           kind "speaking" → 즉시 1.0배속, 소리 멎으면 컷
-           kind "emotion"  → 물려 두고 ON→OFF 엣지에 1.35배속
+      → POST /characters/{id}/followup-clip {reply_text, user_message, stage} (8s)
+           kind "speaking" → 즉시 1.0배속, 무음 0.8s + 발송 완료 후 컷
+           kind "emotion"  → **고른 즉시** 1.4배속(iOS onFirstFrame 즉시 재생)
 
 정리  speechActivity.detach · 타이머 clear · DELETE /gateway/api/session/{id} · pc.close
       · AudioContext.close   (탭 종료는 pagehide 에서 keepalive DELETE)
@@ -209,23 +231,33 @@ connecting→video 가 `replace` 라 history 는 `[원래 화면, 픽커, 통화
    재발급하고 정확히 한 번 재시도한다.
 9. **`GET /conversations/{id}/messages` 는 최신순으로 온다.** `api/conversationApi.ts` 가
    뒤집는다(iOS 와 같은 자리).
+10. **`.divider`(통화 시작/종료 구분선) 버블은 생성되지 않는다.** 라이브 iOS 도 샘플
+    픽스처에만 있고 실제로 만들지 않는다 — 렌더 코드만 남겨 뒀다.
+11. **보너스 스테이지(4+)는 반쪽이다.** 여자친구 자동 픽이 1..3 밖을 뽑으면 픽커로
+    폴백하고, 옷장의 보너스 카드는 no-op 이다 — iOS `CallStage.all`(1..3 고정)과 같은
+    버그까지 맞췄다.
+12. **프로필의 하트(팔로우)는 웹이 API 를 부른다.** iOS `ProfileView.toggleFollow` 는
+    로컬 상태만 바꾼다(탐색 카드에서는 iOS 도 API 를 부른다). iOS 쪽 누락으로 보고
+    웹은 서버 계약을 따른다.
+13. **동의 기록은 기기(localStorage)에만 남는다.** iOS `ConsentStore`(UserDefaults)와
+    같다 — 백엔드 동의 API 가 생기면 양쪽에서 서버 전송을 추가한다.
 
 ### 웹이라서 다른 것 (의도한 차이)
 
 1. **숏츠·탐색 영상은 음소거로 시작한다.** 브라우저 자동재생 정책이라 피할 수 없다.
-   플레이어는 처음 한 번 "소리 켜기" 버튼을 띄운다.
-2. **통화 화면의 "말하는 중" 배지가 실제 소리를 따른다.** iOS 는 마이크 버튼으로 켜고 끄는
-   수동 토글이었다. 브라우저는 원격 스트림의 RMS 를 잴 수 있어서 클립 엔진이 쓰는 신호를
-   그대로 배지에 물렸다. 그 자리의 버튼은 **소리 끄기**가 됐다(수신 전용 통화라 마이크가
-   할 일이 없다).
-3. **모닝콜은 저장만 된다.** 브라우저는 탭이 닫혀 있으면 아침에 아무 일도 못 한다.
-   예약된 척하지 않고 화면이 이 사실을 명시한다. Web Push 가 붙으면 그 안내를 걷어낸다.
-4. **미디어 캐시가 메모리다.** iOS 는 디스크에 2GB 까지 두지만 웹은 `fetch → Blob →
+   소리는 iOS 와 같은 자리의 레일 음소거 토글로 켠다.
+2. **모닝콜은 저장만 된다.** iOS 는 로컬 알림을 실제로 예약하지만 브라우저는 탭이 닫혀
+   있으면 아침에 아무 일도 못 한다(Web Push 는 스코프 밖).
+3. **미디어 캐시가 메모리다.** iOS 는 디스크에 2GB 까지 두지만 웹은 `fetch → Blob →
    objectURL` 이라 탭이 살아 있는 동안만 유지되고 상한도 훨씬 작다(LRU revoke).
-5. **탐색 화면에 검색 버튼을 하나 뒀다.** iOS 에는 `.search` 로 가는 버튼이 어디에도 없어
-   사실상 닿을 수 없는 화면이었다. URL 라우트에서는 닿을 길이 없으면 죽은 경로가 된다.
-6. **MY 탭에 로그아웃 행을 추가했다.** 브라우저에는 앱을 지우는 행위가 없다.
-   (설정 상세 화면의 로그아웃은 iOS 와 같은 자리에 그대로 있다.)
+4. **구글 버튼은 GIS 공식 렌더 버튼이다.** iOS 식 흰 캡슐로 못 바꾼다 — 백엔드가 ID
+   토큰을 소비하고, 커스텀 버튼 + `prompt()` 는 서드파티 쿠키 차단 환경에서 조용히
+   실패하며, 렌더 버튼 재스타일은 브랜딩 약관 위반이다.
+5. **알림 설정의 시스템 행이 안내로만 남는다.** iOS 는 OS 설정 딥링크였다.
+
+(예전의 웹 전용 추가물 — 탐색 검색 버튼·MY 로그아웃 행·일회성 "소리 켜기" 오버레이·
+오디오 기반 "말하는 중" 배지 — 는 iOS 패리티로 제거했다. 마이크 버튼은 iOS 와 같은
+장식용 토글이고, 발화 감지는 클립 컷 타이밍에만 쓴다.)
 
 ---
 

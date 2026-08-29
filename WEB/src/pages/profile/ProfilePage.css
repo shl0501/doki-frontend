@@ -204,6 +204,27 @@
   box-shadow: 0 4px 16px rgba(255, 87, 137, 0.3);
 }
 
+/* 팔로우 후 추천 밴드 (iOS recommendedSection — 목록은 서버 준비 전이라 비어 있다) */
+.profile__recommended {
+  padding: 18px 16px;
+  background: #000;
+}
+
+.profile__recommended-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.profile__recommended-title .ms {
+  color: var(--romance);
+}
+
+/* 초록은 '기능으로서의 통화' 색 — 여기서 거는 건 관계를 올리려는 시도라
+ * 탐색 카드와 같은 장미빛(romanceRose)을 쓴다 (iOS ProfileView). */
 .profile__call-cta {
   display: flex;
   align-items: center;
@@ -213,12 +234,20 @@
   margin-top: 10px;
   padding: 0 16px;
   border-radius: var(--r-pill);
-  background: var(--call-button-gradient);
+  background: var(--romance-rose);
   border: 1px solid rgba(255, 255, 255, 0.25);
-  box-shadow: var(--shadow-call);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
   color: #fff;
   font-size: 16px;
   font-weight: 700;
+}
+
+/* 준비 안 된 캐릭터는 회색으로 눕힌다. */
+.profile__call-cta:disabled {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: none;
+  color: rgba(255, 255, 255, 0.55);
 }
 
 .profile__call-card:not(.is-gf) .profile__call-cta {

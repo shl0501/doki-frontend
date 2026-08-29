@@ -71,11 +71,13 @@ export const callApi = {
   pickFollowupClip: async (
     characterId: number,
     replyText: string,
-    stage?: number | null,
-    signal?: AbortSignal,
+    options: { userMessage?: string | null; stage?: number | null; signal?: AbortSignal } = {},
   ): Promise<FollowupPick | null> => {
+    const { userMessage, stage, signal } = options
     if (replyText.trim().length === 0) return null
     const body: Record<string, unknown> = { reply_text: replyText }
+    // 사용자 발화도 함께 넘긴다(iOS FollowupClipAPI.pick) — 맥락이 있어야 잘 고른다.
+    if (userMessage && userMessage.length > 0) body.user_message = userMessage
     if (stage != null) body.stage = stage
     try {
       return await apiFetch<FollowupPick>(`/api/v1/characters/${characterId}/followup-clip`, {

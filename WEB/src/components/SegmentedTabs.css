@@ -2,7 +2,8 @@
   display: flex;
   padding: 4px;
   gap: 0;
-  background: rgba(22, 24, 29, 0.6);
+  background: var(--muted-fill);
+  border: 1px solid var(--border);
   border-radius: var(--r-pill);
 }
 
@@ -37,7 +38,7 @@
   height: 19px;
   line-height: 19px;
   border-radius: var(--r-pill);
-  background: rgba(139, 147, 161, 0.16);
+  background: color-mix(in srgb, var(--secondary-text) 16%, transparent);
   color: var(--secondary-text);
 }
 

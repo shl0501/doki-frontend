@@ -81,7 +81,7 @@ export function GalleryViewer({ posts, startIndex, onClose }: GalleryViewerProps
   }
 
   return (
-    <div className="gallery-viewer">
+    <div className="gallery-viewer" data-theme="dark">
       <div className="gallery-viewer__scroller" ref={scroller}>
         {posts.map((post) => (
           <div key={post.id} className="gallery-viewer__page" ref={register(post.id)}>

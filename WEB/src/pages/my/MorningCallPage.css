@@ -54,24 +54,6 @@
   color: rgba(255, 255, 255, 0.85);
 }
 
-.morning__web-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  padding: 12px 14px;
-  border-radius: var(--r-row);
-  background: var(--muted-fill);
-  border: 1px solid var(--border);
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--secondary-text);
-}
-
-.morning__web-note .ms {
-  margin-top: 2px;
-  flex: none;
-}
-
 .morning__empty {
   padding: 10px 0;
   font-size: 13px;

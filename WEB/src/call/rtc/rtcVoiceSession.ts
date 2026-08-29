@@ -113,6 +113,7 @@ export class RtcVoiceSession {
           username: server.username ?? undefined,
           credential: server.credential ?? undefined,
         })),
+        iceTransportPolicy: config.force_relay ? 'relay' : 'all',
       })
       this.pc = pc
 

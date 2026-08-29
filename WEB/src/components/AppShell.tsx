@@ -10,7 +10,6 @@ import { Toast } from './Toast'
  * iOS 는 `screen` enum 을 봤고 웹은 경로를 본다 — 목록 자체는 같다.
  */
 function hidesBottomBar(pathname: string): boolean {
-  if (pathname.startsWith('/explore')) return true
   if (pathname.startsWith('/shorts/player')) return true
   if (pathname.startsWith('/characters/')) return true
   if (pathname.startsWith('/following')) return true
@@ -32,16 +31,22 @@ function ownsScroll(pathname: string): boolean {
   )
 }
 
+/** 탐색에서는 탭바를 사진 위에 투명하게 띄운다 (iOS ContentView.overlaysBottomBar). */
+function overlaysBottomBar(pathname: string): boolean {
+  return pathname.startsWith('/explore')
+}
+
 export function AppShell() {
   const { pathname } = useLocation()
-  const showsBar = !hidesBottomBar(pathname)
+  const overlays = overlaysBottomBar(pathname)
+  const showsBar = overlays || !hidesBottomBar(pathname)
 
   return (
     <div className="app-canvas">
       <div className={`app-screen${ownsScroll(pathname) ? ' app-screen--fixed' : ''}`}>
         <Outlet />
       </div>
-      {showsBar && <BottomTabBar />}
+      {showsBar && <BottomTabBar floating={overlays} />}
       <Toast />
     </div>
   )

@@ -3,14 +3,13 @@ import { useNavigate } from 'react-router-dom'
 import { SwipeDeck } from './SwipeDeck'
 import { HeartBurst } from '../../components/HeartBurst'
 import { Icon } from '../../components/Icon'
-import { BackCircleButton } from '../../components/ScreenHeader'
 import { characterApi } from '../../api/characterApi'
 import { exploreApi } from '../../api/exploreApi'
+import { openVideoCall } from '../../call/openVideoCall'
 import type { ExploreCharacter } from '../../api/types'
-import { CHAT_LOCKED_TOAST, EXPLORE_PREFERRED_ORDER } from '../../config/constants'
+import { EXPLORE_PREFERRED_ORDER } from '../../config/constants'
 import { displayTags, orderExplore } from '../../domain/exploreTags'
 import { useStageStore } from '../../stores/stageStore'
-import { showToast } from '../../stores/toastStore'
 import './ExplorePage.css'
 
 const CARD_INDEX_KEY = 'explore.cardIndex'
@@ -112,45 +111,20 @@ export default function ExplorePage() {
     [current, feed.length],
   )
 
-  const openChat = useCallback(() => {
-    if (!current) return
-    if (isGirlfriend) navigate(`/chat/${current.id}`)
-    else showToast(CHAT_LOCKED_TOAST, 'lock')
-  }, [current, isGirlfriend, navigate])
+  /** 서버가 준비됐다고 한 캐릭터만 통화를 연다. 값이 없으면(구 응답) 열어 둔다. */
+  const callEnabled = current?.call_enabled ?? true
+  /** 여자친구면 그냥 거는 전화라 카메라, 아니면 마음을 얻으러 가는 길이라 하트다. */
+  const callIcon = !callEnabled ? 'videocam_off' : isGirlfriend ? 'videocam' : 'favorite'
 
   return (
-    <div className="explore">
+    <div className="explore" data-theme="dark">
       <SwipeDeck feed={feed} index={index} onAdvance={onAdvance} onDoubleTap={onDoubleTap} />
-
-      <div className="explore__back">
-        <BackCircleButton />
-      </div>
-
-      {/*
-        검색 진입점. iOS 에는 `.search` 로 가는 버튼이 어디에도 없어 사실상 닿을 수 없는
-        화면이었다(SearchResultsView 의 뒤로가기로만 도달). 웹은 URL 라우트라 닿을 길이
-        없으면 죽은 경로가 되므로 여기에 하나 둔다.
-      */}
-      <button
-        type="button"
-        className="explore__search icon-btn"
-        aria-label="검색"
-        onClick={() => navigate('/search')}
-      >
-        <Icon name="search" size={18} bold />
-      </button>
 
       {current && (
         <div className="explore__info">
-          <div className="explore__name-row">
-            <h1 className="explore__name truncate">{current.name ?? ''}</h1>
-            {isGirlfriend && (
-              <span className="explore__gf-badge">
-                <Icon name="favorite" size={9} filled bold />
-                여자친구
-              </span>
-            )}
-            <div className="spacer" />
+          {/* 좋아요는 판 밖에 둔다. 통화·프로필과 나란히 앉으면 셋 다 같은
+              무게로 보이는데, 이건 넘기면서 툭 누르는 것이지 고르는 게 아니다. */}
+          <div className="explore__like-row">
             <button
               type="button"
               className={`explore__like${isLiked ? ' is-liked' : ''}`}
@@ -161,8 +135,18 @@ export default function ExplorePage() {
             </button>
           </div>
 
-          <div className="explore__meta">
+          {/* 관계는 이름보다 먼저 읽혀야 한다. */}
+          {isGirlfriend && (
+            <span className="explore__gf-badge">
+              <Icon name="favorite" size={9} filled bold />
+              여자친구
+            </span>
+          )}
+
+          <div className="explore__name-row">
+            <h1 className="explore__name truncate">{current.name ?? ''}</h1>
             {current.age && <span className="explore__age">{current.age}세</span>}
+            {current.age && current.job && <span className="explore__dot">·</span>}
             {current.job && <span className="explore__job">{current.job}</span>}
           </div>
 
@@ -176,31 +160,25 @@ export default function ExplorePage() {
             </div>
           )}
 
-          <button
-            type="button"
-            className="explore__cta"
-            onClick={() => navigate(`/call/${current.id}/stage`)}
-          >
-            <Icon name="videocam" size={13} filled />
-            {isGirlfriend ? '영상통화하기' : '통화 도전하기'}
-          </button>
-
+          {/* 아직 여자친구가 아니면 이 통화는 그냥 통화가 아니라 미션이다 —
+              이 화면에서 사람을 고르는 이유가 버튼에 적혀야 한다. */}
           <div className="explore__row">
             <button
               type="button"
-              className={`explore__secondary${isGirlfriend ? '' : ' is-locked'}`}
-              onClick={openChat}
+              className="explore__cta"
+              disabled={!callEnabled}
+              onClick={() => void openVideoCall(navigate, current.id)}
             >
-              <Icon name={isGirlfriend ? 'chat_bubble' : 'lock'} size={11} filled />
-              채팅하기
+              <Icon name={callIcon} size={13} filled bold />
+              {callEnabled ? (isGirlfriend ? '통화하기' : '여자친구 만들기') : '통화 준비 중'}
             </button>
+            {/* 프로필은 통화로 가기 전에 들르는 곳이라 속을 비우고 테두리만 남긴다. */}
             <button
               type="button"
-              className="explore__secondary"
+              className="explore__profile-btn"
               onClick={() => navigate(`/characters/${current.id}`)}
             >
-              <Icon name="person" size={11} filled />
-              프로필 보기
+              프로필
             </button>
           </div>
         </div>

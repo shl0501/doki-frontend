@@ -1,0 +1,62 @@
+/* 쇼츠 재생 진행 막대 (iOS VideoScrubBar) — 얇은 표시 + 24px 터치 영역 */
+
+.scrub {
+  position: relative;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.scrub__track,
+.scrub__fill {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 3px;
+  border-radius: var(--r-pill);
+  transition: height 0.15s ease-out;
+}
+
+.scrub__track {
+  left: 0;
+  right: 0;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.scrub__fill {
+  left: 0;
+  background: #fff;
+}
+
+.scrub.is-dragging .scrub__track,
+.scrub.is-dragging .scrub__fill {
+  height: 6px;
+}
+
+.scrub__handle {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transform: translateY(-50%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.scrub__time {
+  position: absolute;
+  top: -36px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 10px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

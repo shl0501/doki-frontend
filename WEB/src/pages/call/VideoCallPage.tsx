@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import { CallActionSheet } from '../../call/CallActionSheet'
 import { CallResultView, type CallOutcome } from '../../call/CallResultView'
+import { WardrobeSheet } from '../../call/WardrobeSheet'
 import { CallVideoStage } from '../../call/media/CallVideoStage'
 import { callMediaCache } from '../../call/media/callMediaCache'
 import { RtcVoiceSession } from '../../call/rtc/rtcVoiceSession'
@@ -11,14 +12,14 @@ import { peekAudioContext } from '../../call/rtc/audioContext'
 import { useCallTurn } from '../../call/useCallTurn'
 import { callApi } from '../../api/callApi'
 import { characterApi } from '../../api/characterApi'
-import type { CallAction, CallClips } from '../../api/types'
+import type { CallAction, CallClips, CallStageOption } from '../../api/types'
 import {
   ACTION_PLAY_DELAY_MS,
   CONFESS_AFTER_TURNS,
-  CONFESS_LINE,
   GIRLFRIEND_STAGE,
   MAX_TURNS,
   STAGE_NAMES,
+  TURN_RESULT_DELAY_MS,
 } from '../../config/constants'
 import { allCallStages } from '../../domain/callStage'
 import { missionObjective } from '../../domain/callMission'
@@ -29,21 +30,18 @@ import './VideoCallPage.css'
  * 영상통화. iOS `VideoCallView` 대응 — 이 앱에서 가장 많은 것이 동시에 도는 화면이다.
  *
  * ## 마운트 때 하는 일 (모두 병렬)
- *  - 포스터·클립·행동 로드
+ *  - 포스터·클립·행동 로드 (+ 여자친구면 옷장 목록과 다른 단계 대기 영상 프리페치)
  *  - `voice.connect()` — 회선을 미리 연다. 첫 답변이 올 때 열기 시작하면 그만큼 늦다.
  *  - `POST /conversations/{id}/calls` — 이번 판이 몇 단계에 도전하는지 서버가 박아 둔다.
  *    실패해도 통화는 계속된다(단계만 안 오른다).
  *
  * ## 언마운트 때 하는 일
  *  speechActivity detach · 타이머 clear · voice.close(+DELETE session) · AudioContext close.
- *  탭을 닫는 경우는 `pagehide` 에서 `keepalive` DELETE 로 보낸다 — 일반 fetch 는
- *  언로드 중에 죽는다.
+ *  탭을 닫는 경우는 `pagehide` 에서 `keepalive` DELETE 로 보낸다.
  *
- * ## iOS 와 다른 점 (의도한 것)
- *  - **"말하는 중" 배지가 실제 소리를 따른다.** iOS 는 마이크 버튼으로 켜고 끄는
- *    수동 토글이었다. 브라우저는 원격 스트림의 RMS 를 직접 잴 수 있어서, 그 신호를
- *    그대로 배지에 물렸다(클립 엔진이 쓰는 신호와 같은 것이다).
- *  - 그 자리의 버튼은 **소리 끄기**가 됐다. 수신 전용 통화라 마이크 버튼이 할 일이 없다.
+ * ## 마이크 버튼과 "말하는 중" 배지
+ *  iOS 와 같은 **장식용 토글**이다 — 수신 전용 통화라 진짜 마이크는 없다.
+ *  발화 감지(SpeechActivity)는 화면 요소가 아니라 클립 컷 타이밍에만 쓴다.
  */
 export default function VideoCallPage() {
   const { characterId = '' } = useParams()
@@ -51,19 +49,22 @@ export default function VideoCallPage() {
   const navigate = useNavigate()
   const numericId = Number.parseInt(characterId, 10)
   const stageIndex = Number.parseInt(searchParams.get('stage') ?? '', 10) || null
+  /** 여자친구 직행(픽커 생략) 여부. 뒤로가기 깊이가 달라진다. */
+  const isDirect = searchParams.get('direct') === '1'
 
   /**
    * 통화를 끝내면 **픽커 이전 화면**으로 돌아간다(iOS `videoCallReturnScreen` 재현).
    *
-   * connecting → video 가 replace 라 history 는 [원래 화면, 픽커, 통화] 다. 그래서 -2 다.
-   * 다만 이 주소로 새로고침해 들어오면 뒤에 아무것도 없다 — 그때는 앱 밖으로 나가지 않게
-   * 통화 탭으로 보낸다. (react-router 가 history.state.idx 에 깊이를 적어 둔다.)
+   * connecting → video 가 replace 라 history 는 [원래 화면, 픽커, 통화]다. 그래서 -2.
+   * 여자친구 직행은 픽커를 건너뛰어 [원래 화면, 통화]라 -1 이다. 이 주소로 새로고침해
+   * 들어오면 뒤에 아무것도 없다 — 그때는 앱 밖으로 나가지 않게 통화 탭으로 보낸다.
    */
   const goBackFromCall = useCallback(() => {
     const depth = (window.history.state as { idx?: number } | null)?.idx ?? 0
-    if (depth >= 2) navigate(-2)
+    const need = isDirect ? 1 : 2
+    if (depth >= need) navigate(-need)
     else navigate('/chat', { replace: true })
-  }, [navigate])
+  }, [isDirect, navigate])
 
   const applyStage = useStageStore((state) => state.applyOne)
   const memberStage = useStageStore((state) => {
@@ -79,6 +80,7 @@ export default function VideoCallPage() {
   const speech = useMemo(() => new SpeechActivity(), [])
 
   const [isConnected, setIsConnected] = useState(false)
+  /** 장식용 마이크 토글(iOS 패리티). 켜면 "말하는 중" 배지가 뜬다. */
   const [isSpeaking, setIsSpeaking] = useState(false)
 
   /* ------------------------------ 상태 ------------------------------ */
@@ -89,24 +91,37 @@ export default function VideoCallPage() {
   const [actions, setActions] = useState<CallAction[]>([])
   const [mood, setMood] = useState('good')
   const [cacheGeneration, setCacheGeneration] = useState(0)
-  const [muted, setMuted] = useState(false)
   const [showSubtitle, setShowSubtitle] = useState(true)
   const [showActions, setShowActions] = useState(false)
   const [input, setInput] = useState('')
   const [didConfess, setDidConfess] = useState(false)
   const [showConfessConfirm, setShowConfessConfirm] = useState(false)
   const [result, setResult] = useState<CallOutcome | null>(null)
+  /** 서버가 준 결말 영상. 캐릭터·단계마다 다르므로 번들 영상보다 이쪽이 우선이다. */
+  const [resultVideoUrl, setResultVideoUrl] = useState<string | null>(null)
+
+  /** 통화 중에 갈아입은 단계. null 이면 아직 시작값 그대로다. */
+  const [liveStage, setLiveStage] = useState<number | null>(null)
+  const activeStage = liveStage ?? stageIndex
+  /** 갈아입을 수 있는 단계들(서버가 세트 있는 것만 골라 준다)과 그 미리보기. */
+  const [wardrobe, setWardrobe] = useState<CallStageOption[]>([])
+  const [showWardrobe, setShowWardrobe] = useState(false)
 
   const callId = useRef<number | null>(null)
   const timers = useRef<number[]>([])
+  /** 판정을 받는 중. 답이 오기 전에 두 번 끝내지 않게 잠근다. */
+  const finishing = useRef(false)
+  const resultRef = useRef<CallOutcome | null>(null)
+  const didConfessRef = useRef(false)
+  const usedTurnsRef = useRef(0)
+  const finishRef = useRef<(guess: boolean) => void>(() => {})
+
+  useEffect(() => {
+    resultRef.current = result
+  }, [result])
 
   /* ---------------------- 무드 전환 → idle 프리페치 ---------------------- */
 
-  /**
-   * 좋은 클립 뒤엔 좋은 idle, 나쁜 클립 뒤엔 나쁜 idle 로 잇는다.
-   * 부수효과(프리페치)를 상태 updater 안에 넣지 않는다 — StrictMode 가 updater 를
-   * 두 번 부르면 같은 파일을 두 번 받는다.
-   */
   const onMoodChange = useCallback(
     (next: string) => {
       setMood(next)
@@ -116,13 +131,31 @@ export default function VideoCallPage() {
     [clips],
   )
 
+  /**
+   * 마지막 턴의 답까지 화면에 붙으면 판정으로 넘어간다 — iOS `finishIfTurnsExhausted`.
+   * 마지막 대사를 읽을 틈(2.2초)을 준다. 답이 뜨자마자 결과로 덮으면 무슨 말을
+   * 들었는지 모른 채 통화가 끝난다.
+   */
+  const onReplyLanded = useCallback(() => {
+    if (resultRef.current !== null || finishing.current || didConfessRef.current) return
+    if (isGirlfriend) return
+    if (usedTurnsRef.current < MAX_TURNS) return
+    const id = window.setTimeout(() => finishRef.current(false), TURN_RESULT_DELAY_MS)
+    timers.current.push(id)
+  }, [isGirlfriend])
+
   const turn = useCallTurn({
     characterId: numericId,
-    stage: stageIndex,
+    stage: activeStage,
     voice,
     speech,
     onMoodChange,
+    onReplyLanded,
   })
+
+  useEffect(() => {
+    usedTurnsRef.current = turn.usedTurns
+  }, [turn.usedTurns])
 
   /* ------------------------------ 마운트 ------------------------------ */
 
@@ -139,9 +172,7 @@ export default function VideoCallPage() {
 
   useEffect(() => {
     speech.start()
-    const dispose = speech.onTransition(setIsSpeaking)
     return () => {
-      dispose()
       speech.detach()
     }
   }, [speech])
@@ -153,11 +184,29 @@ export default function VideoCallPage() {
     const controller = new AbortController()
 
     // 포스터를 먼저 깔아 첫 프레임 전까지 검은 화면이 없게 한다.
+    // 여자친구면 같은 응답으로 옷장 목록까지 챙긴다(iOS loadWardrobe).
     void characterApi
       .profile(numericId, controller.signal)
       .then((detail) => {
         setName(detail.name ?? '')
         setPosterUrl(detail.profile_photo_url)
+        const stages = detail.stages ?? []
+        if (stages.length > 0) {
+          setWardrobe(stages)
+        } else if (detail.available_stages && detail.available_stages.length > 0) {
+          // 구버전 응답(목록만)이면 번호로 채워 둔다.
+          setWardrobe(
+            detail.available_stages.map((index) => ({
+              index,
+              label: `${index}단계`,
+              kind: 'relationship',
+              unlocked: true,
+              preview_url: detail.stage_preview_urls?.[String(index)] ?? null,
+              photo_url: null,
+              story: null,
+            })),
+          )
+        }
       })
       .catch(() => {})
 
@@ -199,6 +248,30 @@ export default function VideoCallPage() {
     return () => controller.abort()
   }, [numericId, stageIndex, voice])
 
+  /**
+   * 여자친구면 다른 열린 단계의 대기 영상을 한 편씩 미리 받아 둔다(iOS
+   * `prefetchWardrobeIdles`). 갈아입기는 **대기 영상이 손에 있어야** 즉시 바뀐다 —
+   * 단계당 한 편(약 7MB)이라 비용이 작다.
+   */
+  useEffect(() => {
+    if (!isGirlfriend || wardrobe.length === 0 || !Number.isFinite(numericId)) return
+    const others = wardrobe.filter(
+      (option) => (option.unlocked ?? true) && option.index !== activeStage,
+    )
+    for (const option of others) {
+      void callApi
+        .clips(numericId, option.index)
+        .then((loaded) => {
+          const first = loaded.idle?.good?.[0]?.url
+          if (first) callMediaCache.prefetch([first])
+        })
+        .catch(() => {})
+    }
+    // activeStage 는 의도적으로 뺀다 — 시작 시 1회면 충분하고, 갈아입을 때마다
+    // 전 단계를 다시 받을 이유가 없다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isGirlfriend, wardrobe, numericId])
+
   /* ------------------------------ 정리 ------------------------------ */
 
   useEffect(() => {
@@ -228,9 +301,15 @@ export default function VideoCallPage() {
   const canSend = input.trim().length > 0 && !turn.isSending && !turnsExhausted
 
   const stageName = useMemo(() => {
-    if (stageIndex === null) return null
-    return allCallStages(memberStage).find((item) => item.index === stageIndex)?.name ?? null
-  }, [stageIndex, memberStage])
+    if (activeStage === null) return null
+    return allCallStages(memberStage).find((item) => item.index === activeStage)?.name ?? null
+  }, [activeStage, memberStage])
+
+  /** 이번 통화를 깨면 이어질 단계. 마지막 단계였다면 넘어갈 곳이 없다. */
+  const nextStage = useMemo(() => {
+    const current = activeStage ?? memberStage ?? 1
+    return allCallStages(memberStage).find((item) => item.index === current + 1) ?? null
+  }, [activeStage, memberStage])
 
   const missionStage = memberStage ?? 1
   const idleUrls = useMemo(() => {
@@ -242,55 +321,74 @@ export default function VideoCallPage() {
 
   const latest = turn.messages[turn.messages.length - 1] ?? null
 
+  /** 갈아입기 버튼 — 여자친구이고 고를 게 둘 이상일 때만(iOS 규칙 그대로). */
+  const showsWardrobeButton =
+    isGirlfriend && wardrobe.filter((option) => option.unlocked ?? true).length > 1
+
   /* ------------------------------ 동작 ------------------------------ */
 
-  useEffect(() => {
-    voice.setMuted(muted)
-  }, [muted, voice])
-
   /**
-   * 통화를 끝내고 결과 화면으로 넘어간다.
+   * 통화를 끝내고 결과 화면으로 넘어간다 — iOS `finishConversation`.
    *
-   * 성패 기준은 아직 서버가 정하지 않는다(ADR-0015). 지금은 **고백했는지**로 가른다 —
-   * 이 화면에서 사용자가 하는 유일한 미션 행동이라서다.
+   * 판정은 서버 몫이다. 앱이 아는 건 고백했는지뿐이고(guess), chat-svc 가 run 을
+   * finalize 하면서 성패를 확정해 `mission_cleared` 로 돌려준다. 앱의 추측은 서버가
+   * 아무 말도 안 할 때(구 응답·오프라인)만 쓴다. 정산이 준 마지막 대사(final_dialogue)와
+   * 결과 영상(result_video_url)도 여기서 받는다.
    */
   const finishConversation = useCallback(
-    (cleared: boolean) => {
-      if (result !== null) return
-      setResult(cleared ? 'success' : 'fail')
+    (guess: boolean) => {
+      if (resultRef.current !== null || finishing.current) return
+      finishing.current = true
+
+      const settle = (cleared: boolean) => {
+        setResult(cleared ? 'success' : 'fail')
+        finishing.current = false
+      }
 
       const id = callId.current
-      if (id === null) return
+      if (id === null) {
+        settle(guess)
+        return
+      }
       callId.current = null
+
       void callApi
-        .end(id, cleared)
+        .end(id, guess)
         .then((outcome) => {
-          // 서버가 단계를 올리고, 올라간 값을 돌려준다.
+          const cleared = outcome.mission_cleared ?? guess
+          if (outcome.final_dialogue && outcome.final_dialogue.length > 0) {
+            turn.appendReply(outcome.final_dialogue)
+          }
           if (outcome.stage !== null && outcome.stage !== undefined) {
             applyStage(characterId, outcome.stage)
           }
+          setResultVideoUrl(outcome.result_video_url ?? null)
+          settle(cleared)
         })
         .catch(() => {
-          /* 여기서 실패하면 미션을 깼는데도 단계가 그대로다. */
+          // 여기서 실패하면 미션을 깼는데도 단계가 그대로다.
+          settle(guess)
         })
     },
-    [applyStage, characterId, result],
+    [applyStage, characterId, turn],
   )
 
+  useEffect(() => {
+    finishRef.current = finishConversation
+  }, [finishConversation])
+
   /**
-   * 고백은 결국 '특별한 한 마디'다. 별도 API 가 없으므로 대화 흐름을 그대로 태우고,
-   * 이번 통화에서 다시 못 하도록 잠근다. 서버가 받은 **뒤에** 결과로 넘어간다 —
-   * 보내기도 전에 넘기면 이번 판이 무엇으로 판정됐는지가 서버 기록과 어긋난다.
+   * 고백 — 채팅 라인을 보내지 않는다(iOS 현행). chat-svc 는 자유 텍스트로는 챕터를
+   * 끝내지 않는다 — 종료 API 가 저쪽 finalize 를 불러 성패를 받고, 캐릭터의 마지막
+   * 대사(수락·거절)도 거기서 온다.
    */
   const confess = useCallback(() => {
     if (!canConfess) return
     setShowConfessConfirm(false)
     setDidConfess(true)
-    void turn.send(CONFESS_LINE).then((ok) => {
-      if (ok) finishConversation(true)
-      else setDidConfess(false) // 전송 자체가 실패했으면 다시 시도할 수 있게
-    })
-  }, [canConfess, finishConversation, turn])
+    didConfessRef.current = true
+    finishConversation(true)
+  }, [canConfess, finishConversation])
 
   const send = useCallback(() => {
     if (!canSend) return
@@ -308,10 +406,65 @@ export default function VideoCallPage() {
    */
   const restart = useCallback(() => {
     setResult(null)
+    setResultVideoUrl(null)
     setDidConfess(false)
+    didConfessRef.current = false
     setInput('')
     turn.reset()
   }, [turn])
+
+  /** 성공 — 다음 단계로 통화를 새로 건다(iOS onNextStage → beginConnecting). */
+  const goNextStage = useCallback(() => {
+    if (!nextStage) return
+    navigate(`/call/${characterId}/connecting?stage=${nextStage.index}`, { replace: true })
+  }, [characterId, navigate, nextStage])
+
+  /**
+   * 통화 중에 세트를 갈아입는다 — iOS `changeStage`.
+   *
+   * **파일이 손에 들어온 뒤에 갈아 끼운다.** 세트를 먼저 물리면 플레이어가 캐시에 없는
+   * 원격 주소를 잡아 스트리밍으로 돌기 시작하는데, 그게 몇 초씩 버벅여 "느리다"로
+   * 보인다. 시작할 때 옷장 대기 영상을 미리 받아 두므로 대개 기다림이 0 이다.
+   *
+   * 보너스 스테이지(1..3 밖) 카드는 no-op 이다 — iOS 도 `CallStage.all`(1..3)에서
+   * 못 찾아 같은 동작이라 버그까지 맞췄다.
+   */
+  const changeStage = useCallback(
+    (index: number) => {
+      setShowWardrobe(false)
+      if (index === activeStage || !Number.isFinite(numericId)) return
+      const next = allCallStages(memberStage).find((item) => item.index === index)
+      if (!next) return
+
+      setLiveStage(index)
+      void (async () => {
+        let loaded: CallClips
+        try {
+          loaded = await callApi.clips(numericId, index)
+        } catch {
+          return
+        }
+        const idles = (loaded.idle?.good ?? []).map((clip) => clip.url).filter(Boolean)
+        if (idles[0]) {
+          // 못 받으면 3초에 포기하고 스트리밍으로라도 넘어간다 — 영영 안 바뀌는 것보다 낫다.
+          await callMediaCache.localUrl(idles[0], 3000)
+        }
+        setClips(loaded)
+        setMood('good')
+        setCacheGeneration((v) => v + 1)
+
+        // 곧 쓸 것들 먼저, 행동 목록도 단계마다 다르므로 같이 새로 받는다.
+        callMediaCache.prefetch([
+          ...(loaded.speaking ?? []).map((clip) => clip.url),
+          ...idles.slice(1),
+        ])
+        const acts = await callApi.actions(numericId, index).catch(() => [] as CallAction[])
+        setActions(acts)
+        callMediaCache.prefetch(acts.map((action) => action.url))
+      })()
+    },
+    [activeStage, memberStage, numericId],
+  )
 
   const pickAction = useCallback(
     (action: CallAction) => {
@@ -327,14 +480,14 @@ export default function VideoCallPage() {
   /* ------------------------------ 렌더 ------------------------------ */
 
   return (
-    <div className="videocall">
+    <div className="videocall" data-theme="dark">
       <CallVideoStage
         posterUrl={posterUrl}
         idleUrls={idleUrls}
         overlayUrl={turn.overlay?.url ?? null}
         overlayPlaying={turn.overlay?.playing ?? false}
         overlayRate={turn.overlay?.rate ?? 1}
-        muted={muted}
+        muted={false}
         onOverlayEnded={turn.handleOverlayEnded}
       />
 
@@ -422,13 +575,14 @@ export default function VideoCallPage() {
           >
             <Icon name="closed_caption" size={16} filled={showSubtitle} bold />
           </button>
+          {/* 장식용 마이크 토글(iOS 패리티) — 수신 전용 통화라 진짜 마이크는 없다. */}
           <button
             type="button"
-            className={`videocall__round videocall__round--lg${muted ? '' : ' is-on'}`}
-            aria-label={muted ? '소리 켜기' : '소리 끄기'}
-            onClick={() => setMuted((value) => !value)}
+            className={`videocall__round videocall__round--lg${isSpeaking ? ' is-on' : ''}`}
+            aria-label={isSpeaking ? '마이크 끄기' : '마이크 켜기'}
+            onClick={() => setIsSpeaking((value) => !value)}
           >
-            <Icon name={muted ? 'volume_off' : 'volume_up'} size={16} filled bold />
+            <Icon name={isSpeaking ? 'mic' : 'mic_off'} size={16} filled bold />
           </button>
           <button
             type="button"
@@ -438,6 +592,16 @@ export default function VideoCallPage() {
           >
             <Icon name="auto_fix_high" size={16} filled bold />
           </button>
+          {showsWardrobeButton && (
+            <button
+              type="button"
+              className="videocall__round videocall__round--lg"
+              aria-label="갈아입기"
+              onClick={() => setShowWardrobe(true)}
+            >
+              <Icon name="apparel" size={16} filled bold />
+            </button>
+          )}
 
           <textarea
             className="videocall__input"
@@ -473,6 +637,14 @@ export default function VideoCallPage() {
         onPick={pickAction}
       />
 
+      <WardrobeSheet
+        open={showWardrobe}
+        stages={wardrobe}
+        current={activeStage}
+        onClose={() => setShowWardrobe(false)}
+        onPick={changeStage}
+      />
+
       {showConfessConfirm && (
         <div className="videocall__dialog-root">
           <button
@@ -501,9 +673,12 @@ export default function VideoCallPage() {
       {result !== null && (
         <CallResultView
           outcome={result}
+          videoUrl={resultVideoUrl}
           characterName={name}
           stage={memberStage ?? 0}
+          nextStageName={nextStage?.name ?? null}
           onRetry={restart}
+          onNextStage={goNextStage}
           onProfile={() => navigate(`/characters/${characterId}`)}
           onClose={() => goBackFromCall()}
         />

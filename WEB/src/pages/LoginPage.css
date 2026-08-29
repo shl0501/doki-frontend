@@ -88,10 +88,19 @@
   opacity: 0.6;
 }
 
-/* GIS 가 그리는 버튼은 자체 스타일을 갖는다. 자리만 잡아 준다. */
+/*
+ * GIS 가 그리는 버튼은 자체 스타일을 갖는다. 자리만 잡아 준다.
+ *
+ * iOS 는 흰 캡슐(h54) 커스텀 버튼이지만 웹은 공식 renderButton 을 써야 한다 —
+ * 백엔드가 ID 토큰을 소비하고, 커스텀 버튼 + prompt() 는 서드파티 쿠키 차단
+ * 환경에서 조용히 실패하며, 렌더된 버튼의 재스타일은 Google 브랜딩 약관 위반이다.
+ * 폭을 카카오 캡슐과 맞추고 가운데 정렬해 시각 차이만 줄인다(transform 스케일 금지 —
+ * iframe 히트테스트가 깨진다).
+ */
 .login__google-slot {
   display: flex;
   justify-content: center;
+  width: 100%;
   min-height: 44px;
 }
 
@@ -125,32 +134,56 @@
   color: rgba(255, 255, 255, 0.55);
 }
 
-.login__error {
+/* 약관 링크 — iOS 마크다운 링크(doc://) 대응. 밑줄로 눌린다는 걸 알린다. */
+.login__terms button {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.8);
+  text-decoration: underline;
+}
+
+/* 로그인 실패 — iOS .alert 대응 모달 */
+.login__alert-root {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 40px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.login__alert {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  margin: 16px 24px 0;
-  padding: 14px 18px;
+  width: 100%;
+  max-width: 280px;
+  padding: 18px 18px 12px;
   border-radius: var(--r-row);
-  background: rgba(0, 0, 0, 0.7);
+  background: rgba(28, 30, 36, 0.96);
   border: 1px solid rgba(255, 255, 255, 0.15);
   color: #fff;
   text-align: center;
 }
 
-.login__error strong {
-  font-size: 14px;
+.login__alert strong {
+  font-size: 15px;
 }
 
-.login__error span {
+.login__alert span {
   font-size: 13px;
+  line-height: 1.5;
   color: rgba(255, 255, 255, 0.8);
 }
 
-.login__error button {
-  margin-top: 4px;
-  font-size: 13px;
+.login__alert button {
+  margin-top: 8px;
+  width: 100%;
+  height: 40px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 14px;
   font-weight: 700;
   color: var(--accent-blue);
 }

@@ -1,0 +1,75 @@
+import { useEffect, useState } from 'react'
+import { Sheet } from '../../components/Sheet'
+import { useAuthStore } from '../../stores/authStore'
+import { useConsentStore } from '../../stores/consentStore'
+import './SettingsSheets.css'
+
+/**
+ * 설정 > 알림 설정 — iOS `NotificationSettingsView` 대응.
+ *
+ * 마케팅 수신 토글은 동의 기록(consentStore)에 바로 쓴다. 시스템 알림 행은 iOS 가
+ * OS 설정 딥링크였던 자리 — 웹은 브라우저가 관리하므로 안내만 남긴다(푸시는 스코프 밖).
+ */
+interface NotificationSettingsSheetProps {
+  open: boolean
+  onClose: () => void
+}
+
+export function NotificationSettingsSheet({ open, onClose }: NotificationSettingsSheetProps) {
+  const member = useAuthStore((state) => state.member)
+  const readOptIn = useConsentStore((state) => state.marketingOptIn)
+  const setOptIn = useConsentStore((state) => state.setMarketingOptIn)
+
+  const [marketingOptIn, setMarketingOptIn] = useState(false)
+
+  useEffect(() => {
+    if (open && member) setMarketingOptIn(readOptIn(member.id))
+  }, [open, member, readOptIn])
+
+  const toggle = () => {
+    if (!member) return
+    const next = !marketingOptIn
+    setMarketingOptIn(next)
+    setOptIn(member.id, next)
+  }
+
+  return (
+    <Sheet open={open} onClose={onClose} detent="large">
+      <div className="settings-sheet">
+        <div className="settings-sheet__bar">
+          <h2>알림 설정</h2>
+          <button type="button" className="settings-sheet__close" onClick={onClose}>
+            닫기
+          </button>
+        </div>
+
+        <div className="settings-sheet__stack">
+          {member && (
+            <div className="settings-sheet__card settings-sheet__toggle-row">
+              <span className="settings-sheet__text">
+                <strong>마케팅 정보 수신</strong>
+                <span>새 캐릭터, 이벤트 및 혜택 소식</span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={marketingOptIn}
+                className={`settings-sheet__switch${marketingOptIn ? ' is-on' : ''}`}
+                onClick={toggle}
+              >
+                <span className="settings-sheet__knob" />
+              </button>
+            </div>
+          )}
+
+          <div className="settings-sheet__card settings-sheet__toggle-row">
+            <span className="settings-sheet__text">
+              <strong>시스템 알림 설정</strong>
+              <span>푸시 알림 허용 여부는 브라우저 설정에서 변경</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </Sheet>
+  )
+}

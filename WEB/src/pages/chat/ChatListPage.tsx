@@ -4,6 +4,7 @@ import { Avatar } from '../../components/Avatar'
 import { Icon } from '../../components/Icon'
 import { SegmentedTabs } from '../../components/SegmentedTabs'
 import { conversationApi } from '../../api/conversationApi'
+import { openVideoCall } from '../../call/openVideoCall'
 import type { ConversationRow } from '../../api/types'
 import { GIRLFRIEND_STAGE, STAGE_NAMES } from '../../config/constants'
 import { stageShortLabel } from '../../domain/callStage'
@@ -118,7 +119,7 @@ export default function ChatListPage() {
                   key={row.character_id}
                   row={row}
                   onOpenRoom={() => navigate(`/chat/${row.character_id}`)}
-                  onCall={() => navigate(`/call/${row.character_id}/stage`)}
+                  onCall={() => void openVideoCall(navigate, row.character_id)}
                 />
               ))
             )
@@ -131,7 +132,7 @@ export default function ChatListPage() {
                 row={row}
                 stage={stages[String(row.character_id)] ?? 0}
                 onProfile={() => navigate(`/characters/${row.character_id}`)}
-                onCall={() => navigate(`/call/${row.character_id}/stage`)}
+                onCall={() => void openVideoCall(navigate, row.character_id)}
               />
             ))
           )}

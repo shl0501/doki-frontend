@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
+import { TermsDocumentSheet } from '../components/TermsDocumentSheet'
 import { googleProvider, kakaoProvider } from '../api/socialLogin'
+import type { TermsDocumentId } from '../domain/termsDocuments'
 import { useAuthStore } from '../stores/authStore'
 import './LoginPage.css'
 
@@ -28,6 +30,8 @@ export default function LoginPage() {
 
   const googleSlot = useRef<HTMLDivElement | null>(null)
   const [kakaoBusy, setKakaoBusy] = useState(false)
+  /** 약관 링크가 여는 문서 — iOS `doc://` OpenURLAction 대응. */
+  const [presentedDocument, setPresentedDocument] = useState<TermsDocumentId | null>(null)
 
   // 이미 들어와 있으면 로그인 화면에 머물 이유가 없다.
   useEffect(() => {
@@ -94,7 +98,7 @@ export default function LoginPage() {
   const busy = isLoading || kakaoBusy
 
   return (
-    <div className="app-canvas login">
+    <div className="app-canvas login" data-theme="dark">
       <div className="login__bg">
         <video
           src="/media/login-bg.mp4"
@@ -144,20 +148,33 @@ export default function LoginPage() {
           로그인 없이 둘러보기
         </button>
 
-        <p className="login__terms">계속 진행하면 이용약관 및 개인정보처리방침에 동의하게 됩니다</p>
+        <p className="login__terms">
+          계속 진행하면{' '}
+          <button type="button" onClick={() => setPresentedDocument('termsOfService')}>
+            이용약관
+          </button>{' '}
+          및{' '}
+          <button type="button" onClick={() => setPresentedDocument('privacyPolicy')}>
+            개인정보처리방침
+          </button>
+          에 동의하게 됩니다
+        </p>
 
-        {errorMessage && (
-          <div className="login__error" role="alert">
+        <div style={{ height: 20 }} />
+      </div>
+
+      {/* iOS 는 .alert("로그인 실패") — 인라인 카드가 아니라 모달로 띄운다. */}
+      {errorMessage && (
+        <div className="login__alert-root" role="alertdialog" aria-modal="true">
+          <div className="login__alert">
             <strong>로그인 실패</strong>
             <span>{errorMessage}</span>
             <button type="button" onClick={clearError}>
               확인
             </button>
           </div>
-        )}
-
-        <div style={{ height: 20 }} />
-      </div>
+        </div>
+      )}
 
       {busy && (
         <div className="login__loading">
@@ -165,6 +182,8 @@ export default function LoginPage() {
           <span>로그인 처리 중...</span>
         </div>
       )}
+
+      <TermsDocumentSheet document={presentedDocument} onClose={() => setPresentedDocument(null)} />
     </div>
   )
 }

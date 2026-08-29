@@ -8,6 +8,7 @@ import { BackCircleButton } from '../../components/ScreenHeader'
 import { VideoThumbnail } from '../../components/VideoThumbnail'
 import { characterApi } from '../../api/characterApi'
 import { galleryApi } from '../../api/galleryApi'
+import { openVideoCall } from '../../call/openVideoCall'
 import { shortsApi } from '../../api/shortsApi'
 import type { CharacterProfileDetail, GalleryPost } from '../../api/types'
 import { CALL_CREDIT_COST, CHAT_LOCKED_TOAST, STAGE_NAMES } from '../../config/constants'
@@ -159,6 +160,10 @@ export default function ProfilePage() {
     [posts],
   )
 
+  /** 서버가 준비됐다고 한 캐릭터만 통화를 연다. 응답이 오기 전에는 열어 둔다 —
+   * 잠깐 눌러도 서버가 다시 막으므로, 깜빡였다 열리는 쪽이 거슬린다. */
+  const callEnabled = detail?.call_enabled ?? true
+
   const subtitle = useMemo(() => {
     if (!detail) return null
     const parts = [detail.age ? `${detail.age}세` : null, detail.job].filter(
@@ -222,7 +227,7 @@ export default function ProfilePage() {
   const tiles = tab === 'all' ? openTiles : lockedTiles
 
   return (
-    <div className="profile" ref={scrollRef} onScroll={onScroll}>
+    <div className="profile" data-theme="dark" ref={scrollRef} onScroll={onScroll}>
       {/* ---------- 히어로 ---------- */}
       <section className="profile__hero">
         <div
@@ -289,28 +294,49 @@ export default function ProfilePage() {
 
           <div className={`profile__call-card${isGirlfriend ? ' is-gf' : ''}`}>
             {!isGirlfriend && <StageLadder stage={stage} />}
+            {/* 초록은 '기능으로서의 통화' 색이다. 여기서 거는 건 관계를 한 칸 올리려는
+                시도라, 탐색 카드와 같은 장미빛을 쓴다. 준비 안 된 캐릭터는 회색으로
+                눕힌다 — 감추지 않는 이유는 "곧 열린다"를 알리는 편이 낫기 때문이다. */}
             <button
               type="button"
               className="profile__call-cta"
-              onClick={() => navigate(`/call/${characterId}/stage`)}
+              disabled={!callEnabled}
+              onClick={() => void openVideoCall(navigate, characterId)}
             >
-              <Icon name="videocam" size={16} filled />
+              <Icon
+                name={!callEnabled ? 'videocam_off' : isGirlfriend ? 'videocam' : 'favorite'}
+                size={16}
+                filled
+              />
               <span>
                 {isGirlfriend
                   ? '여자친구와 통화하기'
-                  : stage === null
-                    ? '영상통화 시작하기'
-                    : '영상통화 도전하기'}
+                  : callEnabled
+                    ? '여자친구 만들기'
+                    : '통화 준비 중'}
               </span>
               <div className="spacer" />
-              <span className="profile__cost">
-                <Icon name="diamond" size={10} filled />
-                {CALL_CREDIT_COST}
-              </span>
+              {callEnabled && (
+                <span className="profile__cost">
+                  <Icon name="diamond" size={10} filled />
+                  {CALL_CREDIT_COST}
+                </span>
+              )}
             </button>
           </div>
         </div>
       </section>
+
+      {/* 팔로우하면 하단에 추천 밴드가 열린다(iOS recommendedSection).
+          추천은 아직 서버가 안 준다 — 가짜 캐릭터를 채워 넣느니 목록을 비워 둔다. */}
+      {isFollowing && (
+        <section className="profile__recommended">
+          <span className="profile__recommended-title">
+            <Icon name="auto_awesome" size={13} filled bold />
+            이런 캐릭터는 어때요?
+          </span>
+        </section>
+      )}
 
       {/* ---------- 게시물 ---------- */}
       <section className="profile__feed">

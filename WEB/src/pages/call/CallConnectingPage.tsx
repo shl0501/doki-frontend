@@ -37,6 +37,8 @@ export default function CallConnectingPage() {
   const navigate = useNavigate()
   const numericId = Number.parseInt(characterId, 10)
   const stageIndex = Number.parseInt(searchParams.get('stage') ?? '1', 10) || 1
+  /** 여자친구 직행(픽커 생략). /video 까지 전달돼 뒤로가기 깊이가 달라진다. */
+  const directSuffix = searchParams.get('direct') === '1' ? '&direct=1' : ''
 
   const reachedStage = useStageStore((state) => {
     const value = state.stages[characterId]
@@ -73,7 +75,8 @@ export default function CallConnectingPage() {
     const run = async () => {
       if (!Number.isFinite(numericId)) {
         await sleep(CONNECT_MIN_WAIT_MS)
-        if (!cancelled.current) navigate(`/call/${characterId}/video?stage=${stageIndex}`, { replace: true })
+        if (!cancelled.current)
+          navigate(`/call/${characterId}/video?stage=${stageIndex}${directSuffix}`, { replace: true })
         return
       }
 
@@ -122,7 +125,7 @@ export default function CallConnectingPage() {
       if (remaining > 0) await sleep(remaining)
       if (cancelled.current) return
 
-      navigate(`/call/${characterId}/video?stage=${stageIndex}`, { replace: true })
+      navigate(`/call/${characterId}/video?stage=${stageIndex}${directSuffix}`, { replace: true })
     }
 
     void run()
@@ -130,10 +133,10 @@ export default function CallConnectingPage() {
       cancelled.current = true
       controller.abort()
     }
-  }, [characterId, navigate, numericId, stageIndex])
+  }, [characterId, directSuffix, navigate, numericId, stageIndex])
 
   return (
-    <div className="connecting">
+    <div className="connecting" data-theme="dark">
       <div className="connecting__backdrop">
         {photoUrl && <img src={photoUrl} alt="" />}
         <div className="connecting__backdrop-scrim" />

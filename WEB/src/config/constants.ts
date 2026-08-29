@@ -14,16 +14,13 @@ export const RETRY_CREDIT_COST = 100
 export const CALL_CREDIT_COST = 100
 
 /** 클립 배속 — 10초짜리 감정 클립이 늘어져 보여서 (VideoCallView.clipRate) */
-export const CLIP_RATE = 1.35
+export const CLIP_RATE = 1.4
 
 /** 여자친구 단계 번호 (RelationshipStage.girlfriend) */
 export const GIRLFRIEND_STAGE = 3
 
 /** 관계 단계 이름 (RelationshipStage.names) — 문구 그대로 */
 export const STAGE_NAMES = ['알아가는 중', '썸타는 중', '여자친구'] as const
-
-/** 고백 문장 (VideoCallView.confess) */
-export const CONFESS_LINE = '사실 계속 생각했어. 나랑 만나줄래?'
 
 /** 채팅 잠금 토스트 (SwipeView / ProfileView) */
 export const CHAT_LOCKED_TOAST = '여자친구가 되면 채팅할 수 있어요'
@@ -70,6 +67,25 @@ export const SPEECH_BRIDGE_POLL_MS = 200
 export const SPEECH_BUFFER_LEAD_MS = 600
 /** RMS 문턱 — 무음 구간의 바닥 잡음보다 확실히 위. */
 export const SPEECH_RMS_THRESHOLD = 0.012
+
+/** speaking 클립 컷 판정 — 무음이 이만큼 이어지면 발화가 끝난 것 (VideoCallView.speechGapTolerance) */
+export const SPEECH_GAP_TOLERANCE_MS = 800
+
+/** 턴 소진 시 마지막 응답 후 결과까지 기다리는 시간 (VideoCallView.finishIfTurnsExhausted) */
+export const TURN_RESULT_DELAY_MS = 2200
+
+/** 자막 페이서 (StreamTextPacer.swift) */
+export const PACER_BASE_RATE_CPS = 11
+export const PACER_CATCHUP_BACKLOG = 120
+export const PACER_MAX_HELD_TAIL = 24
+export const PACER_TICK_MS = 30
+export const PACER_DRAIN_POLL_MS = 50
+
+/** 문장 종결부호 — draft 를 버블로 자르는 기준 (ChatRoomView / ConversationStreamAPI) */
+export const SENTENCE_TERMINATORS = '.!?…~'
+
+/** 스트림 연결 타임아웃 (ConversationStreamAPI) */
+export const STREAM_CONNECT_TIMEOUT_MS = 30_000
 
 /** TTS 음성 세트 (VideoCallView.streamSpeech — iOS 하드코딩) */
 export const VOICE_SET = '1-ai'

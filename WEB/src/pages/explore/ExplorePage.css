@@ -5,20 +5,6 @@
   overflow: hidden;
 }
 
-.explore__back {
-  position: absolute;
-  top: 12px;
-  left: var(--pad-screen);
-  z-index: 5;
-}
-
-.explore__search {
-  position: absolute;
-  top: 12px;
-  right: var(--pad-screen);
-  z-index: 5;
-}
-
 /* ---------- deck ---------- */
 
 .swipe-deck {
@@ -70,7 +56,8 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 16px;
+  /* 플로팅 탭바(overlayHeight 74) 위에 얹는다 — iOS SwipeView 와 같은 간격. */
+  bottom: 76px;
   z-index: 4;
   padding: 0 var(--pad-screen);
   color: #fff;
@@ -81,18 +68,27 @@
   pointer-events: auto;
 }
 
+/* 좋아요는 판 밖, 오른쪽 정렬 (iOS: VStack(.trailing) { likeButton; infoPanel }) */
+.explore__like-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
+
 .explore__name-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
+  margin-top: 10px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
 }
 
 .explore__name {
-  font-size: 28px;
+  font-size: 26px;
   font-weight: 700;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
 }
 
+/* 관계 배지 — 이름 위에 따로 (iOS infoPanel 순서) */
 .explore__gf-badge {
   display: inline-flex;
   align-items: center;
@@ -100,10 +96,9 @@
   height: 22px;
   padding: 0 9px;
   border-radius: var(--r-pill);
-  background: var(--romance);
+  background: var(--romance-rose);
   font-size: 11px;
   font-weight: 700;
-  box-shadow: 0 2px 6px rgba(255, 87, 137, 0.5);
 }
 
 .explore__like {
@@ -124,17 +119,16 @@
   box-shadow: 0 0 8px rgba(255, 87, 137, 0.5);
 }
 
-.explore__meta {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding-top: 3px;
-}
-
 .explore__age {
   font-size: 13px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.9);
+}
+
+.explore__dot {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.62);
 }
 
 .explore__job {
@@ -158,46 +152,42 @@
   font-weight: 500;
 }
 
+.explore__row {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* 탐색은 사람을 고르는 자리라 관계 쪽 색(romanceRose)을 쓴다.
+ * 초록은 통화라는 기능의 색이다 (iOS actionRow). */
 .explore__cta {
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  width: 100%;
-  height: 38px;
-  margin-top: 12px;
+  height: 46px;
   border-radius: var(--r-pill);
-  background: var(--call-button-gradient);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  box-shadow: 0 2px 6px rgba(51, 168, 133, 0.25);
+  background: var(--romance-rose);
   color: #fff;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
 }
 
-.explore__row {
-  display: flex;
-  gap: 10px;
-  margin-top: 8px;
+/* 준비 안 된 캐릭터는 눌리지 않게 눕힌다. */
+.explore__cta:disabled {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.5);
 }
 
-.explore__secondary {
-  flex: 1 1 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 32px;
+/* 프로필은 통화로 가기 전에 들르는 곳이라 속을 비우고 테두리만 남긴다. */
+.explore__profile-btn {
+  flex: none;
+  width: 88px;
+  height: 46px;
   border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.18);
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.45);
   color: #fff;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
-}
-
-.explore__secondary.is-locked {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.14);
-  color: rgba(255, 255, 255, 0.4);
 }

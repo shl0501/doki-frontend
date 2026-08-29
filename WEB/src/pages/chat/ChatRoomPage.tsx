@@ -4,6 +4,9 @@ import { Avatar } from '../../components/Avatar'
 import { Icon } from '../../components/Icon'
 import { characterApi } from '../../api/characterApi'
 import { conversationApi } from '../../api/conversationApi'
+import { streamConversation, StreamError } from '../../api/conversationStreamApi'
+import { openVideoCall } from '../../call/openVideoCall'
+import { takeSentence } from '../../domain/sentences'
 import type { ChatPhoto } from '../../api/types'
 import { LOCKED_PHOTO_BLUR_PX } from '../../config/constants'
 import './ChatRoomPage.css'
@@ -34,6 +37,8 @@ export default function ChatRoomPage() {
   const [messages, setMessages] = useState<Bubble[]>([])
   const [input, setInput] = useState('')
   const [isSending, setIsSending] = useState(false)
+  /** 아직 확정되지 않은 초안 꼬리. 흐린 점선 말풍선으로 그린다. */
+  const [draft, setDraft] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [photoUrl, setPhotoUrl] = useState<string | null>(null)
@@ -41,6 +46,8 @@ export default function ChatRoomPage() {
 
   const nextId = useRef(1)
   const bottom = useRef<HTMLDivElement | null>(null)
+  /** 스트림이 도중에 끊겨도 이미 붙은 말풍선은 서버에 저장돼 있다 — 재전송 판단용. */
+  const hasStreamedReply = useRef(false)
 
   /* ------------------------------ 로드 ------------------------------ */
 
@@ -79,11 +86,12 @@ export default function ChatRoomPage() {
             continue
           }
           if (!row.content || row.content.length === 0) continue
+          // iOS 는 통화 중 메시지(call_id 있음)도 일반 말풍선으로 그린다 — 그대로 따른다.
           mapped.push({
             id: nextId.current++,
             fromMe: row.role === 'member' || row.role === 'user',
             text: row.content,
-            kind: row.call_id !== null ? 'call' : 'normal',
+            kind: 'normal',
           })
         }
         setMessages(mapped)
@@ -94,10 +102,10 @@ export default function ChatRoomPage() {
     return () => controller.abort()
   }, [numericId])
 
-  // 전송 후·수신 후 항상 끝으로. iOS 의 scrollTo(last) 재현.
+  // 전송 후·수신 후·초안이 자라는 동안 항상 끝으로. iOS 의 scrollTo(last/draftAnchor) 재현.
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [messages.length])
+  }, [messages.length, draft])
 
   /* ------------------------------ 전송 ------------------------------ */
 
@@ -105,7 +113,110 @@ export default function ChatRoomPage() {
     setMessages((prev) => [...prev, { ...bubble, id: nextId.current++ }])
   }, [])
 
+  const removeLast = useCallback((count: number) => {
+    if (count <= 0) return
+    setMessages((prev) => prev.slice(0, Math.max(0, prev.length - count)))
+  }, [])
+
   const canSend = input.trim().length > 0 && !isSending
+
+  /**
+   * SSE 로 답변을 받아 문장이 완성될 때마다 말풍선을 붙인다 — iOS `streamReply` 포팅.
+   *
+   * **말풍선은 `draft_delta` 를 보고 붙인다.** `sentence` 는 생성이 끝난 뒤에야
+   * 한꺼번에 오는데(실측 7문장이 10ms 안에), 그걸 기다리면 화면에는 통째로 튀어나온다.
+   * 초안은 0.9초에 걸쳐 흘러오므로 여기서 문장을 잘라야 한 줄씩 쌓인다.
+   * `output_ready` 는 대조용 — 서버가 확정한 문장이 내가 그린 것과 다르면 바로잡는다.
+   */
+  const streamReply = useCallback(
+    async (message: string) => {
+      hasStreamedReply.current = false
+      setDraft(null)
+      let pending = '' // 아직 문장이 안 된 꼬리
+      let shownCount = 0 // 초안에서 그려 낸 말풍선 수
+      const shownTexts: string[] = []
+
+      for await (const event of streamConversation(characterId, message)) {
+        switch (event.type) {
+          case 'draft_delta': {
+            pending += event.text
+            // 문장 부호가 나온 만큼 끊어서 말풍선으로 굳힌다.
+            for (;;) {
+              const [sentence, rest] = takeSentence(pending)
+              pending = rest
+              if (sentence === null) break
+              append({ fromMe: false, text: sentence, kind: 'normal' })
+              shownTexts.push(sentence)
+              shownCount += 1
+              hasStreamedReply.current = true
+            }
+            // 아직 문장이 안 된 꼬리는 흐린 초안으로 바로 보여 준다.
+            setDraft(pending.length > 0 ? pending : null)
+            break
+          }
+          case 'draft_reset':
+            // 초안이 무효가 됐다. 그려 둔 말풍선까지 걷어내고 다시 받는다.
+            removeLast(shownCount)
+            shownCount = 0
+            shownTexts.length = 0
+            pending = ''
+            setDraft(null)
+            hasStreamedReply.current = false
+            break
+          case 'sentence':
+            // 표시는 초안이 이미 했다. 여기서는 아무것도 그리지 않는다.
+            break
+          case 'output_ready': {
+            setDraft(null)
+            // 서버가 확정한 문장으로 맞춘다. 초안으로 그린 것과 다르면
+            // (안전 가드가 고쳤거나 끊겼다 이어붙은 경우) 그 부분만 다시 그린다.
+            const tail = pending.trim()
+            const differs =
+              event.segments.length !== shownTexts.length ||
+              event.segments.some((text, i) => text !== shownTexts[i])
+            if (event.segments.length > 0 && (differs || tail.length > 0)) {
+              removeLast(shownCount)
+              for (const text of event.segments) append({ fromMe: false, text, kind: 'normal' })
+            }
+            pending = ''
+            hasStreamedReply.current = event.segments.length > 0 || shownCount > 0
+            break
+          }
+          case 'failed':
+            removeLast(shownCount)
+            setDraft(null)
+            throw new StreamError(200, event.code)
+        }
+      }
+    },
+    [append, characterId, removeLast],
+  )
+
+  /** 기존 방식. 답변이 다 만들어질 때까지 기다렸다가 한 번에 받는다. */
+  const sendWithoutStreaming = useCallback(
+    async (message: string) => {
+      try {
+        const response = await conversationApi.send(numericId, message)
+        // 답변은 세그먼트로 쪼개져 온다(ADR-0009) — 말풍선도 그대로 나눠 붙인다.
+        for (const item of response.replies ?? []) {
+          if (item.reply.length === 0) continue
+          append({ fromMe: false, text: item.reply, kind: 'normal' })
+        }
+        // 사진은 말풍선 뒤에 붙는다. 없는 턴이 대부분이다.
+        if (response.photo) {
+          append({
+            fromMe: false,
+            text: response.photo.title ?? '',
+            kind: 'photo',
+            photo: response.photo,
+          })
+        }
+      } catch (error) {
+        setErrorMessage(error instanceof Error ? error.message : '메시지 전송에 실패했습니다.')
+      }
+    },
+    [append, numericId],
+  )
 
   const send = useCallback(async () => {
     const trimmed = input.trim()
@@ -115,26 +226,27 @@ export default function ChatRoomPage() {
     setInput('')
     setIsSending(true)
     try {
-      const response = await conversationApi.send(numericId, trimmed)
-      for (const item of response.replies ?? []) {
-        if (item.reply.length === 0) continue
-        append({ fromMe: false, text: item.reply, kind: 'normal' })
+      // 스트리밍을 먼저 시도한다. 이 캐릭터가 chat-svc 위임 대상이 아니거나
+      // 서버가 스트림을 꺼 뒀으면 기존 방식으로 내려간다.
+      try {
+        await streamReply(trimmed)
+        return
+      } catch (error) {
+        setDraft(null)
+        if (error instanceof StreamError && error.shouldFallBack) {
+          // 폴백 진행
+        } else if (hasStreamedReply.current) {
+          // 스트림이 도중에 끊겼다. 이미 붙은 말풍선은 서버에도 저장돼 있으므로
+          // 다시 보내지 않는다 — 같은 말을 두 번 하게 된다.
+          return
+        }
       }
-      // 사진은 말풍선 뒤에 붙는다. 없는 턴이 대부분이다.
-      if (response.photo) {
-        append({
-          fromMe: false,
-          text: response.photo.title ?? '',
-          kind: 'photo',
-          photo: response.photo,
-        })
-      }
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : '메시지 전송에 실패했습니다.')
+      await sendWithoutStreaming(trimmed)
     } finally {
       setIsSending(false)
+      setDraft(null)
     }
-  }, [append, input, isSending, numericId])
+  }, [append, input, isSending, numericId, sendWithoutStreaming, streamReply])
 
   return (
     <div className="chat-room" onClick={() => setShowMenu(false)}>
@@ -148,7 +260,7 @@ export default function ChatRoomPage() {
         <button
           type="button"
           className="chat-room__call"
-          onClick={() => navigate(`/call/${characterId}/stage`)}
+          onClick={() => void openVideoCall(navigate, characterId)}
         >
           <Icon name="videocam" size={13} filled bold />
           영상통화
@@ -191,9 +303,10 @@ export default function ChatRoomPage() {
               <TextBubble key={message.id} message={message} name={name} photoUrl={photoUrl} />
             ),
           )}
-          {isSending && (
-            <div className="chat-room__typing">
-              <div className="spinner" />
+          {draft && draft.length > 0 && (
+            <div className="bubble-row">
+              <Avatar url={photoUrl} name={name} size={32} />
+              <div className="bubble bubble--draft">{draft}</div>
             </div>
           )}
           <div ref={bottom} />

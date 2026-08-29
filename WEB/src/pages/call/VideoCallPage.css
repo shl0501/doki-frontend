@@ -52,8 +52,9 @@
 }
 
 .videocall__round--lg.is-on {
-  background: rgba(51, 168, 133, 0.85);
+  background: var(--call-green);
   border-color: transparent;
+  transform: scale(1.06); /* iOS 마이크 토글 scaleEffect */
 }
 
 .videocall__name {

@@ -1,0 +1,31 @@
+import { Sheet } from './Sheet'
+import { TERMS_DOCUMENTS, type TermsDocumentId } from '../domain/termsDocuments'
+import './TermsDocumentSheet.css'
+
+/**
+ * 약관 본문을 시트로 여는 래퍼 — iOS `TermsDocumentView` 대응.
+ * 동의 화면의 "보기", 로그인 화면 링크, 설정 > 약관 및 정책이 같이 쓴다.
+ */
+interface TermsDocumentSheetProps {
+  document: TermsDocumentId | null
+  onClose: () => void
+}
+
+export function TermsDocumentSheet({ document, onClose }: TermsDocumentSheetProps) {
+  const def = document ? TERMS_DOCUMENTS[document] : null
+  return (
+    <Sheet open={def !== null} onClose={onClose} detent="large">
+      {def && (
+        <div className="terms-doc">
+          <div className="terms-doc__bar">
+            <h2>{def.title}</h2>
+            <button type="button" onClick={onClose}>
+              닫기
+            </button>
+          </div>
+          <div className="terms-doc__body">{def.body}</div>
+        </div>
+      )}
+    </Sheet>
+  )
+}

@@ -141,7 +141,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: rgba(139, 147, 161, 0.3);
+  background: color-mix(in srgb, var(--secondary-text) 30%, transparent);
 }
 
 .chat-card__dots span.is-on {

@@ -17,6 +17,13 @@ import react from '@vitejs/plugin-react'
  */
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+  const apiTarget = process.env.API_PROXY_TARGET || env.API_PROXY_TARGET || 'http://127.0.0.1:8000'
+  const gatewayTarget =
+    process.env.GATEWAY_PROXY_TARGET || env.GATEWAY_PROXY_TARGET || 'http://127.0.0.1:8090'
+  const bridgeTarget =
+    process.env.BRIDGE_PROXY_TARGET || env.BRIDGE_PROXY_TARGET || 'http://127.0.0.1:8099'
+  const voiceTarget =
+    process.env.VOICE_PROXY_TARGET || env.VOICE_PROXY_TARGET || 'http://127.0.0.1:8787'
   const voiceHeaders = env.VOICE_API_TOKEN
     ? { Authorization: `Bearer ${env.VOICE_API_TOKEN}` }
     : undefined
@@ -26,21 +33,21 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       proxy: {
         '/api': {
-          target: 'http://127.0.0.1:8000',
+          target: apiTarget,
           changeOrigin: true,
         },
         '/gateway': {
-          target: 'http://127.0.0.1:8090',
+          target: gatewayTarget,
           changeOrigin: true,
           rewrite: (p) => p.replace(/^\/gateway/, ''),
         },
         '/bridge': {
-          target: 'http://127.0.0.1:8099',
+          target: bridgeTarget,
           changeOrigin: true,
           rewrite: (p) => p.replace(/^\/bridge/, ''),
         },
         '/voice': {
-          target: 'http://127.0.0.1:8787',
+          target: voiceTarget,
           changeOrigin: true,
           rewrite: (p) => p.replace(/^\/voice/, ''),
           headers: voiceHeaders,

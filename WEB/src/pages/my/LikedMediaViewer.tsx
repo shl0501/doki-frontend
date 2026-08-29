@@ -54,7 +54,7 @@ export function LikedMediaViewer({ items, startIndex, onClose }: LikedMediaViewe
   }, [onClose])
 
   return (
-    <div className="liked-viewer">
+    <div className="liked-viewer" data-theme="dark">
       <div className="liked-viewer__scroller" ref={scroller}>
         {items.map((item) => {
           const src = item.full ?? item.url

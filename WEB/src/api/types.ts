@@ -46,6 +46,8 @@ export interface ExploreCharacter {
   tags?: string[]
   /** 이 회원과의 관계 단계. 서버가 실을 때만 온다(0은 "아직 없음"과 구분 못 하므로 무시). */
   stage?: number | null
+  /** 통화 가능 여부. 없으면 true (iOS ExploreAPI 기본값). */
+  call_enabled?: boolean | null
 }
 
 export interface ExploreResponse {
@@ -54,6 +56,18 @@ export interface ExploreResponse {
 }
 
 /* ----------------------------- character ---------------------------- */
+
+/** CharacterProfileAPI.CallStageOption — 서버가 내려주는 스테이지 카드 한 장. */
+export interface CallStageOption {
+  index: number
+  label: string | null
+  /** "relationship"(1..3) | "bonus"(4+). 없으면 relationship 으로 읽는다. */
+  kind?: string | null
+  unlocked?: boolean | null
+  preview_url?: string | null
+  photo_url?: string | null
+  story?: string | null
+}
 
 /** CharacterProfileAPI.CharacterProfileDetail */
 export interface CharacterProfileDetail {
@@ -75,6 +89,12 @@ export interface CharacterProfileDetail {
   /** 관계 단계별 미리보기 영상(ADR-0016). 키는 "1"·"2"·"3". */
   stage_preview_urls?: Record<string, string>
   stage?: number
+  /** 이 캐릭터가 실제 제공하는 스테이지 번호 목록. 없으면 1..3 으로 읽는다. */
+  available_stages?: number[]
+  /** 스테이지 카드 상세(사진·스토리·잠금). 없으면 로컬 폴백으로 그린다. */
+  stages?: CallStageOption[]
+  /** 통화 가능 여부. 없으면 true (iOS CharacterProfileAPI 기본값). */
+  call_enabled?: boolean | null
 }
 
 /* ------------------------------ gallery ----------------------------- */
@@ -305,6 +325,11 @@ export interface CallEndResponse {
   mission_cleared: boolean | null
   /** 종료 후 이 캐릭터와의 현재 단계(0..3). */
   stage: number | null
+  /** 서버가 렌더한 결과 영상. 없으면 번들 성공/실패 mp4 로 폴백. */
+  result_video_url?: string | null
+  /** 결과 카드에 덧붙는 마지막 대사. */
+  final_dialogue?: string | null
+  reason_codes?: string[] | null
 }
 
 /** FollowupClipAPI.Clip */
@@ -332,6 +357,7 @@ export interface GatewayIceServer {
 /** RtcVoiceSession.GatewayConfig */
 export interface GatewayConfig {
   ice_servers: GatewayIceServer[]
+  force_relay: boolean
   instance_url?: string | null
 }
 

@@ -1,6 +1,10 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import { ScreenHeader } from '../../components/ScreenHeader'
+import { AccountSettingsSheet } from './AccountSettingsSheet'
+import { NotificationSettingsSheet } from './NotificationSettingsSheet'
+import { TermsPolicyListSheet } from './TermsPolicyListSheet'
 import { settingsDetailSections } from '../../config/sampleData'
 import { useAuthStore } from '../../stores/authStore'
 import './SettingsDetailPage.css'
@@ -8,12 +12,32 @@ import './SettingsDetailPage.css'
 /**
  * 설정 상세. iOS `SettingsDetailView` 대응.
  *
- * 각 행은 아직 동작이 없다(iOS 도 `Button {}` 빈 액션이다). 화면 구조와 문구만
- * 그대로 옮겨 두고, 기능이 붙을 때 이 파일만 고치면 되게 한다.
+ * 아직 항목별 화면이 다 없어서 되는 것부터 잇는다(iOS 와 같은 제목 매칭):
+ * 약관 및 정책 / 계정 설정 / 알림 설정 → 시트, 나머지는 no-op.
  */
 export default function SettingsDetailPage() {
   const navigate = useNavigate()
   const signOut = useAuthStore((state) => state.signOut)
+
+  const [showsTermsPolicies, setShowsTermsPolicies] = useState(false)
+  const [showsAccountSettings, setShowsAccountSettings] = useState(false)
+  const [showsNotificationSettings, setShowsNotificationSettings] = useState(false)
+
+  const openByTitle = (title: string) => {
+    switch (title) {
+      case '약관 및 정책':
+        setShowsTermsPolicies(true)
+        break
+      case '계정 설정':
+        setShowsAccountSettings(true)
+        break
+      case '알림 설정':
+        setShowsNotificationSettings(true)
+        break
+      default:
+        break
+    }
+  }
 
   return (
     <div className="settings-detail">
@@ -39,7 +63,12 @@ export default function SettingsDetailPage() {
             <h2>{section.title}</h2>
             <div className="settings-detail__rows">
               {section.items.map((item) => (
-                <button key={item.id} type="button" className="settings-detail__row">
+                <button
+                  key={item.id}
+                  type="button"
+                  className="settings-detail__row"
+                  onClick={() => openByTitle(item.title)}
+                >
                   {item.icon && (
                     <span className="settings-detail__icon">
                       <Icon name={item.icon} size={16} filled bold />
@@ -56,6 +85,16 @@ export default function SettingsDetailPage() {
           </section>
         ))}
       </div>
+
+      <TermsPolicyListSheet open={showsTermsPolicies} onClose={() => setShowsTermsPolicies(false)} />
+      <AccountSettingsSheet
+        open={showsAccountSettings}
+        onClose={() => setShowsAccountSettings(false)}
+      />
+      <NotificationSettingsSheet
+        open={showsNotificationSettings}
+        onClose={() => setShowsNotificationSettings(false)}
+      />
     </div>
   )
 }

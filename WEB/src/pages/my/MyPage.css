@@ -276,10 +276,15 @@
 
 /* ---------- 메뉴 ---------- */
 
+/* iOS SettingsView 는 메뉴 3행을 **한 카드**에 담고 아이콘 폭만큼 들여쓴 디바이더로
+ * 나눈다 — 행마다 카드를 두면 목록이 아니라 버튼 무더기로 읽힌다. */
 .my__menu {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  border-radius: var(--r-row);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
 }
 
 .my__menu-row {
@@ -287,10 +292,21 @@
   align-items: center;
   gap: 14px;
   padding: 14px 16px;
-  border-radius: var(--r-row);
-  background: var(--surface);
-  border: 1px solid var(--border);
   text-align: left;
+}
+
+.my__menu-row + .my__menu-row {
+  position: relative;
+}
+
+.my__menu-row + .my__menu-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 70px; /* 아이콘(40) + 좌우 여백 — iOS Divider .padding(.leading, 54) */
+  right: 0;
+  height: 1px;
+  background: var(--border);
 }
 
 .my__menu-icon {
@@ -322,10 +338,3 @@
   color: var(--secondary-text);
 }
 
-.my__menu-row--destructive {
-  color: var(--urgent-red);
-}
-
-.my__menu-row--destructive .my__menu-text span {
-  color: color-mix(in srgb, var(--urgent-red) 65%, var(--secondary-text));
-}

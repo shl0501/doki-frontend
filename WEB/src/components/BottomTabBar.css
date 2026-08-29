@@ -4,6 +4,17 @@
   background: var(--background);
 }
 
+/* 사진 위에 띄울 때는 캡슐만 남긴다. 뒤에 불투명한 판이 따라오면 전면 사진이
+ * 그만큼 잘려 보인다 (iOS CustomBottomBar.floating). */
+.tabbar--floating {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  background: transparent;
+}
+
 .tabbar__card {
   display: flex;
   align-items: stretch;

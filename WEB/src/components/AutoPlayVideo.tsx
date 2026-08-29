@@ -28,6 +28,8 @@ interface AutoPlayVideoProps {
   style?: React.CSSProperties
   onEnded?: () => void
   onTimeUpdate?: (current: number, duration: number) => void
+  /** 스크럽바 시킹처럼 요소를 직접 만져야 하는 화면이 잡는 ref. */
+  videoRef?: React.RefObject<HTMLVideoElement | null>
 }
 
 export function AutoPlayVideo({
@@ -44,6 +46,7 @@ export function AutoPlayVideo({
   style,
   onEnded,
   onTimeUpdate,
+  videoRef,
 }: AutoPlayVideoProps) {
   const ref = useRef<HTMLVideoElement | null>(null)
 
@@ -87,7 +90,10 @@ export function AutoPlayVideo({
 
   return (
     <video
-      ref={ref}
+      ref={(node) => {
+        ref.current = node
+        if (videoRef) videoRef.current = node
+      }}
       src={src ?? undefined}
       poster={poster ?? undefined}
       muted={muted}

@@ -5,15 +5,10 @@
   background: var(--background);
 }
 
+/* 위쪽은 뒤로가기만 (iOS header) */
 .stage-picker__header {
   flex: none;
-  padding: 8px var(--pad-screen) 12px;
-}
-
-.stage-picker__title-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  padding: 8px var(--pad-screen) 4px;
 }
 
 .stage-picker__back {
@@ -24,18 +19,7 @@
   height: 32px;
   margin-left: -6px;
   flex: none;
-}
-
-.stage-picker__title-row h1 {
-  font-size: 20px;
-  font-weight: 700;
-}
-
-.stage-picker__subtitle {
-  padding-left: 44px;
-  margin-top: 8px;
-  font-size: 13px;
-  color: var(--secondary-text);
+  color: var(--primary-text);
 }
 
 /* ---------- 캐러셀 ---------- */
@@ -82,13 +66,13 @@
 .stage-card.is-centered {
   transform: scale(1);
   opacity: 1;
-  border-width: 2px;
-  border-color: var(--call-green);
   box-shadow: 0 12px 24px rgba(0, 0, 0, 0.4);
 }
 
-.stage-card.is-centered.is-locked {
-  border-color: rgba(255, 255, 255, 0.25);
+/* 지금 고를 수 있는 카드만 장미빛 테두리 (iOS romanceRose) */
+.stage-card.is-centered.is-playable {
+  border-width: 2px;
+  border-color: var(--romance-rose);
 }
 
 .stage-card__media {
@@ -143,16 +127,45 @@
   font-weight: 700;
 }
 
-.stage-card__lock {
+/* 카드 한가운데 도장 — 클리어/잠김 (iOS StageStamp) */
+.stage-card__stamp {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: #fff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  padding: 0 18px;
+  text-align: center;
+}
+
+.stage-card__stamp-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  border: 2px solid rgba(255, 255, 255, 0.4);
+}
+
+.stage-card__stamp-icon.is-cleared {
+  background: var(--romance-rose);
+}
+
+.stage-card__stamp strong {
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.stage-card__stamp p {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.8);
 }
 
 .stage-card__bottom {
@@ -213,15 +226,39 @@
 
 .stage-picker__dot.is-on {
   width: 20px;
-  background: var(--call-green);
+  background: var(--secondary-text);
 }
 
-.stage-picker__dot.is-on.is-locked {
-  background: var(--secondary-text);
+.stage-picker__dot.is-on.is-playable {
+  background: var(--romance-rose);
 }
 
 .stage-picker__cta-bar {
   flex: none;
   padding: 14px var(--pad-screen) 10px;
   background: var(--background);
+}
+
+/* 고를 수 있으면 장미빛, 아니면 눕힌다 (iOS ctaBar) */
+.stage-picker__cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 54px;
+  border-radius: var(--r-pill);
+  background: var(--romance-rose);
+  box-shadow: 0 5px 12px rgba(194, 97, 128, 0.35);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  transition: background 0.2s ease-out, color 0.2s ease-out;
+}
+
+.stage-picker__cta.is-locked {
+  background: var(--muted-fill);
+  border: 1px solid var(--border);
+  box-shadow: none;
+  color: var(--secondary-text);
 }

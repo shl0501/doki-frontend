@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AutoPlayVideo } from '../../components/AutoPlayVideo'
 import { Avatar } from '../../components/Avatar'
 import { HeartBurst } from '../../components/HeartBurst'
 import { Icon } from '../../components/Icon'
+import { VideoScrubBar } from '../../components/VideoScrubBar'
 import { useDoubleTap } from '../../hooks/useDoubleTap'
 import { shortPlaybackUrl, type ShortItem } from '../../domain/shortItem'
 
@@ -36,8 +37,23 @@ export function ShortPage({
   const navigate = useNavigate()
   const [pausedByTap, setPausedByTap] = useState(false)
   const [burst, setBurst] = useState(0)
+  const [scrubbing, setScrubbing] = useState(false)
+  const [time, setTime] = useState({ current: 0, duration: 0 })
+  /** 일시정지 글리프는 잠깐만 보인다 — 0.7초 뒤 사라진다(iOS PausedIndicator). */
+  const [showPausedGlyph, setShowPausedGlyph] = useState(false)
+  const video = useRef<HTMLVideoElement | null>(null)
 
   const src = shortPlaybackUrl(item)
+
+  useEffect(() => {
+    if (!pausedByTap) {
+      setShowPausedGlyph(false)
+      return
+    }
+    setShowPausedGlyph(true)
+    const id = window.setTimeout(() => setShowPausedGlyph(false), 700)
+    return () => window.clearTimeout(id)
+  }, [pausedByTap])
 
   const onSurfaceTap = useDoubleTap(
     () => {
@@ -61,11 +77,13 @@ export function ShortPage({
         <AutoPlayVideo
           src={src}
           isPlaying={isActive}
-          isPaused={pausedByTap}
+          isPaused={pausedByTap || scrubbing}
           muted={isMuted}
           loop
           poster={item.thumbnailUrl}
           preload={isActive || shouldPreload ? 'auto' : 'none'}
+          videoRef={video}
+          onTimeUpdate={(current, duration) => setTime({ current, duration })}
         />
       ) : (
         <div
@@ -80,7 +98,7 @@ export function ShortPage({
       <div className="short-page__scrim" />
 
       <div className="short-page__surface" onPointerUp={onSurfaceTap}>
-        {pausedByTap && isActive && src && (
+        {showPausedGlyph && isActive && src && (
           <Icon name="play_arrow" size={56} filled className="short-page__play" />
         )}
       </div>
@@ -115,6 +133,28 @@ export function ShortPage({
       </div>
 
       {item.caption && <p className="short-page__caption truncate">{item.caption}</p>}
+
+      {/* 하단 진행 막대 — 잡으면 멈추고, 놓은 자리로 이동해 이어 튼다 (iOS ShortsPlayerView). */}
+      {isActive && src && time.duration > 0 && (
+        <div className="short-page__scrub">
+          <VideoScrubBar
+            current={time.current}
+            duration={time.duration}
+            onBegin={() => setScrubbing(true)}
+            onCommit={(seconds) => {
+              const node = video.current
+              if (node) {
+                try {
+                  node.currentTime = seconds
+                } catch {
+                  /* 메타데이터 전이면 무시 */
+                }
+              }
+              setScrubbing(false)
+            }}
+          />
+        </div>
+      )}
 
       <HeartBurst trigger={burst} />
     </div>

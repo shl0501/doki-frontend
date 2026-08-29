@@ -1,7 +1,9 @@
 import { create } from 'zustand'
 import { authApi } from '../api/authApi'
 import { guestSession } from '../api/guestSession'
+import { memberApi } from '../api/memberApi'
 import { tokenStore } from '../api/tokenStore'
+import { useConsentStore } from './consentStore'
 import type { AuthMember, AuthSession } from '../api/types'
 
 /**
@@ -24,6 +26,8 @@ interface AuthState {
   loginWithGoogle: (idToken: string) => Promise<boolean>
   loginWithKakao: (accessToken: string) => Promise<boolean>
   signOut: () => void
+  /** 회원 탈퇴. 서버 삭제가 성공해야만 로컬 정리·로그아웃한다(iOS AuthManager.deleteAccount). */
+  deleteAccount: () => Promise<boolean>
   clearError: () => void
   /** 멤버 토큰이 만료돼 게스트로 조용히 강등될 때. */
   demoteToGuest: () => void
@@ -33,7 +37,7 @@ function applySession(session: AuthSession): void {
   tokenStore.save(session, false)
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   status: 'booting',
   member: null,
   isNewUser: false,
@@ -112,6 +116,22 @@ export const useAuthStore = create<AuthState>((set) => ({
   signOut: () => {
     tokenStore.clear()
     set({ status: 'signedOut', member: null, isNewUser: false, errorMessage: null })
+  },
+
+  deleteAccount: async () => {
+    const memberId = get().member?.id ?? null
+    try {
+      // 순서가 중요하다 — 서버 삭제가 성공한 뒤에만 로컬을 지운다. 먼저 지우면
+      // 실패했을 때 계정은 살아 있는데 앱에서는 나가 있는 어긋난 상태가 된다.
+      await memberApi.deleteMe()
+    } catch {
+      return false
+    }
+    // 같은 기기에서 재가입하면 새로 동의받아야 한다.
+    if (memberId !== null) useConsentStore.getState().clear(memberId)
+    tokenStore.clear()
+    set({ status: 'signedOut', member: null, isNewUser: false, errorMessage: null })
+    return true
   },
 
   clearError: () => set({ errorMessage: null }),

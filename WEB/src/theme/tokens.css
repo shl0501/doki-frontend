@@ -1,34 +1,23 @@
 /*
- * 디자인 토큰 — `frontend/DESIGN.md` §1 의 다크 리맵.
+ * 디자인 토큰 — `frontend/DESIGN.md` §1.
  *
- * DESIGN.md 는 iOS 라이트 테마의 스냅샷이다. 웹은 Zeta 류 몰입형 다크로 가므로
- * 배경/표면/텍스트/보더 네 축만 뒤집고, **액센트·radii·spacing·타이포는 그대로** 쓴다.
- * 액센트를 같이 손대면 통화 CTA 초록이나 카카오 옐로 같은 브랜드 신호가 흔들린다.
+ * 세 블록으로 나뉜다:
+ *   A. 테마 무관 — 액센트·그라데이션·radii·spacing·레이아웃·온-이미지.
+ *      액센트를 테마별로 손대면 통화 CTA 초록이나 카카오 옐로 같은 브랜드 신호가 흔들린다.
+ *   B. 라이트(기본) — iOS `AppTheme.swift` 값 그대로. iOS 가 진실의 원천이므로 기본 테마다.
+ *   C. 다크 — 기존 "Zeta 류 몰입형 다크" 리맵. `[data-theme='dark']` 로 전환한다.
  *
- * 값을 여기 한 곳에 모아 두는 이유는 테마 교체(라이트 복원 등)를 파일 하나로 끝내기 위해서다.
+ * `[data-theme='dark']` 는 bare 셀렉터라 <html> 뿐 아니라 임의의 서브트리 루트에도 걸 수 있다.
+ * iOS 가 화면 단위로 `.preferredColorScheme(.dark)` 를 강제하는 것(통화·숏츠·프로필 등)을
+ * 웹에서는 그 화면의 루트 div 에 data-theme="dark" 를 붙이는 것으로 미러링한다.
  */
 :root {
-  color-scheme: dark;
-
-  /* ---- 표면 (DESIGN.md 1.1 의 다크 리맵) ---- */
-  --background: #0b0c0f;
-  --surface: #16181d;
-  --surface-raised: #1d2027;
-  --primary-text: #f2f4f7;
-  --secondary-text: #8b93a1;
-  --border: #262a31;
-  --muted-fill: #1a1d23;
-
-  /* 데스크톱에서 모바일 캔버스 바깥을 채우는 비네트 바닥 */
-  --canvas-outside: #050507;
-
-  /* ---- 액센트 (DESIGN.md 1.1 그대로) ---- */
+  /* ---- 액센트 (DESIGN.md 1.1 그대로 — 테마 무관) ---- */
   --accent-blue: #2478ff;
   --call-green: #33a885;
   --call-green-dark: #268a6e;
   --call-violet: #8566f0;
   --call-violet-dark: #6b52d1;
-  --urgent-red: #ff6b6e; /* #6B1213 은 다크 배경에서 안 읽힌다 — 명도만 올린 같은 색상각 */
   --hang-up-red: #ff3b30;
   --kakao-yellow: #fee500;
   --like-pink: #ff2d55;
@@ -36,6 +25,8 @@
   /* 화면 여러 곳이 쓰는 로맨스 핑크(SwipeView/ProfileView/VideoCallView 의 리터럴) */
   --romance: #ff5789;
   --romance-soft: #ff6194;
+  --romance-rose: #c26180; /* iOS AppTheme.romanceRose — 영상 위 대형 관계 CTA */
+  --romance-pink-dark: #d6306b; /* iOS AppTheme.romancePinkDark */
   --challenge: #ff852e;
   --warm-orange: #ff8c52;
 
@@ -60,9 +51,7 @@
   --pad-screen: 20px;
   --pad-card: 16px;
 
-  /* ---- 그림자 (DESIGN.md 1.5) ---- */
-  --shadow-card: 0 4px 10px rgba(0, 0, 0, 0.4);
-  --shadow-bar: 0 4px 10px rgba(0, 0, 0, 0.45);
+  /* ---- 그림자 (테마 무관분) ---- */
   --shadow-call: 0 4px 12px rgba(51, 168, 133, 0.28);
   --shadow-onimage: 0 2px 8px rgba(0, 0, 0, 0.45);
 
@@ -70,7 +59,51 @@
   --canvas-width: 430px;
   --tabbar-height: 62px;
 
-  /* ---- 온-이미지 표면 (DESIGN.md 1.1 말미) ---- */
+  /* ---- 온-이미지 표면 (DESIGN.md 1.1 말미 — 사진/영상 위라 테마 무관) ---- */
   --on-image-fill: rgba(0, 0, 0, 0.32);
   --on-image-stroke: rgba(255, 255, 255, 0.22);
+}
+
+/* ---- 블록 B: 라이트(기본) — iOS AppTheme.swift 스냅샷 (DESIGN.md 1.1) ---- */
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  --background: #f8f9fb;
+  --surface: #ffffff;
+  --surface-raised: #ffffff; /* iOS 에는 raised 단계가 없다 — 흰 표면 + 보더가 그 역할 */
+  --primary-text: #07080a;
+  --secondary-text: #7c8590;
+  --border: #e8edf0;
+  --muted-fill: #f7f8fa;
+  --urgent-red: #6b1213;
+
+  --canvas-outside: #e9edf2;
+  --canvas-vignette: #dde3ea;
+  --canvas-shadow: 0 0 0 1px var(--border), 0 30px 80px rgba(0, 0, 0, 0.18);
+
+  --shadow-card: 0 4px 10px rgba(0, 0, 0, 0.07);
+  --shadow-bar: 0 4px 10px rgba(0, 0, 0, 0.07);
+}
+
+/* ---- 블록 C: 다크 — 기존 몰입형 다크 리맵 ----
+ * <html data-theme="dark"> (전역 전환) 또는 화면 루트 div (iOS 의 화면별 다크 강제)에 건다. */
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --background: #0b0c0f;
+  --surface: #16181d;
+  --surface-raised: #1d2027;
+  --primary-text: #f2f4f7;
+  --secondary-text: #8b93a1;
+  --border: #262a31;
+  --muted-fill: #1a1d23;
+  --urgent-red: #ff6b6e; /* #6B1213 은 다크 배경에서 안 읽힌다 — 명도만 올린 같은 색상각 */
+
+  --canvas-outside: #050507;
+  --canvas-vignette: #101218;
+  --canvas-shadow: 0 0 0 1px var(--border), 0 30px 80px rgba(0, 0, 0, 0.7);
+
+  --shadow-card: 0 4px 10px rgba(0, 0, 0, 0.4);
+  --shadow-bar: 0 4px 10px rgba(0, 0, 0, 0.45);
 }

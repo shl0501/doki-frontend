@@ -27,7 +27,7 @@ export default function ShortsGridPage() {
   const sentinel = useInfiniteScroll(() => void loadMore(), { enabled: hasMore })
 
   return (
-    <div className="shorts-grid">
+    <div className="shorts-grid" data-theme="dark">
       <div className="shorts-grid__list">
         {items.map((item) => (
           <button

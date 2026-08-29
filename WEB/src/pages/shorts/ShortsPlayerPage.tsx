@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { ShortPage } from './ShortPage'
 import { BackCircleButton } from '../../components/ScreenHeader'
-import { Icon } from '../../components/Icon'
 import { useActiveSnapItem } from '../../hooks/useActiveSnapItem'
 import { useInfiniteScroll } from '../../hooks/useInfiniteScroll'
 import { resolveShortsStore } from '../../stores/shortsStore'
@@ -12,8 +11,8 @@ import './ShortsPlayerPage.css'
  * 세로 스냅 플레이어. iOS `ShortsPlayerView` 대응.
  *
  * **자동재생 정책**: 브라우저는 사용자 제스처 없이 소리 나는 재생을 막는다. 그래서
- * 음소거로 시작하고, 처음 한 번은 "소리 켜기" 버튼을 크게 띄운다. iOS 는 이 제약이
- * 없어 소리부터 나지만, 없는 걸 있는 척하면 첫 편이 통째로 안 뜬다.
+ * 음소거로 시작한다(iOS 는 이 제약이 없어 소리부터 난다). 소리는 iOS 와 같은 자리의
+ * 레일 음소거 토글로 켠다.
  *
  * **누른 편부터 아래로만** 담는다. 목록에서 5번째를 눌렀는데 위로 거슬러 올라갈 수
  * 있으면 "지금부터 이어서 본다"는 흐름이 깨진다.
@@ -42,7 +41,6 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
   const toggleLike = useStore((state) => state.toggleLike)
 
   const [isMuted, setIsMuted] = useState(true)
-  const [showUnmuteHint, setShowUnmuteHint] = useState(true)
   const scroller = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -78,7 +76,7 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
   const activeIndex = items.findIndex((item) => item.id === activeId)
 
   return (
-    <div className="shorts-player">
+    <div className="shorts-player" data-theme="dark">
       <div className="shorts-player__scroller" ref={scroller}>
         {items.map((item, index) => (
           <div key={item.id} className="shorts-player__page" ref={register(item.id)}>
@@ -89,10 +87,7 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
               isLiked={likedIds.has(item.id)}
               isMuted={isMuted}
               onLike={() => toggleLike(item.id)}
-              onToggleMute={() => {
-                setIsMuted((value) => !value)
-                setShowUnmuteHint(false)
-              }}
+              onToggleMute={() => setIsMuted((value) => !value)}
             />
           </div>
         ))}
@@ -102,20 +97,6 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
       <div className="shorts-player__top">
         <BackCircleButton />
       </div>
-
-      {isMuted && showUnmuteHint && items.length > 0 && (
-        <button
-          type="button"
-          className="shorts-player__unmute"
-          onClick={() => {
-            setIsMuted(false)
-            setShowUnmuteHint(false)
-          }}
-        >
-          <Icon name="volume_up" size={16} filled bold />
-          소리 켜기
-        </button>
-      )}
     </div>
   )
 }

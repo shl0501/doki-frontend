@@ -1,0 +1,261 @@
+/* 설정 하위 시트 공통 — 계정 설정 / 알림 설정 / 약관 및 정책 (iOS 대응 시트들) */
+
+.settings-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 20px 20px;
+  scrollbar-width: none;
+}
+
+.settings-sheet::-webkit-scrollbar {
+  display: none;
+}
+
+/* 시트 상단 바 — 가운데 제목 + 우측 닫기(+ 좌측 뒤로), iOS 내비게이션 바 대응 */
+.settings-sheet__bar {
+  flex: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  margin: 0 -4px;
+}
+
+.settings-sheet__bar h2 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--primary-text);
+}
+
+.settings-sheet__close {
+  position: absolute;
+  right: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--primary-text);
+}
+
+.settings-sheet__back {
+  position: absolute;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: var(--primary-text);
+}
+
+.settings-sheet__card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--r-row);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.settings-sheet__info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-sheet__info-row span {
+  font-size: 13px;
+  color: var(--secondary-text);
+}
+
+.settings-sheet__info-row strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--primary-text);
+}
+
+.settings-sheet__divider {
+  height: 1px;
+  background: var(--border);
+}
+
+.settings-sheet__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-sheet__row-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 52px;
+  border-radius: var(--r-row);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--primary-text);
+}
+
+.settings-sheet__row-btn.is-destructive {
+  color: var(--urgent-red);
+}
+
+.settings-sheet__doc-row {
+  justify-content: space-between;
+  padding: 0 16px;
+  text-align: left;
+}
+
+.settings-sheet__doc {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--primary-text);
+  white-space: pre-wrap;
+  scrollbar-width: none;
+}
+
+.settings-sheet__doc::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---------- 토글 (iOS Toggle tint accentBlue) ---------- */
+
+.settings-sheet__toggle-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+}
+
+.settings-sheet__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.settings-sheet__text strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--primary-text);
+}
+
+.settings-sheet__text span {
+  font-size: 12px;
+  color: var(--secondary-text);
+}
+
+.settings-sheet__switch {
+  flex: none;
+  width: 48px;
+  height: 29px;
+  padding: 2px;
+  border-radius: var(--r-pill);
+  background: var(--border);
+  transition: background 0.18s ease-out;
+}
+
+.settings-sheet__switch.is-on {
+  background: var(--accent-blue);
+}
+
+.settings-sheet__knob {
+  display: block;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.18s ease-out;
+}
+
+.settings-sheet__switch.is-on .settings-sheet__knob {
+  transform: translateX(19px);
+}
+
+/* ---------- 확인/얼럿 다이얼로그 ---------- */
+
+.settings-sheet__dialog-root {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 40px;
+}
+
+.settings-sheet__dialog-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.settings-sheet__dialog-root[role='alertdialog']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.settings-sheet__dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  max-width: 300px;
+  padding: 18px 18px 8px;
+  border-radius: var(--r-row);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+}
+
+.settings-sheet__dialog strong {
+  font-size: 15px;
+  color: var(--primary-text);
+}
+
+.settings-sheet__dialog p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--secondary-text);
+}
+
+.settings-sheet__dialog button {
+  height: 42px;
+  margin-top: 2px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--primary-text);
+}
+
+.settings-sheet__dialog button.is-destructive {
+  color: var(--urgent-red);
+}
+
+.settings-sheet__blocking {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.25);
+}
