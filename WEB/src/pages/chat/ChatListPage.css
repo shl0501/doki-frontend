@@ -1,0 +1,185 @@
+.chat-list {
+  min-height: 100%;
+  background: var(--background);
+}
+
+.chat-list__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px 16px;
+}
+
+.chat-list__head .segtabs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.chat-list__refresh {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--secondary-text);
+}
+
+.chat-list__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 var(--pad-screen) 16px;
+}
+
+.chat-list__tab-empty {
+  padding: 36px 20px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--secondary-text);
+}
+
+.chat-list__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 32px;
+  text-align: center;
+  color: var(--secondary-text);
+}
+
+.chat-list__empty-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chat-list__empty-sub {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+/* ---------- 카드 ---------- */
+
+.chat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--r-bubble);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.chat-card--gf {
+  border-color: rgba(255, 87, 137, 0.3);
+}
+
+.chat-card--challenge {
+  border-color: rgba(255, 133, 46, 0.25);
+}
+
+.chat-card__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+}
+
+.chat-card__head--static {
+  cursor: default;
+}
+
+.chat-card__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chat-card__title-line {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.chat-card__name {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.chat-card__time {
+  flex: none;
+  font-size: 11px;
+  color: var(--secondary-text);
+}
+
+.chat-card__preview {
+  font-size: 13px;
+  color: var(--secondary-text);
+}
+
+.chat-card__stage {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.chat-card__dots {
+  display: flex;
+  gap: 4px;
+}
+
+.chat-card__dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(139, 147, 161, 0.3);
+}
+
+.chat-card__dots span.is-on {
+  background: var(--call-green);
+}
+
+.chat-card__stage-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--secondary-text);
+}
+
+.chat-card__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.chat-card__ghost,
+.chat-card__call {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chat-card__ghost {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  color: var(--primary-text);
+}
+
+.chat-card__call {
+  background: var(--call-button-gradient);
+  color: #fff;
+  font-weight: 700;
+}

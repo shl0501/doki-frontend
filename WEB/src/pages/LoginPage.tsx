@@ -1,0 +1,170 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Icon } from '../components/Icon'
+import { googleProvider, kakaoProvider } from '../api/socialLogin'
+import { useAuthStore } from '../stores/authStore'
+import './LoginPage.css'
+
+/**
+ * iOS `LoginView.swift` 대응.
+ *
+ * 풀블리드 영상 배경 + 하단 그라데이션, 브랜드(40 bold) + 태그라인,
+ * 소셜 버튼 + 게스트 + 약관 한 줄. 애플은 웹에서 Service ID 가 필요해 빼 뒀다.
+ *
+ * 배경 영상은 iOS 번들의 `login_bg.mp4` 를 그대로 옮겨 왔다(`public/media/login-bg.mp4`).
+ * 못 받으면 그라데이션만 남는다 — `<video>` 가 실패해도 아래 스크림이 화면을 채운다.
+ */
+export default function LoginPage() {
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  const status = useAuthStore((state) => state.status)
+  const isLoading = useAuthStore((state) => state.isLoading)
+  const errorMessage = useAuthStore((state) => state.errorMessage)
+  const continueAsGuest = useAuthStore((state) => state.continueAsGuest)
+  const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle)
+  const loginWithKakao = useAuthStore((state) => state.loginWithKakao)
+  const clearError = useAuthStore((state) => state.clearError)
+
+  const googleSlot = useRef<HTMLDivElement | null>(null)
+  const [kakaoBusy, setKakaoBusy] = useState(false)
+
+  // 이미 들어와 있으면 로그인 화면에 머물 이유가 없다.
+  useEffect(() => {
+    if (status === 'guest' || status === 'member') navigate('/explore', { replace: true })
+  }, [status, navigate])
+
+  /* -------- 구글: GIS 공식 버튼을 슬롯에 그린다 -------- */
+  useEffect(() => {
+    const slot = googleSlot.current
+    if (!slot || !googleProvider.isConfigured()) return
+
+    let dispose: (() => void) | null = null
+    let cancelled = false
+
+    void googleProvider
+      .renderButton(slot, (idToken) => {
+        void loginWithGoogle(idToken).then((ok) => {
+          if (ok) navigate('/explore', { replace: true })
+        })
+      })
+      .then((cleanup) => {
+        if (cancelled) cleanup()
+        else dispose = cleanup
+      })
+      .catch(() => {
+        /* 스크립트 로드 실패 — 버튼 자리만 빈다 */
+      })
+
+    return () => {
+      cancelled = true
+      dispose?.()
+    }
+  }, [loginWithGoogle, navigate])
+
+  /* -------- 카카오: 돌아온 ?code= 를 토큰으로 바꾼다 -------- */
+  useEffect(() => {
+    const code = searchParams.get('code')
+    if (!code || !kakaoProvider.isConfigured()) return
+
+    // 새로고침으로 같은 code 를 두 번 쓰지 않게 주소부터 지운다.
+    setSearchParams({}, { replace: true })
+    setKakaoBusy(true)
+
+    void kakaoProvider
+      .exchangeCode(code, searchParams.get('state'))
+      .then(async (accessToken) => {
+        if (!accessToken) return
+        const ok = await loginWithKakao(accessToken)
+        if (ok) navigate('/explore', { replace: true })
+      })
+      .finally(() => setKakaoBusy(false))
+  }, [searchParams, setSearchParams, loginWithKakao, navigate])
+
+  const onGuest = useCallback(() => {
+    clearError()
+    void continueAsGuest().then(() => navigate('/explore', { replace: true }))
+  }, [clearError, continueAsGuest, navigate])
+
+  const onKakao = useCallback(() => {
+    clearError()
+    void kakaoProvider.authorize()
+  }, [clearError])
+
+  const busy = isLoading || kakaoBusy
+
+  return (
+    <div className="app-canvas login">
+      <div className="login__bg">
+        <video
+          src="/media/login-bg.mp4"
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="auto"
+          aria-hidden="true"
+        />
+        <div className="login__scrim" />
+      </div>
+
+      <div className="login__content">
+        <div className="spacer" />
+
+        <div className="login__brand">
+          <h1>dokilabs</h1>
+          <p>
+            AI 캐릭터와 나누는
+            <br />
+            오늘의 특별한 순간
+          </p>
+        </div>
+
+        <div className="login__buttons">
+          {kakaoProvider.isConfigured() && (
+            <button type="button" className="login__social login__social--kakao" onClick={onKakao} disabled={busy}>
+              <Icon name="chat_bubble" size={17} filled />
+              <span>카카오로 계속하기</span>
+            </button>
+          )}
+
+          {googleProvider.isConfigured() ? (
+            <div className="login__google-slot" ref={googleSlot} />
+          ) : null}
+
+          {!kakaoProvider.isConfigured() && !googleProvider.isConfigured() && (
+            <p className="login__notice">
+              소셜 로그인을 쓰려면 <code>.env</code> 에<br />
+              <code>VITE_GOOGLE_WEB_CLIENT_ID</code> · <code>VITE_KAKAO_JS_KEY</code> 를 넣어 주세요
+            </p>
+          )}
+        </div>
+
+        <button type="button" className="login__guest" onClick={onGuest} disabled={busy}>
+          로그인 없이 둘러보기
+        </button>
+
+        <p className="login__terms">계속 진행하면 이용약관 및 개인정보처리방침에 동의하게 됩니다</p>
+
+        {errorMessage && (
+          <div className="login__error" role="alert">
+            <strong>로그인 실패</strong>
+            <span>{errorMessage}</span>
+            <button type="button" onClick={clearError}>
+              확인
+            </button>
+          </div>
+        )}
+
+        <div style={{ height: 20 }} />
+      </div>
+
+      {busy && (
+        <div className="login__loading">
+          <div className="spinner" />
+          <span>로그인 처리 중...</span>
+        </div>
+      )}
+    </div>
+  )
+}

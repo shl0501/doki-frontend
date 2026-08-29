@@ -1,0 +1,351 @@
+.chat-room {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--background);
+}
+
+/* ---------- 헤더 ---------- */
+
+.chat-room__header {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.chat-room__back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted-fill);
+}
+
+.chat-room__name {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.chat-room__call {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  flex: none;
+  border-radius: var(--r-pill);
+  background: var(--call-button-gradient);
+  box-shadow: 0 3px 8px rgba(51, 168, 133, 0.28);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.chat-room__more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted-fill);
+  color: var(--secondary-text);
+}
+
+.chat-room__menu {
+  position: absolute;
+  top: 54px;
+  right: 16px;
+  width: 130px;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-row);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+
+.chat-room__menu button {
+  padding: 10px 16px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chat-room__menu button.is-destructive {
+  color: var(--romance);
+}
+
+/* ---------- 메시지 ---------- */
+
+.chat-room__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.chat-room__scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.chat-room__messages {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+
+.chat-room__typing {
+  display: flex;
+  padding-left: 40px;
+}
+
+.chat-room__typing .spinner {
+  border-color: var(--border);
+  border-top-color: var(--secondary-text);
+}
+
+.bubble-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding-right: 48px;
+}
+
+.bubble-row.is-mine {
+  justify-content: flex-end;
+  padding-right: 0;
+  padding-left: 48px;
+}
+
+.bubble-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 260px;
+  min-width: 0;
+}
+
+.bubble-row.is-mine .bubble-col {
+  align-items: flex-end;
+}
+
+.bubble {
+  padding: 10px 14px;
+  border-radius: var(--r-bubble);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bubble--mine {
+  background: var(--accent-blue);
+  border-color: transparent;
+  color: #fff;
+}
+
+.bubble--call {
+  background: rgba(51, 168, 133, 0.14);
+  border-color: rgba(51, 168, 133, 0.35);
+}
+
+.bubble--mine.bubble--call {
+  background: var(--call-green);
+  border-color: transparent;
+  color: #fff;
+}
+
+.bubble__call-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--call-green);
+}
+
+/* ---------- 사진 ---------- */
+
+.photo-bubble {
+  position: relative;
+  width: 200px;
+  height: 267px;
+  border-radius: var(--r-row);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--muted-fill);
+}
+
+.photo-bubble img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* 블러 가장자리가 비치지 않게 살짝 키운다. */
+  transform: scale(1.15);
+}
+
+.photo-bubble__blank {
+  width: 100%;
+  height: 100%;
+}
+
+.photo-bubble__lock {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #fff;
+}
+
+.photo-bubble__lock span {
+  padding: 8px 14px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.photo-bubble__title {
+  font-size: 11px;
+  color: var(--secondary-text);
+}
+
+/* ---------- 통화 구분선 ---------- */
+
+.call-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.call-divider__line {
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--border);
+}
+
+.call-divider__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--secondary-text);
+}
+
+/* ---------- 입력 ---------- */
+
+.chat-room__chips {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  padding: 10px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chat-room__chips::-webkit-scrollbar {
+  display: none;
+}
+
+.chat-room__chips button {
+  flex: none;
+  height: 34px;
+  padding: 0 20px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chat-room__composer {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 4px 16px 12px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.chat-room__composer textarea {
+  flex: 1 1 auto;
+  min-height: 40px;
+  max-height: 96px;
+  padding: 10px 14px;
+  border-radius: 20px;
+  background: var(--muted-fill);
+  font-size: 14px;
+  line-height: 1.4;
+  resize: none;
+  field-sizing: content;
+}
+
+.chat-room__send {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--border);
+  color: #fff;
+}
+
+.chat-room__send.is-on {
+  background: var(--accent-blue);
+}
+
+.chat-room__error {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 90px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 18px;
+  border-radius: var(--r-row);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+.chat-room__error strong {
+  font-size: 14px;
+}
+
+.chat-room__error span {
+  font-size: 13px;
+  color: var(--secondary-text);
+}
+
+.chat-room__error button {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-blue);
+}

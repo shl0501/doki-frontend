@@ -1,0 +1,92 @@
+import { apiFetch } from './client'
+import { FOLLOWUP_CLIP_TIMEOUT_MS } from '../config/constants'
+import type {
+  CallAction,
+  CallActionsResponse,
+  CallClips,
+  CallEndResponse,
+  CallStartResponse,
+  FollowupPick,
+} from './types'
+
+/**
+ * iOS `CallClipsAPI` + `CallActionAPI` + `CallSessionAPI` + `FollowupClipAPI` 를 하나로 묶었다.
+ * 넷 다 통화 화면 하나가 쓰는 것이라 파일을 나눠 봐야 찾기만 번거롭다.
+ */
+export const callApi = {
+  /**
+   * GET /api/v1/characters/{id}/call-clips
+   * `stage` 를 주면 그 단계 세트. 서버에 그 단계가 없으면 아래 단계로 내려온다(ADR-0015) —
+   * 응답의 `stage` 가 요청값과 다르면 그 뜻이다.
+   */
+  clips: (characterId: number, stage?: number | null, signal?: AbortSignal) =>
+    apiFetch<CallClips>(`/api/v1/characters/${characterId}/call-clips`, {
+      query: { stage: stage ?? undefined },
+      auth: 'optional',
+      signal,
+    }),
+
+  /**
+   * GET /api/v1/characters/{id}/special-clips — 행동 시트.
+   * 단계마다 의상·장소가 통째로 다르므로 화면이 고른 값을 반드시 넘긴다.
+   */
+  actions: async (
+    characterId: number,
+    stage?: number | null,
+    signal?: AbortSignal,
+  ): Promise<CallAction[]> => {
+    const response = await apiFetch<CallActionsResponse>(
+      `/api/v1/characters/${characterId}/special-clips`,
+      { query: { stage: stage ?? undefined }, auth: 'optional', signal },
+    )
+    return response.actions ?? []
+  },
+
+  /** POST /api/v1/conversations/{id}/calls — 이번 판이 몇 단계에 도전하는지를 서버가 박아 둔다. */
+  start: (characterId: number) =>
+    apiFetch<CallStartResponse>(`/api/v1/conversations/${characterId}/calls`, {
+      method: 'POST',
+      body: {},
+      auth: 'required',
+    }),
+
+  /**
+   * POST /api/v1/calls/{id}/end — 성패를 알린다. 성공이면 서버가 단계를 올리고 새 값을 준다.
+   * 성패 판정은 아직 서버가 하지 않아 앱이 알려 준다(ADR-0015).
+   */
+  end: (callId: number, missionCleared: boolean) =>
+    apiFetch<CallEndResponse>(`/api/v1/calls/${callId}/end`, {
+      method: 'POST',
+      body: { mission_cleared: missionCleared },
+      auth: 'required',
+    }),
+
+  /**
+   * POST /api/v1/characters/{id}/followup-clip
+   *
+   * 말하기 뒤에 이어 붙일 클립을 서버가 고른다. 답변에 끼워 오지 않는 이유는 지연이다 —
+   * 이 클립은 말이 끝난 **뒤에야** 쓰이므로 답변을 붙잡을 이유가 없다. 실패는 조용히 삼킨다
+   * (클립이 없어도 대기 영상이 계속 돌아 화면이 비지 않는다).
+   */
+  pickFollowupClip: async (
+    characterId: number,
+    replyText: string,
+    stage?: number | null,
+    signal?: AbortSignal,
+  ): Promise<FollowupPick | null> => {
+    if (replyText.trim().length === 0) return null
+    const body: Record<string, unknown> = { reply_text: replyText }
+    if (stage != null) body.stage = stage
+    try {
+      return await apiFetch<FollowupPick>(`/api/v1/characters/${characterId}/followup-clip`, {
+        method: 'POST',
+        body,
+        auth: 'required',
+        timeoutMs: FOLLOWUP_CLIP_TIMEOUT_MS,
+        signal,
+      })
+    } catch {
+      return null
+    }
+  },
+}

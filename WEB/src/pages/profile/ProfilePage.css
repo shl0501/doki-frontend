@@ -1,0 +1,539 @@
+.profile {
+  position: relative;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #000;
+  scrollbar-width: none;
+}
+
+.profile::-webkit-scrollbar {
+  display: none;
+}
+
+.profile__back {
+  position: fixed;
+  top: 8px;
+  z-index: 20;
+  margin-left: 10px;
+}
+
+/* ---------- 히어로 ---------- */
+
+.profile__hero {
+  position: relative;
+  /* 히어로를 살짝 줄여 하단에 게시글이 미리 보이도록 → 자연스러운 스크롤 유도 */
+  height: calc(100dvh - 40px);
+  overflow: hidden;
+}
+
+.profile__cover {
+  position: absolute;
+  inset: -80px 0;
+  will-change: transform;
+}
+
+.profile__cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/*
+ * 사진이 없으면 그냥 검게 둔다. 색 그라데이션에 이름 첫 글자를 얹으면 그게 완성된
+ * 디자인처럼 보여서 사진으로 바뀌는 순간 화면이 튄다 — 헤더는 화면을 꽉 채우는 자리라
+ * 더 두드러진다.
+ */
+.profile__cover-blank {
+  width: 100%;
+  height: 100%;
+  background: #000;
+}
+
+.profile__cover-dim {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+}
+
+.profile__cover-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.15) 0%,
+    transparent 30%,
+    rgba(0, 0, 0, 0.45) 72%,
+    rgba(0, 0, 0, 0.88) 100%
+  );
+  pointer-events: none;
+}
+
+.profile__hero-body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  padding: 0 var(--pad-screen);
+  color: #fff;
+}
+
+.profile__name-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+}
+
+.profile__name-col {
+  min-width: 0;
+}
+
+.profile__name-line {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.profile__name-line h1 {
+  font-size: 24px;
+  font-weight: 700;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+.profile__gf-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--romance);
+  font-size: 10px;
+  font-weight: 700;
+  flex: none;
+}
+
+.profile__subtitle {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.profile__heart {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  color: #fff;
+}
+
+.profile__heart.is-on {
+  color: var(--like-pink);
+  border-color: rgba(255, 45, 85, 0.9);
+  box-shadow: 0 3px 10px rgba(255, 45, 85, 0.45);
+}
+
+.profile__chat {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1.5px solid rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.profile__chat.is-locked {
+  border-color: rgba(255, 255, 255, 0.22);
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.profile__chat-lock {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #404040;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.profile__intro {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 42px;
+  padding: 0 16px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.profile__call-card {
+  padding: 10px 14px;
+  border-radius: 22px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* 여자친구일 때만 카드가 장미빛으로 물든다 — 문구보다 먼저 알아채게 하는 신호. */
+.profile__call-card.is-gf {
+  background: linear-gradient(to bottom, rgba(255, 87, 137, 0.28), rgba(0, 0, 0, 0.35));
+  border-color: rgba(255, 87, 137, 0.55);
+  box-shadow: 0 4px 16px rgba(255, 87, 137, 0.3);
+}
+
+.profile__call-cta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 44px;
+  margin-top: 10px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  background: var(--call-button-gradient);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: var(--shadow-call);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.profile__call-card:not(.is-gf) .profile__call-cta {
+  margin-top: 10px;
+}
+
+.profile__cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.22);
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+/* ---------- 단계 사다리 ---------- */
+
+.stage-ladder {
+  display: flex;
+}
+
+.stage-ladder__step {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.stage-ladder__line {
+  position: absolute;
+  top: 7px;
+  left: calc(50% + 12px);
+  right: calc(-50% + 12px);
+  height: 2px;
+}
+
+.stage-ladder__dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  z-index: 1;
+}
+
+.stage-ladder__dot.is-on {
+  background: var(--call-green);
+}
+
+.stage-ladder__label {
+  font-size: 10px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.stage-ladder__label.is-on {
+  font-weight: 700;
+  color: #fff;
+}
+
+/* ---------- 게시물 ---------- */
+
+.profile__feed {
+  background: #000;
+  padding-bottom: 32px;
+}
+
+.profile__tabs {
+  display: flex;
+  padding: 6px 16px 0;
+}
+
+.profile__tab {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.profile__tab.is-on {
+  color: #fff;
+}
+
+.profile__tab-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.profile__tab-count {
+  padding: 0 7px;
+  height: 19px;
+  line-height: 19px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.profile__tab.is-on .profile__tab-count {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.profile__tab-underline {
+  height: 2px;
+  background: transparent;
+}
+
+.profile__tab.is-on .profile__tab-underline {
+  background: #fff;
+}
+
+.profile__feed-body {
+  padding: 12px 16px 0;
+}
+
+.profile__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+}
+
+.profile__tile {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.profile__tile-play {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  color: #fff;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.5));
+}
+
+.profile__empty,
+.profile__locked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 40px 20px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 12px;
+}
+
+.profile__locked {
+  gap: 10px;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.profile__locked-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.profile__locked-sub {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* ---------- 플립 카드 ---------- */
+
+.flipcard-root {
+  position: absolute;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.flipcard-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.flipcard-stage {
+  position: relative;
+  perspective: 1400px;
+}
+
+.flipcard {
+  position: relative;
+  width: 345px;
+  max-width: calc(100vw - 40px);
+  height: 560px;
+  max-height: calc(100dvh - 160px);
+  transform-style: preserve-3d;
+  transition:
+    transform 0.6s cubic-bezier(0.2, 0.9, 0.3, 1),
+    opacity 0.4s ease-out;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
+  border-radius: var(--r-card);
+  cursor: pointer;
+}
+
+.flipcard__face {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-card);
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.flipcard__face--photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.flipcard__blank {
+  width: 100%;
+  height: 100%;
+  background: #0a0a0c;
+}
+
+.flipcard__scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 50%, rgba(0, 0, 0, 0.9) 100%);
+}
+
+.flipcard__caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #fff;
+}
+
+.flipcard__caption h2 {
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.flipcard__caption p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.flipcard__face--intro {
+  transform: rotateY(180deg);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 26px;
+  background: #1c1c1c;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.flipcard__intro-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--call-green);
+}
+
+.flipcard__intro-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  font-size: 16px;
+  line-height: 1.75;
+  color: rgba(255, 255, 255, 0.92);
+  white-space: pre-wrap;
+  scrollbar-width: none;
+}
+
+.flipcard__intro-body::-webkit-scrollbar {
+  display: none;
+}
+
+.flipcard__intro-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.flipcard-close {
+  position: absolute;
+  top: 60px;
+  right: 24px;
+  width: 40px;
+  height: 40px;
+  background: rgba(255, 255, 255, 0.18);
+}

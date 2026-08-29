@@ -1,0 +1,171 @@
+.login {
+  background: #000;
+  justify-content: flex-end;
+}
+
+.login__bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.login__bg video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 영상은 정지 사진보다 시선을 끌어서 글씨가 묻힌다. 중간을 살짝 더 눌렀다(iOS 와 같은 stop). */
+.login__scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.4) 0%,
+    rgba(0, 0, 0, 0.15) 33%,
+    rgba(0, 0, 0, 0.6) 66%,
+    rgba(0, 0, 0, 0.94) 100%
+  );
+}
+
+.login__content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding-bottom: 24px;
+}
+
+.login__brand {
+  text-align: center;
+  margin-bottom: 36px;
+}
+
+.login__brand h1 {
+  font-size: 40px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.login__brand p {
+  margin-top: 10px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.login__buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding: 0 24px;
+}
+
+/* DESIGN.md 2.1 소셜 로그인 버튼: 높이 54, Capsule, 아이콘 17 + 라벨 15, 간격 10 */
+.login__social {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 54px;
+  border-radius: var(--r-pill);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.login__social--kakao {
+  background: var(--kakao-yellow);
+  color: rgba(0, 0, 0, 0.85);
+}
+
+.login__social:disabled {
+  opacity: 0.6;
+}
+
+/* GIS 가 그리는 버튼은 자체 스타일을 갖는다. 자리만 잡아 준다. */
+.login__google-slot {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+}
+
+.login__notice {
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.login__notice code {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.login__guest {
+  width: 100%;
+  height: 44px;
+  margin-top: 6px;
+  padding: 0 24px;
+  font-size: 14px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.login__terms {
+  padding: 0 44px;
+  margin-top: 14px;
+  font-size: 11px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.login__error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 16px 24px 0;
+  padding: 14px 18px;
+  border-radius: var(--r-row);
+  background: rgba(0, 0, 0, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #fff;
+  text-align: center;
+}
+
+.login__error strong {
+  font-size: 14px;
+}
+
+.login__error span {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.login__error button {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-blue);
+}
+
+.login__loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}

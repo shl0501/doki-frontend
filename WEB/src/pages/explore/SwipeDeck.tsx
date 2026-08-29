@@ -1,0 +1,163 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { SwipeCard } from './SwipeCard'
+import { usePointerSwipe } from '../../hooks/usePointerSwipe'
+import { useDoubleTap } from '../../hooks/useDoubleTap'
+import type { ExploreCharacter } from '../../api/types'
+
+/**
+ * 카드 덱. iOS `SwipeView.swipeCard` 의 애니메이션 수식을 그대로 옮겼다.
+ *
+ * **두 장만 마운트한다.** 전면 + 후면. 셋 이상 두면 프로필 영상(7~31MB)이 동시에
+ * 여러 개 열려 정작 보고 있는 카드가 밀린다.
+ *
+ * 드래그 → 시각 변수 매핑(iOS 와 동일):
+ *   ratio        = min(|dx| / width, 1)
+ *   frontScale   = 1 - 0.95 * ratio²      (지수적 축소 — 밀어낼수록 빨려 들어간다)
+ *   frontOpacity = 1 - ratio³             (초반엔 거의 선명하게)
+ *   backScale    = 0.9 + 0.1 * ratio      (뒤 카드가 앞으로 올라오며 커짐)
+ *   backOpacity  = 0.55 + 0.45 * ratio
+ */
+interface SwipeDeckProps {
+  feed: ExploreCharacter[]
+  index: number
+  onAdvance: (direction: 'left' | 'right') => void
+  onDoubleTap: () => void
+}
+
+export function SwipeDeck({ feed, index, onAdvance, onDoubleTap }: SwipeDeckProps) {
+  const container = useRef<HTMLDivElement | null>(null)
+  const [width, setWidth] = useState(390)
+  /** 커밋 후 날아가는 중. 이 동안에는 제스처를 받지 않는다. */
+  const [flyout, setFlyout] = useState<'left' | 'right' | null>(null)
+  const flyoutTimer = useRef<number | null>(null)
+
+  useEffect(() => {
+    const node = container.current
+    if (!node) return
+    const observer = new ResizeObserver(([entry]) => {
+      setWidth(entry.contentRect.width)
+    })
+    observer.observe(node)
+    setWidth(node.getBoundingClientRect().width)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(
+    () => () => {
+      if (flyoutTimer.current !== null) window.clearTimeout(flyoutTimer.current)
+    },
+    [],
+  )
+
+  /**
+   * 제스처 훅과 커밋 로직이 서로를 필요로 한다(훅은 onCommit 을, 커밋은 훅의 reset 을).
+   * 한 방향을 ref 로 끊어 초기화 순서를 만든다 — 직접 참조하면 선언 전 접근이 된다.
+   */
+  const commitRef = useRef<(direction: 'left' | 'right') => void>(() => {})
+
+  const { state, handlers, reset } = usePointerSwipe({
+    width,
+    onCommit: (direction) => commitRef.current(direction),
+    enabled: flyout === null && feed.length > 0,
+  })
+
+  const commit = useCallback(
+    (direction: 'left' | 'right') => {
+      if (flyout) return
+      setFlyout(direction)
+      // 날아가는 시간: 이동 거리 / 최대 속도(800pt/s), 최소 0.35s — iOS 와 같은 규칙.
+      const distance = Math.hypot(width * 1.2, width * 0.35)
+      const duration = Math.max(0.35, distance / 800)
+      flyoutTimer.current = window.setTimeout(() => {
+        flyoutTimer.current = null
+        setFlyout(null)
+        reset()
+        onAdvance(direction)
+      }, duration * 1000)
+    },
+    [flyout, onAdvance, reset, width],
+  )
+
+  useEffect(() => {
+    commitRef.current = commit
+  }, [commit])
+
+  const rawDoubleTap = useDoubleTap(onDoubleTap)
+
+  /**
+   * 드래그로 끝난 pointerup 은 탭이 아니다.
+   *
+   * 이걸 안 거르면 빠르게 두 번 넘기는 동작이 더블탭으로 읽혀서, 넘기려던 사람이
+   * 좋아요를 누른 게 된다. 30px 은 useDoubleTap 의 slop 과 같은 값이다.
+   */
+  const handlePointerUp = useCallback(
+    (event: React.PointerEvent) => {
+      if (Math.hypot(state.dx, state.dy) < 30) rawDoubleTap(event)
+    },
+    [rawDoubleTap, state.dx, state.dy],
+  )
+
+  if (feed.length === 0) return <div className="swipe-deck" ref={container} />
+
+  const count = feed.length
+  const frontIndex = ((index % count) + count) % count
+  const backIndex = count > 1 ? (frontIndex + 1) % count : null
+
+  // 날아가는 중에는 목표 지점으로 밀어 두고 transition 이 마무리한다.
+  const dx = flyout ? (flyout === 'left' ? -width * 1.2 : width * 1.2) : state.dx
+  const dy = flyout ? -width * 0.35 : state.dy
+
+  const ratio = Math.min(Math.abs(dx) / Math.max(width, 1), 1)
+  const frontScale = 1 - 0.95 * ratio * ratio
+  const frontOpacity = 1 - ratio * ratio * ratio
+  const backScale = 0.9 + 0.1 * ratio
+  const backOpacity = 0.55 + 0.45 * ratio
+
+  // 손을 뗀 뒤(플라이아웃·복귀)에만 transition 을 건다. 드래그 중엔 손을 그대로 따라야 한다.
+  const settling = !state.isDragging
+  const distance = Math.hypot(width * 1.2, width * 0.35)
+  const flyDuration = Math.max(0.35, distance / 800)
+
+  return (
+    <div
+      className="swipe-deck"
+      ref={container}
+      onPointerDown={handlers.onPointerDown}
+      onPointerMove={handlers.onPointerMove}
+      onPointerCancel={handlers.onPointerCancel}
+      onPointerUp={(event) => {
+        handlePointerUp(event)
+        handlers.onPointerUp(event)
+      }}
+    >
+      {backIndex !== null && (
+        <SwipeCard
+          key={`back-${feed[backIndex].id}`}
+          character={feed[backIndex]}
+          isFront={false}
+          style={{
+            zIndex: 0,
+            transform: `scale(${backScale})`,
+            opacity: backOpacity,
+            transition: settling ? 'transform 0.35s ease-out, opacity 0.35s ease-out' : 'none',
+          }}
+        />
+      )}
+      <SwipeCard
+        key={`front-${feed[frontIndex].id}`}
+        character={feed[frontIndex]}
+        isFront
+        style={{
+          zIndex: 1,
+          transform: `translate(${dx}px, ${dy * 0.15}px) scale(${frontScale})`,
+          opacity: frontOpacity,
+          transition: settling
+            ? flyout
+              ? `transform ${flyDuration}s ease-out, opacity ${flyDuration}s ease-out`
+              : 'transform 0.35s cubic-bezier(0.2,0.9,0.3,1), opacity 0.35s ease-out'
+            : 'none',
+        }}
+      />
+    </div>
+  )
+}

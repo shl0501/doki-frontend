@@ -1,0 +1,357 @@
+.videocall {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+}
+
+/* 상단 헤더 가독성용 그라데이션만 남긴다. 하단은 어둡게 덮지 않는다. */
+.videocall__top-scrim {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 50%;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.45), transparent);
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* ---------- 헤더 ---------- */
+
+.videocall__header {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 8px;
+  color: #fff;
+}
+
+.videocall__round {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+.videocall__round--lg {
+  width: 44px;
+  height: 44px;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.videocall__round--lg.is-on {
+  background: rgba(51, 168, 133, 0.85);
+  border-color: transparent;
+}
+
+.videocall__name {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.videocall__mission {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.videocall__mission-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  max-width: 100%;
+}
+
+.videocall__stage-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: rgba(51, 168, 133, 0.9);
+  font-size: 9px;
+  font-weight: 900;
+}
+
+.videocall__objective {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.videocall__turns {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.videocall__turns strong {
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.videocall__turns span {
+  font-size: 9px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.videocall__turns.is-warning strong {
+  color: var(--warm-orange);
+}
+
+.videocall__turns.is-warning span {
+  color: color-mix(in srgb, var(--warm-orange) 90%, transparent);
+}
+
+.videocall__stage-name {
+  font-size: 9px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.6);
+  max-width: 100%;
+}
+
+.videocall__confess {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 11px;
+  flex: none;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+  transition:
+    padding 0.35s cubic-bezier(0.2, 0.9, 0.3, 1),
+    background 0.35s ease-out;
+}
+
+.videocall__confess.is-on {
+  padding: 0 14px;
+  background: var(--confess-gradient);
+  box-shadow: 0 3px 12px rgba(255, 87, 137, 0.45);
+}
+
+/* ---------- 하단 ---------- */
+
+.videocall__bottom {
+  position: relative;
+  z-index: 5;
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 8px;
+}
+
+/*
+ * 자막 — 방금 말한 한 줄만. 통화는 얼굴을 보는 화면이라 로그가 쌓이면 영상을 가린다.
+ * 전체 이력은 채팅방에서 볼 수 있다.
+ */
+.videocall__subtitle {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: calc(100% - 32px);
+  margin-bottom: 12px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
+  animation: fade-in 0.22s ease-out;
+}
+
+.videocall__subtitle-who {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.videocall__subtitle-colon {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.videocall__subtitle-text {
+  flex: 1 1 auto;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.videocall__speaking {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin-bottom: 8px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--call-green);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  animation: fade-in 0.15s ease-out;
+}
+
+.videocall__input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  width: 100%;
+  padding: 0 16px;
+}
+
+.videocall__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 120px;
+  padding: 12px 16px;
+  border-radius: 22px;
+  /* 흰 반투명이면 밝은 영상 위에서 흰 글씨가 묻힌다. 배경을 어둡게 깔아 글씨를 세운다. */
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.4;
+  resize: none;
+  field-sizing: content;
+}
+
+.videocall__input:disabled {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.videocall__input::placeholder {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.videocall__send {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+.videocall__send.is-on {
+  background: var(--call-green);
+}
+
+/* ---------- 고백 확인 ---------- */
+
+.videocall__dialog-root {
+  position: absolute;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px;
+}
+
+.videocall__dialog-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.videocall__dialog {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  border-radius: 20px;
+  background: #1c1e23;
+  border: 1px solid var(--border);
+  color: #fff;
+  text-align: center;
+  animation: fade-in 0.2s ease-out;
+}
+
+.videocall__dialog h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.videocall__dialog p {
+  font-size: 13px;
+  color: var(--secondary-text);
+  padding-bottom: 6px;
+}
+
+.videocall__dialog-primary {
+  height: 48px;
+  border-radius: var(--r-pill);
+  background: var(--confess-gradient);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.videocall__dialog-ghost {
+  height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--secondary-text);
+}
+
+/* ---------- 오류 ---------- */
+
+.videocall__error {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 104px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--r-row);
+  background: rgba(0, 0, 0, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #fff;
+  font-size: 13px;
+}
+
+.videocall__error span {
+  flex: 1 1 auto;
+}
+
+.videocall__error button {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-blue);
+}
