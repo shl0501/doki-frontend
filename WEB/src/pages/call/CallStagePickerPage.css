@@ -1,0 +1,227 @@
+.stage-picker {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--background);
+}
+
+.stage-picker__header {
+  flex: none;
+  padding: 8px var(--pad-screen) 12px;
+}
+
+.stage-picker__title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.stage-picker__back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: -6px;
+  flex: none;
+}
+
+.stage-picker__title-row h1 {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.stage-picker__subtitle {
+  padding-left: 44px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--secondary-text);
+}
+
+/* ---------- 캐러셀 ---------- */
+
+.stage-picker__track {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 38px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.stage-picker__track::-webkit-scrollbar {
+  display: none;
+}
+
+.stage-card {
+  position: relative;
+  flex: 0 0 auto;
+  /* 프로필 플립 카드와 같은 비율(345:560) — 같은 '카드'로 읽히게 맞췄다. */
+  width: calc(100% - 76px);
+  height: min(100%, calc((100vw - 76px) * 560 / 345));
+  max-height: 100%;
+  aspect-ratio: 345 / 560;
+  scroll-snap-align: center;
+  border-radius: var(--r-card);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: #000;
+  transform: scale(0.9);
+  opacity: 0.55;
+  transition:
+    transform 0.2s ease-out,
+    opacity 0.2s ease-out,
+    border-color 0.2s ease-out;
+  box-shadow: 0 12px 10px rgba(0, 0, 0, 0.15);
+}
+
+.stage-card.is-centered {
+  transform: scale(1);
+  opacity: 1;
+  border-width: 2px;
+  border-color: var(--call-green);
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.4);
+}
+
+.stage-card.is-centered.is-locked {
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.stage-card__media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.stage-card__media--blank {
+  background: #0a0a0c;
+}
+
+.stage-card__scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.45) 0%,
+    transparent 25%,
+    transparent 55%,
+    rgba(0, 0, 0, 0.85) 100%
+  );
+}
+
+.stage-card__lock-dim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.stage-card__top {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  right: 18px;
+  display: flex;
+  align-items: flex-start;
+}
+
+.stage-card__badge {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.stage-card__lock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #fff;
+}
+
+.stage-card__bottom {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  color: #fff;
+  text-align: left;
+}
+
+.stage-card__bottom h2 {
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.stage-card__bottom p {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.stage-card__story-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  margin-top: 7px;
+  padding: 0 11px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* ---------- 점 / CTA ---------- */
+
+.stage-picker__dots {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-top: 16px;
+}
+
+.stage-picker__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  transition: width 0.32s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.stage-picker__dot.is-on {
+  width: 20px;
+  background: var(--call-green);
+}
+
+.stage-picker__dot.is-on.is-locked {
+  background: var(--secondary-text);
+}
+
+.stage-picker__cta-bar {
+  flex: none;
+  padding: 14px var(--pad-screen) 10px;
+  background: var(--background);
+}

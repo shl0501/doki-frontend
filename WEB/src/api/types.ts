@@ -1,0 +1,343 @@
+/**
+ * backend2 wire 타입. **snake_case 를 그대로 둔다.**
+ *
+ * camelCase 로 옮기는 변환 계층을 두면 필드가 하나 늘 때마다 두 곳을 고쳐야 하고,
+ * 오타가 나면 `undefined` 로 조용히 흘러 화면에서야 드러난다. 화면이 wire 이름을
+ * 직접 읽으면 서버 문서와 코드가 1:1 이라 그 표면이 사라진다.
+ *
+ * 각 타입 옆의 주석은 iOS `Services/*.swift` 의 대응 구조체다.
+ */
+
+/* ------------------------------- auth ------------------------------- */
+
+/** AuthAPI.AuthMember */
+export interface AuthMember {
+  id: number
+  email: string | null
+  nickname: string | null
+}
+
+/** AuthAPI.GoogleAuthResponse — guest/google/kakao/apple 이 모두 같은 모양이다. */
+export interface AuthSession {
+  access_token: string
+  is_new_user: boolean
+  member: AuthMember
+}
+
+/* ------------------------------ explore ----------------------------- */
+
+/** ExploreAPI.ExploreCharacter */
+export interface ExploreCharacter {
+  id: number
+  name: string | null
+  handle: string | null
+  gender: string | null
+  age: string | null
+  job: string | null
+  height: string | null
+  description: string | null
+  hobby: string | null
+  likes: string | null
+  tmi: string | null
+  profile_video_url: string | null
+  profile_photo_url: string | null
+  /** 화질 변형 {이름: URL}. 서버가 안 주면 없다. */
+  variants?: Record<string, string>
+  tags?: string[]
+  /** 이 회원과의 관계 단계. 서버가 실을 때만 온다(0은 "아직 없음"과 구분 못 하므로 무시). */
+  stage?: number | null
+}
+
+export interface ExploreResponse {
+  characters: ExploreCharacter[]
+  next_cursor: string | null
+}
+
+/* ----------------------------- character ---------------------------- */
+
+/** CharacterProfileAPI.CharacterProfileDetail */
+export interface CharacterProfileDetail {
+  id: number
+  name: string | null
+  handle: string | null
+  gender: string | null
+  age: string | null
+  job: string | null
+  height: string | null
+  description: string | null
+  hobby: string | null
+  likes: string | null
+  tmi: string | null
+  gallery_count?: number
+  is_following?: boolean | null
+  profile_photo_url: string | null
+  profile_video_url: string | null
+  /** 관계 단계별 미리보기 영상(ADR-0016). 키는 "1"·"2"·"3". */
+  stage_preview_urls?: Record<string, string>
+  stage?: number
+}
+
+/* ------------------------------ gallery ----------------------------- */
+
+/** GalleryAPI.GalleryPost */
+export interface GalleryPost {
+  id: number
+  caption: string | null
+  media_urls?: string[]
+  /** media_urls 와 같은 순서의 "image" | "video". 없으면 전부 이미지. */
+  media_types?: string[]
+  thumb_urls?: string[]
+  like_count?: number
+  liked?: boolean
+  created_at?: string | null
+  /** 서버에 아직 없는 필드. 없으면 전체 공개로 읽는다(잠긴 탭에 가두지 않는다). */
+  visibility?: 'public' | 'girlfriend'
+}
+
+export interface GalleryListResponse {
+  items: GalleryPost[]
+  next_cursor: string | null
+}
+
+/* ------------------------------ shorts ------------------------------ */
+
+/** ShortsAPI.ShortsFeedItem */
+export interface ShortsFeedItem {
+  id: number
+  character_id?: number
+  character_name: string | null
+  handle: string | null
+  profile_photo_url: string | null
+  caption: string | null
+  sound: string | null
+  video_url: string | null
+  thumbnail_url: string | null
+  variants?: Record<string, string>
+  like_count?: number
+  comment_count?: number
+  liked?: boolean
+  created_at?: string | null
+}
+
+export interface ShortsListResponse {
+  shorts: ShortsFeedItem[]
+  next_cursor: string | null
+}
+
+/* ------------------------------ follow ------------------------------ */
+
+/** FollowAPI.Row */
+export interface FollowRow {
+  id: number
+  name: string | null
+  handle: string | null
+  description: string | null
+  profile_photo_url: string | null
+  stage: number
+}
+
+export interface FollowListResponse {
+  characters: FollowRow[]
+}
+
+/* ------------------------------ member ------------------------------ */
+
+/** MemberAPI.MemberMe */
+export interface MemberMe {
+  id: number
+  email: string | null
+  nickname: string | null
+  credit_balance: number
+  following_count: number
+}
+
+/* ------------------------------- likes ------------------------------ */
+
+/** LikesAPI.LikedShort */
+export interface LikedShort {
+  id: number
+  character_id: number
+  character_name: string | null
+  caption: string | null
+  thumb_url: string | null
+}
+
+/** LikesAPI.LikedGalleryMedia */
+export interface LikedGalleryMedia {
+  gallery_id: number
+  character_id: number
+  is_video: boolean
+  thumb_url: string | null
+  url: string | null
+}
+
+/* --------------------------- conversation --------------------------- */
+
+/** ConversationAPI.ChatPhoto — locked 여도 url 은 온다. 화면에서 블러로 가린다. */
+export interface ChatPhoto {
+  message_id: number
+  photo_id: number
+  url: string | null
+  title: string | null
+  locked: boolean
+  unlock_cost: number | null
+}
+
+/** ConversationAPI.ReplyItem */
+export interface ReplyItem {
+  message_id: number
+  reply: string
+}
+
+/** ConversationAPI.PlaybackClip — 레거시 재생 계획. 지금 엔진은 쓰지 않는다. */
+export interface PlaybackClip {
+  clip_key: string
+  url: string
+  reverse_url: string | null
+  title: string | null
+  mood: string | null
+  mood_from: string | null
+}
+
+/** ConversationAPI.PlaybackPlan */
+export interface PlaybackPlan {
+  mood: string
+  reaction: PlaybackClip | null
+  speaking: PlaybackClip | null
+  followup: PlaybackClip | null
+}
+
+/** ConversationAPI.SendMessageResponse */
+export interface SendMessageResponse {
+  replies: ReplyItem[]
+  room_id: number
+  model: string
+  playback: PlaybackPlan | null
+  photo: ChatPhoto | null
+  /** 캐릭터 음성 mp3. WebRTC 회선이 열려 있으면 서버가 만들지 않아 빈 값이다. */
+  audio_url: string | null
+}
+
+/** ConversationAPI.ConversationRow */
+export interface ConversationRow {
+  character_id: number
+  character_name: string | null
+  handle: string | null
+  preview: string | null
+  last_message_at: string | null
+  urgent: boolean
+  profile_photo_url: string | null
+  /** 이 회원과 이 캐릭터의 관계 단계(0..3). 서버가 유일한 출처다. */
+  stage: number
+}
+
+export interface ConversationListResponse {
+  conversations: ConversationRow[]
+}
+
+/** ConversationAPI.ConversationMessage */
+export interface ConversationMessage {
+  id: number
+  role: string | null
+  message_type: string | null
+  content: string | null
+  call_id: number | null
+  created_at: string | null
+  /** message_type === "photo" 인 행에만 채워진다. */
+  photo: ChatPhoto | null
+}
+
+export interface ConversationMessagesResponse {
+  messages: ConversationMessage[]
+  next_cursor: string | null
+}
+
+/* -------------------------------- call ------------------------------ */
+
+/** CallClipsAPI.CallClip */
+export interface CallClip {
+  clip_key: string
+  url: string
+  reverse_url: string | null
+  title: string | null
+  description: string | null
+  mood: string | null
+  triggers?: string[]
+  mood_from: string | null
+  lipsync_manifest_url: string | null
+}
+
+/** CallClipsAPI.CallClips — idle 만 무드별 dict(ADR-0014: good/bad). */
+export interface CallClips {
+  character_id: number
+  /** 서버가 실제로 고른 단계. 요청값과 다르면 그 단계 세트가 없다는 뜻이다. */
+  stage: number
+  idle: Record<string, CallClip[]>
+  speaking: CallClip[]
+  reaction: CallClip[]
+  followup: CallClip[]
+}
+
+/** CallActionAPI.CallAction */
+export interface CallAction {
+  id: number
+  label: string
+  icon: string | null
+  description: string | null
+  url: string
+}
+
+export interface CallActionsResponse {
+  character_id: number
+  actions: CallAction[]
+  count: number
+}
+
+/** CallSessionAPI.Session */
+export interface CallStartResponse {
+  call_id: number
+  mission_stage: number | null
+}
+
+/** CallSessionAPI.Outcome */
+export interface CallEndResponse {
+  mission_stage: number | null
+  mission_cleared: boolean | null
+  /** 종료 후 이 캐릭터와의 현재 단계(0..3). */
+  stage: number | null
+}
+
+/** FollowupClipAPI.Clip */
+export interface FollowupClip {
+  clip_key: string
+  url: string
+  title: string | null
+}
+
+/** FollowupClipAPI.Pick — kind: "emotion" | "speaking" */
+export interface FollowupPick {
+  clip: FollowupClip | null
+  kind: string
+  mood: string | null
+}
+
+/* ----------------------------- gateway ------------------------------ */
+
+export interface GatewayIceServer {
+  urls: string
+  username?: string | null
+  credential?: string | null
+}
+
+/** RtcVoiceSession.GatewayConfig */
+export interface GatewayConfig {
+  ice_servers: GatewayIceServer[]
+  instance_url?: string | null
+}
+
+export interface GatewaySessionAnswer {
+  sdp: string
+  type?: string
+  session_id: string
+  instance_url?: string
+}

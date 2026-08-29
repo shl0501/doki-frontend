@@ -1,0 +1,90 @@
+.search {
+  min-height: 100%;
+  background: var(--background);
+}
+
+.search__bar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px 12px;
+}
+
+.search__bar-row--result {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.search__back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+
+.search__field {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  background: var(--muted-fill);
+  border: 1px solid var(--border);
+}
+
+.search__field input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.search__field input::placeholder {
+  color: var(--secondary-text);
+}
+
+.search__query {
+  flex: 1 1 auto;
+  font-size: 13px;
+  color: var(--secondary-text);
+}
+
+.search__recents {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px var(--pad-screen);
+}
+
+.search__recents h2 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.search__recent {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.search__recent-term {
+  flex: 1 1 auto;
+  text-align: left;
+  font-size: 14px;
+}
+
+.search__no-result {
+  padding: 80px 20px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--secondary-text);
+}

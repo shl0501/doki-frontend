@@ -1,0 +1,40 @@
+.tabbar {
+  flex: none;
+  padding: 6px 16px;
+  background: var(--background);
+}
+
+.tabbar__card {
+  display: flex;
+  align-items: stretch;
+  padding: 5px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow-bar);
+}
+
+.tabbar__item {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 0;
+}
+
+.tabbar__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 26px;
+  border-radius: var(--r-icon);
+  transition: background 0.16s ease-out;
+}
+
+.tabbar__label {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}

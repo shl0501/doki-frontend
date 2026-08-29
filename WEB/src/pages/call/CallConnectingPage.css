@@ -1,0 +1,123 @@
+.connecting {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+}
+
+.connecting__backdrop {
+  position: absolute;
+  inset: 0;
+}
+
+/*
+ * 프로필 사진을 크게 깔고 흐리게 덮는다. 통화 화면도 인물 영상으로 시작하므로
+ * 두 화면이 같은 그림에서 이어지는 것처럼 보인다.
+ */
+.connecting__backdrop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(28px);
+  opacity: 0.5;
+  transform: scale(1.15);
+}
+
+.connecting__backdrop-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.55),
+    rgba(0, 0, 0, 0.25),
+    rgba(0, 0, 0, 0.8)
+  );
+}
+
+.connecting__body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #fff;
+}
+
+.connecting__avatar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 220px;
+  height: 220px;
+  margin-bottom: 26px;
+}
+
+@keyframes connect-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+.connecting__pulse {
+  position: absolute;
+  width: 136px;
+  height: 136px;
+  border-radius: 50%;
+  border: 2px solid rgba(51, 168, 133, 0.5);
+  animation: connect-pulse 1.7s ease-out infinite;
+}
+
+.connecting__avatar .avatar {
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+
+.connecting__name {
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.connecting__status {
+  margin-top: 6px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.65);
+  /* 점만 바뀌는데 글자가 흔들리면 산만하다. 폭을 고정한다. */
+  min-width: 84px;
+  text-align: center;
+}
+
+.connecting__stage {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  margin-top: 18px;
+  padding: 0 11px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.connecting__cancel {
+  position: absolute;
+  bottom: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--hang-up-red);
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.4);
+  color: #fff;
+}

@@ -1,0 +1,429 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { LikedMediaViewer, type LikedMediaItem } from './LikedMediaViewer'
+import { RechargeSheet } from './RechargeSheet'
+import { Avatar } from '../../components/Avatar'
+import { Icon } from '../../components/Icon'
+import { conversationApi } from '../../api/conversationApi'
+import { followApi } from '../../api/followApi'
+import { likesApi } from '../../api/likesApi'
+import { memberApi } from '../../api/memberApi'
+import type { LikedGalleryMedia, LikedShort, MemberMe } from '../../api/types'
+import { settingsMenuItems } from '../../config/sampleData'
+import { GIRLFRIEND_STAGE } from '../../config/constants'
+import { formatNumber } from '../../domain/korean'
+import { mergeInterested, type InterestedCharacter } from '../../domain/interestedCharacters'
+import { useAuthStore } from '../../stores/authStore'
+import { morningCallTotalLabel, morningCallPriceLabel, useMorningCallStore } from '../../stores/morningCallStore'
+import { useStageStore } from '../../stores/stageStore'
+import './MyPage.css'
+
+/**
+ * MY 탭. iOS `SettingsView` 대응.
+ *
+ * 크레딧 잔액은 `/members/me` 가 유일한 출처다 — 별도 credits API 는 iOS 도 안 쓴다.
+ * 멤버십 배너·충전 시트·설정 메뉴는 SampleData 목업이고, 모닝콜은 로컬 저장이다.
+ *
+ * **로그아웃 행은 웹에서 추가한 것이다.** iOS 는 설정 상세 화면 우상단에 있는데,
+ * 브라우저에는 앱을 지우는 행위가 없어 여기서도 나갈 길이 필요하다.
+ */
+export default function MyPage() {
+  const navigate = useNavigate()
+
+  const authStatus = useAuthStore((state) => state.status)
+  const member = useAuthStore((state) => state.member)
+  const signOut = useAuthStore((state) => state.signOut)
+  const applyStages = useStageStore((state) => state.apply)
+  const stages = useStageStore((state) => state.stages)
+  const schedules = useMorningCallStore((state) => state.schedules)
+  const prune = useMorningCallStore((state) => state.prune)
+
+  const [me, setMe] = useState<MemberMe | null>(null)
+  const [creditBalance, setCreditBalance] = useState(0)
+  const [interested, setInterested] = useState<InterestedCharacter[]>([])
+  const [likedShorts, setLikedShorts] = useState<LikedShort[]>([])
+  const [likedGallery, setLikedGallery] = useState<LikedGalleryMedia[]>([])
+  const [showRecharge, setShowRecharge] = useState(false)
+  const [viewer, setViewer] = useState<{ items: LikedMediaItem[]; index: number } | null>(null)
+
+  /* ------------------------------ 로드 ------------------------------ */
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void memberApi
+      .me(controller.signal)
+      .then((profile) => {
+        setMe(profile)
+        setCreditBalance(profile.credit_balance)
+      })
+      .catch(() => {
+        // 실패하면 잔액이 0 으로 남는다 — 정말 0 인 것과 구분이 안 된다.
+      })
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void Promise.all([
+      followApi.following(controller.signal).catch(() => []),
+      conversationApi.list(controller.signal).catch(() => []),
+    ]).then(([followRows, talkRows]) => {
+      const merged = mergeInterested(followRows, talkRows)
+      setInterested(merged.characters)
+      applyStages(merged.stages)
+
+      // 목록을 못 받아 왔을 때는 손대지 않는다. 통신 한 번 실패한 걸 '여자친구가
+      // 아무도 없다'로 읽으면 멀쩡한 구독이 통째로 날아간다.
+      if (merged.characters.length === 0) return
+      const eligible = new Set(
+        merged.characters
+          .filter((character) => (merged.stages[character.id] ?? 0) === GIRLFRIEND_STAGE)
+          .map((character) => character.id),
+      )
+      prune(eligible)
+    })
+    return () => controller.abort()
+  }, [applyStages, prune])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void likesApi
+      .shorts(controller.signal)
+      .then(setLikedShorts)
+      .catch(() => setLikedShorts([]))
+    void likesApi
+      .gallery(controller.signal)
+      .then(setLikedGallery)
+      .catch(() => setLikedGallery([]))
+    return () => controller.abort()
+  }, [])
+
+  /* ------------------------------ 파생 ------------------------------ */
+
+  const girlfriends = useMemo(
+    () => interested.filter((character) => stages[character.id] === GIRLFRIEND_STAGE),
+    [interested, stages],
+  )
+  const others = useMemo(
+    () => interested.filter((character) => stages[character.id] !== GIRLFRIEND_STAGE),
+    [interested, stages],
+  )
+  const activeMorningCalls = useMemo(
+    () => girlfriends.filter((character) => schedules[character.id]).length,
+    [girlfriends, schedules],
+  )
+
+  const displayName = useMemo(() => {
+    if (authStatus === 'guest') return '게스트'
+    const nickname = me?.nickname ?? member?.nickname
+    if (nickname && nickname.length > 0) return nickname
+    const email = me?.email ?? member?.email
+    if (email && email.length > 0) return email.split('@')[0]
+    return '사용자'
+  }, [authStatus, me, member])
+
+  const displayHandle = useMemo(() => {
+    if (authStatus === 'guest') return '로그인 후 모든 기능을 이용할 수 있어요'
+    const email = me?.email ?? member?.email
+    return email && email.length > 0 ? email : '@user'
+  }, [authStatus, me, member])
+
+  const openShortsViewer = useCallback(
+    (index: number) => {
+      setViewer({
+        items: likedShorts.map((item) => ({
+          id: `short-${item.id}`,
+          url: item.thumb_url,
+          full: item.thumb_url,
+          isVideo: true,
+          title: item.character_name,
+        })),
+        index,
+      })
+    },
+    [likedShorts],
+  )
+
+  const openGalleryViewer = useCallback(
+    (index: number) => {
+      setViewer({
+        items: likedGallery.map((item) => ({
+          id: `${item.gallery_id}-${item.thumb_url ?? item.url ?? ''}`,
+          url: item.thumb_url,
+          full: item.url,
+          isVideo: item.is_video,
+          title: null,
+        })),
+        index,
+      })
+    },
+    [likedGallery],
+  )
+
+  return (
+    <div className="my">
+      {/* ---------- 헤더 ---------- */}
+      <header className="my__header">
+        <Avatar name={displayName} size={56} ring="border" />
+        <div className="my__id">
+          <span className="my__name truncate">{displayName}</span>
+          <span className="my__handle truncate">{displayHandle}</span>
+        </div>
+        <div className="spacer" />
+        <button type="button" className="my__credit" onClick={() => setShowRecharge(true)}>
+          <Icon name="bolt" size={12} filled bold color="#ff9f43" />
+          {formatNumber(creditBalance)}
+        </button>
+        <button
+          type="button"
+          className="my__gear"
+          aria-label="설정"
+          onClick={() => navigate('/my/settings')}
+        >
+          <Icon name="settings" size={16} bold />
+        </button>
+      </header>
+
+      {/* ---------- 멤버십 ---------- */}
+      <button type="button" className="my__membership" onClick={() => navigate('/my/plans')}>
+        <span className="my__membership-icon">
+          <Icon name="workspace_premium" size={20} filled bold />
+        </span>
+        <span className="my__membership-text">
+          <strong>프리미엄 멤버십</strong>
+          <span>매일 100 크레딧 · 무제한 영상통화</span>
+        </span>
+        <Icon name="chevron_right" size={14} bold />
+      </button>
+
+      {/* ---------- 모닝콜 ---------- */}
+      <section className="my__section">
+        <SectionHeader icon="wb_twilight" title="모닝콜" tint="var(--warm-orange)" />
+        <button
+          type="button"
+          className={activeMorningCalls > 0 ? 'my__morning-summary' : 'my__morning-teaser'}
+          onClick={() => navigate('/my/morning-call')}
+        >
+          {activeMorningCalls > 0 ? (
+            <>
+              <span className="my__morning-badge">
+                <Icon name="alarm" size={16} filled bold color="var(--warm-orange)" />
+              </span>
+              <span className="my__morning-count">{activeMorningCalls}명 신청 중</span>
+              <div className="spacer" />
+              <span className="my__morning-price">{morningCallTotalLabel(activeMorningCalls)}</span>
+              <Icon name="chevron_right" size={13} bold color="var(--secondary-text)" />
+            </>
+          ) : (
+            <>
+              <span className="my__membership-icon">
+                <Icon name="wb_twilight" size={20} filled bold />
+              </span>
+              <span className="my__membership-text">
+                <strong>아침마다 여자친구가 깨워줘요</strong>
+                <span>
+                  {girlfriends.length === 0
+                    ? '여자친구가 되면 신청할 수 있어요'
+                    : '캐릭터마다 따로 신청해요'}
+                </span>
+              </span>
+              <span className="my__morning-tag">{morningCallPriceLabel}</span>
+            </>
+          )}
+        </button>
+      </section>
+
+      {/* ---------- 내 여자친구 ---------- */}
+      {girlfriends.length > 0 && (
+        <section className="my__section">
+          <SectionHeader icon="favorite" title="내 여자친구" tint="var(--romance)" />
+          <CharacterRow characters={girlfriends} stages={stages} onOpen={(id) => navigate(`/characters/${id}`)} />
+        </section>
+      )}
+
+      {/* ---------- 관심있는 캐릭터 ---------- */}
+      <section className="my__section">
+        <SectionHeader
+          icon="auto_awesome"
+          title="관심있는 캐릭터"
+          tint="var(--primary-text)"
+          onSeeAll={() => navigate('/following')}
+        />
+        {others.length === 0 ? (
+          <p className="my__empty-line">아직 관심있는 캐릭터가 없어요</p>
+        ) : (
+          <CharacterRow characters={others} stages={stages} onOpen={(id) => navigate(`/characters/${id}`)} />
+        )}
+      </section>
+
+      {/* ---------- 좋아요한 숏츠 ---------- */}
+      <section className="my__section">
+        <SectionHeader
+          icon="smart_display"
+          title="좋아요한 숏츠"
+          tint="var(--primary-text)"
+          onSeeAll={likedShorts.length > 0 ? () => openShortsViewer(0) : undefined}
+        />
+        {likedShorts.length === 0 ? (
+          <p className="my__empty-line">아직 좋아요한 숏츠가 없어요</p>
+        ) : (
+          <div className="my__strip">
+            {likedShorts.map((item, index) => (
+              <button
+                key={item.id}
+                type="button"
+                className="my__thumb"
+                onClick={() => openShortsViewer(index)}
+              >
+                {item.thumb_url ? <img src={item.thumb_url} alt="" loading="lazy" /> : <div className="my__thumb-blank" />}
+                <Icon name="favorite" size={12} filled bold className="my__thumb-heart" />
+                <Icon name="play_arrow" size={11} filled bold className="my__thumb-play" />
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* ---------- 좋아요한 게시물 ---------- */}
+      <section className="my__section">
+        <SectionHeader
+          icon="favorite"
+          title="좋아요한 게시물"
+          tint="var(--primary-text)"
+          onSeeAll={likedGallery.length > 0 ? () => openGalleryViewer(0) : undefined}
+        />
+        {likedGallery.length === 0 ? (
+          <p className="my__empty-line">아직 좋아요한 게시물이 없어요</p>
+        ) : (
+          <div className="my__strip">
+            {likedGallery.map((item, index) => (
+              <button
+                key={`${item.gallery_id}-${item.thumb_url ?? item.url ?? index}`}
+                type="button"
+                className="my__thumb"
+                onClick={() => openGalleryViewer(index)}
+              >
+                {item.thumb_url ? <img src={item.thumb_url} alt="" loading="lazy" /> : <div className="my__thumb-blank" />}
+                <Icon name="favorite" size={12} filled bold className="my__thumb-heart" />
+                {item.is_video && <Icon name="play_arrow" size={11} filled bold className="my__thumb-play" />}
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* ---------- 설정 ---------- */}
+      <section className="my__section">
+        <SectionHeader icon="settings" title="설정" tint="var(--primary-text)" />
+        <div className="my__menu">
+          {settingsMenuItems.map((item) => (
+            <button key={item.id} type="button" className="my__menu-row">
+              <span className="my__menu-icon">
+                <Icon name={item.icon} size={16} filled bold />
+              </span>
+              <span className="my__menu-text">
+                <strong>{item.title}</strong>
+                {item.subtitle && <span className="truncate">{item.subtitle}</span>}
+              </span>
+              <Icon name="chevron_right" size={12} bold color="var(--secondary-text)" />
+            </button>
+          ))}
+
+          {/* 웹 전용: 브라우저에는 앱을 지우는 행위가 없어 여기서 나갈 길이 필요하다. */}
+          <button
+            type="button"
+            className="my__menu-row my__menu-row--destructive"
+            onClick={() => {
+              signOut()
+              navigate('/login', { replace: true })
+            }}
+          >
+            <span className="my__menu-icon">
+              <Icon name="logout" size={16} bold />
+            </span>
+            <span className="my__menu-text">
+              <strong>로그아웃</strong>
+              <span>{authStatus === 'guest' ? '게스트 세션을 지웁니다' : '이 브라우저에서 로그아웃합니다'}</span>
+            </span>
+            <Icon name="chevron_right" size={12} bold />
+          </button>
+        </div>
+      </section>
+
+      <RechargeSheet
+        open={showRecharge}
+        balance={creditBalance}
+        onClose={() => setShowRecharge(false)}
+        onPurchase={(credits) => setCreditBalance((value) => value + credits)}
+      />
+
+      {viewer && (
+        <LikedMediaViewer
+          items={viewer.items}
+          startIndex={viewer.index}
+          onClose={() => setViewer(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+/* ----------------------------- 부품 ----------------------------- */
+
+function SectionHeader({
+  icon,
+  title,
+  tint,
+  onSeeAll,
+}: {
+  icon: string
+  title: string
+  tint: string
+  onSeeAll?: () => void
+}) {
+  return (
+    <div className="my__section-head">
+      <Icon name={icon} size={14} filled bold color={tint} />
+      <h2>{title}</h2>
+      <div className="spacer" />
+      {onSeeAll && (
+        <button type="button" className="my__see-all" onClick={onSeeAll}>
+          전체 보기
+        </button>
+      )}
+    </div>
+  )
+}
+
+function CharacterRow({
+  characters,
+  stages,
+  onOpen,
+}: {
+  characters: InterestedCharacter[]
+  stages: Record<string, number>
+  onOpen: (id: string) => void
+}) {
+  return (
+    <div className="my__strip my__strip--avatars">
+      {characters.map((character) => (
+        <button
+          key={character.id}
+          type="button"
+          className="my__character"
+          onClick={() => onOpen(character.id)}
+        >
+          <span className="my__character-avatar">
+            <Avatar url={character.photoUrl} name={character.name} size={64} ring="border" />
+            {stages[character.id] === GIRLFRIEND_STAGE && (
+              <span className="my__character-badge">
+                <Icon name="favorite" size={9} filled bold />
+              </span>
+            )}
+          </span>
+          <span className="my__character-name truncate">{character.name}</span>
+        </button>
+      ))}
+    </div>
+  )
+}

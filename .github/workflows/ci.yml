@@ -1,0 +1,36 @@
+# 웹 클라이언트 검증. iOS는 별도 클라이언트 배포 절차를 밟으므로 이 워크플로 범위 밖이다.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: WEB
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: WEB/.nvmrc
+          cache: npm
+          cache-dependency-path: WEB/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+
+      # 타입체크. build에도 tsc -b가 들어 있지만 여기서 먼저 끊어야 실패 지점이 분명하다.
+      - run: npx tsc -b

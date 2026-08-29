@@ -1,0 +1,36 @@
+.screen-header {
+  flex: none;
+  padding: 8px var(--pad-screen) 12px;
+}
+
+.screen-header--onImage {
+  color: #fff;
+}
+
+.screen-header__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.screen-header__back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: -6px;
+  color: inherit;
+}
+
+.screen-header__title {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.screen-header__subtitle {
+  padding-left: 34px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--secondary-text);
+}

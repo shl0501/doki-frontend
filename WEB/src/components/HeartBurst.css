@@ -1,0 +1,66 @@
+.heart-burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  overflow: hidden;
+}
+
+/* ① 중앙 큰 하트: 팝인 → 우상단으로 비행하며 페이드아웃 */
+@keyframes heart-center {
+  0% {
+    transform: translate(-50%, -50%) scale(0.2);
+    opacity: 1;
+  }
+  28% {
+    transform: translate(-50%, -50%) scale(1.25);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(-50% + 220px), calc(-50% - 380px)) scale(0.35);
+    opacity: 0;
+  }
+}
+
+.heart-burst__center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  font-size: 110px;
+  color: var(--romance);
+  filter: drop-shadow(0 0 18px rgba(255, 87, 137, 0.55));
+  animation: heart-center 0.9s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+
+/* ② 작은 하트들: 하단 우측에서 위로 흩날림 */
+.heart-burst__field {
+  position: absolute;
+  right: 34px;
+  bottom: 250px;
+}
+
+@keyframes heart-flyer {
+  0% {
+    transform: translate(var(--start-x), 0) scale(0.6) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(var(--start-x) + var(--drift-x)), calc(-1 * var(--rise)))
+      scale(1) rotate(var(--rot));
+    opacity: 0;
+  }
+}
+
+.heart-burst__flyer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  color: var(--romance-soft);
+  filter: drop-shadow(0 0 8px rgba(255, 45, 85, 0.45));
+  animation-name: heart-flyer;
+  animation-timing-function: cubic-bezier(0.15, 0.7, 0.3, 1);
+  animation-fill-mode: forwards;
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "oxc"],
+  "env": { "browser": true, "es2024": true },
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "rules": {
+    // 새 JSX 변환(`jsx: react-jsx`)에서는 React 를 import 하지 않는다.
+    "react/react-in-jsx-scope": "off",
+    "react/no-unknown-property": "off",
+    /*
+     * 이 앱의 화면들은 마운트 때 "외부 시스템과 동기화"한다 — 스냅 컨테이너의 scrollTop 을
+     * 시작 항목으로 옮기고 그 항목을 활성으로 표시하거나(GalleryViewer·LikedMediaViewer),
+     * OAuth 리다이렉트로 돌아온 code 를 한 번 소비하거나(LoginPage), 로딩 플래그를 세운다.
+     * 규칙이 잡아내려는 "렌더 중 파생 가능한 값"과는 성격이 다르므로 경고로 낮춘다.
+     */
+    "react/set-state-in-effect": "warn"
+  },
+  "ignorePatterns": ["dist", "node_modules"]
+}

@@ -1,0 +1,46 @@
+.segtabs {
+  display: flex;
+  padding: 4px;
+  gap: 0;
+  background: rgba(22, 24, 29, 0.6);
+  border-radius: var(--r-pill);
+}
+
+.segtabs__item {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 44px;
+  border-radius: var(--r-pill);
+  color: var(--secondary-text);
+  border: 1px solid transparent;
+}
+
+.segtabs__item.is-selected {
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--seg-tint) 45%, transparent);
+  color: var(--primary-text);
+}
+
+.segtabs__label {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.segtabs__count {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 0 6px;
+  height: 19px;
+  line-height: 19px;
+  border-radius: var(--r-pill);
+  background: rgba(139, 147, 161, 0.16);
+  color: var(--secondary-text);
+}
+
+.segtabs__item.is-selected .segtabs__count {
+  background: color-mix(in srgb, var(--seg-tint) 16%, transparent);
+}

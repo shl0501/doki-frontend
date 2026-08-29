@@ -1,0 +1,114 @@
+import { useEffect, useRef, useState } from 'react'
+import { AutoPlayVideo } from '../../components/AutoPlayVideo'
+import { Icon } from '../../components/Icon'
+import { useActiveSnapItem } from '../../hooks/useActiveSnapItem'
+import './LikedMediaViewer.css'
+
+/**
+ * 좋아요한 것만 이어서 훑는 전체화면. iOS `LikedMediaViewer` 대응.
+ *
+ * 숏츠와 게시물 미디어가 같은 형태로 흐르므로 화면 하나로 합쳤다 — 둘 다
+ * "내가 좋아한 것"이고 훑는 방식이 다를 이유가 없다.
+ */
+export interface LikedMediaItem {
+  id: string
+  /** 목록용 축소본 */
+  url: string | null
+  /** 원본. 없으면 축소본을 그대로 쓴다. */
+  full: string | null
+  isVideo: boolean
+  title: string | null
+}
+
+interface LikedMediaViewerProps {
+  items: LikedMediaItem[]
+  startIndex: number
+  onClose: () => void
+}
+
+export function LikedMediaViewer({ items, startIndex, onClose }: LikedMediaViewerProps) {
+  const scroller = useRef<HTMLDivElement | null>(null)
+  const [muted, setMuted] = useState(false)
+  const [pausedByTap, setPausedByTap] = useState(false)
+
+  const { activeId, setActiveId, register } = useActiveSnapItem<string>(null, { threshold: 0.6 })
+
+  useEffect(() => {
+    const node = scroller.current
+    if (!node || items.length === 0) return
+    const index = Math.min(Math.max(startIndex, 0), items.length - 1)
+    node.scrollTop = node.clientHeight * index
+    setActiveId(items[index].id)
+  }, [items, startIndex, setActiveId])
+
+  useEffect(() => {
+    setPausedByTap(false)
+  }, [activeId])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div className="liked-viewer">
+      <div className="liked-viewer__scroller" ref={scroller}>
+        {items.map((item) => {
+          const src = item.full ?? item.url
+          const isCurrent = item.id === activeId
+          return (
+            <div key={item.id} className="liked-viewer__page" ref={register(item.id)}>
+              {item.isVideo && src ? (
+                <AutoPlayVideo
+                  src={src}
+                  isPlaying={isCurrent}
+                  isPaused={pausedByTap}
+                  muted={muted}
+                  loop
+                  fit="contain"
+                />
+              ) : src ? (
+                <img src={src} alt={item.title ?? ''} loading="lazy" />
+              ) : (
+                <div className="liked-viewer__blank" />
+              )}
+
+              <button
+                type="button"
+                className="liked-viewer__surface"
+                aria-label={item.isVideo ? '재생/일시정지' : ''}
+                onClick={() => {
+                  if (item.isVideo) setPausedByTap((value) => !value)
+                }}
+              >
+                {pausedByTap && item.isVideo && isCurrent && (
+                  <Icon name="play_arrow" size={54} filled className="liked-viewer__play" />
+                )}
+              </button>
+
+              {item.isVideo && (
+                <button
+                  type="button"
+                  className="liked-viewer__mute icon-btn"
+                  aria-label={muted ? '소리 켜기' : '소리 끄기'}
+                  onClick={() => setMuted((value) => !value)}
+                >
+                  <Icon name={muted ? 'volume_off' : 'volume_up'} size={16} filled bold />
+                </button>
+              )}
+
+              {item.title && <span className="liked-viewer__title">{item.title}</span>}
+            </div>
+          )
+        })}
+      </div>
+
+      <button type="button" className="liked-viewer__close icon-btn" aria-label="닫기" onClick={onClose}>
+        <Icon name="close" size={16} bold />
+      </button>
+    </div>
+  )
+}

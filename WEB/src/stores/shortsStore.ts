@@ -1,0 +1,127 @@
+import { create, type StoreApi, type UseBoundStore } from 'zustand'
+import { shortsApi } from '../api/shortsApi'
+import { SHORTS_PAGE_SIZE } from '../config/constants'
+import { toShortItem, type ShortItem } from '../domain/shortItem'
+
+/**
+ * 숏츠 목록 저장소. iOS `ShortsStore`(ObservableObject) 대응.
+ *
+ * **팩토리다.** 전역 인스턴스 하나만 두면, 프로필의 '이 캐릭터 영상 탭'에서 연 플레이어가
+ * 전체 피드를 이어 틀어 남의 영상으로 넘어간다. 목록 화면마다 자기 인스턴스를 만들고
+ * 플레이어에 그 인스턴스를 넘긴다(iOS 의 `store:` 주입과 같은 구조).
+ */
+export interface ShortsState {
+  items: ShortItem[]
+  isLoaded: boolean
+  isLoading: boolean
+  hasMore: boolean
+  nextCursor: string | null
+  /** 낙관적으로 뒤집는 좋아요. 서버가 거절하면 되돌린다. */
+  likedIds: Set<number>
+
+  load: () => Promise<void>
+  loadMore: () => Promise<void>
+  /** 이미 걸러 온 목록으로 채운다(프로필 영상 탭처럼 화면이 직접 받아 온 경우). */
+  seed: (items: ShortItem[]) => void
+  toggleLike: (id: number) => void
+}
+
+export type ShortsStore = UseBoundStore<StoreApi<ShortsState>>
+
+export function createShortsStore(): ShortsStore {
+  return create<ShortsState>((set, get) => {
+    async function fetchPage(reset: boolean): Promise<void> {
+      if (get().isLoading) return
+      set({ isLoading: true })
+      try {
+        const response = await shortsApi.fetch({
+          limit: SHORTS_PAGE_SIZE,
+          cursor: reset ? null : get().nextCursor,
+        })
+        const mapped = (response.shorts ?? []).map(toShortItem)
+        const current = get()
+        // 같은 항목이 두 번 들어오지 않게 거른다(서버 순서가 흔들려도 안전하게).
+        const known = new Set(current.items.map((item) => item.id))
+        const items = reset ? mapped : [...current.items, ...mapped.filter((i) => !known.has(i.id))]
+
+        const liked = new Set(current.likedIds)
+        for (const item of mapped) if (item.liked) liked.add(item.id)
+
+        set({
+          items,
+          likedIds: liked,
+          nextCursor: response.next_cursor,
+          hasMore: response.next_cursor !== null && mapped.length > 0,
+          isLoaded: true,
+        })
+      } catch {
+        // 실패하면 그리드가 빈 채로 남는다. 서버가 비어 있는 것과 구분이 안 되므로 남긴다.
+        set({ isLoaded: true })
+      } finally {
+        set({ isLoading: false })
+      }
+    }
+
+    return {
+      items: [],
+      isLoaded: false,
+      isLoading: false,
+      hasMore: true,
+      nextCursor: null,
+      likedIds: new Set<number>(),
+
+      load: async () => {
+        if (get().isLoaded || get().isLoading) return
+        await fetchPage(true)
+      },
+
+      loadMore: async () => {
+        const { isLoading, hasMore, nextCursor } = get()
+        if (isLoading || !hasMore || nextCursor === null) return
+        await fetchPage(false)
+      },
+
+      seed: (items) => {
+        const liked = new Set(items.filter((item) => item.liked).map((item) => item.id))
+        set({ items, likedIds: liked, isLoaded: true, hasMore: false, nextCursor: null })
+      },
+
+      toggleLike: (id) => {
+        const liked = new Set(get().likedIds)
+        const willLike = !liked.has(id)
+        if (willLike) liked.add(id)
+        else liked.delete(id)
+        set({ likedIds: liked })
+
+        void shortsApi.setLiked(id, willLike).then((ok) => {
+          if (ok) return
+          const rollback = new Set(get().likedIds)
+          if (willLike) rollback.delete(id)
+          else rollback.add(id)
+          set({ likedIds: rollback })
+        })
+      },
+    }
+  })
+}
+
+/** 숏츠 탭이 쓰는 전역 인스턴스. 탭을 오갈 때 목록·스크롤 위치가 살아 있어야 한다. */
+export const useGlobalShortsStore = createShortsStore()
+
+/**
+ * 플레이어에 "어느 저장소를 볼지" 넘기는 레지스트리.
+ *
+ * iOS 는 `ShortsPlayerView(store:)` 로 인스턴스를 직접 주입했다. 웹은 URL 라우팅이라
+ * router state 에 객체를 실을 수 없다(직렬화 대상) — 대신 **키**를 싣고 여기서 찾는다.
+ * 안 넘기면 전역 인스턴스로 떨어져 숏츠 탭과 같은 목록을 본다.
+ */
+const registry = new Map<string, ShortsStore>()
+
+export function registerShortsStore(key: string, store: ShortsStore): void {
+  registry.set(key, store)
+}
+
+export function resolveShortsStore(key: string | null | undefined): ShortsStore {
+  if (!key) return useGlobalShortsStore
+  return registry.get(key) ?? useGlobalShortsStore
+}
