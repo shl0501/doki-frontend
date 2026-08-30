@@ -19,16 +19,16 @@ export const GATEWAY_BASE_URL = '/gateway'
 /** 음성 다리(audio-bridge). `/bridge` 접두어를 벗겨 8099 로 간다. 롤백 경로 전용. */
 export const BRIDGE_BASE_URL = '/bridge'
 
-/** voice-service 제품 API. `/voice` 접두어를 벗겨 8787 로 가고, 토큰은 프록시가 주입한다. */
-export const VOICE_BASE_URL = '/voice'
+// voice-service 는 외부에 노출되지 않는다 — 발화 접수는 tts_client_id 를 받은 서버
+// 사슬(api → chat-svc → voice-svc, 내부망)이 하고, 브라우저가 직접 부르지 않는다.
 
 /**
  * TTS 전달 경로.
  *
- * - `pull`(기본): bridge 없이 voice-service 에 발화를 직접 접수한다.
- *   게이트웨이가 세션의 client_id 통역표(rtcgw:client:{id})를 Redis 에 게시하고,
- *   voice-service(DELIVERY_MODE=pull)가 그걸 읽어 cue 를 발행한다 —
- *   앱이 bridge 에 회선을 등록할 일이 없다.
+ * - `pull`(기본): bridge 없이 서버 사슬이 발화를 접수한다 — 앱은 대화 턴에
+ *   tts_client_id 만 싣는다. 게이트웨이가 세션의 client_id 통역표
+ *   (rtcgw:client:{id})를 Redis 에 게시하고, voice-service(DELIVERY_MODE=pull)가
+ *   그걸 읽어 cue 를 발행한다 — 앱이 bridge 에 회선을 등록할 일이 없다.
  * - `bridge`: iOS 원본 방식. audio-bridge(:8099)의 /session·/speak 를 쓴다.
  */
 export const TTS_DELIVERY: 'pull' | 'bridge' =

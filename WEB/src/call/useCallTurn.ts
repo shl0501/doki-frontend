@@ -5,7 +5,7 @@ import { streamConversation, StreamError } from '../api/conversationStreamApi'
 import { takeSentence } from '../domain/sentences'
 import { CLIP_RATE, SPEECH_GAP_TOLERANCE_MS, SPEECH_TICK_MS } from '../config/constants'
 import { callMediaCache } from './media/callMediaCache'
-import { speakSentence, type RtcVoiceSession } from './rtc/rtcVoiceSession'
+import type { RtcVoiceSession } from './rtc/rtcVoiceSession'
 import { StreamTextPacer } from './streamTextPacer'
 import type { SpeechActivity } from './rtc/speechActivity'
 
@@ -18,11 +18,17 @@ import type { SpeechActivity } from './rtc/speechActivity'
  * 내 메시지 추가
  *   → POST /conversations/{ref}/messages:stream  (연결 시에만 tts_client_id)
  *       draft_delta → 페이서에 넣고(자막은 어절 단위로 한 버블을 키운다),
- *                     완성된 문장은 즉시 직렬 speechChain 으로 /speak
+ *                     완성된 문장마다 입을 미리 연다(expectSoon)
  *       output_ready → 정산: speechDispatchDone, followup-clip 선택,
  *                      자막이 다 흐른 뒤 정본으로 맞춤
  *   → 404/409(스트림 미지원)면 기존 POST 로 폴백. 부분 수신 뒤 오류면 재전송 금지.
  * ```
+ *
+ * ## 음성은 서버가 접수한다 (iOS 패리티)
+ * 발화 접수는 클라이언트가 하지 않는다 — `tts_client_id` 를 받은 서버 사슬
+ * (api → chat-svc → voice-svc, 전부 내부망)이 문장 생성과 동시에 접수하고,
+ * 소리는 WebRTC 로 흘러 들어온다. voice-svc 는 외부에 노출되지 않는다.
+ * 그래서 output_ready 시점이면 접수는 이미 끝나 있다(speechDispatchDone).
  *
  * ## 자막은 한 버블
  * 자막은 `messages.last` 하나만 그리므로, 문장마다 새 말풍선을 붙이면 마지막 조각만
@@ -86,9 +92,10 @@ export function useCallTurn({
   const lastUserMessage = useRef('')
   /** 이번 턴을 스트리밍으로 받아 화면·음성에 이미 썼는가. 폴백 여부를 이걸로 가른다. */
   const streamedThisTurn = useRef(false)
-  /** 음성 발송을 한 줄로 세운다. 겹쳐 보내면 순서가 뒤섞인다. */
-  const speechChain = useRef<Promise<void>>(Promise.resolve())
-  /** 이 턴의 문장을 전부 보냈는가. 말하는 영상을 끊는 기준이다. */
+  /**
+   * 이 턴의 발화 접수가 끝났는가. 말하는 영상을 끊는 기준이다.
+   * 접수는 서버가 생성과 동시에 하므로 output_ready(=iOS commit)에서 참이 된다.
+   */
   const speechDispatchDone = useRef(false)
   /** 지금 자막을 흘리고 있는 페이서. 새 턴이 시작되면 재운다. */
   const activePacer = useRef<StreamTextPacer | null>(null)
@@ -200,25 +207,6 @@ export function useCallTurn({
     [speech],
   )
 
-  /**
-   * 문장 하나를 발송 줄 끝에 세운다.
-   *
-   * **문장마다 Promise 를 따로 띄우면 안 된다.** 동시에 떠서 순서가 뒤섞이고 소리가
-   * 겹친다 — voice-service 는 "한 이벤트 = 한 발화"를 전제로 순서대로 받는다.
-   */
-  const enqueueSpeech = useCallback(
-    (sentence: string) => {
-      const line = sentence
-      speechChain.current = speechChain.current.then(async () => {
-        // 소리가 도착하기 전에 입을 연다 — 조각이 화면에 뜨기까지 버퍼만큼 걸린다.
-        speech.expectSoon()
-        // 거부를 삼킨다 — 여기서 던지면 줄 전체가 끊겨 speaking 클립이 영영 안 잘린다.
-        await speakSentence(voice.clientId, line).catch(() => {})
-      })
-    },
-    [speech, voice],
-  )
-
   /* ---------------------------- 클립 선택 ---------------------------- */
 
   const pickFollowupClip = useCallback(
@@ -293,16 +281,16 @@ export function useCallTurn({
             }
             // 자막만 페이서를 거친다.
             pacer.append(event.text)
-            // **음성은 도착 즉시 보낸다.** 자막 속도에 묶으면 소리까지 느려진다.
+            // 발화는 서버가 이 초안을 만들면서 이미 접수하고 있다. 여기서는 문장이
+            // 완성될 때마다 입만 미리 연다 — 소리가 도착하기까지 버퍼만큼 걸린다.
             pending += event.text
             for (;;) {
               const [sentence, rest] = takeSentence(pending)
               pending = rest
               if (sentence === null) break
-              // 회선이 없으면 이 턴은 무음이다 — 서버가 mp3 를 만들지 않는다.
               if (!voice.isConnected || spoken.includes(sentence)) continue
               spoken += sentence
-              enqueueSpeech(sentence)
+              speech.expectSoon()
             }
             break
           }
@@ -335,17 +323,12 @@ export function useCallTurn({
               turnSeq.current += 1
               append(false, whole)
               streamedThisTurn.current = true
-              if (voice.isConnected) {
-                for (const segment of event.segments) enqueueSpeech(segment)
-              }
+              if (voice.isConnected) speech.expectSoon()
             }
             pending = ''
 
-            // 더 보낼 문장이 없다. 마지막 발송까지 끝나야 "다 보냈다"이다 —
-            // 그 전에 표시하면 위 티커가 남은 소리를 두고 영상을 끊는다.
-            void speechChain.current.then(() => {
-              speechDispatchDone.current = true
-            })
+            // 확정본이 나왔다 = 서버는 생성하면서 접수까지 끝냈다(iOS commit 과 동일).
+            speechDispatchDone.current = true
 
             // **영상과 정산은 자막을 기다리지 않는다.**
             onReplyLandedRef.current?.()
@@ -381,7 +364,7 @@ export function useCallTurn({
         throw new StreamError(200, 'EMPTY_STREAM')
       }
     },
-    [append, characterId, dropLastReply, enqueueSpeech, pickFollowupClip, replaceLastReply, voice],
+    [append, characterId, dropLastReply, pickFollowupClip, replaceLastReply, speech, voice],
   )
 
   /* --------------------------- 비스트리밍 턴 -------------------------- */
@@ -413,12 +396,11 @@ export function useCallTurn({
         onReplyLandedRef.current?.()
       }
 
-      // 음성. 회선이 열려 있으면 스트리밍, 아니면 mp3. 둘을 같이 틀면 겹쳐 들린다.
+      // 음성. 회선이 열려 있으면 서버가 이미 접수했고(WebRTC 로 들어온다), 아니면 mp3.
+      // 둘을 같이 틀면 겹쳐 들린다.
       if (voice.isConnected) {
-        for (const reply of replies) enqueueSpeech(reply)
-        void speechChain.current.then(() => {
-          speechDispatchDone.current = true
-        })
+        speech.expectSoon()
+        speechDispatchDone.current = true
       } else {
         playFallbackAudio(response.audio_url)
       }
@@ -429,7 +411,7 @@ export function useCallTurn({
         void pickFollowupClip(whole, mine)
       }
     },
-    [append, characterId, enqueueSpeech, pickFollowupClip, playFallbackAudio, stage, voice],
+    [append, characterId, pickFollowupClip, playFallbackAudio, speech, stage, voice],
   )
 
   /* ------------------------------ 전송 ------------------------------ */

@@ -1,5 +1,4 @@
-import { BRIDGE_BASE_URL, GATEWAY_BASE_URL, TTS_DELIVERY, VOICE_BASE_URL } from '../../config/env'
-import { VOICE_SET } from '../../config/constants'
+import { BRIDGE_BASE_URL, GATEWAY_BASE_URL, TTS_DELIVERY } from '../../config/env'
 import type { GatewayConfig, GatewaySessionAnswer } from '../../api/types'
 import { ensureAudioContext, peekAudioContext } from './audioContext'
 
@@ -370,41 +369,10 @@ export class RtcVoiceSession {
 
 /* --------------------------- 다리 호출들 --------------------------- */
 
-/**
- * 문장 하나를 발화로 접수시킨다.
- *
- * 문장마다 따로 보내는 이유는 발화 경계가 있어야 그 단위로 재전송·순서 보장·취소가
- * 서기 때문이다(voice-service 문서: "한 이벤트 = 한 발화"). 오디오를 여기서
- * 기다리지 않는다 — 소리는 WebRTC 로 따로 흘러 들어온다.
- *
- * - pull(기본): voice-service 의 delivery REST 에 직접 접수한다. 202 가 정상이고,
- *   404 는 통역표에 이 client_id 가 없다는 뜻이다(게이트웨이 하트비트 지연 포함).
- *   Authorization 은 dev proxy 가 주입하므로 여기서는 붙이지 않는다.
- * - bridge: iOS 원본 방식 — audio-bridge /speak 가 접수와 cue 를 대신한다.
- */
-export async function speakSentence(clientId: string, text: string): Promise<void> {
-  if (text.trim().length === 0) return
-  try {
-    if (TTS_DELIVERY === 'pull') {
-      await fetch(
-        `${VOICE_BASE_URL}/api/v1/tts/delivery/clients/${encodeURIComponent(clientId)}/utterances`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text, set: VOICE_SET }),
-        },
-      )
-      return
-    }
-    await fetch(`${BRIDGE_BASE_URL}/speak`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client_id: clientId, text, voice_set: VOICE_SET }),
-    })
-  } catch {
-    /* 발화 실패는 자막으로 대체된다 */
-  }
-}
+// 발화 접수 함수(speakSentence)는 여기 없다 — 접수는 서버 사슬이 한다.
+// 앱은 대화 턴 요청에 tts_client_id 만 싣고(useCallTurn), 서버(api → chat-svc →
+// voice-svc, 전부 내부망)가 문장 생성과 동시에 접수한다. voice-svc 는 외부에
+// 노출되지 않으므로 브라우저가 직접 접수하는 경로는 존재할 수 없다(iOS 동일).
 
 /** 다리가 아는 "소리가 얼마나 남았는지"(초). 모르면 null. */
 export async function fetchRemainingSpeech(clientId: string): Promise<number | null> {
