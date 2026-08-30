@@ -14,6 +14,8 @@ struct ContentView: View {
     @State private var callStage: CallStage?
     @State private var callStageReturnScreen: AppScreen = .chat
     @State private var showCallEntryError = false
+    @State private var callEntryTask: Task<Void, Never>?
+    @State private var callEntryAttemptID: UUID?
 
     private var showsBottomBar: Bool {
         switch screen {
@@ -60,6 +62,9 @@ struct ContentView: View {
         // 관계 단계는 화면마다 흩어져 쓰이는데(잠금·뱃지·고백 버튼) 목록을 부르지 않는
         // 화면에서 먼저 열릴 수 있다. 켤 때 한 번 채워 둔다.
         .task { await RelationshipStage.refresh() }
+        .onChange(of: screen) {
+            invalidateCallEntryAttempt()
+        }
         .alert("통화를 준비하지 못했어요", isPresented: $showCallEntryError) {
             Button("다시 시도") {
                 openVideoCall(chatRoomCharacter)
@@ -233,8 +238,14 @@ struct ContentView: View {
     /// 통화는 언제나 어느 단계에서 만날지 고르는 것부터 시작한다.
     /// 관계 단계와 무관하게 같은 흐름을 타야 '통화 = 만남'이라는 감각이 일관된다.
     private func openVideoCall(_ character: Character) {
+        let sourceScreen = screen
+        let attemptID = UUID()
+
+        invalidateCallEntryAttempt()
+        callEntryAttemptID = attemptID
+        showCallEntryError = false
         chatRoomCharacter = character
-        callStageReturnScreen = screen
+        callStageReturnScreen = sourceScreen
         callStage = nil
 
         // 여자친구는 단계를 고르지 않는다.
@@ -248,24 +259,76 @@ struct ContentView: View {
             return
         }
 
-        Task {
+        callEntryTask = Task {
             do {
                 guard let cid = Int(character.id) else { throw URLError(.badURL) }
                 let detail = try await CharacterProfileAPI.fetch(characterID: cid)
+                try Task.checkCancellation()
                 let catalog = try CallStageCatalog(validating: detail)
                 let unlocked = catalog.stages.filter(\.isUnlocked).map(\.index)
+                guard isCurrentCallEntryAttempt(
+                    attemptID,
+                    characterID: character.id,
+                    sourceScreen: sourceScreen
+                ) else { return }
                 guard let index = LastCallStage.pick(character.id, from: unlocked),
                       let stage = catalog.stage(index: index),
                       stage.isUnlocked else {
                     throw URLError(.resourceUnavailable)
                 }
+
+                guard isCurrentCallEntryAttempt(
+                    attemptID,
+                    characterID: character.id,
+                    sourceScreen: sourceScreen
+                ) else { return }
                 RelationshipStage.apply(characterID: character.id, stage: detail.stage)
+
+                guard isCurrentCallEntryAttempt(
+                    attemptID,
+                    characterID: character.id,
+                    sourceScreen: sourceScreen
+                ) else { return }
                 beginConnecting(character, stage: stage)
+            } catch is CancellationError {
+                return
+            } catch let error as URLError where error.code == .cancelled {
+                return
             } catch {
+                guard isCurrentCallEntryAttempt(
+                    attemptID,
+                    characterID: character.id,
+                    sourceScreen: sourceScreen
+                ) else { return }
                 showCallEntryError = true
+
+                guard isCurrentCallEntryAttempt(
+                    attemptID,
+                    characterID: character.id,
+                    sourceScreen: sourceScreen
+                ) else { return }
                 AppTrace.record(error, context: "통화 진입 카탈로그 cid=\(character.id)")
             }
         }
+    }
+
+    private func invalidateCallEntryAttempt() {
+        callEntryTask?.cancel()
+        callEntryTask = nil
+        callEntryAttemptID = nil
+    }
+
+    private func isCurrentCallEntryAttempt(
+        _ attemptID: UUID,
+        characterID: String,
+        sourceScreen: AppScreen
+    ) -> Bool {
+        !Task.isCancelled
+            && callEntryAttemptID == attemptID
+            && screen == sourceScreen
+            && callStageReturnScreen == sourceScreen
+            && chatRoomCharacter.id == characterID
+            && (sourceScreen != .profile || profileCharacter.id == characterID)
     }
 
     /// 통화 화면으로 바로 넘기지 않고 연결 화면을 한 번 거친다.
