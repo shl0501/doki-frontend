@@ -254,17 +254,40 @@ export class RtcVoiceSession {
     const context = peekAudioContext() ?? ensureAudioContext()
     void context.resume()
 
-    const source = context.createMediaStreamSource(stream)
-    const analyser = new AnalyserNode(context, { fftSize: 512, smoothingTimeConstant: 0 })
-    const gain = context.createGain()
+    // 그래프 배선을 함수로 두는 이유: suspended 상태에서 만든
+    // MediaStreamAudioSourceNode는 resume 뒤에도 무음으로 남는 크롬 함정이 있다.
+    // 컨텍스트가 실제로 깨어난 시점에 소스부터 다시 만든다.
+    const wire = () => {
+      this.source?.disconnect()
+      this.analyser?.disconnect()
+      this.gain?.disconnect()
+      const source = context.createMediaStreamSource(stream)
+      const analyser = new AnalyserNode(context, { fftSize: 512, smoothingTimeConstant: 0 })
+      const gain = context.createGain()
+      source.connect(analyser)
+      analyser.connect(gain)
+      gain.connect(context.destination)
+      this.source = source
+      this.analyser = analyser
+      this.gain = gain
+    }
+    wire()
 
-    source.connect(analyser)
-    analyser.connect(gain)
-    gain.connect(context.destination)
-
-    this.source = source
-    this.analyser = analyser
-    this.gain = gain
+    if (context.state !== 'running') {
+      // 자동재생 정책에 걸려 잠들어 있다. 다음 사용자 입력에서 깨우고(resume은
+      // 제스처 안에서만 확실히 통한다), 깨어나면 소스를 새로 배선한다.
+      const kick = () => {
+        void context.resume()
+      }
+      document.addEventListener('pointerdown', kick, { once: true })
+      context.addEventListener(
+        'statechange',
+        () => {
+          if (context.state === 'running') wire()
+        },
+        { once: true },
+      )
+    }
   }
 
   /** 음소거 토글은 Gain 으로 한다 — 트랙을 끄면 Analyser 도 같이 멎어 입이 안 움직인다. */
