@@ -7,11 +7,14 @@ struct MemberMe: Decodable, Equatable {
     let nickname: String?
     let creditBalance: Int
     let followingCount: Int
+    let birthDate: String?
+    let gender: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, email, nickname
+        case id, email, nickname, gender
         case creditBalance = "credit_balance"
         case followingCount = "following_count"
+        case birthDate = "birth_date"
     }
 }
 
@@ -30,6 +33,45 @@ enum MemberAPI {
             throw URLError(.badServerResponse)
         }
         return try JSONDecoder().decode(MemberMe.self, from: data)
+    }
+
+    /// PATCH /api/v1/members/me — 가입 직후 프로필(닉네임·생년월일·성별) 저장.
+    static func updateProfile(nickname: String, birthDate: Date, gender: String) async throws -> MemberMe {
+        let url = AppConfig.apiBaseURL.appending(path: "/api/v1/members/me")
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token = TokenStore.accessToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "nickname": nickname,
+            "birth_date": formatter.string(from: birthDate),
+            "gender": gender,
+        ])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        if http.statusCode == 400 {
+            // 서버 검증(만 14세 등) 메시지를 그대로 띄운다.
+            struct ErrorBody: Decodable { let detail: String }
+            if let body = try? JSONDecoder().decode(ErrorBody.self, from: data) {
+                throw ProfileError.rejected(body.detail)
+            }
+        }
+        guard (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
+        return try JSONDecoder().decode(MemberMe.self, from: data)
+    }
+
+    enum ProfileError: LocalizedError {
+        case rejected(String)
+        var errorDescription: String? {
+            if case .rejected(let message) = self { return message }
+            return nil
+        }
     }
 
     /// DELETE /api/v1/members/me — 회원 탈퇴. App Store 심사 요건(5.1.1)이라 앱 내에 필요하다.

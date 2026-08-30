@@ -9,32 +9,132 @@ struct ShortsView: View {
 
     @State private var playingItemID: Int?
     @StateObject private var store = ShortsStore()
+    /// 격자를 몇 바퀴째 그리고 있는가. 바닥이 가까워지면 한 바퀴 더 붙인다.
+    @State private var cycles = 1
 
     private var items: [ShortItem] { store.items }
-    private let gap: CGFloat = 6
-    private let sideInset: CGFloat = 12
+
+    /// 격자가 끝없이 이어지도록 목록을 바퀴 단위로 반복한다.
+    /// 같은 칸이 바퀴마다 또 나오므로 바퀴별로 다른 uid 를 준다.
+    private struct LoopedTile: Identifiable {
+        let uid: Int
+        let item: ShortItem
+        var id: Int { uid }
+    }
+
+    private var tiles: [LoopedTile] {
+        (0..<cycles).flatMap { cycle in
+            items.map { LoopedTile(uid: cycle * 1_000_000_000 + $0.id, item: $0) }
+        }
+    }
+    private let columnCount: CGFloat = 3
+    /// 칸 사이에 두는 아주 얇은 흰 줄. 붙여 놓으면 어두운 사진끼리 경계가 사라져
+    /// 한 장처럼 보이는데, 이 정도만 띄워도 칸이 갈린다.
+    private let gap: CGFloat = 1.5
+
+    /// 칸 높이를 이만큼 줄인다. 원본 비율대로 두면 세로 영상이 길어 한 화면에 몇 개
+    /// 안 들어오는데, 살짝만 낮춰도 아래가 훨씬 많이 보인다. 줄어든 만큼 위아래가
+    /// 조금 잘리지만 얼굴은 대개 가운데라 티가 안 난다.
+    private let heightScale: CGFloat = 0.82
+
+    /// 이 칸의 가로/세로 비. 서버가 크기를 모르면 세로(9:16)로 본다 —
+    /// 대부분이 세로라 틀려도 덜 튄다.
+    private func ratio(_ item: ShortItem) -> CGFloat {
+        guard let r = item.aspectRatio, r > 0 else { return 9.0 / 16.0 }
+        // 너무 납작하거나 너무 긴 것이 한 열을 통째로 잡아먹지 않게 가둔다.
+        return CGFloat(min(max(r, 0.45), 1.6))
+    }
+
+    /// 이 칸이 차지할 높이.
+    private func cellHeight(_ item: ShortItem, width: CGFloat) -> CGFloat {
+        (width / ratio(item) * heightScale).rounded()
+    }
+
+    /// 칸을 열별로 나눈다. **지금까지 가장 짧은 열**에 다음 칸을 넣어 아래를 고르게 맞춘다.
+    ///
+    /// 순서대로 3개씩 끊어 넣으면 긴 칸이 몰린 열만 길어져 아래가 크게 어긋난다.
+    private func staggered(_ tiles: [LoopedTile], columnCount: Int, width: CGFloat) -> [[LoopedTile]] {
+        var columns = Array(repeating: [LoopedTile](), count: max(columnCount, 1))
+        var heights = Array(repeating: CGFloat.zero, count: columns.count)
+        for tile in tiles {
+            let shortest = heights.indices.min { heights[$0] < heights[$1] } ?? 0
+            columns[shortest].append(tile)
+            heights[shortest] += cellHeight(tile.item, width: width) + gap
+        }
+        return columns
+    }
+
+    @Environment(AuthManager.self) private var authManager
+
+    /// 게스트가 쇼츠를 다 봤을 때 목록 끝에 서는 안내.
+    private var shortsGuestFooter: some View {
+        VStack(spacing: 12) {
+            Text("여기까지가 미리보기예요")
+                .font(.app(16, weight: .bold))
+                .foregroundStyle(AppTheme.primaryText)
+
+            Text("로그인하면 모든 쇼츠를 볼 수 있어요.")
+                .font(.app(13))
+                .foregroundStyle(AppTheme.secondaryText)
+
+            Button {
+                // 게스트 세션을 접으면 앱이 로그인 화면으로 돌아간다.
+                authManager.signOut()
+            } label: {
+                Text("로그인")
+                    .font(.app(15, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(AppTheme.accentBlue, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 40)
+            .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 36)
+        .background(Color.white)
+    }
 
     var body: some View {
         GeometryReader { geo in
-            let cellW = (geo.size.width - sideInset * 2 - gap * 2) / 3
-            let cellH = cellW * 16 / 9
-            let columns = Array(repeating: GridItem(.fixed(cellW), spacing: gap), count: 3)
+            // 나머지가 남으면 마지막 열과 오른쪽 끝 사이에 실금이 생긴다. 내림으로 폭을
+            // 맞춘다.
+            let cellW = ((geo.size.width - gap * (columnCount - 1)) / columnCount).rounded(.down)
+            let columns = staggered(tiles, columnCount: Int(columnCount), width: cellW)
 
             ScrollView(showsIndicators: false) {
-                LazyVGrid(columns: columns, spacing: gap) {
-                    ForEach(items) { item in
-                        tile(item, width: cellW, height: cellH)
-                            .onAppear {
-                                // 끝에서 여섯 칸(두 줄) 앞에 닿으면 다음 장을 받아 둔다.
-                                // 바닥에 닿고 나서 받으면 스크롤이 한 번 멈춘다.
-                                guard let idx = items.firstIndex(where: { $0.id == item.id }),
-                                      idx >= items.count - 6 else { return }
-                                Task { await store.loadMore() }
+                // 칸 높이가 저마다 달라 격자로는 줄이 안 맞는다. 열을 직접 나눠
+                // 제일 짧은 열에 다음 칸을 넣는 방식으로 쌓는다.
+                HStack(alignment: .top, spacing: gap) {
+                    ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
+                        LazyVStack(spacing: gap) {
+                            ForEach(column) { entry in
+                                tile(entry.item, width: cellW, height: cellHeight(entry.item, width: cellW))
+                                    .onAppear {
+                                        // 끝에서 여섯 칸 앞에 닿으면 다음 장을 받아 두고,
+                                        // 서버에 더 없으면 같은 목록을 한 바퀴 더 붙인다 —
+                                        // 그래서 스크롤이 바닥에 닿는 일이 없다.
+                                        guard let idx = tiles.firstIndex(where: { $0.uid == entry.uid }),
+                                              idx >= tiles.count - 6 else { return }
+                                        Task { await store.loadMore() }
+                                        // 게스트는 목록을 한 바퀴 더 돌리지 않는다.
+                                        // 세 편을 무한히 반복하면 더 있는 것처럼 보인다.
+                                        if !items.isEmpty, !store.guestLimited { cycles += 1 }
+                                    }
                             }
+                        }
                     }
                 }
-                .padding(.horizontal, sideInset)
-                .padding(.vertical, gap)
+                // 칸 사이로 비치는 색이 곧 그 줄의 색이다. 뒤가 어두우면 그냥 붙어
+                // 보이므로 흰색을 깐다.
+                .background(Color.white)
+
+                // 게스트는 여기까지다. 목록 끝에 세워야 "왜 더 없지"가 안 남는다.
+                if store.guestLimited {
+                    shortsGuestFooter
+                }
             }
         }
         .background {
@@ -64,32 +164,36 @@ struct ShortsView: View {
     }
 
     private func tile(_ item: ShortItem, width: CGFloat, height: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-
-        return Button {
+        // 칸을 딱 붙여 깔기 때문에 둥근 모서리·테두리·그림자를 뺐다. 붙여 놓으면
+        // 그것들이 칸 사이에 실금처럼 보여서, 없애야 그림이 이어져 보인다.
+        Button {
             Track.shortsPlay(shortsID: item.id, characterID: item.characterID.map(String.init) ?? "")
             playingItemID = item.id
         } label: {
             Color.clear
                 .frame(width: width, height: height)
                 .overlay {
-                    VideoThumbnailView(
-                        resourceName: nil,
-                        // 썸네일이 있으면 영상 주소를 넘기지 않는다. 넘기면 썸네일을
-                        // 못 받았을 때 영상을 열어 첫 프레임을 뽑는데, 목록 화면에서
-                        // 그러면 영상 여러 개가 동시에 열려 정작 누른 영상이 밀린다.
-                        remoteURL: item.thumbnailURL == nil ? item.videoURL : nil,
-                        thumbnailURL: item.thumbnailURL,
-                        hue: item.hue
-                    )
+                    if item.isPhoto, let photo = item.thumbnailURL ?? item.videoURL {
+                        // 사진 쇼츠는 그 사진이 곧 썸네일이다. 예전에는 이것도 영상 취급해
+                        // 첫 프레임을 뽑으려 했는데, png 를 영상으로 열 수는 없으니 언제나
+                        // 실패해서 색 배경만 남았다.
+                        CachedAsyncImage(url: photo) { image in
+                            image.resizable().scaledToFill()
+                        } placeholder: {
+                            Color.white.opacity(0.06)
+                        }
+                    } else {
+                        VideoThumbnailView(
+                            resourceName: nil,
+                            // 서버 썸네일이 없으면 영상 첫 프레임으로 떨어진다.
+                            remoteURL: item.thumbnailURL == nil ? item.videoURL : nil,
+                            thumbnailURL: item.thumbnailURL,
+                            hue: item.hue
+                        )
+                    }
                 }
-                .clipShape(shape)
-                .overlay {
-                    // 어두운 배경 위에서 카드 경계가 사라지지 않게 하는 아주 옅은 테두리.
-                    shape.stroke(.white.opacity(0.09), lineWidth: 0.5)
-                }
-                .shadow(color: .black.opacity(0.5), radius: 12, y: 6)
-                .contentShape(shape)
+                .clipped()
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressableTileStyle())
     }
@@ -141,23 +245,46 @@ struct ShortsPlayerView: View {
         return Array(all[start...])
     }
 
+    /// 마지막 편 다음에 첫 편이 이어지도록 목록을 바퀴 단위로 반복한다.
+    ///
+    /// ForEach 의 id 는 유일해야 하므로 같은 편이라도 바퀴마다 다른 uid 를 준다.
+    /// 끝이 가까워지면 `cycles` 를 늘려 다음 바퀴를 뒤에 붙인다 — LazyVStack 이라
+    /// 뒤에 붙는 건 지금 보는 화면을 건드리지 않는다.
+    private struct LoopedShort: Identifiable {
+        let uid: Int
+        let item: ShortItem
+        var id: Int { uid }
+    }
+
+    @State private var cycles = 1
+
+    private var pages: [LoopedShort] {
+        (0..<cycles).flatMap { cycle in
+            items.map { LoopedShort(uid: cycle * 1_000_000_000 + $0.id, item: $0) }
+        }
+    }
+
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .top) {
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(spacing: 0) {
-                        ForEach(items) { item in
+                        ForEach(pages) { page in
                             ShortPageView(
-                                item: item,
-                                isActive: activeItemID == item.id,
-                                isLiked: likedIDs.contains(item.id),
+                                item: page.item,
+                                isActive: activeItemID == page.uid,
+                                isLiked: likedIDs.contains(page.item.id),
                                 isMuted: isMuted,
-                                onLike: { toggleLike(item.id) },
+                                onLike: { toggleLike(page.item.id) },
                                 onToggleMute: { isMuted.toggle() },
-                                onProfile: { onProfile(item.character) },
-                                onVideoCall: { onVideoCall(item.character) }
+                                onProfile: { onProfile(page.item.character) },
+                                onVideoCall: { onVideoCall(page.item.character) },
+                                onBlocked: {
+                                    // 서버 목록이 이미 걸러 주므로 새로 받기만 하면 사라진다.
+                                    Task { await feed.load() }
+                                }
                             )
-                            .id(item.id)
+                            .id(page.uid)
                             .frame(width: geo.size.width, height: geo.size.height)
                         }
                     }
@@ -178,11 +305,13 @@ struct ShortsPlayerView: View {
         .task {
             await feed.load()
             // 목록에서 누른 항목이 없거나(설정에서 바로 들어옴) 서버 목록에 없으면 첫 편부터.
+            // 첫 바퀴의 uid 는 item.id 와 같다.
             let wanted = startItemID.flatMap { id in items.first { $0.id == id }?.id }
-            activeItemID = wanted ?? items.first?.id
+            activeItemID = wanted ?? pages.first?.uid
             prefetchAhead(of: activeItemID)
         }
         .onChange(of: activeItemID) { _, id in
+            extendLoopIfNearEnd(at: id)
             prefetchAhead(of: id)
         }
     }
@@ -208,7 +337,7 @@ struct ShortsPlayerView: View {
         // 받으면 회선을 나눠 써서 지금 보는 영상이 먼저 끊긴다. 쭉쭉 넘길 때
         // 지나친 편이 받아지지 않는 효과도 겸한다.
         prefetchTask?.cancel()
-        guard let id, let index = items.firstIndex(where: { $0.id == id }) else { return }
+        guard let id, let index = pages.firstIndex(where: { $0.uid == id }) else { return }
         prefetchTask = Task {
             // **지금 보는 영상이 먼저다.** 2초 기다렸다가 다음 편을 받는다.
             //
@@ -219,11 +348,21 @@ struct ShortsPlayerView: View {
             // 앞부분만 받으므로 편당 1.2MB. 넉넉히 앞을 대비한다.
             // 지금 보는 영상이 우선이다. 앞은 2편이면 충분하다.
             let depth = NetworkQuality.shared.level == .high ? 2 : 1
-            for url in items.dropFirst(index + 1).prefix(depth).compactMap(\.playbackURL) {
+            for url in pages.dropFirst(index + 1).prefix(depth).compactMap(\.item.playbackURL) {
                 // 앞부분(1.2MB)만 받는다. 통째로 받으면 다음 편 전체가 지금 보는
                 // 영상과 회선을 나눠 쓴다 — 예전에 이걸로 재생이 끊겼다.
                 StreamingCache.shared.prefetchHead(url)
             }
+        }
+    }
+
+    /// 끝에서 두 편 안으로 들어오면 다음 바퀴를 뒤에 붙인다. 그래서 스크롤이
+    /// 바닥에 닿는 일이 없다 — 마지막 편 다음은 언제나 첫 편이다.
+    private func extendLoopIfNearEnd(at id: Int?) {
+        guard let id, !items.isEmpty,
+              let index = pages.firstIndex(where: { $0.uid == id }) else { return }
+        if index >= pages.count - 2 {
+            cycles += 1
         }
     }
 
@@ -275,6 +414,11 @@ private struct ShortPageView: View {
     let onToggleMute: () -> Void
     let onProfile: () -> Void
     let onVideoCall: () -> Void
+    /// 차단 성공 후 부모가 피드를 새로 받게 한다 — 차단한 캐릭터가 화면에서 사라진다.
+    let onBlocked: () -> Void
+
+    @State private var showsReport = false
+    @State private var showsBlockConfirm = false
 
     private var character: Character { item.character }
 
@@ -315,7 +459,24 @@ private struct ShortPageView: View {
         ZStack {
             Color.black
 
-            if let videoURL = item.playbackURL {
+            if item.isPhoto, let photo = item.playbackURL {
+                // 사진 게시글도 쇼츠로 나온다. 재생기에 넣으면 검은 화면만 뜨므로
+                // 그림 한 장을 그린다. 세로가 아닌 사진도 잘리지 않게 전부 보여 준다.
+                CachedAsyncImage(url: photo) { image in
+                    image.resizable().scaledToFit()
+                } placeholder: {
+                    Color.white.opacity(0.06)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                .overlay {
+                    LinearGradient(
+                        colors: [.clear, .clear, .black.opacity(0.55)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+            } else if let videoURL = item.playbackURL {
                 // 서버에서 온 항목. 번들에 파일이 없으므로 원격 재생기를 쓴다.
                 RemoteVideoPlayerView(
                     videoURL: videoURL,
@@ -324,7 +485,10 @@ private struct ShortPageView: View {
                     isMuted: isMuted,
                     onProgress: { current, duration in progress = (current, duration) },
                     seeker: seeker,
-                    useStreamingCache: true
+                    useStreamingCache: true,
+                    // 세로가 아닌 영상(정사각·가로)은 꽉 채우면 얼굴까지 잘려 나간다.
+                    // 그런 것만 통째로 보여 준다 — 위아래 여백이 생겨도 그게 낫다.
+                    adaptiveGravity: true
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
@@ -445,10 +609,54 @@ private struct ShortPageView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+
+                // 신고·차단. App Store 1.2 — 부적절 콘텐츠에 대한 조치 수단.
+                Menu {
+                    Button(role: .destructive) {
+                        showsReport = true
+                    } label: {
+                        Label("신고하기", systemImage: "exclamationmark.bubble")
+                    }
+                    if item.characterID != nil {
+                        Button(role: .destructive) {
+                            showsBlockConfirm = true
+                        } label: {
+                            Label("이 캐릭터 차단", systemImage: "hand.raised")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.3), radius: 5, y: 2)
+                        .frame(width: 46, height: 46)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
+        .sheet(isPresented: $showsReport) {
+            ReportSheet(target: .shorts, targetID: item.id)
+        }
+        .confirmationDialog(
+            "\(item.characterName.withParticle("을", "를")) 차단할까요?",
+            isPresented: $showsBlockConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("차단하기", role: .destructive) {
+                guard let characterID = item.characterID else { return }
+                Task {
+                    if await ModerationAPI.block(characterID: characterID) {
+                        onBlocked()
+                    }
+                }
+            }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("차단하면 이 캐릭터의 콘텐츠가 더 이상 표시되지 않습니다. 설정 > 차단 목록에서 해제할 수 있습니다.")
+        }
     }
 }
 

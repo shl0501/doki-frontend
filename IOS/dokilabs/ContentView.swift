@@ -12,6 +12,10 @@ struct ContentView: View {
     @State private var videoCallReturnScreen: AppScreen = .chat
     /// 이번 통화를 하기로 한 관계 단계.
     @State private var callStage: CallStage?
+    /// 이번 통화의 음성 회선. 연결 화면이 먼저 열고 통화 화면이 이어받는다 —
+    /// 첫 마디를 소리로 들으려면 `ttsClientId` 가 그 요청에 실려야 하고,
+    /// 그러려면 회선이 요청보다 먼저 서 있어야 한다.
+    @State private var callVoice: RtcVoiceSession?
     @State private var callStageReturnScreen: AppScreen = .chat
 
     private var showsBottomBar: Bool {
@@ -172,6 +176,7 @@ struct ContentView: View {
                 character: chatRoomCharacter,
                 // 연결 화면은 단계를 고르고 나서만 들어오므로 값이 없을 수 없다.
                 stage: callStage ?? CallStage.all(for: chatRoomCharacter.id)[0],
+                voice: callVoice,
                 onConnected: { screen = .videoCall },
                 onCancel: { screen = .callStagePicker }
             )
@@ -181,6 +186,7 @@ struct ContentView: View {
             VideoCallView(
                 character: chatRoomCharacter,
                 stage: callStage,
+                sharedVoice: callVoice,
                 onBack: { screen = videoCallReturnScreen },
                 // 통화를 끝내고 가는 길이라, 프로필에서 뒤로 가면 통화가 아니라 원래 화면으로 돌아간다.
                 onProfile: {
@@ -250,6 +256,9 @@ struct ContentView: View {
     private func beginConnecting(_ character: Character, stage: CallStage) {
         chatRoomCharacter = character
         callStage = stage
+        // 통화마다 새 회선이다. 지난 통화의 client_id 를 물려 쓰면 서버가 옛 세션으로
+        // 소리를 쏜다.
+        callVoice = RtcVoiceSession(clientID: "call-\(UUID().uuidString.prefix(8))")
         // 통화를 끝냈을 때 연결·선택 화면이 아니라 그 앞 화면으로 돌아간다.
         videoCallReturnScreen = callStageReturnScreen
         screen = .callConnecting

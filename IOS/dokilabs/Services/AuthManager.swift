@@ -59,10 +59,31 @@ final class AuthManager {
         return !ConsentStore.hasAgreedRequiredTerms(memberId: member.id)
     }
 
+    /// 서버에서 약관 버전을 새로 받아 온 뒤 다시 판단한다.
+    /// 약관이 개정되면(서버 버전 상승) 로그인돼 있던 사용자에게도 동의 화면이 뜬다.
+    func refreshTermsConsentGate() {
+        guard isAuthenticated else { return }
+        needsTermsConsent = requiresTermsConsent(for: currentMember)
+    }
+
     func completeTermsConsent(marketingOptIn: Bool) {
         guard let member = currentMember else { return }
         ConsentStore.saveAgreement(memberId: member.id, marketingOptIn: marketingOptIn)
         needsTermsConsent = false
+    }
+
+    /// 프로필(닉네임 등)이 아직 없는 계정은 동의 다음에 프로필 입력 화면을 거친다.
+    var needsProfileSetup: Bool {
+        guard isAuthenticated, let member = currentMember else { return false }
+        return (member.nickname ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// 프로필 저장 성공. 게이트가 닫히도록 회원 정보를 갱신한다.
+    func applyProfile(nickname: String) {
+        guard let member = currentMember else { return }
+        let updated = AuthMember(id: member.id, email: member.email, nickname: nickname)
+        currentMember = updated
+        TokenStore.member = updated
     }
 
     func signInWithApple(idToken: String) async {
