@@ -22,14 +22,14 @@ struct VideoCallView: View {
     /// 지금 실제로 도는 단계.
     private var activeStage: CallStage? { liveStage ?? stage }
 
-    /// 이번 통화를 깨면 이어질 단계. 마지막 단계였다면 넘어갈 곳이 없다.
-    private var nextStage: CallStage? {
-        let current = activeStage?.index ?? RelationshipStage.index(for: character.id) ?? 1
-        return CallStage.all(for: character.id).first { $0.index == current + 1 }
-    }
+    /// 성공 정산 뒤 새로 받은 서버 카탈로그가 알려 준 다음 단계.
+    @State private var nextStageAfterSuccess: CallStage?
+    /// 재도전 뒤 늦게 끝난 이전 카탈로그 조회가 다음 단계를 되살리지 못하게 한다.
+    @State private var nextStageRefreshGeneration = 0
     /// 갈아입을 수 있는 단계들(서버가 세트 있는 것만 골라 준다)과 그 미리보기.
     /// 통화 중에 고를 수 있는 단계들. 이름·잠금까지 서버가 준다.
     @State private var wardrobe: [CallStageOption] = []
+    @State private var wardrobeCatalog: CallStageCatalog?
     @State private var showWardrobe = false
     /// 갈아입는 중 — 새 세트를 받아 오는 동안 잠깐 덮는다.
     @State private var changing = false
@@ -327,14 +327,14 @@ struct VideoCallView: View {
                 videoURL: resultVideoURL,
                 characterName: character.name,
                 stage: RelationshipStage.index(for: character.id) ?? 0,
-                nextStageName: nextStage?.name,
+                nextStageName: nextStageAfterSuccess?.name,
                 retryCost: Self.retryCreditCost,
                 onRetry: {
                     result = nil
                     restartConversation()
                 },
                 onNextStage: {
-                    guard let next = nextStage else { return }
+                    guard let next = nextStageAfterSuccess else { return }
                     result = nil
                     onNextStage(next)
                 },
@@ -854,6 +854,8 @@ struct VideoCallView: View {
 
     /// 재도전 — 턴과 고백 기록을 비우고 새 통화 세션으로 처음부터 다시 한다.
     private func restartConversation() {
+        nextStageRefreshGeneration += 1
+        nextStageAfterSuccess = nil
         invalidateOpening()
         activePacer?.reset()
         activePacer = nil
@@ -959,7 +961,17 @@ struct VideoCallView: View {
                 resultVideoURL = outcome.resultVideoURL.flatMap(URL.init(string:))
                 callID = nil
                 callRecovery = nil
+                let completedStage = outcome.missionStage ?? activeStage?.index ?? 0
+                nextStageRefreshGeneration += 1
+                let refreshGeneration = nextStageRefreshGeneration
+                nextStageAfterSuccess = nil
                 settle(cleared: cleared)
+                if cleared {
+                    await refreshNextStage(
+                        after: completedStage,
+                        generation: refreshGeneration
+                    )
+                }
             } catch {
                 // 같은 id 를 보존한다. 응답만 유실됐어도 종료 API 가 멱등이라 안전하다.
                 finishing = false
@@ -967,6 +979,21 @@ struct VideoCallView: View {
                 errorMessage = "결과 저장에 실패했어요. 다시 시도하면 같은 통화를 안전하게 정산해요."
                 AppTrace.record(error, context: "통화 종료 callID=\(id) cleared=\(guess)")
             }
+        }
+    }
+
+    private func refreshNextStage(after completedStage: Int, generation: Int) async {
+        do {
+            guard let cid = Int(character.id) else { throw URLError(.badURL) }
+            let detail = try await CharacterProfileAPI.fetch(characterID: cid)
+            let catalog = try CallStageCatalog(validating: detail)
+            guard generation == nextStageRefreshGeneration else { return }
+            RelationshipStage.apply(characterID: character.id, stage: detail.stage)
+            nextStageAfterSuccess = catalog.nextPlayable(after: completedStage)
+        } catch {
+            guard generation == nextStageRefreshGeneration else { return }
+            nextStageAfterSuccess = nil
+            AppTrace.record(error, context: "다음 스테이지 새로고침 cid=\(character.id)")
         }
     }
 
@@ -1293,23 +1320,17 @@ struct VideoCallView: View {
     /// 1·2·3 이 늘 있다고 가정하면 안 된다 — 세트가 하나뿐인 캐릭터도 있고,
     /// 클립이 몇 편뿐이라 통화가 성립하지 않는 단계도 있다. 서버가 걸러 준 목록만 쓴다.
     private func loadWardrobe() async {
-        guard let cid = Int(character.id),
-              let detail = try? await CharacterProfileAPI.fetch(characterID: cid)
-        else { return }
-        // 서버가 이름·잠금까지 준다. 구버전 응답(목록만)이면 번호로 채워 둔다.
-        wardrobe = detail.stages.isEmpty
-            ? detail.availableStages.map {
-                CallStageOption(
-                    index: $0,
-                    label: "\($0)단계",
-                    kind: "relationship",
-                    unlocked: true,
-                    previewURL: detail.stagePreviewURL(stage: $0)?.absoluteString,
-                    photoURL: nil,
-                    story: nil
-                )
-            }
-            : detail.stages
+        do {
+            guard let cid = Int(character.id) else { throw URLError(.badURL) }
+            let detail = try await CharacterProfileAPI.fetch(characterID: cid)
+            let catalog = try CallStageCatalog(validating: detail)
+            wardrobe = detail.stages
+            wardrobeCatalog = catalog
+        } catch {
+            wardrobe = []
+            wardrobeCatalog = nil
+            AppTrace.record(error, context: "통화 옷장 카탈로그 cid=\(character.id)")
+        }
     }
 
     /// 통화 중에 세트를 갈아입는다.
@@ -1320,7 +1341,9 @@ struct VideoCallView: View {
     private func changeStage(to index: Int) {
         guard index != activeStage?.index,
               let cid = Int(character.id),
-              let next = CallStage.all(for: character.id).first(where: { $0.index == index })
+              let option = wardrobe.first(where: { $0.index == index }),
+              option.unlocked,
+              let next = wardrobeCatalog?.stage(index: index)
         else { return }
 
         AppTrace.send("갈아입기 \(activeStage?.index ?? 0) → \(index)")
