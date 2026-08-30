@@ -2,6 +2,11 @@ import AVFoundation
 import SwiftUI
 
 struct VideoCallView: View {
+    private enum CallRecovery: Equatable {
+        case start
+        case finish
+    }
+
     let character: Character
     /// 통화를 시작할 때 정해진 관계 단계. 여자친구는 통화 중에 바꿀 수 있어서
     /// 이건 '시작값'일 뿐이다 — 지금 도는 단계는 `activeStage` 를 봐야 한다.
@@ -134,10 +139,14 @@ struct VideoCallView: View {
     @State private var resultVideoURL: URL?
     /// 판정을 받는 중. 답이 오기 전에 두 번 끝내지 않게 잠근다.
     @State private var finishing = false
+    /// 시작 또는 종료 실패 뒤 같은 작업을 다시 실행하기 위한 상태.
+    @State private var callRecovery: CallRecovery?
 
     /// 여자친구는 더 고백할 게 없고, 턴을 어느 정도 쌓아야 자격이 생긴다.
     private var canConfess: Bool {
         !RelationshipStage.isGirlfriend(character.id)
+            && callID != nil
+            && !finishing
             && !didConfess
             && usedTurns >= Self.confessAfterTurns
             && remainingTurns > 0
@@ -265,15 +274,7 @@ struct VideoCallView: View {
         .task {
             // 통화가 곧 미션이다. 시작을 서버에 남겨야 이번 판이 몇 단계에 도전하는지가
             // 정해지고, 끝날 때 그 단계까지 올릴 수 있다.
-            guard let cid = Int(character.id) else { return }
-            Track.callStart(characterID: character.id, stage: activeStage?.index ?? 0)
-            do {
-                callID = try await CallSessionAPI.start(characterID: cid).callID
-            } catch {
-                // 시작이 안 남으면 끝날 때 단계를 올릴 수 없다. 통화는 되는데
-                // 관계만 안 오르는, 설명하기 어려운 상태가 된다.
-                AppTrace.record(error, context: "통화 시작 cid=\(cid)")
-            }
+            await startCallSession()
         }
         .sheet(isPresented: $showWardrobe) {
             WardrobeSheet(
@@ -339,7 +340,17 @@ struct VideoCallView: View {
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
         )) {
-            Button("확인", role: .cancel) {}
+            if callRecovery != nil {
+                Button("다시 시도") { retryFailedCallOperation() }
+            }
+            if callRecovery == .start {
+                Button("나가기", role: .cancel) {
+                    callRecovery = nil
+                    onBack()
+                }
+            } else if callRecovery == nil {
+                Button("확인", role: .cancel) {}
+            }
         } message: {
             Text(errorMessage ?? "")
         }
@@ -749,8 +760,7 @@ struct VideoCallView: View {
         return tiers[abs(action.id) % tiers.count]
     }
 
-    /// 아직 성공/실패 판정이 서버에 없어 번갈아 낸다(통화를 넘겨도 순번이 이어진다).
-    /// 재도전 — 턴과 고백 기록을 비우고 같은 상대와 처음부터 다시 한다.
+    /// 재도전 — 턴과 고백 기록을 비우고 새 통화 세션으로 처음부터 다시 한다.
     private func restartConversation() {
         messages.removeAll()
         nextMessageID = 1
@@ -759,7 +769,51 @@ struct VideoCallView: View {
         pendingResponses.removeAll()
         pickedFor = nil
         input = ""
-        Task { await loadGreetingIfNeeded() }
+        callID = nil
+        callRecovery = nil
+        Task {
+            await startCallSession()
+            guard callID != nil else { return }
+            await loadGreetingIfNeeded()
+        }
+    }
+
+    /// 서버 통화 행을 만든 뒤에만 메시지와 고백을 허용한다.
+    private func startCallSession() async {
+        guard callID == nil else { return }
+        guard let cid = Int(character.id) else {
+            callRecovery = .start
+            errorMessage = "통화를 시작하지 못했어요."
+            return
+        }
+        callRecovery = nil
+        Track.callStart(characterID: character.id, stage: activeStage?.index ?? 0)
+        do {
+            callID = try await CallSessionAPI.start(characterID: cid).callID
+            errorMessage = nil
+        } catch {
+            callRecovery = .start
+            errorMessage = "통화를 시작하지 못했어요. 다시 시도해 주세요."
+            AppTrace.record(error, context: "통화 시작 cid=\(cid)")
+        }
+    }
+
+    private func retryFailedCallOperation() {
+        let recovery = callRecovery
+        callRecovery = nil
+        errorMessage = nil
+        switch recovery {
+        case .start:
+            Task {
+                await startCallSession()
+                guard callID != nil else { return }
+                await loadGreetingIfNeeded()
+            }
+        case .finish:
+            finishConversation()
+        case nil:
+            break
+        }
     }
 
     /// 통화를 끝내고 결과 화면으로 넘어간다.
@@ -776,16 +830,16 @@ struct VideoCallView: View {
         let guess = didConfess
 
         guard let id = callID else {
-            settle(cleared: guess)
+            finishing = false
+            callRecovery = .start
+            errorMessage = "통화 기록이 없어 결과를 저장할 수 없어요. 다시 시도해 주세요."
             return
         }
-        callID = nil
 
         Task {
-            var cleared = guess
             do {
                 let outcome = try await CallSessionAPI.end(callID: id, missionCleared: guess)
-                cleared = outcome.missionCleared ?? guess
+                let cleared = outcome.missionCleared ?? guess
                 // 정산이 쓴 마지막 대사. 판정과 같은 자리에서 나온 말이라
                 // 결과 화면과 어긋나지 않는다.
                 if let line = outcome.finalDialogue, !line.isEmpty {
@@ -795,11 +849,16 @@ struct VideoCallView: View {
                     RelationshipStage.apply(characterID: character.id, stage: stage)
                 }
                 resultVideoURL = outcome.resultVideoURL.flatMap(URL.init(string:))
+                callID = nil
+                callRecovery = nil
+                settle(cleared: cleared)
             } catch {
-                // 여기서 실패하면 미션을 깼는데도 단계가 그대로다.
+                // 같은 id 를 보존한다. 응답만 유실됐어도 종료 API 가 멱등이라 안전하다.
+                finishing = false
+                callRecovery = .finish
+                errorMessage = "결과 저장에 실패했어요. 다시 시도하면 같은 통화를 안전하게 정산해요."
                 AppTrace.record(error, context: "통화 종료 callID=\(id) cleared=\(guess)")
             }
-            settle(cleared: cleared)
         }
     }
 
@@ -938,6 +997,9 @@ struct VideoCallView: View {
     /// 시퀀스가 끝나고 대기 영상으로 돌아온 뒤에야 다시 열린다.
     private var canSend: Bool {
         !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && callID != nil
+            && !finishing
+            && !didConfess
             && !isSending
             && !isResponsePlaying
             && !turnsExhausted

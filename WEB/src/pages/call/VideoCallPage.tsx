@@ -97,6 +97,9 @@ export default function VideoCallPage() {
   const [didConfess, setDidConfess] = useState(false)
   const [showConfessConfirm, setShowConfessConfirm] = useState(false)
   const [result, setResult] = useState<CallOutcome | null>(null)
+  const [callState, setCallState] = useState<'starting' | 'ready' | 'error'>('starting')
+  const [callError, setCallError] = useState<'start' | 'finish' | null>(null)
+  const [isFinishing, setIsFinishing] = useState(false)
   /** 서버가 준 결말 영상. 캐릭터·단계마다 다르므로 번들 영상보다 이쪽이 우선이다. */
   const [resultVideoUrl, setResultVideoUrl] = useState<string | null>(null)
 
@@ -108,6 +111,7 @@ export default function VideoCallPage() {
   const [showWardrobe, setShowWardrobe] = useState(false)
 
   const callId = useRef<number | null>(null)
+  const startingCall = useRef(false)
   const timers = useRef<number[]>([])
   /** 판정을 받는 중. 답이 오기 전에 두 번 끝내지 않게 잠근다. */
   const finishing = useRef(false)
@@ -115,6 +119,30 @@ export default function VideoCallPage() {
   const didConfessRef = useRef(false)
   const usedTurnsRef = useRef(0)
   const finishRef = useRef<(guess: boolean) => void>(() => {})
+
+  /**
+   * 통화 세션이 준비돼야 메시지와 고백을 연다. ref 가 React 개발 모드의 effect
+   * 재실행도 같은 요청 하나로 합친다.
+   */
+  const startCallSession = useCallback(() => {
+    if (startingCall.current || callId.current !== null) return
+    startingCall.current = true
+    setCallState('starting')
+    setCallError(null)
+    void callApi
+      .start(numericId)
+      .then((session) => {
+        callId.current = session.call_id
+        setCallState('ready')
+      })
+      .catch(() => {
+        setCallState('error')
+        setCallError('start')
+      })
+      .finally(() => {
+        startingCall.current = false
+      })
+  }, [numericId])
 
   useEffect(() => {
     resultRef.current = result
@@ -236,17 +264,10 @@ export default function VideoCallPage() {
     void voice.connect()
 
     // 통화가 곧 미션이다. 시작을 서버에 남겨야 끝날 때 단계를 올릴 수 있다.
-    void callApi
-      .start(numericId)
-      .then((session) => {
-        callId.current = session.call_id
-      })
-      .catch(() => {
-        /* 시작이 안 남으면 단계가 안 오른다. 통화 자체는 계속한다. */
-      })
+    startCallSession()
 
     return () => controller.abort()
-  }, [numericId, stageIndex, voice])
+  }, [numericId, stageIndex, startCallSession, voice])
 
   /**
    * 여자친구면 다른 열린 단계의 대기 영상을 한 편씩 미리 받아 둔다(iOS
@@ -297,8 +318,19 @@ export default function VideoCallPage() {
   /** 10턴을 다 썼는가. 여자친구는 미션이 아니라 그냥 통화라 턴 개념이 없다. */
   const turnsExhausted = !isGirlfriend && usedTurns >= MAX_TURNS
   const canConfess =
-    !isGirlfriend && !didConfess && usedTurns >= CONFESS_AFTER_TURNS && remainingTurns > 0
-  const canSend = input.trim().length > 0 && !turn.isSending && !turnsExhausted
+    callState === 'ready' &&
+    !isFinishing &&
+    !isGirlfriend &&
+    !didConfess &&
+    usedTurns >= CONFESS_AFTER_TURNS &&
+    remainingTurns > 0
+  const canSend =
+    callState === 'ready' &&
+    !isFinishing &&
+    !didConfess &&
+    input.trim().length > 0 &&
+    !turn.isSending &&
+    !turnsExhausted
 
   const stageName = useMemo(() => {
     if (activeStage === null) return null
@@ -339,18 +371,23 @@ export default function VideoCallPage() {
     (guess: boolean) => {
       if (resultRef.current !== null || finishing.current) return
       finishing.current = true
+      setIsFinishing(true)
+      setCallError(null)
 
       const settle = (cleared: boolean) => {
         setResult(cleared ? 'success' : 'fail')
         finishing.current = false
+        setIsFinishing(false)
       }
 
       const id = callId.current
       if (id === null) {
-        settle(guess)
+        finishing.current = false
+        setIsFinishing(false)
+        setCallState('error')
+        setCallError('start')
         return
       }
-      callId.current = null
 
       void callApi
         .end(id, guess)
@@ -363,11 +400,14 @@ export default function VideoCallPage() {
             applyStage(characterId, outcome.stage)
           }
           setResultVideoUrl(outcome.result_video_url ?? null)
+          callId.current = null
           settle(cleared)
         })
         .catch(() => {
-          // 여기서 실패하면 미션을 깼는데도 단계가 그대로다.
-          settle(guess)
+          // 같은 id 를 보존한다. 응답만 유실됐어도 종료 API 가 멱등이라 안전하게 재시도된다.
+          finishing.current = false
+          setIsFinishing(false)
+          setCallError('finish')
         })
     },
     [applyStage, characterId, turn],
@@ -397,21 +437,21 @@ export default function VideoCallPage() {
     void turn.send(text)
   }, [canSend, input, turn])
 
-  /**
-   * 재도전 — 턴과 고백 기록을 비우고 같은 상대와 처음부터 다시 한다.
-   *
-   * **알려진 quirk(iOS 패리티)**: 여기서 `POST /calls` 를 다시 부르지 않는다. 그래서
-   * 재도전 판은 서버에 기록되지 않고, 그 판에서 고백해도 단계가 오르지 않는다.
-   * iOS 도 같은 상태라 일부러 맞췄다 — 고치려면 양쪽을 함께 고쳐야 한다.
-   */
+  /** 재도전 — 턴과 고백 기록을 비우고 새 통화 세션으로 처음부터 다시 한다. */
   const restart = useCallback(() => {
+    callId.current = null
+    resultRef.current = null
+    finishing.current = false
+    setIsFinishing(false)
+    setCallError(null)
     setResult(null)
     setResultVideoUrl(null)
     setDidConfess(false)
     didConfessRef.current = false
     setInput('')
     turn.reset()
-  }, [turn])
+    startCallSession()
+  }, [startCallSession, turn])
 
   /** 성공 — 다음 단계로 통화를 새로 건다(iOS onNextStage → beginConnecting). */
   const goNextStage = useCallback(() => {
@@ -684,11 +724,30 @@ export default function VideoCallPage() {
         />
       )}
 
-      {turn.errorMessage && (
+      {turn.errorMessage && !callError && (
         <div className="videocall__error" role="alert">
           <span>{turn.errorMessage}</span>
           <button type="button" onClick={turn.clearError}>
             확인
+          </button>
+        </div>
+      )}
+
+      {callError && (
+        <div className="videocall__error" role="alert">
+          <span>
+            {callError === 'start'
+              ? '통화를 시작하지 못했어요. 다시 시도해 주세요.'
+              : '결과 저장에 실패했어요. 다시 시도하면 같은 통화를 안전하게 정산합니다.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              if (callError === 'start') startCallSession()
+              else finishConversation(didConfessRef.current)
+            }}
+          >
+            다시 시도
           </button>
         </div>
       )}

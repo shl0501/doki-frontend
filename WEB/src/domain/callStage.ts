@@ -1,4 +1,4 @@
-import { GIRLFRIEND_STAGE, STAGE_NAMES } from '../config/constants'
+import { GIRLFRIEND_STAGE, STAGE_NAMES } from '../config/constants.ts'
 
 /**
  * 통화를 걸기 전에 고르는 관계 단계. iOS `CallStage.swift` 대응.
@@ -33,14 +33,16 @@ export function previousStageName(stage: CallStage): string | null {
  * 이 캐릭터에게 보여 줄 단계 카드 전체. 잠긴 단계도 빠짐없이 낸다 —
  * 다음 단계가 눈에 걸쳐 있어야 '저기까지 가면 저런 게 나온다'가 보인다.
  *
- * `reached` 가 nil(첫 통화 전)이어도 1단계는 열려 있어야 통화를 시작할 수 있다.
+ * `reachedStage` 는 **깬 단계 수**다. 첫 통화 전(0/null)이면 1단계가 도전
+ * 가능하고, N단계를 깼으면 N단계까지 클리어 + N+1단계가 도전 가능해야 한다.
  */
 export function allCallStages(reachedStage: number | null): CallStage[] {
-  const reached = Math.max(reachedStage ?? 1, 1)
+  const clearedThrough = Math.min(Math.max(reachedStage ?? 0, 0), GIRLFRIEND_STAGE)
+  const unlockedThrough = Math.min(clearedThrough + 1, GIRLFRIEND_STAGE)
   return STAGE_NAMES.map((name, offset) => {
     const index = offset + 1
-    const isUnlocked = index <= reached
-    const isCleared = index < reached
+    const isUnlocked = index <= unlockedThrough
+    const isCleared = index <= clearedThrough
     return { index, name, isUnlocked, isCleared, isPlayable: isUnlocked && !isCleared }
   })
 }

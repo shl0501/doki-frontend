@@ -32,16 +32,20 @@ struct CallStage: Identifiable, Equatable {
 extension CallStage {
     /// 이 캐릭터에게 보여 줄 단계 카드 전체. 잠긴 단계도 빠짐없이 낸다.
     static func all(for characterID: String) -> [CallStage] {
-        // 첫 통화 전(nil)이어도 1단계는 열려 있어야 통화를 시작할 수 있다.
-        let reached = max(RelationshipStage.index(for: characterID) ?? 1, 1)
+        // RelationshipStage 값은 **깬 단계 수**다. 첫 통화 전(nil)이면 1단계가
+        // 도전 가능하고, N단계를 깼으면 N단계까지 클리어 + N+1단계가 열린다.
+        let clearedThrough = min(
+            max(RelationshipStage.index(for: characterID) ?? 0, 0),
+            RelationshipStage.girlfriend
+        )
+        let unlockedThrough = min(clearedThrough + 1, RelationshipStage.girlfriend)
         return RelationshipStage.names.enumerated().map { offset, name in
             let index = offset + 1
             return CallStage(
                 index: index,
                 name: name,
-                isUnlocked: index <= reached,
-                // 지금 자리(reached)까지 왔다는 건 그 앞은 다 넘겼다는 뜻이다.
-                isCleared: index < reached
+                isUnlocked: index <= unlockedThrough,
+                isCleared: index <= clearedThrough
             )
         }
     }
