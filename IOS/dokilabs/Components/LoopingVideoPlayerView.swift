@@ -100,6 +100,12 @@ struct RemoteVideoPlayerView: UIViewRepresentable {
     var seeker: PlayerSeeker? = nil
     /// 앞부분만 받아 두고 나머지를 이어받는 캐시를 거칠지. 쇼츠에서만 켠다.
     var useStreamingCache: Bool = false
+    /// 영상 비율을 보고 꽉 채울지 전부 보여 줄지 스스로 정할지.
+    ///
+    /// 쇼츠는 세로 영상을 전제로 화면을 꽉 채우는데, 정사각이나 가로 영상이 섞이면
+    /// 그 방식으로는 얼굴까지 잘려 나간다. 켜면 세로가 아닌 영상만 통째로 보여 준다.
+    /// 켤 때는 `videoGravity` 를 무시한다 — 두 값이 싸우면 화면이 깜빡인다.
+    var adaptiveGravity: Bool = false
 
     func makeUIView(context: Context) -> RemotePlayerContainerView {
         let view = RemotePlayerContainerView(
@@ -108,7 +114,8 @@ struct RemoteVideoPlayerView: UIViewRepresentable {
             isPaused: isPaused,
             isMuted: isMuted,
             videoGravity: videoGravity,
-            useStreamingCache: useStreamingCache
+            useStreamingCache: useStreamingCache,
+            adaptiveGravity: adaptiveGravity
         )
         view.onProgress = onProgress
         seeker?.bind(view)
@@ -163,6 +170,11 @@ final class RemotePlayerContainerView: UIView {
     private let useStreamingCache: Bool
     /// 캐시 경로에서 반복 재생을 직접 처리하기 위한 관찰자.
     private var loopObserver: NSObjectProtocol?
+    /// 영상 비율을 보고 채움/맞춤을 스스로 정할지.
+    private let adaptiveGravity: Bool
+    /// 영상 크기를 알게 되는 순간을 잡는 관찰자. 크기는 파일을 열어 봐야 알 수 있어서
+    /// 만들 때가 아니라 재생 준비가 끝난 뒤에야 정해진다.
+    private var sizeObservation: NSKeyValueObservation?
 
     init(
         videoURL: URL?,
@@ -170,9 +182,11 @@ final class RemotePlayerContainerView: UIView {
         isPaused: Bool = false,
         isMuted: Bool,
         videoGravity: AVLayerVideoGravity,
-        useStreamingCache: Bool = false
+        useStreamingCache: Bool = false,
+        adaptiveGravity: Bool = false
     ) {
         self.useStreamingCache = useStreamingCache
+        self.adaptiveGravity = adaptiveGravity
         super.init(frame: .zero)
 
         backgroundColor = .black
@@ -184,11 +198,31 @@ final class RemotePlayerContainerView: UIView {
         player.actionAtItemEnd = .none
 
         configure(videoURL: videoURL, isPlaying: isPlaying, isPaused: isPaused, isMuted: isMuted)
+        startGravityAdaptation()
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    /// 영상 크기가 잡히는 대로 채움/맞춤을 정한다.
+    ///
+    /// 세로가 가로의 1.6배 이상이면 쇼츠가 기대하는 세로 영상이라 화면을 꽉 채운다.
+    /// 정사각·가로는 꽉 채우면 좌우나 얼굴이 잘려 나가므로 통째로 보여 준다
+    /// (위아래에 검은 여백이 생기지만, 잘려서 안 보이는 것보다 낫다).
+    private func startGravityAdaptation() {
+        guard adaptiveGravity else { return }
+        sizeObservation = player.observe(
+            \.currentItem?.presentationSize, options: [.initial, .new]
+        ) { [weak self] player, _ in
+            let size = player.currentItem?.presentationSize ?? .zero
+            guard size.width > 0, size.height > 0 else { return }
+            let isTall = size.height / size.width >= 1.6
+            Task { @MainActor [weak self] in
+                self?.playerLayer.videoGravity = isTall ? .resizeAspectFill : .resizeAspect
+            }
+        }
     }
 
     override func layoutSubviews() {
@@ -328,6 +362,9 @@ final class RemotePlayerContainerView: UIView {
     }
 
     func setVideoGravity(_ gravity: AVLayerVideoGravity) {
+        // 스스로 정하기로 한 경우 밖에서 준 값은 무시한다. SwiftUI 는 갱신 때마다 이걸
+        // 부르는데, 그때 기본값으로 되돌리면 맞춰 놓은 비율이 곧바로 풀린다.
+        guard !adaptiveGravity else { return }
         playerLayer.videoGravity = gravity
     }
 
@@ -380,6 +417,7 @@ final class RemotePlayerContainerView: UIView {
     deinit {
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         if let loopObserver { NotificationCenter.default.removeObserver(loopObserver) }
+        sizeObservation?.invalidate()
     }
 }
 
