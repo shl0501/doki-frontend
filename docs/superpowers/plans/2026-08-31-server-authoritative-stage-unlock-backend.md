@@ -12,15 +12,16 @@
 
 ## Global Constraints
 
-- 구현은 충돌이 남아 있는 `/Users/johnhuh619/projects/backend-deprecated` 기본 체크아웃에서 직접 수행하지 않습니다.
-- 실행을 시작할 때 `superpowers:using-git-worktrees`를 사용하여 최신 `origin/main`에서 깨끗한 작업 공간을 만듭니다.
-- 계획 작성 시 확인한 서버 기준 커밋은 `45cf1e2`이며, 실행 시 원격 기준이 바뀌었다면 `app/api/routes/characters.py`의 해금 공식을 먼저 다시 확인합니다.
+- 검토 시점의 `/Users/johnhuh619/projects/backend-deprecated`는 깨끗한 `main`이며 `origin/main`과 같은 `40aa5e5`입니다.
+- 실행을 시작할 때 `superpowers:using-git-worktrees`를 사용하여 최신 `origin/main`에서 격리된 작업 공간을 만듭니다.
+- `45cf1e2` 이후의 마이그레이션 038 보강과 채팅 스트림 SSE 수정은 스테이지 해금 코드를 변경하지 않았습니다. 실행 시 원격 기준이 다시 바뀌었다면 `app/api/routes/characters.py`의 해금 공식을 먼저 재검토합니다.
 - `member_character.stage`는 마지막으로 클리어한 관계 스테이지라는 의미를 유지합니다.
 - 관계 스테이지는 `option.index <= min(stage + 1, relationship_top)`일 때 해금합니다.
 - 보너스 스테이지는 `stage >= relationship_top`일 때 해금합니다.
 - `available_stages`는 `stages`에서 `unlocked=true`인 번호와 항상 일치해야 합니다.
 - 이번 작업에서는 데이터베이스 마이그레이션, 음성 서비스, chat-svc 판정 규칙을 변경하지 않습니다.
 - 최신 서버 코드가 이미 계약을 만족하므로 새 계약 테스트는 처음부터 통과하는 특성화 테스트입니다. 테스트가 실패하면 운영 코드를 즉시 수정하지 말고 원격 변경과 설계의 차이를 먼저 확인합니다.
+- `40aa5e5`의 전체 테스트 기준선은 `463 passed, 8 skipped`입니다. 기존 skip은 `MIGRATION_TEST_DATABASE_URL`이 필요한 PostgreSQL 마이그레이션 테스트이며, 이 계획에서는 새 실패나 새 skip을 만들지 않습니다.
 
 ---
 
@@ -265,7 +266,7 @@ Expected: 두 파일의 테스트가 모두 통과합니다.
 
 Run: `uv run pytest`
 
-Expected: 전체 테스트가 통과하며, 새 실패나 외부 API 호출이 발생하지 않습니다.
+Expected: 전체 테스트에 실패가 없고 새 skip이나 외부 API 호출이 발생하지 않습니다. 구현 전 기준선은 `463 passed, 8 skipped`이며, 추가한 계약 테스트 수만큼 passed 수가 늘고 기존 PostgreSQL 마이그레이션 테스트 8개의 skip만 유지됩니다.
 
 - [ ] **Step 3: 운영 코드가 불필요하게 변경되지 않았는지 확인합니다**
 

@@ -12,9 +12,9 @@
 
 ## Global Constraints
 
-- 실행을 시작할 때 `superpowers:using-git-worktrees`를 사용하여 최신 `frontend/origin/main`에서 깨끗한 작업 공간을 만듭니다.
-- 계획 작성 시 확인한 iOS 기준 커밋은 `90eb32a`이며, 실행 시 원격 기준이 바뀌었다면 관련 파일의 로컬 계산 경로를 다시 검색합니다.
-- 현재 기본 체크아웃의 말풍선 문장 분할 변경은 보존하며, 이 스테이지 작업에 섞거나 덮어쓰지 않습니다.
+- 실행을 시작할 때 `superpowers:using-git-worktrees`를 사용하여 최신 `frontend/origin/main`에서 격리된 작업 공간을 만듭니다.
+- 검토 시점의 iOS 기준 커밋은 `51548e0`이며 `origin/main`과 일치합니다. 실행 시 원격 기준이 바뀌었다면 관련 파일의 로컬 계산 경로를 다시 검색합니다.
+- `51548e0`에 포함된 말풍선 문장 분할 동작을 기준 기능으로 보존하고, 스테이지 변경 후 관련 테스트도 함께 통과시킵니다.
 - 서버 `stages[].unlocked`만 잠금 판단의 정본으로 사용합니다.
 - `available_stages`는 호환성 검사용으로만 읽으며, 불일치할 때에도 `stages[].unlocked`를 우선합니다.
 - `RelationshipStage`는 관계 뱃지, 여자친구 여부, 대화 말투 캐시로만 유지합니다.
@@ -784,30 +784,17 @@ Run: `cd /Users/johnhuh619/projects/deployments/local && ./product-local.sh pref
 
 Expected: 비밀값을 출력하지 않고 사전 조건 검사가 통과합니다. `local/compose.yaml`의 `chat-api`에는 `GENERATION_EXECUTION_MODE: inline`과 `RQC_GENERATED_SESSION_OPENING_ENABLED: "true"`가 유지되어 있어야 합니다.
 
-- [ ] **Step 3: 충돌 중인 기본 백엔드 체크아웃을 제외하고 공용 이미지를 빌드합니다**
+- [ ] **Step 3: 로컬 이미지의 백엔드 기준선을 확인합니다**
 
-현재 기본 백엔드 체크아웃에는 충돌이 남아 있으므로 `product-local.sh up`의 전체 `--build`를 사용하지 않습니다. 배포 저장소에서 나머지 로컬 이미지만 먼저 빌드합니다.
+Run: `cd /Users/johnhuh619/projects/backend-deprecated && test -z "$(git status --porcelain)" && test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" && git rev-parse --short HEAD`
 
-Run: `docker compose --file /Users/johnhuh619/projects/deployments/local/compose.yaml --project-directory /Users/johnhuh619/projects/deployments/local build chat-migrate voice-schema gateway`
+Expected: 명령이 성공하고 백엔드 계획에서 검증·인계한 서버 후보 커밋이 출력됩니다. 계획 수정 시점의 값은 `40aa5e5`이며, 백엔드 계획 실행 후 새 테스트 커밋이 통합되었다면 그 커밋이 `HEAD`와 `origin/main`에 함께 있어야 합니다. 그 밖의 원격 갱신이 있다면 계약 테스트를 새 기준선에서 먼저 다시 실행합니다.
 
-Expected: `relationship-quest-chat:local`, `dokilabs-voice:local`, `dokilabs-gateway:local` 이미지가 성공적으로 생성됩니다.
+- [ ] **Step 4: 표준 로컬 배포 절차로 이미지를 다시 만들고 전체 서비스를 기동합니다**
 
-- [ ] **Step 4: 서버 작업 공간의 코드를 로컬 API 이미지에 반영하고 전체 서비스를 기동합니다**
+Run: `cd /Users/johnhuh619/projects/deployments/local && ./product-local.sh up`
 
-백엔드 계획을 실행한 깨끗한 작업 공간에서 다음 명령을 실행합니다.
-
-Run: `docker build -t dokilabs-api:local .`
-
-이어서 빌드 컨텍스트를 다시 읽지 않도록 `--no-build`로 전체 구성을 기동하고 smoke test를 실행합니다.
-
-Run:
-
-```bash
-docker compose --file /Users/johnhuh619/projects/deployments/local/compose.yaml --project-directory /Users/johnhuh619/projects/deployments/local up -d --no-build --wait --wait-timeout 900
-cd /Users/johnhuh619/projects/deployments/local && ./product-local.sh smoke
-```
-
-Expected: API 8000, chat 8010, voice 8787, gateway 8090, web 5173의 health 검사와 무비용 smoke test가 모두 통과합니다.
+Expected: `backend-deprecated`를 포함한 모든 로컬 이미지가 현재 소스에서 다시 빌드되고, `api-migrate`가 마이그레이션 038을 포함한 Alembic head까지 완료한 뒤 seed와 API가 시작됩니다. API 8000, chat 8010, voice 8787, gateway 8090, web 5173의 health 검사와 무비용 smoke test가 모두 통과합니다. `api-migrate` 또는 `api-seed`가 실패하면 E2E로 넘어가지 않고 해당 컨테이너 로그부터 확인합니다.
 
 - [ ] **Step 5: 서버가 앱 테스트 전에 카탈로그 계약을 제공하는지 확인합니다**
 
@@ -882,4 +869,4 @@ Expected: 서버 카탈로그가 다시 표시되고, 서버가 해금한 단계
 
 Run: `git status --short && git log --oneline --max-count=5`
 
-Expected: 계획된 iOS 파일과 테스트만 커밋되어 있고, 말풍선 변경이나 배포 저장소 파일이 섞이지 않았습니다. 최종 보고에는 전체 테스트 결과, 세 가지 성공 경로의 화면 캡처, API 실패 재시도 화면, 관련 API·앱 로그를 포함합니다.
+Expected: 계획된 iOS 파일과 테스트만 새 커밋에 포함되어 있고, 기준선의 말풍선 문장 분할 기능과 배포 저장소 파일은 변경되지 않았습니다. 최종 보고에는 전체 테스트 결과, 세 가지 성공 경로의 화면 캡처, API 실패 재시도 화면, 관련 API·앱 로그를 포함합니다.
