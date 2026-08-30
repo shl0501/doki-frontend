@@ -235,8 +235,7 @@ struct ContentView: View {
         screen = .chatRoom
     }
 
-    /// 통화는 언제나 어느 단계에서 만날지 고르는 것부터 시작한다.
-    /// 관계 단계와 무관하게 같은 흐름을 타야 '통화 = 만남'이라는 감각이 일관된다.
+    /// 도전 중이면 만날 단계를 고르고, 여자친구면 최근 단계로 바로 연결한다.
     private func openVideoCall(_ character: Character) {
         let sourceScreen = screen
         let attemptID = UUID()
@@ -254,7 +253,8 @@ struct ContentView: View {
         // 다 넘고 나면 그 의미가 사라지고 '오늘 어디서 만날까'만 남는데, 그걸 매번
         // 통화 전에 묻는 건 사귀는 사이에 어울리지 않는다. 아무 데서나 만나고,
         // 마음이 바뀌면 통화하다 바꾼다(통화 화면의 갈아입기).
-        guard RelationshipStage.isGirlfriend(character.id) else {
+        let cachedStage = RelationshipStage.index(for: character.id)
+        if CallEntryPolicy.route(cachedStage: cachedStage, serverStage: nil) == .stagePicker {
             screen = .callStagePicker
             return
         }
@@ -264,6 +264,29 @@ struct ContentView: View {
                 guard let cid = Int(character.id) else { throw URLError(.badURL) }
                 let detail = try await CharacterProfileAPI.fetch(characterID: cid)
                 try Task.checkCancellation()
+
+                guard isCurrentCallEntryAttempt(
+                    attemptID,
+                    characterID: character.id,
+                    sourceScreen: sourceScreen
+                ) else { return }
+                let route = CallEntryPolicy.route(
+                    cachedStage: RelationshipStage.index(for: character.id),
+                    serverStage: detail.stage
+                )
+
+                if route == .stagePicker {
+                    RelationshipStage.apply(characterID: character.id, stage: detail.stage)
+
+                    guard isCurrentCallEntryAttempt(
+                        attemptID,
+                        characterID: character.id,
+                        sourceScreen: sourceScreen
+                    ) else { return }
+                    screen = .callStagePicker
+                    return
+                }
+
                 let catalog = try CallStageCatalog(validating: detail)
                 let unlocked = catalog.stages.filter(\.isUnlocked).map(\.index)
                 guard isCurrentCallEntryAttempt(

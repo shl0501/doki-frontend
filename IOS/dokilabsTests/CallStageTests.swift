@@ -47,6 +47,52 @@ final class CallStageTests: XCTestCase {
         XCTAssertEqual(stage, 1)
     }
 
+    func testCallEntryWaitsForServerStageWhenRelationshipCacheIsEmpty() {
+        let route = CallEntryPolicy.route(
+            cachedStage: nil,
+            serverStage: nil
+        )
+
+        XCTAssertNil(route)
+    }
+
+    func testCallEntryKeepsKnownChallengeStagesInPicker() {
+        XCTAssertEqual(
+            CallEntryPolicy.route(cachedStage: 1, serverStage: nil),
+            .stagePicker
+        )
+        XCTAssertEqual(
+            CallEntryPolicy.route(cachedStage: 2, serverStage: nil),
+            .stagePicker
+        )
+    }
+
+    func testCallEntryUsesFreshServerGirlfriendStageOnColdStart() {
+        let route = CallEntryPolicy.route(
+            cachedStage: nil,
+            serverStage: 3
+        )
+
+        XCTAssertEqual(route, .girlfriend)
+    }
+
+    func testCallEntryUsesPickerForFreshServerChallengeStagesOnColdStart() {
+        let routes = (0...2).map {
+            CallEntryPolicy.route(cachedStage: nil, serverStage: $0)
+        }
+
+        XCTAssertEqual(routes, [.stagePicker, .stagePicker, .stagePicker])
+    }
+
+    func testCallEntryDoesNotDowngradeCachedGirlfriendWithLowerServerStage() {
+        let route = CallEntryPolicy.route(
+            cachedStage: 3,
+            serverStage: 0
+        )
+
+        XCTAssertEqual(route, .girlfriend)
+    }
+
     func testCatalogCopiesServerUnlockFlagsInsteadOfRelationshipCache() throws {
         RelationshipStage.apply(characterID: "1", stage: 3)
         let detail = try makeDetail(stage: 0, options: [
@@ -72,6 +118,22 @@ final class CallStageTests: XCTestCase {
         XCTAssertTrue(catalog.stage(index: 1)!.isCleared)
         XCTAssertEqual(catalog.firstPlayable?.index, 2)
         XCTAssertEqual(catalog.stage(index: 2)?.previousName, "알아가는 중")
+    }
+
+    func testCatalogSortsUnorderedServerStagesBeforeLinkingPreviousNames() throws {
+        let detail = try makeDetail(stage: 0, options: [
+            option(3, "여자친구", "relationship", false),
+            option(1, "알아가는 중", "relationship", true),
+            option(2, "썸타는 중", "relationship", false),
+        ])
+
+        let catalog = try CallStageCatalog(validating: detail)
+
+        XCTAssertEqual(catalog.stages.map(\.index), [1, 2, 3])
+        XCTAssertEqual(
+            catalog.stages.map(\.previousName),
+            [nil, "알아가는 중", "썸타는 중"]
+        )
     }
 
     func testUnlockedBonusIsPlayableButNeverMarkedCleared() throws {
