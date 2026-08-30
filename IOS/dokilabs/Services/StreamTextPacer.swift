@@ -44,25 +44,13 @@ final class StreamTextPacer {
     /// 변해 한 문장 안에서도 빨라졌다 느려진다. 사람이 타자 치는 리듬은 그렇지 않다.
     private var lockedRate: Double?
 
-    /// 문장이 끝나면 이만큼 더 쉰다(초). 사람이 숨을 고르는 자리라, 여기서 한 박자
-    /// 쉬면 다음 문장이 새로 시작하는 느낌이 난다.
-    ///
-    /// 짧게 잡는다. 길면 "일정하게 흐른다"는 느낌 자체가 깨져서, 문장마다 멈칫하는
-    /// 것처럼 보인다.
-    private let sentencePause: Double = 0.12
-
-    /// 문장이 끝났다고 보는 부호. chat-svc 가 문장을 나누는 기준과 같아야
-    /// 쉬는 자리와 말풍선이 굳는 자리가 어긋나지 않는다.
-    ///
-    /// `Swift.Character` 로 적는 이유는 이 앱에 `Character` 모델(캐릭터)이 따로 있어
-    /// 그냥 `Character` 라고 쓰면 그쪽이 잡히기 때문이다.
-    private static let sentenceEnders: Set<Swift.Character> = [".", "!", "?", "…", "~"]
-
     /// 노출 시각(초). 진단용 — flush 때 한 번에 보고한다.
     private var revealTimes: [Double] = []
     private let startedAt = Date()
 
     private var buffer = ""
+    /// 청크가 문장부호에서 끝났을 때 다음 글자를 보고 경계를 확정하기 위한 상태.
+    private var pendingSentenceBoundary = false
     /// 서버가 더 보낼 게 없다. 남은 글자만 흘려보내면 이 턴이 끝난다.
     private var inputFinished = false
     private var task: Task<Void, Never>?
@@ -119,6 +107,7 @@ final class StreamTextPacer {
         buffer = ""
         inputFinished = false
         lockedRate = nil
+        pendingSentenceBoundary = false
     }
 
     private func start() {
@@ -132,16 +121,32 @@ final class StreamTextPacer {
             // 느려진다. 목표 시각에서 지금을 빼면 그 오차가 다음 번에 상쇄된다.
             var due = Date()
             while let self, !Task.isCancelled {
+                if self.pendingSentenceBoundary, let next = self.buffer.first {
+                    self.pendingSentenceBoundary = false
+                    let pause = DialoguePacing.confirmedPause(before: next)
+                    if pause > 0 {
+                        try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
+                        guard !Task.isCancelled else { break }
+                        due = Date()
+                    }
+                }
                 guard let letter = self.takeCharacter() else { break }
                 self.revealTimes.append(Date().timeIntervalSince(self.startedAt))
                 self.onReveal(String(letter))
                 // 한 글자마다 같은 간격으로 쉰다. 어절 단위로 묶으면 긴 어절이 나올 때
                 // 확 튀는데, 글자 단위는 간격이 늘 일정해서 리듬이 고르다.
-                var seconds = 1 / self.currentRate()
-                // 문장 끝에서만 한 박자 더 쉰다.
-                if Self.sentenceEnders.contains(letter) {
-                    seconds += self.sentencePause
-                }
+                // 문장 끝에서는 다음 문장으로 넘어가기 전에 한 박자 더 쉰다.
+                let seconds = DialoguePacing.revealInterval(
+                    after: letter,
+                    next: self.buffer.first,
+                    inputFinished: self.inputFinished,
+                    charactersPerSecond: self.currentRate()
+                )
+                self.pendingSentenceBoundary = DialoguePacing.awaitsBoundaryConfirmation(
+                    after: letter,
+                    next: self.buffer.first,
+                    inputFinished: self.inputFinished
+                )
                 due = due.addingTimeInterval(seconds)
                 let wait = due.timeIntervalSinceNow
                 // 이미 지났으면(앱이 잠깐 바빴다) 쉬지 않고 바로 다음 글자로 간다.

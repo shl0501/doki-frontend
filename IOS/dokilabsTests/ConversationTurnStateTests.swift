@@ -39,7 +39,9 @@ final class ConversationTurnStateTests: XCTestCase {
         _ = state.reduce(envelope(id: nil, .draftDelta(.init(generationJobId: "job", attempt: 1, draftId: "d1", seq: 0, text: "hi"))))
         _ = state.reduce(envelope(id: 2, .sentence(.init(generationJobId: "job", attempt: 1, text: "hi"))))
         let ready = envelope(id: 3, .outputReady(.init(generationJobId: "job", attempt: 1, turnNo: 1, segments: [.init(segmentId: "s1", text: "hi")])))
-        XCTAssertEqual(state.reduce(ready), [.clearDraft, .commit(segments: ["hi"])])
+        XCTAssertEqual(state.reduce(ready), [.commit(segments: ["hi"])])
+        XCTAssertNil(state.draftID)
+        XCTAssertEqual(state.draftText, "")
         XCTAssertEqual(state.reduce(ready), [])
         XCTAssertEqual(state.phase, .succeeded)
 

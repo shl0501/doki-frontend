@@ -36,6 +36,13 @@ struct VideoCallView: View {
 
     @State private var messages: [ChatMessage] = []
     @State private var provisionalSubtitle: String?
+    /// 스트리밍 중인 캐릭터 대사와 이번 턴이 붙인 임시 메시지 ID를 함께 추적한다.
+    @State private var subtitleTurn = DialogueSubtitleTurn()
+    /// 펼치기에서 보여 줄 현재 사용자 발화와 이어지는 캐릭터 문장 버블들.
+    @State private var replyHistory = DialogueTurnHistory()
+    @State private var isTurnHistoryExpanded = false
+    /// 서버 응답이 끝났더라도 화면에 남은 문장을 아직 순서대로 보여 주는 중일 수 있다.
+    @State private var subtitlePresenting = false
     @State private var input = ""
     @State private var muted = false
     @State private var showChatLog = true
@@ -104,6 +111,9 @@ struct VideoCallView: View {
     /// 클립 선택·다운로드에 1~2초 걸리는데 그 사이 사용자가 다음 메시지를 보내면
     /// 지난 턴의 클립이 뒤늦게 화면에 얹힌다. 세대가 다르면 그냥 버린다.
     @State private var turnSeq = 0
+    /// 첫 오프닝을 기다리는 사이 사용자가 먼저 보내면 이전 오프닝 효과를 버린다.
+    @State private var openingGeneration = DialogueGeneration()
+    @State private var openingTask: Task<Void, Never>?
     /// 이번 턴에 이미 행동을 고른 발화. 한 대화에 하나만 고른다.
     ///
     /// applyPlayback 이 한 턴에 두 번 불리는 경우가 있어(재시도·화면 갱신) 같은
@@ -148,6 +158,8 @@ struct VideoCallView: View {
             && callID != nil
             && !finishing
             && !didConfess
+            && !isSending
+            && !subtitlePresenting
             && usedTurns >= Self.confessAfterTurns
             && remainingTurns > 0
     }
@@ -241,6 +253,8 @@ struct VideoCallView: View {
         .onDisappear {
             speechPlayer?.pause()
             speechPlayer = nil
+            openingTask?.cancel()
+            openingTask = nil
             voice.close()
         }
         .task {
@@ -251,7 +265,15 @@ struct VideoCallView: View {
         .task {
             // 첫 마디는 클립 준비를 기다리지 않는다. 같은 `task` 에 두면 클립을 다 받은
             // 뒤에야 말이 시작돼 통화 앞머리가 그만큼 조용하다.
-            await loadGreetingIfNeeded()
+            let generation = openingGeneration.token
+            let task = Task { @MainActor in
+                await loadGreetingIfNeeded(generation: generation)
+            }
+            openingTask = task
+            await task.value
+            if openingGeneration.accepts(generation) {
+                openingTask = nil
+            }
         }
         .task {
             await loadActions()
@@ -584,49 +606,119 @@ struct VideoCallView: View {
 
     private static let romancePink = Color(red: 1, green: 0.4, blue: 0.58)
 
-    /// 통화 자막 — 방금 말한 한 줄만 보여 준다.
+    /// 현재 대화 턴의 사용자 발화와 이어지는 캐릭터 문장들. 지난 턴은 넣지 않는다.
+    private var currentTurnSubtitleMessages: [ChatMessage] {
+        var current = replyHistory.messageIDs.compactMap { id in
+            messages.first { $0.id == id }
+        }
+        if let provisionalSubtitle, !provisionalSubtitle.isEmpty {
+            current.append(
+                ChatMessage(id: -2, fromMe: false, text: provisionalSubtitle, kind: .call)
+            )
+        }
+        return current
+    }
+
+    /// 통화 자막 — 평소에는 캐릭터가 방금 말한 한 문장만 보여 준다.
     ///
     /// 통화는 얼굴을 보는 화면이라 대화 로그가 쌓이면 영상을 가린다. 실제 통화에서도
     /// 지난 말을 다시 읽지 않으니, 자막처럼 마지막 발화만 남기고 지나간 것은 흘려보낸다.
-    /// 전체 이력은 채팅방에서 볼 수 있다.
+    /// 다만 현재 응답 턴에 문장이 여러 개면 위의 작은 표시로 그 턴만 펼쳐 볼 수 있다.
     private var subtitleMessage: ChatMessage? {
-        if let provisionalSubtitle, !provisionalSubtitle.isEmpty {
-            return ChatMessage(id: -2, fromMe: false, text: provisionalSubtitle, kind: .call)
-        }
-        return messages.last
+        currentTurnSubtitleMessages.last
+    }
+
+    private var canExpandTurnHistory: Bool {
+        currentTurnSubtitleMessages.count > 1
     }
 
     @ViewBuilder
     private var chatLogSection: some View {
         if let latest = subtitleMessage {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(latest.fromMe ? "나" : character.name)
-                    .font(.app(13, weight: .bold))
-                    .foregroundStyle(latest.fromMe ? AppTheme.callGreen : .white)
-                    .lineLimit(1)
-                    .layoutPriority(1)
+            VStack(spacing: 2) {
+                if canExpandTurnHistory {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            isTurnHistoryExpanded.toggle()
+                        }
+                    } label: {
+                        Image(systemName: isTurnHistoryExpanded ? "chevron.down" : "chevron.up")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.9))
+                            .frame(width: 26, height: 16)
+                            .background(.black.opacity(0.48), in: Capsule())
+                            .frame(width: 44, height: 32)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isTurnHistoryExpanded ? "이번 턴 대화 접기" : "이번 턴 대화 펼치기")
+                    .accessibilityIdentifier("call-turn-history-toggle")
+                }
 
-                Text(":")
-                    .font(.app(13, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.5))
-
-                Text(latest.text)
-                    .font(.app(15, weight: .medium))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.12), lineWidth: 1)
+                if isTurnHistoryExpanded && canExpandTurnHistory {
+                    ScrollViewReader { proxy in
+                        ScrollView(.vertical, showsIndicators: false) {
+                            LazyVStack(spacing: 7) {
+                                ForEach(currentTurnSubtitleMessages) { message in
+                                    subtitleBubble(message)
+                                        .id(message.id)
+                                }
+                            }
+                        }
+                        .defaultScrollAnchor(.bottom)
+                        .frame(height: min(CGFloat(currentTurnSubtitleMessages.count) * 72, 232))
+                        .onAppear {
+                            guard let latestID = currentTurnSubtitleMessages.last?.id else { return }
+                            DispatchQueue.main.async {
+                                proxy.scrollTo(latestID, anchor: .bottom)
+                            }
+                        }
+                        .onChange(of: currentTurnSubtitleMessages.count) { _, _ in
+                            guard let latestID = currentTurnSubtitleMessages.last?.id else { return }
+                            proxy.scrollTo(latestID, anchor: .bottom)
+                        }
+                        .onChange(of: provisionalSubtitle) { _, value in
+                            guard value != nil else { return }
+                            proxy.scrollTo(-2, anchor: .bottom)
+                        }
+                    }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else {
+                    subtitleBubble(latest)
+                        // 말이 바뀔 때마다 갈아 끼운다. 밀려 올라가면 자막이 아니라 로그로 읽힌다.
+                        .id(latest.id)
+                        .transition(.opacity)
+                        .animation(.easeOut(duration: 0.22), value: latest.id)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
-            // 말이 바뀔 때마다 갈아 끼운다. 밀려 올라가면 자막이 아니라 로그로 읽힌다.
-            .id(latest.id)
-            .transition(.opacity)
-            .animation(.easeOut(duration: 0.22), value: latest.id)
+            .animation(.easeInOut(duration: 0.22), value: isTurnHistoryExpanded)
+        }
+    }
+
+    private func subtitleBubble(_ message: ChatMessage) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(message.fromMe ? "나" : character.name)
+                .font(.app(13, weight: .bold))
+                .foregroundStyle(message.fromMe ? AppTheme.callGreen : .white)
+                .lineLimit(1)
+                .layoutPriority(1)
+
+            Text(":")
+                .font(.app(13, weight: .bold))
+                .foregroundStyle(.white.opacity(0.5))
+
+            Text(message.text)
+                .font(.app(15, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.12), lineWidth: 1)
         }
     }
 
@@ -762,7 +854,16 @@ struct VideoCallView: View {
 
     /// 재도전 — 턴과 고백 기록을 비우고 새 통화 세션으로 처음부터 다시 한다.
     private func restartConversation() {
+        invalidateOpening()
+        activePacer?.reset()
+        activePacer = nil
+        subtitleTurn.complete()
+        provisionalSubtitle = nil
+        subtitlePresenting = false
+        turnSeq += 1
         messages.removeAll()
+        replyHistory.beginTurn()
+        isTurnHistoryExpanded = false
         nextMessageID = 1
         didConfess = false
         queuedResponses.removeAll()
@@ -771,10 +872,11 @@ struct VideoCallView: View {
         input = ""
         callID = nil
         callRecovery = nil
-        Task {
+        let generation = openingGeneration.token
+        openingTask = Task { @MainActor in
             await startCallSession()
-            guard callID != nil else { return }
-            await loadGreetingIfNeeded()
+            guard callID != nil, openingGeneration.accepts(generation) else { return }
+            await loadGreetingIfNeeded(generation: generation)
         }
     }
 
@@ -804,10 +906,12 @@ struct VideoCallView: View {
         errorMessage = nil
         switch recovery {
         case .start:
-            Task {
+            let generation = openingGeneration.token
+            openingTask?.cancel()
+            openingTask = Task { @MainActor in
                 await startCallSession()
-                guard callID != nil else { return }
-                await loadGreetingIfNeeded()
+                guard callID != nil, openingGeneration.accepts(generation) else { return }
+                await loadGreetingIfNeeded(generation: generation)
             }
         case .finish:
             finishConversation()
@@ -820,7 +924,7 @@ struct VideoCallView: View {
     ///
     /// 판정은 서버 몫이다. 앱은 끝났다는 것만 알리고 답을 기다린다.
     private func finishConversation() {
-        guard result == nil, !finishing else { return }
+        guard result == nil, !finishing, !isSending, !subtitlePresenting else { return }
         finishing = true
 
         // 앱이 아는 건 고백했는지뿐이다. 판정은 서버가 한다 — chat-svc 가 run 을
@@ -843,7 +947,11 @@ struct VideoCallView: View {
                 // 정산이 쓴 마지막 대사. 판정과 같은 자리에서 나온 말이라
                 // 결과 화면과 어긋나지 않는다.
                 if let line = outcome.finalDialogue, !line.isEmpty {
-                    appendMessage(fromMe: false, text: line)
+                    beginSubtitleTurn()
+                    turnSeq += 1
+                    let finalTurn = turnSeq
+                    subtitlePresenting = true
+                    _ = await presentCanonicalSubtitle(line, turn: finalTurn)
                 }
                 if let stage = outcome.stage {
                     RelationshipStage.apply(characterID: character.id, stage: stage)
@@ -1001,6 +1109,7 @@ struct VideoCallView: View {
             && !finishing
             && !didConfess
             && !isSending
+            && !subtitlePresenting
             && !isResponsePlaying
             && !turnsExhausted
     }
@@ -1409,14 +1518,22 @@ struct VideoCallView: View {
     /// 음성 회선이 붙은 뒤에 부른다 — `ttsClientID` 가 있어야 첫 마디도 소리로 나간다.
     /// 서버가 이 기능을 꺼 뒀거나(404) 이미 대화가 시작된 run 이면(409) 조용히 넘어가고
     /// 예전처럼 빈 화면으로 시작한다. 대기 영상이 돌고 있어 비어 보이지 않는다.
-    private func loadGreetingIfNeeded() async {
-        guard messages.isEmpty, !isSending else { return }
+    private func loadGreetingIfNeeded(generation: Int) async {
+        guard openingGeneration.accepts(generation), messages.isEmpty, !isSending else { return }
         // 회선이 붙기를 잠깐 기다린다. 못 붙어도 글자는 받는다 — 소리만 없다.
         for _ in 0..<20 where !voice.isConnected {
-            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard openingGeneration.accepts(generation), messages.isEmpty, !isSending else { return }
+            do {
+                try await Task.sleep(nanoseconds: 100_000_000)
+            } catch {
+                return
+            }
         }
+        // 기다리는 동안 사용자가 먼저 전송했을 수 있다. 이 검사가 없으면 오프닝이
+        // 새 사용자 턴의 자막·히스토리를 뒤늦게 초기화한다.
+        guard openingGeneration.accepts(generation), messages.isEmpty, !isSending else { return }
         do {
-            try await streamOpening()
+            try await streamOpening(generation: generation)
         } catch {
             // 첫 마디는 없어도 통화는 된다. 화면에 오류를 띄우지 않는다.
         }
@@ -1426,11 +1543,18 @@ struct VideoCallView: View {
     ///
     /// 재접속·초안 검증·자막 흐름이 전부 `streamTurn` 과 같은 코드를 타므로, 첫 마디만
     /// 다르게 동작할 여지가 없다. 다른 것은 요청 몸통뿐이다.
-    private func streamOpening() async throws {
+    private func streamOpening(generation: Int) async throws {
+        guard openingGeneration.accepts(generation), messages.isEmpty, !isSending else {
+            throw CancellationError()
+        }
         streamedThisTurn = false
         speechDispatchDone = false
         provisionalSubtitle = nil
         activePacer?.reset()
+        activePacer = nil
+        removeMessages(ids: subtitleTurn.cancel())
+        beginSubtitleTurn()
+        subtitlePresenting = false
         let sentAt = Date()
         let request = ConversationTurnRequest.opening(
             characterRef: character.id,
@@ -1438,8 +1562,10 @@ struct VideoCallView: View {
             ttsClientID: voice.isConnected ? voice.clientID : nil
         )
         try await ConversationTurnStream(transport: ConversationStreamAPI.live).run(request: request) { effect in
+            guard openingGeneration.accepts(generation) else { return }
             applyCallTurnEffect(effect, sentAt: sentAt)
         }
+        guard openingGeneration.accepts(generation) else { throw CancellationError() }
         if !streamedThisTurn {
             throw ConversationStreamAPI.StreamError.server(status: 200, code: "EMPTY_STREAM")
         }
@@ -1462,6 +1588,8 @@ struct VideoCallView: View {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isSending else { return }
 
+        invalidateOpening()
+        beginSubtitleTurn()
         appendMessage(fromMe: true, text: trimmed)
         Track.callMessage(characterID: character.id, turn: usedTurns)
         input = ""
@@ -1529,6 +1657,9 @@ struct VideoCallView: View {
         speechDispatchDone = false
         provisionalSubtitle = nil
         activePacer?.reset()
+        activePacer = nil
+        removeMessages(ids: subtitleTurn.cancel())
+        subtitlePresenting = false
         let request = ConversationTurnRequest(
             characterRef: character.id,
             message: message,
@@ -1553,11 +1684,12 @@ struct VideoCallView: View {
                 turnSeq += 1
                 turnSentAt = sentAt
             }
+            subtitlePresenting = true
             if activePacer == nil {
                 let mine = turnSeq
                 activePacer = StreamTextPacer { [self] word in
                     guard mine == turnSeq else { return }
-                    provisionalSubtitle = (provisionalSubtitle ?? "") + word
+                    revealSubtitle(word)
                 }
             }
             activePacer?.append(delta)
@@ -1567,26 +1699,37 @@ struct VideoCallView: View {
         case .clearDraft:
             activePacer?.reset()
             activePacer = nil
+            removeMessages(ids: subtitleTurn.cancel())
             provisionalSubtitle = nil
+            subtitlePresenting = false
         case .commit(let segments):
             let whole = segments
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
                 .joined(separator: " ")
-            // 초안이 한 글자도 안 나온 경우(스트림 없이 결과만 온 경우)는 기다릴 게 없다.
+            // 초안이 한 글자도 안 나온 결과도 같은 페이서에 넣는다. 한꺼번에 모든
+            // 문장을 붙이면 자막은 `messages.last`만 그려 앞 문장들이 보이지 않는다.
             guard streamedThisTurn, let pacer = activePacer else {
-                activePacer?.reset()
-                activePacer = nil
-                provisionalSubtitle = nil
-                if !whole.isEmpty {
+                guard !whole.isEmpty else {
+                    subtitleTurn.complete()
+                    provisionalSubtitle = nil
+                    subtitlePresenting = false
+                    // `streamTurn`이 EMPTY_STREAM으로 판단해 기존 API로 폴백한다.
+                    return
+                }
+                if !streamedThisTurn {
                     turnSeq += 1
                     turnSentAt = sentAt
                     streamedThisTurn = true
-                    appendMessage(fromMe: false, text: whole)
                 }
-                speechDispatchDone = true
-                finishIfTurnsExhausted()
-                pickFollowupClip(for: whole)
+                let turn = turnSeq
+                subtitlePresenting = true
+                Task { @MainActor in
+                    guard await presentCanonicalSubtitle(whole, turn: turn) else { return }
+                    speechDispatchDone = true
+                    finishIfTurnsExhausted()
+                    pickFollowupClip(for: whole)
+                }
                 return
             }
 
@@ -1598,12 +1741,23 @@ struct VideoCallView: View {
             Task { @MainActor in
                 await pacer.drain()
                 // 흐르는 사이에 다음 턴이 시작됐으면 이 결과는 버린다.
-                guard turn == turnSeq else { return }
+                guard turn == turnSeq, pacer === activePacer else { return }
                 activePacer = nil
-                provisionalSubtitle = nil
-                if !whole.isEmpty {
-                    appendMessage(fromMe: false, text: whole)
+                for sentence in subtitleTurn.finish() {
+                    let id = appendMessage(fromMe: false, text: sentence)
+                    subtitleTurn.recordDisplayed(id: id, text: sentence)
                 }
+                provisionalSubtitle = nil
+
+                // 안전 가드나 재시도가 초안을 고쳤다면 서버 정본으로 이번 문장들만 맞춘다.
+                let committed = DialogueSentenceBuffer.sentences(in: whole)
+                let reconciliation = subtitleTurn.reconciliation(with: committed)
+                removeMessages(ids: reconciliation.removeIDs)
+                for sentence in reconciliation.appendTexts {
+                    appendMessage(fromMe: false, text: sentence)
+                }
+                subtitleTurn.complete()
+                subtitlePresenting = false
                 speechDispatchDone = true
                 finishIfTurnsExhausted()
                 pickFollowupClip(for: whole)
@@ -1622,7 +1776,8 @@ struct VideoCallView: View {
     }
 
     private func dropLastReply() {
-        if let last = messages.last, !last.fromMe { messages.removeLast() }
+        guard let last = messages.last, !last.fromMe else { return }
+        removeMessages(ids: [last.id])
     }
 
     /// 답변을 화면에 붙이고 재생 계획을 큐에 싣는다.
@@ -1653,8 +1808,12 @@ struct VideoCallView: View {
             .filter { !$0.isEmpty }
             .joined(separator: " ")
         if !whole.isEmpty {
-            appendMessage(fromMe: false, text: whole)
-            finishIfTurnsExhausted()
+            let turn = turnSeq
+            subtitlePresenting = true
+            Task { @MainActor in
+                guard await presentCanonicalSubtitle(whole, turn: turn) else { return }
+                finishIfTurnsExhausted()
+            }
         }
 
         // 음성. 회선이 열려 있으면 서버가 이미 보냈다 — 앱은 입 열 준비만 한다.
@@ -1785,8 +1944,71 @@ struct VideoCallView: View {
 
     private func handleResponsePlaybackStarted(_ id: UUID) {
         guard let pending = pendingResponses.removeValue(forKey: id) else { return }
-        appendMessage(fromMe: false, text: pending.reply)
-        finishIfTurnsExhausted()
+        turnSeq += 1
+        let turn = turnSeq
+        subtitlePresenting = true
+        Task { @MainActor in
+            guard await presentCanonicalSubtitle(pending.reply, turn: turn) else { return }
+            finishIfTurnsExhausted()
+        }
+    }
+
+    /// 스트리밍 글자를 현재 문장 말풍선에 붙인다. 문장부호 뒤 공백이 도착하면 앞
+    /// 문장을 확정하고 다음 글자부터 새 말풍선으로 바꾼다.
+    private func revealSubtitle(_ text: String) {
+        for sentence in subtitleTurn.append(text) {
+            let id = appendMessage(fromMe: false, text: sentence)
+            subtitleTurn.recordDisplayed(id: id, text: sentence)
+        }
+        provisionalSubtitle = subtitleTurn.current.isEmpty ? nil : subtitleTurn.current
+    }
+
+    /// 비스트리밍 응답과 마지막 대사도 같은 속도로 흘려보낸다. 모든 문장을 한 번에
+    /// 배열에 넣으면 화면은 마지막 문장만 그리므로 앞 문장들이 사실상 사라진다.
+    private func presentCanonicalSubtitle(_ text: String, turn: Int) async -> Bool {
+        activePacer?.reset()
+        activePacer = nil
+        removeMessages(ids: subtitleTurn.cancel())
+        provisionalSubtitle = nil
+
+        let pacer = StreamTextPacer { [self] word in
+            guard turn == turnSeq else { return }
+            revealSubtitle(word)
+        }
+        activePacer = pacer
+        pacer.append(text)
+        pacer.finishInput()
+        await pacer.drain()
+
+        guard turn == turnSeq, pacer === activePacer else { return false }
+        activePacer = nil
+        for sentence in subtitleTurn.finish() {
+            let id = appendMessage(fromMe: false, text: sentence)
+            subtitleTurn.recordDisplayed(id: id, text: sentence)
+        }
+        provisionalSubtitle = nil
+        subtitleTurn.complete()
+        subtitlePresenting = false
+        return true
+    }
+
+    private func removeMessages(ids: [Int]) {
+        guard !ids.isEmpty else { return }
+        let idSet = Set(ids)
+        messages.removeAll { idSet.contains($0.id) }
+        replyHistory.remove(messageIDs: ids)
+    }
+
+    /// 새 사용자 발화·오프닝·결말이 시작되면 펼치기 범위를 새 대화 턴으로 바꾼다.
+    private func beginSubtitleTurn() {
+        replyHistory.beginTurn()
+        isTurnHistoryExpanded = false
+    }
+
+    private func invalidateOpening() {
+        openingGeneration.invalidate()
+        openingTask?.cancel()
+        openingTask = nil
     }
 
     /// 마지막 턴의 답까지 듣고 나면 판정으로 넘어간다.
@@ -1803,10 +2025,13 @@ struct VideoCallView: View {
         }
     }
 
-    private func appendMessage(fromMe: Bool, text: String) {
+    @discardableResult
+    private func appendMessage(fromMe: Bool, text: String) -> Int {
         let message = ChatMessage(id: nextMessageID, fromMe: fromMe, text: text, kind: .call)
         nextMessageID += 1
         messages.append(message)
+        replyHistory.record(messageID: message.id, fromMe: fromMe)
+        return message.id
     }
 }
 

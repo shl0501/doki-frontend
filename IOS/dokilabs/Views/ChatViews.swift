@@ -475,15 +475,18 @@ struct ChatRoomView: View {
     @State private var isSending = false
     /// 아직 확정되지 않은 캐릭터 대사. 문장이 확정되면 지워지고 말풍선으로 바뀐다.
     @State private var draft: String?
-    /// 아직 문장이 안 된 꼬리. 문장 부호가 나오면 잘려 나가 말풍선이 된다.
-    @State private var pending = ""
-    /// 이번 턴에 초안으로 그린 말풍선 수. 정본과 어긋나면 이만큼 걷어내고 다시 그린다.
-    @State private var shownCount = 0
+    /// 아직 문장이 안 된 꼬리와 이번 턴이 붙인 임시 말풍선 ID를 함께 추적한다.
+    @State private var subtitleTurn = DialogueSubtitleTurn()
     /// 서버 청크를 어절 단위로 풀어 주는 완충 큐. 턴마다 새로 만든다.
     @State private var pacer: StreamTextPacer?
+    /// 성공 응답 뒤 남은 글자를 보여 주고 서버 정본과 맞추는 작업.
+    @State private var commitPresentationTask: Task<Void, Never>?
     /// 이번 턴에 스트림으로 대사를 하나라도 받았는가. 폴백 여부를 이걸로 가른다 —
     /// 받은 뒤에 끊겼는데 다시 보내면 같은 말을 두 번 하게 된다.
     @State private var hasStreamedReply = false
+    /// 빈 방 오프닝보다 사용자의 첫 전송이 먼저 시작되면 오프닝 효과를 무효화한다.
+    @State private var openingGeneration = DialogueGeneration()
+    @State private var openingTask: Task<Void, Never>?
     /// 초안 말풍선의 스크롤 앵커. 메시지 id 와 겹치지 않는 값이어야 한다.
     private let draftAnchor = -1
     @State private var errorMessage: String?
@@ -499,10 +502,15 @@ struct ChatRoomView: View {
     }
 
     /// 서버 대화 이력을 불러와 말풍선으로 옮긴다. 실패하면 빈 방으로 시작한다.
-    private func loadHistory() async {
-        guard messages.isEmpty, let cid = Int(character.id) else { return }
+    private func loadHistory(generation: Int) async {
+        guard
+            openingGeneration.accepts(generation),
+            messages.isEmpty,
+            let cid = Int(character.id)
+        else { return }
         do {
             let history = try await ConversationAPI.messages(characterID: cid)
+            guard openingGeneration.accepts(generation), messages.isEmpty else { return }
             var id = 1
             messages = history.compactMap { row in
                 // 사진 행은 content 가 제목뿐이라, 텍스트 말풍선이 아니라 사진으로 그린다.
@@ -563,10 +571,23 @@ struct ChatRoomView: View {
         .background(AppTheme.background)
         .onTapGesture { showMenu = false }
         .task(id: character.id) {
-            await loadHistory()
-            await loadOpening()
+            invalidateOpening()
+            let generation = openingGeneration.token
+            await loadHistory(generation: generation)
+            guard openingGeneration.accepts(generation) else { return }
+            let task = Task { @MainActor in
+                await loadOpening(generation: generation)
+            }
+            openingTask = task
+            await task.value
+            if openingGeneration.accepts(generation) {
+                openingTask = nil
+            }
         }
         .task(id: character.id) { await loadPhoto() }
+        .onDisappear {
+            invalidateOpening()
+        }
         .alert("오류", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -679,7 +700,9 @@ struct ChatRoomView: View {
     }
 
     private var canSend: Bool {
-        !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSending
+        !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !isSending
+            && commitPresentationTask == nil
     }
 
     private var roomMenu: some View {
@@ -863,8 +886,9 @@ struct ChatRoomView: View {
 
     private func send() {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !isSending else { return }
+        guard !trimmed.isEmpty, !isSending, commitPresentationTask == nil else { return }
 
+        invalidateOpening()
         appendMessage(fromMe: true, text: trimmed)
         input = ""
         focused = false
@@ -911,6 +935,8 @@ struct ChatRoomView: View {
         try await stream.run(request: request) { effect in
             applyTurnEffect(effect)
         }
+        await commitPresentationTask?.value
+        commitPresentationTask = nil
     }
 
     /// 빈 방이면 캐릭터가 먼저 말을 걸게 한다.
@@ -918,15 +944,25 @@ struct ChatRoomView: View {
     /// `loadHistory` 뒤에 부른다 — 이력이 있으면 이미 시작된 대화라 첫 마디를 넣을
     /// 자리가 없다. 서버가 이 기능을 꺼 뒀거나(404) 이미 시작된 방이면(409) 조용히
     /// 넘어가고, 방은 지금처럼 빈 채로 열린다.
-    private func loadOpening() async {
-        guard messages.isEmpty, draft == nil, !isSending else { return }
+    private func loadOpening(generation: Int) async {
+        guard
+            openingGeneration.accepts(generation),
+            messages.isEmpty,
+            draft == nil,
+            !isSending
+        else { return }
         do {
-            try await streamOpening()
+            try await streamOpening(generation: generation)
+        } catch is CancellationError {
+            return
         } catch {
+            guard openingGeneration.accepts(generation) else { return }
             // 첫 마디는 없어도 대화는 시작할 수 있다. 화면에 오류를 띄우지 않는다.
             pacer?.reset()
+            commitPresentationTask?.cancel()
+            commitPresentationTask = nil
             draft = nil
-            pending = ""
+            removeMessages(ids: subtitleTurn.cancel())
         }
     }
 
@@ -934,13 +970,20 @@ struct ChatRoomView: View {
     ///
     /// 재접속·초안 검증이 전부 일반 턴과 같은 경로를 타므로, 첫 마디만 다르게
     /// 동작할 여지가 없다.
-    private func streamOpening() async throws {
+    private func streamOpening(generation: Int) async throws {
+        guard openingGeneration.accepts(generation), messages.isEmpty, !isSending else {
+            throw CancellationError()
+        }
         beginTurn()
         let request = ConversationTurnRequest.opening(characterRef: character.id)
         let stream = ConversationTurnStream(transport: ConversationStreamAPI.live)
         try await stream.run(request: request) { effect in
+            guard openingGeneration.accepts(generation) else { return }
             applyTurnEffect(effect)
         }
+        guard openingGeneration.accepts(generation) else { throw CancellationError() }
+        await commitPresentationTask?.value
+        commitPresentationTask = nil
     }
 
     private func applyTurnEffect(_ effect: ConversationTurnEffect) {
@@ -953,9 +996,7 @@ struct ChatRoomView: View {
             pacer?.append(delta)
         case .clearDraft:
             pacer?.reset()
-            removeLastMessages(shownCount)
-            shownCount = 0
-            pending = ""
+            removeMessages(ids: subtitleTurn.cancel())
             draft = nil
         case .commit(let segments):
             commit(segments)
@@ -968,13 +1009,12 @@ struct ChatRoomView: View {
     /// 아직 문장이 안 된 꼬리만 흐린 초안으로 남긴다. `output_ready` 를 기다렸다가
     /// 한꺼번에 그리면 초안이 흐르다 말풍선 여러 개가 동시에 튀어나온다.
     private func reveal(_ word: String) {
-        pending += word
-        while let sentence = Self.takeSentence(&pending) {
-            appendMessage(fromMe: false, text: sentence)
-            shownCount += 1
+        for sentence in subtitleTurn.append(word) {
+            let id = appendMessage(fromMe: false, text: sentence)
+            subtitleTurn.recordDisplayed(id: id, text: sentence)
             hasStreamedReply = true
         }
-        draft = pending.isEmpty ? nil : pending
+        draft = subtitleTurn.current.isEmpty ? nil : subtitleTurn.current
     }
 
     /// 서버가 확정한 문장으로 화면을 맞춘다.
@@ -983,62 +1023,50 @@ struct ChatRoomView: View {
     /// 문장이 사라진다. 다 흐른 뒤 초안으로 그린 것과 정본이 다르면(안전 가드가
     /// 고쳤거나 끊겼다 이어붙은 경우) 그 부분만 다시 그린다.
     private func commit(_ segments: [String]) {
-        let texts = segments.filter { !$0.isEmpty }
+        let texts = DialogueSentenceBuffer.sentences(in: segments)
         pacer?.finishInput()
         let mine = pacer
-        Task { @MainActor in
+        commitPresentationTask = Task { @MainActor in
             await mine?.drain()
             guard mine === pacer else { return }
-            let shown = shownCount
-            let tail = pending.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !texts.isEmpty, texts != lastTexts(shown) || !tail.isEmpty {
-                removeLastMessages(shown)
-                for text in texts {
-                    appendMessage(fromMe: false, text: text)
-                }
-                shownCount = texts.count
+
+            for sentence in subtitleTurn.finish() {
+                let id = appendMessage(fromMe: false, text: sentence)
+                subtitleTurn.recordDisplayed(id: id, text: sentence)
             }
-            pending = ""
+
+            let hadDisplayedDraft = !subtitleTurn.displayed.isEmpty
+            let reconciliation = subtitleTurn.reconciliation(with: texts)
+            removeMessages(ids: reconciliation.removeIDs)
+            for text in reconciliation.appendTexts {
+                appendMessage(fromMe: false, text: text)
+            }
+            subtitleTurn.complete()
             draft = nil
-            hasStreamedReply = hasStreamedReply || !texts.isEmpty || shown > 0
+            hasStreamedReply = hasStreamedReply || !texts.isEmpty || hadDisplayedDraft
         }
     }
 
     /// 한 턴을 받을 준비. 완충 큐를 새로 만들어 이전 턴의 잔여 글자와 섞이지 않게 한다.
     private func beginTurn() {
+        commitPresentationTask?.cancel()
+        commitPresentationTask = nil
         pacer?.reset()
-        pending = ""
-        shownCount = 0
+        removeMessages(ids: subtitleTurn.cancel())
         draft = nil
         pacer = StreamTextPacer { word in reveal(word) }
     }
 
-    /// 완성된 문장 하나를 잘라 낸다. 아직 문장이 안 됐으면 nil.
-    ///
-    /// chat-svc 가 문장을 나누는 기준과 같은 부호를 쓴다 — 다르게 자르면
-    /// `output_ready` 에서 매번 다시 그리게 된다.
-    private static func takeSentence(_ buffer: inout String) -> String? {
-        guard let end = buffer.firstIndex(where: { ".!?…~".contains($0) }) else { return nil }
-        // 부호가 연달아 오면(…, ?!) 다 포함한다.
-        var cut = buffer.index(after: end)
-        while cut < buffer.endIndex, ".!?…~".contains(buffer[cut]) {
-            cut = buffer.index(after: cut)
-        }
-        let sentence = String(buffer[buffer.startIndex..<cut])
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        buffer = String(buffer[cut...])
-        guard !sentence.isEmpty else { return takeSentence(&buffer) }
-        return sentence
+    private func invalidateOpening() {
+        openingGeneration.invalidate()
+        openingTask?.cancel()
+        openingTask = nil
     }
 
-    private func lastTexts(_ count: Int) -> [String] {
-        guard count > 0, messages.count >= count else { return [] }
-        return messages.suffix(count).map(\.text)
-    }
-
-    private func removeLastMessages(_ count: Int) {
-        guard count > 0 else { return }
-        messages.removeLast(min(count, messages.count))
+    private func removeMessages(ids: [Int]) {
+        guard !ids.isEmpty else { return }
+        let removed = Set(ids)
+        messages.removeAll { removed.contains($0.id) }
     }
 
     /// 기존 방식. 답변이 다 만들어질 때까지 기다렸다가 한 번에 받는다.
@@ -1046,8 +1074,8 @@ struct ChatRoomView: View {
         do {
             guard let cid = Int(character.id) else { return }
             let response = try await ConversationAPI.send(characterID: cid, message: message)
-            // 답변은 세그먼트로 쪼개져 온다(ADR-0009) — 말풍선도 그대로 나눠 붙인다.
-            for text in response.replyTexts where !text.isEmpty {
+            // 구 API 세그먼트도 문장 경계라고 가정하지 않고 같은 말풍선 규칙을 쓴다.
+            for text in DialogueSentenceBuffer.sentences(in: response.replyTexts) {
                 appendMessage(fromMe: false, text: text)
             }
             // 사진은 말풍선 뒤에 붙는다. 없는 턴이 대부분이다.
@@ -1082,9 +1110,12 @@ struct ChatRoomView: View {
         .transition(.opacity)
     }
 
-    private func appendMessage(fromMe: Bool, text: String) {
-        messages.append(ChatMessage(id: nextMessageID, fromMe: fromMe, text: text))
+    @discardableResult
+    private func appendMessage(fromMe: Bool, text: String) -> Int {
+        let message = ChatMessage(id: nextMessageID, fromMe: fromMe, text: text)
+        messages.append(message)
         nextMessageID += 1
+        return message.id
     }
 
     private func appendPhoto(_ photo: ChatPhoto) {

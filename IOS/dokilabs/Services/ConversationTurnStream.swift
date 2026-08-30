@@ -111,9 +111,12 @@ struct ConversationTurnState: Equatable, Sendable {
         if let id, let durableCursor, id < durableCursor { return [] }
         phase = .succeeded
         advanceCursor(id)
-        var effects = clearDraftEffect()
-        effects.append(.commit(segments: ready.segments.map(\.text).filter { !$0.isEmpty }))
-        return effects
+        // 성공한 초안은 화면에서 지우지 않는다. UI 페이서가 남은 글자를 끝까지
+        // 드러낸 뒤 정본과 맞춰야 문장들이 마지막 문장으로 순간 이동하지 않는다.
+        draftID = nil
+        nextSeq = 0
+        draftText = ""
+        return [.commit(segments: ready.segments.map(\.text).filter { !$0.isEmpty })]
     }
 
     private mutating func reduceFailed(_ failure: ConversationStreamEvent.StreamFailure, id: Int64?) -> [ConversationTurnEffect] {
