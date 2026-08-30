@@ -9,6 +9,15 @@ enum CallMission {
     /// 봐야 한다 — 한쪽만 고치면 "10턴"이라고 알려 주고 12턴을 주는 일이 생긴다.
     static let turnLimit = 10
 
+    /// 통화 중에는 서버 카탈로그에서 고른 실제 단계를 우선한다. 관계 단계는 이미
+    /// 완료한 단계이므로, 시작 단계가 없는 예전 진입 경로에서만 폴백으로 쓴다.
+    static func stageIndex(
+        activeStage: CallStage?,
+        completedRelationshipStage: Int?
+    ) -> Int {
+        activeStage?.index ?? completedRelationshipStage ?? 1
+    }
+
     struct Reward {
         /// 이번 미션을 깬 결과 — 무엇이 가능해졌는지.
         let unlocked: String

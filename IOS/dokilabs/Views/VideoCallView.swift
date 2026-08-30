@@ -538,9 +538,12 @@ struct VideoCallView: View {
 
     /// 위: 지금 어떤 미션을 하는 중인지.
     private var missionBar: some View {
-        let stage = RelationshipStage.index(for: character.id) ?? 1
+        let stage = CallMission.stageIndex(
+            activeStage: activeStage,
+            completedRelationshipStage: RelationshipStage.index(for: character.id)
+        )
         return HStack(spacing: 7) {
-            Text("STAGE \(min(stage, RelationshipStage.names.count))")
+            Text("STAGE \(stage)")
                 .font(.app(9, weight: .black))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 6)

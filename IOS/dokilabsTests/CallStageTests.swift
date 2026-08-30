@@ -12,6 +12,41 @@ final class CallStageTests: XCTestCase {
         super.tearDown()
     }
 
+    func testMissionBadgePrefersActiveCallStageOverCompletedRelationshipStage() {
+        let activeStage = CallStage(
+            index: 2,
+            name: "썸타는 중",
+            isUnlocked: true,
+            isCleared: false,
+            previousName: "알아가는 중"
+        )
+
+        let stage = CallMission.stageIndex(
+            activeStage: activeStage,
+            completedRelationshipStage: 1
+        )
+
+        XCTAssertEqual(stage, 2)
+    }
+
+    func testMissionBadgeUsesCompletedRelationshipStageWithoutActiveCallStage() {
+        let stage = CallMission.stageIndex(
+            activeStage: nil,
+            completedRelationshipStage: 2
+        )
+
+        XCTAssertEqual(stage, 2)
+    }
+
+    func testMissionBadgeDefaultsToFirstStageWithoutActiveOrCompletedStage() {
+        let stage = CallMission.stageIndex(
+            activeStage: nil,
+            completedRelationshipStage: nil
+        )
+
+        XCTAssertEqual(stage, 1)
+    }
+
     func testCatalogCopiesServerUnlockFlagsInsteadOfRelationshipCache() throws {
         RelationshipStage.apply(characterID: "1", stage: 3)
         let detail = try makeDetail(stage: 0, options: [
