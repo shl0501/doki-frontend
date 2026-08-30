@@ -13,7 +13,11 @@ struct CallStagePickerView: View {
     let onBack: () -> Void
     let onStart: (CallStage) -> Void
 
-    private let stages: [CallStage]
+    @State private var catalog: CallStageCatalog?
+    @State private var loadFailed = false
+    @State private var reloadID = 0
+
+    private var stages: [CallStage] { catalog?.stages ?? [] }
 
     /// ScrollView 가 알려 주는 현재 위치. 스크롤 도중이나 첫 배치 직후에는 nil 이 들어온다.
     @State private var scrollID: Int?
@@ -50,18 +54,6 @@ struct CallStagePickerView: View {
         self.character = character
         self.onBack = onBack
         self.onStart = onStart
-
-        let stages = CallStage.all(for: character.id)
-        self.stages = stages
-        // 지금 올라와 있는 단계에서 시작한다. 매번 1단계부터 넘겨 오게 하면 번거롭다.
-        let start = Self.startStage(in: stages)?.id
-        _scrollID = State(initialValue: start)
-        _centeredID = State(initialValue: start)
-    }
-
-    /// 들어왔을 때 가운데 놓일 카드. 지금 도전할 수 있는 자리다.
-    private static func startStage(in stages: [CallStage]) -> CallStage? {
-        stages.first(where: \.isPlayable) ?? stages.last(where: \.isUnlocked) ?? stages.first
     }
 
     private var selected: CallStage? {
@@ -69,24 +61,19 @@ struct CallStagePickerView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            carousel
-            pageDots
-            ctaBar
-        }
-        .background(AppTheme.background)
-        // ScrollView 는 첫 배치에서 처음 카드로 돌아간다. init 에서 잡아 둔 자리를
-        // 한 박자 뒤에 다시 건다 — 안 그러면 깬 단계가 가운데 놓여, 들어오자마자
-        // 누를 수 없는 카드를 보게 된다.
-        .onAppear {
-            let target = Self.startStage(in: stages)?.id
-            DispatchQueue.main.async {
-                scrollID = target
-                centeredID = target
+        Group {
+            if catalog != nil {
+                loadedContent
+            } else if loadFailed {
+                failureContent
+            } else {
+                loadingContent
             }
         }
-        .task { await loadArtwork() }
+        .background(AppTheme.background)
+        .task(id: "\(character.id)-\(reloadID)") {
+            await loadCatalog()
+        }
         .sheet(item: $storyStage) { stage in
             CallStorylineSheet(
                 character: character,
@@ -102,6 +89,43 @@ struct CallStagePickerView: View {
             // 카드가 이어진 것처럼 보여야 해서 시트도 카드와 같은 어두운 톤으로 고정한다.
             .preferredColorScheme(.dark)
         }
+    }
+
+    private var loadedContent: some View {
+        VStack(spacing: 0) {
+            header
+            carousel
+            pageDots
+            ctaBar
+        }
+        .onAppear {
+            guard let target = centeredID else { return }
+            DispatchQueue.main.async {
+                scrollID = target
+            }
+        }
+    }
+
+    private var loadingContent: some View {
+        VStack(spacing: 16) {
+            ProgressView()
+            Text("스테이지를 불러오는 중이에요")
+                .font(.app(14, weight: .semibold))
+                .foregroundStyle(AppTheme.secondaryText)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var failureContent: some View {
+        VStack(spacing: 16) {
+            Text("스테이지를 불러오지 못했어요")
+                .font(.app(18, weight: .bold))
+            Button("다시 시도") {
+                reloadID += 1
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// 위쪽은 뒤로가기만 남긴다.
@@ -447,34 +471,65 @@ struct CallStagePickerView: View {
 
     /// 카드가 트는 건 통화 클립이 아니라 그 단계의 미리보기 영상(`stage_preview`)이다.
     /// 프로필 영상과 같은 슬롯 계열이라, 1단계 카드는 대개 프로필에서 보던 그 영상이 그대로 돈다.
-    private func loadArtwork() async {
-        guard let cid = Int(character.id),
-              let detail = try? await CharacterProfileAPI.fetch(characterID: cid)
-        else { return }
+    private func loadCatalog() async {
+        loadFailed = false
+        catalog = nil
+        clipURLs = [:]
+        photoURLs = [:]
+        stageStories = [:]
 
-        // 영상이 없는 단계에 깔아 둘 사진.
+        do {
+            guard let cid = Int(character.id) else { throw URLError(.badURL) }
+            let detail = try await CharacterProfileAPI.fetch(characterID: cid)
+            let loaded = try CallStageCatalog(validating: detail)
+            guard !Task.isCancelled else { return }
+
+            let authoritative = loaded.stages.filter(\.isUnlocked).map(\.index)
+            if authoritative != detail.availableStages.sorted() {
+                AppTrace.send(
+                    "스테이지 계약 불일치 cid=\(cid) stages=\(authoritative) available=\(detail.availableStages)"
+                )
+            }
+
+            RelationshipStage.apply(characterID: character.id, stage: detail.stage)
+            catalog = loaded
+            let start = loaded.firstPlayable
+                ?? loaded.stages.last(where: \.isUnlocked)
+                ?? loaded.stages.first
+            centeredID = start?.id
+            scrollID = start?.id
+            applyArtwork(from: detail, challenge: start)
+        } catch {
+            guard !Task.isCancelled else { return }
+            loadFailed = true
+            AppTrace.record(error, context: "스테이지 카탈로그 cid=\(character.id)")
+        }
+    }
+
+    private func applyArtwork(
+        from detail: CharacterProfileDetail,
+        challenge: CallStage?
+    ) {
         posterURL = detail.photoURL
         stageStories = Dictionary(
             uniqueKeysWithValues: detail.stages.compactMap { option in
                 option.story.map { (option.index, $0) }
             }
         )
+        photoURLs = Dictionary(
+            uniqueKeysWithValues: detail.stages.compactMap { option in
+                option.photo.map { (option.index, $0) }
+            }
+        )
 
-        // 단계별 사진. 도전하지 않는 단계는 이걸로 둔다.
-        photoURLs = Dictionary(uniqueKeysWithValues:
-            detail.stages.compactMap { option in option.photo.map { (option.index, $0) } })
-
-        // **영상은 지금 도전하는 단계 하나만 받는다.**
-        //
-        // 카드가 셋인데 셋 다 영상이면 화면을 열자마자 20MB 를 먹는다. 옆 카드는
-        // 스쳐 지나갈 뿐이라 그 값을 못 한다 — 사진이면 충분하다.
         var urls: [Int: URL] = [:]
-        if let challenge = Self.startStage(in: stages)?.index,
-           let url = detail.stagePreviewURL(stage: challenge) {
-            urls[challenge] = url
+        if let challenge,
+           let url = detail.stagePreviewURL(stage: challenge.index) {
+            urls[challenge.index] = url
         }
         clipURLs = urls
-        // 파일로 받아 둔다. 받히는 대로 cacheGeneration 이 올라 로컬 경로로 갈아끼워진다.
-        CallMediaCache.shared.prefetch(Array(urls.values)) { cacheGeneration += 1 }
+        CallMediaCache.shared.prefetch(Array(urls.values)) {
+            cacheGeneration += 1
+        }
     }
 }
