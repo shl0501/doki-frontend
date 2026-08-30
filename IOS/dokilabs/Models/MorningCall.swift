@@ -11,8 +11,8 @@ import SwiftUI
 /// `POST /api/v1/characters/{id}/morning-call` 이 생기면 `MorningCallStore` 의
 /// 저장·삭제만 그 호출로 바꾸면 화면은 그대로 쓴다.
 enum MorningCall {
-    /// 캐릭터 한 명당 월 구독료(원). 서버가 가격을 내려주면 이 상수 대신 그 값을 쓴다.
-    static let monthlyPrice = 4_900
+    /// 캐릭터 한 명당 월 구독료(원). 서버 app_config(price.morning_call_monthly)가 원본이다.
+    static var monthlyPrice: Int { PricingConfig.value("morning_call_monthly") }
 
     static var priceLabel: String { "월 \(monthlyPrice.formatted())원" }
 

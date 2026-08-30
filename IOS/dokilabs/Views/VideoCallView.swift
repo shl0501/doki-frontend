@@ -140,7 +140,7 @@ struct VideoCallView: View {
 
     /// 재도전 비용. 통화 비용과 같은 값으로 두었다 — 결국 통화를 한 번 더 하는 것이다.
     /// 서버에 과금이 붙으면 그 값을 받아 쓴다.
-    private static let retryCreditCost = 100
+    private static var retryCreditCost: Int { PricingConfig.value("call_retry_cost") }
 
     /// 말하는 영상을 재생할지. 테스트 동안 꺼 둔다 —
     /// 끄면 reaction -> followup 만 돌고 발화 구간은 대기 영상이 이어진다.
@@ -1067,10 +1067,9 @@ struct VideoCallView: View {
         .frame(maxWidth: .infinity)
     }
 
-    // 임의 가격(행동별 고정) — 추후 백엔드 해금 값으로 교체
+    // 서버 app_config(price.call_action_cost)가 원본. 행동별 차등이 필요해지면 키를 늘린다.
     private func priceFor(_ action: CallAction) -> Int {
-        let tiers = [100, 200, 300, 500, 800, 1000]
-        return tiers[abs(action.id) % tiers.count]
+        PricingConfig.value("call_action_cost")
     }
 
     /// 재도전 — 턴과 고백 기록을 비우고 새 통화 세션으로 처음부터 다시 한다.

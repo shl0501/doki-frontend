@@ -140,6 +140,12 @@ struct ShortItem: Identifiable {
     var photoURL: URL? = nil
     /// 올린 시각. 프로필에서 게시글과 한 줄로 섞어 세우는 데 쓴다.
     var createdAt: Date? = nil
+    /// 영상이 아니라 사진인지. 사진 게시글도 쇼츠로 나오는데, 그걸 영상 재생기에
+    /// 넣으면 검은 화면만 뜬다. 이 값이 참이면 화면이 그림 한 장을 그린다.
+    var isPhoto: Bool = false
+    /// 원본 가로/세로 비. 목록을 원본 비율대로 놓는 데 쓴다.
+    /// 서버가 크기를 모르면 nil 이고, 그때는 화면이 세로 기본값으로 자리를 잡는다.
+    var aspectRatio: Double? = nil
 
     init(
         id: Int,
@@ -156,7 +162,9 @@ struct ShortItem: Identifiable {
         variants: [String: URL] = [:],
         characterID: Int? = nil,
         photoURL: URL? = nil,
-        createdAt: Date? = nil
+        createdAt: Date? = nil,
+        isPhoto: Bool = false,
+        aspectRatio: Double? = nil
     ) {
         self.id = id
         self.characterName = characterName
@@ -173,6 +181,8 @@ struct ShortItem: Identifiable {
         self.characterID = characterID
         self.photoURL = photoURL
         self.createdAt = createdAt
+        self.isPhoto = isPhoto
+        self.aspectRatio = aspectRatio
     }
 
     /// 지금 회선에 맞는 재생 주소.
@@ -239,7 +249,12 @@ struct ShortItem: Identifiable {
             variants: feed.variants.compactMapValues(URL.init(string:)),
             characterID: feed.characterID,
             photoURL: feed.profilePhotoURL.flatMap(URL.init(string:)),
-            createdAt: feed.createdAt
+            createdAt: feed.createdAt,
+            isPhoto: feed.mediaType == "image",
+            aspectRatio: {
+                guard let w = feed.width, let h = feed.height, w > 0, h > 0 else { return nil }
+                return Double(w) / Double(h)
+            }()
         )
     }
 }
@@ -332,19 +347,24 @@ enum SampleData {
     // 내가 좋아요한 캐릭터 (쇼츠 필터용 샘플)
     static let likedCharacterNames: Set<String> = ["Vivian", "Iris"]
 
-    static let subscriptionPlans: [SubscriptionPlan] = [
+    // 가격·크레딧 수치는 서버 app_config(price.*)가 원본이다. 상수로 박아 두지 않는다.
+    static var subscriptionPlans: [SubscriptionPlan] {
+        let freeDaily = PricingConfig.value("plan_free_daily_credits")
+        let lightDaily = PricingConfig.value("plan_light_daily_credits")
+        let premiumDaily = PricingConfig.value("plan_premium_daily_credits")
+        return [
         SubscriptionPlan(
             id: "free",
             name: "무료",
             priceLabel: "0원",
             periodLabel: nil,
             tagline: "가볍게 시작하기",
-            dailyCredits: 10,
+            dailyCredits: freeDaily,
             badge: nil,
             highlight: false,
             hue: 0.0,
             features: [
-                "출석 크레딧 매일 10",
+                "출석 크레딧 매일 \(freeDaily)",
                 "영상통화 미리보기 1분",
                 "채팅 하루 30메시지",
                 "기본 캐릭터 3명",
@@ -353,15 +373,15 @@ enum SampleData {
         SubscriptionPlan(
             id: "light",
             name: "라이트",
-            priceLabel: "₩5,900",
+            priceLabel: PricingConfig.wonLabel("plan_light_monthly"),
             periodLabel: "/월",
             tagline: "매일 즐기는",
-            dailyCredits: 40,
+            dailyCredits: lightDaily,
             badge: "인기",
             highlight: false,
             hue: 0.55,
             features: [
-                "출석 크레딧 매일 40",
+                "출석 크레딧 매일 \(lightDaily)",
                 "가입 보너스 +300",
                 "영상통화 하루 10분",
                 "채팅 무제한",
@@ -372,15 +392,15 @@ enum SampleData {
         SubscriptionPlan(
             id: "premium",
             name: "프리미엄",
-            priceLabel: "₩12,900",
+            priceLabel: PricingConfig.wonLabel("plan_premium_monthly"),
             periodLabel: "/월",
             tagline: "제한 없이 전부",
-            dailyCredits: 100,
+            dailyCredits: premiumDaily,
             badge: "추천",
             highlight: true,
             hue: 0.78,
             features: [
-                "출석 크레딧 매일 100",
+                "출석 크레딧 매일 \(premiumDaily)",
                 "월 보너스 +1,000",
                 "영상통화 무제한 · 우선연결",
                 "채팅 무제한",
@@ -389,14 +409,19 @@ enum SampleData {
                 "광고 제거",
             ]
         ),
-    ]
+        ]
+    }
 
-    static let creditPackages: [CreditPackage] = [
-        CreditPackage(id: 0, credits: 100, price: "1,200원", badge: nil),
-        CreditPackage(id: 1, credits: 300, price: "3,300원", badge: "인기"),
-        CreditPackage(id: 2, credits: 500, price: "5,000원", badge: nil),
-        CreditPackage(id: 3, credits: 1_000, price: "9,500원", badge: "베스트"),
-    ]
+    static var creditPackages: [CreditPackage] {
+        (1...4).map { index in
+            CreditPackage(
+                id: index - 1,
+                credits: PricingConfig.value("credit_package_\(index)_credits"),
+                price: "\(PricingConfig.value("credit_package_\(index)_won").formatted())원",
+                badge: index == 2 ? "인기" : (index == 4 ? "베스트" : nil)
+            )
+        }
+    }
 
     static let settingsFollowing: [SettingsFollowingUser] = [
         SettingsFollowingUser(id: "luna", name: "Luna", hue: 0.78, online: true),
@@ -420,9 +445,9 @@ enum SampleData {
             id: "account",
             title: "알림 및 계정",
             items: [
-                SettingsDetailItem(id: 0, title: "알림 설정", subtitle: "새 메시지, 좋아요 알림", icon: "bell"),
-                SettingsDetailItem(id: 1, title: "계정 설정", subtitle: "프로필, 비밀번호, 보안", icon: "person"),
-                SettingsDetailItem(id: 2, title: "개인정보 보호", subtitle: "데이터 처리 및 개인정보 설정", icon: "gearshape"),
+                SettingsDetailItem(id: 0, title: "알림 설정", subtitle: "마케팅 수신, 푸시 알림 관리", icon: "bell"),
+                SettingsDetailItem(id: 1, title: "계정 설정", subtitle: "프로필 수정, 로그아웃, 회원 탈퇴", icon: "person"),
+                SettingsDetailItem(id: 2, title: "개인정보 보호", subtitle: "개인정보처리방침 확인", icon: "gearshape"),
                 SettingsDetailItem(id: 3, title: "차단 목록", subtitle: "차단한 캐릭터 관리", icon: "xmark"),
             ]
         ),
@@ -438,7 +463,6 @@ enum SampleData {
             id: "appInfo",
             title: "앱 정보",
             items: [
-                SettingsDetailItem(id: 6, title: "언어", subtitle: nil, icon: nil),
                 SettingsDetailItem(id: 7, title: "앱 정보", subtitle: nil, icon: nil),
                 SettingsDetailItem(id: 8, title: "약관 및 정책", subtitle: nil, icon: nil),
             ]

@@ -312,7 +312,8 @@ struct ProfileView: View {
 
     /// 통화 1회(도전) 비용. 과금이 아직 구현 전이라 임시값 —
     /// 서버가 가격을 내려주면 이 상수 대신 그 값을 쓴다.
-    private static let callCreditCost = 100
+    // 서버 app_config(price.call_credit_cost)가 원본. 앱에 가격을 박아 두지 않는다.
+    private static var callCreditCost: Int { PricingConfig.value("call_credit_cost") }
 
     /// 현재 스테이지(1~3). 서버가 아직 안 내려주므로 nil = 아직 도전 전.
     /// GET /characters/{id}에 stage가 생기면 이 한 줄만 바꾸면 된다.

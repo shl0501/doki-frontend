@@ -41,6 +41,13 @@ struct dokilabsApp: App {
                 }
                 .task {
                     authManager.bootstrap()
+                    // 약관은 서버 DB 가 원본이다. 최신 본문·버전을 받아 오고,
+                    // 버전이 올라 있으면 로그인된 사용자에게도 재동의를 받는다.
+                    // 가격은 DB 가 원본 — 약관과 같은 시점에 받아 온다.
+                    async let pricing: Void = PricingConfig.refresh()
+                    await TermsCache.shared.refresh()
+                    await pricing
+                    authManager.refreshTermsConsentGate()
                 }
         }
     }
@@ -54,6 +61,9 @@ private struct AppRootView: View {
             if authManager.needsTermsConsent {
                 // 로그인은 됐지만 필수 약관 동의 전 — 앱 진입을 막고 동의부터 받는다.
                 TermsConsentView()
+            } else if authManager.needsProfileSetup {
+                // 동의는 끝났지만 닉네임이 없다 — 프로필을 받고서 들여보낸다.
+                ProfileSetupView()
             } else if authManager.canAccessApp {
                 ContentView()
             } else {
@@ -63,5 +73,12 @@ private struct AppRootView: View {
         .environment(authManager)
         .animation(.easeInOut(duration: 0.2), value: authManager.canAccessApp)
         .animation(.easeInOut(duration: 0.2), value: authManager.needsTermsConsent)
+        // 푸시 권한은 로그인 화면이 아니라 **앱에 실제로 들어온 순간** 묻는다.
+        .onAppear {
+            if authManager.canAccessApp { PushService.shared.requestPermissionIfNeeded() }
+        }
+        .onChange(of: authManager.canAccessApp) { _, can in
+            if can { PushService.shared.requestPermissionIfNeeded() }
+        }
     }
 }

@@ -494,6 +494,8 @@ struct ChatRoomView: View {
     @State private var speechPlayer: AVPlayer?
     /// 헤더·말풍선 아바타에 쓸 실제 프로필 사진. 못 받으면 기본 아트로 떨어진다.
     @State private var photoURL: URL?
+    /// 길게 눌러 신고하려는 캐릭터 메시지.
+    @State private var reportingMessage: ChatMessage?
     @FocusState private var focused: Bool
 
     private func loadPhoto() async {
@@ -570,6 +572,9 @@ struct ChatRoomView: View {
         }
         .background(AppTheme.background)
         .onTapGesture { showMenu = false }
+        .sheet(item: $reportingMessage) { message in
+            ReportSheet(target: .message, targetID: message.id, snapshot: message.text)
+        }
         .task(id: character.id) {
             invalidateOpening()
             let generation = openingGeneration.token
@@ -846,6 +851,16 @@ struct ChatRoomView: View {
                         if !message.fromMe {
                             RoundedRectangle(cornerRadius: 18)
                                 .stroke(isCall ? AppTheme.callGreen.opacity(0.35) : AppTheme.border, lineWidth: 1)
+                        }
+                    }
+                    // AI 발화 신고 — App Store 1.2. 길게 누르면 신고 메뉴가 뜬다.
+                    .contextMenu {
+                        if !message.fromMe {
+                            Button(role: .destructive) {
+                                reportingMessage = message
+                            } label: {
+                                Label("신고하기", systemImage: "exclamationmark.bubble")
+                            }
                         }
                     }
             }

@@ -7,6 +7,9 @@ struct AccountSettingsView: View {
     @State private var showsDeleteConfirm = false
     @State private var deleteErrorMessage: String?
     @State private var isDeleting = false
+    @State private var showsProfileEdit = false
+    /// 서버에서 받은 내 정보. 크레딧·팔로잉처럼 로컬에 없는 값이 실린다.
+    @State private var me: MemberMe?
 
     var body: some View {
         NavigationStack {
@@ -15,6 +18,9 @@ struct AccountSettingsView: View {
                     profileCard
 
                     VStack(spacing: 10) {
+                        if !authManager.isGuest {
+                            editProfileRow
+                        }
                         signOutRow
                         deleteAccountRow
                     }
@@ -31,6 +37,9 @@ struct AccountSettingsView: View {
                         .font(.app(14, weight: .semibold))
                         .foregroundStyle(AppTheme.primaryText)
                 }
+            }
+            .sheet(isPresented: $showsProfileEdit) {
+                ProfileEditView()
             }
             .confirmationDialog(
                 "정말 탈퇴하시겠어요?",
@@ -69,9 +78,25 @@ struct AccountSettingsView: View {
             if authManager.isGuest {
                 infoRow(label: "이용 상태", value: "게스트 (로그인 안 함)")
             } else {
-                infoRow(label: "닉네임", value: authManager.currentMember?.nickname ?? "-")
+                infoRow(label: "닉네임", value: me?.nickname ?? authManager.currentMember?.nickname ?? "-")
                 Divider()
-                infoRow(label: "이메일", value: authManager.currentMember?.email ?? "-")
+                infoRow(label: "이메일", value: me?.email ?? authManager.currentMember?.email ?? "-")
+                if let birth = me?.birthDate {
+                    Divider()
+                    infoRow(label: "생년월일", value: birth)
+                }
+                if let gender = me?.gender, gender != "none" {
+                    Divider()
+                    infoRow(label: "성별", value: gender == "female" ? "여성" : "남성")
+                }
+                if let me {
+                    Divider()
+                    infoRow(label: "보유 크레딧", value: "\(me.creditBalance)")
+                    Divider()
+                    infoRow(label: "팔로잉", value: "\(me.followingCount)명")
+                    Divider()
+                    infoRow(label: "회원번호", value: "#\(me.id)")
+                }
             }
         }
         .padding(16)
@@ -79,6 +104,15 @@ struct AccountSettingsView: View {
         .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
         .overlay {
             RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1)
+        }
+        .task {
+            me = try? await MemberAPI.me()
+        }
+        .onChange(of: showsProfileEdit) { was, isShowing in
+            // 프로필 수정 시트가 닫히면 새 값을 다시 받아 온다.
+            if was, !isShowing {
+                Task { me = try? await MemberAPI.me() }
+            }
         }
     }
 
@@ -92,6 +126,23 @@ struct AccountSettingsView: View {
                 .font(.app(14, weight: .semibold))
                 .foregroundStyle(AppTheme.primaryText)
         }
+    }
+
+    private var editProfileRow: some View {
+        Button {
+            showsProfileEdit = true
+        } label: {
+            Text("프로필 수정")
+                .font(.app(14, weight: .semibold))
+                .foregroundStyle(AppTheme.primaryText)
+                .frame(maxWidth: .infinity)
+                .frame(height: 52)
+                .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1)
+                }
+        }
+        .buttonStyle(.plain)
     }
 
     private var signOutRow: some View {
