@@ -13,6 +13,7 @@ struct ContentView: View {
     /// 이번 통화를 하기로 한 관계 단계.
     @State private var callStage: CallStage?
     @State private var callStageReturnScreen: AppScreen = .chat
+    @State private var showCallEntryError = false
 
     private var showsBottomBar: Bool {
         switch screen {
@@ -59,6 +60,14 @@ struct ContentView: View {
         // 관계 단계는 화면마다 흩어져 쓰이는데(잠금·뱃지·고백 버튼) 목록을 부르지 않는
         // 화면에서 먼저 열릴 수 있다. 켤 때 한 번 채워 둔다.
         .task { await RelationshipStage.refresh() }
+        .alert("통화를 준비하지 못했어요", isPresented: $showCallEntryError) {
+            Button("다시 시도") {
+                openVideoCall(chatRoomCharacter)
+            }
+            Button("닫기", role: .cancel) {}
+        } message: {
+            Text("서버에서 스테이지 정보를 다시 불러와 주세요.")
+        }
     }
 
     @ViewBuilder
@@ -168,14 +177,21 @@ struct ContentView: View {
             )
 
         case .callConnecting:
-            CallConnectingView(
-                character: chatRoomCharacter,
-                // 연결 화면은 단계를 고르고 나서만 들어오므로 값이 없을 수 없다.
-                stage: callStage ?? CallStage.all(for: chatRoomCharacter.id)[0],
-                onConnected: { screen = .videoCall },
-                onCancel: { screen = .callStagePicker }
-            )
-            .id("connect-\(chatRoomCharacter.id)-\(callStage?.index ?? 0)")
+            if let callStage {
+                CallConnectingView(
+                    character: chatRoomCharacter,
+                    stage: callStage,
+                    onConnected: { screen = .videoCall },
+                    onCancel: { screen = .callStagePicker }
+                )
+                .id("connect-\(chatRoomCharacter.id)-\(callStage.index)")
+            } else {
+                CallStagePickerView(
+                    character: chatRoomCharacter,
+                    onBack: { screen = callStageReturnScreen },
+                    onStart: { stage in beginConnecting(chatRoomCharacter, stage: stage) }
+                )
+            }
 
         case .videoCall:
             VideoCallView(
@@ -219,6 +235,7 @@ struct ContentView: View {
     private func openVideoCall(_ character: Character) {
         chatRoomCharacter = character
         callStageReturnScreen = screen
+        callStage = nil
 
         // 여자친구는 단계를 고르지 않는다.
         //
@@ -232,16 +249,22 @@ struct ContentView: View {
         }
 
         Task {
-            guard let cid = Int(character.id),
-                  let detail = try? await CharacterProfileAPI.fetch(characterID: cid),
-                  let index = LastCallStage.pick(character.id, from: detail.availableStages),
-                  let stage = CallStage.all(for: character.id).first(where: { $0.index == index })
-            else {
-                // 목록을 못 받았으면 고르게 한다 — 아무 단계나 넣고 빈 통화로 들어가는 것보다 낫다.
-                screen = .callStagePicker
-                return
+            do {
+                guard let cid = Int(character.id) else { throw URLError(.badURL) }
+                let detail = try await CharacterProfileAPI.fetch(characterID: cid)
+                let catalog = try CallStageCatalog(validating: detail)
+                let unlocked = catalog.stages.filter(\.isUnlocked).map(\.index)
+                guard let index = LastCallStage.pick(character.id, from: unlocked),
+                      let stage = catalog.stage(index: index),
+                      stage.isUnlocked else {
+                    throw URLError(.resourceUnavailable)
+                }
+                RelationshipStage.apply(characterID: character.id, stage: detail.stage)
+                beginConnecting(character, stage: stage)
+            } catch {
+                showCallEntryError = true
+                AppTrace.record(error, context: "통화 진입 카탈로그 cid=\(character.id)")
             }
-            beginConnecting(character, stage: stage)
         }
     }
 
