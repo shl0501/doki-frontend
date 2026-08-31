@@ -66,37 +66,6 @@ struct ShortsView: View {
 
     @Environment(AuthManager.self) private var authManager
 
-    /// 게스트가 쇼츠를 다 봤을 때 목록 끝에 서는 안내.
-    private var shortsGuestFooter: some View {
-        VStack(spacing: 12) {
-            Text("여기까지가 미리보기예요")
-                .font(.app(16, weight: .bold))
-                .foregroundStyle(AppTheme.primaryText)
-
-            Text("로그인하면 모든 쇼츠를 볼 수 있어요.")
-                .font(.app(13))
-                .foregroundStyle(AppTheme.secondaryText)
-
-            Button {
-                // 게스트 세션을 접으면 앱이 로그인 화면으로 돌아간다.
-                authManager.signOut()
-            } label: {
-                Text("로그인")
-                    .font(.app(15, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 48)
-                    .background(AppTheme.accentBlue, in: RoundedRectangle(cornerRadius: 14))
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 40)
-            .padding(.top, 4)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 36)
-        .background(Color.white)
-    }
-
     var body: some View {
         GeometryReader { geo in
             // 나머지가 남으면 마지막 열과 오른쪽 끝 사이에 실금이 생긴다. 내림으로 폭을
@@ -119,9 +88,7 @@ struct ShortsView: View {
                                         guard let idx = tiles.firstIndex(where: { $0.uid == entry.uid }),
                                               idx >= tiles.count - 6 else { return }
                                         Task { await store.loadMore() }
-                                        // 게스트는 목록을 한 바퀴 더 돌리지 않는다.
-                                        // 세 편을 무한히 반복하면 더 있는 것처럼 보인다.
-                                        if !items.isEmpty, !store.guestLimited { cycles += 1 }
+                                        if !items.isEmpty { cycles += 1 }
                                     }
                             }
                         }
@@ -130,11 +97,6 @@ struct ShortsView: View {
                 // 칸 사이로 비치는 색이 곧 그 줄의 색이다. 뒤가 어두우면 그냥 붙어
                 // 보이므로 흰색을 깐다.
                 .background(Color.white)
-
-                // 게스트는 여기까지다. 목록 끝에 세워야 "왜 더 없지"가 안 남는다.
-                if store.guestLimited {
-                    shortsGuestFooter
-                }
             }
         }
         .background {
@@ -192,10 +154,28 @@ struct ShortsView: View {
                         )
                     }
                 }
+                .overlay(alignment: .topTrailing) { mediaBadge(item) }
                 .clipped()
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressableTileStyle())
+    }
+
+    /// 이 칸이 사진인지 영상인지.
+    ///
+    /// 격자에서는 둘이 똑같이 정지 화면이라, 눌러 보기 전에는 구분이 안 된다. 영상인 줄
+    /// 알고 눌렀는데 사진이면 "안 재생된다"로 읽히고, 사진인 줄 알고 넘긴 것이 영상이면
+    /// 볼 것을 놓친다. 표시는 오른쪽 위 한 곳에만 둔다 — 칸이 작아 두 개를 놓으면
+    /// 그림보다 표시가 먼저 보인다.
+    @ViewBuilder
+    private func mediaBadge(_ item: ShortItem) -> some View {
+        Image(systemName: item.isPhoto ? "photo.fill" : "play.fill")
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(.white)
+            .padding(5)
+            .background(.black.opacity(0.32), in: Circle())
+            .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+            .padding(6)
     }
 }
 
@@ -213,6 +193,38 @@ private struct ShortsStart: Identifiable {
     let id: Int
 }
 
+/// 게스트가 펼쳐 본 쇼츠를 센다.
+///
+/// 목록은 다 열어 둔다 — 세 칸만 보여 주면 볼 것이 없는 앱처럼 보여서, 무엇을 놓치는지
+/// 조차 알 수 없다. 대신 **펼쳐서 본 편**을 세고 네 번째에 가입을 청한다.
+///
+/// 같은 편을 다시 봐도 한 번으로 센다. 위아래로 오가며 같은 편을 두 번 지나는 일이
+/// 흔한데, 그걸 두 번으로 세면 두 편만 보고 벽을 만난다.
+enum GuestShortsGate {
+    static let limit = 3
+    private static let key = "guest.shorts.opened"
+
+    private static var opened: [Int] {
+        UserDefaults.standard.array(forKey: key) as? [Int] ?? []
+    }
+
+    /// 이 편을 본 것으로 적고, 한도를 넘었는지 알려 준다.
+    @discardableResult
+    static func record(_ id: Int) -> Bool {
+        var seen = opened
+        if !seen.contains(id) {
+            seen.append(id)
+            UserDefaults.standard.set(seen, forKey: key)
+        }
+        return seen.count > limit
+    }
+
+    /// 로그인하면 셈을 지운다. 남겨 두면 계정을 만들고 들어와도 벽이 그대로 선다.
+    static func reset() {
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+}
+
 struct ShortsPlayerView: View {
 
     let onProfile: (Character) -> Void
@@ -222,7 +234,10 @@ struct ShortsPlayerView: View {
     /// 목록 화면에서 넘겨받은 저장소. 단독으로 열릴 때(설정 → 쇼츠)는 스스로 만든다.
     var store: ShortsStore? = nil
 
+    @Environment(AuthManager.self) private var authManager
     @StateObject private var ownStore = ShortsStore()
+    /// 게스트가 볼 만큼 봤다. 재생기 위를 덮는다.
+    @State private var guestWall = false
     @State private var likedIDs: Set<Int> = []
     @State private var activeItemID: Int?
     @State private var isMuted = false
@@ -297,6 +312,12 @@ struct ShortsPlayerView: View {
                 .clipped()
 
                 topBar
+
+                // 뒤에서 영상이 계속 돌면 덮인 줄 모르고 기다리게 된다. 아예 가린다.
+                if guestWall {
+                    guestShortsWall
+                        .transition(.opacity)
+                }
             }
         }
         .background(.black)
@@ -313,6 +334,71 @@ struct ShortsPlayerView: View {
         .onChange(of: activeItemID) { _, id in
             extendLoopIfNearEnd(at: id)
             prefetchAhead(of: id)
+            countForGuest(id)
+        }
+    }
+
+    /// 게스트가 이 편을 펼쳐 본 것으로 적는다. 네 번째면 가입을 청한다.
+    private func countForGuest(_ uid: Int?) {
+        guard authManager.isGuest,
+              let uid,
+              let item = pages.first(where: { $0.uid == uid })?.item
+        else { return }
+        if GuestShortsGate.record(item.id) {
+            AppTrace.send("게스트 쇼츠 한도 도달 \(GuestShortsGate.limit)편")
+            withAnimation(.easeOut(duration: 0.2)) { guestWall = true }
+        }
+    }
+
+    /// 게스트가 쇼츠를 볼 만큼 봤을 때 덮는 화면.
+    private var guestShortsWall: some View {
+        ZStack {
+            Color.black.opacity(0.94).ignoresSafeArea()
+            VStack(spacing: 14) {
+                Spacer()
+
+                Image(systemName: "person.crop.circle.badge.plus")
+                    .font(.system(size: 44, weight: .light))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .padding(.bottom, 4)
+
+                Text("여기까지가 미리보기예요")
+                    .font(.app(20, weight: .bold))
+                    .foregroundStyle(.white)
+
+                Text("게스트는 \(GuestShortsGate.limit)편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.")
+                    .font(.app(14))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
+
+                Button {
+                    // 게스트 세션을 접으면 앱이 로그인 화면으로 돌아간다.
+                    authManager.signOut()
+                } label: {
+                    Text("로그인")
+                        .font(.app(15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(AppTheme.accentBlue, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 40)
+                .padding(.top, 10)
+
+                // 목록으로는 돌아갈 수 있다. 훑는 것까지 막으면 무엇을 놓치는지 볼 길이
+                // 없어져서, 가입할 이유도 같이 사라진다.
+                Button("목록으로") {
+                    guestWall = false
+                    onBack?()
+                }
+                .font(.app(15, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.5))
+                .padding(.top, 4)
+
+                Spacer()
+            }
         }
     }
 
@@ -437,6 +523,8 @@ private struct ShortPageView: View {
     }
 
     @State private var isPausedManually = false
+    /// 사진을 펼쳐 보는 중. 확대·이동은 그 화면 안에서만 한다.
+    @State private var photoOpened = false
     @State private var burstTrigger = 0
     /// 플레이바가 그릴 현재 시각·전체 길이.
     @State private var progress: (current: TimeInterval, duration: TimeInterval) = (0, 0)
@@ -533,6 +621,20 @@ private struct ShortPageView: View {
                     isPausedManually.toggle()
                 }
 
+            // 사진에는 재생바도 일시정지도 없다. 그래서 아무 표시가 없으면 "영상인데
+            // 안 돌아간다"로 읽힌다. 사진이라고 말해 주고, 그 자리에서 펼쳐 볼 수 있게 한다.
+            if item.isPhoto {
+                VStack {
+                    HStack {
+                        Spacer()
+                        photoOpenButton
+                    }
+                    Spacer()
+                }
+                .padding(.top, 56)
+                .padding(.trailing, 12)
+            }
+
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                     .allowsHitTesting(false)
@@ -560,8 +662,38 @@ private struct ShortPageView: View {
         .onChange(of: isActive) { _, active in
             if !active {
                 isPausedManually = false
+                photoOpened = false
             }
         }
+        .fullScreenCover(isPresented: $photoOpened) {
+            if let photo = item.playbackURL {
+                PhotoZoomView(url: photo) { photoOpened = false }
+            }
+        }
+    }
+
+    /// 사진을 펼쳐 보는 단추.
+    ///
+    /// 쇼츠 칸은 세로로 길어서, 가로 사진이 들어오면 위아래 검은 여백이 화면의 절반을
+    /// 차지한다. 꽉 채워 잘라 버리면 얼굴이 잘리므로 그럴 수도 없다. 대신 원할 때
+    /// 크게 볼 길을 준다 — 확대와 이동은 그 화면 안에서만 되니 위아래 넘기기와 싸우지
+    /// 않는다.
+    private var photoOpenButton: some View {
+        Button { photoOpened = true } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 11, weight: .bold))
+                Text("사진 펴기")
+                    .font(.app(12, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 11)
+            .frame(height: 30)
+            .background(.black.opacity(0.38), in: Capsule())
+            .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("shorts-photo-expand")
     }
 
     private var bottomControls: some View {
@@ -662,4 +794,103 @@ private struct ShortPageView: View {
 
 #Preview {
     ShortsView(onProfile: { _ in }, onVideoCall: { _ in })
+}
+
+/// 사진 한 장을 크게 펼쳐 보는 화면.
+///
+/// 확대는 손가락으로 하고, 확대한 뒤에만 끌어서 옮길 수 있다. 원래 크기일 때 끌기를
+/// 열어 두면 사진이 화면 밖으로 흘러 나가 되돌릴 방법이 없어진다.
+private struct PhotoZoomView: View {
+    let url: URL
+    let onClose: () -> Void
+
+    @State private var scale: CGFloat = 1
+    /// 손을 떼기 전까지의 배율. 뗄 때 이 값을 `scale` 에 합친다.
+    @State private var pinch: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @State private var dragStart: CGSize = .zero
+
+    private static let maxScale: CGFloat = 4
+
+    private var current: CGFloat { min(max(scale * pinch, 1), Self.maxScale) }
+    private var isZoomed: Bool { current > 1.01 }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            CachedAsyncImage(url: url) { image in
+                image.resizable().scaledToFit()
+            } placeholder: {
+                ProgressView().tint(.white)
+            }
+            .scaleEffect(current)
+            .offset(offset)
+            .gesture(
+                MagnifyGesture()
+                    .onChanged { pinch = $0.magnification }
+                    .onEnded { _ in
+                        scale = current
+                        pinch = 1
+                        // 원래 크기로 돌아오면 위치도 같이 돌린다. 안 그러면 화면 밖으로
+                        // 밀려난 채 제자리인 사진이 남는다.
+                        if !isZoomed {
+                            withAnimation(.spring(response: 0.3)) { offset = .zero }
+                        }
+                    }
+            )
+            .simultaneousGesture(
+                DragGesture()
+                    .onChanged { value in
+                        guard isZoomed else { return }
+                        offset = CGSize(
+                            width: dragStart.width + value.translation.width,
+                            height: dragStart.height + value.translation.height
+                        )
+                    }
+                    .onEnded { _ in dragStart = offset }
+            )
+            .onTapGesture(count: 2) {
+                withAnimation(.spring(response: 0.3)) {
+                    if isZoomed {
+                        scale = 1
+                        offset = .zero
+                        dragStart = .zero
+                    } else {
+                        scale = 2.5
+                    }
+                }
+            }
+
+            VStack {
+                HStack {
+                    Spacer()
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(.black.opacity(0.45), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("닫기")
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+
+                Spacer()
+
+                // 처음 열면 무엇을 할 수 있는지 모른다. 확대하기 전까지만 알려 준다.
+                if !isZoomed {
+                    Text("두 번 누르거나 손가락으로 벌려서 확대")
+                        .font(.app(12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .padding(.bottom, 28)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: isZoomed)
+        }
+        .statusBarHidden()
+    }
 }

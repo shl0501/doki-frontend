@@ -439,7 +439,11 @@ struct CallStagePickerView: View {
     private func ctaIcon(_ stage: CallStage?) -> String {
         guard let stage else { return "video.fill" }
         if stage.isCleared { return "checkmark.circle.fill" }
-        return stage.isUnlocked ? "video.fill" : "lock.fill"
+        guard stage.isUnlocked else { return "lock.fill" }
+        // 아직 여자친구가 아니면 이 통화는 그냥 통화가 아니라 도전이다. 카메라는
+        // 무슨 일이 벌어지는지만 말하고 왜 거는지는 말하지 않는다. 탐색 화면의
+        // '여자친구 만들기'와 같은 하트를 써서 둘이 같은 일이라는 걸 잇는다.
+        return isGirlfriend ? "video.fill" : "heart.fill"
     }
 
     /// 여자친구 카드 밑줄 — 함께 갔던 곳이라는 뉘앙스.

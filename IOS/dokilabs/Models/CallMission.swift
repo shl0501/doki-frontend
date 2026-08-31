@@ -10,6 +10,13 @@ enum CallMission {
     // 서버 app_config(game.call_turn_limit)가 원본. 서버 정산과 어긋나지 않게 한 곳만 고친다.
     static var turnLimit: Int { max(1, RemoteConfig.int("game.call_turn_limit", fallback: 10)) }
 
+    /// 게스트가 한 통화에서 말할 수 있는 턴.
+    ///
+    /// 캐릭터가 어떻게 대답하는지 보기에는 세 마디면 된다. 열 턴을 다 주면 미션을
+    /// 끝까지 치르고 나서야 벽을 만나는데, 그때는 이미 볼 걸 다 본 뒤라 가입할 이유가
+    /// 남지 않는다.
+    static var guestTurnLimit: Int { max(1, RemoteConfig.int("game.guest_call_turn_limit", fallback: 3)) }
+
     struct Reward {
         /// 이번 미션을 깬 결과 — 무엇이 가능해졌는지.
         let unlocked: String

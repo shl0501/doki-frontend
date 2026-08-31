@@ -25,6 +25,9 @@ final class AuthManager {
             isNewUser = TokenStore.isNewUser
             isAuthenticated = true
             isGuest = false
+            // 게스트로 세어 둔 체험 분량을 지운다. 남겨 두면 계정을 만들고 들어와도
+            // 같은 벽이 그대로 선다.
+            GuestShortsGate.reset()
             needsTermsConsent = requiresTermsConsent(for: currentMember)
         } else if TokenStore.isGuest {
             isGuest = true
@@ -100,6 +103,9 @@ final class AuthManager {
             isNewUser = session.isNewUser
             isAuthenticated = true
             isGuest = false
+            // 게스트로 세어 둔 체험 분량을 지운다. 남겨 두면 계정을 만들고 들어와도
+            // 같은 벽이 그대로 선다.
+            GuestShortsGate.reset()
             needsTermsConsent = requiresTermsConsent(for: session.member)
             AuthLog.info("Apple sign-in: success | memberId=\(session.member.id)")
         } catch let error as AppleAuthError {
@@ -143,6 +149,9 @@ final class AuthManager {
             isNewUser = session.isNewUser
             isAuthenticated = true
             isGuest = false
+            // 게스트로 세어 둔 체험 분량을 지운다. 남겨 두면 계정을 만들고 들어와도
+            // 같은 벽이 그대로 선다.
+            GuestShortsGate.reset()
             needsTermsConsent = requiresTermsConsent(for: session.member)
             AuthLog.info("Google sign-in: success | memberId=\(session.member.id)")
         } catch let error as GoogleAuthError {
@@ -177,6 +186,9 @@ final class AuthManager {
             isNewUser = session.isNewUser
             isAuthenticated = true
             isGuest = false
+            // 게스트로 세어 둔 체험 분량을 지운다. 남겨 두면 계정을 만들고 들어와도
+            // 같은 벽이 그대로 선다.
+            GuestShortsGate.reset()
             needsTermsConsent = requiresTermsConsent(for: session.member)
             AuthLog.info("Kakao sign-in: success | memberId=\(session.member.id)")
         } catch let error as KakaoAuthError {

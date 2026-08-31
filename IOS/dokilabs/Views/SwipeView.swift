@@ -240,6 +240,12 @@ struct SwipeView: View {
                 // 하단바가 영상 위에 떠 있다. 그 높이만큼만 비운다 — 더 띄우면
                 // 이름·태그·버튼이 화면 한가운데로 올라와 얼굴을 가린다.
                 .padding(.bottom, CustomBottomBar.overlayHeight + 2)
+                // 이 판은 앞 카드의 것이다. 그러니 앞 카드와 같이 사라져야 한다.
+                //
+                // 고정해 두었더니 넘기는 0.4초 동안 뒷사람 영상이 이미 화면을 다 채웠는데
+                // 이름·나이·태그는 앞사람 것이 그대로 남아, 둘이 짝이 안 맞는 채로 보였다.
+                // 카드가 밀려나는 만큼 같이 옅어지면 어긋난 짝은 눈에 닿지 않는다.
+                .opacity(frontOpacity)
                 .zIndex(3)
 
             HeartBurstEffect(trigger: likeBurst)
