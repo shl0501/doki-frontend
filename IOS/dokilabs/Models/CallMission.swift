@@ -56,3 +56,29 @@ enum CallMission {
         }
     }
 }
+
+/// 게스트가 앱 전체에서 나눌 수 있는 말을 센다.
+///
+/// **캐릭터별도 통화별도 아니다.** 앱을 통틀어 세 마디다 — 말 그대로 체험이라, 어떤
+/// 캐릭터든 몇 번을 들어오든 같은 주머니에서 나간다. 통화마다 세 마디씩 주면 캐릭터를
+/// 갈아타며 얼마든지 이어 할 수 있어서 한도가 한도가 아니게 된다.
+///
+/// 화면은 로그인한 사람과 똑같이 둔다. 카운터에 3이라고 적거나 "체험" 딱지를 붙이면
+/// 들어오는 순간부터 반쪽짜리를 쓰는 기분이 되는데, 체험은 진짜를 보여 주는 자리다.
+/// 벽은 다 쓴 그 순간에만 선다.
+enum GuestCallGate {
+    static let limit = 3
+    private static let key = "guest.call.turnsSpent"
+
+    static var spent: Int { UserDefaults.standard.integer(forKey: key) }
+    static var exhausted: Bool { spent >= limit }
+
+    static func spend() {
+        UserDefaults.standard.set(spent + 1, forKey: key)
+    }
+
+    /// 로그인하면 셈을 지운다. 남겨 두면 계정을 만들고 들어와도 벽이 그대로 선다.
+    static func reset() {
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+}

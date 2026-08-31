@@ -184,7 +184,7 @@ struct VideoCallView: View {
     private enum GuestBlock: Identifiable {
         /// 서버가 통화 횟수로 막았다.
         case calls(Int)
-        /// 이번 통화에서 말할 수 있는 만큼 다 썼다.
+        /// 체험으로 나눌 수 있는 말을 다 썼다.
         case turns(Int)
 
         var id: String {
@@ -195,9 +195,9 @@ struct VideoCallView: View {
         }
     }
 
-    /// 게스트가 이번 통화에서 이미 말한 만큼 다 썼는가.
+    /// 게스트가 체험 분량을 다 썼는가.
     private var guestTurnsSpent: Bool {
-        authManager.isGuest && usedTurns >= CallMission.guestTurnLimit
+        authManager.isGuest && GuestCallGate.exhausted
     }
 
     /// 여자친구는 더 고백할 게 없고, 턴을 어느 정도 쌓아야 자격이 생긴다.
@@ -655,47 +655,30 @@ struct VideoCallView: View {
         }
     }
 
-    /// 위: 지금 어떤 미션을 하는 중인지.
+    /// 위: 몇 번째 단계인지.
+    ///
+    /// 미션 문구를 같이 달고 있었는데 뺐다. 들어가기 전 소개에서 이미 읽은 말이고,
+    /// 통화 중에 눈이 가야 하는 건 얼굴이지 머리말이 아니다. 대신 남은 둘을 키웠다 —
+    /// 작게 여러 개보다 크게 두 개가 읽힌다.
     private var missionBar: some View {
         let stage = RelationshipStage.index(for: character.id) ?? 1
-        return HStack(spacing: 7) {
-            Text("STAGE \(min(stage, RelationshipStage.names.count))")
-                .font(.app(9, weight: .black))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 6)
-                .frame(height: 15)
-                .background(AppTheme.callGreen.opacity(0.9), in: Capsule())
-
-            Text(CallMission.objective(forStage: stage))
-                .font(.app(11, weight: .bold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 7)
-        .frame(height: 22)
-        .background(.black.opacity(0.4), in: Capsule())
-        .overlay { Capsule().stroke(.white.opacity(0.15), lineWidth: 1) }
+        return Text("스테이지 \(min(stage, RelationshipStage.names.count))")
+            .font(.app(13, weight: .bold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 11)
+            .frame(height: 26)
+            .background(.black.opacity(0.4), in: Capsule())
+            .overlay { Capsule().stroke(.white.opacity(0.15), lineWidth: 1) }
     }
 
-    /// 아래: 몇 턴을 썼고 몇 턴이 남았는지.
+    /// 아래: 몇 턴을 썼는지.
     private var turnText: some View {
-        // 게스트에게 10턴이라고 적어 놓고 4턴째에 막으면 속인 것이 된다.
-        let limit = authManager.isGuest ? CallMission.guestTurnLimit : Self.maxTurns
-        let used = min(usedTurns, limit)
-        let left = max(limit - usedTurns, 0)
-        let warning = left <= 3
-        return HStack(spacing: 5) {
-            Text("\(used)/\(limit)턴")
-                .font(.app(10, weight: .black))
-                .foregroundStyle(warning ? Self.warmOrange : .white)
-
-            Text(left > 0
-                 ? "· \(left)번 뒤 결과를 봅니다"
-                 : (authManager.isGuest ? "· 체험은 여기까지예요" : "· 결과를 볼 차례예요"))
-                .font(.app(9, weight: .semibold))
-                .foregroundStyle(warning ? Self.warmOrange.opacity(0.9) : .white.opacity(0.7))
-        }
-        .animation(.easeOut(duration: 0.25), value: usedTurns)
+        let warning = remainingTurns <= 3
+        let used = min(usedTurns, Self.maxTurns)
+        return Text("\(used)/\(Self.maxTurns)")
+            .font(.app(13, weight: .black))
+            .foregroundStyle(warning ? Self.warmOrange : .white)
+            .animation(.easeOut(duration: 0.25), value: remainingTurns)
     }
 
     private static let warmOrange = Color(red: 1, green: 0.55, blue: 0.32)
@@ -967,9 +950,9 @@ struct VideoCallView: View {
         case .calls(let n):
             title = "체험 통화를 모두 썼어요"
             body = "게스트는 \(n)번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요."
-        case .turns(let n):
+        case .turns:
             title = "여기까지가 체험이에요"
-            body = "게스트는 한 통화에서 \(n)번까지 말할 수 있어요.\n로그인하면 끝까지 대화하고 고백할 수 있어요."
+            body = "로그인하면 이어서 대화하고 고백할 수 있어요."
         }
         return guestWallBody(title: title, body: body)
     }
@@ -2032,8 +2015,8 @@ struct VideoCallView: View {
         // 잠가 두면 무엇 때문에 못 쓰게 됐는지 모른 채 화면만 굳는다. 쓴 말을 보내려던
         // 참에 이유를 만나야 로그인이 그 자리에서 할 일이 된다.
         if guestTurnsSpent {
-            guestBlock = .turns(CallMission.guestTurnLimit)
-            AppTrace.send("게스트 대화 턴 한도 도달 \(CallMission.guestTurnLimit)턴")
+            guestBlock = .turns(GuestCallGate.limit)
+            AppTrace.send("게스트 대화 한도 도달 \(GuestCallGate.limit)마디")
             return
         }
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2047,6 +2030,7 @@ struct VideoCallView: View {
         invalidateOpening()
         beginSubtitleTurn()
         appendMessage(fromMe: true, text: trimmed)
+        if authManager.isGuest { GuestCallGate.spend() }
         Track.callMessage(characterID: character.id, turn: usedTurns)
         input = ""
         // 다 쳤으면 키보드는 내려간다. 통화 화면은 얼굴이 주인공이라
