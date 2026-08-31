@@ -2328,6 +2328,17 @@ struct VideoCallView: View {
         speechPlayer = nil
         AppTrace.send("끼어들기 — 하던 말 끊음")
         voice.setMuted(true)
+        // 받는 쪽에서 트랙만 끄면 소리는 계속 흘러온다. 새 턴이 접수되며 다시 켜는
+        // 순간(0.2초 뒤) 남은 꼬리가 그대로 이어졌다. 보내는 쪽에서 버려야 끊긴다.
+        let stopping = voice.clientID
+        Task {
+            var req = URLRequest(
+                url: AppConfig.audioBridgeBaseURL.appending(path: "/speech/\(stopping)/stop")
+            )
+            req.httpMethod = "POST"
+            req.timeoutInterval = 3
+            _ = try? await URLSession.shared.data(for: req)
+        }
         // 화면도 그 자리에서 말이 끝난 것으로 본다 — 입도 멈추고 말하기 영상도 끊긴다.
         SpeechActivity.shared.noteRemaining(0)
         speechDispatchDone = true
@@ -2502,7 +2513,11 @@ private struct CallResultView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            OneShotVideoPlayerView(resourceName: outcome.resourceName, remoteURL: videoURL) {
+            // 소리를 끈다. 결말 영상에 붙은 오디오가 그대로 나면, 방금 끝난 통화의
+            // 여운 위로 엉뚱한 소리가 얹힌다 — 통화는 여기서 끝난 자리다.
+            OneShotVideoPlayerView(
+                resourceName: outcome.resourceName, remoteURL: videoURL, isMuted: true
+            ) {
                 reveal()
             }
             .ignoresSafeArea()

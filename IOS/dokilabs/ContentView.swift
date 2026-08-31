@@ -259,8 +259,12 @@ struct ContentView: View {
         // 통화마다 새 회선이다. 지난 통화의 client_id 를 물려 쓰면 서버가 옛 세션으로
         // 소리를 쏜다.
         callVoice = RtcVoiceSession(clientID: "call-\(UUID().uuidString.prefix(8))")
-        // 통화를 끝냈을 때 연결·선택 화면이 아니라 그 앞 화면으로 돌아간다.
-        videoCallReturnScreen = callStageReturnScreen
+        // 통화를 나오면 단계 선택으로 돌아간다.
+        //
+        // 전에는 그 앞 화면(탐색·채팅)까지 한 번에 나갔다. 그런데 통화를 마치고
+        // 하려는 일은 대개 **같은 캐릭터의 다음 단계**나 방금 판의 재도전이라,
+        // 목록까지 밀려나면 그 캐릭터를 다시 찾아 들어와야 했다.
+        videoCallReturnScreen = .callStagePicker
         screen = .callConnecting
     }
 
@@ -268,7 +272,9 @@ struct ContentView: View {
         chatRoomCharacter = character
         callStage = stage
         // 단계를 고르고 왔으면 통화를 끝냈을 때 선택 화면이 아니라 그 앞 화면으로 돌아간다.
-        videoCallReturnScreen = screen == .callStagePicker ? callStageReturnScreen : screen
+        // 단계 선택에서 들어왔으면 거기로 돌아간다. 다른 곳(여자친구 바로 걸기 등)에서
+        // 들어왔으면 그 자리로.
+        videoCallReturnScreen = screen == .callStagePicker ? .callStagePicker : screen
         screen = .videoCall
     }
 
