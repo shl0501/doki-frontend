@@ -93,11 +93,15 @@ struct SettingsDetailView: View {
         .padding(.top, 8)
         .padding(.bottom, 12)
         // 오터치 한 번에 세션이 날아가지 않게 한 번 묻는다.
-        .confirmationDialog("로그아웃할까요?", isPresented: $showsSignOutConfirm, titleVisibility: .visible) {
+        // alert 로 띄운다. confirmationDialog 는 iOS 26 에서 누른 자리에 붙는 팝오버로
+        // 그려지는데, 그러면 목록을 덮고 취소 버튼이 아예 사라진다.
+        .alert("로그아웃할까요?", isPresented: $showsSignOutConfirm) {
+            Button("취소", role: .cancel) {}
             Button("로그아웃", role: .destructive) {
                 authManager.signOut()
             }
-            Button("취소", role: .cancel) {}
+        } message: {
+            Text("다시 로그인하면 이어서 쓸 수 있어요.")
         }
     }
 

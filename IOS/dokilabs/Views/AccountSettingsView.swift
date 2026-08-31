@@ -41,15 +41,12 @@ struct AccountSettingsView: View {
             .sheet(isPresented: $showsProfileEdit) {
                 ProfileEditView()
             }
-            .confirmationDialog(
-                "정말 탈퇴하시겠어요?",
-                isPresented: $showsDeleteConfirm,
-                titleVisibility: .visible
-            ) {
+            // 로그아웃과 같은 이유로 alert 다 — 되돌릴 수 없는 일이라 취소가 반드시 보여야 한다.
+            .alert("정말 탈퇴하시겠어요?", isPresented: $showsDeleteConfirm) {
+                Button("취소", role: .cancel) {}
                 Button("탈퇴하기", role: .destructive) {
                     Task { await deleteAccount() }
                 }
-                Button("취소", role: .cancel) {}
             } message: {
                 Text("계정과 대화 이력이 모두 삭제되며 되돌릴 수 없습니다.")
             }

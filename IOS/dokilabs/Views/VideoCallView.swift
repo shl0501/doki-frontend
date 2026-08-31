@@ -43,9 +43,12 @@ struct VideoCallView: View {
     @State private var subtitleTurn = DialogueSubtitleTurn()
     /// 펼치기에서 보여 줄 현재 사용자 발화와 이어지는 캐릭터 문장 버블들.
     @State private var replyHistory = DialogueTurnHistory()
-    @State private var isTurnHistoryExpanded = false
     /// 통화 중 나눈 대화 전체를 여는 시트.
     @State private var showTranscript = false
+    /// 이번 턴의 말을 카드로 펼쳐 보는 중인지. 화살표로 여닫는다.
+    @State private var isTurnHistoryExpanded = false
+    /// 펼친 자막이 맨 아래에 붙어 있는지. 위로 올려 읽는 중이면 false 다.
+    @State private var subtitleAtBottom = true
     /// 서버 응답이 끝났더라도 화면에 남은 문장을 아직 순서대로 보여 주는 중일 수 있다.
     @State private var subtitlePresenting = false
     @State private var input = ""
@@ -119,6 +122,8 @@ struct VideoCallView: View {
     /// 지난 턴의 클립이 뒤늦게 화면에 얹힌다. 세대가 다르면 그냥 버린다.
     @State private var turnSeq = 0
     /// 첫 오프닝을 기다리는 사이 사용자가 먼저 보내면 이전 오프닝 효과를 버린다.
+    /// 미리 합성해 둔 이 단계의 첫 대사 음성. 진입 화면에서 받아 둔 것을 그대로 튼다.
+    @State private var openingAudioURL: URL?
     @State private var openingGeneration = DialogueGeneration()
     @State private var openingTask: Task<Void, Never>?
     /// 이번 턴에 이미 행동을 고른 발화. 한 대화에 하나만 고른다.
@@ -688,6 +693,20 @@ struct VideoCallView: View {
         return current
     }
 
+    /// 펼쳤을 때 보여 줄 것 — **이번 통화에서 나눈 말 전부**.
+    ///
+    /// 이번 턴만 보여 주면 펼쳐도 두세 줄뿐이라 위로 끌어올릴 것이 없다. 놓친 말을
+    /// 다시 보려고 펴는 자리이므로 통화 처음까지 거슬러 갈 수 있어야 한다.
+    private var expandedSubtitleMessages: [ChatMessage] {
+        var all = messages.filter { $0.kind == .call }
+        if let provisionalSubtitle, !provisionalSubtitle.isEmpty {
+            all.append(
+                ChatMessage(id: -2, fromMe: false, text: provisionalSubtitle, kind: .call)
+            )
+        }
+        return all
+    }
+
     /// 통화 자막 — 평소에는 캐릭터가 방금 말한 한 문장만 보여 준다.
     ///
     /// 통화는 얼굴을 보는 화면이라 대화 로그가 쌓이면 영상을 가린다. 실제 통화에서도
@@ -697,8 +716,9 @@ struct VideoCallView: View {
         currentTurnSubtitleMessages.last
     }
 
+    /// 두 마디 이상 오갔을 때만 펼칠 것이 있다.
     private var canExpandTurnHistory: Bool {
-        currentTurnSubtitleMessages.count > 1
+        expandedSubtitleMessages.count > 1
     }
 
     @ViewBuilder
@@ -728,28 +748,65 @@ struct VideoCallView: View {
                     ScrollViewReader { proxy in
                         ScrollView(.vertical, showsIndicators: false) {
                             LazyVStack(spacing: 7) {
-                                ForEach(currentTurnSubtitleMessages) { message in
+                                ForEach(expandedSubtitleMessages) { message in
                                     subtitleBubble(message)
                                         .id(message.id)
                                 }
                             }
                         }
                         .defaultScrollAnchor(.bottom)
-                        .frame(height: min(CGFloat(currentTurnSubtitleMessages.count) * 72, 232))
+                        .frame(height: min(CGFloat(expandedSubtitleMessages.count) * 72, 232))
+                        // 맨 아래에 붙어 있는지 지켜본다. 24pt 는 손가락이 살짝 떨려도
+                        // 붙어 있는 것으로 봐 주는 여유다.
+                        .onScrollGeometryChange(for: Bool.self) { geo in
+                            geo.contentOffset.y + geo.containerSize.height
+                                >= geo.contentSize.height - 24
+                        } action: { _, atBottom in
+                            subtitleAtBottom = atBottom
+                        }
                         .onAppear {
-                            guard let latestID = currentTurnSubtitleMessages.last?.id else { return }
+                            subtitleAtBottom = true
+                            guard let latestID = expandedSubtitleMessages.last?.id else { return }
                             DispatchQueue.main.async {
                                 proxy.scrollTo(latestID, anchor: .bottom)
                             }
                         }
-                        .onChange(of: currentTurnSubtitleMessages.count) { _, _ in
-                            guard let latestID = currentTurnSubtitleMessages.last?.id else { return }
+                        // 위로 올려 읽는 중이면 따라가지 않는다. 읽던 자리가 밀려
+                        // 내려가면 다시 찾아 올라와야 한다.
+                        .onChange(of: expandedSubtitleMessages.count) { _, _ in
+                            guard subtitleAtBottom,
+                                  let latestID = expandedSubtitleMessages.last?.id else { return }
                             proxy.scrollTo(latestID, anchor: .bottom)
                         }
                         .onChange(of: provisionalSubtitle) { _, value in
-                            guard value != nil else { return }
+                            guard subtitleAtBottom, value != nil else { return }
                             proxy.scrollTo(-2, anchor: .bottom)
                         }
+                        // 따라가기를 멈춘 동안에는 돌아갈 길을 준다.
+                        .overlay(alignment: .bottomTrailing) {
+                            if !subtitleAtBottom {
+                                Button {
+                                    guard let latestID = expandedSubtitleMessages.last?.id
+                                    else { return }
+                                    withAnimation(.easeOut(duration: 0.2)) {
+                                        proxy.scrollTo(latestID, anchor: .bottom)
+                                    }
+                                } label: {
+                                    Image(systemName: "arrow.down")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 30, height: 30)
+                                        .background(.black.opacity(0.6), in: Circle())
+                                        .overlay { Circle().stroke(.white.opacity(0.18), lineWidth: 1) }
+                                }
+                                .buttonStyle(.plain)
+                                .padding(.trailing, 4)
+                                .padding(.bottom, 4)
+                                .transition(.opacity.combined(with: .scale))
+                                .accessibilityLabel("맨 아래로")
+                            }
+                        }
+                        .animation(.easeOut(duration: 0.18), value: subtitleAtBottom)
                     }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
@@ -794,10 +851,14 @@ struct VideoCallView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.12), lineWidth: 1)
         }
-        // 눌러서 통화 전체를 다시 읽는다. 자막은 방금 한 말만 남기고 흘려보내므로
-        // 놓친 말을 다시 볼 자리가 따로 있어야 한다.
+        // 자막을 눌러도 화살표와 같은 일을 한다 — 카드를 폈다 접는다.
+        // 시트를 띄우던 예전 동작은 걷어냈다. 읽는 도중 손이 스치면 화면을 덮어,
+        // 읽으려던 글이 가려졌다.
         .contentShape(Rectangle())
-        .onTapGesture { showTranscript = true }
+        .onTapGesture {
+            guard canExpandTurnHistory else { return }
+            withAnimation(.easeInOut(duration: 0.22)) { isTurnHistoryExpanded.toggle() }
+        }
     }
 
     /// 통화 중 나눈 대화 전체. 자막을 누르면 열린다.
@@ -1083,7 +1144,6 @@ struct VideoCallView: View {
         turnSeq += 1
         messages.removeAll()
         replyHistory.beginTurn()
-        isTurnHistoryExpanded = false
         nextMessageID = 1
         didConfess = false
         queuedResponses.removeAll()
@@ -1543,6 +1603,11 @@ struct VideoCallView: View {
         guard let cid = Int(character.id),
               let detail = try? await CharacterProfileAPI.fetch(characterID: cid)
         else { return }
+        // 이 단계의 미리 만든 첫 대사 음성. 진입 화면이 같은 응답을 보고 이미 받아
+        // 뒀으므로, 여기서는 주소만 챙기면 캐시에서 바로 나온다.
+        openingAudioURL = detail.stages
+            .first { $0.index == (activeStage?.index ?? 1) }?
+            .openingAudioURL
         // 서버가 이름·잠금까지 준다. 구버전 응답(목록만)이면 번호로 채워 둔다.
         wardrobe = detail.stages.isEmpty
             ? detail.availableStages.map {
@@ -1555,6 +1620,7 @@ struct VideoCallView: View {
                     photoURL: nil,
                     story: nil,
                     opening: nil,
+                    openingAudio: nil,
                     intro: nil
                 )
             }
@@ -1772,13 +1838,34 @@ struct VideoCallView: View {
         // 기다리는 동안 사용자가 먼저 전송했을 수 있다. 이 검사가 없으면 오프닝이
         // 새 사용자 턴의 자막·히스토리를 뒤늦게 초기화한다.
         guard openingGeneration.accepts(generation), messages.isEmpty, !isSending else { return }
+        // 미리 만들어 둔 소리가 있으면 그걸 먼저 튼다.
+        //
+        // 첫 대사는 단계마다 고정된 문구라 미리 합성해 둘 수 있다. 그 자리에서
+        // 만들면 첫 소리까지 9~11초가 걸리는데, 받아 둔 것을 트면 0초다.
+        // 글자는 아래 스트림이 평소대로 흘려보낸다 — 소리만 앞당긴다.
+        let prerendered = playPreparedOpeningAudio()
         do {
             try await streamOpening(generation: generation)
-            // 소리가 안 오면 앱이 대신 읽힌다. 아래 주석 참고.
-            await speakGreetingIfServerStayedSilent()
+            // 미리 튼 소리가 없을 때만 서버 소리를 기다렸다가 대신 읽는다.
+            if !prerendered { await speakGreetingIfServerStayedSilent() }
         } catch {
             // 첫 마디는 없어도 통화는 된다. 화면에 오류를 띄우지 않는다.
         }
+    }
+
+    /// 미리 합성해 둔 첫 대사를 튼다. 받아 둔 것이 없으면 아무것도 안 하고 false.
+    ///
+    /// 회선(WebRTC)이 아니라 로컬 파일이라 회선이 안 붙어 있어도 들린다. 서버가 뒤늦게
+    /// 같은 말을 또 내면 겹치므로, 이걸 튼 판에서는 아래 대신읽기를 건너뛴다.
+    @discardableResult
+    private func playPreparedOpeningAudio() -> Bool {
+        guard let url = openingAudioURL else { return false }
+        let playable = CallMediaCache.shared.playbackURL(for: url)
+        speak(playable)
+        // 입모양과 말하기 영상이 이 신호를 본다. 회선 소리가 아니므로 직접 알린다.
+        SpeechActivity.shared.expectSoon()
+        AppTrace.send("첫 마디 미리 만든 소리로 재생")
+        return true
     }
 
     /// 서버가 첫 마디를 소리로 내주지 않았을 때만 앱이 대신 읽힌다.
@@ -2317,7 +2404,6 @@ struct VideoCallView: View {
     /// 새 사용자 발화·오프닝·결말이 시작되면 펼치기 범위를 새 대화 턴으로 바꾼다.
     private func beginSubtitleTurn() {
         replyHistory.beginTurn()
-        isTurnHistoryExpanded = false
     }
 
     private func invalidateOpening() {

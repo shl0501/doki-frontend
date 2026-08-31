@@ -37,6 +37,9 @@ struct CallStageOption: Decodable, Identifiable, Equatable {
     let story: String?
     /// 캐릭터가 통화를 열며 던지는 고정 첫 마디.
     let opening: String?
+    /// 그 첫 마디를 미리 합성해 둔 소리. 진입 화면에서 받아 두었다가 통화가
+    /// 열리는 순간 바로 튼다 — 그 자리에서 합성하면 첫 소리까지 9~11초가 걸린다.
+    let openingAudio: String?
     /// 넘겨 읽는 소개. 비어 있으면 `story` 로 떨어진다.
     /// 옵셔널인 이유는 구버전 서버 때문이다 — 키가 없으면 디코딩 전체가 깨진다.
     let intro: [StageIntroPage]?
@@ -46,12 +49,14 @@ struct CallStageOption: Decodable, Identifiable, Equatable {
     var preview: URL? { previewURL.flatMap(URL.init(string:)) }
     var photo: URL? { photoURL.flatMap(URL.init(string:)) }
     var introPages: [StageIntroPage] { (intro ?? []).sorted { $0.page < $1.page } }
+    var openingAudioURL: URL? { openingAudio.flatMap(URL.init(string:)) }
 
     enum CodingKeys: String, CodingKey {
         case index, label, kind, unlocked
         case previewURL = "preview_url"
         case photoURL = "photo_url"
         case story, opening, intro
+        case openingAudio = "opening_audio"
     }
 }
 
