@@ -13,13 +13,24 @@ struct CallStorylineSheet: View {
     let stage: CallStage
     /// 서버가 준 이 단계의 이야기. 없으면 앱 안의 기본 문구로 떨어진다.
     var serverStory: String? = nil
+    /// 서버가 준 넘겨 읽는 소개. 있으면 이걸로 열고, 규칙은 맨 뒤에 붙는다.
+    var introPages: [StageIntroPage] = []
+    /// 소개 장에 붙은 사진이 없을 때 깔 그림.
+    var stagePhoto: URL? = nil
     let onStart: () -> Void
 
     @State private var page = 0
 
-    /// 마지막 장. 지금은 규칙 · 이야기 두 장이다.
-    private static let lastPage = 1
-    private var isLastPage: Bool { page >= Self.lastPage }
+    /// 서버가 소개를 내려줬는지. 내려줬으면 화면 구성이 통째로 달라진다.
+    private var hasIntro: Bool { !introPages.isEmpty }
+
+    /// 마지막 장.
+    ///
+    /// 소개가 있으면 [소개 n장 + 규칙], 없으면 예전처럼 [규칙 + 이야기] 두 장이다.
+    /// 소개를 앞에 두는 건 이야기가 먼저 걸려야 규칙이 읽히기 때문이다 — 규칙만
+    /// 먼저 들이밀면 무엇에 대한 규칙인지 모른 채 넘기게 된다.
+    private var lastPage: Int { hasIntro ? introPages.count : 1 }
+    private var isLastPage: Bool { page >= lastPage }
 
     private var story: CallStoryline {
         CallStoryline.of(stage: stage, characterName: character.name)
@@ -27,11 +38,22 @@ struct CallStorylineSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            stageHeader
+            // 소개 장은 사진이 화면을 채우는 연출이라 머리말을 얹지 않는다.
+            if !hasIntro || isLastPage { stageHeader }
 
             TabView(selection: $page) {
-                rulesPage.tag(0)
-                storyPage.tag(1)
+                if hasIntro {
+                    ForEach(Array(introPages.enumerated()), id: \.element.id) { idx, item in
+                        StageIntroPageView(
+                            page: item, fallbackImage: stagePhoto, character: character
+                        )
+                        .tag(idx)
+                    }
+                    rulesPage.tag(introPages.count)
+                } else {
+                    rulesPage.tag(0)
+                    storyPage.tag(1)
+                }
             }
             .tabViewStyle(.page(indexDisplayMode: .always))
             .indexViewStyle(.page(backgroundDisplayMode: .always))
@@ -253,6 +275,7 @@ struct CallStorylineSheet: View {
             guard let previous = stage.previousName else { return "아직 잠긴 단계예요" }
             return "'\(previous)'를 넘겨야 열려요"
         }
+        if hasIntro { return isLastPage ? "도전 시작하기" : "계속" }
         return isLastPage ? "도전 시작하기" : "어떤 이야기인지 보기"
     }
 

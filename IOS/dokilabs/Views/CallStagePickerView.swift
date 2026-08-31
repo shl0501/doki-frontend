@@ -28,6 +28,8 @@ struct CallStagePickerView: View {
     @State private var posterURL: URL?
     /// 서버가 쓴 단계별 이야기. 프로필 상세와 같은 응답에서 온다.
     @State private var stageStories: [Int: String] = [:]
+    /// 단계마다 넘겨 읽는 소개. 서버가 안 주면 비고, 시트는 예전 화면으로 돈다.
+    @State private var stageIntros: [Int: [StageIntroPage]] = [:]
     /// 단계별 사진. 도전 단계를 뺀 나머지 카드가 쓴다.
     @State private var photoURLs: [Int: URL] = [:]
     /// 캐시에 파일이 떨어질 때마다 올려 로컬 URL 로 다시 그리게 하는 트리거.
@@ -92,6 +94,8 @@ struct CallStagePickerView: View {
                 character: character,
                 stage: stage,
                 serverStory: stageStories[stage.index],
+                introPages: stageIntros[stage.index] ?? [],
+                stagePhoto: photoURLs[stage.index] ?? posterURL,
                 onStart: {
                     storyStage = nil
                     onStart(stage)
@@ -457,6 +461,12 @@ struct CallStagePickerView: View {
         stageStories = Dictionary(
             uniqueKeysWithValues: detail.stages.compactMap { option in
                 option.story.map { (option.index, $0) }
+            }
+        )
+        stageIntros = Dictionary(
+            uniqueKeysWithValues: detail.stages.compactMap { option in
+                let pages = option.introPages
+                return pages.isEmpty ? nil : (option.index, pages)
             }
         )
 
