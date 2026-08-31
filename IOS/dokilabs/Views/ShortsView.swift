@@ -523,8 +523,6 @@ private struct ShortPageView: View {
     }
 
     @State private var isPausedManually = false
-    /// 사진을 펼쳐 보는 중. 확대·이동은 그 화면 안에서만 한다.
-    @State private var photoOpened = false
     @State private var burstTrigger = 0
     /// 플레이바가 그릴 현재 시각·전체 길이.
     @State private var progress: (current: TimeInterval, duration: TimeInterval) = (0, 0)
@@ -621,20 +619,6 @@ private struct ShortPageView: View {
                     isPausedManually.toggle()
                 }
 
-            // 사진에는 재생바도 일시정지도 없다. 그래서 아무 표시가 없으면 "영상인데
-            // 안 돌아간다"로 읽힌다. 사진이라고 말해 주고, 그 자리에서 펼쳐 볼 수 있게 한다.
-            if item.isPhoto {
-                VStack {
-                    HStack {
-                        Spacer()
-                        photoOpenButton
-                    }
-                    Spacer()
-                }
-                .padding(.top, 56)
-                .padding(.trailing, 12)
-            }
-
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                     .allowsHitTesting(false)
@@ -662,38 +646,8 @@ private struct ShortPageView: View {
         .onChange(of: isActive) { _, active in
             if !active {
                 isPausedManually = false
-                photoOpened = false
             }
         }
-        .fullScreenCover(isPresented: $photoOpened) {
-            if let photo = item.playbackURL {
-                PhotoZoomView(url: photo) { photoOpened = false }
-            }
-        }
-    }
-
-    /// 사진을 펼쳐 보는 단추.
-    ///
-    /// 쇼츠 칸은 세로로 길어서, 가로 사진이 들어오면 위아래 검은 여백이 화면의 절반을
-    /// 차지한다. 꽉 채워 잘라 버리면 얼굴이 잘리므로 그럴 수도 없다. 대신 원할 때
-    /// 크게 볼 길을 준다 — 확대와 이동은 그 화면 안에서만 되니 위아래 넘기기와 싸우지
-    /// 않는다.
-    private var photoOpenButton: some View {
-        Button { photoOpened = true } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: 11, weight: .bold))
-                Text("사진 펴기")
-                    .font(.app(12, weight: .semibold))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 11)
-            .frame(height: 30)
-            .background(.black.opacity(0.38), in: Capsule())
-            .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("shorts-photo-expand")
     }
 
     private var bottomControls: some View {
@@ -794,103 +748,4 @@ private struct ShortPageView: View {
 
 #Preview {
     ShortsView(onProfile: { _ in }, onVideoCall: { _ in })
-}
-
-/// 사진 한 장을 크게 펼쳐 보는 화면.
-///
-/// 확대는 손가락으로 하고, 확대한 뒤에만 끌어서 옮길 수 있다. 원래 크기일 때 끌기를
-/// 열어 두면 사진이 화면 밖으로 흘러 나가 되돌릴 방법이 없어진다.
-private struct PhotoZoomView: View {
-    let url: URL
-    let onClose: () -> Void
-
-    @State private var scale: CGFloat = 1
-    /// 손을 떼기 전까지의 배율. 뗄 때 이 값을 `scale` 에 합친다.
-    @State private var pinch: CGFloat = 1
-    @State private var offset: CGSize = .zero
-    @State private var dragStart: CGSize = .zero
-
-    private static let maxScale: CGFloat = 4
-
-    private var current: CGFloat { min(max(scale * pinch, 1), Self.maxScale) }
-    private var isZoomed: Bool { current > 1.01 }
-
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-
-            CachedAsyncImage(url: url) { image in
-                image.resizable().scaledToFit()
-            } placeholder: {
-                ProgressView().tint(.white)
-            }
-            .scaleEffect(current)
-            .offset(offset)
-            .gesture(
-                MagnifyGesture()
-                    .onChanged { pinch = $0.magnification }
-                    .onEnded { _ in
-                        scale = current
-                        pinch = 1
-                        // 원래 크기로 돌아오면 위치도 같이 돌린다. 안 그러면 화면 밖으로
-                        // 밀려난 채 제자리인 사진이 남는다.
-                        if !isZoomed {
-                            withAnimation(.spring(response: 0.3)) { offset = .zero }
-                        }
-                    }
-            )
-            .simultaneousGesture(
-                DragGesture()
-                    .onChanged { value in
-                        guard isZoomed else { return }
-                        offset = CGSize(
-                            width: dragStart.width + value.translation.width,
-                            height: dragStart.height + value.translation.height
-                        )
-                    }
-                    .onEnded { _ in dragStart = offset }
-            )
-            .onTapGesture(count: 2) {
-                withAnimation(.spring(response: 0.3)) {
-                    if isZoomed {
-                        scale = 1
-                        offset = .zero
-                        dragStart = .zero
-                    } else {
-                        scale = 2.5
-                    }
-                }
-            }
-
-            VStack {
-                HStack {
-                    Spacer()
-                    Button(action: onClose) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 36, height: 36)
-                            .background(.black.opacity(0.45), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("닫기")
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-
-                Spacer()
-
-                // 처음 열면 무엇을 할 수 있는지 모른다. 확대하기 전까지만 알려 준다.
-                if !isZoomed {
-                    Text("두 번 누르거나 손가락으로 벌려서 확대")
-                        .font(.app(12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.55))
-                        .padding(.bottom, 28)
-                        .transition(.opacity)
-                }
-            }
-            .animation(.easeOut(duration: 0.2), value: isZoomed)
-        }
-        .statusBarHidden()
-    }
 }

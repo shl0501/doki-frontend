@@ -1259,13 +1259,37 @@ private struct GalleryViewer: View {
                     .tag(offset)
                 }
             }
-            // 미디어가 여러 장일 때만 페이지 점을 띄워 '묶음'임을 알린다
-            .tabViewStyle(.page(indexDisplayMode: items.count > 1 ? .always : .never))
+            // 기본 점은 끄고 직접 그린다.
+            //
+            // TabView 가 놓는 자리는 화면 맨 아래라, 설명과 좋아요 줄에 가려 보이지
+            // 않았다. 색도 흰 점 하나뿐이라 밝은 사진 위에서는 사라진다. 사진 바로
+            // 밑에, 어두운 판을 깔고 놓는다.
+            .tabViewStyle(.page(indexDisplayMode: .never))
             // 더블탭을 먼저 달아야 한 번 탭이 두 번 탭을 가로채지 않는다.
             .onTapGesture(count: 2) { like(post) }
             .onTapGesture {
                 guard currentItem(post)?.isVideo == true else { return }
                 pausedByTap.toggle()
+            }
+
+            // 몇 장 중 몇 장째인지. 한 장뿐이면 알릴 것이 없다.
+            if items.count > 1 {
+                VStack {
+                    Spacer()
+                    HStack(spacing: 5) {
+                        ForEach(items.indices, id: \.self) { offset in
+                            Circle()
+                                .fill(.white.opacity(page.wrappedValue == offset ? 1 : 0.35))
+                                .frame(width: 6, height: 6)
+                        }
+                    }
+                    .padding(.horizontal, 9)
+                    .frame(height: 18)
+                    .background(.black.opacity(0.35), in: Capsule())
+                    .animation(.easeOut(duration: 0.2), value: page.wrappedValue)
+                }
+                .padding(.bottom, 100)
+                .allowsHitTesting(false)
             }
 
             // 음소거는 지금 보고 있는 장이 영상일 때만 의미가 있다.
