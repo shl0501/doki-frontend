@@ -124,6 +124,8 @@ struct VideoCallView: View {
     /// 첫 오프닝을 기다리는 사이 사용자가 먼저 보내면 이전 오프닝 효과를 버린다.
     /// 미리 합성해 둔 이 단계의 첫 대사 음성. 진입 화면에서 받아 둔 것을 그대로 튼다.
     @State private var openingAudioURL: URL?
+    /// 이번 판의 첫 마디를 미리 만든 소리로 이미 틀었는지.
+    @State private var playedPreparedOpening = false
     @State private var openingGeneration = DialogueGeneration()
     @State private var openingTask: Task<Void, Never>?
     /// 이번 턴에 이미 행동을 고른 발화. 한 대화에 하나만 고른다.
@@ -141,7 +143,9 @@ struct VideoCallView: View {
 
     /// 고백을 열어 주는 최소 턴. 인사만 하고 바로 고백하면 무게가 없다.
     /// 고백이 열리는 최소 턴. 한 마디라도 주고받았으면 된다.
-    private static let confessAfterTurns = 1
+    private static var confessAfterTurns: Int {
+        max(0, RemoteConfig.int("game.confess_after_turns", fallback: 1))
+    }
 
     /// 재도전 비용. 통화 비용과 같은 값으로 두었다 — 결국 통화를 한 번 더 하는 것이다.
     /// 서버에 과금이 붙으면 그 값을 받아 쓴다.
@@ -1149,6 +1153,7 @@ struct VideoCallView: View {
         queuedResponses.removeAll()
         pendingResponses.removeAll()
         pickedFor = nil
+        playedPreparedOpening = false
         input = ""
         callID = nil
         callRecovery = nil
@@ -1603,11 +1608,6 @@ struct VideoCallView: View {
         guard let cid = Int(character.id),
               let detail = try? await CharacterProfileAPI.fetch(characterID: cid)
         else { return }
-        // 이 단계의 미리 만든 첫 대사 음성. 진입 화면이 같은 응답을 보고 이미 받아
-        // 뒀으므로, 여기서는 주소만 챙기면 캐시에서 바로 나온다.
-        openingAudioURL = detail.stages
-            .first { $0.index == (activeStage?.index ?? 1) }?
-            .openingAudioURL
         // 서버가 이름·잠금까지 준다. 구버전 응답(목록만)이면 번호로 채워 둔다.
         wardrobe = detail.stages.isEmpty
             ? detail.availableStages.map {
@@ -1838,19 +1838,36 @@ struct VideoCallView: View {
         // 기다리는 동안 사용자가 먼저 전송했을 수 있다. 이 검사가 없으면 오프닝이
         // 새 사용자 턴의 자막·히스토리를 뒤늦게 초기화한다.
         guard openingGeneration.accepts(generation), messages.isEmpty, !isSending else { return }
+        // 이 단계의 미리 만든 첫 대사 음성 주소를 챙긴다.
+        //
+        // `loadWardrobe` 에서 채우면 안 된다 — 그건 여자친구 단계에서만 도는 일이라
+        // 나머지 단계는 영영 비어 있었다. 진입 화면이 같은 응답을 보고 이미 파일을
+        // 받아 뒀으므로 여기서는 주소만 있으면 캐시에서 바로 나온다.
+        await loadOpeningAudioURL()
+
         // 미리 만들어 둔 소리가 있으면 그걸 먼저 튼다.
         //
         // 첫 대사는 단계마다 고정된 문구라 미리 합성해 둘 수 있다. 그 자리에서
         // 만들면 첫 소리까지 9~11초가 걸리는데, 받아 둔 것을 트면 0초다.
         // 글자는 아래 스트림이 평소대로 흘려보낸다 — 소리만 앞당긴다.
-        let prerendered = playPreparedOpeningAudio()
+        playedPreparedOpening = playPreparedOpeningAudio()
         do {
             try await streamOpening(generation: generation)
             // 미리 튼 소리가 없을 때만 서버 소리를 기다렸다가 대신 읽는다.
-            if !prerendered { await speakGreetingIfServerStayedSilent() }
+            if !playedPreparedOpening { await speakGreetingIfServerStayedSilent() }
         } catch {
             // 첫 마디는 없어도 통화는 된다. 화면에 오류를 띄우지 않는다.
         }
+    }
+
+    /// 이 단계의 미리 만든 첫 대사 음성 주소를 가져온다.
+    private func loadOpeningAudioURL() async {
+        guard openingAudioURL == nil, let cid = Int(character.id),
+              let detail = try? await CharacterProfileAPI.fetch(characterID: cid)
+        else { return }
+        openingAudioURL = detail.stages
+            .first { $0.index == (activeStage?.index ?? 1) }?
+            .openingAudioURL
     }
 
     /// 미리 합성해 둔 첫 대사를 튼다. 받아 둔 것이 없으면 아무것도 안 하고 false.
@@ -1860,6 +1877,7 @@ struct VideoCallView: View {
     @discardableResult
     private func playPreparedOpeningAudio() -> Bool {
         guard let url = openingAudioURL else { return false }
+        // 아래는 주소를 손에 넣은 뒤의 재생만 맡는다. 가져오는 일은 `loadOpeningAudioURL`.
         let playable = CallMediaCache.shared.playbackURL(for: url)
         speak(playable)
         // 입모양과 말하기 영상이 이 신호를 본다. 회선 소리가 아니므로 직접 알린다.
@@ -1919,10 +1937,14 @@ struct VideoCallView: View {
         beginSubtitleTurn()
         subtitlePresenting = false
         let sentAt = Date()
+        // 미리 만든 소리를 이미 틀었으면 `ttsClientId` 를 안 보낸다.
+        //
+        // 보내면 서버도 같은 문장을 합성해 회선으로 밀어 넣고, 그러면 같은 말이 두 번
+        // 겹쳐 들린다. 소리를 낼 쪽은 하나여야 한다.
         let request = ConversationTurnRequest.opening(
             characterRef: character.id,
             // 회선이 붙어 있어야 첫 마디도 소리로 나간다.
-            ttsClientID: voice.isConnected ? voice.clientID : nil
+            ttsClientID: (voice.isConnected && !playedPreparedOpening) ? voice.clientID : nil
         )
         try await ConversationTurnStream(transport: ConversationStreamAPI.live).run(request: request) { effect in
             guard openingGeneration.accepts(generation) else { return }

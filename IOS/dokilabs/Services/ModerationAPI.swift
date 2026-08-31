@@ -6,11 +6,22 @@ enum ModerationAPI {
         case message, shorts, gallery, character
     }
 
-    struct ReportReason: Identifiable {
+    struct ReportReason: Identifiable, Decodable {
         let id: String
         let title: String
 
-        static let all: [ReportReason] = [
+        /// 신고 사유 목록. 서버 설정(moderation.report_reasons, JSON)이 원본이고
+        /// 못 받았으면 내장 목록으로 떨어진다.
+        static var all: [ReportReason] {
+            if let data = RemoteConfig.string("moderation.report_reasons").data(using: .utf8),
+               let decoded = try? JSONDecoder().decode([ReportReason].self, from: data),
+               !decoded.isEmpty {
+                return decoded
+            }
+            return builtin
+        }
+
+        private static let builtin: [ReportReason] = [
             ReportReason(id: "sexual", title: "음란성 또는 선정적인 내용"),
             ReportReason(id: "violence", title: "폭력적이거나 혐오스러운 내용"),
             ReportReason(id: "illegal", title: "불법 정보 또는 위험한 내용"),

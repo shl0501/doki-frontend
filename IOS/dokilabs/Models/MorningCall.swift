@@ -16,9 +16,11 @@ enum MorningCall {
 
     static var priceLabel: String { "월 \(monthlyPrice.formatted())원" }
 
-    /// 기본 기상 시각 — 오전 7시.
-    /// 처음 켜는 사람에게 시각부터 고르게 하면 그 자리에서 이탈한다. 흔한 값을 미리 넣어 둔다.
-    static let defaultSchedule = MorningCallSchedule(hour: 7, minute: 0)
+    /// 기본 기상 시각. 처음 켜는 사람에게 시각부터 고르게 하면 그 자리에서 이탈한다.
+    /// 흔한 값을 서버 설정(game.morning_call_default_hour)에서 받아 미리 넣어 둔다.
+    static var defaultSchedule: MorningCallSchedule {
+        MorningCallSchedule(hour: RemoteConfig.int("game.morning_call_default_hour", fallback: 7), minute: 0)
+    }
 
     /// 여러 명을 구독했을 때 이번 달 청구액.
     static func monthlyTotalLabel(count: Int) -> String {

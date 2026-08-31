@@ -93,7 +93,7 @@ struct LoginView: View {
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
 
-            Text("AI 캐릭터와 나누는\n오늘의 특별한 순간")
+            Text(RemoteConfig.string("copy.login_tagline", fallback: "AI 캐릭터와 나누는\n오늘의 특별한 순간"))
                 .font(.app(16))
                 .foregroundStyle(.white.opacity(0.9))
                 .multilineTextAlignment(.center)

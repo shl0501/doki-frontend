@@ -216,7 +216,10 @@ struct SettingsView: View {
                     Text("프리미엄 멤버십")
                         .font(.app(15, weight: .bold))
                         .foregroundStyle(.white)
-                    Text("매일 \(PricingConfig.value("plan_premium_daily_credits")) 크레딧 · 무제한 영상통화")
+                    Text(RemoteConfig.string(
+                        "copy.membership_banner_subtitle",
+                        fallback: "매일 \(PricingConfig.value("plan_premium_daily_credits")) 크레딧 · 무제한 영상통화"
+                    ))
                         .font(.app(12))
                         .foregroundStyle(.white.opacity(0.85))
                         .lineLimit(1)

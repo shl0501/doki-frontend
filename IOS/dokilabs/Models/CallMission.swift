@@ -7,7 +7,8 @@ import Foundation
 enum CallMission {
     /// 한 판에 쓸 수 있는 턴. 통화 화면의 카운터와 들어가기 전 안내가 같은 값을
     /// 봐야 한다 — 한쪽만 고치면 "10턴"이라고 알려 주고 12턴을 주는 일이 생긴다.
-    static let turnLimit = 10
+    // 서버 app_config(game.call_turn_limit)가 원본. 서버 정산과 어긋나지 않게 한 곳만 고친다.
+    static var turnLimit: Int { max(1, RemoteConfig.int("game.call_turn_limit", fallback: 10)) }
 
     struct Reward {
         /// 이번 미션을 깬 결과 — 무엇이 가능해졌는지.

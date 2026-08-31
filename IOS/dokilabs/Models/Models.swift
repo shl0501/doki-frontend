@@ -350,6 +350,12 @@ enum SampleData {
     // 가격·크레딧 수치는 서버 app_config(price.*)가 원본이다. 상수로 박아 두지 않는다.
     static var subscriptionPlans: [SubscriptionPlan] {
         let freeDaily = PricingConfig.value("plan_free_daily_credits")
+        let previewMinutes = RemoteConfig.int("plan.call_preview_minutes", fallback: 1)
+        let freeChatDaily = RemoteConfig.int("plan.free_chat_daily_messages", fallback: 30)
+        let freeCharacters = RemoteConfig.int("plan.free_character_count", fallback: 3)
+        let lightMinutes = RemoteConfig.int("plan.light_call_minutes_daily", fallback: 10)
+        let lightBonus = RemoteConfig.int("plan.light_signup_bonus")
+        let premiumBonus = RemoteConfig.int("plan.premium_monthly_bonus")
         let lightDaily = PricingConfig.value("plan_light_daily_credits")
         let premiumDaily = PricingConfig.value("plan_premium_daily_credits")
         return [
@@ -365,9 +371,9 @@ enum SampleData {
             hue: 0.0,
             features: [
                 "출석 크레딧 매일 \(freeDaily)",
-                "영상통화 미리보기 1분",
-                "채팅 하루 30메시지",
-                "기본 캐릭터 3명",
+                "영상통화 미리보기 \(previewMinutes)분",
+                "채팅 하루 \(freeChatDaily)메시지",
+                "기본 캐릭터 \(freeCharacters)명",
             ]
         ),
         SubscriptionPlan(
@@ -382,8 +388,8 @@ enum SampleData {
             hue: 0.55,
             features: [
                 "출석 크레딧 매일 \(lightDaily)",
-                "가입 보너스 +300",
-                "영상통화 하루 10분",
+                "가입 보너스 +\(lightBonus.formatted())",
+                "영상통화 하루 \(lightMinutes)분",
                 "채팅 무제한",
                 "전체 캐릭터 · HD 화질",
                 "광고 제거",
@@ -401,7 +407,7 @@ enum SampleData {
             hue: 0.78,
             features: [
                 "출석 크레딧 매일 \(premiumDaily)",
-                "월 보너스 +1,000",
+                "월 보너스 +\(premiumBonus.formatted())",
                 "영상통화 무제한 · 우선연결",
                 "채팅 무제한",
                 "전체 + 독점 캐릭터",

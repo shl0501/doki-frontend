@@ -41,13 +41,6 @@ struct dokilabsApp: App {
                 }
                 .task {
                     authManager.bootstrap()
-                    // 약관은 서버 DB 가 원본이다. 최신 본문·버전을 받아 오고,
-                    // 버전이 올라 있으면 로그인된 사용자에게도 재동의를 받는다.
-                    // 가격은 DB 가 원본 — 약관과 같은 시점에 받아 온다.
-                    async let pricing: Void = PricingConfig.refresh()
-                    await TermsCache.shared.refresh()
-                    await pricing
-                    authManager.refreshTermsConsentGate()
                 }
         }
     }
@@ -55,10 +48,14 @@ struct dokilabsApp: App {
 
 private struct AppRootView: View {
     @Bindable var authManager: AuthManager
+    /// 서버 설정을 받은 뒤 결정된다. 구버전 차단은 로그인보다 앞선다.
+    @State private var updateRequired = false
 
     var body: some View {
         Group {
-            if authManager.needsTermsConsent {
+            if updateRequired {
+                ForceUpdateView()
+            } else if authManager.needsTermsConsent {
                 // 로그인은 됐지만 필수 약관 동의 전 — 앱 진입을 막고 동의부터 받는다.
                 TermsConsentView()
             } else if authManager.needsProfileSetup {
@@ -79,6 +76,15 @@ private struct AppRootView: View {
         }
         .onChange(of: authManager.canAccessApp) { _, can in
             if can { PushService.shared.requestPermissionIfNeeded() }
+        }
+        .task {
+            // 서버 운영 설정(약관·가격·게임 규칙·최소 버전)이 원본이다. 받아 온 뒤
+            // 구버전 차단과 재동의 게이트를 한 번에 판정한다.
+            async let config: Void = RemoteConfig.refresh()
+            await TermsCache.shared.refresh()
+            await config
+            updateRequired = ForceUpdateView.isUpdateRequired
+            authManager.refreshTermsConsentGate()
         }
     }
 }
