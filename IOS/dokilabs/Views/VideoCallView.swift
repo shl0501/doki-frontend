@@ -2,6 +2,7 @@ import AVFoundation
 import SwiftUI
 
 struct VideoCallView: View {
+    @Environment(AuthManager.self) private var authManager
     private enum CallRecovery: Equatable {
         case start
         case finish
@@ -11,6 +12,8 @@ struct VideoCallView: View {
     /// 통화를 시작할 때 정해진 관계 단계. 여자친구는 통화 중에 바꿀 수 있어서
     /// 이건 '시작값'일 뿐이다 — 지금 도는 단계는 `activeStage` 를 봐야 한다.
     var stage: CallStage? = nil
+    /// 연결 화면이 이미 연 음성 회선. 없으면 이 화면이 새로 만든다.
+    var sharedVoice: RtcVoiceSession? = nil
     let onBack: () -> Void
     /// 결과 화면에서 프로필로 건너뛸 때 쓴다.
     var onProfile: () -> Void = {}
@@ -40,7 +43,12 @@ struct VideoCallView: View {
     @State private var subtitleTurn = DialogueSubtitleTurn()
     /// 펼치기에서 보여 줄 현재 사용자 발화와 이어지는 캐릭터 문장 버블들.
     @State private var replyHistory = DialogueTurnHistory()
+    /// 통화 중 나눈 대화 전체를 여는 시트.
+    @State private var showTranscript = false
+    /// 이번 턴의 말을 카드로 펼쳐 보는 중인지. 화살표로 여닫는다.
     @State private var isTurnHistoryExpanded = false
+    /// 펼친 자막이 맨 아래에 붙어 있는지. 위로 올려 읽는 중이면 false 다.
+    @State private var subtitleAtBottom = true
     /// 서버 응답이 끝났더라도 화면에 남은 문장을 아직 순서대로 보여 주는 중일 수 있다.
     @State private var subtitlePresenting = false
     @State private var input = ""
@@ -72,6 +80,8 @@ struct VideoCallView: View {
     @State private var followupURL: URL?
     /// 지금 화면에 트는 행동 클립. nil 이면 대기 링이 보인다.
     @State private var playingFollowup: URL?
+    /// 누른 행동 영상을 받는 중. 버튼이 먹었다는 표시를 띄운다.
+    @State private var actionLoading = false
     /// 링의 재생 위치와 그걸 읽은 시각. 첫 프레임으로 돌아오는 순간을 계산하는 데 쓴다.
     @State private var lipTime: TimeInterval = 0
     @State private var lipTimeAt = Date()
@@ -112,6 +122,10 @@ struct VideoCallView: View {
     /// 지난 턴의 클립이 뒤늦게 화면에 얹힌다. 세대가 다르면 그냥 버린다.
     @State private var turnSeq = 0
     /// 첫 오프닝을 기다리는 사이 사용자가 먼저 보내면 이전 오프닝 효과를 버린다.
+    /// 미리 합성해 둔 이 단계의 첫 대사 음성. 진입 화면에서 받아 둔 것을 그대로 튼다.
+    @State private var openingAudioURL: URL?
+    /// 이번 판의 첫 마디를 미리 만든 소리로 이미 틀었는지.
+    @State private var playedPreparedOpening = false
     @State private var openingGeneration = DialogueGeneration()
     @State private var openingTask: Task<Void, Never>?
     /// 이번 턴에 이미 행동을 고른 발화. 한 대화에 하나만 고른다.
@@ -121,17 +135,21 @@ struct VideoCallView: View {
     @State private var pickedFor: String?
     /// 한 통화의 턴 제한. 남은 턴이 줄어드는 게 고백 타이밍의 긴장을 만든다.
     private static let maxTurns = CallMission.turnLimit
+    /// 자막이 자랄 수 있는 최대 줄 수. 더 길어지면 앞이 밀려 나간다.
+    private static let subtitleMaxLines = 4
     /// 내가 보낸 메시지 수 = 소모한 턴.
     private var usedTurns: Int { messages.filter(\.fromMe).count }
     private var remainingTurns: Int { max(Self.maxTurns - usedTurns, 0) }
 
     /// 고백을 열어 주는 최소 턴. 인사만 하고 바로 고백하면 무게가 없다.
     /// 고백이 열리는 최소 턴. 한 마디라도 주고받았으면 된다.
-    private static let confessAfterTurns = 1
+    private static var confessAfterTurns: Int {
+        max(0, RemoteConfig.int("game.confess_after_turns", fallback: 1))
+    }
 
     /// 재도전 비용. 통화 비용과 같은 값으로 두었다 — 결국 통화를 한 번 더 하는 것이다.
     /// 서버에 과금이 붙으면 그 값을 받아 쓴다.
-    private static let retryCreditCost = 100
+    private static var retryCreditCost: Int { PricingConfig.value("call_retry_cost") }
 
     /// 말하는 영상을 재생할지. 테스트 동안 꺼 둔다 —
     /// 끄면 reaction -> followup 만 돌고 발화 구간은 대기 영상이 이어진다.
@@ -149,6 +167,10 @@ struct VideoCallView: View {
     @State private var resultVideoURL: URL?
     /// 판정을 받는 중. 답이 오기 전에 두 번 끝내지 않게 잠근다.
     @State private var finishing = false
+    /// 턴을 다 쓰고 결과를 부르러 가는 중. 그 사이를 덮는 화면을 띄운다.
+    @State private var wrappingUp = false
+    /// 게스트 체험 분량을 다 썼다. 값이 있으면 가입 안내를 덮는다.
+    @State private var guestLimit: Int?
     /// 시작 또는 종료 실패 뒤 같은 작업을 다시 실행하기 위한 상태.
     @State private var callRecovery: CallRecovery?
 
@@ -168,7 +190,11 @@ struct VideoCallView: View {
     ///
     /// client_id 는 세션보다 오래 살아야 해서 앱이 만든다 — 망이 끊겨 WebRTC 세션이
     /// 갈려도 서버는 이 값으로 같은 회선을 찾는다.
-    @StateObject private var voice = RtcVoiceSession(clientID: "call-\(UUID().uuidString.prefix(8))")
+    /// 이 화면이 만드는 예비 회선. 연결 화면을 안 거치고 들어온 경로에서만 쓴다.
+    @StateObject private var ownVoice = RtcVoiceSession(clientID: "call-\(UUID().uuidString.prefix(8))")
+    /// 실제로 쓰는 회선. 연결 화면이 이미 열어 둔 게 있으면 그걸 이어받는다 —
+    /// 첫 마디 요청에 `ttsClientId` 가 실리려면 그때 회선이 이미 서 있어야 한다.
+    private var voice: RtcVoiceSession { sharedVoice ?? ownVoice }
     @State private var isSending = false
     @State private var errorMessage: String?
     @State private var nextMessageID = 1
@@ -198,6 +224,25 @@ struct VideoCallView: View {
                     .contentShape(Rectangle())
                     .ignoresSafeArea()
                     .onTapGesture { inputFocused = false }
+            }
+
+            // 턴을 다 쓴 뒤 결과가 나오기까지 덮는 층.
+            //
+            // `fullScreenCover` 를 하나 더 붙였더니 결과 화면과 서로 밀어내며 깜빡였다 —
+            // 같은 뷰에 같은 방식의 표시를 둘 걸면 SwiftUI 가 하나만 세운다.
+            // 여기서는 그냥 위에 덮는다. 결과가 준비되면 걷힌다.
+            if wrappingUp {
+                wrapUpScreen
+                    .transition(.opacity)
+                    .zIndex(10)
+            }
+
+            // 게스트 체험 끝. 통화 화면 위에 덮는다 — 뒤에서 대기 영상이 계속 돌면
+            // 통화가 되는 줄 알고 기다리게 된다.
+            if let limit = guestLimit {
+                guestWall(limit: limit)
+                    .transition(.opacity)
+                    .zIndex(11)
             }
 
             VStack(spacing: 0) {
@@ -321,6 +366,24 @@ struct VideoCallView: View {
                 // 통화 UI는 다크 테마(흰 글씨) — 라이트 모드에서도 시트를 어둡게 고정해 가독성 확보
                 .preferredColorScheme(.dark)
         }
+        .sheet(isPresented: $showTranscript) {
+            transcriptSheet
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(.ultraThinMaterial)
+                .preferredColorScheme(.dark)
+        }
+        .onChange(of: result) { _, latest in
+            // 결과가 준비되면 안내 층을 걷는다.
+            if latest != nil {
+                withAnimation(.easeOut(duration: 0.2)) { wrappingUp = false }
+                // 통화는 여기서 끝이다. 결말 영상이 도는 위로 캐릭터 목소리가
+                // 계속 흘러나오면 두 장면이 겹쳐 들린다.
+                stopSpeech()
+                voice.close()
+            }
+        }
+        .animation(.easeIn(duration: 0.25), value: wrappingUp)
         .fullScreenCover(item: $result) { outcome in
             CallResultView(
                 outcome: outcome,
@@ -395,6 +458,16 @@ struct VideoCallView: View {
         // 같은 오버레이를 쓴다 — 바탕만 다르다.
         ZStack {
             legacyVideoBackground
+            // 누른 행동 영상을 받는 중이라는 표시. 없으면 눌렀는데 아무 일도
+            // 안 일어난 것으로 보여 같은 버튼을 계속 누르게 된다.
+            if actionLoading {
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .tint(.white)
+                    .padding(14)
+                    .background(.black.opacity(0.45), in: Circle())
+                    .zIndex(2)
+            }
             if let armed = followupURL ?? playingFollowup {
                     ActionClipPlayerView(
                         videoURL: armed,
@@ -479,6 +552,8 @@ struct VideoCallView: View {
                     .foregroundStyle(.white)
                     .lineLimit(1)
             } else {
+                // 세 줄을 **한 배경 안에** 담는다. 캡슐이 첫 줄에만 있어서 아래 두 줄이
+                // 영상 위에 맨몸으로 얹혔고, 밝은 장면에서는 흰 글씨가 묻혀 읽히지 않았다.
                 VStack(spacing: 2) {
                     missionBar
                     turnText
@@ -489,6 +564,9 @@ struct VideoCallView: View {
                             .lineLimit(1)
                     }
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
             }
 
             Spacer(minLength: 4)
@@ -622,6 +700,20 @@ struct VideoCallView: View {
         return current
     }
 
+    /// 펼쳤을 때 보여 줄 것 — **이번 통화에서 나눈 말 전부**.
+    ///
+    /// 이번 턴만 보여 주면 펼쳐도 두세 줄뿐이라 위로 끌어올릴 것이 없다. 놓친 말을
+    /// 다시 보려고 펴는 자리이므로 통화 처음까지 거슬러 갈 수 있어야 한다.
+    private var expandedSubtitleMessages: [ChatMessage] {
+        var all = messages.filter { $0.kind == .call }
+        if let provisionalSubtitle, !provisionalSubtitle.isEmpty {
+            all.append(
+                ChatMessage(id: -2, fromMe: false, text: provisionalSubtitle, kind: .call)
+            )
+        }
+        return all
+    }
+
     /// 통화 자막 — 평소에는 캐릭터가 방금 말한 한 문장만 보여 준다.
     ///
     /// 통화는 얼굴을 보는 화면이라 대화 로그가 쌓이면 영상을 가린다. 실제 통화에서도
@@ -631,8 +723,9 @@ struct VideoCallView: View {
         currentTurnSubtitleMessages.last
     }
 
+    /// 두 마디 이상 오갔을 때만 펼칠 것이 있다.
     private var canExpandTurnHistory: Bool {
-        currentTurnSubtitleMessages.count > 1
+        expandedSubtitleMessages.count > 1
     }
 
     @ViewBuilder
@@ -662,28 +755,65 @@ struct VideoCallView: View {
                     ScrollViewReader { proxy in
                         ScrollView(.vertical, showsIndicators: false) {
                             LazyVStack(spacing: 7) {
-                                ForEach(currentTurnSubtitleMessages) { message in
+                                ForEach(expandedSubtitleMessages) { message in
                                     subtitleBubble(message)
                                         .id(message.id)
                                 }
                             }
                         }
                         .defaultScrollAnchor(.bottom)
-                        .frame(height: min(CGFloat(currentTurnSubtitleMessages.count) * 72, 232))
+                        .frame(height: min(CGFloat(expandedSubtitleMessages.count) * 72, 232))
+                        // 맨 아래에 붙어 있는지 지켜본다. 24pt 는 손가락이 살짝 떨려도
+                        // 붙어 있는 것으로 봐 주는 여유다.
+                        .onScrollGeometryChange(for: Bool.self) { geo in
+                            geo.contentOffset.y + geo.containerSize.height
+                                >= geo.contentSize.height - 24
+                        } action: { _, atBottom in
+                            subtitleAtBottom = atBottom
+                        }
                         .onAppear {
-                            guard let latestID = currentTurnSubtitleMessages.last?.id else { return }
+                            subtitleAtBottom = true
+                            guard let latestID = expandedSubtitleMessages.last?.id else { return }
                             DispatchQueue.main.async {
                                 proxy.scrollTo(latestID, anchor: .bottom)
                             }
                         }
-                        .onChange(of: currentTurnSubtitleMessages.count) { _, _ in
-                            guard let latestID = currentTurnSubtitleMessages.last?.id else { return }
+                        // 위로 올려 읽는 중이면 따라가지 않는다. 읽던 자리가 밀려
+                        // 내려가면 다시 찾아 올라와야 한다.
+                        .onChange(of: expandedSubtitleMessages.count) { _, _ in
+                            guard subtitleAtBottom,
+                                  let latestID = expandedSubtitleMessages.last?.id else { return }
                             proxy.scrollTo(latestID, anchor: .bottom)
                         }
                         .onChange(of: provisionalSubtitle) { _, value in
-                            guard value != nil else { return }
+                            guard subtitleAtBottom, value != nil else { return }
                             proxy.scrollTo(-2, anchor: .bottom)
                         }
+                        // 따라가기를 멈춘 동안에는 돌아갈 길을 준다.
+                        .overlay(alignment: .bottomTrailing) {
+                            if !subtitleAtBottom {
+                                Button {
+                                    guard let latestID = expandedSubtitleMessages.last?.id
+                                    else { return }
+                                    withAnimation(.easeOut(duration: 0.2)) {
+                                        proxy.scrollTo(latestID, anchor: .bottom)
+                                    }
+                                } label: {
+                                    Image(systemName: "arrow.down")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 30, height: 30)
+                                        .background(.black.opacity(0.6), in: Circle())
+                                        .overlay { Circle().stroke(.white.opacity(0.18), lineWidth: 1) }
+                                }
+                                .buttonStyle(.plain)
+                                .padding(.trailing, 4)
+                                .padding(.bottom, 4)
+                                .transition(.opacity.combined(with: .scale))
+                                .accessibilityLabel("맨 아래로")
+                            }
+                        }
+                        .animation(.easeOut(duration: 0.18), value: subtitleAtBottom)
                     }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
@@ -701,20 +831,25 @@ struct VideoCallView: View {
     }
 
     private func subtitleBubble(_ message: ChatMessage) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        // 이름은 **위에** 둔다. 이름과 본문을 한 줄에 나란히 세우면 본문이 남는 폭
+        // 안에서만 자라고, 폭을 넘으면 상자가 세로로 크는 대신 그냥 잘린다 —
+        // 실제로 "좀 심심해진" 에서 문장이 끊겨 보였다.
+        VStack(alignment: .leading, spacing: 3) {
             Text(message.fromMe ? "나" : character.name)
-                .font(.app(13, weight: .bold))
-                .foregroundStyle(message.fromMe ? AppTheme.callGreen : .white)
+                .font(.app(12, weight: .bold))
+                .foregroundStyle(message.fromMe ? AppTheme.callGreen : .white.opacity(0.75))
                 .lineLimit(1)
-                .layoutPriority(1)
 
-            Text(":")
-                .font(.app(13, weight: .bold))
-                .foregroundStyle(.white.opacity(0.5))
-
+            // 길어지면 자란다. 넉 줄이 한계이고, 그 뒤로는 넘치는 만큼 앞이 밀려
+            // 나가 지금 하는 말이 늘 아래에 남는다. 높이를 고정하면 짧은 말에도 큰
+            // 상자가 떠서 얼굴을 가린다 — 내용만큼만 쓰다가 한계에서 멈춰야 한다.
             Text(message.text)
                 .font(.app(15, weight: .medium))
                 .foregroundStyle(.white)
+                .lineLimit(Self.subtitleMaxLines)
+                .truncationMode(.head)
+                // 길이에 맞춰 세로로 자란다. 이게 없으면 한 줄에 갇힌다.
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 14)
@@ -723,6 +858,157 @@ struct VideoCallView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.12), lineWidth: 1)
         }
+        // 자막을 눌러도 화살표와 같은 일을 한다 — 카드를 폈다 접는다.
+        // 시트를 띄우던 예전 동작은 걷어냈다. 읽는 도중 손이 스치면 화면을 덮어,
+        // 읽으려던 글이 가려졌다.
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard canExpandTurnHistory else { return }
+            withAnimation(.easeInOut(duration: 0.22)) { isTurnHistoryExpanded.toggle() }
+        }
+    }
+
+    /// 통화 중 나눈 대화 전체. 자막을 누르면 열린다.
+    private var transcriptSheet: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("대화 내용")
+                    .font(.app(16, weight: .bold))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text("\(usedTurns)/\(Self.maxTurns)턴")
+                    .font(.app(13, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, 12)
+
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        ForEach(messages) { message in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(message.fromMe ? "나" : character.name)
+                                    .font(.app(12, weight: .bold))
+                                    .foregroundStyle(
+                                        message.fromMe
+                                            ? AppTheme.callGreen : .white.opacity(0.7)
+                                    )
+                                Text(message.text)
+                                    .font(.app(15))
+                                    .foregroundStyle(.white)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .id(message.id)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 24)
+                }
+                .onAppear {
+                    // 열면 마지막 말부터 보인다. 방금 놓친 걸 보려고 여는 자리다.
+                    if let last = messages.last { proxy.scrollTo(last.id, anchor: .bottom) }
+                }
+            }
+        }
+    }
+
+    /// 게스트가 체험 분량을 다 썼을 때 덮는 화면.
+    ///
+    /// 재시도 버튼을 주지 않는다. 눌러도 같은 벽이라 "고장났다"로 읽힌다 — 무엇을 하면
+    /// 이어서 할 수 있는지만 말한다.
+    private func guestWall(limit: Int) -> some View {
+        ZStack {
+            Color.black.opacity(0.94).ignoresSafeArea()
+            VStack(spacing: 14) {
+                Spacer()
+
+                Image(systemName: "person.crop.circle.badge.plus")
+                    .font(.system(size: 44, weight: .light))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .padding(.bottom, 4)
+
+                Text("체험 통화를 모두 썼어요")
+                    .font(.app(20, weight: .bold))
+                    .foregroundStyle(.white)
+
+                Text("게스트는 \(limit)번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요.")
+                    .font(.app(14))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
+
+                Button {
+                    // 게스트 세션을 접으면 앱이 로그인 화면으로 돌아간다.
+                    authManager.signOut()
+                } label: {
+                    Text("로그인")
+                        .font(.app(15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(AppTheme.accentBlue, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 40)
+                .padding(.top, 10)
+
+                Button("돌아가기") {
+                    guestLimit = nil
+                    onBack()
+                }
+                .font(.app(15, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.5))
+                .padding(.top, 4)
+
+                Spacer()
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    /// 턴을 다 쓴 뒤 결과가 나오기까지를 덮는 화면.
+    ///
+    /// 정산은 chat-svc 가 관계 4축을 재는 일이라 수십 초가 걸리기도 한다. 그 시간을
+    /// 통화 화면으로 두면 아무 일도 안 일어나는 것처럼 보이고, 결과가 뜨는 순간에는
+    /// 통화가 끝난 줄도 모른 채 화면이 바뀐다. 여기서 한 번 끊어 준다.
+    private var wrapUpScreen: some View {
+        ZStack {
+            // 통화 화면을 완전히 가린다. 반투명으로 두면 뒤에서 영상이 계속 돌아
+            // 통화가 끝난 것으로 안 읽힌다.
+            Color.black.opacity(0.94).ignoresSafeArea()
+            VStack(spacing: 22) {
+                Spacer()
+                Text("대화가 끝났어요")
+                    .font(.app(24, weight: .bold))
+                    .foregroundStyle(.white)
+                Text("\(character.name) 님과의 \(Self.maxTurns)턴을 모두 썼어요.\n마음이 어떻게 움직였는지 확인하러 가요.")
+                    .font(.app(15))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+                    .padding(.horizontal, 40)
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .tint(.white.opacity(0.7))
+                    .padding(.top, 6)
+                Text("결과를 정리하는 중…")
+                    .font(.app(13))
+                    .foregroundStyle(.white.opacity(0.4))
+                Spacer()
+                // 정산이 늦어도 갇히지 않게 한다. 결과는 다음에 들어와도 확인할 수 있다.
+                Button("나중에 보기") {
+                    wrappingUp = false
+                    onBack()
+                }
+                .font(.app(15, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.5))
+                .padding(.bottom, 36)
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 
     // 행동 바텀시트 — 영상이 많아져도 그리드 스크롤로 수용. 잠금/해금은 여기에 얹는다(후속).
@@ -849,10 +1135,9 @@ struct VideoCallView: View {
         .frame(maxWidth: .infinity)
     }
 
-    // 임의 가격(행동별 고정) — 추후 백엔드 해금 값으로 교체
+    // 서버 app_config(price.call_action_cost)가 원본. 행동별 차등이 필요해지면 키를 늘린다.
     private func priceFor(_ action: CallAction) -> Int {
-        let tiers = [100, 200, 300, 500, 800, 1000]
-        return tiers[abs(action.id) % tiers.count]
+        PricingConfig.value("call_action_cost")
     }
 
     /// 재도전 — 턴과 고백 기록을 비우고 새 통화 세션으로 처음부터 다시 한다.
@@ -868,12 +1153,12 @@ struct VideoCallView: View {
         turnSeq += 1
         messages.removeAll()
         replyHistory.beginTurn()
-        isTurnHistoryExpanded = false
         nextMessageID = 1
         didConfess = false
         queuedResponses.removeAll()
         pendingResponses.removeAll()
         pickedFor = nil
+        playedPreparedOpening = false
         input = ""
         callID = nil
         callRecovery = nil
@@ -898,6 +1183,12 @@ struct VideoCallView: View {
         do {
             callID = try await CallSessionAPI.start(characterID: cid).callID
             errorMessage = nil
+        } catch CallSessionError.guestLimitReached(let limit) {
+            // 재시도로 풀릴 일이 아니다. "다시 시도해 주세요" 를 띄우면 눌러도 계속
+            // 같은 벽에 부딪힌다 — 무엇을 하면 되는지를 말해야 한다.
+            callRecovery = nil
+            guestLimit = limit
+            AppTrace.send("게스트 통화 한도 도달 \(limit)회")
         } catch {
             callRecovery = .start
             errorMessage = "통화를 시작하지 못했어요. 다시 시도해 주세요."
@@ -1131,16 +1422,22 @@ struct VideoCallView: View {
         }
     }
 
-    /// 캐릭터가 반응·발화·연출 영상을 재생하는 동안에는 새 메시지를 못 보내게 한다.
-    /// 시퀀스가 끝나고 대기 영상으로 돌아온 뒤에야 다시 열린다.
+    /// **말하는 도중에도 보낼 수 있다.**
+    ///
+    /// 예전에는 반응·발화·연출이 끝날 때까지 막았다. 그런데 한 턴이 6~10초라 그동안
+    /// 입력이 잠기고, 하고 싶은 말이 생겨도 기다려야 했다 — 통화인데 상대 말이 끝나기를
+    /// 기다렸다 말하는 셈이다. 실제 통화에서는 끼어든다.
+    ///
+    /// 끼어들면 `stopSpeech()` 가 하던 말을 끊는다(소리·자막·말하기 영상). 그래서
+    /// 겹쳐 들리지 않는다.
+    ///
+    /// 막는 것은 **보낼 수 없는 상태**뿐이다. 통화 행이 아직 없거나(callID),
+    /// 판을 접는 중이거나, 고백해서 결과를 기다리거나, 턴을 다 썼을 때다.
     private var canSend: Bool {
         !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && callID != nil
             && !finishing
             && !didConfess
-            && !isSending
-            && !subtitlePresenting
-            && !isResponsePlaying
             && !turnsExhausted
     }
 
@@ -1172,15 +1469,30 @@ struct VideoCallView: View {
     private func triggerAction(_ action: CallAction) {
         guard let url = action.videoURL else { return }
         Track.callAction(characterID: character.id, label: action.label)
-        let playable = CallMediaCache.shared.playbackURL(for: url)
-        CallMediaCache.shared.prefetchOrdered([url])
-        // 누르는 즉시 배경 위에 튼다. 재생 중이면 끊고 새로 튼다.
         AppTrace.send("지정 행동 \(action.label)")
         followupRange = nil
         followupMood = nil
         followupRate = Self.clipRate
         followupStartedAt = Date()
-        playingFollowup = playable
+
+        if CallMediaCache.shared.isCached(url) {
+            // 손에 있으면 그 자리에서 튼다.
+            playingFollowup = CallMediaCache.shared.playbackURL(for: url)
+            return
+        }
+
+        // 아직 안 받혔다. **배경 줄을 세우고** 이 한 편에 회선을 몰아 준다.
+        //
+        // 예전에는 원격 주소를 그대로 넘겨 스트리밍으로 틀었는데, 그때 배경에서
+        // 30편 넘게 받고 있으면 회선을 나눠 쓰느라 버퍼링만 돌았다 — 눌렀는데
+        // 아무 일도 안 일어나는 것으로 보인다.
+        actionLoading = true
+        CallMediaCache.shared.fetchNow(url) { local in
+            actionLoading = false
+            // 기다리는 사이에 통화가 끝났으면 버린다.
+            guard followupStartedAt != nil else { return }
+            playingFollowup = local
+        }
     }
 
     /// 소리가 끝나는 순간을 잡는다. 그때 준비된 감정 클립을 튼다.
@@ -1383,12 +1695,12 @@ struct VideoCallView: View {
             mood = "good"
             cacheGeneration += 1
 
-            // 곧 쓸 것들 — 급한 통로로 이어서. 배경 큐를 밀어내고 먼저 받는다.
-            CallMediaCache.shared.prefetch(
-                clips.speakingURLs + Array(idles.dropFirst())
-            )
-            // 나머지는 뒤에서. 행동 목록도 단계마다 다르므로 같이 새로 받는다.
-            CallMediaCache.shared.startDraining(clips.backgroundURLs(mood: mood))
+            // 갈아입은 단계의 나머지는 **뒤에서 한 줄로** 받는다. 여러 갈래로 동시에
+            // 걸면 지금 화면에 뜰 클립과 회선을 다퉈 재생이 멈춘다.
+            let rest = (clips.speakingURLs + Array(idles.dropFirst())
+                + clips.backgroundURLs(mood: mood))
+                .filter { !CallMediaCache.shared.isCached($0) }
+            CallMediaCache.shared.startDraining(rest)
             actions = (try? await CallActionAPI.fetch(characterID: cid, stage: index)) ?? []
             prefetchActionVideos()
         }
@@ -1482,26 +1794,10 @@ struct VideoCallView: View {
             // 여자친구는 통화 중에 옷을 갈아입는다. 그때 바로 바뀌려면 그 단계의 대기
             // 영상이 이미 손에 있어야 한다 — 눌러 놓고 받기 시작하면 몇 초를 기다린다.
             // 단계당 한 편(약 7MB)이라 셋을 다 받아도 20MB 남짓이다.
-            let startSet = clips.idleURLs(mood: mood) + clips.speakingURLs
-                + (await otherStageIdles(characterID: cid, except: clips.stage))
-            CallMediaCache.shared.prefetchAll(startSet) { seconds, bytes, ok, total in
-                AppTrace.send(String(
-                    format: "⏱ 시작 다운로드 %.1f초 %d/%d편 %.0fMB",
-                    seconds, ok, total, Double(bytes) / 1_000_000
-                ))
-                cacheGeneration += 1
-            }
-            prefetch(clips.idleURLs(mood: mood))
-            // **립싱크와 무관하게** 돌아야 한다.
-            //
-            // 이 티커가 소리의 끝을 잡아 감정 클립을 트는 신호를 낸다. 예전에는
-            // 립싱크가 있을 때만 켜서, 매니페스트가 없는 캐릭터(이하은 v2 idle 등)는
-            // 클립을 다 골라 받아 놓고도 영영 재생되지 않았다.
+            // 연결 화면이 이미 인사·대기·말하기·행동을 받아 두었다. 여기서 같은 것을
+            // 또 걸면 **회선을 나눠 쓰느라 지금 화면에 뜰 클립이 멈춘다** — 실측으로
+            // 진입 직후 재생이 굳었다. 남은 것만 뒤에서 한 줄로 받는다.
             startLipTracking()
-            // 말하기 클립은 감정이 안 잡히는 턴마다 쓰는 기본 연출이다.
-            // idle 처럼 지금 받아 두면 그 턴에 내려받기 없이 바로 뜬다.
-            prefetch(clips.speakingURLs)
-
             // 여기까지가 '지금 당장 필요한 것'이다. 통화가 붙었으니 나머지는 뒤에서
             // 한 편씩 계속 받는다 — 인사부터, 그다음은 재생될 법한 순서대로.
             //
@@ -1509,7 +1805,14 @@ struct VideoCallView: View {
             // 두면 서버가 고른 클립이 이미 손에 있을 확률이 올라간다. 회선을 다투지
             // 않도록 한 번에 한 편만 받는다.
             // ② 붙은 뒤 뒤에서 받는 것. 다 받는 데 얼마나 걸리는지가 이 통화의 여유다.
-            let background = clips.backgroundURLs(mood: mood)
+            var background = clips.backgroundURLs(mood: mood)
+            if RelationshipStage.isGirlfriend(character.id) {
+                // 갈아입기용 다른 단계 대기 영상. **배경 줄에 넣는다** — 급하지 않고,
+                // 급한 통로에 넣으면 지금 트는 클립과 회선을 다툰다.
+                background += await otherStageIdles(characterID: cid, except: clips.stage)
+            }
+            // 이미 손에 있는 것은 줄에서 뺀다.
+            background = background.filter { !CallMediaCache.shared.isCached($0) }
             AppTrace.send("배경 다운로드 시작 \(background.count)편")
             CallMediaCache.shared.startDraining(background) { seconds, bytes, total in
                 AppTrace.send(String(
@@ -1558,11 +1861,86 @@ struct VideoCallView: View {
         // 기다리는 동안 사용자가 먼저 전송했을 수 있다. 이 검사가 없으면 오프닝이
         // 새 사용자 턴의 자막·히스토리를 뒤늦게 초기화한다.
         guard openingGeneration.accepts(generation), messages.isEmpty, !isSending else { return }
+        // 이 단계의 미리 만든 첫 대사 음성 주소를 챙긴다.
+        //
+        // `loadWardrobe` 에서 채우면 안 된다 — 그건 여자친구 단계에서만 도는 일이라
+        // 나머지 단계는 영영 비어 있었다. 진입 화면이 같은 응답을 보고 이미 파일을
+        // 받아 뒀으므로 여기서는 주소만 있으면 캐시에서 바로 나온다.
+        await loadOpeningAudioURL()
+
+        // 미리 만들어 둔 소리가 있으면 그걸 먼저 튼다.
+        //
+        // 첫 대사는 단계마다 고정된 문구라 미리 합성해 둘 수 있다. 그 자리에서
+        // 만들면 첫 소리까지 9~11초가 걸리는데, 받아 둔 것을 트면 0초다.
+        // 글자는 아래 스트림이 평소대로 흘려보낸다 — 소리만 앞당긴다.
+        playedPreparedOpening = playPreparedOpeningAudio()
         do {
             try await streamOpening(generation: generation)
+            // 미리 튼 소리가 없을 때만 서버 소리를 기다렸다가 대신 읽는다.
+            if !playedPreparedOpening { await speakGreetingIfServerStayedSilent() }
         } catch {
             // 첫 마디는 없어도 통화는 된다. 화면에 오류를 띄우지 않는다.
         }
+    }
+
+    /// 이 단계의 미리 만든 첫 대사 음성 주소를 가져온다.
+    private func loadOpeningAudioURL() async {
+        guard openingAudioURL == nil, let cid = Int(character.id),
+              let detail = try? await CharacterProfileAPI.fetch(characterID: cid)
+        else { return }
+        openingAudioURL = detail.stages
+            .first { $0.index == (activeStage?.index ?? 1) }?
+            .openingAudioURL
+    }
+
+    /// 미리 합성해 둔 첫 대사를 튼다. 받아 둔 것이 없으면 아무것도 안 하고 false.
+    ///
+    /// 회선(WebRTC)이 아니라 로컬 파일이라 회선이 안 붙어 있어도 들린다. 서버가 뒤늦게
+    /// 같은 말을 또 내면 겹치므로, 이걸 튼 판에서는 아래 대신읽기를 건너뛴다.
+    @discardableResult
+    private func playPreparedOpeningAudio() -> Bool {
+        guard let url = openingAudioURL else { return false }
+        // 아래는 주소를 손에 넣은 뒤의 재생만 맡는다. 가져오는 일은 `loadOpeningAudioURL`.
+        let playable = CallMediaCache.shared.playbackURL(for: url)
+        speak(playable)
+        // 입모양과 말하기 영상이 이 신호를 본다. 회선 소리가 아니므로 직접 알린다.
+        SpeechActivity.shared.expectSoon()
+        AppTrace.send("첫 마디 미리 만든 소리로 재생")
+        return true
+    }
+
+    /// 서버가 첫 마디를 소리로 내주지 않았을 때만 앱이 대신 읽힌다.
+    ///
+    /// 첫 마디는 판(run) 하나에 한 번만 만들어진다. 그 판이 열릴 때 음성 회선이 아직
+    /// 안 붙어 있었으면 `ttsClientId` 없이 생성되고, 그 뒤로는 **몇 번을 다시 불러도
+    /// 저장된 결과만 돌아온다** — 회선이 붙어 있어도 영영 조용하다. 판은 통화를 나가도
+    /// 남으므로 한 번 그렇게 만들어지면 그 판 내내 첫 인사가 무음이다.
+    ///
+    /// 그래서 소리가 안 오면 그때만 다리로 직접 던진다. 브릿지의 chat-svc 경로를 그대로
+    /// 쓰므로 성우 고르기도 서버와 같은 규칙을 탄다.
+    private func speakGreetingIfServerStayedSilent() async {
+        guard voice.isConnected else { return }
+        let text = messages.filter { !$0.fromMe }.map(\.text).joined(separator: " ")
+        guard !text.isEmpty else { return }
+        // 서버가 낼 것이면 이 사이에 온다. 먼저 울리면 그대로 둔다.
+        try? await Task.sleep(nanoseconds: 1_800_000_000)
+        guard !SpeechActivity.shared.isSpeaking else { return }
+
+        var request = URLRequest(
+            url: AppConfig.audioBridgeBaseURL
+                .appending(path: "/api/v1/tts/delivery/clients/\(voice.clientID)/utterances")
+        )
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "text": text,
+            // 핸들이 곧 chat-svc 슬러그다(원장에서 통일했다). 다리가 이 값으로 성우를 고른다.
+            "character_id": character.handle,
+        ])
+        SpeechActivity.shared.expectSoon()
+        _ = try? await URLSession.shared.data(for: request)
+        AppTrace.send("첫 마디 앱이 읽힘 (서버 무음)")
     }
 
     /// 오프닝 SSE 를 일반 턴과 **완전히 같은 경로로** 받는다.
@@ -1582,10 +1960,14 @@ struct VideoCallView: View {
         beginSubtitleTurn()
         subtitlePresenting = false
         let sentAt = Date()
+        // 미리 만든 소리를 이미 틀었으면 `ttsClientId` 를 안 보낸다.
+        //
+        // 보내면 서버도 같은 문장을 합성해 회선으로 밀어 넣고, 그러면 같은 말이 두 번
+        // 겹쳐 들린다. 소리를 낼 쪽은 하나여야 한다.
         let request = ConversationTurnRequest.opening(
             characterRef: character.id,
             // 회선이 붙어 있어야 첫 마디도 소리로 나간다.
-            ttsClientID: voice.isConnected ? voice.clientID : nil
+            ttsClientID: (voice.isConnected && !playedPreparedOpening) ? voice.clientID : nil
         )
         try await ConversationTurnStream(transport: ConversationStreamAPI.live).run(request: request) { effect in
             guard openingGeneration.accepts(generation) else { return }
@@ -1612,8 +1994,13 @@ struct VideoCallView: View {
 
     private func sendMessage() {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        // `isSending` 은 **접수 왕복**이 겹치는 것만 막는다(같은 글이 두 번 가는 것).
+        // 캐릭터가 말하는 중인지는 보지 않는다 — 그건 끼어들 수 있어야 한다.
         guard !trimmed.isEmpty, !isSending else { return }
 
+        // 아직 말하는 중에 끼어들었다. 하던 말을 끊는다 — 새 질문을 던졌는데 지난
+        // 답이 계속 흐르면 대화가 겹친다.
+        stopSpeech()
         invalidateOpening()
         beginSubtitleTurn()
         appendMessage(fromMe: true, text: trimmed)
@@ -1703,6 +2090,9 @@ struct VideoCallView: View {
     private func applyCallTurnEffect(_ effect: ConversationTurnEffect, sentAt: Date) {
         switch effect {
         case .accepted:
+            // 끼어들며 껐던 소리를 되살린다. 새 음성은 이 뒤에 오므로 옛 소리가
+            // 새어 나올 일이 없다.
+            voice.setMuted(false)
             break
         case .appendDraft(let delta, _):
             if !streamedThisTurn {
@@ -1750,11 +2140,12 @@ struct VideoCallView: View {
                 }
                 let turn = turnSeq
                 subtitlePresenting = true
+                // 자막을 그리기 **전에** 고르러 보낸다 — 아래 이유는 아래 경로와 같다.
+                pickFollowupClip(for: whole)
                 Task { @MainActor in
                     guard await presentCanonicalSubtitle(whole, turn: turn) else { return }
                     speechDispatchDone = true
                     finishIfTurnsExhausted()
-                    pickFollowupClip(for: whole)
                 }
                 return
             }
@@ -1763,6 +2154,13 @@ struct VideoCallView: View {
             // 9초짜리다. 지금 정본으로 갈아치우면 읽는 도중에 글자가 통째로 튀어
             // "주르르륵" 이 깨진다. 남은 글자를 다 흘려보낸 뒤에 맞춘다.
             pacer.finishInput()
+            // **자막을 다 흘리기 전에** 고르러 보낸다.
+            //
+            // 정본(`whole`)은 지금 이미 손에 있다. 그런데 이 호출이 `drain()` 뒤에
+            // 있던 탓에, 자막이 다 그려질 때까지(5.5자/초라 12초쯤) 요청조차 나가지
+            // 않았다. 추론 2초가 그 12초 **뒤에** 붙어서, 말이 다 끝나고 한참 있다가
+            // 몸짓이 나왔다. 여기서 보내면 그 2초가 말하는 시간 안에 묻힌다.
+            pickFollowupClip(for: whole)
             let turn = turnSeq
             Task { @MainActor in
                 await pacer.drain()
@@ -1786,7 +2184,6 @@ struct VideoCallView: View {
                 subtitlePresenting = false
                 speechDispatchDone = true
                 finishIfTurnsExhausted()
-                pickFollowupClip(for: whole)
             }
         }
     }
@@ -1942,6 +2339,30 @@ struct VideoCallView: View {
         // 클립 선택을 따로 부르게 되면서 `response` 를 참조할 수도 없어 걷어냈다.
     }
 
+    /// 하던 말을 끊는다. 사용자가 끼어들었을 때 부른다.
+    ///
+    /// 소리는 WebRTC 로 들어오고, 서버는 이미 보낸 것을 못 멈춘다 — 오디오 브릿지에
+    /// 중단 API 가 없다. 그래서 **받는 쪽에서 트랙을 끈다.** 남은 소리는 계속 흘러오지만
+    /// 재생되지 않고 버려지고, 다음 턴이 접수되면 다시 켠다.
+    private func stopSpeech() {
+        speechChain?.cancel()
+        speechChain = nil
+        speechPlayer?.pause()
+        speechPlayer = nil
+        AppTrace.send("끼어들기 — 하던 말 끊음")
+        voice.setMuted(true)
+        // 화면도 그 자리에서 말이 끝난 것으로 본다 — 입도 멈추고 말하기 영상도 끊긴다.
+        SpeechActivity.shared.noteRemaining(0)
+        speechDispatchDone = true
+        if followupKind == "speaking" {
+            playingFollowup = nil
+            followupURL = nil
+            followupKind = nil
+        }
+        // 다음 소리는 기다리지 않고 그대로 튼다.
+        pickedFor = nil
+    }
+
     /// 이번 턴의 음성을 재생한다.
     ///
     /// 발화 영상 길이는 여전히 글자 수로 추정한다. 오디오를 로드해야 정확한 길이를 알 수
@@ -2028,7 +2449,6 @@ struct VideoCallView: View {
     /// 새 사용자 발화·오프닝·결말이 시작되면 펼치기 범위를 새 대화 턴으로 바꾼다.
     private func beginSubtitleTurn() {
         replyHistory.beginTurn()
-        isTurnHistoryExpanded = false
     }
 
     private func invalidateOpening() {
@@ -2043,10 +2463,14 @@ struct VideoCallView: View {
     /// 아무 일도 일어나지 않아서, 더 보낼 수도 고백할 수도 없는 화면에 갇혔다
     /// — 성공은 고백으로만 났고 실패는 아예 날 길이 없었다.
     private func finishIfTurnsExhausted() {
-        guard result == nil, !finishing, !didConfess, turnsExhausted else { return }
+        guard result == nil, !finishing, !wrappingUp, !didConfess, turnsExhausted else { return }
         // 마지막 대사를 읽을 틈을 준다. 답이 뜨자마자 결과로 덮으면 무슨 말을
         // 들었는지 모른 채 통화가 끝난다.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+            // 정산은 chat-svc 가 4축을 재는 일이라 수십 초가 걸리기도 한다. 그동안
+            // 화면이 통화 그대로면 "왜 아무 일도 안 일어나지"가 되고, 결과가 뜨는
+            // 순간에는 통화가 언제 끝났는지 모른 채 훅 넘어간 것처럼 보인다.
+            wrappingUp = true
             finishConversation()
         }
     }

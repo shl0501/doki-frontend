@@ -48,12 +48,19 @@ struct dokilabsApp: App {
 
 private struct AppRootView: View {
     @Bindable var authManager: AuthManager
+    /// 서버 설정을 받은 뒤 결정된다. 구버전 차단은 로그인보다 앞선다.
+    @State private var updateRequired = false
 
     var body: some View {
         Group {
-            if authManager.needsTermsConsent {
+            if updateRequired {
+                ForceUpdateView()
+            } else if authManager.needsTermsConsent {
                 // 로그인은 됐지만 필수 약관 동의 전 — 앱 진입을 막고 동의부터 받는다.
                 TermsConsentView()
+            } else if authManager.needsProfileSetup {
+                // 동의는 끝났지만 닉네임이 없다 — 프로필을 받고서 들여보낸다.
+                ProfileSetupView()
             } else if authManager.canAccessApp {
                 ContentView()
             } else {
@@ -63,5 +70,21 @@ private struct AppRootView: View {
         .environment(authManager)
         .animation(.easeInOut(duration: 0.2), value: authManager.canAccessApp)
         .animation(.easeInOut(duration: 0.2), value: authManager.needsTermsConsent)
+        // 푸시 권한은 로그인 화면이 아니라 **앱에 실제로 들어온 순간** 묻는다.
+        .onAppear {
+            if authManager.canAccessApp { PushService.shared.requestPermissionIfNeeded() }
+        }
+        .onChange(of: authManager.canAccessApp) { _, can in
+            if can { PushService.shared.requestPermissionIfNeeded() }
+        }
+        .task {
+            // 서버 운영 설정(약관·가격·게임 규칙·최소 버전)이 원본이다. 받아 온 뒤
+            // 구버전 차단과 재동의 게이트를 한 번에 판정한다.
+            async let config: Void = RemoteConfig.refresh()
+            await TermsCache.shared.refresh()
+            await config
+            updateRequired = ForceUpdateView.isUpdateRequired
+            authManager.refreshTermsConsentGate()
+        }
     }
 }

@@ -112,7 +112,20 @@ struct VideoThumbnailView: View {
                     image = hit
                     return
                 }
-                image = await VideoThumbnailCache.shared.thumbnail(forRemote: remoteURL)
+                // 원격 영상에서 첫 프레임을 뽑는 건 자주 실패한다 — 앞부분을 받아 디코딩해야
+                // 하는데 여러 칸이 한꺼번에 그러면 밀린다. 예전에는 실패하면 그걸로 끝이라
+                // (`try?` 가 nil 로 삼키고 `.task(id:)` 는 키가 그대로라 다시 안 돈다)
+                // 그 칸만 영영 색 배경으로 남았다. 그래서 몇 번 더 시도한다.
+                for attempt in 0..<4 {
+                    if let made = await VideoThumbnailCache.shared.thumbnail(forRemote: remoteURL) {
+                        image = made
+                        return
+                    }
+                    if Task.isCancelled { return }
+                    // 실패는 대개 회선이 붐벼서다. 점점 뜸하게 다시 묻는다.
+                    try? await Task.sleep(for: .seconds(1 << attempt))
+                    if Task.isCancelled { return }
+                }
                 return
             }
             guard let resourceName else { return }

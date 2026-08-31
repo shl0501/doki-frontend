@@ -3,8 +3,18 @@ import Foundation
 /// 약관 동의 기록. 지금은 기기(UserDefaults)에만 저장하고, 백엔드 동의 API 가
 /// 생기면 record(...) 안에서 서버 전송을 추가한다.
 enum ConsentStore {
-    /// 약관 문구가 바뀌어 재동의가 필요해지면 이 값을 올린다.
-    static let currentVersion = 1
+    private static let serverVersionKey = "dokilabs.consent.serverVersion"
+
+    /// 재동의 기준 버전. 서버(GET /api/v1/terms 의 consent_version)가 원본이고,
+    /// 아직 못 받아 왔으면 1 로 본다 — 약관 개정은 서버 DB 에 새 버전 행을
+    /// 추가하는 것으로 전 사용자 재동의를 트리거한다.
+    static var currentVersion: Int {
+        max(1, UserDefaults.standard.integer(forKey: serverVersionKey))
+    }
+
+    static func updateServerConsentVersion(_ version: Int) {
+        UserDefaults.standard.set(version, forKey: serverVersionKey)
+    }
 
     struct Record: Codable {
         let version: Int

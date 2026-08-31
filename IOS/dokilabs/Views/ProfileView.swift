@@ -3,6 +3,8 @@ import SwiftUI
 
 struct ProfileView: View {
     let character: Character
+    @State private var showsReport = false
+    @State private var showsBlockConfirm = false
     let onBack: () -> Void
     let onChat: () -> Void
     let onVideoCall: () -> Void
@@ -310,7 +312,8 @@ struct ProfileView: View {
 
     /// 통화 1회(도전) 비용. 과금이 아직 구현 전이라 임시값 —
     /// 서버가 가격을 내려주면 이 상수 대신 그 값을 쓴다.
-    private static let callCreditCost = 100
+    // 서버 app_config(price.call_credit_cost)가 원본. 앱에 가격을 박아 두지 않는다.
+    private static var callCreditCost: Int { PricingConfig.value("call_credit_cost") }
 
     /// 현재 스테이지(1~3). 서버가 아직 안 내려주므로 nil = 아직 도전 전.
     /// GET /characters/{id}에 stage가 생기면 이 한 줄만 바꾸면 된다.
@@ -626,7 +629,9 @@ struct ProfileView: View {
 
     @ViewBuilder
     private var allTab: some View {
-        if isLoadingPosts || isLoadingShorts, feedTiles.isEmpty {
+        // 숏츠 로딩은 더 이상 이 탭을 좌우하지 않는다 — 게시물만 띄우므로,
+        // 숏츠를 기다리면 이미 받은 게시물이 있는데도 스피너가 돈다.
+        if isLoadingPosts, feedTiles.isEmpty {
             ProgressView()
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 32)
@@ -692,14 +697,18 @@ struct ProfileView: View {
         }
     }
 
-    /// 게시글과 숏츠를 올린 순서대로(최신 먼저) 한 줄에 세운다.
+    /// 갤러리 게시글만 올린 순서대로(최신 먼저) 세운다.
+    ///
+    /// 숏츠는 여기 넣지 않는다. 한 영상을 게시글과 숏츠로 함께 올리면 둘이 같은
+    /// 파일을 가리켜서, 합쳐 놓으면 프로필 그리드에 같은 영상이 두 번 뜬다.
+    /// 숏츠는 숏츠 탭에서 보는 것으로 두고, 프로필은 게시물만 보여 준다.
     ///
     /// 시각이 없는 항목은 뒤로 보낸다. 앞에 두면 서버가 값을 안 준 것들이 최신인 척
     /// 맨 위를 차지한다.
     private var feedTiles: [ProfileTile] {
         // 숏츠는 공개 범위가 없다(전부 공개). 전용은 갤러리 글에서만 나온다.
         let open = posts.filter { !$0.isGirlfriendOnly }
-        return sortedByRecency(open.map(ProfileTile.post) + shorts.map(ProfileTile.short))
+        return sortedByRecency(open.map(ProfileTile.post))
     }
 
     /// 여자친구만 볼 수 있는 글. 잠겨 있어도 개수는 세어 탭에 띄운다 —
@@ -733,9 +742,50 @@ struct ProfileView: View {
             }
             .buttonStyle(.plain)
             Spacer()
+
+            // 신고·차단 — App Store 1.2. 캐릭터 단위 조치의 진입점.
+            Menu {
+                Button(role: .destructive) {
+                    showsReport = true
+                } label: {
+                    Label("신고하기", systemImage: "exclamationmark.bubble")
+                }
+                Button(role: .destructive) {
+                    showsBlockConfirm = true
+                } label: {
+                    Label("이 캐릭터 차단", systemImage: "hand.raised")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(.black.opacity(0.4), in: Circle())
+            }
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 10)
         .padding(.top, 8)
+        .sheet(isPresented: $showsReport) {
+            ReportSheet(target: .character, targetID: Int(character.id) ?? 0)
+        }
+        .confirmationDialog(
+            "\(character.name.withParticle("을", "를")) 차단할까요?",
+            isPresented: $showsBlockConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("차단하기", role: .destructive) {
+                guard let cid = Int(character.id) else { return }
+                Task {
+                    if await ModerationAPI.block(characterID: cid) {
+                        onBack()
+                    }
+                }
+            }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("차단하면 이 캐릭터의 콘텐츠가 더 이상 표시되지 않습니다. 설정 > 차단 목록에서 해제할 수 있습니다.")
+        }
     }
 
     /// 채팅은 여자친구가 되어야 열린다. 잠겼을 때는 회색으로 비활성처럼 보이되,
@@ -1223,38 +1273,30 @@ private struct GalleryViewer: View {
                     }
                 }
                 .padding(.trailing, 24)
-                // 캡션 바(하단 44 + 높이)에 겹치지 않게 그 위로 띄운다.
-                .padding(.bottom, 120)
+                // 하트(하단 44 + 높이 44) 바로 위에 놓는다.
+                .padding(.bottom, 100)
             }
 
             // 눌러서 멈췄을 때만 표시한다. 자동으로 멈춘 건 화면 밖이라 보일 일이 없다.
             PausedIndicator(isPaused: pausedByTap && currentItem(post)?.isVideo == true)
 
+            // 글 없이 사진·영상만 보여 준다. 예전에는 캡션과 하트를 검은 막대에 함께
+            // 얹었는데, 글을 쓰지 않기로 하면서 막대까지 걷어 냈다 — 글이 빠진 자리에
+            // 하트 하나만 얹힌 막대가 남으면 빈 상자처럼 보인다.
             VStack {
                 Spacer()
-                HStack(alignment: .top, spacing: 14) {
-                    if let caption = post.caption, !caption.isEmpty {
-                        Text(caption)
-                            .font(.app(14))
-                            .foregroundStyle(.white)
-                            .lineSpacing(4)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        Spacer()
-                    }
-
+                HStack {
+                    Spacer()
                     Button { like(post) } label: {
                         Image(systemName: likedIDs.contains(post.id) ? "heart.fill" : "heart")
-                            .font(.system(size: 22, weight: .semibold))
+                            .font(.system(size: 24, weight: .semibold))
                             .foregroundStyle(likedIDs.contains(post.id) ? .pink : .white)
+                            .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                             .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 18))
-                .padding(.horizontal, 20)
+                .padding(.trailing, 24)
                 .padding(.bottom, 44)
             }
         }

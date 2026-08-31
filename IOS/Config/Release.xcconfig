@@ -1,4 +1,6 @@
 #include? "Secrets.xcconfig"
 #include "Signing.xcconfig"
 
-API_BASE_URL = https:/$()/api.dokilabs.com
+API_BASE_URL = https:/$()/api.shl0501.store
+GATEWAY_BASE_URL = https:/$()/gw.shl0501.store
+AUDIO_BRIDGE_BASE_URL = https:/$()/bridge.shl0501.store

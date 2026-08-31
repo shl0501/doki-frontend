@@ -1,10 +1,15 @@
 import SwiftUI
+import UserNotifications
 
 /// 설정 > 알림 설정. 마케팅 수신 동의 토글과 시스템 알림 설정 진입.
 struct NotificationSettingsView: View {
     @Environment(AuthManager.self) private var authManager
     @Environment(\.dismiss) private var dismiss
     @State private var marketingOptIn = false
+    /// OS 푸시 권한 상태. 꺼져 있으면 어떤 알림도 안 오니 눈에 띄게 보여 준다.
+    @State private var pushStatus: UNAuthorizationStatus?
+    /// 마케팅은 켰는데 OS 푸시가 꺼져 있다 — 받을 수 없다는 걸 그 자리에서 알린다.
+    @State private var showsPushOffAlert = false
 
     var body: some View {
         NavigationStack {
@@ -12,6 +17,8 @@ struct NotificationSettingsView: View {
                 VStack(spacing: 10) {
                     if let memberId = authManager.currentMember?.id {
                         marketingToggle(memberId: memberId)
+                    } else {
+                        guestNotice
                     }
                     systemSettingsRow
                 }
@@ -33,6 +40,20 @@ struct NotificationSettingsView: View {
                     marketingOptIn = ConsentStore.record(memberId: memberId)?.marketingOptIn ?? false
                 }
             }
+            .task {
+                pushStatus = await UNUserNotificationCenter.current()
+                    .notificationSettings().authorizationStatus
+            }
+            .alert("알림이 꺼져 있어요", isPresented: $showsPushOffAlert) {
+                Button("설정 열기") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                Button("나중에", role: .cancel) {}
+            } message: {
+                Text("수신 동의는 저장됐지만, iOS 알림이 꺼져 있어 소식을 받을 수 없어요. 설정에서 알림을 켜 주세요.")
+            }
         }
     }
 
@@ -53,6 +74,10 @@ struct NotificationSettingsView: View {
                 .tint(AppTheme.accentBlue)
                 .onChange(of: marketingOptIn) { _, newValue in
                     ConsentStore.setMarketingOptIn(memberId: memberId, newValue)
+                    // 동의(법적)와 푸시 권한(OS)은 별개다 — 켰는데 못 받는 상태면 알려 준다.
+                    if newValue, pushStatus == .denied {
+                        showsPushOffAlert = true
+                    }
                 }
         }
         .padding(.horizontal, 16)
@@ -63,6 +88,24 @@ struct NotificationSettingsView: View {
         }
     }
 
+    /// 게스트는 계정이 없어 마케팅 수신을 관리할 수 없다. 이유를 보여 준다.
+    private var guestNotice: some View {
+        Text("로그인하면 마케팅 수신 설정을 관리할 수 있어요")
+            .font(.app(13))
+            .foregroundStyle(AppTheme.secondaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(AppTheme.mutedFill, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var pushStatusLabel: (text: String, color: Color) {
+        switch pushStatus {
+        case .authorized, .provisional, .ephemeral: ("허용됨", AppTheme.callGreen)
+        case .denied: ("꺼짐", AppTheme.urgentRed)
+        default: ("미설정", AppTheme.secondaryText)
+        }
+    }
+
     private var systemSettingsRow: some View {
         Button {
             // 푸시 허용 여부는 OS 가 관리한다. 앱에서 바꿀 수 없어 설정 앱으로 보낸다.
@@ -70,16 +113,25 @@ struct NotificationSettingsView: View {
                 UIApplication.shared.open(url)
             }
         } label: {
-            HStack {
+            HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("시스템 알림 설정")
+                    Text("푸시 알림")
                         .font(.app(14, weight: .semibold))
                         .foregroundStyle(AppTheme.primaryText)
-                    Text("푸시 알림 허용 여부는 iOS 설정에서 변경")
+                    Text(pushStatus == .denied
+                         ? "꺼져 있어요 — iOS 설정에서 켤 수 있어요"
+                         : "허용 여부는 iOS 설정에서 변경")
                         .font(.app(12))
                         .foregroundStyle(AppTheme.secondaryText)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+
+                Text(pushStatusLabel.text)
+                    .font(.app(12, weight: .bold))
+                    .foregroundStyle(pushStatusLabel.color)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(pushStatusLabel.color.opacity(0.12), in: Capsule())
 
                 Image(systemName: "arrow.up.right")
                     .font(.system(size: 12, weight: .semibold))

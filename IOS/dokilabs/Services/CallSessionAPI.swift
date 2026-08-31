@@ -4,6 +4,12 @@ import Foundation
 ///
 /// 시작할 때 서버가 "이번 판이 몇 단계에 도전하는지"를 박아 두고, 끝낼 때 성패를 받아
 /// 성공이면 그 단계까지 관계를 올린다. 올리는 건 서버가 하고, 앱은 결과를 받아 쓰기만 한다.
+/// 통화를 열지 못한 이유 중, 앱이 **다르게 대응해야 하는** 것.
+enum CallSessionError: Error {
+    /// 게스트 체험 분량을 다 썼다. 가입하면 이어서 할 수 있다.
+    case guestLimitReached(limit: Int)
+}
+
 enum CallSessionAPI {
     struct Session: Decodable {
         let callID: Int
@@ -61,7 +67,12 @@ enum CallSessionAPI {
 
         var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: path))
         request.httpMethod = "POST"
-        request.timeoutInterval = 15
+        // 통화 종료는 chat-svc 정산(4축 평가)을 동기로 기다린다. 실측 15.7초가 나와
+        // 15초 타임아웃에 매번 걸렸고, 그때마다 `catch` 로 빠져 판정도 결말 영상 URL 도
+        // 못 받았다 — 캐릭터마다 다른 영상이 있는데 번들 기본본만 떴다.
+        //
+        // 서버의 `CHAT_SVC_TURN_TIMEOUT_SECONDS` 가 45초라 그보다 넉넉히 잡는다.
+        request.timeoutInterval = 60
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token = TokenStore.accessToken {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -69,10 +80,20 @@ enum CallSessionAPI {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard
-            let http = response as? HTTPURLResponse,
-            (200..<300).contains(http.statusCode)
-        else { throw URLError(.badServerResponse) }
+        guard let http = response as? HTTPURLResponse else {
+            throw URLError(.badServerResponse)
+        }
+        // 게스트가 체험 분량을 다 썼다. 다른 실패와 섞으면 "통화가 안 된다"로 보이고,
+        // 정작 가입하면 된다는 것을 알릴 수 없다.
+        if http.statusCode == 403,
+           let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let detail = body["detail"] as? [String: Any],
+           (detail["code"] as? String) == "GUEST_CALL_LIMIT_REACHED" {
+            throw CallSessionError.guestLimitReached(limit: detail["limit"] as? Int ?? 3)
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
         return try JSONDecoder().decode(T.self, from: data)
     }
 }

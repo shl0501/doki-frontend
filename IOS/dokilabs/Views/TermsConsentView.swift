@@ -168,10 +168,12 @@ struct TermsConsentView: View {
 /// 약관 본문. 시트(TermsDocumentView)와 설정의 내비게이션 푸시가 같이 쓴다.
 struct TermsDocumentContent: View {
     let document: TermsDocument
+    // 서버에서 받은 본문이 우선이고, 아직 없으면 번들 폴백이 보인다.
+    @State private var cache = TermsCache.shared
 
     var body: some View {
         ScrollView {
-            Text(document.body)
+            Text(cache.body(for: document))
                 .font(.app(14))
                 .foregroundStyle(AppTheme.primaryText)
                 .lineSpacing(6)

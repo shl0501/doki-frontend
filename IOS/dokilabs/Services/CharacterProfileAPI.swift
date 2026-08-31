@@ -6,6 +6,22 @@ import Foundation
 ///
 /// 이름과 잠금 여부를 **서버가 준다.** 예전에는 앱이 이름 배열을 들고 있었는데
 /// 항목이 3개뿐이라 이하은의 특전(4단계)은 표시할 이름이 없었다.
+/// 통화에 들어가기 전 넘겨 읽는 소개 한 장.
+///
+/// 서버가 장 단위로 내려준다. 문구만 고치는 일이 앱 배포를 기다리지 않게 하려고
+/// 앱 안에 박아 두지 않았다 — 비어 있으면 예전처럼 `story` 로 떨어진다.
+struct StageIntroPage: Decodable, Equatable, Identifiable {
+    let page: Int
+    let title: String
+    /// 제목 아래 한 줄. 없는 장이 더 많다.
+    let body: String?
+    /// 이 장에 깔 사진. 없으면 그 단계 사진을 쓴다.
+    let image: String?
+
+    var id: Int { page }
+    var imageURL: URL? { image.flatMap(URL.init(string:)) }
+}
+
 struct CallStageOption: Decodable, Identifiable, Equatable {
     let index: Int
     let label: String
@@ -19,17 +35,28 @@ struct CallStageOption: Decodable, Identifiable, Equatable {
 
     /// 이 단계의 이야기(서버 글). 없으면 앱이 제 안의 기본 문구로 떨어진다.
     let story: String?
+    /// 캐릭터가 통화를 열며 던지는 고정 첫 마디.
+    let opening: String?
+    /// 그 첫 마디를 미리 합성해 둔 소리. 진입 화면에서 받아 두었다가 통화가
+    /// 열리는 순간 바로 튼다 — 그 자리에서 합성하면 첫 소리까지 9~11초가 걸린다.
+    let openingAudio: String?
+    /// 넘겨 읽는 소개. 비어 있으면 `story` 로 떨어진다.
+    /// 옵셔널인 이유는 구버전 서버 때문이다 — 키가 없으면 디코딩 전체가 깨진다.
+    let intro: [StageIntroPage]?
 
     var id: Int { index }
     var isBonus: Bool { kind == "bonus" }
     var preview: URL? { previewURL.flatMap(URL.init(string:)) }
     var photo: URL? { photoURL.flatMap(URL.init(string:)) }
+    var introPages: [StageIntroPage] { (intro ?? []).sorted { $0.page < $1.page } }
+    var openingAudioURL: URL? { openingAudio.flatMap(URL.init(string:)) }
 
     enum CodingKeys: String, CodingKey {
         case index, label, kind, unlocked
         case previewURL = "preview_url"
         case photoURL = "photo_url"
-        case story
+        case story, opening, intro
+        case openingAudio = "opening_audio"
     }
 }
 

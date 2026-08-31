@@ -5,6 +5,11 @@ struct SettingsDetailView: View {
     @State private var showsTermsPolicies = false
     @State private var showsAccountSettings = false
     @State private var showsNotificationSettings = false
+    @State private var showsBlockedList = false
+    @State private var showsNotices = false
+    @State private var showsAppInfo = false
+    @State private var showsPrivacyDoc = false
+    @State private var showsSignOutConfirm = false
 
     let onBack: () -> Void
 
@@ -33,6 +38,18 @@ struct SettingsDetailView: View {
         .sheet(isPresented: $showsNotificationSettings) {
             NotificationSettingsView()
         }
+        .sheet(isPresented: $showsBlockedList) {
+            BlockedListView()
+        }
+        .sheet(isPresented: $showsNotices) {
+            NoticeListView()
+        }
+        .sheet(isPresented: $showsAppInfo) {
+            AppInfoView()
+        }
+        .sheet(isPresented: $showsPrivacyDoc) {
+            TermsDocumentView(document: .privacyPolicy)
+        }
     }
 
     private var header: some View {
@@ -51,18 +68,52 @@ struct SettingsDetailView: View {
 
             Spacer()
 
-            Button {
-                authManager.signOut()
-            } label: {
-                Text("로그아웃")
-                    .font(.app(13, weight: .semibold))
-                    .foregroundStyle(AppTheme.urgentRed)
+            if authManager.isGuest {
+                // 게스트에게 "로그아웃"은 어색하다 — 로그인 화면으로 보내는 버튼이다.
+                Button {
+                    authManager.signOut()
+                } label: {
+                    Text("로그인하기")
+                        .font(.app(13, weight: .semibold))
+                        .foregroundStyle(AppTheme.accentBlue)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button {
+                    showsSignOutConfirm = true
+                } label: {
+                    Text("로그아웃")
+                        .font(.app(13, weight: .semibold))
+                        .foregroundStyle(AppTheme.urgentRed)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 12)
+        // 오터치 한 번에 세션이 날아가지 않게 한 번 묻는다.
+        // alert 로 띄운다. confirmationDialog 는 iOS 26 에서 누른 자리에 붙는 팝오버로
+        // 그려지는데, 그러면 목록을 덮고 취소 버튼이 아예 사라진다.
+        .alert("로그아웃할까요?", isPresented: $showsSignOutConfirm) {
+            Button("취소", role: .cancel) {}
+            Button("로그아웃", role: .destructive) {
+                authManager.signOut()
+            }
+        } message: {
+            Text("다시 로그인하면 이어서 쓸 수 있어요.")
+        }
+    }
+
+    /// 고객센터 — 문의 메일을 연다. 주소는 서버 설정(app_config)이 원본이다.
+    private func openSupportMail() {
+        Task {
+            let email = await SystemAPI.config()["support_email"] ?? SystemAPI.fallbackSupportEmail
+            let subject = "dokilabs 문의"
+            if let url = URL(string: "mailto:\(email)?subject=\(subject.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? subject)") {
+                await UIApplication.shared.open(url)
+            }
+        }
     }
 
     private func sectionView(_ section: SettingsDetailSection) -> some View {
@@ -87,6 +138,11 @@ struct SettingsDetailView: View {
             case "약관 및 정책": showsTermsPolicies = true
             case "계정 설정": showsAccountSettings = true
             case "알림 설정": showsNotificationSettings = true
+            case "차단 목록": showsBlockedList = true
+            case "공지사항": showsNotices = true
+            case "앱 정보": showsAppInfo = true
+            case "개인정보 보호": showsPrivacyDoc = true
+            case "고객센터": openSupportMail()
             default: break
             }
         } label: {

@@ -23,8 +23,25 @@ final class PushService: NSObject {
         Messaging.messaging().delegate = self
         UNUserNotificationCenter.current().delegate = self
 
+        // 여기서 권한 팝업을 띄우지 않는다 — 로그인 화면부터 다짜고짜 물으면
+        // 거부율만 오른다. 이미 허용된 기기만 조용히 APNs 등록을 잇는다.
+        // 팝업은 requestPermissionIfNeeded() 가 앱 진입 후에 띄운다.
         Task {
-            let granted = (try? await UNUserNotificationCenter.current()
+            let status = await UNUserNotificationCenter.current()
+                .notificationSettings().authorizationStatus
+            if status == .authorized || status == .provisional {
+                await MainActor.run { UIApplication.shared.registerForRemoteNotifications() }
+            }
+        }
+    }
+
+    /// 아직 한 번도 안 물었으면 권한 팝업을 띄운다. 앱에 실제로 들어온 뒤에 부른다.
+    /// 이미 허용/거부된 상태면 아무 일도 하지 않는다 — OS 는 재질문을 허용하지 않는다.
+    func requestPermissionIfNeeded() {
+        Task {
+            let center = UNUserNotificationCenter.current()
+            guard await center.notificationSettings().authorizationStatus == .notDetermined else { return }
+            let granted = (try? await center
                 .requestAuthorization(options: [.alert, .sound, .badge])) ?? false
             guard granted else { return }
             await MainActor.run { UIApplication.shared.registerForRemoteNotifications() }

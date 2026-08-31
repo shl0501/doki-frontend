@@ -253,7 +253,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# 크래시 리포트에 심볼을 붙이려면 dSYM 을 올려야 한다.\n# 없으면 스택이 주소만 나와 읽을 수 없다. SPM 경로는 빌드마다 달라 찾아서 실행한다.\nRUN=$(find \"${BUILD_DIR%Build/*}SourcePackages/checkouts\" -name upload-symbols -type f 2>/dev/null | head -1)\nif [ -z \"$RUN\" ]; then echo \"warning: upload-symbols 없음 — dSYM 업로드 건너뜀\"; exit 0; fi\n\"$RUN\" -gsp \"${PROJECT_DIR}/dokilabs/GoogleService-Info.plist\" -p ios \"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}\"\n";
+			shellScript = "# 크래시 리포트에 심볼을 붙이려면 dSYM 을 올려야 한다.\n# 시뮬레이터·Debug 빌드는 배포 심볼이 아니며 업로드가 테스트를 네트워크에 묶으므로 건너뛴다.\nif [ \"${PLATFORM_NAME}\" = \"iphonesimulator\" ] || [ \"${CONFIGURATION}\" != \"Release\" ]; then echo \"Crashlytics dSYM 업로드 건너뜀\"; exit 0; fi\n# 없으면 스택이 주소만 나와 읽을 수 없다. SPM 경로는 빌드마다 달라 찾아서 실행한다.\nRUN=$(find \"${BUILD_DIR%Build/*}SourcePackages/checkouts\" -name upload-symbols -type f 2>/dev/null | head -1)\nif [ -z \"$RUN\" ]; then echo \"warning: upload-symbols 없음 — dSYM 업로드 건너뜀\"; exit 0; fi\n\"$RUN\" -gsp \"${PROJECT_DIR}/dokilabs/GoogleService-Info.plist\" -p ios \"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

@@ -11,14 +11,16 @@ import SwiftUI
 /// `POST /api/v1/characters/{id}/morning-call` 이 생기면 `MorningCallStore` 의
 /// 저장·삭제만 그 호출로 바꾸면 화면은 그대로 쓴다.
 enum MorningCall {
-    /// 캐릭터 한 명당 월 구독료(원). 서버가 가격을 내려주면 이 상수 대신 그 값을 쓴다.
-    static let monthlyPrice = 4_900
+    /// 캐릭터 한 명당 월 구독료(원). 서버 app_config(price.morning_call_monthly)가 원본이다.
+    static var monthlyPrice: Int { PricingConfig.value("morning_call_monthly") }
 
     static var priceLabel: String { "월 \(monthlyPrice.formatted())원" }
 
-    /// 기본 기상 시각 — 오전 7시.
-    /// 처음 켜는 사람에게 시각부터 고르게 하면 그 자리에서 이탈한다. 흔한 값을 미리 넣어 둔다.
-    static let defaultSchedule = MorningCallSchedule(hour: 7, minute: 0)
+    /// 기본 기상 시각. 처음 켜는 사람에게 시각부터 고르게 하면 그 자리에서 이탈한다.
+    /// 흔한 값을 서버 설정(game.morning_call_default_hour)에서 받아 미리 넣어 둔다.
+    static var defaultSchedule: MorningCallSchedule {
+        MorningCallSchedule(hour: RemoteConfig.int("game.morning_call_default_hour", fallback: 7), minute: 0)
+    }
 
     /// 여러 명을 구독했을 때 이번 달 청구액.
     static func monthlyTotalLabel(count: Int) -> String {

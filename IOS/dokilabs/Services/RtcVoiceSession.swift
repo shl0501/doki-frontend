@@ -118,6 +118,27 @@ final class RtcVoiceSession: NSObject, ObservableObject {
         }
     }
 
+    /// 지금 들어오는 소리를 끊는다(`true`) / 다시 듣는다(`false`).
+    ///
+    /// **이미 게이트웨이로 넘어간 소리는 서버 쪽에서 못 멈춘다** — 오디오 브릿지에
+    /// 중단 API 가 없다. 대신 받는 쪽에서 트랙을 끄면 그 자리에서 조용해진다.
+    /// 남은 소리는 계속 흘러오지만 재생되지 않고 버려진다.
+    ///
+    /// 사용자가 끼어들었을 때 부르고, 다음 턴이 접수되면 다시 켠다.
+    func setMuted(_ muted: Bool) {
+        guard let peer else {
+            trace("소리 \(muted ? "끔" : "켬") 실패 — 회선 없음")
+            return
+        }
+        var touched = 0
+        for receiver in peer.receivers {
+            guard let track = receiver.track as? RTCAudioTrack else { continue }
+            track.isEnabled = !muted
+            touched += 1
+        }
+        trace("소리 \(muted ? "끔" : "켬") 트랙=\(touched) 수신기=\(peer.receivers.count)")
+    }
+
     func close() {
         peer?.close()
         peer = nil

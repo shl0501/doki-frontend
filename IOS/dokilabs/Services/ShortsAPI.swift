@@ -14,6 +14,12 @@ struct ShortsFeedItem: Decodable, Identifiable, Equatable {
     let caption: String?
     let sound: String?
     let videoURL: String?
+    /// "video" 또는 "image". 사진 게시글도 쇼츠로 나오므로, 재생기를 쓸지
+    /// 그림 한 장을 그릴지 이 값으로 가른다. 예전 서버는 안 주므로 기본은 video 다.
+    let mediaType: String
+    /// 원본 크기. 목록을 원본 비율대로 놓는 데 쓴다. 서버가 모르면 nil 이다.
+    let width: Int?
+    let height: Int?
     /// 목록·그리드용 정지 이미지. 없으면 영상 첫 프레임을 뽑아 쓴다.
     let thumbnailURL: String?
     /// 화질 변형 {이름: URL}. original 은 원본, standard 는 압축본.
@@ -32,6 +38,8 @@ struct ShortsFeedItem: Decodable, Identifiable, Equatable {
         case handle
         case profilePhotoURL = "profile_photo_url"
         case videoURL = "video_url"
+        case mediaType = "media_type"
+        case width, height
         case thumbnailURL = "thumbnail_url"
         case variants
         case likeCount = "like_count"
@@ -49,6 +57,9 @@ struct ShortsFeedItem: Decodable, Identifiable, Equatable {
         sound = try c.decodeIfPresent(String.self, forKey: .sound)
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt)
         videoURL = try c.decodeIfPresent(String.self, forKey: .videoURL)
+        mediaType = try c.decodeIfPresent(String.self, forKey: .mediaType) ?? "video"
+        width = try c.decodeIfPresent(Int.self, forKey: .width)
+        height = try c.decodeIfPresent(Int.self, forKey: .height)
         thumbnailURL = try c.decodeIfPresent(String.self, forKey: .thumbnailURL)
         variants = try c.decodeIfPresent([String: String].self, forKey: .variants) ?? [:]
         likeCount = try c.decodeIfPresent(Int.self, forKey: .likeCount) ?? 0
@@ -60,10 +71,21 @@ struct ShortsFeedItem: Decodable, Identifiable, Equatable {
 struct ShortsListResponse: Decodable {
     let shorts: [ShortsFeedItem]
     let nextCursor: String?
+    /// 게스트라 여기까지만 온 것. 목록 끝에서 가입을 청한다.
+    /// 예전 서버는 이 값을 안 주므로 기본은 false 다.
+    let guestLimited: Bool
 
     enum CodingKeys: String, CodingKey {
         case shorts
         case nextCursor = "next_cursor"
+        case guestLimited = "guest_limited"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        shorts = try c.decode([ShortsFeedItem].self, forKey: .shorts)
+        nextCursor = try c.decodeIfPresent(String.self, forKey: .nextCursor)
+        guestLimited = try c.decodeIfPresent(Bool.self, forKey: .guestLimited) ?? false
     }
 }
 
@@ -139,6 +161,8 @@ final class ShortsStore: ObservableObject {
 
     /// 다음 장을 가리키는 커서. nil 이면 더 없다.
     private var nextCursor: String?
+    /// 게스트라 목록이 잘렸다. 마지막 편 뒤에 가입 안내를 세운다.
+    private(set) var guestLimited = false
     /// 다음 장이 남아 있는지. 목록 끝에 닿았을 때 더 부를지 판단한다.
     private(set) var hasMore = true
 
@@ -186,5 +210,7 @@ final class ShortsStore: ObservableObject {
         }
         nextCursor = response.nextCursor
         hasMore = response.nextCursor != nil && !mapped.isEmpty
+        // 게스트는 여기까지다. 마지막 편을 넘기면 가입을 청한다.
+        guestLimited = response.guestLimited
     }
 }

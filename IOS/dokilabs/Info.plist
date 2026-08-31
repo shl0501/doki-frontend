@@ -4,6 +4,10 @@
 <dict>
 	<key>APIBaseURL</key>
 	<string>$(API_BASE_URL)</string>
+	<key>GatewayBaseURL</key>
+	<string>$(GATEWAY_BASE_URL)</string>
+	<key>AudioBridgeBaseURL</key>
+	<string>$(AUDIO_BRIDGE_BASE_URL)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

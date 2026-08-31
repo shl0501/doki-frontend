@@ -5,6 +5,7 @@ import { streamConversation, StreamError } from '../api/conversationStreamApi'
 import { takeSentence } from '../domain/sentences'
 import { CLIP_RATE, SPEECH_GAP_TOLERANCE_MS, SPEECH_TICK_MS } from '../config/constants'
 import { callMediaCache } from './media/callMediaCache'
+import { ensureAudioContext } from './rtc/audioContext'
 import type { RtcVoiceSession } from './rtc/rtcVoiceSession'
 import { StreamTextPacer } from './streamTextPacer'
 import type { SpeechActivity } from './rtc/speechActivity'
@@ -420,6 +421,10 @@ export function useCallTurn({
     async (text: string): Promise<boolean> => {
       const trimmed = text.trim()
       if (trimmed.length === 0 || isSending) return false
+
+      // 전송은 확실한 사용자 제스처다 — 자동재생 정책에 잠든 AudioContext를 발화가
+      // 도착하기 전에 깨워 둔다(새로고침 직행·StrictMode 재생성 경로의 보험).
+      ensureAudioContext()
 
       append(true, trimmed)
       lastUserMessage.current = trimmed
