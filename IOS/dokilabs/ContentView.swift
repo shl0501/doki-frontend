@@ -264,7 +264,11 @@ struct ContentView: View {
         // 전에는 그 앞 화면(탐색·채팅)까지 한 번에 나갔다. 그런데 통화를 마치고
         // 하려는 일은 대개 **같은 캐릭터의 다음 단계**나 방금 판의 재도전이라,
         // 목록까지 밀려나면 그 캐릭터를 다시 찾아 들어와야 했다.
-        videoCallReturnScreen = .callStagePicker
+        //
+        // 다만 여자친구는 그 화면을 거쳐 오지 않는다. 단계라는 개념 자체가 끝난
+        // 사이라, 통화를 나왔더니 고른 적도 없는 단계 목록이 서 있으면 어디서
+        // 굴러온 화면인지 알 수 없다. 온 자리로 돌려보낸다.
+        videoCallReturnScreen = screen == .callStagePicker ? .callStagePicker : screen
         screen = .callConnecting
     }
 

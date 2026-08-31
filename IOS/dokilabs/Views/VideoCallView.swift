@@ -1903,6 +1903,10 @@ struct VideoCallView: View {
 
     /// 이 단계의 미리 만든 첫 대사 음성 주소를 가져온다.
     private func loadOpeningAudioURL() async {
+        // 여자친구에게는 정해진 첫 마디가 없다. 그 문구들은 처음 다가가는 장면을 위해
+        // 쓴 것이라("여기 처음이시죠?"), 사귀는 사이에 틀면 매번 같은 장면을 처음부터
+        // 다시 여는 꼴이 된다. 서버도 같은 이유로 첫 마디를 내려주지 않는다.
+        guard !RelationshipStage.isGirlfriend(character.id) else { return }
         guard openingAudioURL == nil, let cid = Int(character.id),
               let detail = try? await CharacterProfileAPI.fetch(characterID: cid)
         else { return }
