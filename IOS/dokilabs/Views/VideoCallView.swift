@@ -661,11 +661,10 @@ struct VideoCallView: View {
     /// 통화 중에 눈이 가야 하는 건 얼굴이지 머리말이 아니다. 대신 남은 둘을 키웠다 —
     /// 작게 여러 개보다 크게 두 개가 읽힌다.
     private var missionBar: some View {
-        let stage = CallMission.stageIndex(
+        Text(CallMission.stageBadgeText(
             activeStage: activeStage,
             completedRelationshipStage: RelationshipStage.index(for: character.id)
-        )
-        return Text("스테이지 \(min(stage, RelationshipStage.names.count))")
+        ))
             .font(.app(13, weight: .bold))
             .foregroundStyle(.white)
             .padding(.horizontal, 11)

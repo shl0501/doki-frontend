@@ -19,6 +19,17 @@ enum CallMission {
         activeStage?.index ?? completedRelationshipStage ?? 1
     }
 
+    static func stageBadgeText(
+        activeStage: CallStage?,
+        completedRelationshipStage: Int?
+    ) -> String {
+        let stage = stageIndex(
+            activeStage: activeStage,
+            completedRelationshipStage: completedRelationshipStage
+        )
+        return "스테이지 \(stage)"
+    }
+
     /// 게스트가 한 통화에서 말할 수 있는 턴.
     ///
     /// 캐릭터가 어떻게 대답하는지 보기에는 세 마디면 된다. 열 턴을 다 주면 미션을

@@ -47,6 +47,23 @@ final class CallStageTests: XCTestCase {
         XCTAssertEqual(stage, 1)
     }
 
+    func testMissionBadgeShowsServerBonusStageWithoutClampingToLegacyRelationshipCount() {
+        let bonusStage = CallStage(
+            index: 4,
+            name: "특전",
+            isUnlocked: true,
+            isCleared: false,
+            previousName: "여자친구"
+        )
+
+        let text = CallMission.stageBadgeText(
+            activeStage: bonusStage,
+            completedRelationshipStage: 3
+        )
+
+        XCTAssertEqual(text, "스테이지 4")
+    }
+
     func testCallEntryWaitsForServerStageWhenRelationshipCacheIsEmpty() {
         let route = CallEntryPolicy.route(
             cachedStage: nil,
