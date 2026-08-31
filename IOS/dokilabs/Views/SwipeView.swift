@@ -4,12 +4,19 @@ struct SwipeView: View {
     let onProfile: (Character) -> Void
     let onVideoCall: (Character) -> Void
 
-    /// 지금 보고 있는 카드 위치.
+    /// 지금 보고 있는 카드 위치. **그리는 데 쓰는 값은 이것 하나뿐이다.**
     ///
-    /// 프로필로 갔다 오면 SwiftUI 가 이 화면을 다시 만들어서 @State 였을 때는 0 으로
-    /// 돌아갔다 — 보던 인물이 사라지고 처음부터 다시 넘겨야 했다. SceneStorage 는
-    /// 뷰가 다시 만들어져도 남는다.
-    @SceneStorage("explore.cardIndex") private var imageIndex = 0
+    /// 넘김이 끝나는 순간 이 값과 `dragOffset` 은 같은 프레임에 함께 바뀌어야 한다.
+    /// 예전에는 이 자리에 SceneStorage 를 그대로 놓았는데, 저장소에 얹힌 값은 그 한 번을
+    /// 같이 넘어오지 못했다 — 되돌아온 `dragOffset` 이 먼저 반영되면서, 방금 밀어낸
+    /// 카드가 화면 한가운데로 온전히 돌아왔다가 사라졌다. 그게 넘길 때마다 이전 인물이
+    /// 한 번 번쩍이던 정체다.
+    @State private var imageIndex = 0
+    /// 화면이 다시 만들어져도 남는 자리. 복원에만 쓰고 그리기에는 쓰지 않는다.
+    ///
+    /// 프로필로 갔다 오면 SwiftUI 가 이 화면을 통째로 다시 만든다. 그때 위치를 잃으면
+    /// 보던 인물이 사라지고 처음부터 다시 넘겨야 한다.
+    @SceneStorage("explore.cardIndex") private var storedIndex = 0
     @State private var dragOffset: CGSize = .zero
     /// 다음 카드 미리 받기 예약. 카드가 바뀌면 취소하고 다시 건다.
     @State private var prefetchTask: Task<Void, Never>?
@@ -118,7 +125,10 @@ struct SwipeView: View {
         }
         .background(.black)
         // 탐색 탭에 들어올 때마다 코치마크를 다시 노출
-        .task { await loadFeed() }
+        .task {
+            imageIndex = storedIndex
+            await loadFeed()
+        }
     }
 
     /// 탐색에 보여줄 순서. 서버는 id 오름차순으로 주는데 노출 순서는 따로 정한다.
@@ -152,6 +162,7 @@ struct SwipeView: View {
                 // 위치는 건드리지 않는다. 프로필에 갔다 오면 이 화면이 다시 만들어지면서
                 // 피드도 다시 불러오는데, 여기서 0 으로 되돌리면 보던 인물이 사라진다.
                 imageIndex = min(imageIndex, max(feed.count - 1, 0))
+                storedIndex = imageIndex
                 prefetchAhead()
             }
         } catch {
@@ -453,19 +464,26 @@ struct SwipeView: View {
         let distance = hypot(targetX - dragOffset.width, targetY - dragOffset.height)
         let duration = max(0.35, Double(distance / maxSpeed))
 
-        withAnimation(.easeOut(duration: duration)) {
+        // 교체 시점은 애니메이션이 알려 주는 것을 쓴다. 예전에는 같은 길이의 타이머를
+        // 따로 걸었는데, 그 둘은 정확히 같은 순간에 끝나지 않는다. 타이머가 조금이라도
+        // 이르면 아직 날아가는 중인 카드를 제자리로 되돌려 놓은 뒤에 위치를 바꾸게 되고,
+        // 그 사이 한 프레임 동안 방금 밀어낸 인물이 화면을 채운다.
+        withAnimation(.easeOut(duration: duration), completionCriteria: .logicallyComplete) {
             dragOffset = CGSize(width: targetX, height: targetY)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+        } completion: {
             // 다음 카드로 교체 + 리셋은 애니메이션 없이 즉시 처리 (튐 방지)
             // 뒤 카드가 이미 scale 1.0으로 올라와 있어 자연스럽게 최상단으로 이어짐
+            //
+            // 위치와 드래그 값은 반드시 한 묶음으로 바뀌어야 한다. 둘 다 @State 라야
+            // SwiftUI 가 이 둘을 한 번의 갱신으로 처리한다.
             var tx = Transaction()
             tx.disablesAnimations = true
             withTransaction(tx) {
                 imageIndex = (imageIndex + 1) % max(cardCount, 1)
-                prefetchAhead()
                 dragOffset = .zero
             }
+            storedIndex = imageIndex
+            prefetchAhead()
         }
     }
 }
