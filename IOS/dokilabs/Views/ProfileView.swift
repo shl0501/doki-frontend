@@ -1109,8 +1109,21 @@ struct ProfileFeedGrid: View {
         case .post(let post):
             // 영상 게시글은 대표 프레임을 뽑아 쓴다. CachedAsyncImage 로 그리면
             // 이미지 디코딩에 실패해 빈칸이 된다.
+            //
+            // **재생기를 세우지 않는다.** 예전에는 멈춘 `RemoteVideoPlayerView` 를 깔았는데,
+            // 그러면 첫 프레임 한 장 보자고 칸마다 AVPlayer 가 하나씩 서서 원본 영상을
+            // 연다. 아홉 칸이면 아홉 개가 같은 회선을 나눠 쓰니 격자가 다 그려질 때까지
+            // 한참 걸렸다. 프레임 한 장만 뽑아 캐시에 남기면 두 번째부터는 네트워크를
+            // 아예 안 쓴다 — 숏츠 칸이 이미 그렇게 하고 있다.
             if let item = post.thumbnail, item.isVideo {
-                RemoteVideoPlayerView(videoURL: item.url, isPlaying: false, isMuted: true)
+                VideoThumbnailView(
+                    resourceName: nil,
+                    remoteURL: item.url,
+                    thumbnailURL: nil,
+                    // 뽑는 데 실패해도 칸이 비지 않게 깔아 두는 바탕색. 글마다 달라야
+                    // 같은 색 칸이 줄줄이 붙지 않는다.
+                    hue: Double(abs(post.id) % 12) / 12
+                )
             } else {
                 CachedAsyncImage(url: post.thumbnailURL) { image in
                     image.resizable().scaledToFill()
@@ -1246,13 +1259,37 @@ private struct GalleryViewer: View {
                     .tag(offset)
                 }
             }
-            // 미디어가 여러 장일 때만 페이지 점을 띄워 '묶음'임을 알린다
-            .tabViewStyle(.page(indexDisplayMode: items.count > 1 ? .always : .never))
+            // 기본 점은 끄고 직접 그린다.
+            //
+            // TabView 가 놓는 자리는 화면 맨 아래라, 설명과 좋아요 줄에 가려 보이지
+            // 않았다. 색도 흰 점 하나뿐이라 밝은 사진 위에서는 사라진다. 사진 바로
+            // 밑에, 어두운 판을 깔고 놓는다.
+            .tabViewStyle(.page(indexDisplayMode: .never))
             // 더블탭을 먼저 달아야 한 번 탭이 두 번 탭을 가로채지 않는다.
             .onTapGesture(count: 2) { like(post) }
             .onTapGesture {
                 guard currentItem(post)?.isVideo == true else { return }
                 pausedByTap.toggle()
+            }
+
+            // 몇 장 중 몇 장째인지. 한 장뿐이면 알릴 것이 없다.
+            if items.count > 1 {
+                VStack {
+                    Spacer()
+                    HStack(spacing: 5) {
+                        ForEach(items.indices, id: \.self) { offset in
+                            Circle()
+                                .fill(.white.opacity(page.wrappedValue == offset ? 1 : 0.35))
+                                .frame(width: 6, height: 6)
+                        }
+                    }
+                    .padding(.horizontal, 9)
+                    .frame(height: 18)
+                    .background(.black.opacity(0.35), in: Capsule())
+                    .animation(.easeOut(duration: 0.2), value: page.wrappedValue)
+                }
+                .padding(.bottom, 100)
+                .allowsHitTesting(false)
             }
 
             // 음소거는 지금 보고 있는 장이 영상일 때만 의미가 있다.

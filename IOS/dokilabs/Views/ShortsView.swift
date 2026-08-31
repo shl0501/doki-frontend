@@ -66,37 +66,6 @@ struct ShortsView: View {
 
     @Environment(AuthManager.self) private var authManager
 
-    /// 게스트가 쇼츠를 다 봤을 때 목록 끝에 서는 안내.
-    private var shortsGuestFooter: some View {
-        VStack(spacing: 12) {
-            Text("여기까지가 미리보기예요")
-                .font(.app(16, weight: .bold))
-                .foregroundStyle(AppTheme.primaryText)
-
-            Text("로그인하면 모든 쇼츠를 볼 수 있어요.")
-                .font(.app(13))
-                .foregroundStyle(AppTheme.secondaryText)
-
-            Button {
-                // 게스트 세션을 접으면 앱이 로그인 화면으로 돌아간다.
-                authManager.signOut()
-            } label: {
-                Text("로그인")
-                    .font(.app(15, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 48)
-                    .background(AppTheme.accentBlue, in: RoundedRectangle(cornerRadius: 14))
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 40)
-            .padding(.top, 4)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 36)
-        .background(Color.white)
-    }
-
     var body: some View {
         GeometryReader { geo in
             // 나머지가 남으면 마지막 열과 오른쪽 끝 사이에 실금이 생긴다. 내림으로 폭을
@@ -119,9 +88,7 @@ struct ShortsView: View {
                                         guard let idx = tiles.firstIndex(where: { $0.uid == entry.uid }),
                                               idx >= tiles.count - 6 else { return }
                                         Task { await store.loadMore() }
-                                        // 게스트는 목록을 한 바퀴 더 돌리지 않는다.
-                                        // 세 편을 무한히 반복하면 더 있는 것처럼 보인다.
-                                        if !items.isEmpty, !store.guestLimited { cycles += 1 }
+                                        if !items.isEmpty { cycles += 1 }
                                     }
                             }
                         }
@@ -130,11 +97,6 @@ struct ShortsView: View {
                 // 칸 사이로 비치는 색이 곧 그 줄의 색이다. 뒤가 어두우면 그냥 붙어
                 // 보이므로 흰색을 깐다.
                 .background(Color.white)
-
-                // 게스트는 여기까지다. 목록 끝에 세워야 "왜 더 없지"가 안 남는다.
-                if store.guestLimited {
-                    shortsGuestFooter
-                }
             }
         }
         .background {
@@ -192,10 +154,28 @@ struct ShortsView: View {
                         )
                     }
                 }
+                .overlay(alignment: .topTrailing) { mediaBadge(item) }
                 .clipped()
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressableTileStyle())
+    }
+
+    /// 이 칸이 사진인지 영상인지.
+    ///
+    /// 격자에서는 둘이 똑같이 정지 화면이라, 눌러 보기 전에는 구분이 안 된다. 영상인 줄
+    /// 알고 눌렀는데 사진이면 "안 재생된다"로 읽히고, 사진인 줄 알고 넘긴 것이 영상이면
+    /// 볼 것을 놓친다. 표시는 오른쪽 위 한 곳에만 둔다 — 칸이 작아 두 개를 놓으면
+    /// 그림보다 표시가 먼저 보인다.
+    @ViewBuilder
+    private func mediaBadge(_ item: ShortItem) -> some View {
+        Image(systemName: item.isPhoto ? "photo.fill" : "play.fill")
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(.white)
+            .padding(5)
+            .background(.black.opacity(0.32), in: Circle())
+            .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+            .padding(6)
     }
 }
 
@@ -213,6 +193,38 @@ private struct ShortsStart: Identifiable {
     let id: Int
 }
 
+/// 게스트가 펼쳐 본 쇼츠를 센다.
+///
+/// 목록은 다 열어 둔다 — 세 칸만 보여 주면 볼 것이 없는 앱처럼 보여서, 무엇을 놓치는지
+/// 조차 알 수 없다. 대신 **펼쳐서 본 편**을 세고 네 번째에 가입을 청한다.
+///
+/// 같은 편을 다시 봐도 한 번으로 센다. 위아래로 오가며 같은 편을 두 번 지나는 일이
+/// 흔한데, 그걸 두 번으로 세면 두 편만 보고 벽을 만난다.
+enum GuestShortsGate {
+    static let limit = 3
+    private static let key = "guest.shorts.opened"
+
+    private static var opened: [Int] {
+        UserDefaults.standard.array(forKey: key) as? [Int] ?? []
+    }
+
+    /// 이 편을 본 것으로 적고, 한도를 넘었는지 알려 준다.
+    @discardableResult
+    static func record(_ id: Int) -> Bool {
+        var seen = opened
+        if !seen.contains(id) {
+            seen.append(id)
+            UserDefaults.standard.set(seen, forKey: key)
+        }
+        return seen.count > limit
+    }
+
+    /// 로그인하면 셈을 지운다. 남겨 두면 계정을 만들고 들어와도 벽이 그대로 선다.
+    static func reset() {
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+}
+
 struct ShortsPlayerView: View {
 
     let onProfile: (Character) -> Void
@@ -222,7 +234,10 @@ struct ShortsPlayerView: View {
     /// 목록 화면에서 넘겨받은 저장소. 단독으로 열릴 때(설정 → 쇼츠)는 스스로 만든다.
     var store: ShortsStore? = nil
 
+    @Environment(AuthManager.self) private var authManager
     @StateObject private var ownStore = ShortsStore()
+    /// 게스트가 볼 만큼 봤다. 재생기 위를 덮는다.
+    @State private var guestWall = false
     @State private var likedIDs: Set<Int> = []
     @State private var activeItemID: Int?
     @State private var isMuted = false
@@ -297,6 +312,12 @@ struct ShortsPlayerView: View {
                 .clipped()
 
                 topBar
+
+                // 뒤에서 영상이 계속 돌면 덮인 줄 모르고 기다리게 된다. 아예 가린다.
+                if guestWall {
+                    guestShortsWall
+                        .transition(.opacity)
+                }
             }
         }
         .background(.black)
@@ -313,6 +334,71 @@ struct ShortsPlayerView: View {
         .onChange(of: activeItemID) { _, id in
             extendLoopIfNearEnd(at: id)
             prefetchAhead(of: id)
+            countForGuest(id)
+        }
+    }
+
+    /// 게스트가 이 편을 펼쳐 본 것으로 적는다. 네 번째면 가입을 청한다.
+    private func countForGuest(_ uid: Int?) {
+        guard authManager.isGuest,
+              let uid,
+              let item = pages.first(where: { $0.uid == uid })?.item
+        else { return }
+        if GuestShortsGate.record(item.id) {
+            AppTrace.send("게스트 쇼츠 한도 도달 \(GuestShortsGate.limit)편")
+            withAnimation(.easeOut(duration: 0.2)) { guestWall = true }
+        }
+    }
+
+    /// 게스트가 쇼츠를 볼 만큼 봤을 때 덮는 화면.
+    private var guestShortsWall: some View {
+        ZStack {
+            Color.black.opacity(0.94).ignoresSafeArea()
+            VStack(spacing: 14) {
+                Spacer()
+
+                Image(systemName: "person.crop.circle.badge.plus")
+                    .font(.system(size: 44, weight: .light))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .padding(.bottom, 4)
+
+                Text("여기까지가 미리보기예요")
+                    .font(.app(20, weight: .bold))
+                    .foregroundStyle(.white)
+
+                Text("게스트는 \(GuestShortsGate.limit)편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.")
+                    .font(.app(14))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
+
+                Button {
+                    // 게스트 세션을 접으면 앱이 로그인 화면으로 돌아간다.
+                    authManager.signOut()
+                } label: {
+                    Text("로그인")
+                        .font(.app(15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(AppTheme.accentBlue, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 40)
+                .padding(.top, 10)
+
+                // 목록으로는 돌아갈 수 있다. 훑는 것까지 막으면 무엇을 놓치는지 볼 길이
+                // 없어져서, 가입할 이유도 같이 사라진다.
+                Button("목록으로") {
+                    guestWall = false
+                    onBack?()
+                }
+                .font(.app(15, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.5))
+                .padding(.top, 4)
+
+                Spacer()
+            }
         }
     }
 

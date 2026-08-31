@@ -169,10 +169,36 @@ struct VideoCallView: View {
     @State private var finishing = false
     /// 턴을 다 쓰고 결과를 부르러 가는 중. 그 사이를 덮는 화면을 띄운다.
     @State private var wrappingUp = false
-    /// 게스트 체험 분량을 다 썼다. 값이 있으면 가입 안내를 덮는다.
-    @State private var guestLimit: Int?
+    /// 게스트를 막아 세운 지점. 값이 있으면 가입 안내를 덮는다.
+    @State private var guestBlock: GuestBlock?
+    /// 게스트가 고백을 눌렀다. 이건 덮지 않고 물어만 본다.
+    @State private var showGuestConfessPrompt = false
     /// 시작 또는 종료 실패 뒤 같은 작업을 다시 실행하기 위한 상태.
     @State private var callRecovery: CallRecovery?
+
+    /// 게스트가 더 나아가지 못하는 지점.
+    ///
+    /// 둘 다 "가입하면 이어서 할 수 있다"로 끝나지만 어디서 멈췄는지에 따라 할 말이
+    /// 다르다. 이번 통화에서 말을 다 쓴 사람에게 "통화를 다 썼다"고 하면 방금 무슨 일이
+    /// 있었는지와 이어지지 않는다.
+    private enum GuestBlock: Identifiable {
+        /// 서버가 통화 횟수로 막았다.
+        case calls(Int)
+        /// 체험으로 나눌 수 있는 말을 다 썼다.
+        case turns(Int)
+
+        var id: String {
+            switch self {
+            case .calls(let n): "calls-\(n)"
+            case .turns(let n): "turns-\(n)"
+            }
+        }
+    }
+
+    /// 게스트가 체험 분량을 다 썼는가.
+    private var guestTurnsSpent: Bool {
+        authManager.isGuest && GuestCallGate.exhausted
+    }
 
     /// 여자친구는 더 고백할 게 없고, 턴을 어느 정도 쌓아야 자격이 생긴다.
     private var canConfess: Bool {
@@ -239,8 +265,8 @@ struct VideoCallView: View {
 
             // 게스트 체험 끝. 통화 화면 위에 덮는다 — 뒤에서 대기 영상이 계속 돌면
             // 통화가 되는 줄 알고 기다리게 된다.
-            if let limit = guestLimit {
-                guestWall(limit: limit)
+            if let block = guestBlock {
+                guestWall(block)
                     .transition(.opacity)
                     .zIndex(11)
             }
@@ -421,6 +447,13 @@ struct VideoCallView: View {
         } message: {
             Text("이번 통화에서 한 번만 시도할 수 있어요.")
         }
+        .alert("로그인하고 고백할까요?", isPresented: $showGuestConfessPrompt) {
+            // 게스트 세션을 접으면 앱이 로그인 화면으로 돌아간다.
+            Button("로그인하러 가기") { authManager.signOut() }
+            Button("나중에", role: .cancel) {}
+        } message: {
+            Text("고백은 결과가 남는 일이라 계정이 필요해요.\n로그인하면 지금 이 자리에서 이어서 할 수 있어요.")
+        }
         .alert("오류", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -579,7 +612,15 @@ struct VideoCallView: View {
                 //
                 // 10턴째에 자동으로 넘어가던 것도 없앴다. 마지막 대사를 읽기도 전에 화면이
                 // 바뀌어서 무엇 때문에 그 결과가 나왔는지 볼 틈이 없었다.
-                Button { showConfessConfirm = true } label: {
+                // 게스트에게 고백은 결과 판정까지 가는 길이라 열어 줄 수 없다. 대신
+                // 잠그지 않는다 — 눌러 봐야 무엇이 가입 너머에 있는지 알게 된다.
+                Button {
+                    if authManager.isGuest {
+                        showGuestConfessPrompt = true
+                    } else {
+                        showConfessConfirm = true
+                    }
+                } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "heart.fill")
                             .font(.system(size: 11, weight: .bold))
@@ -614,47 +655,33 @@ struct VideoCallView: View {
         }
     }
 
-    /// 위: 지금 어떤 미션을 하는 중인지.
+    /// 위: 몇 번째 단계인지.
+    ///
+    /// 미션 문구를 같이 달고 있었는데 뺐다. 들어가기 전 소개에서 이미 읽은 말이고,
+    /// 통화 중에 눈이 가야 하는 건 얼굴이지 머리말이 아니다. 대신 남은 둘을 키웠다 —
+    /// 작게 여러 개보다 크게 두 개가 읽힌다.
     private var missionBar: some View {
         let stage = CallMission.stageIndex(
             activeStage: activeStage,
             completedRelationshipStage: RelationshipStage.index(for: character.id)
         )
-        return HStack(spacing: 7) {
-            Text("STAGE \(stage)")
-                .font(.app(9, weight: .black))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 6)
-                .frame(height: 15)
-                .background(AppTheme.callGreen.opacity(0.9), in: Capsule())
-
-            Text(CallMission.objective(forStage: stage))
-                .font(.app(11, weight: .bold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 7)
-        .frame(height: 22)
-        .background(.black.opacity(0.4), in: Capsule())
-        .overlay { Capsule().stroke(.white.opacity(0.15), lineWidth: 1) }
+        return Text("스테이지 \(min(stage, RelationshipStage.names.count))")
+            .font(.app(13, weight: .bold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 11)
+            .frame(height: 26)
+            .background(.black.opacity(0.4), in: Capsule())
+            .overlay { Capsule().stroke(.white.opacity(0.15), lineWidth: 1) }
     }
 
-    /// 아래: 몇 턴을 썼고 몇 턴이 남았는지.
+    /// 아래: 몇 턴을 썼는지.
     private var turnText: some View {
         let warning = remainingTurns <= 3
         let used = min(usedTurns, Self.maxTurns)
-        return HStack(spacing: 5) {
-            Text("\(used)/\(Self.maxTurns)턴")
-                .font(.app(10, weight: .black))
-                .foregroundStyle(warning ? Self.warmOrange : .white)
-
-            Text(remainingTurns > 0
-                 ? "· \(remainingTurns)번 뒤 결과를 봅니다"
-                 : "· 결과를 볼 차례예요")
-                .font(.app(9, weight: .semibold))
-                .foregroundStyle(warning ? Self.warmOrange.opacity(0.9) : .white.opacity(0.7))
-        }
-        .animation(.easeOut(duration: 0.25), value: remainingTurns)
+        return Text("\(used)/\(Self.maxTurns)")
+            .font(.app(13, weight: .black))
+            .foregroundStyle(warning ? Self.warmOrange : .white)
+            .animation(.easeOut(duration: 0.25), value: remainingTurns)
     }
 
     private static let warmOrange = Color(red: 1, green: 0.55, blue: 0.32)
@@ -919,7 +946,21 @@ struct VideoCallView: View {
     ///
     /// 재시도 버튼을 주지 않는다. 눌러도 같은 벽이라 "고장났다"로 읽힌다 — 무엇을 하면
     /// 이어서 할 수 있는지만 말한다.
-    private func guestWall(limit: Int) -> some View {
+    private func guestWall(_ block: GuestBlock) -> some View {
+        let title: String
+        let body: String
+        switch block {
+        case .calls(let n):
+            title = "체험 통화를 모두 썼어요"
+            body = "게스트는 \(n)번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요."
+        case .turns:
+            title = "여기까지가 체험이에요"
+            body = "로그인하면 이어서 대화하고 고백할 수 있어요."
+        }
+        return guestWallBody(title: title, body: body)
+    }
+
+    private func guestWallBody(title: String, body: String) -> some View {
         ZStack {
             Color.black.opacity(0.94).ignoresSafeArea()
             VStack(spacing: 14) {
@@ -930,11 +971,11 @@ struct VideoCallView: View {
                     .foregroundStyle(.white.opacity(0.5))
                     .padding(.bottom, 4)
 
-                Text("체험 통화를 모두 썼어요")
+                Text(title)
                     .font(.app(20, weight: .bold))
                     .foregroundStyle(.white)
 
-                Text("게스트는 \(limit)번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요.")
+                Text(body)
                     .font(.app(14))
                     .foregroundStyle(.white.opacity(0.65))
                     .multilineTextAlignment(.center)
@@ -956,7 +997,7 @@ struct VideoCallView: View {
                 .padding(.top, 10)
 
                 Button("돌아가기") {
-                    guestLimit = nil
+                    guestBlock = nil
                     onBack()
                 }
                 .font(.app(15, weight: .semibold))
@@ -1187,7 +1228,7 @@ struct VideoCallView: View {
             // 재시도로 풀릴 일이 아니다. "다시 시도해 주세요" 를 띄우면 눌러도 계속
             // 같은 벽에 부딪힌다 — 무엇을 하면 되는지를 말해야 한다.
             callRecovery = nil
-            guestLimit = limit
+            guestBlock = .calls(limit)
             AppTrace.send("게스트 통화 한도 도달 \(limit)회")
         } catch {
             callRecovery = .start
@@ -1885,6 +1926,10 @@ struct VideoCallView: View {
 
     /// 이 단계의 미리 만든 첫 대사 음성 주소를 가져온다.
     private func loadOpeningAudioURL() async {
+        // 여자친구에게는 정해진 첫 마디가 없다. 그 문구들은 처음 다가가는 장면을 위해
+        // 쓴 것이라("여기 처음이시죠?"), 사귀는 사이에 틀면 매번 같은 장면을 처음부터
+        // 다시 여는 꼴이 된다. 서버도 같은 이유로 첫 마디를 내려주지 않는다.
+        guard !RelationshipStage.isGirlfriend(character.id) else { return }
         guard openingAudioURL == nil, let cid = Int(character.id),
               let detail = try? await CharacterProfileAPI.fetch(characterID: cid)
         else { return }
@@ -1993,6 +2038,14 @@ struct VideoCallView: View {
     }
 
     private func sendMessage() {
+        // 게스트는 여기까지다. 입력창을 미리 잠그지 않고 **보내는 순간** 막는다 —
+        // 잠가 두면 무엇 때문에 못 쓰게 됐는지 모른 채 화면만 굳는다. 쓴 말을 보내려던
+        // 참에 이유를 만나야 로그인이 그 자리에서 할 일이 된다.
+        if guestTurnsSpent {
+            guestBlock = .turns(GuestCallGate.limit)
+            AppTrace.send("게스트 대화 한도 도달 \(GuestCallGate.limit)마디")
+            return
+        }
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         // `isSending` 은 **접수 왕복**이 겹치는 것만 막는다(같은 글이 두 번 가는 것).
         // 캐릭터가 말하는 중인지는 보지 않는다 — 그건 끼어들 수 있어야 한다.
@@ -2004,6 +2057,7 @@ struct VideoCallView: View {
         invalidateOpening()
         beginSubtitleTurn()
         appendMessage(fromMe: true, text: trimmed)
+        if authManager.isGuest { GuestCallGate.spend() }
         Track.callMessage(characterID: character.id, turn: usedTurns)
         input = ""
         // 다 쳤으면 키보드는 내려간다. 통화 화면은 얼굴이 주인공이라
@@ -2351,6 +2405,17 @@ struct VideoCallView: View {
         speechPlayer = nil
         AppTrace.send("끼어들기 — 하던 말 끊음")
         voice.setMuted(true)
+        // 받는 쪽에서 트랙만 끄면 소리는 계속 흘러온다. 새 턴이 접수되며 다시 켜는
+        // 순간(0.2초 뒤) 남은 꼬리가 그대로 이어졌다. 보내는 쪽에서 버려야 끊긴다.
+        let stopping = voice.clientID
+        Task {
+            var req = URLRequest(
+                url: AppConfig.audioBridgeBaseURL.appending(path: "/speech/\(stopping)/stop")
+            )
+            req.httpMethod = "POST"
+            req.timeoutInterval = 3
+            _ = try? await URLSession.shared.data(for: req)
+        }
         // 화면도 그 자리에서 말이 끝난 것으로 본다 — 입도 멈추고 말하기 영상도 끊긴다.
         SpeechActivity.shared.noteRemaining(0)
         speechDispatchDone = true
@@ -2525,7 +2590,11 @@ private struct CallResultView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            OneShotVideoPlayerView(resourceName: outcome.resourceName, remoteURL: videoURL) {
+            // 소리를 끈다. 결말 영상에 붙은 오디오가 그대로 나면, 방금 끝난 통화의
+            // 여운 위로 엉뚱한 소리가 얹힌다 — 통화는 여기서 끝난 자리다.
+            OneShotVideoPlayerView(
+                resourceName: outcome.resourceName, remoteURL: videoURL, isMuted: true
+            ) {
                 reveal()
             }
             .ignoresSafeArea()
