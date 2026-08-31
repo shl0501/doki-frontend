@@ -110,10 +110,7 @@ export default function ProfilePage() {
     void shortsApi
       .fetch({ limit: 50, characterId: numericId }, controller.signal)
       .then((response) => {
-        // 서버가 아직 character_id 를 모르면 전체 피드가 온다. 여기서 한 번 더 거른다.
-        const mine = (response.shorts ?? [])
-          .map(toShortItem)
-          .filter((item) => item.characterId === numericId)
+        const mine = (response.shorts ?? []).map(toShortItem)
         setShorts(mine)
         shortsStore.getState().seed(mine)
       })
