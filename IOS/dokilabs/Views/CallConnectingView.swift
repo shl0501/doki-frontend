@@ -285,7 +285,11 @@ struct CallConnectingView: View {
     /// 여자친구만 쓴다. 단계 수만큼 카탈로그를 부르지만 클립 목록은 가벼운 조회라
     /// 병렬로 한 번에 받는다 — 순서대로 부르면 단계 수만큼 왕복이 쌓인다.
     private func otherStageIdleURLs(cid: Int) async -> [URL] {
-        let others = CallStage.all(for: character.id)
+        guard let detail = try? await CharacterProfileAPI.fetch(characterID: cid),
+              let catalog = try? CallStageCatalog(validating: detail)
+        else { return [] }
+        let others = catalog.stages
+            .filter(\.isUnlocked)
             .map(\.index)
             .filter { $0 != stage.index }
         guard !others.isEmpty else { return [] }

@@ -13,6 +13,8 @@ struct CallStage: Identifiable, Equatable {
     let isUnlocked: Bool
     /// 이미 깬 단계. 관계는 되돌아가지 않으므로 다시 고를 수 없다.
     let isCleared: Bool
+    /// 바로 아래 관계 단계 이름. 잠긴 이유를 설명할 때 쓴다.
+    let previousName: String?
 
     /// 지금 고를 수 있는가. 열려 있고 아직 안 깬 단계, 그러니까 딱 지금 자리
     /// 하나뿐이다.
@@ -21,32 +23,4 @@ struct CallStage: Identifiable, Equatable {
     var id: Int { index }
 
     var badge: String { "STAGE \(index)" }
-
-    /// 바로 아래 단계 이름. 잠긴 이유를 설명할 때 쓴다.
-    var previousName: String? {
-        guard index >= 2, index - 2 < RelationshipStage.names.count else { return nil }
-        return RelationshipStage.names[index - 2]
-    }
-}
-
-extension CallStage {
-    /// 이 캐릭터에게 보여 줄 단계 카드 전체. 잠긴 단계도 빠짐없이 낸다.
-    static func all(for characterID: String) -> [CallStage] {
-        // RelationshipStage 값은 **깬 단계 수**다. 첫 통화 전(nil)이면 1단계가
-        // 도전 가능하고, N단계를 깼으면 N단계까지 클리어 + N+1단계가 열린다.
-        let clearedThrough = min(
-            max(RelationshipStage.index(for: characterID) ?? 0, 0),
-            RelationshipStage.girlfriend
-        )
-        let unlockedThrough = min(clearedThrough + 1, RelationshipStage.girlfriend)
-        return RelationshipStage.names.enumerated().map { offset, name in
-            let index = offset + 1
-            return CallStage(
-                index: index,
-                name: name,
-                isUnlocked: index <= unlockedThrough,
-                isCleared: index <= clearedThrough
-            )
-        }
-    }
 }

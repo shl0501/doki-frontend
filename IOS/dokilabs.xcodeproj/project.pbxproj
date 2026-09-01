@@ -19,6 +19,7 @@
 
 /* Begin PBXFileReference section */
 		173F1B092FE917D600A78738 /* dokilabs.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = dokilabs.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A17F41012FE9400000A78738 /* dokilabsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = dokilabsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A17F30012FE9300000A78738 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		A17F30022FE9300000A78738 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		A17F30032FE9300000A78738 /* Secrets.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig.example; sourceTree = "<group>"; };
@@ -43,7 +44,22 @@
 			path = dokilabs;
 			sourceTree = "<group>";
 		};
+		A17F41022FE9400000A78738 /* dokilabsTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = dokilabsTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXContainerItemProxy section */
+		A17F41112FE9400000A78738 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 173F1B012FE917D600A78738 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 173F1B082FE917D600A78738;
+			remoteInfo = dokilabs;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		173F1B062FE917D600A78738 /* Frameworks */ = {
@@ -61,6 +77,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A17F41052FE9400000A78738 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -68,6 +91,7 @@
 			isa = PBXGroup;
 			children = (
 				173F1B0B2FE917D600A78738 /* dokilabs */,
+				A17F41022FE9400000A78738 /* dokilabsTests */,
 				A17F30042FE9300000A78738 /* Config */,
 				173F1B0A2FE917D600A78738 /* Products */,
 			);
@@ -77,6 +101,7 @@
 			isa = PBXGroup;
 			children = (
 				173F1B092FE917D600A78738 /* dokilabs.app */,
+				A17F41012FE9400000A78738 /* dokilabsTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -125,6 +150,27 @@
 			productReference = 173F1B092FE917D600A78738 /* dokilabs.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A17F41032FE9400000A78738 /* dokilabsTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A17F41092FE9400000A78738 /* Build configuration list for PBXNativeTarget "dokilabsTests" */;
+			buildPhases = (
+				A17F41042FE9400000A78738 /* Sources */,
+				A17F41052FE9400000A78738 /* Frameworks */,
+				A17F41062FE9400000A78738 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A17F41102FE9400000A78738 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A17F41022FE9400000A78738 /* dokilabsTests */,
+			);
+			name = dokilabsTests;
+			productName = dokilabsTests;
+			productReference = A17F41012FE9400000A78738 /* dokilabsTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -137,6 +183,10 @@
 				TargetAttributes = {
 					173F1B082FE917D600A78738 = {
 						CreatedOnToolsVersion = 26.5;
+					};
+					A17F41032FE9400000A78738 = {
+						CreatedOnToolsVersion = 26.5;
+						TestTargetID = 173F1B082FE917D600A78738;
 					};
 				};
 			};
@@ -161,12 +211,20 @@
 			projectRoot = "";
 			targets = (
 				173F1B082FE917D600A78738 /* dokilabs */,
+				A17F41032FE9400000A78738 /* dokilabsTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		173F1B072FE917D600A78738 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A17F41062FE9400000A78738 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -195,7 +253,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# 크래시 리포트에 심볼을 붙이려면 dSYM 을 올려야 한다.\n# 없으면 스택이 주소만 나와 읽을 수 없다. SPM 경로는 빌드마다 달라 찾아서 실행한다.\nRUN=$(find \"${BUILD_DIR%Build/*}SourcePackages/checkouts\" -name upload-symbols -type f 2>/dev/null | head -1)\nif [ -z \"$RUN\" ]; then echo \"warning: upload-symbols 없음 — dSYM 업로드 건너뜀\"; exit 0; fi\n\"$RUN\" -gsp \"${PROJECT_DIR}/dokilabs/GoogleService-Info.plist\" -p ios \"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}\"\n";
+			shellScript = "# 크래시 리포트에 심볼을 붙이려면 dSYM 을 올려야 한다.\n# 시뮬레이터·Debug 빌드는 배포 심볼이 아니며 업로드가 테스트를 네트워크에 묶으므로 건너뛴다.\nif [ \"${PLATFORM_NAME}\" = \"iphonesimulator\" ] || [ \"${CONFIGURATION}\" != \"Release\" ]; then echo \"Crashlytics dSYM 업로드 건너뜀\"; exit 0; fi\n# 없으면 스택이 주소만 나와 읽을 수 없다. SPM 경로는 빌드마다 달라 찾아서 실행한다.\nRUN=$(find \"${BUILD_DIR%Build/*}SourcePackages/checkouts\" -name upload-symbols -type f 2>/dev/null | head -1)\nif [ -z \"$RUN\" ]; then echo \"warning: upload-symbols 없음 — dSYM 업로드 건너뜀\"; exit 0; fi\n\"$RUN\" -gsp \"${PROJECT_DIR}/dokilabs/GoogleService-Info.plist\" -p ios \"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -207,7 +265,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A17F41042FE9400000A78738 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A17F41102FE9400000A78738 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 173F1B082FE917D600A78738 /* dokilabs */;
+			targetProxy = A17F41112FE9400000A78738 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		173F1B122FE917D700A78738 /* Debug */ = {
@@ -401,6 +474,60 @@
 			};
 			name = Release;
 		};
+		A17F41072FE9400000A78738 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dokilabs.dokilabsTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/dokilabs.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/dokilabs";
+			};
+			name = Debug;
+		};
+		A17F41082FE9400000A78738 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dokilabs.dokilabsTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/dokilabs.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/dokilabs";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -418,6 +545,15 @@
 			buildConfigurations = (
 				173F1B152FE917D700A78738 /* Debug */,
 				173F1B162FE917D700A78738 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A17F41092FE9400000A78738 /* Build configuration list for PBXNativeTarget "dokilabsTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A17F41072FE9400000A78738 /* Debug */,
+				A17F41082FE9400000A78738 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

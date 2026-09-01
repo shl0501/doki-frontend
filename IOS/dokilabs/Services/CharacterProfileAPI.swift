@@ -144,18 +144,27 @@ struct CharacterProfileDetail: Decodable, Equatable {
 }
 
 enum CharacterProfileAPI {
+    static func makeRequest(
+        baseURL: URL = AppConfig.apiBaseURL,
+        characterID: Int,
+        accessToken: String? = TokenStore.accessToken
+    ) -> URLRequest {
+        var request = URLRequest(
+            url: baseURL.appending(path: "/api/v1/characters/\(characterID)"),
+            cachePolicy: .reloadIgnoringLocalCacheData,
+            timeoutInterval: 15
+        )
+        request.httpMethod = "GET"
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        if let accessToken {
+            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        }
+        return request
+    }
+
     /// 캐릭터 프로필 상세를 불러온다. 실패 시 throw(호출부에서 로컬 폴백 유지).
     static func fetch(characterID: Int) async throws -> CharacterProfileDetail {
-        let url = AppConfig.apiBaseURL.appending(path: "/api/v1/characters/\(characterID)")
-        var request = URLRequest(url: url)
-        // 토큰을 싣는다. 없으면 서버가 비로그인으로 보고 stage 0 을 주는데,
-        // 그 0 이 관계 캐시를 덮어 여자친구 뱃지가 사라진다.
-        if let token = TokenStore.accessToken {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
-        request.httpMethod = "GET"
-        request.timeoutInterval = 15
-
+        let request = makeRequest(characterID: characterID)
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode) else {
