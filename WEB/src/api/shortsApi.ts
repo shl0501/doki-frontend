@@ -6,8 +6,7 @@ export const shortsApi = {
   /**
    * GET /api/v1/shorts
    *
-   * `characterId` 는 서버에 아직 없는 필터다. 모르는 쿼리는 무시되므로 붙여도 해가 없고,
-   * 생기는 날 서버만 고치면 된다. 그때까지는 호출부가 받은 목록을 한 번 더 거른다.
+   * `characterId` 를 주면 그 캐릭터의 쇼츠만 온다(서버 필터). 없으면 전체 피드다.
    */
   fetch: (
     options: { limit?: number; cursor?: string | null; characterId?: number } = {},

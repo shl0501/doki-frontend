@@ -194,10 +194,7 @@ struct ProfileView: View {
         } catch {
             AppTrace.record(error, context: "릴스 cid=\(cid)")
         }
-        // 서버가 아직 character_id 를 모르면 전체 피드가 온다. 여기서 한 번 더 거른다.
-        let mine = (response?.shorts ?? [])
-            .map(ShortItem.init(feed:))
-            .filter { $0.characterID == cid }
+        let mine = (response?.shorts ?? []).map(ShortItem.init(feed:))
         shorts = mine
         shortsStore.seed(mine)
     }

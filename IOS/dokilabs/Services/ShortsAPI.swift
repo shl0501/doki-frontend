@@ -90,10 +90,7 @@ struct ShortsListResponse: Decodable {
 }
 
 enum ShortsAPI {
-    /// `characterID` 를 주면 그 캐릭터의 영상만 청한다(프로필의 영상 탭).
-    ///
-    /// 서버에 아직 이 필터가 없다. 모르는 쿼리는 무시되므로 붙여도 해가 없고,
-    /// 생기는 날 서버만 고치면 된다. 그때까지는 호출부가 받은 목록을 한 번 더 거른다.
+    /// `characterID` 를 주면 그 캐릭터의 쇼츠만 온다(서버 필터). 없으면 전체 피드다.
     static func fetch(
         limit: Int = 30, cursor: String? = nil, characterID: Int? = nil
     ) async throws -> ShortsListResponse {
