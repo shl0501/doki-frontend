@@ -2,6 +2,7 @@ import Foundation
 
 enum TokenStore {
     private static let accessTokenAccount = "accessToken"
+    private static let refreshTokenAccount = "refreshToken"
     private static let memberAccount = "member"
     private static let isNewUserKey = "dokilabs.isNewUser"
     private static let isGuestKey = "dokilabs.isGuest"
@@ -18,6 +19,18 @@ enum TokenStore {
                 KeychainStore.save(newValue, account: accessTokenAccount)
             } else {
                 KeychainStore.delete(account: accessTokenAccount)
+            }
+        }
+    }
+
+    /// 액세스 토큰(7일)이 만료됐을 때 세션을 살릴 열쇠. 없으면 재로그인뿐이다.
+    static var refreshToken: String? {
+        get { KeychainStore.load(account: refreshTokenAccount) }
+        set {
+            if let newValue {
+                KeychainStore.save(newValue, account: refreshTokenAccount)
+            } else {
+                KeychainStore.delete(account: refreshTokenAccount)
             }
         }
     }
@@ -52,6 +65,10 @@ enum TokenStore {
         let switched = member?.id != session.member.id
         isGuest = asGuest
         accessToken = session.accessToken
+        // 리프레시 토큰은 회전식이라 응답에 있을 때만 갈아 끼운다.
+        if let refresh = session.refreshToken, !refresh.isEmpty {
+            refreshToken = refresh
+        }
         member = session.member
         isNewUser = session.isNewUser
         if switched {
@@ -61,6 +78,7 @@ enum TokenStore {
 
     static func clear() {
         accessToken = nil
+        refreshToken = nil
         member = nil
         isNewUser = false
         isGuest = false

@@ -29,6 +29,21 @@ actor GuestSession {
         }
 
         let task = Task<Void, Never> {
+            // 401 로 들어온 갱신 요청은 먼저 리프레시 토큰으로 세션을 살린다.
+            //
+            // **예전에는 여기서 무조건 새 게스트를 받아 저장했다.** 로그인한 회원의
+            // 액세스 토큰이 만료(7일)돼 401 이 나면, 회원 세션이 통째로 게스트로
+            // 바뀌었다 — 로그인이 며칠마다 풀리고 관계 단계·동의까지 초기화되던 원인.
+            if force, await Self.rotateSession() { return }
+
+            // 회원 세션은 게스트 발급으로 대체하지 않는다. 리프레시까지 실패했으면
+            // 세션이 정말 끝난 것이므로 지워서 다음 실행에서 로그인 화면으로 보낸다.
+            if force, !TokenStore.isGuest, TokenStore.member != nil {
+                AuthLog.warning("member session expired beyond refresh — clearing for re-login")
+                TokenStore.clear()
+                return
+            }
+
             do {
                 let session = try await AuthAPI.signInAsGuest()
                 TokenStore.save(session: session, asGuest: true)
@@ -43,5 +58,19 @@ actor GuestSession {
         issuing = task
         await task.value
         issuing = nil
+    }
+
+    /// 리프레시 토큰으로 세션을 회전시킨다. 성공하면 true — 회원이든 게스트든 그대로 이어진다.
+    private static func rotateSession() async -> Bool {
+        guard let refresh = TokenStore.refreshToken, !refresh.isEmpty else { return false }
+        do {
+            let session = try await AuthAPI.refreshSession(refreshToken: refresh)
+            TokenStore.save(session: session, asGuest: TokenStore.isGuest)
+            AuthLog.info("session rotated | memberId=\(session.member.id)")
+            return true
+        } catch {
+            AuthLog.error("session rotation failed | \(error.localizedDescription)")
+            return false
+        }
     }
 }

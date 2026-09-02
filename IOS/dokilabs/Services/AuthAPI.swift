@@ -24,11 +24,15 @@ struct KakaoAuthRequest: Encodable {
 
 struct GoogleAuthResponse: Decodable {
     let accessToken: String
+    /// 액세스 토큰(7일)이 만료됐을 때 세션을 이어 줄 열쇠(14일, 회전식).
+    /// 예전에는 받고도 버렸다 — 만료 때마다 로그인이 풀리던 원인 중 하나다.
+    let refreshToken: String?
     let isNewUser: Bool
     let member: AuthMember
 
     enum CodingKeys: String, CodingKey {
         case accessToken = "access_token"
+        case refreshToken = "refresh_token"
         case isNewUser = "is_new_user"
         case member
     }
@@ -75,6 +79,24 @@ enum AuthAPI {
         guard let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode) else {
             throw AuthAPIError.server(message: "게스트 로그인에 실패했습니다.")
+        }
+        return try JSONDecoder().decode(GoogleAuthResponse.self, from: data)
+    }
+
+    /// POST /api/v1/auth/refresh — 만료된 액세스 토큰을 리프레시 토큰으로 살린다.
+    /// 서버가 리프레시 토큰도 회전해 주므로 응답의 두 토큰을 모두 다시 저장해야 한다.
+    static func refreshSession(refreshToken: String) async throws -> GoogleAuthResponse {
+        let url = AppConfig.apiBaseURL.appending(path: "/api/v1/auth/refresh")
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["refresh_token": refreshToken])
+        request.timeoutInterval = 15
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode) else {
+            throw AuthAPIError.server(message: "세션 갱신에 실패했습니다.")
         }
         return try JSONDecoder().decode(GoogleAuthResponse.self, from: data)
     }
