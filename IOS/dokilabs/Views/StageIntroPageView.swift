@@ -11,6 +11,10 @@ struct TypedText: View {
     let text: String
     var perCharacter: Double = 0.038
     var startDelay: Double = 0.12
+    /// 이 장이 지금 화면에 보이는가. TabView 는 옆 장을 미리 만들어 두는데,
+    /// 그때 타이핑이 돌아 버리면 넘겨 도착했을 땐 글이 이미 다 떠 있다 —
+    /// 몇 장에서 연출이 안 보이던 원인. 보일 때만 치기 시작한다.
+    var isActive: Bool = true
 
     @State private var shown = 0
 
@@ -35,8 +39,10 @@ struct TypedText: View {
             .background(alignment: .topLeading) {
                 Text(text).opacity(0)
             }
-            .task(id: text) {
+            .task(id: "\(isActive)|\(text)") {
                 shown = 0
+                // 안 보이는 동안은 빈 채로 대기 — 보이는 순간 처음부터 친다.
+                guard isActive else { return }
                 try? await Task.sleep(nanoseconds: UInt64(startDelay * 1_000_000_000))
                 for ch in text {
                     guard !Task.isCancelled else { return }
@@ -58,43 +64,54 @@ struct StageIntroPageView: View {
     /// 장에 붙은 사진이 없을 때 깔 그림.
     let fallbackImage: URL?
     let character: Character
+    /// 이 장이 지금 보이는 장인가. 타이핑 연출은 보일 때만 시작한다.
+    var isActive: Bool = true
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            RemoteCharacterImage(character: character, url: page.imageURL ?? fallbackImage)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
+        // 사진은 scaledToFill 이라 프레임보다 넓게 몸집을 잡는다. maxWidth 만 주면
+        // ZStack 의 레이아웃 폭이 사진을 따라 화면 밖까지 커지고, 그 왼쪽 끝에 앉힌
+        // 글이 통째로 화면 밖으로 밀렸다 — 문구 앞부분이 잘려 보이던 원인.
+        // GeometryReader 로 화면 크기를 받아 사진과 판 전체를 그 크기에 못박는다.
+        GeometryReader { geo in
+            ZStack(alignment: .bottomLeading) {
+                RemoteCharacterImage(character: character, url: page.imageURL ?? fallbackImage)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
 
-            LinearGradient(
-                colors: [
-                    .black.opacity(0.5), .black.opacity(0.05),
-                    .black.opacity(0.7), .black.opacity(0.96),
-                ],
-                startPoint: .top, endPoint: .bottom
-            )
+                LinearGradient(
+                    colors: [
+                        .black.opacity(0.5), .black.opacity(0.05),
+                        .black.opacity(0.7), .black.opacity(0.96),
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
 
-            VStack(alignment: .leading, spacing: 14) {
-                TypedText(text: page.title, perCharacter: 0.04)
-                    .font(.app(27, weight: .bold))
-                    .foregroundStyle(.white)
-                    .lineSpacing(4)
+                VStack(alignment: .leading, spacing: 14) {
+                    TypedText(text: page.title, perCharacter: 0.04, isActive: isActive)
+                        .font(.app(27, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineSpacing(4)
 
-                if let body = page.body, !body.isEmpty {
-                    // 제목이 다 떨어진 뒤에 시작한다. 같이 흐르면 어디를 읽어야 할지 흩어진다.
-                    TypedText(
-                        text: body,
-                        perCharacter: 0.026,
-                        startDelay: Double(page.title.count) * 0.04 + 0.24
-                    )
-                    .font(.app(15))
-                    .foregroundStyle(.white.opacity(0.88))
-                    .lineSpacing(5)
+                    if let body = page.body, !body.isEmpty {
+                        // 제목이 다 떨어진 뒤에 시작한다. 같이 흐르면 어디를 읽어야 할지 흩어진다.
+                        TypedText(
+                            text: body,
+                            perCharacter: 0.026,
+                            startDelay: Double(page.title.count) * 0.04 + 0.24,
+                            isActive: isActive
+                        )
+                        .font(.app(15))
+                        .foregroundStyle(.white.opacity(0.88))
+                        .lineSpacing(5)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24)
+                // 아래 페이지 점(인디케이터)과 겹치지 않게 그만큼 비워 둔다.
+                .padding(.bottom, 56)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 24)
-            .padding(.bottom, 40)
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
         }
-        .clipped()
     }
 }

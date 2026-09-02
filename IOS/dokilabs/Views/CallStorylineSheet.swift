@@ -36,6 +36,9 @@ struct CallStorylineSheet: View {
         CallStoryline.of(stage: stage, characterName: character.name)
     }
 
+    /// 이야기 장의 태그. 소개가 없는 구성([규칙, 이야기])에서만 쓰인다.
+    private var storyPageTag: Int { 1 }
+
     var body: some View {
         VStack(spacing: 0) {
             // 소개 장은 사진이 화면을 채우는 연출이라 머리말을 얹지 않는다.
@@ -45,7 +48,12 @@ struct CallStorylineSheet: View {
                 if hasIntro {
                     ForEach(Array(introPages.enumerated()), id: \.element.id) { idx, item in
                         StageIntroPageView(
-                            page: item, fallbackImage: stagePhoto, character: character
+                            page: item,
+                            fallbackImage: stagePhoto,
+                            character: character,
+                            // 보이는 장에서만 타이핑이 시작된다 — 미리 만들어진 옆 장에서
+                            // 연출이 먼저 돌아 버리는 걸 막는다.
+                            isActive: page == idx
                         )
                         .tag(idx)
                     }
@@ -204,12 +212,21 @@ struct CallStorylineSheet: View {
                     settingChip(icon: "clock", text: story.time)
                 }
 
-                ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
-                    Text(paragraph)
-                        .font(.app(15))
-                        .foregroundStyle(.white.opacity(0.88))
-                        .lineSpacing(7)
-                        .fixedSize(horizontal: false, vertical: true)
+                // 이야기도 한 글자씩 떨어진다. 문단은 앞 문단이 다 떨어진 뒤에 시작한다 —
+                // 동시에 흐르면 어디를 읽어야 할지 흩어진다.
+                ForEach(Array(paragraphs.enumerated()), id: \.offset) { idx, paragraph in
+                    TypedText(
+                        text: paragraph,
+                        perCharacter: 0.018,
+                        startDelay: 0.15
+                            + Double(paragraphs.prefix(idx).map(\.count).reduce(0, +)) * 0.018
+                            + Double(idx) * 0.35,
+                        isActive: page == storyPageTag
+                    )
+                    .font(.app(15))
+                    .foregroundStyle(.white.opacity(0.88))
+                    .lineSpacing(7)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
