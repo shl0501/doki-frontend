@@ -33,6 +33,25 @@ struct ContentView: View {
         }
     }
 
+    /// 엣지 스와이프 뒤로가기의 목적지. 각 화면의 onBack 배선과 같은 값을 봐야 한다 —
+    /// 한쪽만 고치면 버튼과 제스처가 서로 다른 곳으로 데려간다.
+    ///
+    /// nil 이면 스와이프를 받지 않는다: 탭 루트(갈 곳이 없다)와 통화 계열
+    /// (스와이프 한 번에 통화가 끊기면 사고라, 명시적인 버튼만 받는다).
+    private var edgeBackTarget: AppScreen? {
+        switch screen {
+        case .search: .explore
+        case .searchResults: .search
+        case .settingsDetail, .plans, .morningCall: .settings
+        case .shortsPlayer: .settings
+        case .profile: previousScreen
+        case .following: followingReturnScreen
+        case .chatRoom: chatRoomReturnScreen
+        case .callStagePicker: callStageReturnScreen
+        case .explore, .shorts, .settings, .chat, .callConnecting, .videoCall: nil
+        }
+    }
+
     /// 탐색은 사진이 화면을 꽉 채워야 하는 화면이라 바가 콘텐츠를 밀지 않는다.
     /// 대신 사진 위에 띄운다 — 바가 탐색에서만 사라지면 다른 탭으로 가는 길이
     /// 끊겨 낯설고, 그렇다고 밀어 올리면 전면 사진이라는 이 화면의 성격을 잃는다.
@@ -43,6 +62,19 @@ struct ContentView: View {
             ZStack(alignment: .bottom) {
                 screenContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // 왼쪽 가장자리 스와이프 → 뒤로. NavigationStack 이 아니라서 iOS 의
+                    // 몸에 밴 제스처가 없었다(HIG). simultaneousGesture 라 스크롤·탭을
+                    // 막지 않고, 가장자리에서 시작해 오른쪽으로 충분히 끌었을 때만 잡는다.
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 25, coordinateSpace: .global)
+                            .onEnded { value in
+                                guard value.startLocation.x < 30,
+                                      value.translation.width > 70,
+                                      abs(value.translation.height) < 90,
+                                      let target = edgeBackTarget else { return }
+                                withAnimation(.easeInOut(duration: 0.22)) { screen = target }
+                            }
+                    )
 
                 if overlaysBottomBar {
                     CustomBottomBar(

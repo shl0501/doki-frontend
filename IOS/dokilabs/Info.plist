@@ -14,6 +14,13 @@
 	     애플이 용도 문자열을 요구한다(ITMS-90683). 실제 사용 여부와 무관하다. -->
 	<key>NSCameraUsageDescription</key>
 	<string>이 앱은 카메라를 사용하지 않습니다. 로그인 기능에 포함된 외부 라이브러리 때문에 표시되는 안내입니다.</string>
+	<!-- 통화에서 목소리를 보내는 데 쓴다. 목적이 두루뭉술하면 심사(5.1.1)에서 걸린다. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>영상통화에서 내 목소리를 캐릭터에게 전달하기 위해 마이크 접근이 필요합니다.</string>
+	<!-- 앱 팔레트가 라이트 고정이다. 선언하지 않으면 시스템 다크 모드에 반쪽만
+	     반응하는 것처럼 보인다 — 미디어 화면(다크)과 설정(라이트)의 대비가 의도로 읽히게 못박는다. -->
+	<key>UIUserInterfaceStyle</key>
+	<string>Light</string>
 	<key>APIBaseURL</key>
 	<string>$(API_BASE_URL)</string>
 	<key>GatewayBaseURL</key>

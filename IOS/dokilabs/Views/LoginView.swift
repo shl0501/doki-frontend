@@ -167,19 +167,37 @@ struct LoginView: View {
     }
 
     private var termsNotice: some View {
-        // 마크다운 링크를 커스텀 URL 로 잡아채 앱 내 문서 시트로 연다.
-        Text("계속 진행하면 [이용약관](doc://termsOfService) 및 [개인정보처리방침](doc://privacyPolicy)에 동의하게 됩니다")
-            .font(.app(11))
-            .foregroundStyle(.white.opacity(0.55))
-            .tint(.white.opacity(0.8))
-            .multilineTextAlignment(.center)
-            .environment(\.openURL, OpenURLAction { url in
-                if let document = TermsDocument(rawValue: url.host() ?? "") {
-                    presentedDocument = document
-                    return .handled
-                }
-                return .discarded
-            })
+        // 예전에는 문장 속 마크다운 링크였는데, 링크 히트 영역이 글자 크기뿐이라
+        // HIG 최소 터치 크기(44pt)에 못 미쳤다. 문장과 링크 버튼을 분리한다.
+        VStack(spacing: 0) {
+            Text("계속 진행하면 아래 약관에 동의하게 됩니다")
+                .font(.app(11))
+                .foregroundStyle(.white.opacity(0.55))
+
+            HStack(spacing: 2) {
+                termsLink("이용약관", document: .termsOfService)
+                Text("·")
+                    .font(.app(11))
+                    .foregroundStyle(.white.opacity(0.4))
+                termsLink("개인정보처리방침", document: .privacyPolicy)
+            }
+        }
+        .multilineTextAlignment(.center)
+    }
+
+    private func termsLink(_ title: String, document: TermsDocument) -> some View {
+        Button {
+            presentedDocument = document
+        } label: {
+            Text(title)
+                .font(.app(11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.8))
+                .underline()
+                .padding(.horizontal, 6)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var loadingOverlay: some View {

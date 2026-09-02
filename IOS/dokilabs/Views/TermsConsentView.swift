@@ -117,10 +117,13 @@ struct TermsConsentView: View {
                 Button {
                     presentedDocument = document
                 } label: {
+                    // 글자는 작게 두고 누르는 영역만 44pt 로 키운다(HIG 최소 터치 크기).
                     Text("보기")
                         .font(.app(13))
                         .foregroundStyle(AppTheme.secondaryText)
                         .underline()
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
