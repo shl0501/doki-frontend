@@ -7,22 +7,11 @@ import Foundation
 ///
 /// - **Crashlytics** — 크래시가 났을 때 리포트에 직전 로그가 같이 붙는다. 실기기나
 ///   TestFlight 처럼 Xcode 콘솔을 못 보는 상황에서 "어디까지 갔는지"를 아는 유일한 길이다.
-/// - **오디오 다리** — 개발 중 서버 로그에서 앱 흐름을 실시간으로 같이 보려고 남긴다.
-///   로컬에서만 닿으므로 실기기·배포 빌드에서는 조용히 실패한다(그래도 무해하다).
-///
-/// 진단용이라 어느 쪽이 실패해도 앱 동작에는 영향이 없다.
+/// 예전에는 오디오 다리로도 한 줄씩 보내 서버 로그에서 같이 봤는데, 그 다리를
+/// 걷어내면서 크래시 리포트에만 남긴다.
 enum AppTrace {
     static func send(_ step: String) {
         Crashlytics.crashlytics().log(step)
-
-        Task {
-            var req = URLRequest(url: AppConfig.audioBridgeBaseURL.appending(path: "/trace"))
-            req.httpMethod = "POST"
-            req.timeoutInterval = 5
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try? JSONSerialization.data(withJSONObject: ["step": step])
-            _ = try? await URLSession.shared.data(for: req)
-        }
     }
 
     /// 지금 무엇을 하는 중인지 표시해 둔다. 크래시 리포트에 그대로 붙어,

@@ -20,10 +20,6 @@ enum AppConfig {
         url(for: "GatewayBaseURL", fallback: sameHostAsAPI(port: 8090))
     }
 
-    /// 음성 다리. 세션 등록과 "말해라"가 이쪽으로 간다.
-    static var audioBridgeBaseURL: URL {
-        url(for: "AudioBridgeBaseURL", fallback: sameHostAsAPI(port: 8099))
-    }
 
     /// 게이트웨이·다리 주소를 따로 안 적었으면 **API 와 같은 호스트**로 본다.
     ///

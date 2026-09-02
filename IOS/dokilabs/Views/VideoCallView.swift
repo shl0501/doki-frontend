@@ -1633,18 +1633,26 @@ struct VideoCallView: View {
         }
     }
 
-    /// 다리가 아는 "소리가 얼마나 남았는지"를 받아 온다.
+    /// 게이트웨이가 아는 "지금 말하고 있는가"를 받아 온다.
+    ///
+    /// 예전에는 다리가 PCM 을 중계하면서 남은 초를 세어 줬다. 그 다리를 걷어내면서
+    /// 초를 세는 사람이 없어졌다 — 게이트웨이는 **말하는 중인지와 대기열 길이**만
+    /// 안다. 말하기 영상을 언제 끊을지는 그것으로 충분하다. 다만 "0.3초 남았으니
+    /// 슬슬 마무리" 같은 미세 조정은 이제 못 한다.
     private func pollRemaining() async {
-        guard voice.isConnected else { return }
-        let url = AppConfig.audioBridgeBaseURL.appending(path: "/speech/\(voice.clientID)")
-        var req = URLRequest(url: url)
+        guard voice.isConnected, let sid = voice.sessionID else { return }
+        var req = URLRequest(url: AppConfig.gatewayBaseURL.appending(path: "/api/sessions"))
         req.timeoutInterval = 2
         guard let (data, _) = try? await URLSession.shared.data(for: req),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let sessions = json["sessions"] as? [[String: Any]],
+              let mine = sessions.first(where: { $0["session_id"] as? String == sid })
         else { return }
-        if let left = json["remaining"] as? Double {
-            SpeechActivity.shared.noteRemaining(left)
-        }
+        let busy = (mine["busy"] as? Bool ?? false)
+            || ((mine["queue_len"] as? Int ?? 0) > 0)
+        // 초를 모르니 "아직 남았다"는 뜻으로 한 박자만 준다. 끝나면 0 이 되고,
+        // 그때 화면이 말하기를 접는다.
+        SpeechActivity.shared.noteRemaining(busy ? 0.4 : 0)
     }
 
     /// 기다리는 동안 곰곰히 생각하는 클립을 튼다.
@@ -1916,8 +1924,6 @@ struct VideoCallView: View {
         playedPreparedOpening = playPreparedOpeningAudio()
         do {
             try await streamOpening(generation: generation)
-            // 미리 튼 소리가 없을 때만 서버 소리를 기다렸다가 대신 읽는다.
-            if !playedPreparedOpening { await speakGreetingIfServerStayedSilent() }
         } catch {
             // 첫 마디는 없어도 통화는 된다. 화면에 오류를 띄우지 않는다.
         }
@@ -1953,39 +1959,8 @@ struct VideoCallView: View {
         return true
     }
 
-    /// 서버가 첫 마디를 소리로 내주지 않았을 때만 앱이 대신 읽힌다.
-    ///
-    /// 첫 마디는 판(run) 하나에 한 번만 만들어진다. 그 판이 열릴 때 음성 회선이 아직
-    /// 안 붙어 있었으면 `ttsClientId` 없이 생성되고, 그 뒤로는 **몇 번을 다시 불러도
-    /// 저장된 결과만 돌아온다** — 회선이 붙어 있어도 영영 조용하다. 판은 통화를 나가도
-    /// 남으므로 한 번 그렇게 만들어지면 그 판 내내 첫 인사가 무음이다.
-    ///
-    /// 그래서 소리가 안 오면 그때만 다리로 직접 던진다. 브릿지의 chat-svc 경로를 그대로
-    /// 쓰므로 성우 고르기도 서버와 같은 규칙을 탄다.
-    private func speakGreetingIfServerStayedSilent() async {
-        guard voice.isConnected else { return }
-        let text = messages.filter { !$0.fromMe }.map(\.text).joined(separator: " ")
-        guard !text.isEmpty else { return }
-        // 서버가 낼 것이면 이 사이에 온다. 먼저 울리면 그대로 둔다.
-        try? await Task.sleep(nanoseconds: 1_800_000_000)
-        guard !SpeechActivity.shared.isSpeaking else { return }
-
-        var request = URLRequest(
-            url: AppConfig.audioBridgeBaseURL
-                .appending(path: "/api/v1/tts/delivery/clients/\(voice.clientID)/utterances")
-        )
-        request.httpMethod = "POST"
-        request.timeoutInterval = 20
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: [
-            "text": text,
-            // 핸들이 곧 chat-svc 슬러그다(원장에서 통일했다). 다리가 이 값으로 성우를 고른다.
-            "character_id": character.handle,
-        ])
-        SpeechActivity.shared.expectSoon()
-        _ = try? await URLSession.shared.data(for: request)
-        AppTrace.send("첫 마디 앱이 읽힘 (서버 무음)")
-    }
+    // 서버가 첫 소리를 안 내면 앱이 직접 읽어 주던 안전장치가 여기 있었다.
+    // chat-svc 가 문장이 닫힐 때마다 스스로 보내는 지금은 같은 말이 두 번 난다.
 
     /// 오프닝 SSE 를 일반 턴과 **완전히 같은 경로로** 받는다.
     ///
@@ -2406,14 +2381,17 @@ struct VideoCallView: View {
         voice.setMuted(true)
         // 받는 쪽에서 트랙만 끄면 소리는 계속 흘러온다. 새 턴이 접수되며 다시 켜는
         // 순간(0.2초 뒤) 남은 꼬리가 그대로 이어졌다. 보내는 쪽에서 버려야 끊긴다.
-        let stopping = voice.clientID
-        Task {
-            var req = URLRequest(
-                url: AppConfig.audioBridgeBaseURL.appending(path: "/speech/\(stopping)/stop")
-            )
-            req.httpMethod = "POST"
-            req.timeoutInterval = 3
-            _ = try? await URLSession.shared.data(for: req)
+        // 게이트웨이가 재생 중인 발화와 대기열을 버린다(barge-in). 예전에는 다리에
+        // 같은 창구를 따로 만들어 뒀는데, 게이트웨이가 원래 갖고 있던 일이다.
+        if let sid = voice.sessionID {
+            Task {
+                var req = URLRequest(
+                    url: AppConfig.gatewayBaseURL.appending(path: "/api/session/\(sid)/flush")
+                )
+                req.httpMethod = "POST"
+                req.timeoutInterval = 3
+                _ = try? await URLSession.shared.data(for: req)
+            }
         }
         // 화면도 그 자리에서 말이 끝난 것으로 본다 — 입도 멈추고 말하기 영상도 끊긴다.
         SpeechActivity.shared.noteRemaining(0)
@@ -2565,7 +2543,7 @@ enum CallResult: String, Identifiable {
 }
 
 /// 결과 영상을 끝까지 보여준 뒤 축포와 함께 결과 문구를 띄운다.
-private struct CallResultView: View {
+struct CallResultView: View {
     let outcome: CallResult
     /// 서버가 준 결말 영상. nil 이면 번들의 기본 영상으로 떨어진다.
     let videoURL: URL?

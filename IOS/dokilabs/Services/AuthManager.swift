@@ -20,7 +20,16 @@ final class AuthManager {
     }
 
     func bootstrap() {
-        if let token = TokenStore.accessToken, !token.isEmpty {
+        // 게스트 플래그를 먼저 본다. 게스트도 세션 토큰을 저장하므로 토큰 유무로
+        // 먼저 가르면 게스트가 로그인 회원으로 오인된다 — 닉네임 없는 "회원"이 되어
+        // 앱을 켤 때마다 프로필 입력 화면이 떴다.
+        if TokenStore.isGuest {
+            isGuest = true
+            isAuthenticated = false
+            currentMember = nil
+            // 토큰이 없는 경우(구버전)만 보충된다. 있으면 아무 일도 안 한다.
+            Task { await ensureGuestSession() }
+        } else if let token = TokenStore.accessToken, !token.isEmpty {
             currentMember = TokenStore.member
             isNewUser = TokenStore.isNewUser
             isAuthenticated = true
@@ -30,10 +39,6 @@ final class AuthManager {
             GuestShortsGate.reset()
             GuestCallGate.reset()
             needsTermsConsent = requiresTermsConsent(for: currentMember)
-        } else if TokenStore.isGuest {
-            isGuest = true
-            // 이전 실행에서 게스트로 들어왔지만 토큰이 없는 경우(구버전) 보충한다.
-            Task { await ensureGuestSession() }
         }
     }
 
@@ -60,7 +65,15 @@ final class AuthManager {
 
     private func requiresTermsConsent(for member: AuthMember?) -> Bool {
         guard let member else { return false }
-        return !ConsentStore.hasAgreedRequiredTerms(memberId: member.id)
+        // 이 기기에 기록이 있으면 버전만 본다 — 약관이 개정되면(서버 버전 상승) 재동의.
+        if let record = ConsentStore.record(memberId: member.id) {
+            return record.version < ConsentStore.currentVersion
+        }
+        // 기록이 없어도 기존 회원이면 다시 묻지 않는다. 계정이 존재한다는 것 자체가
+        // 가입 때 동의를 거쳤다는 뜻이다 — 동의 기록이 기기에만 남는 지금 구조에서
+        // 재설치·기기 변경·재로그인마다 동의가 또 뜨던 원인. 서버 저장이 생기면
+        // 이 규칙은 서버 기록 조회로 바뀐다.
+        return isNewUser
     }
 
     /// 서버에서 약관 버전을 새로 받아 온 뒤 다시 판단한다.
@@ -76,18 +89,23 @@ final class AuthManager {
         needsTermsConsent = false
     }
 
-    /// 프로필(닉네임 등)이 아직 없는 계정은 동의 다음에 프로필 입력 화면을 거친다.
+    /// 프로필 입력 화면은 **처음 가입한 계정**에만 뜬다.
+    ///
+    /// 닉네임 유무만 보면 기존 계정도 재로그인 때마다 붙잡힌다 — 기존 계정은
+    /// [설정 > 계정 설정 > 프로필 수정]으로 언제든 채울 수 있으니 가입 때 한 번이면 된다.
     var needsProfileSetup: Bool {
-        guard isAuthenticated, let member = currentMember else { return false }
+        guard isAuthenticated, isNewUser, let member = currentMember else { return false }
         return (member.nickname ?? "").trimmingCharacters(in: .whitespaces).isEmpty
     }
 
-    /// 프로필 저장 성공. 게이트가 닫히도록 회원 정보를 갱신한다.
+    /// 프로필 저장 성공. 게이트가 닫히도록 회원 정보를 갱신하고 신규 표시를 지운다.
     func applyProfile(nickname: String) {
         guard let member = currentMember else { return }
         let updated = AuthMember(id: member.id, email: member.email, nickname: nickname)
         currentMember = updated
         TokenStore.member = updated
+        isNewUser = false
+        TokenStore.isNewUser = false
     }
 
     func signInWithApple(idToken: String) async {

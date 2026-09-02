@@ -28,7 +28,9 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     private var peer: RTCPeerConnection?
     /// 지금까지 모인 ICE 후보 수. 수집을 언제 끊을지 여기서 판단한다.
     private var gatheredCandidates = 0
-    private var sessionID: String?
+    /// 게이트웨이가 발급한 세션 id. 끼어들기로 하던 말을 버릴 때(`/flush`) 이 값이
+    /// 필요하다 — 게이트웨이는 client_id 가 아니라 session_id 로 세션을 찾는다.
+    private(set) var sessionID: String?
     private var instanceURL: String?
 
     /// 마이크를 안 여는 오디오 장치. 팩토리가 약하게 잡을 수 있어 여기서 붙들어 둔다.
@@ -53,18 +55,9 @@ final class RtcVoiceSession: NSObject, ObservableObject {
 
     /// 진행 상황을 서버에도 남긴다.
     ///
-    /// 시뮬레이터의 print·NSLog 가 콘솔로 안 올라오는 경우가 있어, 어디까지 갔는지
-    /// 알 방법이 없었다. 다리에 한 줄 보내면 서버 로그에서 바로 보인다. 진단용이라
-    /// 실패해도 무시한다.
+    /// 어디까지 갔는지 남긴다. 예전에는 다리에도 한 줄씩 보냈는데, 그 다리를
+    /// 걷어내면서 콘솔만 남겼다.
     private nonisolated func trace(_ step: String) {
-        Task {
-            var req = URLRequest(url: await AppConfig.audioBridgeBaseURL.appending(path: "/trace"))
-            req.httpMethod = "POST"
-            req.timeoutInterval = 5
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try? JSONSerialization.data(withJSONObject: ["step": step])
-            _ = try? await URLSession.shared.data(for: req)
-        }
         print("[rtc] \(step)")
     }
 
@@ -108,8 +101,6 @@ final class RtcVoiceSession: NSObject, ObservableObject {
                 RTCSessionDescription(type: .answer, sdp: answer.sdp)
             )
 
-            try await registerWithBridge(sessionID: answer.sessionID, instanceURL: answer.instanceURL)
-            trace("다리 등록 완료")
             state = "연결됨"
         } catch {
             trace("실패: \(error)")
@@ -214,15 +205,6 @@ final class RtcVoiceSession: NSObject, ObservableObject {
         else { throw NSError(domain: "rtc", code: -2, userInfo: [NSLocalizedDescriptionKey: "answer 형식 오류"]) }
         let instance = json["instance_url"] as? String ?? AppConfig.gatewayBaseURL.absoluteString
         return SessionAnswer(sdp: answerSDP, sessionID: sid, instanceURL: instance)
-    }
-
-    /// 다리에 회선을 알려 준다. 이게 없으면 서버가 어디로 발화를 쏠지 모른다 —
-    /// 게이트웨이의 세션 목록에는 client_id 가 실리지 않기 때문이다.
-    private func registerWithBridge(sessionID: String, instanceURL: String) async throws {
-        _ = try await post(
-            AppConfig.audioBridgeBaseURL.appending(path: "/session"),
-            ["client_id": clientID, "session_id": sessionID, "instance_url": instanceURL]
-        )
     }
 
     @discardableResult
