@@ -423,6 +423,8 @@ struct SwipeView: View {
                     .foregroundStyle(.white)
                     .frame(width: 88, height: 46)
                     .overlay { Capsule().stroke(.white.opacity(0.45), lineWidth: 1) }
+                    // 속이 투명한 버튼은 글자에만 탭이 먹는다 — 캡슐 전체를 히트 영역으로.
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
         }
