@@ -15,6 +15,7 @@ struct BlockedListView: View {
                             .font(.app(14))
                             .foregroundStyle(AppTheme.secondaryText)
                             .padding(.top, 60)
+                            .frame(maxWidth: .infinity)
                     }
 
                     ForEach(blocks) { block in
@@ -48,6 +49,7 @@ struct BlockedListView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(AppTheme.background)
             .navigationTitle("차단 목록")
             .navigationBarTitleDisplayMode(.inline)

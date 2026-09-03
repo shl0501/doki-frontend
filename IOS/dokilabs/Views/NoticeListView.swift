@@ -15,6 +15,7 @@ struct NoticeListView: View {
                             .font(.app(14))
                             .foregroundStyle(AppTheme.secondaryText)
                             .padding(.top, 60)
+                            .frame(maxWidth: .infinity)
                     }
 
                     ForEach(notices) { notice in
@@ -56,6 +57,7 @@ struct NoticeListView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(AppTheme.background)
             .navigationTitle("공지사항")
             .navigationBarTitleDisplayMode(.inline)
