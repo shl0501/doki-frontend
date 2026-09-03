@@ -53,11 +53,14 @@ final class TermsCache {
     private static let bodiesKey = "dokilabs.terms.bodies"
 
     /// 서버 doc_key → 앱 TermsDocument 매핑.
-    private static let keyMap: [String: TermsDocument] = [
-        "terms_of_service": .termsOfService,
-        "privacy_policy": .privacyPolicy,
-        "privacy_consent": .privacyConsent,
-        "marketing": .marketing,
+    private static let keyMap: [String: [TermsDocument]] = [
+        "terms_of_service": [.termsOfService],
+        "privacy_policy": [.privacyPolicy],
+        "privacy_consent": [.privacyConsent],
+        "marketing": [.marketing],
+        // 새 4종 문서 게시 전 운영 DB의 통합 문서. 전환 기간에만 두 화면에서
+        // 같은 기존 본문을 보여 주고, 새 키가 게시되면 각각의 문서가 우선한다.
+        "privacy": [.privacyPolicy, .privacyConsent],
     ]
 
     private init() {
@@ -79,9 +82,18 @@ final class TermsCache {
     func refresh() async {
         guard let response = try? await TermsAPI.fetch() else { return }
         var updated: [String: String] = [:]
+        // 구형 통합 문서를 먼저 폴백으로 채운다.
+        if let legacy = response.documents.first(where: { $0.docKey == "privacy" }) {
+            updated[TermsDocument.privacyPolicy.rawValue] = legacy.body
+            updated[TermsDocument.privacyConsent.rawValue] = legacy.body
+        }
         for document in response.documents {
-            guard let key = Self.keyMap[document.docKey] else { continue }
-            updated[key.rawValue] = document.body
+            guard document.docKey != "privacy" else { continue }
+            guard let keys = Self.keyMap[document.docKey] else { continue }
+            // 새 분리 문서가 게시되면 응답 순서와 관계없이 구형 폴백보다 우선한다.
+            for key in keys {
+                updated[key.rawValue] = document.body
+            }
         }
         bodies = updated
         UserDefaults.standard.set(updated, forKey: Self.bodiesKey)

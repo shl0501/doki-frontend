@@ -45,12 +45,14 @@ export const ALL_TERMS_DOCUMENTS: TermsDocumentDef[] = [
   TERMS_DOCUMENTS.marketing,
 ]
 
-/** 서버 doc_key → 앱 문서 id. 구형 통합 키 `privacy`는 의도적으로 받지 않는다. */
-export const TERMS_DOC_KEY_MAP: Record<string, TermsDocumentId> = {
-  terms_of_service: 'termsOfService',
-  privacy_policy: 'privacyPolicy',
-  privacy_consent: 'privacyConsent',
-  marketing: 'marketing',
+/** 서버 doc_key → 앱 문서 id. 구형 통합 키 `privacy`는 분리 게시 전까지 호환한다. */
+export const TERMS_DOC_KEY_MAP: Record<string, TermsDocumentId[]> = {
+  terms_of_service: ['termsOfService'],
+  privacy_policy: ['privacyPolicy'],
+  privacy_consent: ['privacyConsent'],
+  marketing: ['marketing'],
+  // 새 4종 문서 게시 전 운영 DB의 기존 통합 문서 호환.
+  privacy: ['privacyPolicy', 'privacyConsent'],
 }
 
 export interface ConsentItemDef {

@@ -56,10 +56,20 @@ export const useTermsStore = create<TermsState>((set, get) => ({
     }
     if (!response || !Array.isArray(response.documents)) return
     const updated: Bodies = {}
+    // 구형 통합 문서를 먼저 폴백으로 채운다.
+    const legacy = response.documents.find((document) => document.doc_key === 'privacy')
+    if (legacy && typeof legacy.body === 'string') {
+      updated.privacyPolicy = legacy.body
+      updated.privacyConsent = legacy.body
+    }
     for (const document of response.documents) {
-      const id = TERMS_DOC_KEY_MAP[document.doc_key]
-      if (!id || typeof document.body !== 'string') continue
-      updated[id] = document.body
+      if (document.doc_key === 'privacy') continue
+      const ids = TERMS_DOC_KEY_MAP[document.doc_key]
+      if (!ids || typeof document.body !== 'string') continue
+      for (const id of ids) {
+        // 새 분리 문서가 게시되면 응답 순서와 관계없이 구형 폴백보다 우선한다.
+        updated[id] = document.body
+      }
     }
     try {
       window.localStorage.setItem(BODIES_KEY, JSON.stringify(updated))
