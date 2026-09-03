@@ -437,27 +437,56 @@ struct ShortsPlayerView: View {
         return localVideoURLs[remote]
     }
 
-    /// 현재 편을 끝까지 받은 뒤 로컬 파일로 재생하고, 다음 영상 다섯 편도 같은 방식으로
+    /// 이 편에 뜰 사진. 영상 게시물이면 없다.
+    private func remotePhotoURL(for item: ShortItem) -> URL? {
+        guard item.isPhoto else { return nil }
+        return item.playbackURL
+    }
+
+    /// 현재 편을 끝까지 받은 뒤 로컬 파일로 재생하고, 다음 다섯 편도 같은 방식으로
     /// **한 편씩** 받는다. Range 요청이나 원격 URL 재생은 이 경로에 없다.
+    ///
+    /// 사진도 같은 줄에 넣는다. 예전에는 영상만 미리 받아서, 사진 게시물로 넘기면
+    /// 그때부터 받기 시작해 정작 더 작은 사진이 더 오래 기다렸다. 게다가 사진은
+    /// '다음 다섯 편'을 세는 칸도 차지하지 않아서, 바로 다음에 볼 사진을 건너뛰고
+    /// 한참 뒤의 영상을 먼저 받는 일까지 생겼다.
     private func prepareFullVideos(of id: Int?) {
         downloadTask?.cancel()
         guard let id, let index = pages.firstIndex(where: { $0.uid == id }) else { return }
 
-        var targets: [URL] = []
-        if let current = remoteVideoURL(for: pages[index].item) {
-            targets.append(current)
+        // 영상은 파일로 받아 두고(nil 이 아닌 쪽), 사진은 이미지 캐시에 담는다.
+        var targets: [(video: URL?, photo: URL?)] = []
+        let current = pages[index].item
+        if let v = remoteVideoURL(for: current) {
+            targets.append((v, nil))
+        } else if let ph = remotePhotoURL(for: current) {
+            targets.append((nil, ph))
         }
         var upcomingCount = 0
         for page in pages.dropFirst(index + 1) where upcomingCount < 5 {
-            guard let remote = remoteVideoURL(for: page.item), !targets.contains(remote) else {
+            if let remote = remoteVideoURL(for: page.item) {
+                guard !targets.contains(where: { $0.video == remote }) else { continue }
+                targets.append((remote, nil))
+            } else if let photo = remotePhotoURL(for: page.item) {
+                guard !targets.contains(where: { $0.photo == photo }) else { continue }
+                targets.append((nil, photo))
+            } else {
                 continue
             }
-            targets.append(remote)
             upcomingCount += 1
         }
 
         downloadTask = Task { @MainActor in
-            for (position, remote) in targets.enumerated() {
+            for (position, target) in targets.enumerated() {
+                // 사진은 이미지 캐시가 알아서 디스크에 남긴다. 실패해도 화면이
+                // CachedAsyncImage 로 다시 받으므로 여기서 재시도하지 않는다.
+                guard let remote = target.video else {
+                    if let photo = target.photo {
+                        _ = await ImageCache.shared.load(photo)
+                    }
+                    guard !Task.isCancelled else { return }
+                    continue
+                }
                 guard !Task.isCancelled else { return }
                 var prepared: URL?
                 for attempt in 1...3 {
@@ -536,8 +565,8 @@ struct ShortsPlayerView: View {
                 Spacer()
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 56)
+        .padding(.horizontal, 20)
+        .padding(.top, 64)
     }
 
     /// 화면을 먼저 바꾸고 서버에 보낸다. 실패하면 되돌린다.
@@ -652,7 +681,7 @@ private struct ShortPageView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.top, safeTopInset)
-                .padding(.bottom, safeBottomInset)
+                .padding(.bottom, safeBottomInset + bottomReserve)
                 .clipped()
                 .overlay {
                     LinearGradient(
@@ -683,7 +712,7 @@ private struct ShortPageView: View {
                 // 안전영역만큼 비워 둔다. 그 자리는 검은 배경(ZStack 의 Color.black)이
                 // 채우므로, 영상이 상태바·홈 인디케이터 밑으로 들어가지 않는다.
                 .padding(.top, safeTopInset)
-                .padding(.bottom, safeBottomInset)
+                .padding(.bottom, safeBottomInset + bottomReserve)
                 .clipped()
                 .overlay {
                     LinearGradient(
@@ -706,7 +735,7 @@ private struct ShortPageView: View {
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.top, safeTopInset)
-                .padding(.bottom, safeBottomInset)
+                .padding(.bottom, safeBottomInset + bottomReserve)
                 .clipped()
                 .overlay {
                     LinearGradient(
@@ -750,6 +779,7 @@ private struct ShortPageView: View {
                 }
 
 
+            // 하단바가 있던 자리 바로 위에 재생바를 두고, 그 위에 프로필을 얹는다.
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                     .allowsHitTesting(false)
@@ -766,10 +796,10 @@ private struct ShortPageView: View {
                             seeker.resumeAfterScrub()
                         }
                     )
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 4)
+                    .padding(.horizontal, 20)
                 }
             }
+            .padding(.bottom, overlayBottomInset)
 
             HeartBurstEffect(trigger: burstTrigger)
         }
@@ -779,6 +809,22 @@ private struct ShortPageView: View {
                 isPausedManually = false
             }
         }
+    }
+
+    /// 영상 아래에 비워 두는 자리.
+    ///
+    /// 쇼츠 재생기에는 하단바가 없지만, 하단바가 있던 만큼을 남겨 둔다. 그래야 영상과
+    /// 오버레이가 화면 맨 끝까지 내려가지 않고 다른 화면과 같은 눈높이에 선다.
+    /// **비율과 무관하게 항상 같은 자리**다 — 편마다 재생바 높이가 달라지면 넘길 때마다
+    /// 손가락이 쫓아다녀야 한다.
+    private var bottomReserve: CGFloat { CustomBottomBar.overlayHeight }
+
+    /// 오버레이(프로필·좋아요·재생바)를 띄울 높이.
+    ///
+    /// 영상 밑변을 따라가게 하면 편마다(세로·가로·정사각) 재생바 높이가 달라져서, 빠르게
+    /// 넘기며 보는 화면에서 손가락이 매번 새 자리를 찾아야 한다. 자리는 고정이 낫다.
+    private var overlayBottomInset: CGFloat {
+        safeBottomInset + bottomReserve + 12
     }
 
     private var bottomControls: some View {
@@ -857,8 +903,8 @@ private struct ShortPageView: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 16)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 14)
         .sheet(isPresented: $showsReport) {
             ReportSheet(target: .shorts, targetID: item.id)
         }
