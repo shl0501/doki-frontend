@@ -2543,7 +2543,7 @@ enum CallResult: String, Identifiable {
 }
 
 /// 결과 영상을 끝까지 보여준 뒤 축포와 함께 결과 문구를 띄운다.
-struct CallResultView: View {
+private struct CallResultView: View {
     let outcome: CallResult
     /// 서버가 준 결말 영상. nil 이면 번들의 기본 영상으로 떨어진다.
     let videoURL: URL?

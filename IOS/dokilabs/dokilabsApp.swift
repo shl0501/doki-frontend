@@ -53,18 +53,7 @@ private struct AppRootView: View {
 
     var body: some View {
         Group {
-            // 개발 전용: 결과 화면을 실물 그대로 띄워 확인한다. 실행 인자로만 열린다.
-            if ProcessInfo.processInfo.arguments.contains("-debugResultSuccess") {
-                CallResultView(
-                    outcome: .success,
-                    videoURL: URL(string: "https://d2vnjr9ky4ygi1.cloudfront.net/characters/4/profile/dd385ef2a9ef46b8a2a380ece20b49bc/original.mp4"),
-                    characterName: "박세라",
-                    stage: 3,
-                    nextStageName: nil,
-                    retryCost: PricingConfig.value("call_retry_cost"),
-                    onRetry: {}, onNextStage: {}, onProfile: {}, onClose: {}
-                )
-            } else if updateRequired {
+            if updateRequired {
                 ForceUpdateView()
             } else if authManager.needsTermsConsent {
                 // 로그인은 됐지만 필수 약관 동의 전 — 앱 진입을 막고 동의부터 받는다.
