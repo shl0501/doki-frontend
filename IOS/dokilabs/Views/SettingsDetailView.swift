@@ -9,6 +9,7 @@ struct SettingsDetailView: View {
     @State private var showsNotices = false
     @State private var showsAppInfo = false
     @State private var showsPrivacyDoc = false
+    @State private var showsSupport = false
     @State private var showsSignOutConfirm = false
 
     let onBack: () -> Void
@@ -46,6 +47,9 @@ struct SettingsDetailView: View {
         }
         .sheet(isPresented: $showsAppInfo) {
             AppInfoView()
+        }
+        .sheet(isPresented: $showsSupport) {
+            SupportView()
         }
         .sheet(isPresented: $showsPrivacyDoc) {
             TermsDocumentView(document: .privacyPolicy)
@@ -105,17 +109,6 @@ struct SettingsDetailView: View {
         }
     }
 
-    /// 고객센터 — 문의 메일을 연다. 주소는 서버 설정(app_config)이 원본이다.
-    private func openSupportMail() {
-        Task {
-            let email = await SystemAPI.config()["support_email"] ?? SystemAPI.fallbackSupportEmail
-            let subject = "dokilabs 문의"
-            if let url = URL(string: "mailto:\(email)?subject=\(subject.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? subject)") {
-                await UIApplication.shared.open(url)
-            }
-        }
-    }
-
     private func sectionView(_ section: SettingsDetailSection) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(section.title)
@@ -142,7 +135,7 @@ struct SettingsDetailView: View {
             case "공지사항": showsNotices = true
             case "앱 정보": showsAppInfo = true
             case "개인정보 보호": showsPrivacyDoc = true
-            case "고객센터": openSupportMail()
+            case "고객센터": showsSupport = true
             default: break
             }
         } label: {
