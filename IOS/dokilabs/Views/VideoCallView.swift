@@ -153,6 +153,8 @@ struct VideoCallView: View {
     /// 이번 통화에서 이미 고백했는지. 한 통화에 한 번만 시도할 수 있다.
     @State private var didConfess = false
     @State private var showConfessConfirm = false
+    /// 10턴을 다 썼다. 결과로 넘어갈지 사용자에게 묻는다.
+    @State private var showWrapUpConfirm = false
     /// 통화 중 뒤로가기 확인. 나가면 이번 판이 끝나므로 한 번 묻는다.
     @State private var showLeaveConfirm = false
     /// 서버에 기록 중인 통화. 끝낼 때 이 id 로 성패를 보낸다.
@@ -452,6 +454,15 @@ struct VideoCallView: View {
             Button("고백하기") { confess() }
         } message: {
             Text("이번 통화에서 한 번만 시도할 수 있어요.")
+        }
+        .alert("10번의 대화를 모두 썼어요", isPresented: $showWrapUpConfirm) {
+            Button("잠깐만요", role: .cancel) {}
+            Button("결과 보기") {
+                wrappingUp = true
+                finishConversation()
+            }
+        } message: {
+            Text("이번 통화는 여기까지예요.\n결과를 보기 전에, 마지막으로 고백할 수도 있어요.")
         }
         .alert("로그인하고 고백할까요?", isPresented: $showGuestConfessPrompt) {
             Button("나중에", role: .cancel) {}
@@ -2525,21 +2536,18 @@ struct VideoCallView: View {
         openingTask = nil
     }
 
-    /// 마지막 턴의 답까지 듣고 나면 판정으로 넘어간다.
+    /// 마지막 턴의 답까지 듣고 나면 결과로 넘어갈지 **묻는다.**
     ///
-    /// 10턴을 다 쓰고도 고백을 안 했으면 이번 통화는 실패다. 예전에는 여기서
-    /// 아무 일도 일어나지 않아서, 더 보낼 수도 고백할 수도 없는 화면에 갇혔다
-    /// — 성공은 고백으로만 났고 실패는 아예 날 길이 없었다.
+    /// 처음에는 이 화면에서 아무 일도 일어나지 않아 갇혔고, 다음에는 2.2초 뒤
+    /// 저절로 결과로 넘어갔다. 그런데 저절로 넘어가면 마지막 대사를 곱씹을 틈도,
+    /// 막판에 고백할 틈도 사용자가 정할 수 없다 — 넘어가는 순간은 사용자가 누른다.
     private func finishIfTurnsExhausted() {
         guard result == nil, !finishing, !wrappingUp, !didConfess, turnsExhausted else { return }
-        // 마지막 대사를 읽을 틈을 준다. 답이 뜨자마자 결과로 덮으면 무슨 말을
-        // 들었는지 모른 채 통화가 끝난다.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
-            // 정산은 chat-svc 가 4축을 재는 일이라 수십 초가 걸리기도 한다. 그동안
-            // 화면이 통화 그대로면 "왜 아무 일도 안 일어나지"가 되고, 결과가 뜨는
-            // 순간에는 통화가 언제 끝났는지 모른 채 훅 넘어간 것처럼 보인다.
-            wrappingUp = true
-            finishConversation()
+        // 마지막 대사를 읽을 틈을 주고 나서 묻는다. 답이 뜨자마자 팝업으로 덮으면
+        // 무슨 말을 들었는지 모른 채 선택부터 하게 된다.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
+            guard result == nil, !finishing, !wrappingUp, !didConfess else { return }
+            showWrapUpConfirm = true
         }
     }
 
