@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 
@@ -536,14 +537,18 @@ private struct ShortPageView: View {
         isActive
     }
 
-    /// 번들 영상이든 서버 영상이든 틀 것이 있는가. 탭 일시정지·재생 표시가 이 값을 본다.
+    /// 틀 것이 있는가. 탭 일시정지·재생 표시와 플레이바가 이 값을 본다.
+    ///
+    /// **사진은 제외한다.** 사진 게시글도 videoURL 자리에 이미지 주소가 담겨 오므로
+    /// 주소 유무만 보면 사진에서도 참이 됐다 — 가운데를 누르면 멈출 것도 없는데
+    /// 일시정지 표시가 떴다.
     private var hasVideo: Bool {
-        item.videoURL != nil
+        !item.isPhoto && item.videoURL != nil
     }
 
     /// 음소거할 소리가 아예 없는 판. 사진이거나, 오디오 트랙이 없는 영상이다.
     private var soundless: Bool {
-        item.isPhoto || !hasVideo || !hasAudio
+        !hasVideo || !hasAudio
     }
 
     @State private var isPausedManually = false
@@ -595,19 +600,20 @@ private struct ShortPageView: View {
                     isPlaying: isPlaying,
                     isPaused: isPausedManually,
                     isMuted: isMuted,
+                    // **어떤 비율이든 통째로 보여 준다.** 세로 영상만 꽉 채우던 동안에는
+                    // 위아래가 잘렸고, 잘린 그 부분이 하필 상태바·다이내믹 아일랜드에
+                    // 걸렸다. 기기마다 노치 모양이 달라 어디까지 가려질지도 장담할 수
+                    // 없다. 검은 띠가 생기더라도 올린 그대로 다 보이는 쪽을 택한다.
+                    videoGravity: .resizeAspect,
                     onProgress: { current, duration in progress = (current, duration) },
                     onAudioAvailability: { hasAudio = $0 },
                     seeker: seeker,
                     useStreamingCache: true,
-                    // 세로가 아닌 영상(정사각·가로)은 꽉 채우면 얼굴까지 잘려 나간다.
-                    // 그런 것만 통째로 보여 준다 — 위아래 여백이 생겨도 그게 낫다.
-                    adaptiveGravity: true
+                    adaptiveGravity: false
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // 세로가 짧은 영상(정사각 등)은 통째로 보여 주느라 위아래에 여백이
-                // 생기는데, 그 상태로 화면 전체에 맞추면 영상 윗부분이 상태바·
-                // 다이내믹 아일랜드 밑으로 들어가 가려졌다. 안전 영역만큼 비워 두면
-                // 그 자리는 검은 배경(ZStack 의 Color.black)이 채운다.
+                // 안전영역만큼 비워 둔다. 그 자리는 검은 배경(ZStack 의 Color.black)이
+                // 채우므로, 영상이 상태바·홈 인디케이터 밑으로 들어가지 않는다.
                 .padding(.top, safeTopInset)
                 .padding(.bottom, safeBottomInset)
                 .clipped()
