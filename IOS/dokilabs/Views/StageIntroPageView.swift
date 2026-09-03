@@ -56,62 +56,40 @@ struct TypedText: View {
 
 /// 통화에 들어가기 전 넘겨 읽는 소개 한 장.
 ///
-/// 사진이 화면을 채우고 글은 아래 어둠 위에 앉는다. 장을 넘길수록 카메라가
-/// 다가오도록 사진을 고르기로 했으므로(공간 → 옆모습 → 정면), 화면은 사진을
-/// 자르지 않고 그대로 채운다.
+/// 장마다 다른 것은 **글자뿐**이다. 뒤에 깔리는 영상은 시트가 한 벌만 들고 계속
+/// 돌린다 — 장마다 사진을 갈아 끼우던 때는 넘길 때마다 새 파일을 받느라 화면이
+/// 멈췄고, 받는 동안은 아무것도 없는 검은 판이 보였다. 배경이 안 끊기니 넘기는
+/// 동작이 같은 장면 안에서 이야기가 이어지는 것처럼 읽히기도 한다.
 struct StageIntroPageView: View {
     let page: StageIntroPage
-    /// 장에 붙은 사진이 없을 때 깔 그림.
-    let fallbackImage: URL?
-    let character: Character
     /// 이 장이 지금 보이는 장인가. 타이핑 연출은 보일 때만 시작한다.
     var isActive: Bool = true
 
     var body: some View {
-        // 사진은 scaledToFill 이라 프레임보다 넓게 몸집을 잡는다. maxWidth 만 주면
-        // ZStack 의 레이아웃 폭이 사진을 따라 화면 밖까지 커지고, 그 왼쪽 끝에 앉힌
-        // 글이 통째로 화면 밖으로 밀렸다 — 문구 앞부분이 잘려 보이던 원인.
-        // GeometryReader 로 화면 크기를 받아 사진과 판 전체를 그 크기에 못박는다.
-        GeometryReader { geo in
-            ZStack(alignment: .bottomLeading) {
-                RemoteCharacterImage(character: character, url: page.imageURL ?? fallbackImage)
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .clipped()
+        VStack(alignment: .leading, spacing: 14) {
+            Spacer(minLength: 0)
 
-                LinearGradient(
-                    colors: [
-                        .black.opacity(0.5), .black.opacity(0.05),
-                        .black.opacity(0.7), .black.opacity(0.96),
-                    ],
-                    startPoint: .top, endPoint: .bottom
+            TypedText(text: page.title, perCharacter: 0.04, isActive: isActive)
+                .font(.app(27, weight: .bold))
+                .foregroundStyle(.white)
+                .lineSpacing(4)
+
+            if let body = page.body, !body.isEmpty {
+                // 제목이 다 떨어진 뒤에 시작한다. 같이 흐르면 어디를 읽어야 할지 흩어진다.
+                TypedText(
+                    text: body,
+                    perCharacter: 0.026,
+                    startDelay: Double(page.title.count) * 0.04 + 0.24,
+                    isActive: isActive
                 )
-
-                VStack(alignment: .leading, spacing: 14) {
-                    TypedText(text: page.title, perCharacter: 0.04, isActive: isActive)
-                        .font(.app(27, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineSpacing(4)
-
-                    if let body = page.body, !body.isEmpty {
-                        // 제목이 다 떨어진 뒤에 시작한다. 같이 흐르면 어디를 읽어야 할지 흩어진다.
-                        TypedText(
-                            text: body,
-                            perCharacter: 0.026,
-                            startDelay: Double(page.title.count) * 0.04 + 0.24,
-                            isActive: isActive
-                        )
-                        .font(.app(15))
-                        .foregroundStyle(.white.opacity(0.88))
-                        .lineSpacing(5)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 24)
-                // 아래 페이지 점(인디케이터)과 겹치지 않게 그만큼 비워 둔다.
-                .padding(.bottom, 56)
+                .font(.app(15))
+                .foregroundStyle(.white.opacity(0.88))
+                .lineSpacing(5)
             }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .clipped()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 24)
+        // 아래 페이지 점(인디케이터)과 겹치지 않게 그만큼 비워 둔다.
+        .padding(.bottom, 56)
     }
 }

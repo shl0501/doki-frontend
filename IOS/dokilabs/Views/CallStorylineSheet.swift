@@ -17,6 +17,11 @@ struct CallStorylineSheet: View {
     var introPages: [StageIntroPage] = []
     /// 소개 장에 붙은 사진이 없을 때 깔 그림.
     var stagePhoto: URL? = nil
+    /// 소개 장 뒤에 돌릴 영상. 이 단계의 대기 클립이다.
+    ///
+    /// 앞 화면(단계 고르기)이 이미 카드에서 틀고 있던 그 파일이라 대개 캐시에 있다 —
+    /// 여기서 새로 받는 일이 없어 넘어오자마자 돈다. 없으면 사진으로 떨어진다.
+    var stageVideo: URL? = nil
     let onStart: () -> Void
 
     @State private var page = 0
@@ -44,32 +49,69 @@ struct CallStorylineSheet: View {
             // 소개 장은 사진이 화면을 채우는 연출이라 머리말을 얹지 않는다.
             if !hasIntro || isLastPage { stageHeader }
 
-            TabView(selection: $page) {
-                if hasIntro {
-                    ForEach(Array(introPages.enumerated()), id: \.element.id) { idx, item in
-                        StageIntroPageView(
-                            page: item,
-                            fallbackImage: stagePhoto,
-                            character: character,
-                            // 보이는 장에서만 타이핑이 시작된다 — 미리 만들어진 옆 장에서
-                            // 연출이 먼저 돌아 버리는 걸 막는다.
-                            isActive: page == idx
-                        )
-                        .tag(idx)
+            ZStack {
+                // 배경은 장을 넘겨도 갈리지 않는다. 한 벌을 계속 돌린다.
+                introBackdrop
+
+                TabView(selection: $page) {
+                    if hasIntro {
+                        ForEach(Array(introPages.enumerated()), id: \.element.id) { idx, item in
+                            StageIntroPageView(
+                                page: item,
+                                // 보이는 장에서만 타이핑이 시작된다 — 미리 만들어진 옆 장에서
+                                // 연출이 먼저 돌아 버리는 걸 막는다.
+                                isActive: page == idx
+                            )
+                            .tag(idx)
+                        }
+                        rulesPage.tag(introPages.count)
+                    } else {
+                        rulesPage.tag(0)
+                        storyPage.tag(1)
                     }
-                    rulesPage.tag(introPages.count)
-                } else {
-                    rulesPage.tag(0)
-                    storyPage.tag(1)
                 }
+                .tabViewStyle(.page(indexDisplayMode: .always))
+                .indexViewStyle(.page(backgroundDisplayMode: .always))
+                .overlay(alignment: .topTrailing) { skipButton }
             }
-            .tabViewStyle(.page(indexDisplayMode: .always))
-            .indexViewStyle(.page(backgroundDisplayMode: .always))
-            .overlay(alignment: .topTrailing) { skipButton }
 
             ctaBar
         }
         .background(Color(white: 0.1))
+    }
+
+    /// 소개 장 뒤에 깔리는 것. 영상이 있으면 영상, 없으면 사진이다.
+    ///
+    /// 규칙 장에서는 걷는다 — 글이 빽빽한 장이라 뒤에서 사람이 움직이면 읽기 어렵다.
+    /// 재생도 같이 멈춰서 안 보는 영상이 회선을 쓰지 않는다.
+    @ViewBuilder
+    private var introBackdrop: some View {
+        if hasIntro {
+            ZStack {
+                if let stageVideo {
+                    // 받아 둔 파일이 있으면 로컬로 튼다. 앞 화면에서 이미 틀던 그 파일이다.
+                    RemoteVideoPlayerView(
+                        videoURL: CallMediaCache.shared.playbackURL(for: stageVideo),
+                        isPlaying: !isLastPage,
+                        isMuted: true
+                    )
+                } else {
+                    RemoteCharacterImage(character: character, url: stagePhoto)
+                }
+
+                LinearGradient(
+                    colors: [
+                        .black.opacity(0.5), .black.opacity(0.05),
+                        .black.opacity(0.7), .black.opacity(0.96),
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
+            .opacity(isLastPage ? 0 : 1)
+            .animation(.easeInOut(duration: 0.25), value: isLastPage)
+            .clipped()
+            .allowsHitTesting(false)
+        }
     }
 
     /// 소개를 건너뛰고 규칙 장으로 간다.

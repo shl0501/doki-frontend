@@ -83,6 +83,9 @@ struct CallStagePickerView: View {
                 serverStory: stageStories[stage.index],
                 introPages: stageIntros[stage.index] ?? [],
                 stagePhoto: photoURLs[stage.index] ?? posterURL,
+                // 카드에서 돌던 그 클립을 그대로 넘긴다. 이미 받아 둔 파일이라
+                // 시트가 열리는 순간 기다림 없이 이어서 돈다.
+                stageVideo: clipURLs[stage.index],
                 onStart: {
                     storyStage = nil
                     onStart(stage)
