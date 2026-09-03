@@ -527,7 +527,9 @@ export default function VideoCallPage() {
         overlayUrl={turn.overlay?.url ?? null}
         overlayPlaying={turn.overlay?.playing ?? false}
         overlayRate={turn.overlay?.rate ?? 1}
-        muted={false}
+        // 클립 파일에 오디오 트랙이 실려 있다. 소리는 WebRTC(TTS) 한 갈래만 내야 하므로
+        // 대기·오버레이 영상은 항상 무음이다 — 켜 두면 TTS 위에 클립 소리가 겹친다.
+        muted
         onOverlayEnded={turn.handleOverlayEnded}
       />
 
