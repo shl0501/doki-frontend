@@ -141,12 +141,6 @@ struct VideoCallView: View {
     private var usedTurns: Int { messages.filter(\.fromMe).count }
     private var remainingTurns: Int { max(Self.maxTurns - usedTurns, 0) }
 
-    /// 고백을 열어 주는 최소 턴. 인사만 하고 바로 고백하면 무게가 없다.
-    /// 고백이 열리는 최소 턴. 한 마디라도 주고받았으면 된다.
-    private static var confessAfterTurns: Int {
-        max(0, RemoteConfig.int("game.confess_after_turns", fallback: 1))
-    }
-
     /// 재도전 비용. 통화 비용과 같은 값으로 두었다 — 결국 통화를 한 번 더 하는 것이다.
     /// 서버에 과금이 붙으면 그 값을 받아 쓴다.
     private static var retryCreditCost: Int { PricingConfig.value("call_retry_cost") }
@@ -159,6 +153,8 @@ struct VideoCallView: View {
     /// 이번 통화에서 이미 고백했는지. 한 통화에 한 번만 시도할 수 있다.
     @State private var didConfess = false
     @State private var showConfessConfirm = false
+    /// 통화 중 뒤로가기 확인. 나가면 이번 판이 끝나므로 한 번 묻는다.
+    @State private var showLeaveConfirm = false
     /// 서버에 기록 중인 통화. 끝낼 때 이 id 로 성패를 보낸다.
     @State private var callID: Int?
     /// 통화 결과. 턴을 다 쓰거나 고백하면 서버 판정을 받아 재생한다.
@@ -200,7 +196,14 @@ struct VideoCallView: View {
         authManager.isGuest && GuestCallGate.exhausted
     }
 
-    /// 여자친구는 더 고백할 게 없고, 턴을 어느 정도 쌓아야 자격이 생긴다.
+    /// 고백은 통화 중이면 언제든 누를 수 있다.
+    ///
+    /// 예전에는 턴을 쌓아야(game.confess_after_turns) 열렸는데, 잠긴 이유가 화면에
+    /// 드러나지 않아 "왜 안 눌리지" 로만 읽혔다. 몇 마디 만에 고백해서 실패하는 것도
+    /// 이 판의 선택이므로 막지 않는다.
+    ///
+    /// 남는 조건은 **누르면 사고가 나는 자리**뿐이다 — 세션이 아직 없거나(callID),
+    /// 이미 고백했거나, 보내는 중이거나, 판정이 도는 중. 여자친구는 고백할 게 없다.
     private var canConfess: Bool {
         !RelationshipStage.isGirlfriend(character.id)
             && callID != nil
@@ -208,7 +211,6 @@ struct VideoCallView: View {
             && !didConfess
             && !isSending
             && !subtitlePresenting
-            && usedTurns >= Self.confessAfterTurns
             && remainingTurns > 0
     }
     @State private var speechPlayer: AVPlayer?
@@ -437,20 +439,24 @@ struct VideoCallView: View {
                 }
             )
         }
-        .confirmationDialog(
-            "\(character.name)에게 고백할까요?",
-            isPresented: $showConfessConfirm,
-            titleVisibility: .visible
-        ) {
-            Button("고백하기") { confess() }
+        .alert("통화를 끝낼까요?", isPresented: $showLeaveConfirm) {
+            Button("취소", role: .cancel) {}
+            Button("나가기", role: .destructive) { onBack() }
+        } message: {
+            Text("지금 나가면 이번 도전은 여기서 끝나고, 쓴 도전은 돌아오지 않아요. 이어서 하려면 처음부터 다시 도전해야 해요.")
+        }
+        // alert 로 띄운다. confirmationDialog 는 iOS 26 에서 누른 자리에 붙는
+        // 팝오버로 그려져 말꼬리가 엉뚱한 곳에 생기고 화면을 덮는다.
+        .alert("\(character.name)에게 고백할까요?", isPresented: $showConfessConfirm) {
             Button("아직이요", role: .cancel) {}
+            Button("고백하기") { confess() }
         } message: {
             Text("이번 통화에서 한 번만 시도할 수 있어요.")
         }
         .alert("로그인하고 고백할까요?", isPresented: $showGuestConfessPrompt) {
+            Button("나중에", role: .cancel) {}
             // 게스트 세션을 접으면 앱이 로그인 화면으로 돌아간다.
             Button("로그인하러 가기") { authManager.signOut() }
-            Button("나중에", role: .cancel) {}
         } message: {
             Text("고백은 결과가 남는 일이라 계정이 필요해요.\n로그인하면 지금 이 자리에서 이어서 할 수 있어요.")
         }
@@ -458,9 +464,6 @@ struct VideoCallView: View {
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
         )) {
-            if callRecovery != nil {
-                Button("다시 시도") { retryFailedCallOperation() }
-            }
             if callRecovery == .start {
                 Button("나가기", role: .cancel) {
                     callRecovery = nil
@@ -468,6 +471,9 @@ struct VideoCallView: View {
                 }
             } else if callRecovery == nil {
                 Button("확인", role: .cancel) {}
+            }
+            if callRecovery != nil {
+                Button("다시 시도") { retryFailedCallOperation() }
             }
         } message: {
             Text(errorMessage ?? "")
@@ -565,7 +571,15 @@ struct VideoCallView: View {
     /// 미션·진행은 버튼 사이 남는 폭에 넣어 화면을 더 가리지 않게 했다.
     private var headerBar: some View {
         HStack(spacing: 8) {
-            Button(action: onBack) {
+            Button {
+                // 나가면 이번 판은 끝이다. 도전권은 들어온 순간 이미 나갔으므로
+                // 한 마디도 안 했어도 손해다 — 판정이 끝난 뒤가 아니면 언제나 묻는다.
+                if result == nil {
+                    showLeaveConfirm = true
+                } else {
+                    onBack()
+                }
+            } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
@@ -573,34 +587,6 @@ struct VideoCallView: View {
                     .background(.white.opacity(0.18), in: Circle())
             }
             .buttonStyle(.plain)
-
-            Spacer(minLength: 4)
-
-            // 여자친구는 오를 단계가 없어 미션이 의미 없다.
-            // 대신 이름과, 지금 어느 단계에서 만나고 있는지를 보여준다.
-            if RelationshipStage.isGirlfriend(character.id) {
-                // 이미 여자친구다. 단계도 미션도 끝난 얘기라 이름만 남긴다.
-                Text(character.name)
-                    .font(.app(17, weight: .bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-            } else {
-                // 세 줄을 **한 배경 안에** 담는다. 캡슐이 첫 줄에만 있어서 아래 두 줄이
-                // 영상 위에 맨몸으로 얹혔고, 밝은 장면에서는 흰 글씨가 묻혀 읽히지 않았다.
-                VStack(spacing: 2) {
-                    missionBar
-                    turnText
-                    if let stage = activeStage {
-                        Text(stage.name)
-                            .font(.app(9, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.6))
-                            .lineLimit(1)
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
-            }
 
             Spacer(minLength: 4)
 
@@ -652,6 +638,46 @@ struct VideoCallView: View {
                 .animation(.spring(response: 0.35, dampingFraction: 0.7), value: canConfess)
                 .animation(.spring(response: 0.35, dampingFraction: 0.7), value: turnsExhausted)
             }
+        }
+        // 단계 표기는 **화면 한가운데**에 고정한다.
+        //
+        // 예전에는 좌우 버튼 사이에 Spacer 로 끼워 넣었는데, 뒤로가기(34pt)와
+        // 고백 버튼의 폭이 달라 그 가운데가 화면 가운데가 아니었다 — 늘 왼쪽으로
+        // 치우쳐 보였다. 오버레이로 얹으면 양옆 폭과 무관하게 정확히 중앙에 선다.
+        .overlay { stageIndicator }
+    }
+
+    /// 헤더 한가운데에 서는 단계 표기.
+    @ViewBuilder
+    private var stageIndicator: some View {
+        // 여자친구는 오를 단계가 없어 미션이 의미 없다.
+        // 대신 이름과, 지금 어느 단계에서 만나고 있는지를 보여준다.
+        if RelationshipStage.isGirlfriend(character.id) {
+            // 이미 여자친구다. 단계도 미션도 끝난 얘기라 이름만 남긴다.
+            Text(character.name)
+                .font(.app(17, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+        } else {
+            // 세 줄을 **한 배경 안에** 담는다. 캡슐이 첫 줄에만 있어서 아래 두 줄이
+            // 영상 위에 맨몸으로 얹혔고, 밝은 장면에서는 흰 글씨가 묻혀 읽히지 않았다.
+            VStack(spacing: 2) {
+                missionBar
+                turnText
+                if let stage = activeStage {
+                    Text(stage.name)
+                        .font(.app(9, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.6))
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+            // 좌우 버튼과 겹치지 않게 폭을 가둔다.
+            .frame(maxWidth: 180)
+            // 표기는 읽는 것이지 누르는 것이 아니다 — 뒤 버튼의 탭을 막지 않는다.
+            .allowsHitTesting(false)
         }
     }
 

@@ -102,10 +102,10 @@ struct ContentView: View {
             invalidateCallEntryAttempt()
         }
         .alert("통화를 준비하지 못했어요", isPresented: $showCallEntryError) {
+            Button("닫기", role: .cancel) {}
             Button("다시 시도") {
                 openVideoCall(chatRoomCharacter)
             }
-            Button("닫기", role: .cancel) {}
         } message: {
             Text("서버에서 스테이지 정보를 다시 불러와 주세요.")
         }
@@ -224,7 +224,11 @@ struct ContentView: View {
                     stage: callStage,
                     voice: callVoice,
                     onConnected: { screen = .videoCall },
-                    onCancel: { screen = .callStagePicker }
+                    // 연결을 취소하면 통화를 나온 것과 같은 자리로 간다. 예전에는
+                    // 무조건 단계 선택으로 보냈는데, 그 화면을 거치지 않고 들어온
+                    // 경우(여자친구 바로 걸기·결과 화면의 다음 단계)에는 고른 적 없는
+                    // 목록이 서 있었다.
+                    onCancel: { screen = videoCallReturnScreen }
                 )
                 .id("connect-\(chatRoomCharacter.id)-\(callStage.index)")
             } else {
@@ -409,17 +413,30 @@ struct ContentView: View {
         // 다만 여자친구는 그 화면을 거쳐 오지 않는다. 단계라는 개념 자체가 끝난
         // 사이라, 통화를 나왔더니 고른 적도 없는 단계 목록이 서 있으면 어디서
         // 굴러온 화면인지 알 수 없다. 온 자리로 돌려보낸다.
-        videoCallReturnScreen = screen == .callStagePicker ? .callStagePicker : screen
+        //
+        // **통화 화면에서 곧장 다음 단계로 이어 거는 경우**(결과 화면의 '다음
+        // 스테이지로 넘어가기')는 지금 화면이 .videoCall 이다. 그대로 적으면 돌아갈
+        // 곳이 자기 자신이 되어 뒤로가기가 아무 일도 하지 않았다 — 그때는 앞선
+        // 통화가 기억해 둔 자리를 그대로 물려받는다.
+        switch screen {
+        case .callStagePicker: videoCallReturnScreen = .callStagePicker
+        case .videoCall, .callConnecting: break   // 앞 통화의 복귀 지점을 유지
+        default: videoCallReturnScreen = screen
+        }
         screen = .callConnecting
     }
 
     private func startVideoCall(_ character: Character, stage: CallStage?) {
         chatRoomCharacter = character
         callStage = stage
-        // 단계를 고르고 왔으면 통화를 끝냈을 때 선택 화면이 아니라 그 앞 화면으로 돌아간다.
         // 단계 선택에서 들어왔으면 거기로 돌아간다. 다른 곳(여자친구 바로 걸기 등)에서
-        // 들어왔으면 그 자리로.
-        videoCallReturnScreen = screen == .callStagePicker ? .callStagePicker : screen
+        // 들어왔으면 그 자리로. 통화에서 통화로 이어 걸 때는 앞 통화의 복귀 지점을
+        // 물려받는다 — 자기 자신을 적으면 뒤로가기가 멈춘다.
+        switch screen {
+        case .callStagePicker: videoCallReturnScreen = .callStagePicker
+        case .videoCall, .callConnecting: break
+        default: videoCallReturnScreen = screen
+        }
         screen = .videoCall
     }
 
