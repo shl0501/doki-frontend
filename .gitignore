@@ -5,3 +5,4 @@ DerivedData/
 build/
 **/Secrets.xcconfig
 .worktrees/
+docs/review-media/
