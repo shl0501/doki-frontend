@@ -70,16 +70,40 @@ declare global {
   }
 }
 
+type GoogleCredentialHandler = (idToken: string) => void
+
+/**
+ * GIS 는 전역 싱글턴이다. `initialize` 는 페이지 수명 동안 한 번만 부르고, 콜백은 이 참조를
+ * 거쳐 **가장 최근에 버튼을 그린 쪽**으로 위임한다. 화면이 사라지면 null 로 돌아간다.
+ */
+let currentGoogleHandler: GoogleCredentialHandler | null = null
+let googleInitialized = false
+
+function ensureGoogleInitialized(api: GoogleAccountsId): void {
+  if (googleInitialized) return
+  googleInitialized = true
+  api.initialize({
+    client_id: GOOGLE_WEB_CLIENT_ID,
+    callback: (response) => {
+      if (!response.credential) return
+      currentGoogleHandler?.(response.credential)
+    },
+    auto_select: false,
+  })
+}
+
 /**
  * GIS 버튼을 그린다. 팝업/원탭 대신 **공식 버튼**을 쓰는 이유는 브라우저 정책 때문이다 —
  * 직접 만든 버튼에서 `prompt()` 를 부르면 서드파티 쿠키가 막힌 환경에서 조용히 실패한다.
  *
- * 반환값은 정리 함수다. 화면이 사라지면 콜백이 살아 있지 않게 한다.
+ * 몇 번 불려도 마지막 호출이 이긴다 — StrictMode 의 이중 effect 나 빠른 재진입에서 두 호출이
+ * 같은 슬롯을 두고 겹칠 수 있어서다. 그리기 전에 슬롯을 비우고, 정리 함수는 DOM 을 건드리지
+ * 않는다(언마운트되면 슬롯 자체가 사라진다). 정리 함수는 핸들러가 아직 자기 것일 때만 해제한다.
  */
 export const googleProvider: SocialProvider & {
   renderButton: (
     container: HTMLElement,
-    onCredential: (idToken: string) => void,
+    onCredential: GoogleCredentialHandler,
   ) => Promise<() => void>
 } = {
   id: 'google',
@@ -92,15 +116,10 @@ export const googleProvider: SocialProvider & {
     const api = window.google?.accounts?.id
     if (!api) return () => {}
 
-    let alive = true
-    api.initialize({
-      client_id: GOOGLE_WEB_CLIENT_ID,
-      callback: (response) => {
-        if (!alive || !response.credential) return
-        onCredential(response.credential)
-      },
-      auto_select: false,
-    })
+    ensureGoogleInitialized(api)
+    currentGoogleHandler = onCredential
+
+    container.replaceChildren()
     api.renderButton(container, {
       type: 'standard',
       theme: 'filled_white',
@@ -112,8 +131,7 @@ export const googleProvider: SocialProvider & {
     })
 
     return () => {
-      alive = false
-      container.replaceChildren()
+      if (currentGoogleHandler === onCredential) currentGoogleHandler = null
     }
   },
 }
