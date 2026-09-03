@@ -85,6 +85,11 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
   const [messages, setMessages] = useState<CallMessage[]>([])
   const [provisionalSubtitle, setProvisionalSubtitle] = useState<string | null>(null)
   const [isSending, setIsSending] = useState(false)
+  /**
+   * 첫 마디(turn 0) 스트림이 열려 있는 동안 참. 이 동안은 입력을 받지 않는다 — 첫 마디 도중에
+   * 보내면 오프닝 스트림을 끊게 되고, 서버가 그 run 을 한동안 잠근 채로 두는 경우가 있다.
+   */
+  const [isOpening, setIsOpening] = useState(false)
   /** 이번 턴 자막이 아직 흐르는 중인가(정본 정합 전). 고백·정산은 이게 내려간 뒤에만. */
   const [subtitlePresenting, setSubtitlePresenting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -604,6 +609,7 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
       beginSubtitleTurn()
       const controller = new AbortController()
       openingAbort.current = controller
+      setIsOpening(true)
       try {
         await runConversationTurn(
           {
@@ -621,6 +627,7 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
         // 첫 마디는 없어도 통화는 된다. 화면에 오류를 띄우지 않는다.
       } finally {
         if (openingAbort.current === controller) openingAbort.current = null
+        setIsOpening(false)
       }
     },
     [applyTurnEffect, beginSubtitleTurn, characterId, isSending, resetTurnSubtitle, speak, voice],
@@ -680,6 +687,7 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
     provisionalSubtitle,
     usedTurns,
     isSending,
+    isOpening,
     subtitlePresenting,
     errorMessage,
     clearError: () => setErrorMessage(null),

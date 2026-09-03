@@ -339,9 +339,18 @@ export default function VideoCallPage() {
     !turn.subtitlePresenting &&
     usedTurns >= confessAfter &&
     remainingTurns > 0
-  /** 막는 것은 **보낼 수 없는 상태**뿐이다 — 말하는 중에도 끼어들 수 있다(접수 왕복 중복만 isSending 이 막는다). */
+  /**
+   * 막는 것은 **보낼 수 없는 상태**뿐이다 — 말하는 중에도 끼어들 수 있다(접수 왕복 중복만 isSending 이 막는다).
+   * 예외는 첫 마디다. 첫 마디 스트림이 열려 있는 동안(`isOpening`)은 끼어들지 않는다.
+   */
   const canSend =
-    input.trim().length > 0 && callState === 'ready' && !isFinishing && !didConfess && !turnsExhausted && !turn.isSending
+    input.trim().length > 0 &&
+    callState === 'ready' &&
+    !isFinishing &&
+    !didConfess &&
+    !turnsExhausted &&
+    !turn.isSending &&
+    !turn.isOpening
 
   const idleUrls = useMemo(() => {
     void cacheGeneration
@@ -730,7 +739,13 @@ export default function VideoCallPage() {
             value={input}
             rows={1}
             disabled={turnsExhausted}
-            placeholder={turnsExhausted ? `${maxTurns}턴을 모두 썼어요 · 고백만 남았어요` : '메시지 입력...'}
+            placeholder={
+              turnsExhausted
+                ? `${maxTurns}턴을 모두 썼어요 · 고백만 남았어요`
+                : turn.isOpening
+                  ? '첫 마디를 듣는 중...'
+                  : '메시지 입력...'
+            }
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
