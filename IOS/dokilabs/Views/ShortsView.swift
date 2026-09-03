@@ -12,6 +12,8 @@ struct ShortsView: View {
     @StateObject private var store = ShortsStore()
     /// 격자를 몇 바퀴째 그리고 있는가. 바닥이 가까워지면 한 바퀴 더 붙인다.
     @State private var cycles = 1
+    /// 같은 끝부분 타일들이 동시에 나타나도 다음 장을 한 번만 처리한다.
+    @State private var isExtendingGrid = false
 
     private var items: [ShortItem] { store.items }
 
@@ -86,10 +88,7 @@ struct ShortsView: View {
                                         // 끝에서 여섯 칸 앞에 닿으면 다음 장을 받아 두고,
                                         // 서버에 더 없으면 같은 목록을 한 바퀴 더 붙인다 —
                                         // 그래서 스크롤이 바닥에 닿는 일이 없다.
-                                        guard let idx = tiles.firstIndex(where: { $0.uid == entry.uid }),
-                                              idx >= tiles.count - 6 else { return }
-                                        Task { await store.loadMore() }
-                                        if !items.isEmpty { cycles += 1 }
+                                        Task { await extendGridIfNearEnd(at: entry.uid) }
                                     }
                             }
                         }
@@ -123,6 +122,28 @@ struct ShortsView: View {
                 startItemID: start.id,
                 store: store
             )
+        }
+    }
+
+    /// 서버에 다음 장이 남았으면 그것을 먼저 붙인다. **더 없을 때만** 현재 전체 목록을
+    /// 반복한다. 예전에는 `loadMore`를 시작하자마자 바퀴도 늘려 같은 12개가 먼저 보였다.
+    @MainActor
+    private func extendGridIfNearEnd(at uid: Int) async {
+        guard !isExtendingGrid,
+              let index = tiles.firstIndex(where: { $0.uid == uid }),
+              index >= max(tiles.count - 6, 0) else { return }
+
+        isExtendingGrid = true
+        defer { isExtendingGrid = false }
+
+        let oldCount = items.count
+        if store.hasMore {
+            await store.loadMore()
+        }
+        // 새 항목이 붙었으면 그 새 끝에 도달할 때까지 반복하지 않는다.
+        if items.count > oldCount { return }
+        if !store.hasMore, !items.isEmpty {
+            cycles += 1
         }
     }
 
@@ -242,23 +263,21 @@ struct ShortsPlayerView: View {
     @State private var likedIDs: Set<Int> = []
     @State private var activeItemID: Int?
     @State private var isMuted = false
-    /// 미리 받기 예약. 카드가 바뀌면 취소하고 다시 건다(빠르게 넘길 때 안 받게).
-    @State private var prefetchTask: Task<Void, Never>?
-    /// 미리 받아 둘 앞부분 크기. 색인 + 초반 2초 남짓이면 즉시 재생이 시작된다.
-    private static let headBytes = 1_200_000
+    /// 현재 편 전체 다운로드와 그 뒤 다섯 편의 순차 선다운로드.
+    /// 카드가 바뀌면 취소해 새로 선택한 편에 자리를 먼저 내준다.
+    @State private var downloadTask: Task<Void, Never>?
+    /// 완전히 받은 파일만 재생기에 넘긴다. 원격 URL 이 들어갈 자리는 없다.
+    @State private var localVideoURLs: [URL: URL] = [:]
 
     private var feed: ShortsStore { store ?? ownStore }
 
-    /// 재생기에 보여 줄 목록. **누른 편부터 아래로만** 담는다.
-    ///
-    /// 목록에서 5번째를 눌렀는데 위로 스와이프해서 1~4번으로 거슬러 올라갈 수 있으면
-    /// "지금부터 이어서 본다"는 흐름이 깨진다. 재생은 한 방향으로만 흐르고, 되돌아가는
-    /// 것은 **이미 지나온 편까지만** 허용한다.
+    /// 누른 편부터 시작하되, 그 뒤에 아직 안 본 앞부분까지 붙여 전체를 한 바퀴 돈다.
+    /// 예전에는 누른 편 앞부분을 버려서 목록 전체를 보기도 전에 뒤쪽 몇 편만 반복했다.
     private var items: [ShortItem] {
         let all = feed.items
         guard let startItemID, let start = all.firstIndex(where: { $0.id == startItemID })
         else { return all }
-        return Array(all[start...])
+        return Array(all[start...]) + Array(all[..<start])
     }
 
     /// 마지막 편 다음에 첫 편이 이어지도록 목록을 바퀴 단위로 반복한다.
@@ -273,6 +292,8 @@ struct ShortsPlayerView: View {
     }
 
     @State private var cycles = 1
+    /// 빠르게 넘기는 동안 같은 다음 장 요청과 반복 추가가 겹치지 않게 막는다.
+    @State private var isExtendingFeed = false
 
     private var pages: [LoopedShort] {
         (0..<cycles).flatMap { cycle in
@@ -288,6 +309,7 @@ struct ShortsPlayerView: View {
                         ForEach(pages) { page in
                             ShortPageView(
                                 item: page.item,
+                                localVideoURL: preparedVideoURL(for: page.item),
                                 isActive: activeItemID == page.uid,
                                 isLiked: likedIDs.contains(page.item.id),
                                 isMuted: isMuted,
@@ -330,12 +352,14 @@ struct ShortsPlayerView: View {
             // 첫 바퀴의 uid 는 item.id 와 같다.
             let wanted = startItemID.flatMap { id in items.first { $0.id == id }?.id }
             activeItemID = wanted ?? pages.first?.uid
-            prefetchAhead(of: activeItemID)
         }
         .onChange(of: activeItemID) { _, id in
-            extendLoopIfNearEnd(at: id)
-            prefetchAhead(of: id)
+            Task { await extendFeedIfNearEnd(at: id) }
+            prepareFullVideos(of: id)
             countForGuest(id)
+        }
+        .onDisappear {
+            downloadTask?.cancel()
         }
     }
 
@@ -403,52 +427,94 @@ struct ShortsPlayerView: View {
         }
     }
 
-    /// 다음 몇 편을 미리 받아 둔다. 넘기는 순간 이미 로컬에 있으면 기다림 없이 시작한다.
-    ///
-    /// **손이 멈춘 뒤에 시작한다.** 쭉쭉 넘기는 동안 매번 받기 시작하면 지나쳐 버린
-    /// 영상까지 계속 받게 되고(받던 것을 중간에 끊을 수단이 없다), 그만큼 회선을
-    /// 나눠 써서 정작 지금 보고 있는 영상이 늦어진다. 0.4초 쉬었다가 시작하면
-    /// 빠르게 지나간 편들은 아예 요청되지 않는다.
-    ///
-    /// 지금 보는 편은 재생기가 이미 받고 있으므로 대상이 아니다. `prefetchOrdered` 는
-    /// 앞에서부터 하나씩 끝내고 다음으로 넘어가므로 한 번에 한 편만 받는다.
-    private func prefetchAhead(of id: Int?) {
-        // 보고 있는 편과 다음 편을 **디스크에 남긴다.**
-        //
-        // AVPlayer 의 버퍼는 메모리라 재생이 끝나면 버려진다. 그래서 한 번 본 영상도
-        // 되돌아오면 다시 받아야 하고, 중간으로 건너뛰면 그 구간을 또 받는다.
-        // 파일로 갖고 있으면 두 번째부터는 네트워크를 아예 안 쓴다
-        // (`CallMediaCache.playbackURL` 이 로컬 파일을 돌려준다).
-        //
-        // **1.5초 늦춰 시작한다.** 재생기가 초반 버퍼를 채우는 동안 같은 파일을 또
-        // 받으면 회선을 나눠 써서 지금 보는 영상이 먼저 끊긴다. 쭉쭉 넘길 때
-        // 지나친 편이 받아지지 않는 효과도 겸한다.
-        prefetchTask?.cancel()
+    private func remoteVideoURL(for item: ShortItem) -> URL? {
+        guard !item.isPhoto else { return nil }
+        return item.playbackURL
+    }
+
+    private func preparedVideoURL(for item: ShortItem) -> URL? {
+        guard let remote = remoteVideoURL(for: item) else { return nil }
+        return localVideoURLs[remote]
+    }
+
+    /// 현재 편을 끝까지 받은 뒤 로컬 파일로 재생하고, 다음 영상 다섯 편도 같은 방식으로
+    /// **한 편씩** 받는다. Range 요청이나 원격 URL 재생은 이 경로에 없다.
+    private func prepareFullVideos(of id: Int?) {
+        downloadTask?.cancel()
         guard let id, let index = pages.firstIndex(where: { $0.uid == id }) else { return }
-        prefetchTask = Task {
-            // **지금 보는 영상이 먼저다.** 2초 기다렸다가 다음 편을 받는다.
-            //
-            // 누르자마자 다음 편들까지 받기 시작하면 회선을 나눠 써서 정작 사용자가
-            // 누른 영상이 늦게 뜬다. 쭉쭉 넘기는 동안 아무것도 안 받는 효과도 겸한다.
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled else { return }
-            // 앞부분만 받으므로 편당 1.2MB. 넉넉히 앞을 대비한다.
-            // 지금 보는 영상이 우선이다. 앞은 2편이면 충분하다.
-            let depth = NetworkQuality.shared.level == .high ? 2 : 1
-            for url in pages.dropFirst(index + 1).prefix(depth).compactMap(\.item.playbackURL) {
-                // 앞부분(1.2MB)만 받는다. 통째로 받으면 다음 편 전체가 지금 보는
-                // 영상과 회선을 나눠 쓴다 — 예전에 이걸로 재생이 끊겼다.
-                StreamingCache.shared.prefetchHead(url)
+
+        var targets: [URL] = []
+        if let current = remoteVideoURL(for: pages[index].item) {
+            targets.append(current)
+        }
+        var upcomingCount = 0
+        for page in pages.dropFirst(index + 1) where upcomingCount < 5 {
+            guard let remote = remoteVideoURL(for: page.item), !targets.contains(remote) else {
+                continue
+            }
+            targets.append(remote)
+            upcomingCount += 1
+        }
+
+        downloadTask = Task { @MainActor in
+            for (position, remote) in targets.enumerated() {
+                guard !Task.isCancelled else { return }
+                var prepared: URL?
+                for attempt in 1...3 {
+                    do {
+                        prepared = try await ShortsMediaCache.shared.localURL(for: remote)
+                        break
+                    } catch is CancellationError {
+                        return
+                    } catch {
+                        AppTrace.record(
+                            error,
+                            context: "쇼츠 전체 다운로드 \(attempt)/3 \(remote.lastPathComponent)"
+                        )
+                        guard attempt < 3 else { break }
+                        try? await Task.sleep(for: .seconds(Double(attempt)))
+                        guard !Task.isCancelled else { return }
+                    }
+                }
+
+                guard let prepared else {
+                    // 실패 UI를 띄우지 않는다. 현재 편이면 화면을 다운로드 대기 상태로
+                    // 유지하고, 다음 편 실패면 그 뒤 선다운로드를 계속한다.
+                    if position == 0 { return }
+                    continue
+                }
+                guard !Task.isCancelled else { return }
+                localVideoURLs[remote] = prepared
             }
         }
     }
 
-    /// 끝에서 두 편 안으로 들어오면 다음 바퀴를 뒤에 붙인다. 그래서 스크롤이
-    /// 바닥에 닿는 일이 없다 — 마지막 편 다음은 언제나 첫 편이다.
-    private func extendLoopIfNearEnd(at id: Int?) {
+    /// 끝에 가까워지면 서버의 다음 장을 먼저 받는다. 서버 목록을 끝까지 받은 뒤에만
+    /// 다음 바퀴를 붙여, 안 본 쇼츠보다 본 쇼츠가 먼저 반복되지 않게 한다.
+    @MainActor
+    private func extendFeedIfNearEnd(at id: Int?) async {
         guard let id, !items.isEmpty,
               let index = pages.firstIndex(where: { $0.uid == id }) else { return }
-        if index >= pages.count - 2 {
+        let currentItem = pages[index].item
+        let serverIndex = feed.items.firstIndex(where: { $0.id == currentItem.id })
+
+        // 회전된 화면 목록의 끝이 아니라 **서버에서 받은 최신 페이지의 끝**을 기준으로
+        // 다음 장을 부른다. 그래야 눌렀던 위치보다 앞의 항목으로 감기기 전에 새 항목이 붙는다.
+        if let serverIndex,
+           serverIndex >= max(feed.items.count - 4, 0),
+           feed.hasMore,
+           !isExtendingFeed {
+            isExtendingFeed = true
+            let oldCount = feed.items.count
+            await feed.loadMore()
+            isExtendingFeed = false
+            // 새 항목이 붙었으면 이제 끝이 아니므로 반복하지 않는다.
+            if feed.items.count > oldCount { return }
+        }
+
+        // 로드 중이면 완료 후 목록 자체가 늘어난다. 서버에 더 있을 때는 반복 금지다.
+        guard !feed.hasMore, index >= pages.count - 2 else { return }
+        if !isExtendingFeed {
             cycles += 1
         }
     }
@@ -494,6 +560,8 @@ struct ShortsPlayerView: View {
 
 private struct ShortPageView: View {
     let item: ShortItem
+    /// 전체 다운로드가 끝난 로컬 파일. nil 인 동안에는 재생기를 만들지 않는다.
+    let localVideoURL: URL?
     let isActive: Bool
     let isLiked: Bool
     let isMuted: Bool
@@ -593,10 +661,10 @@ private struct ShortPageView: View {
                         endPoint: .bottom
                     )
                 }
-            } else if let videoURL = item.playbackURL {
-                // 서버에서 온 항목. 번들에 파일이 없으므로 원격 재생기를 쓴다.
+            } else if let localVideoURL {
+                // 전체 다운로드가 끝난 파일만 연다. 재생·중간 탐색 중에는 네트워크를 쓰지 않는다.
                 RemoteVideoPlayerView(
-                    videoURL: videoURL,
+                    videoURL: localVideoURL,
                     isPlaying: isPlaying,
                     isPaused: isPausedManually,
                     isMuted: isMuted,
@@ -608,12 +676,35 @@ private struct ShortPageView: View {
                     onProgress: { current, duration in progress = (current, duration) },
                     onAudioAvailability: { hasAudio = $0 },
                     seeker: seeker,
-                    useStreamingCache: true,
+                    useStreamingCache: false,
                     adaptiveGravity: false
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // 안전영역만큼 비워 둔다. 그 자리는 검은 배경(ZStack 의 Color.black)이
                 // 채우므로, 영상이 상태바·홈 인디케이터 밑으로 들어가지 않는다.
+                .padding(.top, safeTopInset)
+                .padding(.bottom, safeBottomInset)
+                .clipped()
+                .overlay {
+                    LinearGradient(
+                        colors: [.clear, .clear, .black.opacity(0.55)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+            } else if hasVideo {
+                // 전체 파일을 받는 동안에는 목록에서 이미 본 썸네일을 그대로 보여 준다.
+                // 영상 URL로 첫 프레임을 다시 뽑으면 전체 다운로드와 회선을 나눠 쓰므로,
+                // 서버 썸네일(또는 번들 썸네일)만 사용한다.
+                VideoThumbnailView(
+                    resourceName: item.videoName,
+                    remoteURL: nil,
+                    thumbnailURL: item.thumbnailURL,
+                    hue: item.hue,
+                    contentMode: .fit,
+                    usesBlackBackground: true
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.top, safeTopInset)
                 .padding(.bottom, safeBottomInset)
                 .clipped()

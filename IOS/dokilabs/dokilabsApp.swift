@@ -39,9 +39,6 @@ struct dokilabsApp: App {
                         GIDSignIn.sharedInstance.handle(url)
                     }
                 }
-                .task {
-                    authManager.bootstrap()
-                }
         }
     }
 }
@@ -51,10 +48,24 @@ private struct AppRootView: View {
     /// 서버 설정을 받은 뒤 결정된다. 구버전 차단은 로그인보다 앞선다.
     @State private var updateRequired = false
 
+    /// 실제 메인 앱까지 모든 게이트를 통과한 뒤에만 OS 푸시 권한을 묻는다.
+    /// 마케팅 동의와 OS 알림 권한은 서로 다른 선택이므로 로그인 직후에는 요청하지 않는다.
+    private var mayRequestPushPermission: Bool {
+        !updateRequired
+            && authManager.canAccessApp
+            && !authManager.isConsentLoading
+            && !authManager.needsTermsConsent
+            && !authManager.needsProfileSetup
+    }
+
     var body: some View {
         Group {
             if updateRequired {
                 ForceUpdateView()
+            } else if authManager.isConsentLoading {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(AppTheme.background)
             } else if authManager.needsTermsConsent {
                 // 로그인은 됐지만 필수 약관 동의 전 — 앱 진입을 막고 동의부터 받는다.
                 TermsConsentView()
@@ -72,19 +83,22 @@ private struct AppRootView: View {
         .animation(.easeInOut(duration: 0.2), value: authManager.needsTermsConsent)
         // 푸시 권한은 로그인 화면이 아니라 **앱에 실제로 들어온 순간** 묻는다.
         .onAppear {
-            if authManager.canAccessApp { PushService.shared.requestPermissionIfNeeded() }
+            if mayRequestPushPermission { PushService.shared.requestPermissionIfNeeded() }
         }
-        .onChange(of: authManager.canAccessApp) { _, can in
-            if can { PushService.shared.requestPermissionIfNeeded() }
+        .onChange(of: mayRequestPushPermission) { _, mayRequest in
+            if mayRequest { PushService.shared.requestPermissionIfNeeded() }
         }
         .task {
+            // 부트스트랩과 서버 동의 조회 순서를 고정한다. 서로 다른 .task 에 두면
+            // 조회가 먼저 끝나 기존 로그인 세션이 영원히 로딩 상태로 남을 수 있다.
+            authManager.bootstrap()
             // 서버 운영 설정(약관·가격·게임 규칙·최소 버전)이 원본이다. 받아 온 뒤
             // 구버전 차단과 재동의 게이트를 한 번에 판정한다.
             async let config: Void = RemoteConfig.refresh()
             await TermsCache.shared.refresh()
             await config
             updateRequired = ForceUpdateView.isUpdateRequired
-            authManager.refreshTermsConsentGate()
+            await authManager.refreshTermsConsentGate()
         }
     }
 }

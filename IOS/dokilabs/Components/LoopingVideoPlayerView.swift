@@ -272,10 +272,16 @@ final class RemotePlayerContainerView: UIView {
         // 중계기가 이미 Range 로 받아 파일에 쌓고 있는데 CallMediaCache 가 같은 파일을
         // 통째로 또 받으면(200) 회선이 반으로 갈린다. 실제로 12MB 짜리가 두 번씩
         // 흘러 90초가 걸렸다. 중계기가 켜진 화면은 그쪽에만 맡긴다.
-        let resolved = useStreamingCache
+        // 쇼츠 전용 전체 다운로드 캐시는 이미 file URL을 넘긴다. 그 파일을 일반 캐시가
+        // 다시 내려받으려 하지 않도록 그대로 재생한다.
+        let resolved = (useStreamingCache || videoURL?.isFileURL == true)
             ? videoURL
             : videoURL.map { CallMediaCache.shared.playbackURL(for: $0) }
-        if !useStreamingCache, !isPlaying, let videoURL, resolved == videoURL {
+        if !useStreamingCache,
+           !isPlaying,
+           let videoURL,
+           !videoURL.isFileURL,
+           resolved == videoURL {
             CallMediaCache.shared.prefetch([videoURL])
         }
 

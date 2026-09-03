@@ -10,6 +10,8 @@ struct NotificationSettingsView: View {
     @State private var pushStatus: UNAuthorizationStatus?
     /// 마케팅은 켰는데 OS 푸시가 꺼져 있다 — 받을 수 없다는 걸 그 자리에서 알린다.
     @State private var showsPushOffAlert = false
+    @State private var isSavingMarketing = false
+    @State private var showsSaveError = false
 
     var body: some View {
         NavigationStack {
@@ -35,12 +37,16 @@ struct NotificationSettingsView: View {
                         .foregroundStyle(AppTheme.primaryText)
                 }
             }
-            .onAppear {
+            .task {
                 if let memberId = authManager.currentMember?.id {
+                    do {
+                        let response = try await ConsentAPI.fetch()
+                        ConsentStore.applyServerResponse(memberId: memberId, response)
+                    } catch {
+                        // 오프라인이면 마지막으로 동기화한 로컬 값을 보여 준다.
+                    }
                     marketingOptIn = ConsentStore.record(memberId: memberId)?.marketingOptIn ?? false
                 }
-            }
-            .task {
                 pushStatus = await UNUserNotificationCenter.current()
                     .notificationSettings().authorizationStatus
             }
@@ -53,6 +59,11 @@ struct NotificationSettingsView: View {
                 }
             } message: {
                 Text("수신 동의는 저장됐지만, iOS 알림이 꺼져 있어 소식을 받을 수 없어요. 설정에서 알림을 켜 주세요.")
+            }
+            .alert("설정을 저장하지 못했어요", isPresented: $showsSaveError) {
+                Button("확인", role: .cancel) {}
+            } message: {
+                Text("변경 사항이 적용되지 않았습니다. 잠시 후 다시 시도해 주세요.")
             }
         }
     }
@@ -69,16 +80,15 @@ struct NotificationSettingsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Toggle("", isOn: $marketingOptIn)
+            Toggle("", isOn: Binding(
+                get: { marketingOptIn },
+                set: { newValue in
+                    Task { await updateMarketing(memberId: memberId, newValue: newValue) }
+                }
+            ))
                 .labelsHidden()
                 .tint(AppTheme.accentBlue)
-                .onChange(of: marketingOptIn) { _, newValue in
-                    ConsentStore.setMarketingOptIn(memberId: memberId, newValue)
-                    // 동의(법적)와 푸시 권한(OS)은 별개다 — 켰는데 못 받는 상태면 알려 준다.
-                    if newValue, pushStatus == .denied {
-                        showsPushOffAlert = true
-                    }
-                }
+                .disabled(isSavingMarketing)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -86,6 +96,26 @@ struct NotificationSettingsView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1)
         }
+    }
+
+    @MainActor
+    private func updateMarketing(memberId: Int, newValue: Bool) async {
+        guard !isSavingMarketing else { return }
+        let previous = marketingOptIn
+        marketingOptIn = newValue
+        isSavingMarketing = true
+        do {
+            let response = try await ConsentAPI.updateMarketing(newValue)
+            ConsentStore.applyServerResponse(memberId: memberId, response)
+            marketingOptIn = response.consent?.marketingOptIn ?? false
+            if newValue, pushStatus == .denied {
+                showsPushOffAlert = true
+            }
+        } catch {
+            marketingOptIn = previous
+            showsSaveError = true
+        }
+        isSavingMarketing = false
     }
 
     /// 게스트는 계정이 없어 마케팅 수신을 관리할 수 없다. 이유를 보여 준다.

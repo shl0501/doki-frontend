@@ -17,6 +17,9 @@ struct SettingsView: View {
     @State private var creditBalance = 0
     @State private var me: MemberMe?
     @State private var showRecharge = false
+    /// 고객문의. 설정 상세의 「고객센터」와 같은 화면을 연다 — 두 자리가 같은 일을
+    /// 하는데 한쪽만 열리면 눌러 본 사람은 고장으로 읽는다.
+    @State private var showSupport = false
     /// 좋아요(팔로우)한 캐릭터 + 대화한 적 있는 캐릭터를 합친 목록.
     @State private var interestedCharacters: [InterestedCharacter] = []
     /// 좋아요한 것들. 목데이터가 아니라 서버에서 받는다.
@@ -141,6 +144,9 @@ struct SettingsView: View {
         .task { await loadMe() }
         .task { await loadInterested() }
         .task { await loadLikes() }
+        .sheet(isPresented: $showSupport) {
+            SupportView()
+        }
         .sheet(isPresented: $showRecharge) {
             rechargeSheet
         }
@@ -747,6 +753,8 @@ struct SettingsView: View {
         Button {
             if item.destructive {
                 authManager.signOut()
+            } else if item.title == "고객문의" {
+                showSupport = true
             }
         } label: {
             HStack(spacing: 14) {

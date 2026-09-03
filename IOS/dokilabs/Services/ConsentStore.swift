@@ -1,7 +1,6 @@
 import Foundation
 
-/// 약관 동의 기록. 지금은 기기(UserDefaults)에만 저장하고, 백엔드 동의 API 가
-/// 생기면 record(...) 안에서 서버 전송을 추가한다.
+/// 약관 동의 로컬 캐시. 서버가 원본이고 UserDefaults 는 오프라인 폴백만 담당한다.
 enum ConsentStore {
     private static let serverVersionKey = "dokilabs.consent.serverVersion"
 
@@ -18,8 +17,10 @@ enum ConsentStore {
 
     struct Record: Codable {
         let version: Int
-        let agreedAt: Date
+        let agreedAt: Date?
         var marketingOptIn: Bool
+        /// 기존 로컬 기록에는 키가 없다. nil은 이전 앱에서 필수 약관에 동의한 기록이다.
+        var requiredTermsAgreed: Bool?
     }
 
     // 계정별로 저장한다. 한 기기에서 계정을 갈아타면(게스트→로그인, 계정 전환)
@@ -36,11 +37,16 @@ enum ConsentStore {
     /// 필수 약관에 현재 버전으로 동의했는가.
     static func hasAgreedRequiredTerms(memberId: Int) -> Bool {
         guard let record = record(memberId: memberId) else { return false }
-        return record.version >= currentVersion
+        return record.requiredTermsAgreed != false && record.version >= currentVersion
     }
 
     static func saveAgreement(memberId: Int, marketingOptIn: Bool) {
-        let record = Record(version: currentVersion, agreedAt: Date(), marketingOptIn: marketingOptIn)
+        let record = Record(
+            version: currentVersion,
+            agreedAt: Date(),
+            marketingOptIn: marketingOptIn,
+            requiredTermsAgreed: true
+        )
         guard let data = try? JSONEncoder().encode(record) else { return }
         UserDefaults.standard.set(data, forKey: key(memberId: memberId))
     }
@@ -49,6 +55,24 @@ enum ConsentStore {
     static func setMarketingOptIn(memberId: Int, _ optIn: Bool) {
         guard var record = record(memberId: memberId) else { return }
         record.marketingOptIn = optIn
+        guard let data = try? JSONEncoder().encode(record) else { return }
+        UserDefaults.standard.set(data, forKey: key(memberId: memberId))
+    }
+
+    /// 서버 응답을 로컬 폴백에 반영한다. nil 응답이면 서버에 기록이 없는 것이므로
+    /// 이 기기에 남은 오래된 값도 지운다.
+    static func applyServerResponse(memberId: Int, _ response: ConsentAPI.Response) {
+        updateServerConsentVersion(response.currentVersion)
+        guard let consent = response.consent else {
+            clear(memberId: memberId)
+            return
+        }
+        let record = Record(
+            version: consent.termsVersion ?? 0,
+            agreedAt: consent.requiredTermsAgreedAt,
+            marketingOptIn: consent.marketingOptIn,
+            requiredTermsAgreed: consent.requiredTermsAgreedAt != nil
+        )
         guard let data = try? JSONEncoder().encode(record) else { return }
         UserDefaults.standard.set(data, forKey: key(memberId: memberId))
     }

@@ -5,6 +5,8 @@ struct TermsConsentView: View {
     @Environment(AuthManager.self) private var authManager
     @State private var checkedIds: Set<String> = []
     @State private var presentedDocument: TermsDocument?
+    @State private var isSubmitting = false
+    @State private var showsSaveError = false
 
     private var requiredIds: Set<String> {
         Set(ConsentItem.all.filter(\.isRequired).map(\.id))
@@ -42,6 +44,11 @@ struct TermsConsentView: View {
         .background(AppTheme.background)
         .sheet(item: $presentedDocument) { document in
             TermsDocumentView(document: document)
+        }
+        .alert("동의를 저장하지 못했어요", isPresented: $showsSaveError) {
+            Button("확인", role: .cancel) {}
+        } message: {
+            Text("네트워크 연결을 확인하고 다시 시도해 주세요.")
         }
     }
 
@@ -134,11 +141,16 @@ struct TermsConsentView: View {
 
     private var continueButton: some View {
         Button {
-            authManager.completeTermsConsent(
-                marketingOptIn: checkedIds.contains("marketing")
-            )
+            Task {
+                isSubmitting = true
+                let saved = await authManager.completeTermsConsent(
+                    marketingOptIn: checkedIds.contains("marketing")
+                )
+                isSubmitting = false
+                showsSaveError = !saved
+            }
         } label: {
-            Text("동의하고 시작하기")
+            Text(isSubmitting ? "저장 중…" : "동의하고 시작하기")
                 .font(.app(16, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
@@ -149,7 +161,7 @@ struct TermsConsentView: View {
                 )
         }
         .buttonStyle(.plain)
-        .disabled(!canContinue)
+        .disabled(!canContinue || isSubmitting)
         .animation(.easeInOut(duration: 0.15), value: canContinue)
     }
 

@@ -153,6 +153,8 @@ final class ShortsStore: ObservableObject {
     /// 스스로 전체 피드를 다시 불러와, 프로필에서 연 영상이 남의 영상으로 이어진다.
     func seed(_ newItems: [ShortItem]) {
         items = newItems
+        nextCursor = nil
+        hasMore = false
         isLoaded = true
     }
 

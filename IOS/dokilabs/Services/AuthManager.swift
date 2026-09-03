@@ -8,6 +8,7 @@ final class AuthManager {
     private(set) var isAuthenticated = false
     private(set) var isGuest = false
     private(set) var isLoading = false
+    private(set) var isConsentLoading = false
     private(set) var currentMember: AuthMember?
     private(set) var isNewUser = false
     /// 필수 약관 동의가 없는 계정은 앱 진입 전에 동의 화면을 거친다.
@@ -39,6 +40,7 @@ final class AuthManager {
             GuestShortsGate.reset()
             GuestCallGate.reset()
             needsTermsConsent = requiresTermsConsent(for: currentMember)
+            isConsentLoading = true
         }
     }
 
@@ -49,6 +51,7 @@ final class AuthManager {
         currentMember = nil
         isNewUser = false
         needsTermsConsent = false
+        isConsentLoading = false
         TokenStore.isGuest = true
         // 대화 목록·이력 API 는 토큰이 없으면 401 이라 게스트도 세션을 발급받는다.
         Task { await ensureGuestSession() }
@@ -67,26 +70,49 @@ final class AuthManager {
         guard let member else { return false }
         // 이 기기에 기록이 있으면 버전만 본다 — 약관이 개정되면(서버 버전 상승) 재동의.
         if let record = ConsentStore.record(memberId: member.id) {
-            return record.version < ConsentStore.currentVersion
+            return record.requiredTermsAgreed == false || record.version < ConsentStore.currentVersion
         }
-        // 기록이 없어도 기존 회원이면 다시 묻지 않는다. 계정이 존재한다는 것 자체가
-        // 가입 때 동의를 거쳤다는 뜻이다 — 동의 기록이 기기에만 남는 지금 구조에서
-        // 재설치·기기 변경·재로그인마다 동의가 또 뜨던 원인. 서버 저장이 생기면
-        // 이 규칙은 서버 기록 조회로 바뀐다.
+        // 서버 조회 실패 때만 쓰는 오프라인 폴백이다. 로컬 기록이 없는 기존 회원을
+        // 네트워크 장애만으로 막지는 않는다.
         return isNewUser
     }
 
     /// 서버에서 약관 버전을 새로 받아 온 뒤 다시 판단한다.
     /// 약관이 개정되면(서버 버전 상승) 로그인돼 있던 사용자에게도 동의 화면이 뜬다.
-    func refreshTermsConsentGate() {
-        guard isAuthenticated else { return }
-        needsTermsConsent = requiresTermsConsent(for: currentMember)
+    func refreshTermsConsentGate() async {
+        guard isAuthenticated, let member = currentMember else {
+            isConsentLoading = false
+            return
+        }
+        isConsentLoading = true
+        defer { isConsentLoading = false }
+        do {
+            let response = try await ConsentAPI.fetch()
+            ConsentStore.applyServerResponse(memberId: member.id, response)
+            // 서버가 원본이다. 증빙 가능한 필수 동의 기록이 없거나 구버전이면
+            // 기존 회원도 다시 동의를 받아 시각·버전·출처를 남긴다.
+            let serverConsent = response.consent
+            needsTermsConsent = serverConsent?.requiredTermsAgreedAt == nil
+                || (serverConsent?.termsVersion ?? 0) < response.currentVersion
+        } catch {
+            // 서버가 잠시 닿지 않으면 기존 로컬 기록과 is_new_user로 판단한다.
+            needsTermsConsent = requiresTermsConsent(for: member)
+        }
     }
 
-    func completeTermsConsent(marketingOptIn: Bool) {
-        guard let member = currentMember else { return }
-        ConsentStore.saveAgreement(memberId: member.id, marketingOptIn: marketingOptIn)
-        needsTermsConsent = false
+    func completeTermsConsent(marketingOptIn: Bool) async -> Bool {
+        guard let member = currentMember else { return false }
+        do {
+            let response = try await ConsentAPI.accept(
+                termsVersion: ConsentStore.currentVersion,
+                marketingOptIn: marketingOptIn
+            )
+            ConsentStore.applyServerResponse(memberId: member.id, response)
+            needsTermsConsent = false
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// 프로필 입력 화면은 **처음 가입한 계정**에만 뜬다.
@@ -127,6 +153,7 @@ final class AuthManager {
             GuestShortsGate.reset()
             GuestCallGate.reset()
             needsTermsConsent = requiresTermsConsent(for: session.member)
+            await refreshTermsConsentGate()
             AuthLog.info("Apple sign-in: success | memberId=\(session.member.id)")
         } catch let error as AppleAuthError {
             if case .cancelled = error { return }
@@ -174,6 +201,7 @@ final class AuthManager {
             GuestShortsGate.reset()
             GuestCallGate.reset()
             needsTermsConsent = requiresTermsConsent(for: session.member)
+            await refreshTermsConsentGate()
             AuthLog.info("Google sign-in: success | memberId=\(session.member.id)")
         } catch let error as GoogleAuthError {
             if case .cancelled = error { return }
@@ -212,6 +240,7 @@ final class AuthManager {
             GuestShortsGate.reset()
             GuestCallGate.reset()
             needsTermsConsent = requiresTermsConsent(for: session.member)
+            await refreshTermsConsentGate()
             AuthLog.info("Kakao sign-in: success | memberId=\(session.member.id)")
         } catch let error as KakaoAuthError {
             if case .cancelled = error { return }
@@ -248,6 +277,7 @@ final class AuthManager {
         isAuthenticated = false
         isGuest = false
         needsTermsConsent = false
+        isConsentLoading = false
         errorMessage = nil
     }
 }

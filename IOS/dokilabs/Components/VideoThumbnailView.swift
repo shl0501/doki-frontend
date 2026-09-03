@@ -75,24 +75,32 @@ struct VideoThumbnailView: View {
     /// 서버가 미리 만들어 둔 썸네일. **있으면 이걸 제일 먼저 쓴다.**
     var thumbnailURL: URL? = nil
     let hue: Double
+    /// 격자는 빈틈없이 채우고, 전체화면 대기 썸네일은 실제 영상과 같은 비율로 맞춘다.
+    var contentMode: ContentMode = .fill
+    /// 전체화면에서는 실제 플레이어처럼 aspect-fit 바깥을 검게 둔다.
+    var usesBlackBackground = false
 
     @State private var image: UIImage?
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [
-                    Color(hue: hue, saturation: 0.45, brightness: 0.55),
-                    Color(hue: hue + 0.08, saturation: 0.6, brightness: 0.32),
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            if usesBlackBackground {
+                Color.black
+            } else {
+                LinearGradient(
+                    colors: [
+                        Color(hue: hue, saturation: 0.45, brightness: 0.55),
+                        Color(hue: hue + 0.08, saturation: 0.6, brightness: 0.32),
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
 
             if let image {
                 Image(uiImage: image)
                     .resizable()
-                    .scaledToFill()
+                    .aspectRatio(contentMode: contentMode)
             }
         }
         .task(id: taskKey) {

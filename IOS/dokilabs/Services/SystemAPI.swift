@@ -36,7 +36,7 @@ enum SystemAPI {
         return UserDefaults.standard.dictionary(forKey: configCacheKey) as? [String: String] ?? [:]
     }
 
-    static let fallbackSupportEmail = "support@dokilabs.com"
+    static let fallbackSupportEmail = "owner@example.com"
 
     private static func get(path: String) async -> Data? {
         let url = AppConfig.apiBaseURL.appending(path: path)
