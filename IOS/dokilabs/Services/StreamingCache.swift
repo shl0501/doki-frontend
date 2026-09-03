@@ -47,7 +47,7 @@ final class StreamingCache: NSObject {
                                           delegate: self, delegateQueue: nil)
     private let root: URL
     private var states: [URL: State] = [:]
-    private var taskOwners: [URLSessionTask: (url: URL, offset: Int)] = [:]
+    private var taskOwners: [URLSessionTask: (url: URL, offset: Int, end: Int?)] = [:]
 
     /// 영상 한 편의 상태.
     private final class State {
@@ -57,14 +57,15 @@ final class StreamingCache: NSObject {
         var ranges: [Range<Int>] = []
         /// 아직 답하지 못한 재생기 요청들.
         var pending: [AVAssetResourceLoadingRequest] = []
-        /// 지금 돌고 있는 다운로드. **URL 당 하나만 둔다.**
+        /// 지금 돌고 있는 다운로드들. **자리마다 하나, 전체 상한 셋.**
         ///
-        /// 필요할 때마다 새로 시작하면 작은 Range 요청 수십 개가 동시에 뜨고 서로를
-        /// 취소한다(실제로 그렇게 만들었다가 첫 재생이 몇 초씩 걸렸다). 하나만 두고,
-        /// 그것이 지나갈 자리면 기다리고, 이미 지나친 자리면 그때만 갈아탄다.
-        var task: URLSessionDataTask?
-        /// 활성 다운로드가 다음에 적을 위치.
-        var writeAt: Int = 0
+        /// 처음에는 URL 당 하나만 뒀다 — 요청마다 새로 열면 작은 Range 수십 개가
+        /// 서로를 취소했기 때문이다. 그런데 mp4 는 색인과 본문이 떨어져 있어,
+        /// 중간을 찍으면 재생기가 멀리 떨어진 두 자리를 **동시에** 요구한다.
+        /// 슬롯이 하나면 두 요청이 데이터가 올 때마다 서로의 다운로드를 취소해
+        /// 아무도 못 끝낸다 — 중간 탐색이 멎고, 그 취소 폭풍이 같은 호스트의
+        /// 연결을 다 먹어 다음 영상까지 굶던 원인이다.
+        var tasks: Set<URLSessionDataTask> = []
 
         init(file: URL) { self.file = file }
 
@@ -156,17 +157,29 @@ final class StreamingCache: NSObject {
     /// 안 주면 끝까지 받아서, 다음 편들 전체가 동시에 흐르며 지금 보는 영상을 밀어낸다.
     private func ensureDownload(_ remote: URL, covering offset: Int, upTo: Int? = nil) {
         let state = self.state(for: remote)
-        let gap = offset - state.writeAt
-        if state.task != nil, gap >= 0, gap < Self.seekGap { return }
-        state.task?.cancel()
+        // 어떤 내려받기가 그 자리를 곧 지나갈 참이면 그대로 둔다.
+        for (task, owner) in taskOwners where owner.url == remote {
+            guard task.state == .running else { continue }
+            let gap = offset - owner.offset
+            let reaches = owner.end.map { $0 > offset } ?? true
+            if gap >= 0, gap < Self.seekGap, reaches { return }
+        }
+        // 남을 취소하지 않고 새로 연다. 다만 무한히 쌓이면 회선을 다 먹으므로,
+        // 셋을 넘기면 지금 필요한 자리에서 제일 동떨어진 것 하나를 접는다.
+        if state.tasks.count >= 3 {
+            let farthest = state.tasks.max { a, b in
+                abs((taskOwners[a]?.offset ?? 0) - offset)
+                    < abs((taskOwners[b]?.offset ?? 0) - offset)
+            }
+            farthest?.cancel()   // 정리는 didCompleteWithError 가 한다
+        }
 
         var request = URLRequest(url: remote)
         let range = upTo.map { "bytes=\(offset)-\($0 - 1)" } ?? "bytes=\(offset)-"
         request.setValue(range, forHTTPHeaderField: "Range")
         let task = session.dataTask(with: request)
-        state.task = task
-        state.writeAt = offset
-        taskOwners[task] = (remote, offset)
+        state.tasks.insert(task)
+        taskOwners[task] = (remote, offset, upTo)
         task.resume()
     }
 
@@ -256,6 +269,17 @@ extension StreamingCache: AVAssetResourceLoaderDelegate {
         guard let remote = origin(from: loadingRequest.request.url) else { return }
         let state = self.state(for: remote)
         state.pending.removeAll { $0 === loadingRequest }
+        // 화면을 떠나면(에셋이 해제되면) 요청이 전부 취소로 들어온다. 그런데 끝까지
+        // 받는 다운로드는 요청과 무관하게 계속 흘러서, 몇 편 보고 나면 그 유령들이
+        // 회선을 다 차지했다. 잠깐 기다렸다가 — 일시정지 사이의 빈틈과 구별하려고 —
+        // 여전히 기다리는 요청이 없으면 접는다. 앞부분 미리 받기(끝이 정해진 것)는
+        // 곧 끝나므로 그대로 둔다.
+        queue.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, let state = self.states[remote], state.pending.isEmpty else { return }
+            for task in state.tasks where self.taskOwners[task]?.end == nil {
+                task.cancel()
+            }
+        }
     }
 }
 
@@ -294,9 +318,7 @@ extension StreamingCache: URLSessionDataDelegate {
                 try? handle.close()
             }
             state.merge(offset..<(offset + data.count))
-            let next = offset + data.count
-            self.taskOwners[dataTask] = (owner.url, next)
-            if state.task === dataTask { state.writeAt = next }
+            self.taskOwners[dataTask] = (owner.url, offset + data.count, owner.end)
             self.pump(owner.url)
         }
     }
@@ -305,7 +327,7 @@ extension StreamingCache: URLSessionDataDelegate {
         queue.async {
             guard let owner = self.taskOwners.removeValue(forKey: task) else { return }
             let state = self.state(for: owner.url)
-            if state.task === task { state.task = nil }
+            if let dataTask = task as? URLSessionDataTask { state.tasks.remove(dataTask) }
             self.pump(owner.url)
         }
     }
