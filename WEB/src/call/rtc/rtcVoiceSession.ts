@@ -1,4 +1,5 @@
-import { BRIDGE_BASE_URL, GATEWAY_BASE_URL, TTS_DELIVERY } from '../../config/env'
+import { GATEWAY_BASE_URL } from '../../config/env'
+import { GATEWAY_BUSY_TIMEOUT_MS, GATEWAY_FLUSH_TIMEOUT_MS } from '../../config/constants'
 import type { GatewayConfig, GatewaySessionAnswer } from '../../api/types'
 import { ensureAudioContext, peekAudioContext } from './audioContext'
 
@@ -11,7 +12,11 @@ import { ensureAudioContext, peekAudioContext } from './audioContext'
  * 순서:
  *   1. `GET /gateway/api/config`   어느 인스턴스에 붙고 어떤 ICE 를 쓸지 배정받는다
  *   2. `POST /gateway/api/session` offer 를 보내고 answer 와 session_id 를 받는다
- *   3. `POST /bridge/session`      client_id → session_id. 이걸 알아야 서버가 발화를 쏜다
+ *
+ * 발화 접수는 서버 사슬(api → chat-svc → voice-svc, 내부망)이 한다 — 앱은 대화 턴에
+ * `tts_client_id` 만 싣는다. 게이트웨이가 offer 의 client_id 로 통역표를 Redis 에 게시하고
+ * voice-service 가 읽는다. 오디오 다리(`/bridge`)는 iOS 0f4b819 와 함께 걷어냈다.
+ * 남은 발화 판단(`isBusy`)과 끼어들기(`flush`)도 게이트웨이가 원래 갖고 있던 창구를 쓴다.
  *
  * ### 브라우저 특유의 함정 (streaming-gateway/eval/web/js/session.js 에서 검증)
  * Chrome 은 원격 스트림이 **HTMLMediaElement 에 붙어 있지 않으면**
@@ -41,8 +46,9 @@ export class RtcVoiceSession {
   private listeners = new Set<Listener>()
 
   private pc: RTCPeerConnection | null = null
-  private sessionId: string | null = null
-  private instanceUrl: string | null = null
+  private currentSessionId: string | null = null
+  private remoteStream: MediaStream | null = null
+  private muted = false
 
   /** Chrome 무음 방지용. 실제 소리는 WebAudio 가 낸다. */
   private sink: HTMLAudioElement | null = null
@@ -82,6 +88,11 @@ export class RtcVoiceSession {
 
   get isConnected(): boolean {
     return this.state === 'connected'
+  }
+
+  /** 게이트웨이가 발급한 세션 id. 끼어들기(`/flush`)·busy 폴링이 쓴다. 연결 전에는 null. */
+  get sessionId(): string | null {
+    return this.currentSessionId
   }
 
   /** speechActivity 가 RMS 를 읽는 노드. 연결 전에는 null 이다. */
@@ -155,15 +166,8 @@ export class RtcVoiceSession {
       openedSessionId = answer.session_id
       if (!alive()) return
 
-      this.sessionId = answer.session_id
-      this.instanceUrl = answer.instance_url ?? GATEWAY_BASE_URL
+      this.currentSessionId = answer.session_id
       await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp })
-
-      // pull 모드에서는 등록이 필요 없다 — 게이트웨이가 offer 의 client_id 로
-      // 통역표(rtcgw:client:{id})를 Redis 에 직접 게시하고 voice-service 가 읽는다.
-      if (TTS_DELIVERY === 'bridge') {
-        await this.registerWithBridge(answer.session_id, this.instanceUrl)
-      }
     } catch {
       // 재연결은 하지 않는다(iOS 패리티). 다음 턴이 mp3 폴백으로 간다.
       if (alive()) {
@@ -173,7 +177,7 @@ export class RtcVoiceSession {
     } finally {
       if (!alive()) {
         // 버려진 시도의 뒷정리 — 서버 세션과 로컬 pc 를 흘리지 않는다.
-        if (openedSessionId && this.sessionId !== openedSessionId) {
+        if (openedSessionId && this.currentSessionId !== openedSessionId) {
           void fetch(`${GATEWAY_BASE_URL}/api/session/${openedSessionId}`, {
             method: 'DELETE',
           }).catch(() => {})
@@ -235,8 +239,11 @@ export class RtcVoiceSession {
    * MediaStreamSource → Analyser → Gain → destination 이다.
    * Analyser 를 중간에 두는 이유는 speechActivity 가 **실제로 나가는 소리**를 재기
    * 위해서다 — iOS 는 글자 수로 추정했지만 브라우저는 잴 수 있다.
+   *
+   * **이 그래프 배선(wire/statechange 재배선)은 손대지 않는다** — 여기가 무음 회귀의 유일한 원천이다.
    */
   private attachAudio(stream: MediaStream): void {
+    this.remoteStream = stream
     const sink = document.createElement('audio')
     sink.srcObject = stream
     sink.muted = true // 필수: 없으면 WebAudio 가 무음을 받는다 (Chrome)
@@ -264,6 +271,7 @@ export class RtcVoiceSession {
       const source = context.createMediaStreamSource(stream)
       const analyser = new AnalyserNode(context, { fftSize: 512, smoothingTimeConstant: 0 })
       const gain = context.createGain()
+      gain.gain.value = this.muted ? 0 : 1
       source.connect(analyser)
       analyser.connect(gain)
       gain.connect(context.destination)
@@ -290,9 +298,60 @@ export class RtcVoiceSession {
     }
   }
 
-  /** 음소거 토글은 Gain 으로 한다 — 트랙을 끄면 Analyser 도 같이 멎어 입이 안 움직인다. */
+  /**
+   * 음소거. 장식용 마이크 토글과 **끼어들기**가 쓴다.
+   *
+   * Gain 을 0 으로 내리고 **수신 트랙도 끈다**(iOS `setMuted` 는 트랙을 끈다). 트랙을 끄면
+   * Analyser 도 같이 멎어 `speech.isSpeaking` 이 즉시 false 가 된다 — 끼어들 때 그게 필요하다.
+   * 되돌리지 않으면 그 통화가 통째로 무음이 되므로, 새 턴이 `accepted` 되는 순간 반드시 `setMuted(false)`.
+   */
   setMuted(muted: boolean): void {
+    this.muted = muted
     if (this.gain) this.gain.gain.value = muted ? 0 : 1
+    for (const track of this.remoteStream?.getAudioTracks() ?? []) track.enabled = !muted
+  }
+
+  /**
+   * 끼어들기 — 게이트웨이가 재생 중인 발화와 대기열을 버린다(barge-in).
+   * 받는 쪽에서 트랙만 끄면 소리는 계속 흘러와서, 다시 켜는 순간 남은 꼬리가 그대로 이어진다.
+   * 보내는 쪽에서 버려야 끊긴다. best-effort — 실패해도 통화는 계속된다.
+   */
+  async flush(): Promise<void> {
+    const sessionId = this.currentSessionId
+    if (!sessionId) return
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => controller.abort(), GATEWAY_FLUSH_TIMEOUT_MS)
+    try {
+      await fetch(`${GATEWAY_BASE_URL}/api/session/${sessionId}/flush`, { method: 'POST', signal: controller.signal })
+    } catch {
+      /* 이미 닫혔거나 늦었다 */
+    } finally {
+      window.clearTimeout(timer)
+    }
+  }
+
+  /**
+   * 게이트웨이가 아는 "지금 말하고 있는가"(iOS `pollRemaining`).
+   * 게이트웨이는 **말하는 중인지와 대기열 길이**만 안다 — 말하기 영상을 언제 끊을지는 그것으로 충분하다.
+   * 연결 전·실패·타임아웃이면 null(모른다).
+   */
+  async isBusy(): Promise<boolean | null> {
+    const sessionId = this.currentSessionId
+    if (!this.isConnected || !sessionId) return null
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => controller.abort(), GATEWAY_BUSY_TIMEOUT_MS)
+    try {
+      const response = await fetch(`${GATEWAY_BASE_URL}/api/sessions`, { signal: controller.signal })
+      if (!response.ok) return null
+      const payload = (await response.json()) as { sessions?: { session_id?: string; busy?: boolean; queue_len?: number }[] }
+      const mine = payload.sessions?.find((row) => row.session_id === sessionId)
+      if (!mine) return null
+      return mine.busy === true || (mine.queue_len ?? 0) > 0
+    } catch {
+      return null
+    } finally {
+      window.clearTimeout(timer)
+    }
   }
 
   /* ----------------------------- 조각들 ---------------------------- */
@@ -315,23 +374,6 @@ export class RtcVoiceSession {
     return answer
   }
 
-  /**
-   * 다리에 회선을 알려 준다. 이게 없으면 서버가 어디로 발화를 쏠지 모른다 —
-   * 게이트웨이의 세션 목록에는 client_id 가 실리지 않기 때문이다.
-   */
-  private async registerWithBridge(sessionId: string, instanceUrl: string): Promise<void> {
-    const response = await fetch(`${BRIDGE_BASE_URL}/session`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        client_id: this.clientId,
-        session_id: sessionId,
-        instance_url: instanceUrl,
-      }),
-    })
-    if (!response.ok) throw new Error('다리 등록에 실패했습니다.')
-  }
-
   /* ----------------------------- 닫기 ----------------------------- */
 
   /**
@@ -346,7 +388,7 @@ export class RtcVoiceSession {
     // 진행 중이던 connect 시도가 있으면 다음 await 에서 스스로 접게 한다.
     this.generation++
 
-    const sessionId = this.sessionId
+    const sessionId = this.currentSessionId
     if (sessionId) {
       void fetch(`${GATEWAY_BASE_URL}/api/session/${sessionId}`, {
         method: 'DELETE',
@@ -361,7 +403,8 @@ export class RtcVoiceSession {
   }
 
   private teardown(): void {
-    this.sessionId = null
+    this.currentSessionId = null
+    this.remoteStream = null
 
     try {
       this.source?.disconnect()
@@ -387,24 +430,5 @@ export class RtcVoiceSession {
       this.pc.close()
       this.pc = null
     }
-  }
-}
-
-/* --------------------------- 다리 호출들 --------------------------- */
-
-// 발화 접수 함수(speakSentence)는 여기 없다 — 접수는 서버 사슬이 한다.
-// 앱은 대화 턴 요청에 tts_client_id 만 싣고(useCallTurn), 서버(api → chat-svc →
-// voice-svc, 전부 내부망)가 문장 생성과 동시에 접수한다. voice-svc 는 외부에
-// 노출되지 않으므로 브라우저가 직접 접수하는 경로는 존재할 수 없다(iOS 동일).
-
-/** 다리가 아는 "소리가 얼마나 남았는지"(초). 모르면 null. */
-export async function fetchRemainingSpeech(clientId: string): Promise<number | null> {
-  try {
-    const response = await fetch(`${BRIDGE_BASE_URL}/speech/${clientId}`)
-    if (!response.ok) return null
-    const payload = (await response.json()) as { remaining?: number }
-    return typeof payload.remaining === 'number' ? payload.remaining : null
-  } catch {
-    return null
   }
 }

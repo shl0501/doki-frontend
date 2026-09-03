@@ -214,3 +214,52 @@
   border: 1px solid rgba(255, 255, 255, 0.15);
   color: rgba(255, 255, 255, 0.45);
 }
+
+
+/* ---------- 서버 소개 장 (iOS StageIntroPageView) ---------- */
+
+.storyline__pager-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.storyline__pager-wrap > .storyline__pager {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* 소개 장은 사진이 화면을 채운다 — 안쪽 패딩 없이 꽉 채운다. */
+.storyline__page--intro {
+  padding: 0;
+  overflow: hidden;
+}
+
+/* 소개 중에만 뜨는 건너뛰기 — 규칙 장으로 점프(통화 직행 아님) */
+.storyline__skip {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* 이야기 장 문단 — TypedText 가 block 으로 그린다 */
+.storyline__paragraph {
+  font-size: 15px;
+  line-height: 1.75;
+  color: rgba(255, 255, 255, 0.88);
+  white-space: pre-line;
+}

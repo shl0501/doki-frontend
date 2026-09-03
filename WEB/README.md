@@ -55,9 +55,11 @@ npm run lint              # oxlint (경고는 허용, 에러는 0)
 | `VITE_API_BASE_URL` | 빈 값 | backend2 주소. **비워 두면 same-origin** 이라 vite 프록시(`/api`→`127.0.0.1:8000`)를 탄다. 프로덕션에서는 `https://api.dokilabs.com` 처럼 절대 주소를 넣는다. |
 | `VITE_GOOGLE_WEB_CLIENT_ID` | 빈 값 | 없으면 구글 버튼이 아예 안 뜬다(게스트는 그대로 동작). |
 | `VITE_KAKAO_JS_KEY` | 빈 값 | 없으면 카카오 버튼이 안 뜬다. |
-| `VITE_SPEECH_BRIDGE_POLL` | `0` | `1` 이면 발화 감지에 audio-bridge 폴링을 병행한다(iOS 패리티 비교용 디버그). |
-| `VITE_TTS_DELIVERY` | `pull` | TTS 배송 전략. `pull`(기본, `/voice` 제품 API 로 발화 등록) 또는 `bridge`(iOS 원형 — `/bridge/speak`). |
-| `VOICE_API_TOKEN` | 빈 값 | `/voice` 프록시가 **서버 사이드에서** 주입하는 Bearer 토큰. `VITE_` 접두어가 없어 번들에 실리지 않는다. |
+| `API_PROXY_TARGET` / `GATEWAY_PROXY_TARGET` | `127.0.0.1:8000` / `:8090` | (선택) dev 프록시 대상. |
+
+오디오 다리(`/bridge`)·`VITE_TTS_DELIVERY`·`VITE_SPEECH_BRIDGE_POLL`·`VOICE_API_TOKEN` 은 없어졌다 —
+iOS 0f4b819 가 다리를 걷어냈고, 남은 발화 판단·끼어들기는 게이트웨이가 원래 갖고 있던 창구
+(`GET /api/sessions`·`POST /api/session/{id}/flush`)를 쓴다.
 
 ### 테마
 
@@ -68,18 +70,18 @@ iOS 에 토글 UI 가 없으므로 웹에도 없다. iOS 가 화면 단위로 �
 
 ### 프록시가 필수인 이유
 
-`vite.config.ts` 가 네 대상을 같은 오리진으로 끌어온다.
+`vite.config.ts` 가 두 대상을 같은 오리진으로 끌어온다.
 
 ```
 /api      → http://127.0.0.1:8000   (rewrite 없음 — 실제 경로가 /api/v1/...)
 /gateway  → http://127.0.0.1:8090   (접두어 제거)
-/bridge   → http://127.0.0.1:8099   (접두어 제거)
-/voice    → http://127.0.0.1:8787   (접두어 제거, Authorization 서버 주입)
 ```
 
-backend2 에는 CORS 미들웨어가 있지만 **streaming-gateway 와 audio-bridge 에는 없다.**
+backend2 에는 CORS 미들웨어가 있지만 **streaming-gateway 에는 없다.**
 브라우저가 직접 부르면 preflight 에서 막힌다. 그래서 dev 프록시가 선택이 아니라 필수다.
-프로덕션에 통화를 올릴 때도 같은 오리진 뒤에 두거나 게이트웨이/다리에 CORS 를 추가해야 한다.
+프로덕션에 통화를 올릴 때도 같은 오리진 뒤에 두거나 게이트웨이에 CORS 를 추가해야 한다.
+스트림 재수신이 쓰는 `x-chat-turn-id` 응답 헤더는 same-origin 이면 그냥 읽히지만, 다른 오리진이면
+api-svc CORS 의 `Access-Control-Expose-Headers` 에 넣어야 한다.
 
 ---
 
@@ -166,41 +168,60 @@ src/
 | `/my`, `/my/settings`, `/my/plans`, `/my/morning-call` | .settings 계열 | 표시(plans 만 숨김) |
 | `/call/:cid/stage` → `/call/:cid/connecting?stage=N` → **replace** `/call/:cid/video?stage=N` | 통화 3단계 | 숨김 |
 
-connecting→video 가 `replace` 라 history 는 `[원래 화면, 픽커, 통화]` 가 된다.
-통화 종료 시 `navigate(-2)` 가 픽커 이전 화면으로 정확히 돌아간다(iOS `videoCallReturnScreen` 재현).
+connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 픽커, 통화]`, 여자친구 직행
+`[원래 화면, 통화]` 가 된다. 통화 종료 시 **`navigate(-1)` 이 픽커로**(직행은 온 자리로) 돌아간다
+(iOS `videoCallReturnScreen = .callStagePicker` — 재도전·다음 단계를 바로 잇기 위해). `direct=1` 은
+새로고침으로 히스토리가 비었을 때의 폴백 목적지(직행 `/chat`, 아니면 픽커)만 가른다.
+연결 화면은 `voice=<key>` 로 열어 둔 회선을 통화 화면에 넘긴다(`src/call/voiceSessionHandoff.ts`).
 
-**여자친구는 픽커를 건너뛴다**(iOS `openVideoCall`): `src/call/openVideoCall.ts` 가
-`available_stages` 에서 직전 스테이지를 뺀 하나를 뽑아(`lastCallStage`) 바로
-`/connecting?stage=N&direct=1` 로 간다. `direct=1` 은 `/video` 까지 전달돼 뒤로가기가
-`-1` 이 된다.
+**여자친구는 픽커를 건너뛴다**(iOS `openVideoCall`): `src/call/openVideoCall.ts` 가 관계 캐시와
+서버 단계를 `routeForCall` 로 병합하고(둘 다 없으면 프로필을 기다린다 — 콜드 스타트), 서버
+카탈로그의 열린 단계 중 직전 것을 뺀 하나를 뽑아(`lastCallStage`) 바로 `/connecting?stage=N&direct=1`
+로 간다. 카탈로그 검증 실패는 픽커 폴백이 아니라 토스트(fail-closed).
 
 ---
 
 ## 5. 통화(실시간) 계층 요약
 
 ```
+진입   GET /characters/{id} (no-cache, 15s) → 서버 stages[] 카탈로그(검증·정렬·nextPlayable, fail-closed)
+      → 연결 화면: 회선 connect() ‖ 미디어 [opening_audio, 인사, idle(good), speaking, 행동, (여친) 타 단계 idle]
+        를 fetchNow 로 한 편씩(마감 15s / 여친 40s, 최소 2.5s), 남은 것은 startDraining
+      → 회선을 voiceSessionHandoff 로 통화 화면에 넘긴다
+
 연결   GET /gateway/api/config
       → RTCPeerConnection + addTransceiver("audio", recvonly)   ← 마이크 안 씀, 권한 프롬프트 없음
       → non-trickle ICE 대기(complete 또는 첫 후보 + 500ms, 상한 5s)
       → POST /gateway/api/session {sdp, type:"offer", client_id}
       → setRemoteDescription(answer)
-      → POST /bridge/session {client_id, session_id, instance_url}
       → ontrack: <audio muted> 부착 + WebAudio(Source→Analyser→Gain→destination)
 
-턴    ① 스트리밍 우선: POST /conversations/{ref}/messages:stream (SSE, fetch 수동 파싱)
-         draft_delta → StreamTextPacer 로 자막 한 버블을 어절 단위로 키움(11자/초)
-                       + 완성 문장은 즉시 직렬 speechChain 으로 발화
-         output_ready → speechDispatchDone · followup-clip 선택 · drain 후 정본 정합
-      ② 404/409(미지원)면 기존 POST /conversations/{id}/messages 로 폴백.
-         부분 수신 뒤 오류면 재전송하지 않는다(이미 서버에 저장돼 있다).
-      → 연결됨 ? 문장별 발화(pull: /voice 등록, bridge: POST /bridge/speak)
-               : 응답 audio_url 을 <audio> 로 재생
-      → POST /characters/{id}/followup-clip {reply_text, user_message, stage} (8s)
-           kind "speaking" → 즉시 1.0배속, 무음 0.8s + 발송 완료 후 컷
-           kind "emotion"  → **고른 즉시** 1.4배속(iOS onFirstFrame 즉시 재생)
+첫 마디 POST /conversations/{id}/calls 성공 → 회선 최대 2s 대기 → stages[].opening_audio 있으면 로컬 재생
+      → POST /conversations/{ref}/opening:stream (미리 튼 판에서는 tts_client_id 생략 — 소리를 낼 쪽은 하나)
 
-정리  speechActivity.detach · 타이머 clear · DELETE /gateway/api/session/{id} · pc.close
-      · AudioContext.close   (탭 종료는 pagehide 에서 keepalive DELETE)
+턴    send() → stopSpeech()(끼어들기: setMuted(true) + POST /gateway/api/session/{sid}/flush + noteRemaining(0))
+      ① 스트리밍 우선: POST /conversations/{ref}/messages:stream (SSE, 바이트 경계 파싱)
+         runConversationTurn: POST 최대 4회(0.5/1/2s+jitter, 상한 10s), 끊기면 2s 뒤
+         GET …/turns/{id}/events + Last-Event-ID 재수신. accepted/draft seq/attempt 는
+         domain/conversationTurnState 가 검증(위반 → 초안 폐기 + 복구)
+         accepted    → setMuted(false)
+         draft_delta → StreamTextPacer 가 **글자 단위 8자/초**(220자 밀리면 최대 2배, 문장 경계 0.35s 쉼)로
+                       흘리고, 문장 경계(종결부호 뒤 공백)마다 버블 하나(ID 추적) + 꼬리는 provisional
+         output_ready → finishInput · followup-clip 선택 · drain 뒤 정본을 문장으로 재분할해
+                        **추적 중인 ID만** 정합 · speechDispatchDone · onReplyLanded(턴 소진 판정)
+      ② 404 ‖ CHAT_STREAM_NOT_AVAILABLE ‖ OPENING_NOT_AVAILABLE 만 기존 POST 로 폴백
+         (409 ASSESSMENT_BACKLOG 등은 재시도). 부분 수신 뒤 오류면 재전송하지 않는다.
+      → 연결됨 ? 서버 사슬이 접수한 소리가 WebRTC 로 : 응답 audio_url 을 <audio> 로 재생
+      → POST /characters/{id}/followup-clip {reply_text, user_message, stage} (8s)
+           kind "speaking" → 즉시 1.0배속, 무음 0.8s + 발송 완료 후 컷, 틈 사이 재발화 시 되살림
+           kind "emotion"  → **고른 즉시** 1.4배속
+      → 남은 발화 판단: 200ms 마다 GET /gateway/api/sessions 의 busy ‖ queue_len>0 → noteRemaining(0.4/0)
+
+종료   턴 소진 → 자막 끝 → 2.2s → "대화가 끝났어요" 덮개 → POST /calls/{id}/end (60s)
+      → final_dialogue 를 같은 페이서로 흘린 뒤 결과 → 성공이면 프로필 재조회 + catalog.nextPlayable
+
+정리  speechActivity.detach · 타이머 clear · callMediaCache.stopDraining · DELETE /gateway/api/session/{id}
+      · pc.close · AudioContext.close   (탭 종료는 pagehide 에서 keepalive DELETE)
 ```
 
 **AudioContext 는 단계 선택 화면의 CTA(사용자 제스처)에서 만든다.** 제스처 밖에서 만들면
@@ -239,9 +260,10 @@ connecting→video 가 `replace` 라 history 는 `[원래 화면, 픽커, 통화
    뒤집는다(iOS 와 같은 자리).
 10. **`.divider`(통화 시작/종료 구분선) 버블은 생성되지 않는다.** 라이브 iOS 도 샘플
     픽스처에만 있고 실제로 만들지 않는다 — 렌더 코드만 남겨 뒀다.
-11. **보너스 스테이지(4+)는 반쪽이다.** 여자친구 자동 픽이 1..3 밖을 뽑으면 픽커로
-    폴백하고, 옷장의 보너스 카드는 no-op 이다 — iOS `CallStage.all`(1..3 고정)과 같은
-    버그까지 맞췄다.
+11. **스테이지 목록은 서버 카탈로그가 유일한 원본이다.** `GET /characters/{id}` 의 `stages[]`
+    (index/label/kind/unlocked)를 `domain/callStageCatalog.ts` 가 검증해 픽커·옷장·진입·다음 단계가
+    전부 그것만 쓴다. 보너스(4+)도 서버가 열었으면 그대로 뽑히고 갈아입힌다. 못 받으면 fail-closed
+    (픽커 "다시 시도", 진입 토스트). 예전의 로컬 1..3 생성은 없어졌다(iOS 39c6dd3).
 12. **프로필의 하트(팔로우)는 웹이 API 를 부른다.** iOS `ProfileView.toggleFollow` 는
     로컬 상태만 바꾼다(탐색 카드에서는 iOS 도 API 를 부른다). iOS 쪽 누락으로 보고
     웹은 서버 계약을 따른다.
@@ -264,6 +286,13 @@ connecting→video 가 `replace` 라 history 는 `[원래 화면, 픽커, 통화
 19. **엣지 스와이프 뒤로가기 목적지**는 `src/domain/edgeBack.ts` 가 정한다(iOS `edgeBackTarget`).
     `/shorts/player → /shorts` 만 iOS(`.settings`)와 다르다 — 웹은 그리드에서만 진입한다.
     탭 루트·로그인·통화 연결/통화 화면은 받지 않는다.
+20. **남은 발화 시간을 초 단위로 모른다.** 다리를 걷어낸 뒤 게이트웨이는 busy/queue_len 만 안다 —
+    컷 타이밍에는 충분하지만 "0.3초 남았으니 마무리" 같은 미세 조정은 못 한다(iOS 동일).
+21. **`isSending` 은 접수 왕복(전송 → output_ready)만 막는다.** 캐릭터가 말하는 중에는 보낼 수 있고,
+    보내는 순간 하던 말을 끊는다(끼어들기). 고백·정산은 자막이 다 흐른 뒤(`subtitlePresenting=false`)에만.
+22. **결과 화면의 등장·픽커 카드·옷장 캐러셀·도트의 스프링은 CSS cubic-bezier 근사**다
+    (iOS `spring(response:dampingFraction:)`). 진입 소개의 타이핑(`TypedText`)은 글자별 구두점 쉼이 있어
+    JS 타이머로 돈다.
 
 ### 웹이라서 다른 것 (의도한 차이)
 
@@ -304,9 +333,13 @@ connecting→video 가 `replace` 라 history 는 `[원래 화면, 픽커, 통화
 - 스와이프/더블탭 → `POST /explore/{id}/swipe`, `POST /characters/{id}/follow` 발사
 - 숏츠 스냅 페이징 → 콘솔에 자동재생 오류 없음, 활성 페이지만 재생
 - 채팅 "안녕" 전송 → 7~12초 후 분할 버블(60초 타임아웃 미발동), 잠금 사진 블러
-- 통화: Network 탭에 `config` → `session` → `bridge/session` 200,
-  `chrome://webrtc-internals` 에서 connected + inbound audio,
-  `/speak` 후 "말하는 중" 배지 개폐, OFF 엣지에 emotion 클립 시작
+- 통화 진입: Network 에 `characters/{id}`(no-cache) → `call-clips` → `special-clips` 직렬, 연결 화면에서
+  `gateway/api/config` → `session` 200, `chrome://webrtc-internals` 에서 connected + inbound audio
+- 첫 마디가 `opening:stream` 으로 오고, `opening_audio` 가 있으면 로컬 재생(그때 `tts_client_id` 없음)
+- 자막이 **글자 단위·문장별 버블**로 흐르고, 응답 중 전송하면 즉시 소리가 끊기며 `session/{id}/flush` 200
+- `/bridge` 요청 0건, 200ms 마다 `gateway/api/sessions` 폴링, OFF 엣지에 speaking 클립 컷
 - `docker compose stop` 으로 gateway 중단 → 다음 턴이 `audio_url` mp3 폴백으로
-- 통화 이탈 시 `DELETE /api/session/{id}` 발사 + 남은 타이머 없음
-- 고백 → 결과 → `POST /calls/{id}/end` → 단계 갱신 → 픽커에서 다음 스테이지 해금
+- 통화 이탈 시 `DELETE /api/session/{id}` 발사 + 남은 타이머·배경 다운로드 없음
+- 턴 소진 → 자막 끝 → 2.2s → "대화가 끝났어요" → 결과 → 뒤로가기가 **픽커**로
+- 고백 → 결과 → `POST /calls/{id}/end`(60s) → 단계 갱신 → 결과 화면 "다음 스테이지로"가 카탈로그의 다음 열린 단계
+- 게스트로 4번째 마디 전송 시 체험 벽, 게스트 통화 횟수 초과(403) 시 "체험 통화를 모두 썼어요"

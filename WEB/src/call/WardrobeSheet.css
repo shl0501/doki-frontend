@@ -58,3 +58,41 @@
   background: rgba(0, 0, 0, 0.45);
   color: rgba(255, 255, 255, 0.9);
 }
+
+
+/* ---------- 스냅 캐러셀 (iOS viewAligned + scrollTransition scale .88 / opacity .55) ---------- */
+
+.wardrobe__carousel {
+  scroll-snap-type: x mandatory;
+  scroll-padding: 0 calc(50% - 66px);
+  padding-left: calc(50% - 66px);
+  padding-right: calc(50% - 66px);
+  scrollbar-width: none;
+}
+
+.wardrobe__carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.wardrobe__card {
+  scroll-snap-align: center;
+  transform: scale(0.88);
+  opacity: 0.55;
+  transition:
+    transform 0.25s ease-out,
+    opacity 0.25s ease-out;
+}
+
+.wardrobe__card.is-centered {
+  transform: none;
+  opacity: 1;
+}
+
+/* 잠긴 카드: 채도 0 + 0.5 (iOS saturation(0).opacity(0.5)) */
+.wardrobe__card.is-locked img {
+  filter: grayscale(1);
+}
+
+.wardrobe__card.is-locked.is-centered {
+  opacity: 0.5;
+}

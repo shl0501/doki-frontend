@@ -1,5 +1,5 @@
 import { apiFetch } from './client'
-import { FOLLOWUP_CLIP_TIMEOUT_MS } from '../config/constants'
+import { CALL_END_TIMEOUT_MS, FOLLOWUP_CLIP_TIMEOUT_MS } from '../config/constants'
 import type {
   CallAction,
   CallActionsResponse,
@@ -59,6 +59,9 @@ export const callApi = {
       method: 'POST',
       body: { mission_cleared: missionCleared },
       auth: 'required',
+      // 정산은 chat-svc 가 관계 4축을 재는 일이라 실측 15.7초가 걸린다. 기본 15초면 매번
+      // 타임아웃이라 결말 영상·final_dialogue 를 잃는다(iOS CallSessionAPI 60s).
+      timeoutMs: CALL_END_TIMEOUT_MS,
     }),
 
   /**

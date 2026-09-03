@@ -1,44 +1,54 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callApi } from '../api/callApi'
 import { conversationApi } from '../api/conversationApi'
-import { streamConversation, StreamError } from '../api/conversationStreamApi'
-import { takeSentence } from '../domain/sentences'
-import { CLIP_RATE, SPEECH_GAP_TOLERANCE_MS, SPEECH_TICK_MS } from '../config/constants'
+import { StreamError } from '../api/conversationStreamApi'
+import { runConversationTurn } from '../api/conversationTurnStream'
+import {
+  CLIP_RATE,
+  GATEWAY_BUSY_POLL_MS,
+  GATEWAY_BUSY_REMAINING_S,
+  SPEECH_GAP_TOLERANCE_MS,
+  SPEECH_TICK_MS,
+} from '../config/constants'
+import type { ConversationTurnEffect } from '../domain/conversationTurnState'
+import { DialogueGeneration, DialogueTurnHistory, sentencesIn } from '../domain/dialogueSentenceBuffer'
+import { DialogueSubtitleTurn } from '../domain/dialogueSubtitleTurn'
 import { callMediaCache } from './media/callMediaCache'
 import { ensureAudioContext } from './rtc/audioContext'
 import type { RtcVoiceSession } from './rtc/rtcVoiceSession'
-import { StreamTextPacer } from './streamTextPacer'
 import type { SpeechActivity } from './rtc/speechActivity'
+import { StreamTextPacer } from './streamTextPacer'
 
 /**
- * 통화 한 턴의 상태머신. iOS `VideoCallView.streamTurn` + `applyPlayback` +
- * `startLipTracking` 이식.
+ * 통화 한 턴의 상태머신. iOS `VideoCallView` 의 `sendMessage`/`streamTurn`/`applyCallTurnEffect`/
+ * `startLipTracking`/`loadGreetingIfNeeded`/`stopSpeech` 이식.
  *
- * ## 턴 시퀀스 (스트리밍 우선)
+ * ## 턴 시퀀스
  * ```
- * 내 메시지 추가
- *   → POST /conversations/{ref}/messages:stream  (연결 시에만 tts_client_id)
- *       draft_delta → 페이서에 넣고(자막은 어절 단위로 한 버블을 키운다),
- *                     완성된 문장마다 입을 미리 연다(expectSoon)
- *       output_ready → 정산: speechDispatchDone, followup-clip 선택,
- *                      자막이 다 흐른 뒤 정본으로 맞춤
- *   → 404/409(스트림 미지원)면 기존 POST 로 폴백. 부분 수신 뒤 오류면 재전송 금지.
+ * send()  → stopSpeech()(끼어들기) → invalidateOpening → 내 메시지 추가
+ *         → runConversationTurn(messages:stream)  [POST ×4 + events 재수신, 검증은 도메인]
+ *             accepted     → voice.setMuted(false)   (끼어들며 껐던 소리를 되살린다)
+ *             appendDraft  → 페이서(글자 단위)에 넣는다 → 문장 경계마다 버블 하나(ID 추적)
+ *             clearDraft   → 이번 턴 임시 버블만 걷는다
+ *             commit       → finishInput → followup 선택 → drain → 정본 재분할 → ID 정합
+ *                            → speechDispatchDone → onReplyLanded
+ *         → 404/CHAT_STREAM_NOT_AVAILABLE 이면 기존 POST 로 폴백. 부분 수신 뒤 오류면 재전송 금지.
  * ```
+ *
+ * ## 자막은 여러 버블
+ * 문장 경계(`DialogueSentenceBuffer`)마다 버블을 하나씩 붙이고, 흐르는 꼬리는 `provisionalSubtitle`
+ * (가상 id -2)로 보인다. 정본과 다르면 **추적 중인 ID만** 갈아 끼운다 — 사진 버블 같은 다른
+ * 메시지가 중간에 끼어도 엉뚱한 것을 지우지 않는다.
  *
  * ## 음성은 서버가 접수한다 (iOS 패리티)
- * 발화 접수는 클라이언트가 하지 않는다 — `tts_client_id` 를 받은 서버 사슬
- * (api → chat-svc → voice-svc, 전부 내부망)이 문장 생성과 동시에 접수하고,
- * 소리는 WebRTC 로 흘러 들어온다. voice-svc 는 외부에 노출되지 않는다.
- * 그래서 output_ready 시점이면 접수는 이미 끝나 있다(speechDispatchDone).
+ * `tts_client_id` 를 받은 서버 사슬(api → chat-svc → voice-svc)이 문장 생성과 동시에 접수하고
+ * 소리는 WebRTC 로 흘러 들어온다. output_ready 시점이면 접수는 끝나 있다(speechDispatchDone).
  *
- * ## 자막은 한 버블
- * 자막은 `messages.last` 하나만 그리므로, 문장마다 새 말풍선을 붙이면 마지막 조각만
- * 보이고 앞 문단은 들리는데 안 보이게 된다. 한 덩어리를 두고 그 안을 키운다.
- *
- * ## 클립 타이밍 (iOS 현행)
+ * ## 클립 타이밍
  *  - emotion: 고른 즉시 튼다(배속). 말과 겹쳐도 화면은 살아 있다.
  *  - speaking: 원속도로 틀고, **무음 0.8초 + 이 턴의 문장을 다 보낸 뒤**에 끊는다.
- *    문장 사이 100ms 틈에 끊으면 클립이 뜬 지 0.4초 만에 죽는다.
+ *    문장 사이 틈에 끊겼다가 다시 말하면 되살린다.
+ *  - 남은 발화 판단은 200ms 마다 게이트웨이 `GET /api/sessions` busy/queue_len.
  */
 
 export interface CallMessage {
@@ -64,46 +74,45 @@ interface Options {
   speech: SpeechActivity
   /** 무드가 바뀌면 그 무드의 대기 영상을 미리 받아 두게 한다. */
   onMoodChange: (mood: string) => void
-  /** 한 턴의 답변이 화면에 붙었다. 턴 소진 판정(finishIfTurnsExhausted)이 여기 물린다. */
+  /** 한 턴의 답변이 자막까지 다 흐른 뒤. 턴 소진 판정(finishIfTurnsExhausted)이 여기 물린다. */
   onReplyLanded?: () => void
 }
 
-export function useCallTurn({
-  characterId,
-  stage,
-  voice,
-  speech,
-  onMoodChange,
-  onReplyLanded,
-}: Options) {
+/** 흐르는 꼬리 버블의 가상 id (iOS -2). */
+export const PROVISIONAL_SUBTITLE_ID = -2
+
+export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, onReplyLanded }: Options) {
   const [messages, setMessages] = useState<CallMessage[]>([])
+  const [provisionalSubtitle, setProvisionalSubtitle] = useState<string | null>(null)
   const [isSending, setIsSending] = useState(false)
+  /** 이번 턴 자막이 아직 흐르는 중인가(정본 정합 전). 고백·정산은 이게 내려간 뒤에만. */
+  const [subtitlePresenting, setSubtitlePresenting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [overlay, setOverlay] = useState<OverlayClip | null>(null)
+  const [actionLoading, setActionLoading] = useState(false)
+  /** 현재 대화 턴(사용자 발화 + 이어지는 캐릭터 문장)의 메시지 ID. 렌더용 사본. */
+  const [turnMessageIds, setTurnMessageIds] = useState<number[]>([])
 
+  const messagesRef = useRef<CallMessage[]>([])
   const nextId = useRef(1)
-  /**
-   * 지금 턴의 번호. 클립 선택·다운로드에 1~2초 걸리는데 그 사이 사용자가 다음 메시지를
-   * 보내면 지난 턴의 클립이 뒤늦게 화면에 얹힌다. 세대가 다르면 그냥 버린다.
-   */
+  /** 지금 턴의 번호. 늦게 도착한 지난 턴의 콜백은 이걸 보고 버린다. */
   const turnSeq = useRef(0)
-  /** 이번 턴에 이미 행동을 고른 발화. 같은 발화로 선택이 두 번 나가면 클립이 연달아 뜬다. */
   const pickedFor = useRef<string | null>(null)
-  /** 이번 턴에 사용자가 한 말. 클립을 고를 때 캐릭터 대사와 함께 넘긴다. */
   const lastUserMessage = useRef('')
-  /** 이번 턴을 스트리밍으로 받아 화면·음성에 이미 썼는가. 폴백 여부를 이걸로 가른다. */
   const streamedThisTurn = useRef(false)
-  /**
-   * 이 턴의 발화 접수가 끝났는가. 말하는 영상을 끊는 기준이다.
-   * 접수는 서버가 생성과 동시에 하므로 output_ready(=iOS commit)에서 참이 된다.
-   */
   const speechDispatchDone = useRef(false)
-  /** 지금 자막을 흘리고 있는 페이서. 새 턴이 시작되면 재운다. */
+  const subtitlePresentingRef = useRef(false)
   const activePacer = useRef<StreamTextPacer | null>(null)
+  const subtitleTurn = useRef(new DialogueSubtitleTurn())
+  const replyHistory = useRef(new DialogueTurnHistory())
+  const openingGeneration = useRef(new DialogueGeneration())
+  const openingAbort = useRef<AbortController | null>(null)
+  const playedPreparedOpening = useRef(false)
   const audio = useRef<HTMLAudioElement | null>(null)
   const abort = useRef<AbortController | null>(null)
+  /** speaking 클립을 되살리기 위해 기억해 둔 URL·무드. */
+  const armedSpeaking = useRef<{ url: string; mood: string | null } | null>(null)
 
-  /** 최신 overlay 를 틱 루프에서 읽기 위한 거울. 갱신은 커밋 뒤에 한다. */
   const overlayRef = useRef<OverlayClip | null>(null)
   useEffect(() => {
     overlayRef.current = overlay
@@ -113,259 +122,359 @@ export function useCallTurn({
   useEffect(() => {
     onReplyLandedRef.current = onReplyLanded
   }, [onReplyLanded])
+  const onMoodChangeRef = useRef(onMoodChange)
+  useEffect(() => {
+    onMoodChangeRef.current = onMoodChange
+  }, [onMoodChange])
 
   const usedTurns = messages.filter((message) => message.fromMe).length
 
-  const append = useCallback((fromMe: boolean, text: string) => {
-    setMessages((prev) => [...prev, { id: nextId.current++, fromMe, text }])
+  /* ---------------------------- 메시지 ---------------------------- */
+
+  const commitMessages = useCallback((next: CallMessage[]) => {
+    messagesRef.current = next
+    setMessages(next)
+    setTurnMessageIds(replyHistory.current.messageIDs)
   }, [])
 
-  /** 자막 버블 하나를 키운다. 마지막이 상대 말이 아니면 새로 붙인다. */
-  const replaceLastReply = useCallback((text: string) => {
-    setMessages((prev) => {
-      const last = prev[prev.length - 1]
-      if (!last || last.fromMe) {
-        return [...prev, { id: nextId.current++, fromMe: false, text }]
+  const appendMessage = useCallback(
+    (fromMe: boolean, text: string): number => {
+      const id = nextId.current++
+      replyHistory.current.record(id)
+      commitMessages([...messagesRef.current, { id, fromMe, text }])
+      return id
+    },
+    [commitMessages],
+  )
+
+  const removeMessages = useCallback(
+    (ids: number[]) => {
+      if (ids.length === 0) return
+      const set = new Set(ids)
+      replyHistory.current.remove(ids)
+      commitMessages(messagesRef.current.filter((message) => !set.has(message.id)))
+    },
+    [commitMessages],
+  )
+
+  const setPresenting = useCallback((value: boolean) => {
+    subtitlePresentingRef.current = value
+    setSubtitlePresenting(value)
+  }, [])
+
+  /** 새 사용자 발화·오프닝·결말이 시작되면 펼치기 범위를 새 대화 턴으로 바꾼다. */
+  const beginSubtitleTurn = useCallback(() => {
+    replyHistory.current.beginTurn()
+    setTurnMessageIds([])
+  }, [])
+
+  /** 스트리밍 글자를 현재 문장 말풍선에 붙인다. 문장부호 뒤 공백이 도착하면 앞 문장을 확정한다. */
+  const revealSubtitle = useCallback(
+    (letter: string) => {
+      for (const sentence of subtitleTurn.current.append(letter)) {
+        const id = appendMessage(false, sentence)
+        subtitleTurn.current.recordDisplayed(id, sentence)
       }
-      return [...prev.slice(0, -1), { ...last, text }]
-    })
-  }, [])
+      const current = subtitleTurn.current.current
+      setProvisionalSubtitle(current.length === 0 ? null : current)
+    },
+    [appendMessage],
+  )
 
-  const dropLastReply = useCallback(() => {
-    setMessages((prev) => {
-      const last = prev[prev.length - 1]
-      if (!last || last.fromMe) return prev
-      return prev.slice(0, -1)
-    })
-  }, [])
+  /** 정본 자막(비스트리밍 응답·결말 대사)도 같은 속도로 흘려보낸다. */
+  const presentCanonicalSubtitle = useCallback(
+    async (text: string, turn: number): Promise<boolean> => {
+      activePacer.current?.reset()
+      activePacer.current = null
+      removeMessages(subtitleTurn.current.cancel())
+      setProvisionalSubtitle(null)
+
+      const pacer = new StreamTextPacer((letter) => {
+        if (turn !== turnSeq.current) return
+        revealSubtitle(letter)
+      })
+      activePacer.current = pacer
+      pacer.append(text)
+      pacer.finishInput()
+      await pacer.drain()
+
+      if (turn !== turnSeq.current || pacer !== activePacer.current) return false
+      activePacer.current = null
+      for (const sentence of subtitleTurn.current.finish()) {
+        const id = appendMessage(false, sentence)
+        subtitleTurn.current.recordDisplayed(id, sentence)
+      }
+      setProvisionalSubtitle(null)
+      subtitleTurn.current.complete()
+      setPresenting(false)
+      return true
+    },
+    [appendMessage, removeMessages, revealSubtitle, setPresenting],
+  )
 
   /* ----------------------- speaking 클립 컷 틱 ----------------------- */
 
   /**
-   * iOS `startLipTracking` 의 컷 부분. **침묵이 0.8초 이어지고, 이 턴의 문장을 다 보낸
-   * 뒤에만** 말하기 영상을 끊는다. 전이 순간에만 보면 "OFF 로 바뀐 뒤 계속 조용한"
-   * 상태를 못 잡으므로 매 틱 다시 확인한다.
+   * iOS `startLipTracking`. **침묵이 0.8초 이어지고, 이 턴의 문장을 다 보낸 뒤에만** 말하기
+   * 영상을 끊는다. 틈 사이에 다시 말하면 되살린다. 200ms 마다 게이트웨이에 남은 발화를 묻는다.
    */
   useEffect(() => {
     let silentSince: number | null = null
+    let ticks = 0
+    let polling = false
     const id = window.setInterval(() => {
       const now = speech.isSpeaking
-      if (now) {
-        silentSince = null
-        return
-      }
-      if (silentSince === null) silentSince = performance.now()
-      const settled = performance.now() - silentSince >= SPEECH_GAP_TOLERANCE_MS
-      if (!settled || !speechDispatchDone.current) return
+      if (now) silentSince = null
+      else if (silentSince === null) silentSince = performance.now()
+      const settled = silentSince !== null && performance.now() - silentSince >= SPEECH_GAP_TOLERANCE_MS
 
       const current = overlayRef.current
-      if (current?.kind === 'speaking' && current.playing) {
+      // 틈 사이에 끊겼다가 다시 말하기 시작했다. 영상도 되살린다.
+      if (now && current === null && armedSpeaking.current) {
+        const armed = armedSpeaking.current
+        setOverlay({ url: armed.url, playing: true, rate: 1, kind: 'speaking', mood: armed.mood })
+      }
+
+      if (!now && settled && speechDispatchDone.current && current?.kind === 'speaking' && current.playing) {
         setOverlay(null)
-        if (current.mood) onMoodChange(current.mood)
+        armedSpeaking.current = null
+        if (current.mood) onMoodChangeRef.current(current.mood)
+      }
+
+      ticks += 1
+      if (ticks % Math.max(1, Math.round(GATEWAY_BUSY_POLL_MS / SPEECH_TICK_MS)) === 0 && !polling) {
+        polling = true
+        void voice.isBusy().then((busy) => {
+          polling = false
+          if (busy === null) return
+          speech.noteRemaining(busy ? GATEWAY_BUSY_REMAINING_S : 0)
+        })
       }
     }, SPEECH_TICK_MS)
     return () => window.clearInterval(id)
-  }, [speech, onMoodChange])
-
-  /* -------------------------- 오버레이 종료 -------------------------- */
+  }, [speech, voice])
 
   const handleOverlayEnded = useCallback(() => {
     const current = overlayRef.current
     setOverlay(null)
-    // 좋은 클립 뒤엔 좋은 idle, 나쁜 클립 뒤엔 나쁜 idle 로 잇는다.
-    if (current?.mood) onMoodChange(current.mood)
-  }, [onMoodChange])
+    if (current?.kind === 'speaking') armedSpeaking.current = null
+    if (current?.mood) onMoodChangeRef.current(current.mood)
+  }, [])
 
   /* ---------------------------- 행동 클립 ---------------------------- */
 
-  /** 행동 시트에서 고른 클립. 채팅·TTS 없이 영상만 튼다. */
+  /**
+   * 행동 시트에서 고른 클립. 채팅·TTS 없이 영상만 튼다.
+   * 손에 있으면 그 자리에서, 아니면 **배경 줄을 세우고** 이 한 편에 회선을 몰아 준다(iOS triggerAction).
+   */
   const playActionClip = useCallback((remoteUrl: string) => {
-    callMediaCache.prefetch([remoteUrl])
-    setOverlay({
-      url: callMediaCache.playbackUrl(remoteUrl),
-      playing: true,
-      rate: CLIP_RATE,
-      kind: 'action',
-      mood: null,
+    const mine = turnSeq.current
+    if (callMediaCache.isCached(remoteUrl)) {
+      setOverlay({ url: callMediaCache.playbackUrl(remoteUrl), playing: true, rate: CLIP_RATE, kind: 'action', mood: null })
+      return
+    }
+    setActionLoading(true)
+    void callMediaCache.fetchNow(remoteUrl).then((local) => {
+      setActionLoading(false)
+      if (mine !== turnSeq.current && turnSeq.current !== 0) {
+        /* 기다리는 사이에 다음 턴이 시작됐어도 행동은 사용자가 직접 누른 것이라 튼다 */
+      }
+      setOverlay({ url: local, playing: true, rate: CLIP_RATE, kind: 'action', mood: null })
     })
   }, [])
 
   /* ------------------------------ 음성 ------------------------------ */
 
-  /** 회선이 없을 때의 폴백. 서버가 만들어 둔 mp3 를 그냥 튼다. */
-  const playFallbackAudio = useCallback(
+  /** 회선이 없을 때의 폴백·미리 합성한 첫 마디. 로컬 파일이라 회선이 없어도 들린다. */
+  const speak = useCallback(
     (url: string | null) => {
       audio.current?.pause()
       audio.current = null
       if (!url || url.length === 0) return
       const element = new Audio(url)
       audio.current = element
-      // 자동재생 정책: 통화는 사용자 제스처(통화 시작) 뒤라 보통 통과한다.
       void element.play().catch(() => {})
-      // mp3 경로에서는 잴 소리가 그래프에 없다. 자막이 뜨는 동안 입을 열어 둔다.
+      // 잴 소리가 그래프에 없다. 자막이 뜨는 동안 입을 열어 둔다.
       speech.expectSoon()
     },
     [speech],
   )
 
+  /**
+   * 하던 말을 끊는다(iOS stopSpeech). 사용자가 끼어들었을 때.
+   * 받는 쪽 트랙을 끄고, 보내는 쪽(게이트웨이)의 재생·대기열도 버린다. 화면도 그 자리에서 말이 끝난 것으로.
+   */
+  const stopSpeech = useCallback(() => {
+    audio.current?.pause()
+    audio.current = null
+    voice.setMuted(true)
+    void voice.flush()
+    speech.noteRemaining(0)
+    speechDispatchDone.current = true
+    const current = overlayRef.current
+    if (current?.kind === 'speaking') setOverlay(null)
+    armedSpeaking.current = null
+    pickedFor.current = null
+  }, [speech, voice])
+
   /* ---------------------------- 클립 선택 ---------------------------- */
 
   const pickFollowupClip = useCallback(
-    async (replyText: string, mine: number) => {
-      const pick = await callApi.pickFollowupClip(characterId, replyText, {
-        userMessage: lastUserMessage.current,
-        stage,
-      })
-      // 고르는 사이에 다음 턴이 시작됐으면 이 결과는 버린다.
-      if (!pick?.clip || mine !== turnSeq.current) return
+    (replyText: string, mine: number) => {
+      if (replyText.length === 0 || pickedFor.current === replyText) return
+      pickedFor.current = replyText
+      void (async () => {
+        const pick = await callApi.pickFollowupClip(characterId, replyText, {
+          userMessage: lastUserMessage.current,
+          stage,
+        })
+        if (!pick?.clip || mine !== turnSeq.current) return
+        const remote = pick.clip.url
+        // 안 받혀 있으면 원격을 스트리밍으로 튼다 — 기다리지 않는다. 다만 fetchNow 가 받는 동안
+        // 배경 줄을 세워 회선을 몰아 준다(다음번 같은 클립을 위해).
+        void callMediaCache.fetchNow(remote)
+        const playable = callMediaCache.playbackUrl(remote)
 
-      const remote = pick.clip.url
-      callMediaCache.prefetch([remote])
-      const playable = callMediaCache.playbackUrl(remote)
-
-      if (pick.kind === 'speaking') {
-        // 감정이 안 잡힌 평범한 말 — 말하는 영상을 TTS 가 나오는 동안만.
-        // 원속도로 틀되, 소리가 멎으면 위 티커가 곧바로 끊는다.
-        setOverlay({ url: playable, playing: true, rate: 1, kind: 'speaking', mood: pick.mood })
-        return
-      }
-
-      // 감정 클립 — **고른 즉시 튼다.** 말이 끝나기를 기다렸더니 자막이 뜨고도 몇 초
-      // 동안 화면이 그대로라 굳은 것처럼 보였다(iOS onFirstFrame 즉시 재생과 동일).
-      setOverlay({
-        url: playable,
-        playing: true,
-        rate: CLIP_RATE,
-        kind: 'emotion',
-        mood: pick.mood,
-      })
+        if (pick.kind === 'speaking') {
+          // 감정이 안 잡힌 평범한 말 — 말하는 영상을 TTS 가 나오는 동안만. 원속도로 틀되 소리가 멎으면 틱이 끊는다.
+          armedSpeaking.current = { url: playable, mood: pick.mood }
+          setOverlay({ url: playable, playing: true, rate: 1, kind: 'speaking', mood: pick.mood })
+          return
+        }
+        // 감정 클립 — **고른 즉시 튼다.** 말이 끝나기를 기다리면 자막이 뜨고도 몇 초 화면이 굳는다.
+        armedSpeaking.current = null
+        setOverlay({ url: playable, playing: true, rate: CLIP_RATE, kind: 'emotion', mood: pick.mood })
+      })()
     },
     [characterId, stage],
   )
 
-  /* --------------------------- 스트리밍 턴 --------------------------- */
+  /* ---------------------------- 턴 효과 ---------------------------- */
 
-  /**
-   * 한 턴을 스트리밍으로 받는다 — iOS `streamTurn` 포팅.
-   * 자막만 페이서를 거치고, 음성은 문장이 완성되는 즉시 내보낸다.
-   */
-  const streamTurn = useCallback(
-    async (message: string) => {
-      streamedThisTurn.current = false
-      speechDispatchDone.current = false
-      let pending = ''
-      let spoken = ''
-      let revealed = ''
-
-      // 지난 턴 페이서를 먼저 재운다. 자막은 서버보다 훨씬 느리게 흐른다(9초 대 2.8초).
-      // 죽지 않은 옛 페이서가 새 말풍선을 지난 턴 대사로 덮어쓰면 안 된다.
-      activePacer.current?.reset()
-
-      const mine = turnSeq.current + 1 // 이 턴의 번호. 아래 콜백이 자기 턴인지 확인한다.
-      const pacer = new StreamTextPacer((word) => {
-        // 늦게 도착한 지난 턴의 조각은 버린다.
-        if (mine !== turnSeq.current) return
-        revealed += word
-        replaceLastReply(revealed.trim())
-      })
-      activePacer.current = pacer
-
-      for await (const event of streamConversation(String(characterId), message, {
-        ttsClientId: voice.isConnected ? voice.clientId : null,
-      })) {
-        switch (event.type) {
-          case 'draft_delta': {
-            if (!streamedThisTurn.current) {
-              // 첫 조각이다. 지금부터가 이 턴의 답이다.
-              streamedThisTurn.current = true
-              turnSeq.current += 1
-            }
-            // 자막만 페이서를 거친다.
-            pacer.append(event.text)
-            // 발화는 서버가 이 초안을 만들면서 이미 접수하고 있다. 여기서는 문장이
-            // 완성될 때마다 입만 미리 연다 — 소리가 도착하기까지 버퍼만큼 걸린다.
-            pending += event.text
-            for (;;) {
-              const [sentence, rest] = takeSentence(pending)
-              pending = rest
-              if (sentence === null) break
-              if (!voice.isConnected || spoken.includes(sentence)) continue
-              spoken += sentence
-              speech.expectSoon()
-            }
-            break
+  const applyTurnEffect = useCallback(
+    (effect: ConversationTurnEffect) => {
+      switch (effect.type) {
+        case 'accepted':
+          // 끼어들며 껐던 소리를 되살린다. 새 음성은 이 뒤에 오므로 옛 소리가 새어 나올 일이 없다.
+          voice.setMuted(false)
+          return
+        case 'appendDraft': {
+          if (!streamedThisTurn.current) {
+            streamedThisTurn.current = true
+            turnSeq.current += 1
           }
-
-          case 'draft_reset': {
-            // 초안이 무효가 됐다. 이 턴에 그린 말풍선을 걷는다.
-            pacer.reset()
-            revealed = ''
-            if (streamedThisTurn.current) dropLastReply()
-            streamedThisTurn.current = false
-            pending = ''
-            break
+          setPresenting(true)
+          if (activePacer.current === null) {
+            const mine = turnSeq.current
+            activePacer.current = new StreamTextPacer((letter) => {
+              if (mine !== turnSeq.current) return
+              revealSubtitle(letter)
+            })
           }
-
-          case 'sentence':
-            // 표시는 초안이 이미 했다. 서버 확정본은 output_ready 에서 맞춘다.
-            break
-
-          case 'output_ready': {
-            // **비우지 않는다.** 서버는 2.8초에 끝나지만 자막 표시는 그보다 길다.
-            // 붙잡아 두던 마지막 어절 규칙만 푼다.
-            pacer.finishInput()
-            const whole = event.segments
-              .map((segment) => segment.trim())
-              .filter((segment) => segment.length > 0)
-              .join(' ')
-
-            if (whole.length > 0 && !streamedThisTurn.current) {
-              // 재접속 등으로 초안 없이 확정본만 왔다. 한 덩어리로 붙인다.
-              turnSeq.current += 1
-              append(false, whole)
-              streamedThisTurn.current = true
-              if (voice.isConnected) speech.expectSoon()
-            }
-            pending = ''
-
-            // 확정본이 나왔다 = 서버는 생성하면서 접수까지 끝냈다(iOS commit 과 동일).
-            speechDispatchDone.current = true
-
-            // **영상과 정산은 자막을 기다리지 않는다.**
-            onReplyLandedRef.current?.()
-            if (whole.length > 0 && pickedFor.current !== whole) {
-              pickedFor.current = whole
-              void pickFollowupClip(whole, turnSeq.current)
-            }
-
-            // 정본 맞추기는 자막이 다 흐른 뒤 뒤에서 한다. 초안으로 그린 글과
-            // 서버 확정본이 다를 때(안전 가드가 고친 경우)만 티가 난다.
-            if (whole.length > 0 && streamedThisTurn.current) {
-              const settled = turnSeq.current
-              void pacer.drain().then(() => {
-                if (settled !== turnSeq.current) return // 다음 턴이 시작됐다
-                replaceLastReply(whole)
-              })
-            }
-            break
-          }
-
-          case 'failed': {
-            pacer.reset()
-            revealed = ''
-            if (streamedThisTurn.current) dropLastReply()
-            streamedThisTurn.current = false
-            throw new StreamError(200, event.code)
-          }
+          // `complete` 는 쓰지 않는다 — 큐도 같은 글자를 **이어붙이는** 방식이라 앞부분이 두 번 그려진다.
+          activePacer.current.append(effect.delta)
+          // 발화는 서버가 이 초안을 만들면서 이미 접수하고 있다. 입만 미리 연다.
+          if (voice.isConnected) speech.expectSoon()
+          return
         }
-      }
+        case 'clearDraft':
+          activePacer.current?.reset()
+          activePacer.current = null
+          removeMessages(subtitleTurn.current.cancel())
+          setProvisionalSubtitle(null)
+          setPresenting(false)
+          return
+        case 'commit': {
+          const whole = effect.segments
+            .map((segment) => segment.trim())
+            .filter((segment) => segment.length > 0)
+            .join(' ')
+          const pacer = activePacer.current
+          if (!streamedThisTurn.current || pacer === null) {
+            if (whole.length === 0) {
+              subtitleTurn.current.complete()
+              setProvisionalSubtitle(null)
+              setPresenting(false)
+              return // streamTurn 이 EMPTY_STREAM 으로 판단해 기존 API 로 폴백한다.
+            }
+            // 초안이 한 글자도 안 나온 결과(재접속 등)도 같은 페이서에 넣는다.
+            if (!streamedThisTurn.current) {
+              turnSeq.current += 1
+              streamedThisTurn.current = true
+            }
+            const turn = turnSeq.current
+            setPresenting(true)
+            pickFollowupClip(whole, turn)
+            if (voice.isConnected) speech.expectSoon()
+            void presentCanonicalSubtitle(whole, turn).then((ok) => {
+              if (!ok) return
+              speechDispatchDone.current = true
+              onReplyLandedRef.current?.()
+            })
+            return
+          }
 
-      if (!streamedThisTurn.current) {
-        // 한 마디도 못 받았다. 폴백이 이어받게 둔다.
-        throw new StreamError(200, 'EMPTY_STREAM')
+          // **흐르던 자막을 여기서 끊지 않는다.** 남은 글자를 다 흘려보낸 뒤에 정본과 맞춘다.
+          pacer.finishInput()
+          // **자막을 다 흘리기 전에** 고르러 보낸다 — 추론 2초가 말하는 시간 안에 묻힌다.
+          pickFollowupClip(whole, turnSeq.current)
+          const turn = turnSeq.current
+          void pacer.drain().then(() => {
+            if (turn !== turnSeq.current || pacer !== activePacer.current) return
+            activePacer.current = null
+            for (const sentence of subtitleTurn.current.finish()) {
+              const id = appendMessage(false, sentence)
+              subtitleTurn.current.recordDisplayed(id, sentence)
+            }
+            setProvisionalSubtitle(null)
+            // 안전 가드나 재시도가 초안을 고쳤다면 서버 정본으로 이번 문장들만 맞춘다.
+            const reconciliation = subtitleTurn.current.reconciliation(sentencesIn(whole))
+            removeMessages(reconciliation.removeIDs)
+            for (const sentence of reconciliation.appendTexts) appendMessage(false, sentence)
+            subtitleTurn.current.complete()
+            setPresenting(false)
+            speechDispatchDone.current = true
+            onReplyLandedRef.current?.()
+          })
+          return
+        }
+        default:
+          return
       }
     },
-    [append, characterId, dropLastReply, pickFollowupClip, replaceLastReply, speech, voice],
+    [appendMessage, pickFollowupClip, presentCanonicalSubtitle, removeMessages, revealSubtitle, setPresenting, speech, voice],
+  )
+
+  /** 이번 턴의 자막 상태를 비운다(새 턴 시작 시). */
+  const resetTurnSubtitle = useCallback(() => {
+    streamedThisTurn.current = false
+    speechDispatchDone.current = false
+    setProvisionalSubtitle(null)
+    activePacer.current?.reset()
+    activePacer.current = null
+    removeMessages(subtitleTurn.current.cancel())
+    setPresenting(false)
+  }, [removeMessages, setPresenting])
+
+  /* --------------------------- 스트리밍 턴 --------------------------- */
+
+  const streamTurn = useCallback(
+    async (message: string, signal: AbortSignal) => {
+      resetTurnSubtitle()
+      await runConversationTurn(
+        {
+          kind: 'message',
+          characterRef: String(characterId),
+          message,
+          clientMessageId: crypto.randomUUID(),
+          ttsClientId: voice.isConnected ? voice.clientId : null,
+          signal,
+        },
+        applyTurnEffect,
+      )
+      if (!streamedThisTurn.current) throw new StreamError(200, 'EMPTY_STREAM')
+    },
+    [applyTurnEffect, characterId, resetTurnSubtitle, voice],
   )
 
   /* --------------------------- 비스트리밍 턴 -------------------------- */
@@ -375,58 +484,60 @@ export function useCallTurn({
     async (message: string, signal: AbortSignal) => {
       const response = await conversationApi.send(characterId, message, {
         stage,
-        // 회선이 열려 있을 때만 넘긴다. 안 그러면 서버가 mp3 를 안 만들어 소리가 아예 없다.
         ttsClientId: voice.isConnected ? voice.clientId : null,
         signal,
       })
-
-      // 새 턴이다. 지난 턴이 남긴 것은 재생 중이든 대기 중이든 다 버린다.
       turnSeq.current += 1
       const mine = turnSeq.current
       setOverlay(null)
+      armedSpeaking.current = null
 
-      const replies = (response.replies ?? [])
+      const whole = (response.replies ?? [])
         .map((item) => item.reply.trim())
         .filter((text) => text.length > 0)
+        .join(' ')
 
-      // 한 턴의 답변은 **한 덩어리로** 넣는다. 자막은 `messages.last` 하나만 그리므로
-      // 조각마다 넣으면 앞 문단은 들리는데 화면에는 없는 상태가 된다.
-      const whole = replies.join(' ')
-      if (whole.length > 0) {
-        append(false, whole)
-        onReplyLandedRef.current?.()
-      }
-
-      // 음성. 회선이 열려 있으면 서버가 이미 접수했고(WebRTC 로 들어온다), 아니면 mp3.
-      // 둘을 같이 틀면 겹쳐 들린다.
       if (voice.isConnected) {
         speech.expectSoon()
         speechDispatchDone.current = true
       } else {
-        playFallbackAudio(response.audio_url)
+        speak(response.audio_url)
       }
 
-      // 말하기 뒤에 붙일 클립을 지금 고르러 보낸다.
-      if (whole.length > 0 && pickedFor.current !== whole) {
-        pickedFor.current = whole
-        void pickFollowupClip(whole, mine)
+      if (whole.length > 0) {
+        pickFollowupClip(whole, mine)
+        setPresenting(true)
+        void presentCanonicalSubtitle(whole, mine).then((ok) => {
+          if (ok) onReplyLandedRef.current?.()
+        })
       }
     },
-    [append, characterId, pickFollowupClip, playFallbackAudio, speech, stage, voice],
+    [characterId, pickFollowupClip, presentCanonicalSubtitle, setPresenting, speak, speech, stage, voice],
   )
 
   /* ------------------------------ 전송 ------------------------------ */
 
+  const invalidateOpening = useCallback(() => {
+    openingGeneration.current.invalidate()
+    openingAbort.current?.abort()
+    openingAbort.current = null
+  }, [])
+
+  /**
+   * 한 마디 보낸다. `isSending` 은 **접수 왕복**이 겹치는 것만 막는다 — 캐릭터가 말하는 중인지는
+   * 보지 않는다(끼어들 수 있어야 한다). 끼어들면 `stopSpeech()` 가 하던 말을 끊는다.
+   */
   const send = useCallback(
     async (text: string): Promise<boolean> => {
       const trimmed = text.trim()
       if (trimmed.length === 0 || isSending) return false
 
-      // 전송은 확실한 사용자 제스처다 — 자동재생 정책에 잠든 AudioContext를 발화가
-      // 도착하기 전에 깨워 둔다(새로고침 직행·StrictMode 재생성 경로의 보험).
+      // 전송은 확실한 사용자 제스처다 — 잠든 AudioContext 를 깨워 둔다.
       ensureAudioContext()
-
-      append(true, trimmed)
+      stopSpeech()
+      invalidateOpening()
+      beginSubtitleTurn()
+      appendMessage(true, trimmed)
       lastUserMessage.current = trimmed
       setIsSending(true)
 
@@ -434,22 +545,23 @@ export function useCallTurn({
       abort.current = controller
 
       try {
-        // 스트리밍을 먼저 시도한다. 위임 대상이 아니거나 서버가 스트림을 꺼 뒀으면
-        // 예전 경로로 내려간다.
         try {
-          await streamTurn(trimmed)
+          await streamTurn(trimmed, controller.signal)
           return true
         } catch (error) {
           if (error instanceof StreamError && error.shouldFallBack) {
-            // 폴백 진행
+            // 위임 대상이 아니거나 서버가 스트림을 껐다. 예전 경로로 내려간다.
           } else if (streamedThisTurn.current) {
             // 대사를 이미 받아 화면과 음성에 썼다. 다시 보내면 같은 말을 두 번 한다.
             throw error
+          } else if (error instanceof DOMException && error.name === 'AbortError') {
+            return false
           }
         }
         await legacyTurn(trimmed, controller.signal)
         return true
       } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return false
         setErrorMessage(error instanceof Error ? error.message : '메시지 전송에 실패했습니다.')
         return false
       } finally {
@@ -457,33 +569,103 @@ export function useCallTurn({
         setIsSending(false)
       }
     },
-    [append, isSending, legacyTurn, streamTurn],
+    [appendMessage, beginSubtitleTurn, invalidateOpening, isSending, legacyTurn, stopSpeech, streamTurn],
+  )
+
+  /* ------------------------------ 오프닝 ------------------------------ */
+
+  /**
+   * 캐릭터가 먼저 말을 건다(turn 0) — iOS `loadGreetingIfNeeded`.
+   *
+   * 회선이 붙기를 최대 2초 기다린다(못 붙어도 글자는 받는다 — 소리만 없다). 미리 합성한 첫 마디
+   * 소리(`preparedAudioUrl`)가 있으면 그걸 먼저 틀고 `ttsClientId` 를 **안 보낸다** — 소리를 낼 쪽은
+   * 하나여야 한다. 서버가 이 기능을 꺼 뒀거나 이미 대화가 시작된 run 이면 조용히 넘어간다.
+   */
+  const startOpening = useCallback(
+    async (options: { preparedAudioUrl?: string | null } = {}) => {
+      if (messagesRef.current.length > 0 || isSending) return
+      const generation = openingGeneration.current.token
+      const alive = () =>
+        openingGeneration.current.accepts(generation) && messagesRef.current.length === 0 && !isSending
+
+      for (let i = 0; i < 20 && !voice.isConnected; i += 1) {
+        if (!alive()) return
+        await new Promise<void>((resolve) => setTimeout(resolve, 100))
+      }
+      if (!alive()) return
+
+      playedPreparedOpening.current = false
+      if (options.preparedAudioUrl) {
+        speak(callMediaCache.playbackUrl(options.preparedAudioUrl))
+        playedPreparedOpening.current = true
+      }
+
+      resetTurnSubtitle()
+      beginSubtitleTurn()
+      const controller = new AbortController()
+      openingAbort.current = controller
+      try {
+        await runConversationTurn(
+          {
+            kind: 'opening',
+            characterRef: String(characterId),
+            ttsClientId: voice.isConnected && !playedPreparedOpening.current ? voice.clientId : null,
+            signal: controller.signal,
+          },
+          (effect) => {
+            if (!openingGeneration.current.accepts(generation)) return
+            applyTurnEffect(effect)
+          },
+        )
+      } catch {
+        // 첫 마디는 없어도 통화는 된다. 화면에 오류를 띄우지 않는다.
+      } finally {
+        if (openingAbort.current === controller) openingAbort.current = null
+      }
+    },
+    [applyTurnEffect, beginSubtitleTurn, characterId, isSending, resetTurnSubtitle, speak, voice],
   )
 
   /* ---------------------------- 정리/리셋 ---------------------------- */
 
-  /** 정산이 준 마지막 대사(final_dialogue)를 자막에 덧붙인다. */
-  const appendReply = useCallback(
-    (text: string) => {
-      append(false, text)
+  /** 정산이 준 마지막 대사(final_dialogue)를 같은 속도로 흘려보낸다. 끝날 때까지 기다린다. */
+  const presentFinalDialogue = useCallback(
+    async (text: string) => {
+      beginSubtitleTurn()
+      turnSeq.current += 1
+      const turn = turnSeq.current
+      setPresenting(true)
+      await presentCanonicalSubtitle(text, turn)
     },
-    [append],
+    [beginSubtitleTurn, presentCanonicalSubtitle, setPresenting],
   )
 
+  /** 재도전 — 턴과 자막·오프닝 상태를 비운다(iOS restartConversation 의 이 훅 몫). */
   const reset = useCallback(() => {
-    setMessages([])
-    setOverlay(null)
+    invalidateOpening()
+    abort.current?.abort()
+    activePacer.current?.reset()
+    activePacer.current = null
+    subtitleTurn.current.complete()
+    replyHistory.current.beginTurn()
+    setProvisionalSubtitle(null)
+    setPresenting(false)
+    turnSeq.current += 1
     nextId.current = 1
+    commitMessages([])
+    setOverlay(null)
+    armedSpeaking.current = null
     pickedFor.current = null
     lastUserMessage.current = ''
-    activePacer.current?.reset()
+    playedPreparedOpening.current = false
     audio.current?.pause()
     audio.current = null
-  }, [])
+  }, [commitMessages, invalidateOpening, setPresenting])
 
   useEffect(
     () => () => {
       abort.current?.abort()
+      openingAbort.current?.abort()
       activePacer.current?.reset()
       audio.current?.pause()
       audio.current = null
@@ -493,15 +675,23 @@ export function useCallTurn({
 
   return {
     messages,
+    /** 현재 대화 턴의 메시지 ID(사용자 발화 + 캐릭터 문장). 펼치기 전 자막은 이 중 마지막. */
+    turnMessageIds,
+    provisionalSubtitle,
     usedTurns,
     isSending,
+    subtitlePresenting,
     errorMessage,
     clearError: () => setErrorMessage(null),
     overlay,
+    actionLoading,
     handleOverlayEnded,
     playActionClip,
     send,
-    appendReply,
+    startOpening,
+    invalidateOpening,
+    presentFinalDialogue,
+    stopSpeech,
     reset,
   }
 }

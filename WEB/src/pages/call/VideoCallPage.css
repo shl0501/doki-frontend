@@ -356,3 +356,258 @@
   font-weight: 700;
   color: var(--accent-blue);
 }
+
+
+/* ---------- 헤더 (iOS missionBar / turnText) ---------- */
+
+.videocall__mission-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.videocall__turn-text {
+  font-size: 13px;
+  font-weight: 900;
+  color: #fff;
+  transition: color 0.25s ease-out;
+}
+
+.videocall__turn-text.is-warning {
+  color: var(--warm-orange);
+}
+
+/* 턴 소진 시 고백 버튼 강조 — iOS scaleEffect(1.06) + spring */
+.videocall__confess.is-urgent {
+  transform: scale(1.06);
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ---------- 자막 (iOS chatLogSection) ---------- */
+
+.videocall__chatlog {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 0 16px 12px;
+}
+
+.videocall__chatlog-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 32px;
+}
+
+.videocall__chatlog-toggle span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 16px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.48);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* 펼침: 최대 232px, 위쪽이 밀려 나가고 지금 하는 말이 늘 아래에 남는다 */
+.videocall__chatlog-scroll {
+  position: relative;
+  width: 100%;
+  max-height: 232px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  scrollbar-width: none;
+  animation: chatlog-in 0.22s ease-in-out;
+}
+
+.videocall__chatlog-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes chatlog-in {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.videocall__chatlog-bottom {
+  position: sticky;
+  bottom: 4px;
+  align-self: flex-end;
+  margin-right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+  animation: fade-in 0.18s ease-out;
+}
+
+/* 버블: 이름(위) + 본문(아래, 4줄 한계 — 넘치면 앞이 밀려 나간다) */
+.videocall__bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
+  text-align: left;
+  animation: fade-in 0.22s ease-out;
+}
+
+.videocall__bubble-who {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.videocall__bubble-who.is-mine {
+  color: var(--call-green);
+}
+
+.videocall__bubble-text {
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: calc(15px * 1.45 * 4);
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+/* ---------- 정산 대기 덮개 (iOS wrapUpScreen) ---------- */
+
+.videocall__wrapup {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: 0 40px 36px;
+  background: rgba(0, 0, 0, 0.94);
+  color: #fff;
+  text-align: center;
+  animation: fade-in 0.25s ease-in;
+}
+
+.videocall__wrapup h2 {
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.videocall__wrapup p {
+  font-size: 15px;
+  line-height: 1.6;
+  white-space: pre-line;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.videocall__wrapup-note {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.videocall__wrapup-later {
+  position: absolute;
+  bottom: 36px;
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+/* ---------- 대화 내용 시트 (iOS transcriptSheet) ---------- */
+
+.videocall__transcript {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: #fff;
+}
+
+.videocall__transcript-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 20px 12px;
+}
+
+.videocall__transcript-head h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.videocall__transcript-head span {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.videocall__transcript-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 20px 24px;
+  scrollbar-width: none;
+}
+
+.videocall__transcript-list::-webkit-scrollbar {
+  display: none;
+}
+
+.videocall__transcript-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.videocall__transcript-row strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.videocall__transcript-row strong.is-mine {
+  color: var(--call-green);
+}
+
+.videocall__transcript-row span {
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* 행동 클립 받는 동안 */
+.videocall__round.is-loading {
+  opacity: 0.6;
+}

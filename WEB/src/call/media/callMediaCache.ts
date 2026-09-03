@@ -14,9 +14,14 @@
  * 플레이어가 렌더마다 물어보기 때문이다. 받은 게 없으면 원격 URL 을 그대로 돌려주므로
  * 캐시가 비어 있어도 재생은 된다(스트리밍으로 떨어진다).
  *
+ * ### 우선순위 (iOS startDraining / fetchNow)
+ * 통화가 붙은 뒤 이번 단계 클립을 **배경 줄**에서 한 편씩 받아 둔다. 지금 당장 틀 클립은
+ * `fetchNow` 로 받는데, 그동안 배경 줄을 세운다(`pauseDraining`) — 같은 회선을 물고 있으면
+ * 급한 것이 늦어진다. 급한 것이 끝나면 성공이든 실패든 반드시 다시 흐르게 한다.
+ * 통화를 나가면 `stopDraining()` 으로 끊는다 — 안 그러면 화면을 떠난 뒤에도 수백 MB 를 받는다.
+ *
  * ### generation
- * 새 파일이 떨어질 때마다 올라간다. 화면이 이 값을 상태로 물면 로컬 URL 로 다시 그린다
- * (iOS 의 `cacheGeneration` 과 같은 장치).
+ * 새 파일이 떨어질 때마다 올라간다. 화면이 이 값을 상태로 물면 로컬 URL 로 다시 그린다.
  */
 
 interface Entry {
@@ -27,11 +32,24 @@ interface Entry {
 
 /** 클립 한 편이 8MB 남짓이다. 30편쯤이면 한 통화의 idle+speaking+감정을 다 담는다. */
 const CAPACITY_BYTES = 260 * 1024 * 1024
+/** 급한 한 편을 기다리는 상한(iOS fetchNow timeout 60s). */
+const FETCH_NOW_TIMEOUT_MS = 60_000
+
+export type DrainDone = (seconds: number, bytes: number, total: number) => void
 
 class CallMediaCache {
   private entries = new Map<string, Entry>()
   private inFlight = new Map<string, Promise<void>>()
   private listeners = new Set<() => void>()
+
+  /** 배경 줄. token 이 바뀌면 돌던 줄은 다음 항목에서 스스로 접는다. */
+  private drainToken = 0
+  private urgentCount = 0
+  private parkedDrain: { remotes: string[]; token: number } | null = null
+  private drainStartedAt = 0
+  private drainBytes = 0
+  private drainTotal = 0
+  private drainDone: DrainDone | null = null
 
   /** 캐시가 바뀔 때마다 올라간다. */
   generation = 0
@@ -92,6 +110,78 @@ class CallMediaCache {
     return this.playbackUrl(remote)
   }
 
+  /**
+   * 지금 틀어야 하는 클립을 받는다(iOS fetchNow).
+   *
+   * 받는 동안 배경 줄을 세우고, **끝나면 성공이든 실패든 반드시 다시 흐르게 한다.**
+   * 성공만 보고 풀면 다운로드가 깨졌을 때 배경 줄이 영영 서 있게 된다.
+   * 돌려주는 값은 그 시점의 재생용 URL(받았으면 로컬, 아니면 원격).
+   */
+  async fetchNow(remote: string, timeoutMs = FETCH_NOW_TIMEOUT_MS): Promise<string> {
+    if (this.isCached(remote)) return this.playbackUrl(remote)
+    this.pauseDraining()
+    try {
+      return await this.localUrl(remote, timeoutMs)
+    } finally {
+      this.resumeDraining()
+    }
+  }
+
+  /**
+   * 통화가 붙은 뒤, 이번 단계 클립을 뒤에서 한 편씩 계속 받아 둔다(iOS startDraining).
+   * 이전 줄은 버린다(token 증가). 다 받으면 `onDone(seconds, bytes, total)` 을 한 번 부른다.
+   */
+  startDraining(remotes: string[], onDone?: DrainDone): void {
+    this.drainToken += 1
+    const token = this.drainToken
+    this.drainStartedAt = performance.now()
+    this.drainBytes = 0
+    this.drainTotal = remotes.length
+    this.drainDone = onDone ?? null
+    this.parkedDrain = null
+    void this.drain([...remotes], token)
+  }
+
+  stopDraining(): void {
+    this.drainToken += 1
+    this.parkedDrain = null
+    this.drainDone = null
+  }
+
+  /** 지금 화면에 뜰 클립을 받는 동안 배경 줄을 세운다. 겹쳐 불릴 수 있으므로 세어서 0 이 될 때만 다시 흐른다. */
+  pauseDraining(): void {
+    this.urgentCount += 1
+  }
+
+  resumeDraining(): void {
+    this.urgentCount = Math.max(0, this.urgentCount - 1)
+    if (this.urgentCount !== 0 || !this.parkedDrain) return
+    const parked = this.parkedDrain
+    this.parkedDrain = null
+    if (parked.token !== this.drainToken) return
+    void this.drain(parked.remotes, parked.token)
+  }
+
+  private async drain(remotes: string[], token: number): Promise<void> {
+    while (remotes.length > 0) {
+      if (token !== this.drainToken) return
+      if (this.urgentCount > 0) {
+        // 급한 것이 끝나면 resumeDraining 이 여기서부터 잇는다.
+        this.parkedDrain = { remotes, token }
+        return
+      }
+      const remote = remotes.shift() as string
+      if (this.isCached(remote)) continue
+      await this.fetchOne(remote)
+      const entry = this.entries.get(remote)
+      if (entry) this.drainBytes += entry.size
+    }
+    if (token !== this.drainToken) return
+    const done = this.drainDone
+    this.drainDone = null
+    done?.((performance.now() - this.drainStartedAt) / 1000, this.drainBytes, this.drainTotal)
+  }
+
   private fetchOne(remote: string): Promise<void> {
     if (this.entries.has(remote)) return Promise.resolve()
     const running = this.inFlight.get(remote)
@@ -144,6 +234,7 @@ class CallMediaCache {
 
   /** 전부 비운다. 통화를 완전히 떠날 때 부른다. */
   clear(): void {
+    this.stopDraining()
     for (const entry of this.entries.values()) URL.revokeObjectURL(entry.objectUrl)
     this.entries.clear()
     this.inFlight.clear()

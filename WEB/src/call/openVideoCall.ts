@@ -1,51 +1,70 @@
 import type { NavigateFunction } from 'react-router-dom'
 import { characterApi } from '../api/characterApi'
-import { GIRLFRIEND_STAGE } from '../config/constants'
+import { routeForCall } from '../domain/callEntryPolicy'
+import { buildCallStageCatalog } from '../domain/callStageCatalog'
 import { useStageStore } from '../stores/stageStore'
+import { useToastStore } from '../stores/toastStore'
 import { ensureAudioContext } from './rtc/audioContext'
 import { lastCallStage } from './lastCallStage'
 
 /**
  * 통화 진입점 — iOS `ContentView.openVideoCall` 포팅.
  *
- * - 비여자친구: 스테이지 픽커로 간다. 이 통화가 어느 단계에 도전하는지가 곧 미션이다.
- * - **여자친구는 픽커를 건너뛴다.** 단계는 더 이상 '관문'이 아니라 '오늘 어디서
- *   만날까'라서, 앱이 대신 뽑아(직전 것 회피 — `lastCallStage.pick`) 바로 연결한다.
- *   `direct=1` 이 `/video` 까지 전달돼 뒤로가기 깊이(-1)가 픽커 경유(-2)와 달라진다.
+ * - 관계 캐시와 서버 단계를 `routeForCall` 로 병합한다. 캐시만으로 픽커가 확정되면 즉시 간다.
+ *   캐시가 없으면(콜드 스타트) 프로필을 받아 온 뒤 가른다 — 예전엔 로컬만 보고 바로 픽커로 갔다.
+ * - **여자친구는 픽커를 건너뛴다.** 서버 카탈로그에서 열린 단계 중 하나를 뽑아(직전 것 회피 —
+ *   `lastCallStage.pick`) 바로 연결한다. `direct=1` 은 `/video` 까지 전달돼 새로고침 폴백 목적지를 가른다.
+ * - **fail-closed**: 카탈로그 검증 실패·픽 실패는 픽커 폴백이 아니라 토스트다(iOS showCallEntryError).
+ *   보너스 단계(4+)도 서버가 열었으면 그대로 뽑힌다(예전 1..3 clamp 삭제).
+ * - 중복 진입 무효화: 새 시도가 시작되면 지난 시도의 늦은 응답은 버린다(iOS attemptID).
  *
  * AudioContext 는 **제스처 안에서, 비동기 작업 전에** 만들어야 한다 — 프로필 fetch 를
  * 기다린 뒤에 만들면 브라우저가 사용자 제스처로 안 쳐 줘서 통화 소리가 잠긴다.
  */
+let currentAttempt = 0
+
 export async function openVideoCall(navigate: NavigateFunction, characterId: string | number) {
   const id = String(characterId)
   ensureAudioContext()
 
-  const stage = useStageStore.getState().stages[id]
-  const isGirlfriend = stage !== undefined && stage === GIRLFRIEND_STAGE
-  if (!isGirlfriend) {
+  const attempt = ++currentAttempt
+  const alive = () => attempt === currentAttempt
+
+  const cachedRaw = useStageStore.getState().stages[id]
+  const cached = cachedRaw !== undefined ? cachedRaw : null
+  if (routeForCall(cached, null) === 'stagePicker') {
     navigate(`/call/${id}/stage`)
     return
   }
 
-  // 여자친구 — 서버가 걸러 준 단계 목록에서 하나 뽑아 바로 건다.
-  let available: number[] = []
   try {
     const numericId = Number.parseInt(id, 10)
     const detail = await characterApi.profile(numericId)
-    available =
-      detail.available_stages && detail.available_stages.length > 0
-        ? detail.available_stages
-        : (detail.stages ?? []).filter((option) => option.unlocked ?? true).map((o) => o.index)
-  } catch {
-    /* 목록을 못 받으면 픽커로 떨어진다 */
-  }
+    if (!alive()) return
 
-  const picked = available.length > 0 ? lastCallStage.pick(id, available) : null
-  // 보너스 스테이지(1..3 밖)가 뽑히면 픽커 폴백 — iOS 도 CallStage.all(1..3)에서
-  // 못 찾아 같은 동작이라 버그까지 맞췄다.
-  if (picked === null || picked < 1 || picked > GIRLFRIEND_STAGE) {
-    navigate(`/call/${id}/stage`)
-    return
+    const latestCached = useStageStore.getState().stages[id] ?? null
+    const route = routeForCall(latestCached, detail.stage ?? null)
+    if (route === 'stagePicker' || route === null) {
+      if (detail.stage !== undefined) useStageStore.getState().applyOne(id, detail.stage)
+      navigate(`/call/${id}/stage`)
+      return
+    }
+
+    const catalog = buildCallStageCatalog(detail)
+    const unlocked = catalog.stages.filter((stage) => stage.isUnlocked).map((stage) => stage.index)
+    const picked = lastCallStage.pick(id, unlocked)
+    const stage = picked === null ? null : catalog.stage(picked)
+    if (!stage || !stage.isUnlocked) throw new Error('no playable stage')
+    if (!alive()) return
+    if (detail.stage !== undefined) useStageStore.getState().applyOne(id, detail.stage)
+    navigate(`/call/${id}/connecting?stage=${stage.index}&direct=1`)
+  } catch {
+    if (!alive()) return
+    useToastStore.getState().show('통화를 시작하지 못했어요')
   }
-  navigate(`/call/${id}/connecting?stage=${picked}&direct=1`)
+}
+
+/** 화면이 바뀌어 진행 중이던 진입을 무효화할 때(iOS invalidateCallEntryAttempt). */
+export function invalidateCallEntry(): void {
+  currentAttempt += 1
 }

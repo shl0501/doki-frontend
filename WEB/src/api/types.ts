@@ -62,6 +62,19 @@ export interface ExploreResponse {
 
 /* ----------------------------- character ---------------------------- */
 
+/**
+ * CharacterProfileAPI.StageIntroPage — 통화에 들어가기 전 넘겨 읽는 소개 한 장.
+ * 서버가 장 단위로 내려준다(문구만 고치는 일이 앱 배포를 기다리지 않게). 비어 있으면 `story` 로 떨어진다.
+ */
+export interface StageIntroPage {
+  page: number
+  title: string
+  /** 제목 아래 한 줄. 없는 장이 더 많다. */
+  body?: string | null
+  /** 이 장에 깔 사진. 없으면 그 단계 사진을 쓴다. */
+  image?: string | null
+}
+
 /** CharacterProfileAPI.CallStageOption — 서버가 내려주는 스테이지 카드 한 장. */
 export interface CallStageOption {
   index: number
@@ -72,6 +85,12 @@ export interface CallStageOption {
   preview_url?: string | null
   photo_url?: string | null
   story?: string | null
+  /** 캐릭터가 통화를 열며 던지는 고정 첫 마디. */
+  opening?: string | null
+  /** 그 첫 마디를 미리 합성해 둔 소리. 연결 화면에서 받아 두었다가 통화가 열리는 순간 바로 튼다. */
+  opening_audio?: string | null
+  /** 넘겨 읽는 소개. 비어 있으면 `story` 로 떨어진다(구버전 서버는 키 자체가 없다). */
+  intro?: StageIntroPage[] | null
 }
 
 /** CharacterProfileAPI.CharacterProfileDetail */

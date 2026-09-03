@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { HeartBurst } from '../components/HeartBurst'
 import { Icon } from '../components/Icon'
-import { RETRY_CREDIT_COST } from '../config/constants'
 import { missionReward } from '../domain/callMission'
 import { withParticle } from '../domain/korean'
+import { usePrice } from '../stores/remoteConfigStore'
 import './CallResultView.css'
 
 /**
@@ -51,6 +51,8 @@ export function CallResultView({
   const [burst, setBurst] = useState(0)
   /** 서버 영상이 안 틀리면 번들로 한 번 더 시도한다. */
   const [useFallbackVideo, setUseFallbackVideo] = useState(videoUrl === null)
+  // 재도전 비용은 서버 app_config(price.call_retry_cost)가 원본이다.
+  const retryCost = usePrice('call_retry_cost')
 
   const reward = missionReward(stage)
   const bundled =
@@ -97,8 +99,9 @@ export function CallResultView({
         </button>
       )}
 
+      {/* 결과 공개 — iOS spring(0.5, 0.75) + scale(0.86)+opacity 전이 근사 */}
       {finished && (
-        <div className="call-result__card fade-in">
+        <div className="call-result__card call-result__card--reveal">
           <div className="call-result__headline">
             <Icon
               name={outcome === 'success' ? 'favorite' : 'heart_broken'}
@@ -139,7 +142,7 @@ export function CallResultView({
                 <div className="spacer" />
                 <span className="call-result__cost">
                   <Icon name="diamond" size={10} filled />
-                  {RETRY_CREDIT_COST}
+                  {retryCost}
                 </span>
               </button>
             )}

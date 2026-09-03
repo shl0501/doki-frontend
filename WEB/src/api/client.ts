@@ -26,6 +26,10 @@ export interface RequestOptions {
   auth?: AuthMode
   timeoutMs?: number
   signal?: AbortSignal
+  /** fetch 캐시 모드. 프로필처럼 항상 새로 받아야 하는 요청은 'no-store'. */
+  cache?: RequestCache
+  /** 추가 헤더(예: Cache-Control). */
+  headers?: Record<string, string>
 }
 
 /** 화면에 그대로 띄울 수 있는 한국어 메시지를 들고 다니는 에러. */
@@ -120,7 +124,7 @@ async function sendOnce(
   const onOuterAbort = () => controller.abort()
   options.signal?.addEventListener('abort', onOuterAbort)
 
-  const headers: Record<string, string> = {}
+  const headers: Record<string, string> = { ...(options.headers ?? {}) }
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
   if (withAuth) {
     const token = tokenStore.accessToken
@@ -133,6 +137,7 @@ async function sendOnce(
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: controller.signal,
+      cache: options.cache,
     })
     return { status: response.status, ok: response.ok, text: await response.text() }
   } finally {

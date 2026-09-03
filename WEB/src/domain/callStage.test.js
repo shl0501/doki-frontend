@@ -1,40 +1,27 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { allCallStages } from './callStage.ts'
+import { previousStageName, startStage } from './callStage.ts'
 
-const states = (reachedStage) =>
-  allCallStages(reachedStage).map(({ isCleared, isPlayable, isUnlocked }) => ({
-    isCleared,
-    isPlayable,
-    isUnlocked,
-  }))
-
-test('첫 통화 전에는 1단계만 도전할 수 있다', () => {
-  assert.deepEqual(states(null), [
-    { isCleared: false, isPlayable: true, isUnlocked: true },
-    { isCleared: false, isPlayable: false, isUnlocked: false },
-    { isCleared: false, isPlayable: false, isUnlocked: false },
-  ])
+const stage = (index, isUnlocked, isCleared, extra = {}) => ({
+  index,
+  name: `S${index}`,
+  isUnlocked,
+  isCleared,
+  isPlayable: isUnlocked && !isCleared,
+  ...extra,
 })
 
-test('통과한 단계 다음 한 단계만 새로 열린다', () => {
-  assert.deepEqual(states(1), [
-    { isCleared: true, isPlayable: false, isUnlocked: true },
-    { isCleared: false, isPlayable: true, isUnlocked: true },
-    { isCleared: false, isPlayable: false, isUnlocked: false },
-  ])
-  assert.deepEqual(states(2), [
-    { isCleared: true, isPlayable: false, isUnlocked: true },
-    { isCleared: true, isPlayable: false, isUnlocked: true },
-    { isCleared: false, isPlayable: true, isUnlocked: true },
-  ])
+test('startStage 는 지금 도전할 수 있는 자리, 없으면 마지막 열린 자리, 없으면 첫 카드', () => {
+  assert.equal(startStage([stage(1, true, true), stage(2, true, false), stage(3, false, false)])?.index, 2)
+  assert.equal(startStage([stage(1, true, true), stage(2, true, true), stage(3, true, true)])?.index, 3)
+  assert.equal(startStage([stage(1, false, false), stage(2, false, false)])?.index, 1)
+  assert.equal(startStage([]), null)
 })
 
-test('마지막 단계를 통과하면 모든 단계가 통과 상태다', () => {
-  assert.deepEqual(states(3), [
-    { isCleared: true, isPlayable: false, isUnlocked: true },
-    { isCleared: true, isPlayable: false, isUnlocked: true },
-    { isCleared: true, isPlayable: false, isUnlocked: true },
-  ])
+test('previousStageName 은 서버 카탈로그 값을 우선하고, 없으면 로컬 이름표로 떨어진다', () => {
+  assert.equal(previousStageName(stage(2, false, false, { previousName: '알아가는 중' })), '알아가는 중')
+  assert.equal(previousStageName(stage(4, true, false, { previousName: '여자친구' })), '여자친구')
+  assert.equal(previousStageName(stage(1, true, false)), null)
+  assert.equal(previousStageName(stage(3, false, false)), '썸타는 중')
 })

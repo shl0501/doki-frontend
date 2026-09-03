@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { buildCallStageCatalog, CallStageCatalogValidationError } from './callStageCatalog.ts'
+
+// iOS CallStageTests 미러 (서버 카탈로그 부분)
+
+const option = (index, label, kind, unlocked) => ({ index, label, kind, unlocked })
+const detail = (stage, stages) => ({ stage, stages })
+
+test('카탈로그는 관계 캐시가 아니라 서버 unlock 플래그를 복사한다', () => {
+  const catalog = buildCallStageCatalog(
+    detail(0, [option(1, '알아가는 중', 'relationship', true), option(2, '썸타는 중', 'relationship', false)]),
+  )
+  assert.deepEqual(
+    catalog.stages.map((s) => s.isUnlocked),
+    [true, false],
+  )
+  assert.deepEqual(
+    catalog.stages.map((s) => s.isCleared),
+    [false, false],
+  )
+})
+
+test('클리어한 단계 다음의 서버 unlocked 단계가 firstPlayable 이다', () => {
+  const catalog = buildCallStageCatalog(
+    detail(1, [
+      option(1, '알아가는 중', 'relationship', true),
+      option(2, '썸타는 중', 'relationship', true),
+      option(3, '여자친구', 'relationship', false),
+    ]),
+  )
+  assert.equal(catalog.stage(1).isCleared, true)
+  assert.equal(catalog.firstPlayable?.index, 2)
+  assert.equal(catalog.stage(2).previousName, '알아가는 중')
+})
+
+test('정렬되지 않은 서버 단계를 정렬한 뒤 previousName 을 잇는다', () => {
+  const catalog = buildCallStageCatalog(
+    detail(0, [
+      option(3, '여자친구', 'relationship', false),
+      option(1, '알아가는 중', 'relationship', true),
+      option(2, '썸타는 중', 'relationship', false),
+    ]),
+  )
+  assert.deepEqual(
+    catalog.stages.map((s) => s.index),
+    [1, 2, 3],
+  )
+  assert.deepEqual(
+    catalog.stages.map((s) => s.previousName),
+    [null, '알아가는 중', '썸타는 중'],
+  )
+})
+
+test('열린 보너스는 playable 이지만 cleared 로 표시되지 않는다', () => {
+  const bonus = buildCallStageCatalog(
+    detail(3, [
+      option(1, '알아가는 중', 'relationship', true),
+      option(2, '썸타는 중', 'relationship', true),
+      option(3, '여자친구', 'relationship', true),
+      option(4, '특전', 'bonus', true),
+    ]),
+  ).stage(4)
+  assert.equal(bonus.previousName, '여자친구')
+  assert.equal(bonus.isCleared, false)
+  assert.equal(bonus.isPlayable, true)
+  assert.equal(bonus.isBonus, true)
+})
+
+test('빈 목록과 중복 index 는 거부한다', () => {
+  assert.throws(
+    () => buildCallStageCatalog(detail(0, [])),
+    (error) => error instanceof CallStageCatalogValidationError && error.reason.kind === 'emptyStages',
+  )
+  assert.throws(
+    () =>
+      buildCallStageCatalog(
+        detail(0, [option(1, '첫 번째', 'relationship', true), option(1, '중복', 'relationship', true)]),
+      ),
+    (error) =>
+      error instanceof CallStageCatalogValidationError &&
+      error.reason.kind === 'duplicateIndex' &&
+      error.reason.index === 1,
+  )
+})
+
+test('nextPlayable 은 서버가 잠근 단계를 절대 돌려주지 않는다', () => {
+  const catalog = buildCallStageCatalog(
+    detail(1, [
+      option(1, '알아가는 중', 'relationship', true),
+      option(2, '썸타는 중', 'relationship', false),
+      option(3, '여자친구', 'relationship', true),
+    ]),
+  )
+  assert.equal(catalog.nextPlayable(1)?.index, 3)
+  assert.equal(catalog.stage(2).isPlayable, false)
+})

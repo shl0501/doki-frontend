@@ -262,3 +262,56 @@
   box-shadow: none;
   color: var(--secondary-text);
 }
+
+
+/* ---------- 로딩 / 실패 (iOS loadingContent / failureContent) ---------- */
+
+.stage-picker__state {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  color: var(--secondary-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.stage-picker__state strong {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--primary-text);
+}
+
+.stage-picker__retry {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: var(--r-pill);
+  background: var(--accent-blue);
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+}
+
+/* 가운데를 벗어난 카드는 물러나 있게 (iOS scrollTransition scale .9 / opacity .55) */
+.stage-card {
+  transition:
+    transform 0.25s ease-out,
+    opacity 0.25s ease-out,
+    box-shadow 0.25s ease-out;
+  transform: scale(0.9);
+  opacity: 0.55;
+}
+
+.stage-card.is-centered {
+  transform: none;
+  opacity: 1;
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.35);
+}
+
+.stage-picker__dot {
+  transition:
+    transform 0.32s cubic-bezier(0.34, 1.4, 0.64, 1),
+    background 0.32s ease-out;
+}

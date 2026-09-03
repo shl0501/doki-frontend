@@ -6,6 +6,9 @@ import { GIRLFRIEND_STAGE, STAGE_NAMES } from '../config/constants.ts'
  * 서버는 단계마다 의상·장소가 통째로 다른 클립 세트를 한 벌씩 들고 있다
  * (`GET /call-clips?stage=N`, ADR-0015). 그래서 '어디서 만날까'는 곧 '어느 단계에서 만날까'다.
  * 별도의 장소 목록을 두지 않고 이 축 하나로 합쳤다.
+ *
+ * 목록은 **서버 카탈로그**(`domain/callStageCatalog.ts`)가 만든다. 예전의 로컬 1..3 생성
+ * (`allCallStages`)은 서버가 보너스 단계와 잠금을 직접 내려주면서 사라졌다.
  */
 export interface CallStage {
   /** 서버 clip stage 축과 같은 값(1부터). */
@@ -17,34 +20,21 @@ export interface CallStage {
   isCleared: boolean
   /** 지금 도전(또는 여자친구면 만남)할 수 있는 단계. */
   isPlayable: boolean
+  /** 바로 아래 관계 단계 이름. 잠긴 이유를 설명할 때 쓴다(서버 카탈로그가 채운다). */
+  previousName?: string | null
+  /** 서버 kind === "bonus"(4+). 클리어 표시가 붙지 않는다. */
+  isBonus?: boolean
 }
 
 export function stageBadge(stage: CallStage): string {
   return `STAGE ${stage.index}`
 }
 
-/** 바로 아래 단계 이름. 잠긴 이유를 설명할 때 쓴다. */
+/** 바로 아래 관계 단계 이름. 서버 카탈로그 값이 있으면 그것, 없으면 로컬 이름표(폴백). */
 export function previousStageName(stage: CallStage): string | null {
+  if (stage.previousName !== undefined) return stage.previousName
   if (stage.index < 2 || stage.index - 2 >= STAGE_NAMES.length) return null
   return STAGE_NAMES[stage.index - 2]
-}
-
-/**
- * 이 캐릭터에게 보여 줄 단계 카드 전체. 잠긴 단계도 빠짐없이 낸다 —
- * 다음 단계가 눈에 걸쳐 있어야 '저기까지 가면 저런 게 나온다'가 보인다.
- *
- * `reachedStage` 는 **깬 단계 수**다. 첫 통화 전(0/null)이면 1단계가 도전
- * 가능하고, N단계를 깼으면 N단계까지 클리어 + N+1단계가 도전 가능해야 한다.
- */
-export function allCallStages(reachedStage: number | null): CallStage[] {
-  const clearedThrough = Math.min(Math.max(reachedStage ?? 0, 0), GIRLFRIEND_STAGE)
-  const unlockedThrough = Math.min(clearedThrough + 1, GIRLFRIEND_STAGE)
-  return STAGE_NAMES.map((name, offset) => {
-    const index = offset + 1
-    const isUnlocked = index <= unlockedThrough
-    const isCleared = index <= clearedThrough
-    return { index, name, isUnlocked, isCleared, isPlayable: isUnlocked && !isCleared }
-  })
 }
 
 /** 들어왔을 때 가운데 놓일 카드 — 지금 도전할 수 있는 자리 (iOS startStage). */

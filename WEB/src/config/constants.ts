@@ -38,11 +38,11 @@ export const STAGE_NAMES = ['알아가는 중', '썸타는 중', '여자친구']
 export const CHAT_LOCKED_TOAST = '여자친구가 되면 채팅할 수 있어요'
 export const TOAST_DURATION_MS = 2200
 
-/** 연결 화면 대기 (CallConnectingView) */
+/** 연결 화면 대기 (CallConnectingView: minimumWait 2.5s / maximumWait 15s / girlfriendWait 40s) */
 export const CONNECT_MIN_WAIT_MS = 2500
-export const CONNECT_MAX_WAIT_MS = 6000
+export const CONNECT_MAX_WAIT_MS = 15_000
+export const CONNECT_GIRLFRIEND_MAX_WAIT_MS = 40_000
 export const CONNECT_DOTS_INTERVAL_MS = 450
-export const CONNECT_CACHE_POLL_MS = 200
 
 /** 스와이프 커밋 임계 (SwipeView: width * 0.22, 플릭 예측은 1.8배) */
 export const SWIPE_COMMIT_RATIO = 0.22
@@ -70,13 +70,22 @@ export const LOCKED_PHOTO_BLUR_PX = 22
 export const DEFAULT_TIMEOUT_MS = 15_000
 export const SEND_MESSAGE_TIMEOUT_MS = 60_000
 export const FOLLOWUP_CLIP_TIMEOUT_MS = 8_000
+/** 통화 종료 정산 (CallSessionAPI.end) — 실측 15.7s 라 60s */
+export const CALL_END_TIMEOUT_MS = 60_000
+/** 프로필 조회 (CharacterProfileAPI) — 카탈로그가 실려 항상 새로 받는다 */
+export const CHARACTER_PROFILE_TIMEOUT_MS = 15_000
 
 /** 발화 감지 (SpeechActivity.swift) */
 export const SPEECH_TICK_MS = 50
 export const SPEECH_HANGOVER_MS = 250
 export const SPEECH_EXPECT_WINDOW_MS = 8_000
-export const SPEECH_BRIDGE_POLL_MS = 200
 export const SPEECH_BUFFER_LEAD_MS = 600
+/** 게이트웨이 busy 폴링 (VideoCallView.lipTicker: 200ms 마다 GET /api/sessions, timeout 2s, 남은 시간 0.4/0) */
+export const GATEWAY_BUSY_POLL_MS = 200
+export const GATEWAY_BUSY_TIMEOUT_MS = 2_000
+export const GATEWAY_BUSY_REMAINING_S = 0.4
+/** 끼어들기 flush (VideoCallView.stopSpeech: POST /api/session/{id}/flush, timeout 3s) */
+export const GATEWAY_FLUSH_TIMEOUT_MS = 3_000
 /** RMS 문턱 — 무음 구간의 바닥 잡음보다 확실히 위. */
 export const SPEECH_RMS_THRESHOLD = 0.012
 
@@ -86,15 +95,12 @@ export const SPEECH_GAP_TOLERANCE_MS = 800
 /** 턴 소진 시 마지막 응답 후 결과까지 기다리는 시간 (VideoCallView.finishIfTurnsExhausted) */
 export const TURN_RESULT_DELAY_MS = 2200
 
-/** 자막 페이서 (StreamTextPacer.swift) */
-export const PACER_BASE_RATE_CPS = 11
-export const PACER_CATCHUP_BACKLOG = 120
-export const PACER_MAX_HELD_TAIL = 24
-export const PACER_TICK_MS = 30
+/** 자막 페이서 (StreamTextPacer.swift) — 글자 단위 8자/초, 220자 넘게 밀리면 최대 2배 가속 */
+export const PACER_BASE_RATE_CPS = 8
+export const PACER_CATCHUP_BACKLOG = 220
 export const PACER_DRAIN_POLL_MS = 50
 
-/** 문장 종결부호 — draft 를 버블로 자르는 기준 (ChatRoomView / ConversationStreamAPI) */
-export const SENTENCE_TERMINATORS = '.!?…~'
+/** 문장 종결부호는 `domain/dialogueSentenceBuffer.ts` 의 SENTENCE_ENDERS(`. ! ? … ~`)가 든다. */
 
 /** 스트림 연결 타임아웃 (ConversationStreamAPI) */
 export const STREAM_CONNECT_TIMEOUT_MS = 30_000
@@ -102,8 +108,7 @@ export const STREAM_CONNECT_TIMEOUT_MS = 30_000
 /** TTS 음성 세트 (VideoCallView.streamSpeech — iOS 하드코딩) */
 export const VOICE_SET = '1-ai'
 
-/** 행동 카드 가격표 (VideoCallView.priceFor) */
-export const ACTION_PRICE_TIERS = [100, 200, 300, 500, 800, 1000]
+/** 행동 카드 가격은 서버 app_config(price.call_action_cost) 단일값 — `usePrice('call_action_cost')`. */
 
 /** 행동 클립을 트는 지연 — 시트가 다 내려간 뒤 (VideoCallView) */
 export const ACTION_PLAY_DELAY_MS = 350

@@ -4,9 +4,12 @@ import { Avatar } from '../../components/Avatar'
 import { Icon } from '../../components/Icon'
 import { characterApi } from '../../api/characterApi'
 import { conversationApi } from '../../api/conversationApi'
-import { streamConversation, StreamError } from '../../api/conversationStreamApi'
+import { StreamError } from '../../api/conversationStreamApi'
+import { runConversationTurn } from '../../api/conversationTurnStream'
 import { openVideoCall } from '../../call/openVideoCall'
-import { takeSentence } from '../../domain/sentences'
+import type { ConversationTurnEffect } from '../../domain/conversationTurnState'
+import { DialogueGeneration, sentencesIn } from '../../domain/dialogueSentenceBuffer'
+import { DialogueSubtitleTurn } from '../../domain/dialogueSubtitleTurn'
 import type { ChatPhoto } from '../../api/types'
 import { LOCKED_PHOTO_BLUR_PX } from '../../config/constants'
 import './ChatRoomPage.css'
@@ -48,6 +51,18 @@ export default function ChatRoomPage() {
   const bottom = useRef<HTMLDivElement | null>(null)
   /** 스트림이 도중에 끊겨도 이미 붙은 말풍선은 서버에 저장돼 있다 — 재전송 판단용. */
   const hasStreamedReply = useRef(false)
+  /** 이번 턴에 초안으로 붙인 말풍선을 **메시지 ID로** 추적한다(iOS DialogueSubtitleTurn). */
+  const subtitleTurn = useRef(new DialogueSubtitleTurn())
+  /** 정본 정합이 끝날 때까지 다음 전송을 막는다(iOS commitPresentationTask). */
+  const [isPresenting, setIsPresenting] = useState(false)
+  /** 오프닝(캐릭터가 먼저 거는 첫 마디)의 세대. 사용자가 먼저 보내면 늦게 온 오프닝 효과를 버린다. */
+  const openingGeneration = useRef(new DialogueGeneration())
+  const openingAbort = useRef<AbortController | null>(null)
+  const historyLoaded = useRef(false)
+  const messagesRef = useRef<Bubble[]>([])
+  useEffect(() => {
+    messagesRef.current = messages
+  }, [messages])
 
   /* ------------------------------ 로드 ------------------------------ */
 
@@ -95,9 +110,13 @@ export default function ChatRoomPage() {
           })
         }
         setMessages(mapped)
+        messagesRef.current = mapped
       })
       .catch(() => {
         // 이력이 없거나 인증 실패 — 빈 방으로 둔다(전송은 그대로 동작).
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) historyLoaded.current = true
       })
     return () => controller.abort()
   }, [numericId])
@@ -109,98 +128,152 @@ export default function ChatRoomPage() {
 
   /* ------------------------------ 전송 ------------------------------ */
 
-  const append = useCallback((bubble: Omit<Bubble, 'id'>) => {
-    setMessages((prev) => [...prev, { ...bubble, id: nextId.current++ }])
+  /** 말풍선을 붙이고 그 ID 를 돌려준다(초안 추적용). */
+  const append = useCallback((bubble: Omit<Bubble, 'id'>): number => {
+    const id = nextId.current++
+    const next = [...messagesRef.current, { ...bubble, id }]
+    messagesRef.current = next
+    setMessages(next)
+    return id
   }, [])
 
-  const removeLast = useCallback((count: number) => {
-    if (count <= 0) return
-    setMessages((prev) => prev.slice(0, Math.max(0, prev.length - count)))
+  const removeByIds = useCallback((ids: number[]) => {
+    if (ids.length === 0) return
+    const set = new Set(ids)
+    const next = messagesRef.current.filter((bubble) => !set.has(bubble.id))
+    messagesRef.current = next
+    setMessages(next)
   }, [])
 
-  const canSend = input.trim().length > 0 && !isSending
+  const canSend = input.trim().length > 0 && !isSending && !isPresenting
 
   /**
-   * SSE 로 답변을 받아 문장이 완성될 때마다 말풍선을 붙인다 — iOS `streamReply` 포팅.
+   * 스트림 효과 하나를 화면에 적용한다 — iOS `applyTurnEffect`(ChatRoomView).
    *
-   * **말풍선은 `draft_delta` 를 보고 붙인다.** `sentence` 는 생성이 끝난 뒤에야
-   * 한꺼번에 오는데(실측 7문장이 10ms 안에), 그걸 기다리면 화면에는 통째로 튀어나온다.
-   * 초안은 0.9초에 걸쳐 흘러오므로 여기서 문장을 잘라야 한 줄씩 쌓인다.
-   * `output_ready` 는 대조용 — 서버가 확정한 문장이 내가 그린 것과 다르면 바로잡는다.
+   * **말풍선은 `draft_delta` 를 보고 붙인다.** `sentence` 는 생성이 끝난 뒤에야 한꺼번에 오는데
+   * (실측 7문장이 10ms 안에), 그걸 기다리면 화면에는 통째로 튀어나온다. 문장 경계는
+   * `DialogueSentenceBuffer` 규칙(종결부호 **뒤 공백**이 확인됐을 때만)이라 `3.14` 나 `?!` 를 잘못
+   * 자르지 않는다. `output_ready` 는 대조용 — 세그먼트를 문장 경계로 믿지 않고 합쳐서 다시 나눈 뒤,
+   * 초안으로 그린 것과 다르면 **추적 중인 ID만** 바로잡는다.
    */
+  const applyTurnEffect = useCallback(
+    (effect: ConversationTurnEffect) => {
+      switch (effect.type) {
+        case 'appendDraft': {
+          for (const sentence of subtitleTurn.current.append(effect.delta)) {
+            const id = append({ fromMe: false, text: sentence, kind: 'normal' })
+            subtitleTurn.current.recordDisplayed(id, sentence)
+            hasStreamedReply.current = true
+          }
+          // 아직 문장이 안 된 꼬리는 흐린 초안으로 바로 보여 준다.
+          const tail = subtitleTurn.current.current
+          setDraft(tail.length > 0 ? tail : null)
+          return
+        }
+        case 'clearDraft':
+          // 초안이 무효가 됐다. 이번 턴에 그린 말풍선만 걷어내고 다시 받는다.
+          removeByIds(subtitleTurn.current.cancel())
+          setDraft(null)
+          hasStreamedReply.current = false
+          return
+        case 'commit': {
+          setDraft(null)
+          setIsPresenting(true)
+          for (const sentence of subtitleTurn.current.finish()) {
+            const id = append({ fromMe: false, text: sentence, kind: 'normal' })
+            subtitleTurn.current.recordDisplayed(id, sentence)
+          }
+          const committed = sentencesIn(effect.segments)
+          const reconciliation = subtitleTurn.current.reconciliation(committed)
+          removeByIds(reconciliation.removeIDs)
+          for (const text of reconciliation.appendTexts) append({ fromMe: false, text, kind: 'normal' })
+          subtitleTurn.current.complete()
+          hasStreamedReply.current = committed.length > 0 || hasStreamedReply.current
+          setIsPresenting(false)
+          return
+        }
+        default:
+          return
+      }
+    },
+    [append, removeByIds],
+  )
+
+  /** SSE 로 답변을 받는다 — 재시도·재수신·검증은 러너가 한다. */
   const streamReply = useCallback(
     async (message: string) => {
       hasStreamedReply.current = false
       setDraft(null)
-      let pending = '' // 아직 문장이 안 된 꼬리
-      let shownCount = 0 // 초안에서 그려 낸 말풍선 수
-      const shownTexts: string[] = []
-
-      for await (const event of streamConversation(characterId, message)) {
-        switch (event.type) {
-          case 'draft_delta': {
-            pending += event.text
-            // 문장 부호가 나온 만큼 끊어서 말풍선으로 굳힌다.
-            for (;;) {
-              const [sentence, rest] = takeSentence(pending)
-              pending = rest
-              if (sentence === null) break
-              append({ fromMe: false, text: sentence, kind: 'normal' })
-              shownTexts.push(sentence)
-              shownCount += 1
-              hasStreamedReply.current = true
-            }
-            // 아직 문장이 안 된 꼬리는 흐린 초안으로 바로 보여 준다.
-            setDraft(pending.length > 0 ? pending : null)
-            break
-          }
-          case 'draft_reset':
-            // 초안이 무효가 됐다. 그려 둔 말풍선까지 걷어내고 다시 받는다.
-            removeLast(shownCount)
-            shownCount = 0
-            shownTexts.length = 0
-            pending = ''
-            setDraft(null)
-            hasStreamedReply.current = false
-            break
-          case 'sentence':
-            // 표시는 초안이 이미 했다. 여기서는 아무것도 그리지 않는다.
-            break
-          case 'output_ready': {
-            setDraft(null)
-            // 서버가 확정한 문장으로 맞춘다. 초안으로 그린 것과 다르면
-            // (안전 가드가 고쳤거나 끊겼다 이어붙은 경우) 그 부분만 다시 그린다.
-            const tail = pending.trim()
-            const differs =
-              event.segments.length !== shownTexts.length ||
-              event.segments.some((text, i) => text !== shownTexts[i])
-            if (event.segments.length > 0 && (differs || tail.length > 0)) {
-              removeLast(shownCount)
-              for (const text of event.segments) append({ fromMe: false, text, kind: 'normal' })
-            }
-            pending = ''
-            hasStreamedReply.current = event.segments.length > 0 || shownCount > 0
-            break
-          }
-          case 'failed':
-            removeLast(shownCount)
-            setDraft(null)
-            throw new StreamError(200, event.code)
-        }
-      }
+      removeByIds(subtitleTurn.current.cancel())
+      await runConversationTurn(
+        { kind: 'message', characterRef: characterId, message, clientMessageId: crypto.randomUUID() },
+        applyTurnEffect,
+      )
     },
-    [append, characterId, removeLast],
+    [applyTurnEffect, characterId, removeByIds],
   )
+
+  /**
+   * 캐릭터가 먼저 말을 건다(turn 0) — iOS `ChatRoomView.loadOpeningIfNeeded`.
+   * 이력이 비어 있을 때만. 실패(404·이미 시작된 run)는 화면에 띄우지 않고 초안만 걷는다.
+   * 사용자가 먼저 전송하거나 방을 나가면 세대가 바뀌어 늦게 온 효과를 버린다.
+   */
+  const startOpening = useCallback(async () => {
+    if (messagesRef.current.length > 0 || isSending) return
+    const generation = openingGeneration.current.token
+    const controller = new AbortController()
+    openingAbort.current = controller
+    try {
+      await runConversationTurn(
+        { kind: 'opening', characterRef: characterId, signal: controller.signal },
+        (effect) => {
+          if (!openingGeneration.current.accepts(generation)) return
+          applyTurnEffect(effect)
+        },
+      )
+    } catch {
+      if (openingGeneration.current.accepts(generation)) {
+        removeByIds(subtitleTurn.current.cancel())
+        setDraft(null)
+      }
+    } finally {
+      if (openingAbort.current === controller) openingAbort.current = null
+    }
+  }, [applyTurnEffect, characterId, isSending, removeByIds])
+
+  const invalidateOpening = useCallback(() => {
+    openingGeneration.current.invalidate()
+    openingAbort.current?.abort()
+    openingAbort.current = null
+  }, [])
+
+  // 이력을 받은 뒤 빈 방이면 첫 마디를 청한다. 방을 나가면 무효화한다.
+  useEffect(() => {
+    if (!Number.isFinite(numericId)) return
+    let cancelled = false
+    const timer = window.setInterval(() => {
+      if (cancelled || !historyLoaded.current) return
+      window.clearInterval(timer)
+      void startOpening()
+    }, 100)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      invalidateOpening()
+      historyLoaded.current = false
+    }
+    // 방(numericId)이 바뀔 때 한 번만 건다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [numericId])
 
   /** 기존 방식. 답변이 다 만들어질 때까지 기다렸다가 한 번에 받는다. */
   const sendWithoutStreaming = useCallback(
     async (message: string) => {
       try {
         const response = await conversationApi.send(numericId, message)
-        // 답변은 세그먼트로 쪼개져 온다(ADR-0009) — 말풍선도 그대로 나눠 붙인다.
-        for (const item of response.replies ?? []) {
-          if (item.reply.length === 0) continue
-          append({ fromMe: false, text: item.reply, kind: 'normal' })
+        // 답변은 세그먼트로 오지만 문장 경계로 믿지 않는다 — 합쳐서 말풍선 기준으로 다시 나눈다.
+        for (const text of sentencesIn((response.replies ?? []).map((item) => item.reply))) {
+          append({ fromMe: false, text, kind: 'normal' })
         }
         // 사진은 말풍선 뒤에 붙는다. 없는 턴이 대부분이다.
         if (response.photo) {
@@ -220,8 +293,10 @@ export default function ChatRoomPage() {
 
   const send = useCallback(async () => {
     const trimmed = input.trim()
-    if (trimmed.length === 0 || isSending || !Number.isFinite(numericId)) return
+    if (trimmed.length === 0 || isSending || isPresenting || !Number.isFinite(numericId)) return
 
+    // 늦게 온 오프닝이 새 사용자 턴의 초안을 뒤늦게 초기화하지 않게.
+    invalidateOpening()
     append({ fromMe: true, text: trimmed, kind: 'normal' })
     setInput('')
     setIsSending(true)
@@ -246,7 +321,7 @@ export default function ChatRoomPage() {
       setIsSending(false)
       setDraft(null)
     }
-  }, [append, input, isSending, numericId, sendWithoutStreaming, streamReply])
+  }, [append, input, invalidateOpening, isPresenting, isSending, numericId, sendWithoutStreaming, streamReply])
 
   return (
     <div className="chat-room" onClick={() => setShowMenu(false)}>

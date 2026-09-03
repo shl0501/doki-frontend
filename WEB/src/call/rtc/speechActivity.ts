@@ -4,10 +4,7 @@ import {
   SPEECH_HANGOVER_MS,
   SPEECH_RMS_THRESHOLD,
   SPEECH_TICK_MS,
-  SPEECH_BRIDGE_POLL_MS,
 } from '../../config/constants'
-import { SPEECH_BRIDGE_POLL } from '../../config/env'
-import { fetchRemainingSpeech } from './rtcVoiceSession'
 
 /**
  * "지금 실제로 소리가 나고 있는가". iOS `SpeechActivity.swift` 이식.
@@ -28,9 +25,10 @@ import { fetchRemainingSpeech } from './rtcVoiceSession'
  * 소리가 도착하기 전에 입을 연다. 발화를 요청하는 건 앱 자신이라 곧 말이 나올 걸
  * 미리 안다. 요청하는 순간 열어 두고(8초 창), 소리가 실제로 오면 그때부터는 소리를 따른다.
  *
- * ### bridge 폴링 (디버그 플래그)
- * iOS 는 다리에 남은 발화 시간을 물어 그 값으로 닫았다. 브라우저는 실제 소리를 재므로
- * 필요 없지만, iOS 와 판정을 맞춰 봐야 할 때를 위해 `VITE_SPEECH_BRIDGE_POLL=1` 뒤에 남겼다.
+ * ### noteRemaining
+ * 게이트웨이가 아는 "소리가 얼마나 남았는지"(초). iOS 는 `GET /api/sessions` 의 busy/queue_len 을
+ * 200ms 마다 물어 `noteRemaining(0.4 또는 0)` 으로 넣는다 — 다리를 걷어낸 뒤로는 초 단위를 모르고
+ * "아직 있다/없다"만 안다. 0 은 **즉시 닫힘**(끼어들기).
  *
  * ### 옵저버
  * `onTransition` 으로 ON/OFF 전환만 알린다. 폴링 루프를 화면마다 만들지 않게 하는 것이
@@ -45,19 +43,16 @@ export class SpeechActivity {
   private lastLoudAt = 0
   private expectFrom = 0
   private expectUntil = 0
-  /** 다리가 알려준 "소리가 끝나는 시각"(ms). 0 이면 모른다. */
+  /** 서버가 알려준 "소리가 끝나는 시각"(ms). 0 이면 모른다. */
   private endsAt = 0
 
   private speaking = false
   private tickTimer: number | null = null
-  private bridgeTicks = 0
   private listeners = new Set<TransitionListener>()
-  private clientId: string | null = null
 
   /** 그래프의 Analyser 를 물린다. 회선이 다시 열리면 다시 부른다. */
-  attach(analyser: AnalyserNode | null, clientId: string | null): void {
+  attach(analyser: AnalyserNode | null): void {
     this.analyser = analyser
-    this.clientId = clientId
     if (analyser) {
       this.buffer = new Float32Array(new ArrayBuffer(analyser.fftSize * 4))
     }
@@ -82,6 +77,22 @@ export class SpeechActivity {
     this.expectUntil = now + windowMs
   }
 
+  /**
+   * 서버가 아는 남은 발화 시간(초). 0 이면 지금 즉시 닫는다(끼어들기 — 기대 창도 닫는다).
+   * 양수면 그 시각까지는 열어 둔다(끝나는 시각을 알면 그게 정본이다).
+   */
+  noteRemaining(seconds: number): void {
+    const now = performance.now()
+    if (seconds <= 0) {
+      this.endsAt = 0
+      this.expectUntil = 0
+      this.lastLoudAt = 0
+      return
+    }
+    // 버퍼 lead 만큼 앞당겨 닫으므로, "한 박자" 가 실제로 그만큼 열려 있게 lead 를 더한다.
+    this.endsAt = now + seconds * 1000 + SPEECH_BUFFER_LEAD_MS
+  }
+
   start(): void {
     if (this.tickTimer !== null) return
     this.tickTimer = window.setInterval(() => this.tick(), SPEECH_TICK_MS)
@@ -103,7 +114,6 @@ export class SpeechActivity {
     this.stop()
     this.listeners.clear()
     this.analyser = null
-    this.clientId = null
     this.lastLoudAt = 0
     this.expectFrom = 0
     this.expectUntil = 0
@@ -121,20 +131,6 @@ export class SpeechActivity {
       if (rms > SPEECH_RMS_THRESHOLD) this.lastLoudAt = now
     }
 
-    // iOS 패리티 옵션. 200ms 마다(=4틱) 다리에 남은 시간을 묻는다.
-    if (SPEECH_BRIDGE_POLL && this.clientId) {
-      this.bridgeTicks += 1
-      if (this.bridgeTicks * SPEECH_TICK_MS >= SPEECH_BRIDGE_POLL_MS) {
-        this.bridgeTicks = 0
-        const clientId = this.clientId
-        void fetchRemainingSpeech(clientId).then((remaining) => {
-          if (remaining === null) return
-          const at = performance.now()
-          this.endsAt = remaining <= 0 ? at : at + remaining * 1000
-        })
-      }
-    }
-
     const next = this.evaluate(now)
     if (next === this.speaking) return
     this.speaking = next
@@ -145,7 +141,8 @@ export class SpeechActivity {
     // 끝나는 시각을 알면 그게 정본이다. 버퍼만큼 앞당겨 닫는다 —
     // 소리가 멎는 걸 듣고 닫으면 화면에서는 그만큼 늦게 닫힌다.
     if (this.endsAt !== 0) {
-      return now + SPEECH_BUFFER_LEAD_MS < this.endsAt
+      if (now + SPEECH_BUFFER_LEAD_MS < this.endsAt) return true
+      this.endsAt = 0
     }
 
     if (this.lastLoudAt !== 0 && now - this.lastLoudAt < SPEECH_HANGOVER_MS) return true

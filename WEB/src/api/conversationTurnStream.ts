@@ -1,0 +1,129 @@
+import { ConversationTurnState, type ConversationTurnEffect, type ConversationStreamEnvelope } from '../domain/conversationTurnState'
+import {
+  getTurnEvents,
+  postTurn,
+  ProtocolViolationError,
+  StreamError,
+  type ConversationStreamConnection,
+  type ConversationTurnRequest,
+} from './conversationStreamApi'
+
+/**
+ * 한 턴을 끝까지 받아 내는 러너 — iOS `ConversationTurnStream.run` 포팅.
+ *
+ * - POST 는 최대 4회. 지연 0.5/1/2s + 지터(0~0.25s), 상한 10s.
+ * - 스트림이 도중에 끊기거나 프로토콜이 어긋나면, 서버가 `x-chat-turn-id` 를 줬을 때 2초 뒤
+ *   `GET …/turns/{id}/events` 로 내구 커서 다음부터 이어받는다. 성공하면 거기서 끝.
+ * - 폴백해야 하는 실패(404 / CHAT_STREAM_NOT_AVAILABLE / OPENING_NOT_AVAILABLE)는 그대로 던진다.
+ * - 재시도가 소진되면 `STREAM_RETRY_EXHAUSTED`.
+ *
+ * 효과(`ConversationTurnEffect`)는 상태머신이 검증을 끝낸 것만 나간다 — 화면은 이걸 그대로 그린다.
+ */
+export interface RunTurnOptions {
+  maxPosts?: number
+  sleep?: (ms: number) => Promise<void>
+  jitter?: () => number
+}
+
+const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+export async function runConversationTurn(
+  request: ConversationTurnRequest,
+  onEffect: (effect: ConversationTurnEffect) => void,
+  options: RunTurnOptions = {},
+): Promise<void> {
+  const maxPosts = options.maxPosts ?? 4
+  const sleep = options.sleep ?? defaultSleep
+  const jitter = options.jitter ?? (() => Math.random() * 0.25)
+
+  const state = new ConversationTurnState()
+  let turnId: string | null = null
+  let posts = 0
+
+  while (posts < maxPosts) {
+    throwIfAborted(request.signal)
+    posts += 1
+    try {
+      const connection = await postTurn(request)
+      if (connection.turnId) turnId = connection.turnId
+      await consume(connection, state, onEffect, request.signal)
+      if (state.phase === 'succeeded') return
+      if (state.phase === 'failed' && !state.retryableFailure) throw new StreamError(200, 'FAILED')
+    } catch (error) {
+      if (isAbort(error, request.signal)) throw error
+      if (error instanceof StreamError && error.shouldFallBack) throw error
+      if (error instanceof StreamError && !error.shouldRetryStream && !(error instanceof ProtocolViolationError) && error.code === 'FAILED') {
+        throw error
+      }
+      onEffect({ type: 'clearDraft' })
+      state.draftText = ''
+      state.draftId = null
+      if (turnId) {
+        const recovered = await recover(request, turnId, state, onEffect, sleep)
+        if (recovered) return
+      }
+    }
+    if (state.phase === 'succeeded') return
+    if (posts >= maxPosts) break
+    const delay = Math.min(retryDelaySeconds(posts) + jitter(), 10)
+    await sleep(delay * 1000)
+    state.prepareNextAttempt()
+  }
+  throw new StreamError(503, 'STREAM_RETRY_EXHAUSTED')
+}
+
+async function consume(
+  connection: ConversationStreamConnection,
+  state: ConversationTurnState,
+  onEffect: (effect: ConversationTurnEffect) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  for await (const envelope of connection.events as AsyncGenerator<ConversationStreamEnvelope>) {
+    throwIfAborted(signal)
+    const effects = state.reduce(envelope)
+    for (const effect of effects) onEffect(effect)
+    if (state.phase === 'succeeded' || state.phase === 'failed') return
+    if (state.needsRecovery) throw new ProtocolViolationError('stream')
+  }
+  if (state.phase !== 'succeeded' && state.phase !== 'failed') {
+    throw new StreamError(200, 'UNEXPECTED_EOF')
+  }
+}
+
+async function recover(
+  request: ConversationTurnRequest,
+  turnId: string,
+  state: ConversationTurnState,
+  onEffect: (effect: ConversationTurnEffect) => void,
+  sleep: (ms: number) => Promise<void>,
+): Promise<boolean> {
+  await sleep(2000)
+  try {
+    const connection = await getTurnEvents(request.characterRef, turnId, state.durableCursor, request.signal)
+    await consume(connection, state, onEffect, request.signal)
+  } catch (error) {
+    if (isAbort(error, request.signal)) throw error
+    if (error instanceof StreamError && error.shouldFallBack) throw error
+    return false
+  }
+  return state.phase === 'succeeded'
+}
+
+function retryDelaySeconds(postCount: number): number {
+  switch (postCount) {
+    case 1:
+      return 0.5
+    case 2:
+      return 1.0
+    default:
+      return 2.0
+  }
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new DOMException('aborted', 'AbortError')
+}
+
+function isAbort(error: unknown, signal?: AbortSignal): boolean {
+  return (error instanceof DOMException && error.name === 'AbortError') || signal?.aborted === true
+}
