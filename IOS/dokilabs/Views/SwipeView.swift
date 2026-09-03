@@ -230,12 +230,7 @@ struct SwipeView: View {
             }
 
 
-            VStack(alignment: .trailing, spacing: 10) {
-                // 좋아요는 판 밖에 둔다. 통화·프로필과 나란히 앉으면 셋 다 같은
-                // 무게로 보이는데, 이건 넘기면서 툭 누르는 것이지 고르는 게 아니다.
-                likeButton
-                infoPanel
-            }
+            infoPanel
                 .padding(.horizontal, 20)
                 // 하단바가 영상 위에 떠 있다. 그 높이만큼만 비운다 — 더 띄우면
                 // 이름·태그·버튼이 화면 한가운데로 올라와 얼굴을 가린다.
@@ -342,20 +337,27 @@ struct SwipeView: View {
                 .background(AppTheme.romanceRose, in: Capsule())
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(character.name)
-                    .font(.app(26, weight: .bold))
-                    .foregroundStyle(.white)
+            // 좋아요를 이름 줄 오른쪽 끝에 앉힌다. 예전에는 판 위에 따로 띄워 두어
+            // 어느 줄에도 걸리지 않고 혼자 떠 있었다 — 이름과 같은 높이에 서면
+            // 글과 버튼이 한 덩어리로 읽힌다.
+            HStack(alignment: .center, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(character.name)
+                        .font(.app(26, weight: .bold))
+                        .foregroundStyle(.white)
 
-                if let card = currentRemote {
-                    profileMeta(card)
+                    if let card = currentRemote {
+                        profileMeta(card)
+                    }
                 }
+                // 판이 없으니 밝은 장면에서는 글자가 배경에 먹힌다. 그림자로 받친다 —
+                // 어두운 판을 다시 까는 것보다 영상을 덜 가린다.
+                .shadow(color: .black.opacity(0.55), radius: 6, y: 1)
 
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
+
+                likeButton
             }
-            // 판이 없으니 밝은 장면에서는 글자가 배경에 먹힌다. 그림자로 받친다 —
-            // 어두운 판을 다시 까는 것보다 영상을 덜 가린다.
-            .shadow(color: .black.opacity(0.55), radius: 6, y: 1)
 
             if let card = currentRemote, !card.displayTags.isEmpty {
                 HStack(spacing: 6) {
