@@ -7,6 +7,7 @@ struct TermsConsentView: View {
     @State private var presentedDocument: TermsDocument?
     @State private var isSubmitting = false
     @State private var showsSaveError = false
+    @State private var termsCache = TermsCache.shared
 
     private var requiredIds: Set<String> {
         Set(ConsentItem.all.filter(\.isRequired).map(\.id))
@@ -17,7 +18,7 @@ struct TermsConsentView: View {
     }
 
     private var canContinue: Bool {
-        requiredIds.isSubset(of: checkedIds)
+        termsCache.requiredDocumentsReady && requiredIds.isSubset(of: checkedIds)
     }
 
     var body: some View {
@@ -61,8 +62,14 @@ struct TermsConsentView: View {
                 .foregroundStyle(AppTheme.primaryText)
                 .lineSpacing(4)
 
-            Text("필수 항목에 동의해야 서비스를 시작할 수 있어요")
+            Text(termsCache.requiredDocumentsReady
+                 ? "필수 항목에 동의해야 서비스를 시작할 수 있어요"
+                 : "최신 약관을 불러오는 중이에요. 네트워크를 확인해 주세요")
                 .font(.app(14))
+                .foregroundStyle(AppTheme.secondaryText)
+
+            Text("AI 캐릭터의 대화·음성·이미지·영상은 생성형 AI로 만들어질 수 있어요")
+                .font(.app(12))
                 .foregroundStyle(AppTheme.secondaryText)
         }
     }

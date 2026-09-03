@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Sheet } from '../../components/Sheet'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useAuthStore } from '../../stores/authStore'
 import { useConsentStore } from '../../stores/consentStore'
 import './SettingsSheets.css'
@@ -19,18 +20,28 @@ export function NotificationSettingsSheet({ open, onClose }: NotificationSetting
   const member = useAuthStore((state) => state.member)
   const readOptIn = useConsentStore((state) => state.marketingOptIn)
   const setOptIn = useConsentStore((state) => state.setMarketingOptIn)
+  const revision = useConsentStore((state) => state.revision)
 
   const [marketingOptIn, setMarketingOptIn] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
 
   useEffect(() => {
     if (open && member) setMarketingOptIn(readOptIn(member.id))
-  }, [open, member, readOptIn])
+  }, [open, member, readOptIn, revision])
 
-  const toggle = () => {
-    if (!member) return
+  const toggle = async () => {
+    if (!member || isSaving) return
+    const previous = marketingOptIn
     const next = !marketingOptIn
     setMarketingOptIn(next)
-    setOptIn(member.id, next)
+    setIsSaving(true)
+    const saved = await setOptIn(member.id, next)
+    setIsSaving(false)
+    if (!saved) {
+      setMarketingOptIn(previous)
+      setSaveFailed(true)
+    }
   }
 
   return (
@@ -58,8 +69,10 @@ export function NotificationSettingsSheet({ open, onClose }: NotificationSetting
                 type="button"
                 role="switch"
                 aria-checked={marketingOptIn}
+                aria-busy={isSaving}
+                disabled={isSaving}
                 className={`settings-sheet__switch${marketingOptIn ? ' is-on' : ''}`}
-                onClick={toggle}
+                onClick={() => void toggle()}
               >
                 <span className="settings-sheet__knob" />
               </button>
@@ -73,6 +86,12 @@ export function NotificationSettingsSheet({ open, onClose }: NotificationSetting
             </span>
           </div>
         </div>
+        <ConfirmDialog
+          open={saveFailed}
+          title="설정을 저장하지 못했어요"
+          message="변경 사항이 적용되지 않았습니다. 잠시 후 다시 시도해 주세요."
+          actions={[{ label: '확인', cancel: true, onClick: () => setSaveFailed(false) }]}
+        />
       </div>
     </Sheet>
   )

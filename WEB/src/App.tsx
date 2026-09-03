@@ -96,6 +96,10 @@ function AuthGate() {
   const bootstrap = useAuthStore((state) => state.bootstrap)
   const refreshStages = useStageStore((state) => state.refresh)
   const requiresConsent = useConsentStore((state) => state.requiresConsent)
+  const hydrateConsent = useConsentStore((state) => state.hydrate)
+  const consentHydrated = useConsentStore((state) =>
+    member ? state.hydratedMemberIds.has(member.id) : true,
+  )
   // 동의 완료·약관 버전 갱신 순간 다시 그려지도록 revision 을 구독한다.
   useConsentStore((state) => state.revision)
   const location = useLocation()
@@ -108,10 +112,15 @@ function AuthGate() {
     if (status === 'guest' || status === 'member') void refreshStages()
   }, [status, refreshStages])
 
+  useEffect(() => {
+    if (status === 'member' && member) void hydrateConsent(member.id)
+  }, [status, member, hydrateConsent])
+
   if (status === 'booting') return <ScreenFallback />
   if (status === 'signedOut') {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />
   }
+  if (status === 'member' && member && !consentHydrated) return <ScreenFallback />
   if (status === 'member' && member && requiresConsent(member.id, isNewUser)) {
     return (
       <Suspense fallback={<ScreenFallback />}>

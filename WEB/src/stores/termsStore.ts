@@ -32,14 +32,18 @@ function readBodies(): Bodies {
 
 interface TermsState {
   bodies: Bodies
+  requiredDocumentsReady: boolean
   /** 캐시 → 번들 순 폴백. */
   body: (id: TermsDocumentId) => string
   /** 서버 약관을 받아 캐시를 갱신한다. 실패해도 조용히 둔다 — 폴백이 있으므로 화면이 비지 않는다. */
   refresh: () => Promise<void>
 }
 
+const initialBodies = readBodies()
+
 export const useTermsStore = create<TermsState>((set, get) => ({
-  bodies: readBodies(),
+  bodies: initialBodies,
+  requiredDocumentsReady: Boolean(initialBodies.termsOfService && initialBodies.privacyConsent),
 
   body: (id) => get().bodies[id] ?? TERMS_DOCUMENTS[id].body,
 
@@ -62,7 +66,10 @@ export const useTermsStore = create<TermsState>((set, get) => ({
     } catch {
       /* 프라이빗 모드 */
     }
-    set({ bodies: updated })
+    set({
+      bodies: updated,
+      requiredDocumentsReady: Boolean(updated.termsOfService && updated.privacyConsent),
+    })
     if (typeof response.consent_version === 'number') {
       useConsentStore.getState().updateServerConsentVersion(response.consent_version)
     }

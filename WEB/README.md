@@ -267,12 +267,13 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
 12. **프로필의 하트(팔로우)는 웹이 API 를 부른다.** iOS `ProfileView.toggleFollow` 는
     로컬 상태만 바꾼다(탐색 카드에서는 iOS 도 API 를 부른다). iOS 쪽 누락으로 보고
     웹은 서버 계약을 따른다.
-13. **동의 기록은 기기(localStorage)에만 남는다.** iOS `ConsentStore`(UserDefaults)와
-    같다 — 백엔드 동의 API 가 생기면 양쪽에서 서버 전송을 추가한다. 재동의 기준 버전은
-    `GET /api/v1/terms` 의 `consent_version` 이고 못 받으면 1 이다. **기록이 없는 기존 회원에게는
-    다시 묻지 않는다**(`isNewUser` 일 때만) — 재설치·기기 변경마다 동의가 뜨던 iOS 버그를 함께 고쳤다.
-14. **`GET /api/v1/app/config`·`/terms`·`/notices` 는 백엔드에 아직 없다.** 웹은 iOS 와 같이
-    빈 설정 → 내장 폴백(`game.*` 10/3/1), 번들 약관, 빈 공지로 degrade 한다. `price.*` 는
+13. **동의 기록의 원본은 서버다.** 웹·iOS 모두 `GET/PUT /api/v1/members/me/consent`와
+    `PATCH /api/v1/members/me/consent/marketing`을 사용한다. localStorage/UserDefaults는 네트워크
+    장애 때의 폴백 캐시일 뿐이다. 서버 기록이 없는 기존 회원에게도 다시 동의를 받아 시각·버전·
+    출처를 남기며, 마케팅 철회와 재동의는 서버 감사 이력에 누적한다.
+14. **`GET /api/v1/terms`는 백엔드 DB가 원본이고, `/app/config`는 공개 허용 키만 제공한다. `/notices`는 아직 없다.**
+    웹은 iOS 와 같이 약관 API 실패 시 번들 약관으로, 나머지는 빈 설정 → 내장 폴백
+    (`game.*` 10/3/1), 빈 공지로 degrade 한다. `price.*` 는
     폴백이 **0** 이다 — 가격을 앱에 박지 않는다는 iOS 원칙 그대로라 지금은 플랜·충전·모닝콜이
     "₩0"·0 크레딧으로 보인다. 원격 설정은 `localStorage['dokilabs.remoteConfig']` 에 캐시된다.
 15. **강제 업데이트는 `web.min_version` 만 본다.** `app.min_version` 은 iOS 바이너리 번호라 웹에
@@ -342,7 +343,7 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
 - 회원 액세스 토큰을 깨뜨리고 요청 → 401 → `POST /auth/refresh` 1회 → 원 요청 재시도 성공, 로그인 유지
 - 리프레시 토큰까지 깨뜨리고 요청 → `/login` 으로, 게스트 재발급 **없음**
 - 게스트로 MY 탭 → "로그인할까요?" 게이트, `/members/me`·`/likes/*`·`/following` 미호출
-- 신규 회원 → 약관 동의 → 프로필 설정(닉네임 없을 때만) → 앱; 재로그인한 기존 회원은 동의 화면 없음
+- 신규 회원 → 약관 동의 → 프로필 설정(닉네임 없을 때만) → 앱; 서버 동의 기록이 없는 기존 회원도 재동의
 - 설정 상세 8행(알림·계정·개인정보·차단·공지·고객센터 mailto·앱 정보·약관) 전부 열림, 로그아웃 확인 얼럿
 - 좌측 가장자리에서 오른쪽 스와이프 → 프로필/채팅방에서 뒤로, 통화 화면·탭 루트에선 무반응
 - 스와이프/더블탭 → `POST /explore/{id}/swipe`, `POST /characters/{id}/follow` 발사

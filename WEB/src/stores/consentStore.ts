@@ -1,10 +1,11 @@
 import { create } from 'zustand'
+import { consentApi, type ConsentResponse, type MemberConsent } from '../api/consentApi'
 
 /**
  * 약관 동의 기록 — iOS `ConsentStore.swift` 대응.
  *
- * 지금은 기기(localStorage)에만 저장하고, 백엔드 동의 API 가 생기면
- * `completeConsent` 안에서 서버 전송을 추가한다.
+ * 서버가 동의 상태와 변경 이력의 원본이다. localStorage 기록은 서버에 닿지 못한
+ * 부트스트랩 순간의 화면 깜빡임과 오프라인 폴백만 담당한다.
  *
  * 계정별로 저장한다. 한 기기에서 계정을 갈아타면(게스트→로그인, 계정 전환)
  * 남의 동의를 물려받으면 안 된다. 게스트는 memberId 가 없어 이 게이트를 안 거친다.
@@ -48,6 +49,14 @@ function writeRecord(memberId: number, record: ConsentRecord) {
   }
 }
 
+function removeRecord(memberId: number) {
+  try {
+    localStorage.removeItem(storageKey(memberId))
+  } catch {
+    /* 메모리의 서버 응답이 이번 세션 동안 우선된다 */
+  }
+}
+
 function readServerVersion(): number {
   try {
     const raw = localStorage.getItem(SERVER_VERSION_KEY)
@@ -65,31 +74,64 @@ interface ConsentState {
   sessionAgreed: Set<number>
   /** 서버가 준 재동의 기준 버전. 저장소가 막혀 있을 때의 메모리 사본. */
   serverVersion: number
+  /** 서버 조회를 마친 회원. 실패해도 로컬 폴백으로 진행할 수 있게 완료로 친다. */
+  hydratedMemberIds: Set<number>
+  /** null은 서버에도 기록이 없음, undefined는 아직 조회 전. */
+  serverRecords: Record<number, MemberConsent | null | undefined>
 
   /** 재동의 기준 버전 = max(1, 서버값). */
   currentVersion: () => number
   updateServerConsentVersion: (version: number) => void
+  hydrate: (memberId: number) => Promise<void>
+  isHydrated: (memberId: number) => boolean
   /** 필수 약관에 현재 버전으로 동의했는가. */
   hasAgreedRequiredTerms: (memberId: number) => boolean
   /**
    * 동의 화면을 띄워야 하는가(iOS AuthManager.requiresTermsConsent).
-   * 이 기기에 기록이 있으면 버전만 본다 — 약관이 개정되면(서버 버전 상승) 재동의.
-   * 기록이 없어도 기존 회원이면 다시 묻지 않는다. 계정이 존재한다는 것 자체가 가입 때
-   * 동의를 거쳤다는 뜻이다 — 동의 기록이 기기에만 남는 지금 구조에서 재설치·기기 변경·
-   * 재로그인마다 동의가 또 뜨던 원인. 서버 저장이 생기면 이 규칙은 서버 기록 조회로 바뀐다.
+   * 서버 조회 성공 후 기록이 없으면 기존 회원도 다시 받는다. 그래야 동의 시각·버전·출처를
+   * 운영 서버에서 증빙할 수 있다. 조회 실패 때만 로컬 기록과 isNewUser를 폴백으로 쓴다.
    */
   requiresConsent: (memberId: number, isNewUser: boolean) => boolean
-  completeConsent: (memberId: number, marketingOptIn: boolean) => void
+  completeConsent: (memberId: number, marketingOptIn: boolean) => Promise<boolean>
   marketingOptIn: (memberId: number) => boolean
-  setMarketingOptIn: (memberId: number, optIn: boolean) => void
+  setMarketingOptIn: (memberId: number, optIn: boolean) => Promise<boolean>
   /** 회원 탈퇴 시 호출. 같은 기기에서 재가입하면 새로 동의받아야 한다. */
   clear: (memberId: number) => void
+}
+
+const hydrationRequests = new Map<number, Promise<void>>()
+
+function cacheServerResponse(memberId: number, response: ConsentResponse) {
+  const version = Math.max(1, response.current_version)
+  try {
+    localStorage.setItem(SERVER_VERSION_KEY, String(version))
+  } catch {
+    /* 메모리 상태는 아래에서 갱신한다 */
+  }
+
+  const record = response.consent
+  // 필수 약관 동의가 있는 서버 기록만 기존 로컬 포맷으로 캐시한다. 마케팅만 동의한
+  // 레거시 회원을 필수 약관 동의자로 오인하면 안 된다.
+  if (record?.terms_version && record.required_terms_agreed_at) {
+    writeRecord(memberId, {
+      version: record.terms_version,
+      agreedAt: record.required_terms_agreed_at,
+      marketingOptIn: record.marketing_opt_in,
+    })
+  } else {
+    // 서버가 원본이다. 서버에 필수 동의 증빙이 없으면 기기의 오래된 값으로
+    // 통과시키지 말고 다음 게이트에서 다시 동의를 받는다.
+    removeRecord(memberId)
+  }
+  return { version, record }
 }
 
 export const useConsentStore = create<ConsentState>((set, get) => ({
   revision: 0,
   sessionAgreed: new Set<number>(),
   serverVersion: readServerVersion(),
+  hydratedMemberIds: new Set<number>(),
+  serverRecords: {},
 
   currentVersion: () => Math.max(1, get().serverVersion),
 
@@ -103,51 +145,121 @@ export const useConsentStore = create<ConsentState>((set, get) => ({
     set((state) => ({ serverVersion: version, revision: state.revision + 1 }))
   },
 
+  hydrate: async (memberId) => {
+    if (get().hydratedMemberIds.has(memberId)) return
+    const pending = hydrationRequests.get(memberId)
+    if (pending) return pending
+
+    const request = (async () => {
+      try {
+        const response = await consentApi.get()
+        const cached = cacheServerResponse(memberId, response)
+        set((state) => ({
+          serverVersion: cached.version,
+          serverRecords: { ...state.serverRecords, [memberId]: cached.record },
+          hydratedMemberIds: new Set(state.hydratedMemberIds).add(memberId),
+          revision: state.revision + 1,
+        }))
+      } catch {
+        // 네트워크 장애가 앱 전체 진입을 막지는 않는다. 이번 실행은 로컬 기록과
+        // is_new_user를 사용하고, 설정에서 저장할 때는 다시 서버를 호출한다.
+        set((state) => ({
+          hydratedMemberIds: new Set(state.hydratedMemberIds).add(memberId),
+          revision: state.revision + 1,
+        }))
+      } finally {
+        hydrationRequests.delete(memberId)
+      }
+    })()
+    hydrationRequests.set(memberId, request)
+    return request
+  },
+
+  isHydrated: (memberId) => get().hydratedMemberIds.has(memberId),
+
   hasAgreedRequiredTerms: (memberId) => {
     if (get().sessionAgreed.has(memberId)) return true
+    const server = get().serverRecords[memberId]
+    if (server !== undefined) {
+      return Boolean(
+        server?.required_terms_agreed_at &&
+          server.terms_version !== null &&
+          server.terms_version >= get().currentVersion(),
+      )
+    }
     const record = readRecord(memberId)
     return record !== null && record.version >= get().currentVersion()
   },
 
   requiresConsent: (memberId, isNewUser) => {
     if (get().sessionAgreed.has(memberId)) return false
+    const server = get().serverRecords[memberId]
+    if (server !== undefined) {
+      if (server?.required_terms_agreed_at && server.terms_version !== null) {
+        return server.terms_version < get().currentVersion()
+      }
+      return true
+    }
     const record = readRecord(memberId)
     if (record) return record.version < get().currentVersion()
     return isNewUser
   },
 
-  completeConsent: (memberId, marketingOptIn) => {
-    writeRecord(memberId, {
-      version: get().currentVersion(),
-      agreedAt: new Date().toISOString(),
-      marketingOptIn,
-    })
-    set((state) => ({
-      revision: state.revision + 1,
-      sessionAgreed: new Set(state.sessionAgreed).add(memberId),
-    }))
+  completeConsent: async (memberId, marketingOptIn) => {
+    try {
+      const response = await consentApi.accept(get().currentVersion(), marketingOptIn)
+      const cached = cacheServerResponse(memberId, response)
+      set((state) => ({
+        serverVersion: cached.version,
+        serverRecords: { ...state.serverRecords, [memberId]: cached.record },
+        hydratedMemberIds: new Set(state.hydratedMemberIds).add(memberId),
+        revision: state.revision + 1,
+        sessionAgreed: new Set(state.sessionAgreed).add(memberId),
+      }))
+      return true
+    } catch {
+      return false
+    }
   },
 
-  marketingOptIn: (memberId) => readRecord(memberId)?.marketingOptIn ?? false,
+  marketingOptIn: (memberId) => {
+    const server = get().serverRecords[memberId]
+    if (server !== undefined) return server?.marketing_opt_in ?? false
+    return readRecord(memberId)?.marketingOptIn ?? false
+  },
 
   /** 설정 화면에서 마케팅 수신만 나중에 켜고 끌 수 있게 분리해 둔다. */
-  setMarketingOptIn: (memberId, optIn) => {
-    const record = readRecord(memberId)
-    if (!record) return
-    writeRecord(memberId, { ...record, marketingOptIn: optIn })
-    set((state) => ({ revision: state.revision + 1 }))
+  setMarketingOptIn: async (memberId, optIn) => {
+    try {
+      const response = await consentApi.updateMarketing(optIn)
+      const cached = cacheServerResponse(memberId, response)
+      set((state) => ({
+        serverVersion: cached.version,
+        serverRecords: { ...state.serverRecords, [memberId]: cached.record },
+        hydratedMemberIds: new Set(state.hydratedMemberIds).add(memberId),
+        revision: state.revision + 1,
+      }))
+      return true
+    } catch {
+      return false
+    }
   },
 
   clear: (memberId) => {
-    try {
-      localStorage.removeItem(storageKey(memberId))
-    } catch {
-      /* 무시 */
-    }
+    removeRecord(memberId)
     set((state) => {
       const next = new Set(state.sessionAgreed)
       next.delete(memberId)
-      return { revision: state.revision + 1, sessionAgreed: next }
+      const hydrated = new Set(state.hydratedMemberIds)
+      hydrated.delete(memberId)
+      const serverRecords = { ...state.serverRecords }
+      delete serverRecords[memberId]
+      return {
+        revision: state.revision + 1,
+        sessionAgreed: next,
+        hydratedMemberIds: hydrated,
+        serverRecords,
+      }
     })
   },
 }))

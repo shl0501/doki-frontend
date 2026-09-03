@@ -55,7 +55,8 @@ final class TermsCache {
     /// 서버 doc_key → 앱 TermsDocument 매핑.
     private static let keyMap: [String: TermsDocument] = [
         "terms_of_service": .termsOfService,
-        "privacy": .privacyPolicy,
+        "privacy_policy": .privacyPolicy,
+        "privacy_consent": .privacyConsent,
         "marketing": .marketing,
     ]
 
@@ -65,6 +66,12 @@ final class TermsCache {
 
     func body(for document: TermsDocument) -> String {
         bodies[document.rawValue] ?? document.body
+    }
+
+    /// 서버 게시본 또는 마지막 정상 캐시에 필수 문서 둘 다 있어야 동의를 저장한다.
+    var requiredDocumentsReady: Bool {
+        bodies[TermsDocument.termsOfService.rawValue] != nil
+            && bodies[TermsDocument.privacyConsent.rawValue] != nil
     }
 
     /// 서버 약관을 받아 캐시를 갱신하고, 재동의 판단에 쓰는 버전도 저장한다.
