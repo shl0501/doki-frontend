@@ -9,12 +9,15 @@ import { create } from 'zustand'
  * 계정별로 저장한다. 한 기기에서 계정을 갈아타면(게스트→로그인, 계정 전환)
  * 남의 동의를 물려받으면 안 된다. 게스트는 memberId 가 없어 이 게이트를 안 거친다.
  *
+ * 재동의 기준 버전은 서버(`GET /api/v1/terms` 의 consent_version)가 원본이고, 아직 못 받아
+ * 왔으면 1 로 본다 — 약관 개정은 서버 DB 에 새 버전 행을 추가하는 것으로 전 사용자 재동의를
+ * 트리거한다. 앱에 상수를 박아 두지 않는다.
+ *
  * zustand 로 감싼 이유는 AuthGate 가 동의 완료 순간 다시 그려져야 해서다 —
  * localStorage 쓰기만으로는 React 에 신호가 없다.
  */
 
-/** 약관 문구가 바뀌어 재동의가 필요해지면 이 값을 올린다. */
-export const CONSENT_CURRENT_VERSION = 1
+const SERVER_VERSION_KEY = 'dokilabs.consent.serverVersion'
 
 interface ConsentRecord {
   version: number
@@ -45,13 +48,37 @@ function writeRecord(memberId: number, record: ConsentRecord) {
   }
 }
 
+function readServerVersion(): number {
+  try {
+    const raw = localStorage.getItem(SERVER_VERSION_KEY)
+    const value = raw === null ? 0 : Number.parseInt(raw, 10)
+    return Number.isFinite(value) ? value : 0
+  } catch {
+    return 0
+  }
+}
+
 interface ConsentState {
   /** 기록이 바뀔 때마다 올라간다. 구독자는 이걸 물어 다시 계산한다. */
   revision: number
   /** 이번 세션에서 동의를 마친 계정(저장 실패 대비 메모리 폴백). */
   sessionAgreed: Set<number>
+  /** 서버가 준 재동의 기준 버전. 저장소가 막혀 있을 때의 메모리 사본. */
+  serverVersion: number
 
+  /** 재동의 기준 버전 = max(1, 서버값). */
+  currentVersion: () => number
+  updateServerConsentVersion: (version: number) => void
+  /** 필수 약관에 현재 버전으로 동의했는가. */
   hasAgreedRequiredTerms: (memberId: number) => boolean
+  /**
+   * 동의 화면을 띄워야 하는가(iOS AuthManager.requiresTermsConsent).
+   * 이 기기에 기록이 있으면 버전만 본다 — 약관이 개정되면(서버 버전 상승) 재동의.
+   * 기록이 없어도 기존 회원이면 다시 묻지 않는다. 계정이 존재한다는 것 자체가 가입 때
+   * 동의를 거쳤다는 뜻이다 — 동의 기록이 기기에만 남는 지금 구조에서 재설치·기기 변경·
+   * 재로그인마다 동의가 또 뜨던 원인. 서버 저장이 생기면 이 규칙은 서버 기록 조회로 바뀐다.
+   */
+  requiresConsent: (memberId: number, isNewUser: boolean) => boolean
   completeConsent: (memberId: number, marketingOptIn: boolean) => void
   marketingOptIn: (memberId: number) => boolean
   setMarketingOptIn: (memberId: number, optIn: boolean) => void
@@ -62,16 +89,36 @@ interface ConsentState {
 export const useConsentStore = create<ConsentState>((set, get) => ({
   revision: 0,
   sessionAgreed: new Set<number>(),
+  serverVersion: readServerVersion(),
+
+  currentVersion: () => Math.max(1, get().serverVersion),
+
+  updateServerConsentVersion: (version) => {
+    if (!Number.isFinite(version) || version === get().serverVersion) return
+    try {
+      localStorage.setItem(SERVER_VERSION_KEY, String(version))
+    } catch {
+      /* 무시 */
+    }
+    set((state) => ({ serverVersion: version, revision: state.revision + 1 }))
+  },
 
   hasAgreedRequiredTerms: (memberId) => {
     if (get().sessionAgreed.has(memberId)) return true
     const record = readRecord(memberId)
-    return record !== null && record.version >= CONSENT_CURRENT_VERSION
+    return record !== null && record.version >= get().currentVersion()
+  },
+
+  requiresConsent: (memberId, isNewUser) => {
+    if (get().sessionAgreed.has(memberId)) return false
+    const record = readRecord(memberId)
+    if (record) return record.version < get().currentVersion()
+    return isNewUser
   },
 
   completeConsent: (memberId, marketingOptIn) => {
     writeRecord(memberId, {
-      version: CONSENT_CURRENT_VERSION,
+      version: get().currentVersion(),
       agreedAt: new Date().toISOString(),
       marketingOptIn,
     })

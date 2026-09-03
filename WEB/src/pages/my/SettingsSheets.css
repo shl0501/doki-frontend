@@ -41,6 +41,123 @@
   color: var(--primary-text);
 }
 
+/* 좌측 "닫기"(iOS topBarLeading) — 우측이 저장/제출인 시트 */
+.settings-sheet__leading {
+  position: absolute;
+  left: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--primary-text);
+}
+
+.settings-sheet__save {
+  font-weight: 700;
+  color: var(--secondary-text);
+}
+
+.settings-sheet__save.is-ready {
+  color: var(--accent-blue);
+}
+
+/* 섹션 제목(iOS section(title)) */
+.settings-sheet__section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-sheet__section h3 {
+  padding-left: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--secondary-text);
+}
+
+.settings-sheet__empty {
+  padding-top: 60px;
+  font-size: 14px;
+  text-align: center;
+  color: var(--secondary-text);
+}
+
+.settings-sheet__row-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--primary-text);
+}
+
+.settings-sheet__row-value {
+  font-size: 14px;
+  color: var(--secondary-text);
+}
+
+/* "차단 해제" 캡슐 — h30 mutedFill accentBlue */
+.settings-sheet__capsule {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--muted-fill);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-blue);
+}
+
+.settings-sheet__company {
+  font-size: 13px;
+  line-height: 1.75;
+  white-space: pre-line;
+  color: var(--primary-text);
+}
+
+/* 공지 행·라이선스 행 — 아이콘 + 제목/부제 + chevron */
+.settings-sheet__notice-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  text-align: left;
+  text-decoration: none;
+}
+
+.settings-sheet__notice-row .settings-sheet__text {
+  flex: 1 1 auto;
+}
+
+/* 공지 본문 */
+.settings-sheet__notice {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-sheet__notice h3 {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--primary-text);
+}
+
+.settings-sheet__notice > span {
+  font-size: 12px;
+  color: var(--secondary-text);
+}
+
+.settings-sheet__notice p {
+  font-size: 14px;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  color: var(--primary-text);
+}
+
+/* 게스트 안내 카드(알림 설정) — mutedFill r16 */
+.settings-sheet__guest-notice {
+  padding: 16px;
+  border-radius: var(--r-row);
+  background: var(--muted-fill);
+  font-size: 13px;
+  color: var(--secondary-text);
+}
+
 .settings-sheet__back {
   position: absolute;
   left: 0;
@@ -185,70 +302,7 @@
   transform: translateX(19px);
 }
 
-/* ---------- 확인/얼럿 다이얼로그 ---------- */
-
-.settings-sheet__dialog-root {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 40px;
-}
-
-.settings-sheet__dialog-scrim {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-}
-
-.settings-sheet__dialog-root[role='alertdialog']::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-}
-
-.settings-sheet__dialog {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  width: 100%;
-  max-width: 300px;
-  padding: 18px 18px 8px;
-  border-radius: var(--r-row);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-card);
-  text-align: center;
-}
-
-.settings-sheet__dialog strong {
-  font-size: 15px;
-  color: var(--primary-text);
-}
-
-.settings-sheet__dialog p {
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--secondary-text);
-}
-
-.settings-sheet__dialog button {
-  height: 42px;
-  margin-top: 2px;
-  border-top: 1px solid var(--border);
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--primary-text);
-}
-
-.settings-sheet__dialog button.is-destructive {
-  color: var(--urgent-red);
-}
+/* 확인/얼럿 다이얼로그는 components/ConfirmDialog 로 승격됐다. */
 
 .settings-sheet__blocking {
   position: fixed;

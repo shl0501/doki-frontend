@@ -1,6 +1,8 @@
+import { useMemo } from 'react'
 import { Sheet } from '../../components/Sheet'
-import { creditPackages } from '../../config/sampleData'
+import { buildCreditPackages } from '../../config/sampleData'
 import { formatNumber } from '../../domain/korean'
+import { useRemoteConfigStore } from '../../stores/remoteConfigStore'
 import './RechargeSheet.css'
 
 /**
@@ -17,6 +19,9 @@ interface RechargeSheetProps {
 }
 
 export function RechargeSheet({ open, balance, onClose, onPurchase }: RechargeSheetProps) {
+  // 패키지 크레딧·가격은 서버 app_config(price.credit_package_*)가 원본이다.
+  const configValues = useRemoteConfigStore((state) => state.values)
+  const creditPackages = useMemo(() => buildCreditPackages(configValues), [configValues])
   return (
     <Sheet open={open} onClose={onClose} title="크레딧 충전" detent="medium">
       <div className="recharge">

@@ -1,0 +1,58 @@
+/* iOS .alert 대응 모달 — 설정 시트·프로필·신고 시트가 같이 쓴다 */
+
+.confirm-dialog-root {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 40px;
+}
+
+.confirm-dialog__scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.confirm-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  max-width: 300px;
+  padding: 18px 18px 8px;
+  border-radius: var(--r-row);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+}
+
+.confirm-dialog strong {
+  font-size: 15px;
+  color: var(--primary-text);
+}
+
+.confirm-dialog p {
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-line;
+  color: var(--secondary-text);
+}
+
+.confirm-dialog button {
+  height: 42px;
+  margin-top: 2px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--primary-text);
+}
+
+.confirm-dialog button.is-destructive {
+  color: var(--urgent-red);
+}

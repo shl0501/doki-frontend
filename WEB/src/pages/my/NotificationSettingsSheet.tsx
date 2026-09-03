@@ -44,6 +44,10 @@ export function NotificationSettingsSheet({ open, onClose }: NotificationSetting
         </div>
 
         <div className="settings-sheet__stack">
+          {/* 게스트는 계정이 없어 마케팅 수신을 관리할 수 없다. 이유를 보여 준다(iOS guestNotice). */}
+          {!member && (
+            <p className="settings-sheet__guest-notice">로그인하면 마케팅 수신 설정을 관리할 수 있어요</p>
+          )}
           {member && (
             <div className="settings-sheet__card settings-sheet__toggle-row">
               <span className="settings-sheet__text">

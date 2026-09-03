@@ -49,68 +49,110 @@ export interface SettingsDetailSection {
   items: SettingsDetailItem[]
 }
 
-/** SampleData.subscriptionPlans */
-export const subscriptionPlans: SubscriptionPlan[] = [
-  {
-    id: 'free',
-    name: '무료',
-    priceLabel: '0원',
-    periodLabel: null,
-    tagline: '가볍게 시작하기',
-    dailyCredits: 10,
-    badge: null,
-    highlight: false,
-    hue: 0.0,
-    features: ['출석 크레딧 매일 10', '영상통화 미리보기 1분', '채팅 하루 30메시지', '기본 캐릭터 3명'],
-  },
-  {
-    id: 'light',
-    name: '라이트',
-    priceLabel: '₩5,900',
-    periodLabel: '/월',
-    tagline: '매일 즐기는',
-    dailyCredits: 40,
-    badge: '인기',
-    highlight: false,
-    hue: 0.55,
-    features: [
-      '출석 크레딧 매일 40',
-      '가입 보너스 +300',
-      '영상통화 하루 10분',
-      '채팅 무제한',
-      '전체 캐릭터 · HD 화질',
-      '광고 제거',
-    ],
-  },
-  {
-    id: 'premium',
-    name: '프리미엄',
-    priceLabel: '₩12,900',
-    periodLabel: '/월',
-    tagline: '제한 없이 전부',
-    dailyCredits: 100,
-    badge: '추천',
-    highlight: true,
-    hue: 0.78,
-    features: [
-      '출석 크레딧 매일 100',
-      '월 보너스 +1,000',
-      '영상통화 무제한 · 우선연결',
-      '채팅 무제한',
-      '전체 + 독점 캐릭터',
-      'HD 화질 + 보이스',
-      '광고 제거',
-    ],
-  },
-]
+/* ---------------------------------------------------------------------------
+ * 가격·크레딧 수치는 서버 app_config(price.*)가 원본이다. 상수로 박아 두지 않는다
+ * (iOS Models.swift `subscriptionPlans`/`creditPackages` 는 PricingConfig/RemoteConfig 를 읽는다).
+ * 순수 함수라 원격 설정 값 맵을 인자로 받는다 — 화면은 `useRemoteConfigStore(s => s.values)` 로 넘긴다.
+ * ------------------------------------------------------------------------- */
 
-/** SampleData.creditPackages */
-export const creditPackages: CreditPackage[] = [
-  { id: 0, credits: 100, price: '1,200원', badge: null },
-  { id: 1, credits: 300, price: '3,300원', badge: '인기' },
-  { id: 2, credits: 500, price: '5,000원', badge: null },
-  { id: 3, credits: 1000, price: '9,500원', badge: '베스트' },
-]
+type ConfigValues = Record<string, string>
+
+function intOf(values: ConfigValues, key: string, fallback = 0): number {
+  const raw = values[key]
+  if (raw === undefined) return fallback
+  const value = Number.parseInt(raw, 10)
+  return Number.isFinite(value) ? value : fallback
+}
+
+/** `price.*` — 값이 없으면 0(가격을 앱에 박지 않는다는 원칙). */
+function priceOf(values: ConfigValues, key: string): number {
+  return intOf(values, `price.${key}`)
+}
+
+function wonLabel(values: ConfigValues, key: string): string {
+  return `₩${priceOf(values, key).toLocaleString('ko-KR')}`
+}
+
+/** SampleData.subscriptionPlans */
+export function buildSubscriptionPlans(values: ConfigValues): SubscriptionPlan[] {
+  const freeDaily = priceOf(values, 'plan_free_daily_credits')
+  const previewMinutes = intOf(values, 'plan.call_preview_minutes', 1)
+  const freeChatDaily = intOf(values, 'plan.free_chat_daily_messages', 30)
+  const freeCharacters = intOf(values, 'plan.free_character_count', 3)
+  const lightMinutes = intOf(values, 'plan.light_call_minutes_daily', 10)
+  const lightBonus = intOf(values, 'plan.light_signup_bonus')
+  const premiumBonus = intOf(values, 'plan.premium_monthly_bonus')
+  const lightDaily = priceOf(values, 'plan_light_daily_credits')
+  const premiumDaily = priceOf(values, 'plan_premium_daily_credits')
+  return [
+    {
+      id: 'free',
+      name: '무료',
+      priceLabel: '0원',
+      periodLabel: null,
+      tagline: '가볍게 시작하기',
+      dailyCredits: freeDaily,
+      badge: null,
+      highlight: false,
+      hue: 0.0,
+      features: [
+        `출석 크레딧 매일 ${freeDaily}`,
+        `영상통화 미리보기 ${previewMinutes}분`,
+        `채팅 하루 ${freeChatDaily}메시지`,
+        `기본 캐릭터 ${freeCharacters}명`,
+      ],
+    },
+    {
+      id: 'light',
+      name: '라이트',
+      priceLabel: wonLabel(values, 'plan_light_monthly'),
+      periodLabel: '/월',
+      tagline: '매일 즐기는',
+      dailyCredits: lightDaily,
+      badge: '인기',
+      highlight: false,
+      hue: 0.55,
+      features: [
+        `출석 크레딧 매일 ${lightDaily}`,
+        `가입 보너스 +${lightBonus.toLocaleString('ko-KR')}`,
+        `영상통화 하루 ${lightMinutes}분`,
+        '채팅 무제한',
+        '전체 캐릭터 · HD 화질',
+        '광고 제거',
+      ],
+    },
+    {
+      id: 'premium',
+      name: '프리미엄',
+      priceLabel: wonLabel(values, 'plan_premium_monthly'),
+      periodLabel: '/월',
+      tagline: '제한 없이 전부',
+      dailyCredits: premiumDaily,
+      badge: '추천',
+      highlight: true,
+      hue: 0.78,
+      features: [
+        `출석 크레딧 매일 ${premiumDaily}`,
+        `월 보너스 +${premiumBonus.toLocaleString('ko-KR')}`,
+        '영상통화 무제한 · 우선연결',
+        '채팅 무제한',
+        '전체 + 독점 캐릭터',
+        'HD 화질 + 보이스',
+        '광고 제거',
+      ],
+    },
+  ]
+}
+
+/** SampleData.creditPackages — credit_package_{1..4}_credits / _won */
+export function buildCreditPackages(values: ConfigValues): CreditPackage[] {
+  return [1, 2, 3, 4].map((index) => ({
+    id: index - 1,
+    credits: priceOf(values, `credit_package_${index}_credits`),
+    price: `${priceOf(values, `credit_package_${index}_won`).toLocaleString('ko-KR')}원`,
+    badge: index === 2 ? '인기' : index === 4 ? '베스트' : null,
+  }))
+}
 
 /**
  * SampleData.settingsMenuItems — 순서·id 까지 iOS 그대로.
@@ -129,9 +171,9 @@ export const settingsDetailSections: SettingsDetailSection[] = [
     id: 'account',
     title: '알림 및 계정',
     items: [
-      { id: 0, title: '알림 설정', subtitle: '새 메시지, 좋아요 알림', icon: 'notifications' },
-      { id: 1, title: '계정 설정', subtitle: '프로필, 비밀번호, 보안', icon: 'person' },
-      { id: 2, title: '개인정보 보호', subtitle: '데이터 처리 및 개인정보 설정', icon: 'settings' },
+      { id: 0, title: '알림 설정', subtitle: '마케팅 수신, 푸시 알림 관리', icon: 'notifications' },
+      { id: 1, title: '계정 설정', subtitle: '프로필 수정, 로그아웃, 회원 탈퇴', icon: 'person' },
+      { id: 2, title: '개인정보 보호', subtitle: '개인정보처리방침 확인', icon: 'settings' },
       { id: 3, title: '차단 목록', subtitle: '차단한 캐릭터 관리', icon: 'close' },
     ],
   },
@@ -147,7 +189,6 @@ export const settingsDetailSections: SettingsDetailSection[] = [
     id: 'appInfo',
     title: '앱 정보',
     items: [
-      { id: 6, title: '언어', subtitle: null, icon: null },
       { id: 7, title: '앱 정보', subtitle: null, icon: null },
       { id: 8, title: '약관 및 정책', subtitle: null, icon: null },
     ],

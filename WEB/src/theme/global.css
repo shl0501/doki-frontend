@@ -128,6 +128,49 @@ p {
   overflow: hidden;
 }
 
+/* 엣지 스와이프 뒤로가기 — 들어오는 화면이 왼쪽에서 밀려 든다 (iOS easeInOut 0.22).
+ * 나가는 화면은 즉시 언마운트라 애니메이션할 대상이 없다. */
+@keyframes edge-back-in {
+  from {
+    transform: translateX(-22%);
+    opacity: 0.6;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.app-canvas.is-edge-back .app-screen {
+  animation: edge-back-in 0.22s ease-in-out;
+}
+
+/* 루트 게이트(강제 업데이트·로그인·약관·프로필·앱) 교체 — iOS .animation(.easeInOut(0.2)).
+ * 진짜 크로스페이드가 아니라 들어오는 게이트의 0.2s 페이드인 근사다. */
+@keyframes gate-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.root-gate {
+  display: contents;
+}
+
+.root-gate > * {
+  animation: gate-fade 0.2s ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-canvas.is-edge-back .app-screen,
+  .root-gate > * {
+    animation: none;
+  }
+}
+
 /* ---------- Material Symbols ---------- */
 .ms {
   font-family: 'Material Symbols Rounded';

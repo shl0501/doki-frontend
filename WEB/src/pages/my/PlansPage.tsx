@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { ScreenHeader } from '../../components/ScreenHeader'
-import { subscriptionPlans, type SubscriptionPlan } from '../../config/sampleData'
+import { buildSubscriptionPlans, type SubscriptionPlan } from '../../config/sampleData'
+import { useRemoteConfigStore } from '../../stores/remoteConfigStore'
 import './PlansPage.css'
 
 /**
@@ -21,9 +22,13 @@ export default function PlansPage() {
   const [currentPlanId, setCurrentPlanId] = useState('free')
   const [selectedPlanId, setSelectedPlanId] = useState('premium')
 
+  // 가격·크레딧은 서버 app_config(price.*)가 원본 — 없으면 ₩0/0 으로 보인다(iOS 동일).
+  const configValues = useRemoteConfigStore((state) => state.values)
+  const subscriptionPlans = useMemo(() => buildSubscriptionPlans(configValues), [configValues])
+
   const selected = useMemo(
     () => subscriptionPlans.find((plan) => plan.id === selectedPlanId) ?? subscriptionPlans[0],
-    [selectedPlanId],
+    [subscriptionPlans, selectedPlanId],
   )
   const isCurrent = selectedPlanId === currentPlanId
 

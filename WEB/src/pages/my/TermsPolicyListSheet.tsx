@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { Sheet } from '../../components/Sheet'
 import { ALL_TERMS_DOCUMENTS, type TermsDocumentDef } from '../../domain/termsDocuments'
+import { useTermsStore } from '../../stores/termsStore'
 import './SettingsSheets.css'
 
 /**
  * 설정 > 약관 및 정책 — iOS `TermsPolicyListView` 대응.
- * 목록 → 본문을 시트 안 2단계 상태로 오간다(iOS NavigationStack 푸시).
+ * 목록 → 본문을 시트 안 2단계 상태로 오간다(iOS NavigationStack 푸시). 본문은 서버 캐시 → 번들.
  */
 interface TermsPolicyListSheetProps {
   open: boolean
@@ -15,6 +16,7 @@ interface TermsPolicyListSheetProps {
 
 export function TermsPolicyListSheet({ open, onClose }: TermsPolicyListSheetProps) {
   const [presented, setPresented] = useState<TermsDocumentDef | null>(null)
+  const body = useTermsStore((state) => (presented ? state.bodies[presented.id] : undefined))
 
   const close = () => {
     setPresented(null)
@@ -42,7 +44,7 @@ export function TermsPolicyListSheet({ open, onClose }: TermsPolicyListSheetProp
         </div>
 
         {presented ? (
-          <div className="settings-sheet__doc">{presented.body}</div>
+          <div className="settings-sheet__doc">{body ?? presented.body}</div>
         ) : (
           <div className="settings-sheet__stack">
             {ALL_TERMS_DOCUMENTS.map((document) => (

@@ -1,6 +1,8 @@
+import { useRef } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { BottomTabBar } from './BottomTabBar'
 import { Toast } from './Toast'
+import { useEdgeSwipeBack } from '../hooks/useEdgeSwipeBack'
 
 /**
  * 고정 모바일 캔버스 + 탭바. iOS `ContentView` 의 VStack 구조 대응.
@@ -40,9 +42,12 @@ export function AppShell() {
   const { pathname } = useLocation()
   const overlays = overlaysBottomBar(pathname)
   const showsBar = overlays || !hidesBottomBar(pathname)
+  const canvasRef = useRef<HTMLDivElement>(null)
+  // 왼쪽 가장자리 스와이프 → 뒤로 (iOS HIG 제스처). 목적지는 domain/edgeBack.ts.
+  useEdgeSwipeBack(canvasRef)
 
   return (
-    <div className="app-canvas">
+    <div className="app-canvas" ref={canvasRef}>
       <div className={`app-screen${ownsScroll(pathname) ? ' app-screen--fixed' : ''}`}>
         <Outlet />
       </div>

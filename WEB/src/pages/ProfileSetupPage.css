@@ -1,0 +1,44 @@
+/* 가입 직후 프로필 입력 (iOS ProfileSetupView) — 라이트 셸 */
+
+.profile-setup {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0 24px;
+  background: var(--background);
+}
+
+.profile-setup__title {
+  padding: 32px 0 28px;
+}
+
+.profile-setup__title h1 {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--primary-text);
+}
+
+.profile-setup__title p {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--secondary-text);
+}
+
+/* 시작하기: h54 캡슐 accentBlue, 비활성 secondaryText 0.4 */
+.profile-setup__cta {
+  flex: none;
+  height: 54px;
+  margin-bottom: 12px;
+  border-radius: var(--r-pill);
+  background: var(--accent-blue);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  transition: background 0.15s ease-in-out;
+}
+
+.profile-setup__cta:disabled {
+  background: color-mix(in srgb, var(--secondary-text) 40%, transparent);
+}

@@ -1,27 +1,53 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { systemApi } from '../../api/systemApi'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Icon } from '../../components/Icon'
 import { ScreenHeader } from '../../components/ScreenHeader'
+import { TermsDocumentSheet } from '../../components/TermsDocumentSheet'
 import { AccountSettingsSheet } from './AccountSettingsSheet'
+import { AppInfoSheet } from './AppInfoSheet'
+import { BlockedListSheet } from './BlockedListSheet'
+import { NoticeListSheet } from './NoticeListSheet'
 import { NotificationSettingsSheet } from './NotificationSettingsSheet'
 import { TermsPolicyListSheet } from './TermsPolicyListSheet'
 import { settingsDetailSections } from '../../config/sampleData'
 import { useAuthStore } from '../../stores/authStore'
+import { remoteConfig } from '../../stores/remoteConfigStore'
 import './SettingsDetailPage.css'
 
 /**
- * 설정 상세. iOS `SettingsDetailView` 대응.
+ * 설정 상세. iOS `SettingsDetailView` 대응 — 행 8종이 전부 시트/메일로 이어진다.
  *
- * 아직 항목별 화면이 다 없어서 되는 것부터 잇는다(iOS 와 같은 제목 매칭):
- * 약관 및 정책 / 계정 설정 / 알림 설정 → 시트, 나머지는 no-op.
+ * 헤더 우측: 게스트에게 "로그아웃"은 어색하다 — 로그인 화면으로 보내는 버튼이다. 회원은 오터치
+ * 한 번에 세션이 날아가지 않게 한 번 묻는다(iOS alert).
  */
 export default function SettingsDetailPage() {
   const navigate = useNavigate()
+  const status = useAuthStore((state) => state.status)
   const signOut = useAuthStore((state) => state.signOut)
+  const isGuest = status === 'guest'
 
   const [showsTermsPolicies, setShowsTermsPolicies] = useState(false)
   const [showsAccountSettings, setShowsAccountSettings] = useState(false)
   const [showsNotificationSettings, setShowsNotificationSettings] = useState(false)
+  const [showsBlockedList, setShowsBlockedList] = useState(false)
+  const [showsNotices, setShowsNotices] = useState(false)
+  const [showsAppInfo, setShowsAppInfo] = useState(false)
+  const [showsPrivacyDoc, setShowsPrivacyDoc] = useState(false)
+  const [showsSignOutConfirm, setShowsSignOutConfirm] = useState(false)
+
+  const leave = () => {
+    signOut()
+    navigate('/login', { replace: true })
+  }
+
+  /** 고객센터 — 문의 메일을 연다. 주소는 서버 설정(app_config)이 원본이다. */
+  const openSupportMail = () => {
+    const email = remoteConfig.string('support_email', systemApi.fallbackSupportEmail)
+    const subject = encodeURIComponent('dokilabs 문의')
+    window.location.assign(`mailto:${email}?subject=${subject}`)
+  }
 
   const openByTitle = (title: string) => {
     switch (title) {
@@ -34,6 +60,21 @@ export default function SettingsDetailPage() {
       case '알림 설정':
         setShowsNotificationSettings(true)
         break
+      case '차단 목록':
+        setShowsBlockedList(true)
+        break
+      case '공지사항':
+        setShowsNotices(true)
+        break
+      case '앱 정보':
+        setShowsAppInfo(true)
+        break
+      case '개인정보 보호':
+        setShowsPrivacyDoc(true)
+        break
+      case '고객센터':
+        openSupportMail()
+        break
       default:
         break
     }
@@ -44,16 +85,19 @@ export default function SettingsDetailPage() {
       <ScreenHeader
         title="설정"
         right={
-          <button
-            type="button"
-            className="settings-detail__signout"
-            onClick={() => {
-              signOut()
-              navigate('/login', { replace: true })
-            }}
-          >
-            로그아웃
-          </button>
+          isGuest ? (
+            <button type="button" className="settings-detail__login" onClick={leave}>
+              로그인하기
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="settings-detail__signout"
+              onClick={() => setShowsSignOutConfirm(true)}
+            >
+              로그아웃
+            </button>
+          )
         }
       />
 
@@ -86,14 +130,28 @@ export default function SettingsDetailPage() {
         ))}
       </div>
 
-      <TermsPolicyListSheet open={showsTermsPolicies} onClose={() => setShowsTermsPolicies(false)} />
-      <AccountSettingsSheet
-        open={showsAccountSettings}
-        onClose={() => setShowsAccountSettings(false)}
+      <ConfirmDialog
+        open={showsSignOutConfirm}
+        title="로그아웃할까요?"
+        message="다시 로그인하면 이어서 쓸 수 있어요."
+        actions={[
+          { label: '로그아웃', destructive: true, onClick: leave },
+          { label: '취소', cancel: true, onClick: () => setShowsSignOutConfirm(false) },
+        ]}
       />
+
+      <TermsPolicyListSheet open={showsTermsPolicies} onClose={() => setShowsTermsPolicies(false)} />
+      <AccountSettingsSheet open={showsAccountSettings} onClose={() => setShowsAccountSettings(false)} />
       <NotificationSettingsSheet
         open={showsNotificationSettings}
         onClose={() => setShowsNotificationSettings(false)}
+      />
+      <BlockedListSheet open={showsBlockedList} onClose={() => setShowsBlockedList(false)} />
+      <NoticeListSheet open={showsNotices} onClose={() => setShowsNotices(false)} />
+      <AppInfoSheet open={showsAppInfo} onClose={() => setShowsAppInfo(false)} />
+      <TermsDocumentSheet
+        document={showsPrivacyDoc ? 'privacyPolicy' : null}
+        onClose={() => setShowsPrivacyDoc(false)}
       />
     </div>
   )

@@ -13,8 +13,10 @@ import { settingsMenuItems } from '../../config/sampleData'
 import { GIRLFRIEND_STAGE } from '../../config/constants'
 import { formatNumber } from '../../domain/korean'
 import { mergeInterested, type InterestedCharacter } from '../../domain/interestedCharacters'
+import { GuestGate } from '../../components/GuestGate'
 import { useAuthStore } from '../../stores/authStore'
 import { morningCallTotalLabel, morningCallPriceLabel, useMorningCallStore } from '../../stores/morningCallStore'
+import { useRemoteConfigStore, useRemoteString } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import './MyPage.css'
 
@@ -22,12 +24,29 @@ import './MyPage.css'
  * MY 탭. iOS `SettingsView` 대응.
  *
  * 크레딧 잔액은 `/members/me` 가 유일한 출처다 — 별도 credits API 는 iOS 도 안 쓴다.
- * 멤버십 배너·충전 시트·설정 메뉴는 SampleData 목업이고, 모닝콜은 로컬 저장이다.
+ * 멤버십 배너 문구·가격은 서버 app_config 가 원본이고, 충전 시트·설정 메뉴는 SampleData 목업,
+ * 모닝콜은 로컬 저장이다.
  *
- * **로그아웃 행은 웹에서 추가한 것이다.** iOS 는 설정 상세 화면 우상단에 있는데,
- * 브라우저에는 앱을 지우는 행위가 없어 여기서도 나갈 길이 필요하다.
+ * 게스트에게는 이 탭에 보여 줄 것이 없다. 좋아요·관심 캐릭터·멤버십은 전부 계정에 매달린
+ * 것이라, 빈 목록을 늘어놓으면 기능이 고장난 것처럼 보인다. 대신 왜 비어 있는지와 무엇을
+ * 하면 되는지만 한가운데에 둔다(iOS guestGate) — 그리고 `/members/me`·`/likes/*`·`/following`
+ * 을 아예 부르지 않는다.
  */
 export default function MyPage() {
+  const authStatus = useAuthStore((state) => state.status)
+  if (authStatus === 'guest') {
+    return (
+      <GuestGate
+        variant="panel"
+        title="로그인할까요?"
+        body={'좋아요와 관심 캐릭터, 대화 기록은\n계정에 저장돼요.'}
+      />
+    )
+  }
+  return <MemberBody />
+}
+
+function MemberBody() {
   const navigate = useNavigate()
 
   const authStatus = useAuthStore((state) => state.status)
@@ -44,6 +63,15 @@ export default function MyPage() {
   const [likedGallery, setLikedGallery] = useState<LikedGalleryMedia[]>([])
   const [showRecharge, setShowRecharge] = useState(false)
   const [viewer, setViewer] = useState<{ items: LikedMediaItem[]; index: number } | null>(null)
+
+  // 배너 부제·프리미엄 일일 크레딧은 서버 설정(copy.membership_banner_subtitle / price.plan_premium_daily_credits).
+  const premiumDaily = useRemoteConfigStore((state) => state.values['price.plan_premium_daily_credits'] ?? '0')
+  const membershipSubtitle = useRemoteString(
+    'copy.membership_banner_subtitle',
+    `매일 ${premiumDaily} 크레딧 · 무제한 영상통화`,
+  )
+  // 모닝콜 가격은 원격 설정이라 값이 바뀌면 다시 계산되도록 values 를 구독한다.
+  useRemoteConfigStore((state) => state.values)
 
   /* ------------------------------ 로드 ------------------------------ */
 
@@ -190,7 +218,7 @@ export default function MyPage() {
         </span>
         <span className="my__membership-text">
           <strong>프리미엄 멤버십</strong>
-          <span>매일 100 크레딧 · 무제한 영상통화</span>
+          <span>{membershipSubtitle}</span>
         </span>
         <Icon name="chevron_right" size={14} bold />
       </button>
@@ -226,7 +254,7 @@ export default function MyPage() {
                     : '캐릭터마다 따로 신청해요'}
                 </span>
               </span>
-              <span className="my__morning-tag">{morningCallPriceLabel}</span>
+              <span className="my__morning-tag">{morningCallPriceLabel()}</span>
             </>
           )}
         </button>

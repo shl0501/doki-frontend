@@ -17,9 +17,14 @@ export interface AuthMember {
   nickname: string | null
 }
 
-/** AuthAPI.GoogleAuthResponse — guest/google/kakao/apple 이 모두 같은 모양이다. */
+/** AuthAPI.GoogleAuthResponse — guest/google/kakao/apple/refresh 가 모두 같은 모양이다. */
 export interface AuthSession {
   access_token: string
+  /**
+   * 액세스 토큰(7일)이 만료됐을 때 세션을 이어 줄 열쇠(14일, 회전식).
+   * 서버가 안 실으면 없다 — 그때는 만료 시 재로그인뿐이다(iOS 와 동일).
+   */
+  refresh_token?: string | null
   is_new_user: boolean
   member: AuthMember
 }
@@ -167,8 +172,19 @@ export interface MemberMe {
   id: number
   email: string | null
   nickname: string | null
+  /** "yyyy-MM-dd". 가입 프로필에서 받는다. */
+  birth_date?: string | null
+  /** "female" | "male" | "other" 등 서버 문자열 그대로. */
+  gender?: string | null
   credit_balance: number
   following_count: number
+}
+
+/** MemberAPI.updateProfile 요청 본문. 빈 필드는 보내지 않는다. */
+export interface MemberProfileUpdate {
+  nickname?: string
+  birth_date?: string
+  gender?: string
 }
 
 /* ------------------------------- likes ------------------------------ */

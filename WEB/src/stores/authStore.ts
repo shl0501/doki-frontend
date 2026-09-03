@@ -3,7 +3,9 @@ import { authApi } from '../api/authApi'
 import { guestSession } from '../api/guestSession'
 import { memberApi } from '../api/memberApi'
 import { tokenStore } from '../api/tokenStore'
+import { resetGuestGates } from '../domain/guestGates'
 import { useConsentStore } from './consentStore'
+import { useStageStore } from './stageStore'
 import type { AuthMember, AuthSession } from '../api/types'
 
 /**
@@ -29,13 +31,29 @@ interface AuthState {
   /** 회원 탈퇴. 서버 삭제가 성공해야만 로컬 정리·로그아웃한다(iOS AuthManager.deleteAccount). */
   deleteAccount: () => Promise<boolean>
   clearError: () => void
-  /** 멤버 토큰이 만료돼 게스트로 조용히 강등될 때. */
-  demoteToGuest: () => void
+  /** 프로필 저장 성공. 게이트가 닫히도록 회원 정보를 갱신하고 신규 표시를 지운다(iOS applyProfile). */
+  applyProfile: (nickname: string) => void
 }
 
-function applySession(session: AuthSession): void {
-  tokenStore.save(session, false)
+/** 주인이 바뀌면 관계 캐시를 비운다(iOS TokenStore.save 의 switched 분기). */
+function applySession(session: AuthSession, asGuest = false): void {
+  const switched = tokenStore.member?.id !== session.member.id
+  tokenStore.save(session, asGuest)
+  if (switched) useStageStore.getState().clear()
 }
+
+/** 로그인 성공 공통 — 게스트로 세어 둔 체험 분량을 지운다. 남겨 두면 계정을 만들고 들어와도 같은 벽이 선다. */
+function memberState(session: AuthSession) {
+  resetGuestGates()
+  return {
+    status: 'member' as const,
+    member: session.member,
+    isNewUser: session.is_new_user,
+    isLoading: false,
+  }
+}
+
+let sessionEndedSubscribed = false
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   status: 'booting',
@@ -45,8 +63,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   errorMessage: null,
 
   bootstrap: () => {
+    // 회원 세션이 리프레시까지 실패해 끝나면 로그인 화면으로 보낸다(게스트 강등 금지).
+    if (!sessionEndedSubscribed) {
+      sessionEndedSubscribed = true
+      guestSession.onSessionEnded(() => {
+        useStageStore.getState().clear()
+        set({ status: 'signedOut', member: null, isNewUser: false })
+      })
+    }
+
+    // 게스트 플래그를 먼저 본다. 게스트도 세션 토큰을 저장하므로 토큰 유무로
+    // 먼저 가르면 게스트가 로그인 회원으로 오인된다(iOS AuthManager.bootstrap).
+    if (tokenStore.isGuest) {
+      set({ status: 'guest', member: null })
+      // 이전 실행에서 게스트로 들어왔지만 토큰이 없는 경우 보충한다.
+      void guestSession.ensure()
+      return
+    }
     const token = tokenStore.accessToken
-    if (token && !tokenStore.isGuest) {
+    if (token) {
+      resetGuestGates()
       set({
         status: 'member',
         member: tokenStore.member,
@@ -54,18 +90,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       })
       return
     }
-    if (tokenStore.isGuest) {
-      set({ status: 'guest', member: null })
-      // 이전 실행에서 게스트로 들어왔지만 토큰이 없는 경우 보충한다.
-      void guestSession.ensure()
-      return
-    }
     set({ status: 'signedOut', member: null })
   },
 
   continueAsGuest: async () => {
     set({ errorMessage: null, isLoading: true })
+    const wasMember = tokenStore.member !== null && !tokenStore.isGuest
     tokenStore.isGuest = true
+    if (wasMember) useStageStore.getState().clear()
     // 대화 목록·이력 API 는 토큰이 없으면 401 이라 게스트도 세션을 발급받는다.
     await guestSession.ensure()
     set({ status: 'guest', member: null, isNewUser: false, isLoading: false })
@@ -76,12 +108,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const session = await authApi.exchangeGoogleIdToken(idToken)
       applySession(session)
-      set({
-        status: 'member',
-        member: session.member,
-        isNewUser: session.is_new_user,
-        isLoading: false,
-      })
+      set(memberState(session))
       return true
     } catch (error) {
       set({
@@ -97,12 +124,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const session = await authApi.exchangeKakaoToken(accessToken)
       applySession(session)
-      set({
-        status: 'member',
-        member: session.member,
-        isNewUser: session.is_new_user,
-        isLoading: false,
-      })
+      set(memberState(session))
       return true
     } catch (error) {
       set({
@@ -115,6 +137,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   signOut: () => {
     tokenStore.clear()
+    useStageStore.getState().clear()
     set({ status: 'signedOut', member: null, isNewUser: false, errorMessage: null })
   },
 
@@ -130,20 +153,34 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // 같은 기기에서 재가입하면 새로 동의받아야 한다.
     if (memberId !== null) useConsentStore.getState().clear(memberId)
     tokenStore.clear()
+    useStageStore.getState().clear()
     set({ status: 'signedOut', member: null, isNewUser: false, errorMessage: null })
     return true
   },
 
   clearError: () => set({ errorMessage: null }),
 
-  demoteToGuest: () => {
-    tokenStore.clear()
-    tokenStore.isGuest = true
-    set({ status: 'guest', member: null, isNewUser: false })
-    void guestSession.ensure()
+  applyProfile: (nickname) => {
+    const member = get().member
+    if (!member) return
+    const updated: AuthMember = { ...member, nickname }
+    tokenStore.member = updated
+    tokenStore.isNewUser = false
+    set({ member: updated, isNewUser: false })
   },
 }))
 
 export function useIsGuest(): boolean {
   return useAuthStore((state) => state.status === 'guest')
+}
+
+/**
+ * 프로필 입력 화면은 **처음 가입한 계정**에만 뜬다(iOS AuthManager.needsProfileSetup).
+ *
+ * 닉네임 유무만 보면 기존 계정도 재로그인 때마다 붙잡힌다 — 기존 계정은
+ * [설정 > 계정 설정 > 프로필 수정]으로 언제든 채울 수 있으니 가입 때 한 번이면 된다.
+ */
+export function needsProfileSetup(state: Pick<AuthState, 'status' | 'isNewUser' | 'member'>): boolean {
+  if (state.status !== 'member' || !state.isNewUser || !state.member) return false
+  return (state.member.nickname ?? '').trim().length === 0
 }

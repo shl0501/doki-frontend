@@ -55,6 +55,7 @@
   margin-top: 10px;
   font-size: 16px;
   line-height: 1.55;
+  white-space: pre-line; /* 태그라인은 서버 문구라 \n 으로 줄을 나눈다 */
   color: rgba(255, 255, 255, 0.9);
 }
 
@@ -127,6 +128,9 @@
 }
 
 .login__terms {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   padding: 0 44px;
   margin-top: 14px;
   font-size: 11px;
@@ -134,9 +138,23 @@
   color: rgba(255, 255, 255, 0.55);
 }
 
-/* 약관 링크 — iOS 마크다운 링크(doc://) 대응. 밑줄로 눌린다는 걸 알린다. */
-.login__terms button {
+.login__terms-links {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.login__terms-links span {
   font-size: 11px;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+/* 약관 링크 — 밑줄 semibold, 좌우 6 + 최소 높이 44(HIG 터치 크기) */
+.login__terms-links button {
+  min-height: 44px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
   color: rgba(255, 255, 255, 0.8);
   text-decoration: underline;
 }
@@ -193,12 +211,29 @@
   inset: 0;
   z-index: 2;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+/* .ultraThinMaterial 카드 — 반투명 + 블러 */
+.login__loading-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 12px;
-  background: rgba(0, 0, 0, 0.45);
+  padding: 24px;
+  border-radius: var(--r-row);
+  background: rgba(40, 42, 48, 0.55);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
   color: #fff;
   font-size: 14px;
   font-weight: 600;
+}
+
+.spinner--large {
+  width: 28px;
+  height: 28px;
+  border-width: 3px;
 }

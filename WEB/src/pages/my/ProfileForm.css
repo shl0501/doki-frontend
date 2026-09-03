@@ -1,0 +1,70 @@
+/* 프로필 입력 3필드 (iOS ProfileSetupView / ProfileEditView) */
+
+.profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.profile-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.profile-form__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--secondary-text);
+}
+
+/* TextField: h52 r16 surface + border, 포커스 시 accentBlue */
+.profile-form__input {
+  height: 52px;
+  padding: 0 16px;
+  border-radius: var(--r-row);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--primary-text);
+}
+
+.profile-form__input::placeholder {
+  font-weight: 400;
+  color: var(--secondary-text);
+}
+
+.profile-form__input:focus {
+  outline: none;
+  border-color: var(--accent-blue);
+}
+
+/* DatePicker(.compact) — 브라우저 네이티브 날짜 입력 */
+.profile-form__date {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 성별 3택 캡슐: h44, 선택 accentBlue 흰 글자, 비선택 surface + border */
+.profile-form__genders {
+  display: flex;
+  gap: 8px;
+}
+
+.profile-form__gender {
+  flex: 1 1 0;
+  height: 44px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--primary-text);
+}
+
+.profile-form__gender.is-selected {
+  background: var(--accent-blue);
+  border-color: transparent;
+  color: #fff;
+}

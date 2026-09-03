@@ -31,11 +31,17 @@ export interface RequestOptions {
 /** 화면에 그대로 띄울 수 있는 한국어 메시지를 들고 다니는 에러. */
 export class ApiError extends Error {
   readonly status: number
+  /** 서버 `detail.code`(예: GUEST_CALL_LIMIT_REACHED, CHAT_STREAM_NOT_AVAILABLE). 없으면 null. */
+  readonly code: string | null
+  /** 서버 `detail` 객체의 나머지 필드(예: limit). 문자열 detail 이면 비어 있다. */
+  readonly payload: Record<string, unknown>
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code: string | null = null, payload: Record<string, unknown> = {}) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = code
+    this.payload = payload
   }
 }
 
@@ -137,12 +143,24 @@ async function sendOnce(
 
 function parseError(result: RawResult): ApiError {
   let detail: string | null = null
+  let code: string | null = null
+  let payload: Record<string, unknown> = {}
   try {
-    detail = extractDetail(JSON.parse(result.text))
+    const parsed = JSON.parse(result.text) as { detail?: unknown }
+    detail = extractDetail(parsed)
+    // FastAPI `detail` 이 객체면({code, message, limit …}) 코드와 나머지를 따로 든다
+    // (iOS CallSessionAPI 의 GUEST_CALL_LIMIT_REACHED 분기가 이걸 본다).
+    const raw = parsed?.detail
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const object = raw as Record<string, unknown>
+      if (typeof object.code === 'string') code = object.code
+      if (typeof object.message === 'string' && object.message.length > 0) detail = object.message
+      payload = object
+    }
   } catch {
     detail = null
   }
-  return new ApiError(detail ?? fallbackMessage(result.status), result.status)
+  return new ApiError(detail ?? fallbackMessage(result.status), result.status, code, payload)
 }
 
 /**
@@ -164,9 +182,12 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     throw new ApiError(networkMessage(error), 0)
   }
 
-  // 토큰이 만료됐거나 저장이 유실된 경우 — 새로 받고 **한 번만** 다시 시도한다.
+  // 토큰이 만료됐거나 저장이 유실된 경우 — 회전(또는 게스트 재발급) 뒤 **한 번만** 다시 시도한다.
   if (result.status === 401 && auth === 'required') {
     await guestSession.refresh()
+    // 회원 세션이 리프레시까지 실패해 끝났으면 토큰이 없다. 무의미한 재시도 대신 그대로 알린다 —
+    // authStore 가 세션 종료를 받아 로그인 화면으로 보낸다.
+    if (!tokenStore.accessToken) throw parseError(result)
     try {
       result = await sendOnce(url, options, true)
     } catch (error) {

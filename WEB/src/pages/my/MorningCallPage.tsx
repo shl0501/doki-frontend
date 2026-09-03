@@ -9,7 +9,7 @@ import { GIRLFRIEND_STAGE } from '../../config/constants'
 import { withParticle } from '../../domain/korean'
 import { mergeInterested, type InterestedCharacter } from '../../domain/interestedCharacters'
 import {
-  DEFAULT_SCHEDULE,
+  defaultSchedule,
   morningCallPriceLabel,
   morningCallTotalLabel,
   scheduleFromInputValue,
@@ -72,7 +72,7 @@ export default function MorningCallPage() {
   )
 
   const targetIsOn = target ? Boolean(schedules[target.id]) : false
-  const targetSchedule = target ? (schedules[target.id] ?? DEFAULT_SCHEDULE) : DEFAULT_SCHEDULE
+  const targetSchedule = (target ? schedules[target.id] : undefined) ?? defaultSchedule()
 
   return (
     <div className="morning">
@@ -92,7 +92,7 @@ export default function MorningCallPage() {
           </span>
           <div className="morning__intro-text">
             <strong>아침마다 여자친구가 깨워줘요</strong>
-            <span>캐릭터마다 따로 신청해요 · {morningCallPriceLabel}</span>
+            <span>캐릭터마다 따로 신청해요 · {morningCallPriceLabel()}</span>
           </div>
         </div>
 
@@ -119,7 +119,7 @@ export default function MorningCallPage() {
                     <span>
                       {isOn
                         ? `매일 ${scheduleLabel(schedules[character.id])}`
-                        : morningCallPriceLabel}
+                        : morningCallPriceLabel()}
                     </span>
                   </span>
                   <div className="spacer" />
@@ -174,7 +174,7 @@ export default function MorningCallPage() {
                 }
               }}
             >
-              {targetIsOn ? '모닝콜 해지' : `${morningCallPriceLabel} 신청하기`}
+              {targetIsOn ? '모닝콜 해지' : `${morningCallPriceLabel()} 신청하기`}
             </button>
 
             <p className="morning-sheet__note">언제든 해지할 수 있어요.</p>

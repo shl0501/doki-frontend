@@ -1,0 +1,71 @@
+import { useState } from 'react'
+import { memberApi } from '../api/memberApi'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { DEFAULT_BIRTH_DATE, ProfileForm, type ProfileFormValue } from './my/ProfileForm'
+import { useAuthStore } from '../stores/authStore'
+import './ProfileSetupPage.css'
+
+/**
+ * 가입 직후 프로필 입력 — iOS `ProfileSetupView` 대응. 약관 동의 다음, 앱 진입 전에 뜬다.
+ * AuthGate 가 라우트 대신 제자리에 렌더한다(`needsProfileSetup`). 저장 성공 시 `applyProfile` 로 게이트가 닫힌다.
+ */
+export default function ProfileSetupPage() {
+  const applyProfile = useAuthStore((state) => state.applyProfile)
+
+  const [value, setValue] = useState<ProfileFormValue>({
+    nickname: '',
+    birthDate: DEFAULT_BIRTH_DATE,
+    gender: 'none',
+  })
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+
+  const name = value.nickname.trim()
+  const canSubmit = name.length > 0 && !isSubmitting
+
+  const submit = async () => {
+    if (!canSubmit) return
+    setIsSubmitting(true)
+    try {
+      const me = await memberApi.updateProfile({
+        nickname: name,
+        birth_date: value.birthDate,
+        gender: value.gender,
+      })
+      applyProfile(me.nickname ?? name)
+    } catch (error) {
+      // 서버 검증(만 14세 등) 메시지를 그대로 띄운다.
+      setErrorMessage(error instanceof Error && error.message ? error.message : '잠시 후 다시 시도해 주세요.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  return (
+    <div className="profile-setup">
+      <div className="profile-setup__title">
+        <h1>
+          거의 다 왔어요!
+          <br />
+          프로필을 알려주세요
+        </h1>
+        <p>대화에서 캐릭터가 이 이름으로 불러요</p>
+      </div>
+
+      <ProfileForm value={value} onChange={setValue} disabled={isSubmitting} autoFocusNickname />
+
+      <div className="spacer" />
+
+      <button type="button" className="profile-setup__cta" disabled={!canSubmit} onClick={() => void submit()}>
+        {isSubmitting ? '저장 중...' : '시작하기'}
+      </button>
+
+      <ConfirmDialog
+        open={errorMessage !== null}
+        title="저장하지 못했어요"
+        message={errorMessage ?? ''}
+        actions={[{ label: '확인', cancel: true, onClick: () => setErrorMessage(null) }]}
+      />
+    </div>
+  )
+}

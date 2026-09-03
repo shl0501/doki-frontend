@@ -1,0 +1,40 @@
+/* 강제 업데이트 (iOS ForceUpdateView) — 라이트 셸 */
+
+.force-update {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 0 24px 24px;
+  background: var(--background);
+  text-align: center;
+}
+
+.force-update__icon {
+  color: var(--accent-blue);
+}
+
+.force-update__title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--primary-text);
+}
+
+.force-update__body {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--secondary-text);
+}
+
+.force-update__cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 54px;
+  border-radius: var(--r-pill);
+  background: var(--accent-blue);
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+}

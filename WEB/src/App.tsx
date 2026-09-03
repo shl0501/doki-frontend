@@ -1,9 +1,13 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
-import { useAuthStore } from './stores/authStore'
+import { APP_VERSION } from './config/appVersion'
+import { isUpdateRequired } from './domain/versionCompare'
+import { needsProfileSetup, useAuthStore } from './stores/authStore'
 import { useConsentStore } from './stores/consentStore'
+import { useRemoteConfigStore } from './stores/remoteConfigStore'
 import { useStageStore } from './stores/stageStore'
+import { useTermsStore } from './stores/termsStore'
 
 /*
  * 라우트는 lazy chunk 로 나눈다. 통화 계층은 WebRTC·미디어 캐시까지 끌고 오므로
@@ -11,6 +15,8 @@ import { useStageStore } from './stores/stageStore'
  */
 const LoginPage = lazy(() => import('./pages/LoginPage'))
 const TermsConsentPage = lazy(() => import('./pages/TermsConsentPage'))
+const ProfileSetupPage = lazy(() => import('./pages/ProfileSetupPage'))
+const ForceUpdatePage = lazy(() => import('./pages/ForceUpdatePage'))
 const ExplorePage = lazy(() => import('./pages/explore/ExplorePage'))
 const SearchPage = lazy(() => import('./pages/search/SearchPage'))
 const SearchResultsPage = lazy(() => import('./pages/search/SearchResultsPage'))
@@ -33,11 +39,52 @@ function ScreenFallback() {
 }
 
 /**
- * iOS `AppRootView` 의 3-way 게이트 + `ContentView.task { RelationshipStage.refresh() }` 재현.
+ * iOS `dokilabsApp.body` 의 최상위 게이트 + `.task` 대응.
  *
- * needsTermsConsent → 동의 화면(제자리 렌더 — 라우트가 아니라서 딥링크 포함 전 경로를
- * 막는다) / canAccessApp → 앱 / 그 외 → 로그인. 게스트는 동의를 거치지 않는다
- * (iOS AuthManager.needsTermsConsent 와 동일).
+ * 서버 운영 설정(약관·가격·게임 규칙·최소 버전)이 원본이다. 받아 온 뒤 구버전 차단과
+ * 재동의 게이트를 한 번에 판정한다. 강제 업데이트는 **로그인보다 앞**이라 `<Routes>` 바깥에 있다.
+ * iOS 처럼 앱을 막고 기다리지 않는다 — 즉시 그리고, 설정이 도착하면 게이트가 뜬다.
+ * 약관 버전이 갱신되면 consentStore.revision 이 올라 AuthGate 가 자동 재평가된다
+ * (= iOS `refreshTermsConsentGate`).
+ */
+function RootGate({ children }: { children: React.ReactNode }) {
+  const refreshConfig = useRemoteConfigStore((state) => state.refresh)
+  const refreshTerms = useTermsStore((state) => state.refresh)
+  const minVersion = useRemoteConfigStore((state) => state.values['web.min_version'] ?? '')
+  const [configLoaded, setConfigLoaded] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    void Promise.all([refreshConfig(), refreshTerms()]).finally(() => {
+      if (!cancelled) setConfigLoaded(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [refreshConfig, refreshTerms])
+
+  // 캐시된 min_version 으로도 막힌다 — 마지막에 받은 설정이 "구버전 차단" 이었다면 오프라인이어도 유지.
+  const updateRequired = isUpdateRequired(APP_VERSION, minVersion)
+  void configLoaded
+
+  if (updateRequired) {
+    return (
+      <Suspense fallback={<ScreenFallback />}>
+        <div key="force-update" className="root-gate">
+          <ForceUpdatePage />
+        </div>
+      </Suspense>
+    )
+  }
+  return <>{children}</>
+}
+
+/**
+ * iOS `AppRootView` 의 게이트 + `ContentView.task { RelationshipStage.refresh() }` 재현.
+ *
+ * 순서는 iOS 와 같다: 로그인 안 됨 → /login / 회원 && 재동의 필요 → 동의 화면 /
+ * 회원 && 프로필 없음(신규만) → 프로필 설정 / 그 외 → 앱. 동의·프로필은 라우트가 아니라
+ * 제자리 렌더라 딥링크 포함 전 경로를 막는다. 게스트는 동의를 거치지 않는다.
  *
  * 관계 단계는 화면마다 흩어져 쓰이는데(잠금·뱃지·고백 버튼) 목록을 부르지 않는 화면에서
  * 먼저 열릴 수 있다. 인증이 서면 한 번 채워 둔다.
@@ -45,10 +92,11 @@ function ScreenFallback() {
 function AuthGate() {
   const status = useAuthStore((state) => state.status)
   const member = useAuthStore((state) => state.member)
+  const isNewUser = useAuthStore((state) => state.isNewUser)
   const bootstrap = useAuthStore((state) => state.bootstrap)
   const refreshStages = useStageStore((state) => state.refresh)
-  const hasAgreed = useConsentStore((state) => state.hasAgreedRequiredTerms)
-  // 동의 완료 순간 다시 그려지도록 revision 을 구독한다.
+  const requiresConsent = useConsentStore((state) => state.requiresConsent)
+  // 동의 완료·약관 버전 갱신 순간 다시 그려지도록 revision 을 구독한다.
   useConsentStore((state) => state.revision)
   const location = useLocation()
 
@@ -64,16 +112,33 @@ function AuthGate() {
   if (status === 'signedOut') {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />
   }
-  if (status === 'member' && member && !hasAgreed(member.id)) {
+  if (status === 'member' && member && requiresConsent(member.id, isNewUser)) {
     return (
       <Suspense fallback={<ScreenFallback />}>
-        <div className="app-canvas">
-          <TermsConsentPage />
+        <div key="consent" className="root-gate">
+          <div className="app-canvas">
+            <TermsConsentPage />
+          </div>
         </div>
       </Suspense>
     )
   }
-  return <Outlet />
+  if (needsProfileSetup({ status, isNewUser, member })) {
+    return (
+      <Suspense fallback={<ScreenFallback />}>
+        <div key="profile-setup" className="root-gate">
+          <div className="app-canvas">
+            <ProfileSetupPage />
+          </div>
+        </div>
+      </Suspense>
+    )
+  }
+  return (
+    <div key="app" className="root-gate">
+      <Outlet />
+    </div>
+  )
 }
 
 /**
@@ -96,41 +161,43 @@ function KeyedCallConnectingPage() {
 
 export default function App() {
   return (
-    <Suspense fallback={<div className="app-canvas center" />}>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
+    <RootGate>
+      <Suspense fallback={<div className="app-canvas center" />}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
 
-        <Route element={<AuthGate />}>
-          <Route element={<AppShell />}>
-            <Route index element={<Navigate to="/explore" replace />} />
+          <Route element={<AuthGate />}>
+            <Route element={<AppShell />}>
+              <Route index element={<Navigate to="/explore" replace />} />
 
-            <Route path="/explore" element={<ExplorePage />} />
+              <Route path="/explore" element={<ExplorePage />} />
 
-            <Route path="/search" element={<SearchPage />} />
-            <Route path="/search/results" element={<SearchResultsPage />} />
+              <Route path="/search" element={<SearchPage />} />
+              <Route path="/search/results" element={<SearchResultsPage />} />
 
-            <Route path="/shorts" element={<ShortsGridPage />} />
-            <Route path="/shorts/player" element={<ShortsPlayerPage />} />
+              <Route path="/shorts" element={<ShortsGridPage />} />
+              <Route path="/shorts/player" element={<ShortsPlayerPage />} />
 
-            <Route path="/chat" element={<ChatListPage />} />
-            <Route path="/chat/:characterId" element={<ChatRoomPage />} />
-            <Route path="/following" element={<FollowingPage />} />
+              <Route path="/chat" element={<ChatListPage />} />
+              <Route path="/chat/:characterId" element={<ChatRoomPage />} />
+              <Route path="/following" element={<FollowingPage />} />
 
-            <Route path="/characters/:characterId" element={<ProfilePage />} />
+              <Route path="/characters/:characterId" element={<ProfilePage />} />
 
-            <Route path="/my" element={<MyPage />} />
-            <Route path="/my/settings" element={<SettingsDetailPage />} />
-            <Route path="/my/plans" element={<PlansPage />} />
-            <Route path="/my/morning-call" element={<MorningCallPage />} />
+              <Route path="/my" element={<MyPage />} />
+              <Route path="/my/settings" element={<SettingsDetailPage />} />
+              <Route path="/my/plans" element={<PlansPage />} />
+              <Route path="/my/morning-call" element={<MorningCallPage />} />
 
-            <Route path="/call/:characterId/stage" element={<CallStagePickerPage />} />
-            <Route path="/call/:characterId/connecting" element={<KeyedCallConnectingPage />} />
-            <Route path="/call/:characterId/video" element={<KeyedVideoCallPage />} />
+              <Route path="/call/:characterId/stage" element={<CallStagePickerPage />} />
+              <Route path="/call/:characterId/connecting" element={<KeyedCallConnectingPage />} />
+              <Route path="/call/:characterId/video" element={<KeyedVideoCallPage />} />
 
-            <Route path="*" element={<Navigate to="/explore" replace />} />
+              <Route path="*" element={<Navigate to="/explore" replace />} />
+            </Route>
           </Route>
-        </Route>
-      </Routes>
-    </Suspense>
+        </Routes>
+      </Suspense>
+    </RootGate>
   )
 }

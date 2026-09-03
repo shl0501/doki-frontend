@@ -1,11 +1,8 @@
 import { create } from 'zustand'
-import {
-  MORNING_CALL_DEFAULT_HOUR,
-  MORNING_CALL_DEFAULT_MINUTE,
-  MORNING_CALL_MONTHLY_PRICE,
-} from '../config/constants'
+import { MORNING_CALL_DEFAULT_HOUR, MORNING_CALL_DEFAULT_MINUTE } from '../config/constants'
 import { formatNumber } from '../domain/korean'
 import { timeOfDayLabel } from '../domain/dates'
+import { pricing, remoteConfig } from './remoteConfigStore'
 
 /**
  * 캐릭터별 모닝콜 구독. iOS `MorningCallStore` 대응.
@@ -25,9 +22,15 @@ export interface MorningCallSchedule {
 
 const STORAGE_KEY = 'morningCall.schedules'
 
-export const DEFAULT_SCHEDULE: MorningCallSchedule = {
-  hour: MORNING_CALL_DEFAULT_HOUR,
-  minute: MORNING_CALL_DEFAULT_MINUTE,
+/**
+ * 기본 기상 시각(iOS MorningCall.defaultSchedule). 처음 켜는 사람에게 시각부터 고르게 하면 그 자리에서
+ * 이탈한다. 흔한 값을 서버 설정(game.morning_call_default_hour)에서 받아 미리 넣어 둔다.
+ */
+export function defaultSchedule(): MorningCallSchedule {
+  return {
+    hour: remoteConfig.int('game.morning_call_default_hour', MORNING_CALL_DEFAULT_HOUR),
+    minute: MORNING_CALL_DEFAULT_MINUTE,
+  }
 }
 
 function readStored(): Record<string, MorningCallSchedule> {
@@ -65,7 +68,7 @@ interface MorningCallState {
 export const useMorningCallStore = create<MorningCallState>((set, get) => ({
   schedules: readStored(),
 
-  subscribe: (characterId, schedule = DEFAULT_SCHEDULE) => {
+  subscribe: (characterId, schedule = defaultSchedule()) => {
     const next = { ...get().schedules, [characterId]: schedule }
     persist(next)
     set({ schedules: next })
@@ -103,10 +106,18 @@ export function scheduleLabel(schedule: MorningCallSchedule): string {
   return timeOfDayLabel(schedule.hour, schedule.minute)
 }
 
-export const morningCallPriceLabel = `월 ${formatNumber(MORNING_CALL_MONTHLY_PRICE)}원`
+/** 캐릭터 한 명당 월 구독료(원). 서버 app_config(price.morning_call_monthly)가 원본이다 — 없으면 0. */
+export function morningCallMonthlyPrice(): number {
+  return pricing.value('morning_call_monthly')
+}
 
+export function morningCallPriceLabel(): string {
+  return `월 ${formatNumber(morningCallMonthlyPrice())}원`
+}
+
+/** 여러 명을 구독했을 때 이번 달 청구액. */
 export function morningCallTotalLabel(count: number): string {
-  return `월 ${formatNumber(MORNING_CALL_MONTHLY_PRICE * count)}원`
+  return `월 ${formatNumber(morningCallMonthlyPrice() * count)}원`
 }
 
 /** "07:00" 문자열 <-> 스케줄. `<input type="time">` 이 이 형태를 쓴다. */
@@ -116,6 +127,6 @@ export function scheduleToInputValue(schedule: MorningCallSchedule): string {
 
 export function scheduleFromInputValue(value: string): MorningCallSchedule {
   const [hour, minute] = value.split(':').map((part) => Number.parseInt(part, 10))
-  if (Number.isNaN(hour) || Number.isNaN(minute)) return DEFAULT_SCHEDULE
+  if (Number.isNaN(hour) || Number.isNaN(minute)) return defaultSchedule()
   return { hour, minute }
 }

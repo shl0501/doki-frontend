@@ -5,6 +5,7 @@ import { TermsDocumentSheet } from '../components/TermsDocumentSheet'
 import { googleProvider, kakaoProvider } from '../api/socialLogin'
 import type { TermsDocumentId } from '../domain/termsDocuments'
 import { useAuthStore } from '../stores/authStore'
+import { useRemoteString } from '../stores/remoteConfigStore'
 import './LoginPage.css'
 
 /**
@@ -96,6 +97,8 @@ export default function LoginPage() {
   }, [clearError])
 
   const busy = isLoading || kakaoBusy
+  // 태그라인은 서버 설정(copy.login_tagline)이 원본이다.
+  const tagline = useRemoteString('copy.login_tagline', 'AI 캐릭터와 나누는\n오늘의 특별한 순간')
 
   return (
     <div className="app-canvas login" data-theme="dark">
@@ -117,11 +120,7 @@ export default function LoginPage() {
 
         <div className="login__brand">
           <h1>dokilabs</h1>
-          <p>
-            AI 캐릭터와 나누는
-            <br />
-            오늘의 특별한 순간
-          </p>
+          <p>{tagline}</p>
         </div>
 
         <div className="login__buttons">
@@ -148,17 +147,20 @@ export default function LoginPage() {
           로그인 없이 둘러보기
         </button>
 
-        <p className="login__terms">
-          계속 진행하면{' '}
-          <button type="button" onClick={() => setPresentedDocument('termsOfService')}>
-            이용약관
-          </button>{' '}
-          및{' '}
-          <button type="button" onClick={() => setPresentedDocument('privacyPolicy')}>
-            개인정보처리방침
-          </button>
-          에 동의하게 됩니다
-        </p>
+        {/* 예전에는 문장 속 링크였는데, 링크 히트 영역이 글자 크기뿐이라 HIG 최소 터치 크기(44pt)에
+            못 미쳤다. 문장과 링크 버튼을 분리한다(iOS termsNotice). */}
+        <div className="login__terms">
+          <p>계속 진행하면 아래 약관에 동의하게 됩니다</p>
+          <div className="login__terms-links">
+            <button type="button" onClick={() => setPresentedDocument('termsOfService')}>
+              이용약관
+            </button>
+            <span>·</span>
+            <button type="button" onClick={() => setPresentedDocument('privacyPolicy')}>
+              개인정보처리방침
+            </button>
+          </div>
+        </div>
 
         <div style={{ height: 20 }} />
       </div>
@@ -176,10 +178,13 @@ export default function LoginPage() {
         </div>
       )}
 
+      {/* iOS loadingOverlay — 0.35 스크림 + ultraThinMaterial 카드 + 대형 스피너 */}
       {busy && (
         <div className="login__loading">
-          <div className="spinner" />
-          <span>로그인 처리 중...</span>
+          <div className="login__loading-card">
+            <div className="spinner spinner--large" />
+            <span>로그인 처리 중...</span>
+          </div>
         </div>
       )}
 

@@ -3,15 +3,27 @@
  * 값을 바꿀 일이 있으면 iOS 쪽 원본도 같이 봐야 하므로 출처를 함께 적는다.
  */
 
-/** 한 통화의 턴 제한 (VideoCallView.maxTurns) */
+/**
+ * 아래 게임 규칙·가격은 서버 app_config(`game.*`/`price.*`)가 원본이다 — 여기 값은
+ * **원격 설정 폴백**이다. 읽는 쪽은 `stores/remoteConfigStore` 의 게터를 쓴다.
+ */
+
+/** 한 통화의 턴 제한 (CallMission.turnLimit ← game.call_turn_limit, fallback 10) */
 export const MAX_TURNS = 10
 
-/** 고백이 열리는 최소 소모 턴 (VideoCallView.confessAfterTurns) */
+/** 고백이 열리는 최소 소모 턴 (VideoCallView.confessAfterTurns ← game.confess_after_turns, fallback 1) */
 export const CONFESS_AFTER_TURNS = 1
 
-/** 재도전 비용 = 통화 1회 비용 (VideoCallView.retryCreditCost / ProfileView.callCreditCost) */
+/** 재도전 비용·통화 1회 비용 — price.call_retry_cost / price.call_credit_cost (iOS 폴백 0). */
 export const RETRY_CREDIT_COST = 100
 export const CALL_CREDIT_COST = 100
+
+/** 엣지 스와이프 뒤로가기 (ContentView: minimumDistance 25, startX<30, dx>70, |dy|<90, easeInOut 0.22) */
+export const EDGE_BACK_START_X = 30
+export const EDGE_BACK_MIN_DISTANCE = 25
+export const EDGE_BACK_MIN_DX = 70
+export const EDGE_BACK_MAX_DY = 90
+export const EDGE_BACK_ANIM_MS = 220
 
 /** 클립 배속 — 10초짜리 감정 클립이 늘어져 보여서 (VideoCallView.clipRate) */
 export const CLIP_RATE = 1.4

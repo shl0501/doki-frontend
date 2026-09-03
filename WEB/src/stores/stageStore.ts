@@ -21,6 +21,11 @@ interface StageState {
   applyOne: (characterId: string, stage: number) => void
   /** 대화 목록으로 한 번에 채운다. 앱을 켤 때와 채팅·MY 탭에 들어올 때 부른다. */
   refresh: () => Promise<void>
+  /**
+   * 주인이 바뀌면 비운다(iOS TokenStore.save 의 `RelationshipStage.clear()`). 안 그러면
+   * 새 계정이 이전 사람의 단계를 그대로 물려받아 여자친구로 보인다.
+   */
+  clear: () => void
 }
 
 export const useStageStore = create<StageState>((set, get) => ({
@@ -54,6 +59,8 @@ export const useStageStore = create<StageState>((set, get) => ({
       // 목록을 못 받으면 캐시를 그대로 둔다. 지우면 잠금이 잘못 걸린다.
     }
   },
+
+  clear: () => set({ stages: {} }),
 }))
 
 /* ---------------------------- 셀렉터 ---------------------------- */

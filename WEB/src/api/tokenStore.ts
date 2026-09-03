@@ -8,6 +8,7 @@ import type { AuthMember, AuthSession } from './types'
  */
 
 const KEY_ACCESS_TOKEN = 'dokilabs.accessToken'
+const KEY_REFRESH_TOKEN = 'dokilabs.refreshToken'
 const KEY_MEMBER = 'dokilabs.member'
 const KEY_IS_GUEST = 'dokilabs.isGuest'
 const KEY_IS_NEW_USER = 'dokilabs.isNewUser'
@@ -43,6 +44,16 @@ export const tokenStore = {
     writeRaw(KEY_ACCESS_TOKEN, value)
   },
 
+  /** 액세스 토큰이 만료됐을 때 세션을 살릴 열쇠. 없으면 재로그인뿐이다. */
+  get refreshToken(): string | null {
+    const value = readRaw(KEY_REFRESH_TOKEN)
+    return value && value.length > 0 ? value : null
+  },
+
+  set refreshToken(value: string | null) {
+    writeRaw(KEY_REFRESH_TOKEN, value)
+  },
+
   get member(): AuthMember | null {
     const raw = readRaw(KEY_MEMBER)
     if (!raw) return null
@@ -76,12 +87,17 @@ export const tokenStore = {
   save(session: AuthSession, asGuest = false): void {
     this.isGuest = asGuest
     this.accessToken = session.access_token
+    // 리프레시 토큰은 회전식이라 응답에 있을 때만 갈아 끼운다(iOS TokenStore.save).
+    if (session.refresh_token && session.refresh_token.length > 0) {
+      this.refreshToken = session.refresh_token
+    }
     this.member = session.member
     this.isNewUser = session.is_new_user
   },
 
   clear(): void {
     this.accessToken = null
+    this.refreshToken = null
     this.member = null
     this.isNewUser = false
     this.isGuest = false

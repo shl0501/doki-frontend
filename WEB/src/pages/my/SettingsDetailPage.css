@@ -9,6 +9,13 @@
   color: var(--urgent-red);
 }
 
+/* 게스트 — 로그인 화면으로 보내는 버튼 */
+.settings-detail__login {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-blue);
+}
+
 .settings-detail__body {
   display: flex;
   flex-direction: column;
