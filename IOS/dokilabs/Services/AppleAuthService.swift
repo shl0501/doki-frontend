@@ -5,7 +5,7 @@ import Foundation
 enum AppleAuthError: LocalizedError {
     case noIdentityToken
     case cancelled
-    case configurationRequired
+    case requestInProgress
 
     var errorDescription: String? {
         switch self {
@@ -13,8 +13,8 @@ enum AppleAuthError: LocalizedError {
             return "Apple 로그인 토큰을 받지 못했습니다."
         case .cancelled:
             return "로그인이 취소되었습니다."
-        case .configurationRequired:
-            return "Apple 로그인 설정이 필요합니다. Xcode에서 Signing Team과 Sign in with Apple을 확인해 주세요."
+        case .requestInProgress:
+            return "Apple 로그인이 이미 진행 중입니다."
         }
     }
 }
@@ -49,6 +49,12 @@ enum AppleAuthService {
 
         return nsError.domain == ASAuthorizationError.errorDomain
             && nsError.code == ASAuthorizationError.canceled.rawValue
+    }
+
+    static func isRequestInProgress(_ error: Error) -> Bool {
+        guard let error = error as? AppleAuthError else { return false }
+        if case .requestInProgress = error { return true }
+        return false
     }
 
     static func userFacingMessage(for error: Error) -> String {

@@ -5,6 +5,7 @@ struct LoginView: View {
     @State private var presenter: UIViewController?
     @State private var showsErrorAlert = false
     @State private var appleSignInCoordinator = AppleSignInCoordinator()
+    @State private var isAppleAuthorizationInProgress = false
     @State private var presentedDocument: TermsDocument?
 
     var body: some View {
@@ -112,7 +113,7 @@ struct LoginView: View {
                 .background(Color(red: 254 / 255, green: 229 / 255, blue: 0), in: Capsule())
         }
         .buttonStyle(.plain)
-        .disabled(authManager.isLoading)
+        .disabled(authManager.isLoading || isAppleAuthorizationInProgress)
     }
 
     private var googleButton: some View {
@@ -124,7 +125,7 @@ struct LoginView: View {
                 .background(.white, in: Capsule())
         }
         .buttonStyle(.plain)
-        .disabled(authManager.isLoading)
+        .disabled(authManager.isLoading || isAppleAuthorizationInProgress)
     }
 
     private var appleButton: some View {
@@ -136,7 +137,7 @@ struct LoginView: View {
                 .overlay { Capsule().stroke(.white.opacity(0.3), lineWidth: 1) }
         }
         .buttonStyle(.plain)
-        .disabled(authManager.isLoading)
+        .disabled(authManager.isLoading || isAppleAuthorizationInProgress)
     }
 
     private func socialLabel(icon: String, title: String, tint: Color) -> some View {
@@ -162,7 +163,7 @@ struct LoginView: View {
                 .frame(height: 44)
         }
         .buttonStyle(.plain)
-        .disabled(authManager.isLoading)
+        .disabled(authManager.isLoading || isAppleAuthorizationInProgress)
         .padding(.horizontal, 24)
     }
 
@@ -220,13 +221,18 @@ struct LoginView: View {
     }
 
     private func signInWithApple() async {
+        guard !isAppleAuthorizationInProgress else { return }
+        isAppleAuthorizationInProgress = true
+        defer { isAppleAuthorizationInProgress = false }
         authManager.clearLoginError()
 
         do {
             let idToken = try await appleSignInCoordinator.signIn(presenting: presenter)
             await authManager.signInWithApple(idToken: idToken)
         } catch {
-            if AppleAuthService.isCancellation(error) { return }
+            if AppleAuthService.isCancellation(error) || AppleAuthService.isRequestInProgress(error) {
+                return
+            }
             authManager.errorMessage = AppleAuthService.userFacingMessage(for: error)
         }
     }

@@ -9,7 +9,9 @@ final class AppleSignInCoordinator: NSObject {
 
     func signIn(presenting viewController: UIViewController?) async throws -> String {
         guard continuation == nil else {
-            throw AppleAuthError.configurationRequired
+            // Apple 인증 시트가 올라오는 짧은 사이에 버튼이 두 번 눌릴 수 있다.
+            // 서명 설정 오류가 아니므로 별도 진행 중 상태로 조용히 무시한다.
+            throw AppleAuthError.requestInProgress
         }
 
         presentingViewController = viewController ?? UIViewController.keyWindowRoot()
