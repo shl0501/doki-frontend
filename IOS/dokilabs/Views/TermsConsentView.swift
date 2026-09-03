@@ -8,6 +8,9 @@ struct TermsConsentView: View {
     @State private var isSubmitting = false
     @State private var showsSaveError = false
     @State private var termsCache = TermsCache.shared
+    /// 서버 약관을 끝내 못 받았다. 사람이 직접 다시 시도할 수 있게 연다.
+    @State private var loadFailed = false
+    @State private var isRetrying = false
 
     private var requiredIds: Set<String> {
         Set(ConsentItem.all.filter(\.isRequired).map(\.id))
@@ -17,8 +20,10 @@ struct TermsConsentView: View {
         checkedIds.count == ConsentItem.all.count
     }
 
+    private var documentsReady: Bool { termsCache.requiredDocumentsReady }
+
     private var canContinue: Bool {
-        termsCache.requiredDocumentsReady && requiredIds.isSubset(of: checkedIds)
+        documentsReady && requiredIds.isSubset(of: checkedIds)
     }
 
     var body: some View {
@@ -51,6 +56,7 @@ struct TermsConsentView: View {
         } message: {
             Text("네트워크 연결을 확인하고 다시 시도해 주세요.")
         }
+        .task { await loadTerms() }
     }
 
     // MARK: - Sections
@@ -62,11 +68,35 @@ struct TermsConsentView: View {
                 .foregroundStyle(AppTheme.primaryText)
                 .lineSpacing(4)
 
-            Text(termsCache.requiredDocumentsReady
-                 ? "필수 항목에 동의해야 서비스를 시작할 수 있어요"
-                 : "최신 약관을 불러오는 중이에요. 네트워크를 확인해 주세요")
-                .font(.app(14))
-                .foregroundStyle(AppTheme.secondaryText)
+            if documentsReady {
+                Text("필수 항목에 동의해야 서비스를 시작할 수 있어요")
+                    .font(.app(14))
+                    .foregroundStyle(AppTheme.secondaryText)
+            } else if loadFailed {
+                // 약관 본문은 서버에만 있다. 못 받았으면 동의를 받을 수 없으므로
+                // 여기서 막다른 길이 되지 않게 다시 시도할 손잡이를 준다.
+                HStack(spacing: 10) {
+                    Text("약관을 불러오지 못했어요")
+                        .font(.app(14))
+                        .foregroundStyle(AppTheme.secondaryText)
+
+                    Button(isRetrying ? "불러오는 중…" : "다시 시도") {
+                        Task {
+                            isRetrying = true
+                            loadFailed = false
+                            await loadTerms()
+                            isRetrying = false
+                        }
+                    }
+                    .font(.app(14, weight: .semibold))
+                    .foregroundStyle(AppTheme.accentBlue)
+                    .disabled(isRetrying)
+                }
+            } else {
+                Text("최신 약관을 불러오는 중이에요")
+                    .font(.app(14))
+                    .foregroundStyle(AppTheme.secondaryText)
+            }
 
             Text("AI 캐릭터의 대화·음성·이미지·영상은 생성형 AI로 만들어질 수 있어요")
                 .font(.app(12))
@@ -170,6 +200,22 @@ struct TermsConsentView: View {
         .buttonStyle(.plain)
         .disabled(!canContinue || isSubmitting)
         .animation(.easeInOut(duration: 0.15), value: canContinue)
+    }
+
+    /// 이 화면이 뜬 동안 약관을 직접 받아 온다.
+    ///
+    /// 앱 시작 시 한 번 도는 조회에만 기대면, 그 한 번이 서버보다 빨랐을 때
+    /// 되돌릴 방법이 없다 — 버튼이 영원히 회색으로 남고 앱을 지우기 전에는
+    /// 빠져나갈 수 없다. 여기서 짧게 세 번 더 두드려 보고, 그래도 안 되면
+    /// 사람이 누를 수 있는 '다시 시도'를 띄운다. 약관 본문은 서버에만 있으므로
+    /// 못 받은 채로 동의를 받지는 않는다.
+    private func loadTerms() async {
+        guard !termsCache.requiredDocumentsReady else { return }
+        for attempt in 0..<3 {
+            if await termsCache.refresh() { return }
+            try? await Task.sleep(for: .seconds(1 << attempt))
+        }
+        loadFailed = true
     }
 
     private func checkmark(isOn: Bool) -> some View {

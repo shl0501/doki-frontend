@@ -79,8 +79,9 @@ final class TermsCache {
 
     /// 서버 약관을 받아 캐시를 갱신하고, 재동의 판단에 쓰는 버전도 저장한다.
     /// 실패해도 조용히 둔다 — 폴백(캐시·번들)이 있으므로 화면이 비지 않는다.
-    func refresh() async {
-        guard let response = try? await TermsAPI.fetch() else { return }
+    @discardableResult
+    func refresh() async -> Bool {
+        guard let response = try? await TermsAPI.fetch() else { return false }
         var updated: [String: String] = [:]
         // 구형 통합 문서를 먼저 폴백으로 채운다.
         if let legacy = response.documents.first(where: { $0.docKey == "privacy" }) {
@@ -98,5 +99,6 @@ final class TermsCache {
         bodies = updated
         UserDefaults.standard.set(updated, forKey: Self.bodiesKey)
         ConsentStore.updateServerConsentVersion(response.consentVersion)
+        return true
     }
 }
