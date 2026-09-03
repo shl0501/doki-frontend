@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SwipeCard } from './SwipeCard'
+import { SWIPE_FLYOUT_FALLBACK_MS } from '../../config/constants'
 import { usePointerSwipe } from '../../hooks/usePointerSwipe'
 import { useDoubleTap } from '../../hooks/useDoubleTap'
 import type { ExploreCharacter } from '../../api/types'
@@ -16,20 +17,30 @@ import type { ExploreCharacter } from '../../api/types'
  *   frontOpacity = 1 - ratio³             (초반엔 거의 선명하게)
  *   backScale    = 0.9 + 0.1 * ratio      (뒤 카드가 앞으로 올라오며 커짐)
  *   backOpacity  = 0.55 + 0.45 * ratio
+ *
+ * `overlay`(이름·태그·CTA 판)는 **앞 카드의 것이다.** 그러니 앞 카드와 같이 사라져야 한다 —
+ * 고정해 두면 넘기는 0.4초 동안 뒷사람 영상 위에 앞사람 이름이 그대로 남는다(iOS f540793).
+ * 덱 안에서 `frontOpacity` 로 같이 옅어진다. 판 위의 포인터는 덱의 드래그로 새지 않게 막는다.
+ *
+ * 교체 시점은 **앞 카드의 `transitionend`** 가 알려 준다(iOS completionCriteria). 타이머는 그 둘이
+ * 정확히 같은 순간에 끝나지 않아 한 프레임 동안 방금 밀어낸 인물이 화면을 채웠다. 다만 백그라운드
+ * 탭·reduced-motion 처럼 transition 이 안 뜨는 경우를 위해 안전 타이머는 남긴다 — 먼저 온 쪽이 커밋한다.
  */
 interface SwipeDeckProps {
   feed: ExploreCharacter[]
   index: number
   onAdvance: (direction: 'left' | 'right') => void
   onDoubleTap: () => void
+  overlay?: React.ReactNode
 }
 
-export function SwipeDeck({ feed, index, onAdvance, onDoubleTap }: SwipeDeckProps) {
+export function SwipeDeck({ feed, index, onAdvance, onDoubleTap, overlay }: SwipeDeckProps) {
   const container = useRef<HTMLDivElement | null>(null)
   const [width, setWidth] = useState(390)
   /** 커밋 후 날아가는 중. 이 동안에는 제스처를 받지 않는다. */
   const [flyout, setFlyout] = useState<'left' | 'right' | null>(null)
   const flyoutTimer = useRef<number | null>(null)
+  const settle = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     const node = container.current
@@ -49,10 +60,6 @@ export function SwipeDeck({ feed, index, onAdvance, onDoubleTap }: SwipeDeckProp
     [],
   )
 
-  /**
-   * 제스처 훅과 커밋 로직이 서로를 필요로 한다(훅은 onCommit 을, 커밋은 훅의 reset 을).
-   * 한 방향을 ref 로 끊어 초기화 순서를 만든다 — 직접 참조하면 선언 전 접근이 된다.
-   */
   const commitRef = useRef<(direction: 'left' | 'right') => void>(() => {})
 
   const { state, handlers, reset } = usePointerSwipe({
@@ -68,12 +75,16 @@ export function SwipeDeck({ feed, index, onAdvance, onDoubleTap }: SwipeDeckProp
       // 날아가는 시간: 이동 거리 / 최대 속도(800pt/s), 최소 0.35s — iOS 와 같은 규칙.
       const distance = Math.hypot(width * 1.2, width * 0.35)
       const duration = Math.max(0.35, distance / 800)
-      flyoutTimer.current = window.setTimeout(() => {
+      // 카드 교체 + 리셋은 한 번에 — transitionend 든 안전 타이머든 먼저 온 쪽이 부르고 나머지는 해제.
+      settle.current = () => {
+        settle.current = null
+        if (flyoutTimer.current !== null) window.clearTimeout(flyoutTimer.current)
         flyoutTimer.current = null
         setFlyout(null)
         reset()
         onAdvance(direction)
-      }, duration * 1000)
+      }
+      flyoutTimer.current = window.setTimeout(() => settle.current?.(), duration * 1000 + SWIPE_FLYOUT_FALLBACK_MS)
     },
     [flyout, onAdvance, reset, width],
   )
@@ -82,13 +93,18 @@ export function SwipeDeck({ feed, index, onAdvance, onDoubleTap }: SwipeDeckProp
     commitRef.current = commit
   }, [commit])
 
+  const onFrontTransitionEnd = useCallback(
+    (event: React.TransitionEvent<HTMLDivElement>) => {
+      if (!flyout || event.target !== event.currentTarget || event.propertyName !== 'transform') return
+      settle.current?.()
+    },
+    [flyout],
+  )
+
   const rawDoubleTap = useDoubleTap(onDoubleTap)
 
   /**
-   * 드래그로 끝난 pointerup 은 탭이 아니다.
-   *
-   * 이걸 안 거르면 빠르게 두 번 넘기는 동작이 더블탭으로 읽혀서, 넘기려던 사람이
-   * 좋아요를 누른 게 된다. 30px 은 useDoubleTap 의 slop 과 같은 값이다.
+   * 드래그로 끝난 pointerup 은 탭이 아니다. 30px 은 useDoubleTap 의 slop 과 같은 값이다.
    */
   const handlePointerUp = useCallback(
     (event: React.PointerEvent) => {
@@ -147,6 +163,7 @@ export function SwipeDeck({ feed, index, onAdvance, onDoubleTap }: SwipeDeckProp
         key={`front-${feed[frontIndex].id}`}
         character={feed[frontIndex]}
         isFront
+        onTransitionEnd={onFrontTransitionEnd}
         style={{
           zIndex: 1,
           transform: `translate(${dx}px, ${dy * 0.15}px) scale(${frontScale})`,
@@ -158,6 +175,18 @@ export function SwipeDeck({ feed, index, onAdvance, onDoubleTap }: SwipeDeckProp
             : 'none',
         }}
       />
+      {overlay !== undefined && (
+        // 이 판은 앞 카드의 것이다 — 카드가 밀려나는 만큼 같이 옅어진다.
+        // stopPropagation 이 없으면 하트·CTA 를 누를 때 덱의 드래그가 시작된다.
+        <div
+          className="swipe-deck__overlay"
+          style={{ opacity: frontOpacity, transition: settling && !flyout ? 'opacity 0.35s ease-out' : 'none' }}
+          onPointerDown={(event) => event.stopPropagation()}
+          onPointerUp={(event) => event.stopPropagation()}
+        >
+          {overlay}
+        </div>
+      )}
     </div>
   )
 }

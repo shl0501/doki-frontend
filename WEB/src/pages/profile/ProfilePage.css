@@ -566,3 +566,41 @@
   height: 40px;
   background: rgba(255, 255, 255, 0.18);
 }
+
+
+/* 헤더 우측 신고·차단 진입점 (iOS Menu ellipsis 36×36) */
+.profile__more {
+  position: fixed;
+  top: 8px;
+  right: 10px;
+  z-index: 20;
+}
+
+.profile__more .icon-btn {
+  width: 36px;
+  height: 36px;
+  background: rgba(0, 0, 0, 0.4);
+  border: none;
+}
+
+.profile__menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 20px 24px;
+}
+
+.profile__menu-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 16px;
+  border-radius: var(--r-row);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 14px;
+  font-weight: 600;
+  color: #ff6b6e;
+  text-align: left;
+}

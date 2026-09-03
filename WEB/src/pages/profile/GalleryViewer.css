@@ -90,13 +90,19 @@
   filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.4));
 }
 
+/* 몇 장 중 몇 장째인지 — 사진 바로 밑, 어두운 캡슐 위에 (iOS: 6pt 점, spacing 5, 캡슐 h18 좌우 9 검정 .35, bottom 100) */
 .gallery-post__dots {
   position: absolute;
   left: 50%;
-  bottom: 128px;
+  bottom: 100px;
   transform: translateX(-50%);
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.35);
   pointer-events: none;
 }
 
@@ -105,49 +111,35 @@
   height: 6px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.35);
+  transition: background 0.2s ease-out;
 }
 
 .gallery-post__dots span.is-on {
   background: #fff;
 }
 
+/* 하트(하단 44 + 높이 44) 바로 위 */
 .gallery-post__mute {
   position: absolute;
   right: 24px;
-  bottom: 120px;
+  bottom: 100px;
   width: 38px;
   height: 38px;
   background: rgba(0, 0, 0, 0.45);
 }
 
-.gallery-post__bar {
-  position: absolute;
-  left: 20px;
-  right: 20px;
-  bottom: 44px;
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 12px 16px;
-  border-radius: var(--r-bubble);
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff;
-}
-
-.gallery-post__caption {
-  flex: 1 1 auto;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
+/* 하트만 — 24 semibold, 그림자 .45/r4/y1, trailing 24, bottom 44 */
 .gallery-post__like {
+  position: absolute;
+  right: 24px;
+  bottom: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 44px;
   height: 44px;
-  margin: -10px -8px -10px 0;
   color: #fff;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.45));
 }
 
 .gallery-post__like.is-liked {

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Avatar } from '../../components/Avatar'
 import { Icon } from '../../components/Icon'
+import { ReportSheet } from '../../components/ReportSheet'
+import { useLongPress } from '../../hooks/useLongPress'
 import { characterApi } from '../../api/characterApi'
 import { conversationApi } from '../../api/conversationApi'
 import { StreamError } from '../../api/conversationStreamApi'
@@ -46,6 +48,8 @@ export default function ChatRoomPage() {
   const [name, setName] = useState('')
   const [photoUrl, setPhotoUrl] = useState<string | null>(null)
   const [showMenu, setShowMenu] = useState(false)
+  /** 길게 눌러 신고할 캐릭터 말풍선(App Store 1.2 — AI 발화 신고). */
+  const [reportingBubble, setReportingBubble] = useState<Bubble | null>(null)
 
   const nextId = useRef(1)
   const bottom = useRef<HTMLDivElement | null>(null)
@@ -375,7 +379,13 @@ export default function ChatRoomPage() {
             ) : message.kind === 'photo' ? (
               <PhotoBubble key={message.id} message={message} name={name} photoUrl={photoUrl} />
             ) : (
-              <TextBubble key={message.id} message={message} name={name} photoUrl={photoUrl} />
+              <TextBubble
+                key={message.id}
+                message={message}
+                name={name}
+                photoUrl={photoUrl}
+                onReport={message.fromMe ? undefined : () => setReportingBubble(message)}
+              />
             ),
           )}
           {draft && draft.length > 0 && (
@@ -427,6 +437,15 @@ export default function ChatRoomPage() {
           </button>
         </div>
       )}
+
+      {/* 대화 메시지 신고 — 이력이 지워져도 검토할 수 있게 원문(snapshot)을 같이 보낸다. */}
+      <ReportSheet
+        open={reportingBubble !== null}
+        target="message"
+        targetId={reportingBubble?.id ?? 0}
+        snapshot={reportingBubble?.text}
+        onClose={() => setReportingBubble(null)}
+      />
     </div>
   )
 }
@@ -437,12 +456,16 @@ function TextBubble({
   message,
   name,
   photoUrl,
+  onReport,
 }: {
   message: Bubble
   name: string
   photoUrl: string | null
+  /** 캐릭터 말풍선만 — 길게 누르면 신고 시트(iOS contextMenu). */
+  onReport?: () => void
 }) {
   const isCall = message.kind === 'call'
+  const longPress = useLongPress(() => onReport?.())
   return (
     <div className={`bubble-row${message.fromMe ? ' is-mine' : ''}`}>
       {!message.fromMe && <Avatar url={photoUrl} name={name} size={32} />}
@@ -453,7 +476,10 @@ function TextBubble({
             영상통화
           </span>
         )}
-        <div className={`bubble${message.fromMe ? ' bubble--mine' : ''}${isCall ? ' bubble--call' : ''}`}>
+        <div
+          className={`bubble${message.fromMe ? ' bubble--mine' : ''}${isCall ? ' bubble--call' : ''}`}
+          {...(onReport ? longPress : {})}
+        >
           {message.text}
         </div>
       </div>

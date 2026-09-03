@@ -191,3 +191,20 @@
   font-size: 13px;
   font-weight: 600;
 }
+
+
+/* 정보 판은 덱 안의 overlay — 앞 카드와 같이 옅어진다 (iOS infoPanel.opacity(frontOpacity)) */
+.swipe-deck__overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.swipe-deck__overlay .explore__info {
+  pointer-events: none;
+}
+
+.swipe-deck__overlay .explore__info button {
+  pointer-events: auto;
+}

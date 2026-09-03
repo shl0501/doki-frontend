@@ -16,13 +16,19 @@ export interface ShortsState {
   isLoading: boolean
   hasMore: boolean
   nextCursor: string | null
+  /** 게스트라 여기까지만 온 것(서버 `guest_limited`). */
+  guestLimited: boolean
   /** 낙관적으로 뒤집는 좋아요. 서버가 거절하면 되돌린다. */
   likedIds: Set<number>
 
   load: () => Promise<void>
   loadMore: () => Promise<void>
+  /** 처음부터 다시 받는다 — 차단 뒤처럼 서버 목록이 바뀌었을 때. */
+  reload: () => Promise<void>
   /** 이미 걸러 온 목록으로 채운다(프로필 영상 탭처럼 화면이 직접 받아 온 경우). */
   seed: (items: ShortItem[]) => void
+  /** 차단한 캐릭터의 편을 즉시 걷어낸다(seed 된 저장소용 — 서버 재조회가 없다). */
+  removeCharacter: (characterId: number) => void
   toggleLike: (id: number) => void
 }
 
@@ -52,6 +58,7 @@ export function createShortsStore(): ShortsStore {
           likedIds: liked,
           nextCursor: response.next_cursor,
           hasMore: response.next_cursor !== null && mapped.length > 0,
+          guestLimited: response.guest_limited ?? false,
           isLoaded: true,
         })
       } catch {
@@ -68,6 +75,7 @@ export function createShortsStore(): ShortsStore {
       isLoading: false,
       hasMore: true,
       nextCursor: null,
+      guestLimited: false,
       likedIds: new Set<number>(),
 
       load: async () => {
@@ -81,9 +89,18 @@ export function createShortsStore(): ShortsStore {
         await fetchPage(false)
       },
 
+      reload: async () => {
+        set({ nextCursor: null, hasMore: true })
+        await fetchPage(true)
+      },
+
       seed: (items) => {
         const liked = new Set(items.filter((item) => item.liked).map((item) => item.id))
         set({ items, likedIds: liked, isLoaded: true, hasMore: false, nextCursor: null })
+      },
+
+      removeCharacter: (characterId) => {
+        set({ items: get().items.filter((item) => item.characterId !== characterId) })
       },
 
       toggleLike: (id) => {

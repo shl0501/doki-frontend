@@ -199,17 +199,16 @@ function PostPage({
         </button>
       )}
 
-      <div className="gallery-post__bar">
-        {post.caption ? <p className="gallery-post__caption">{post.caption}</p> : <div className="spacer" />}
-        <button
-          type="button"
-          className={`gallery-post__like${isLiked ? ' is-liked' : ''}`}
-          aria-label={isLiked ? '좋아요 취소' : '좋아요'}
-          onClick={onLike}
-        >
-          <Icon name="favorite" size={22} filled={isLiked} bold />
-        </button>
-      </div>
+      {/* 글 없이 사진·영상만 보여 준다. 캡션과 하트를 얹던 검은 막대는 걷어 냈다 — 글이 빠진 자리에
+          하트 하나만 얹힌 막대가 남으면 빈 상자처럼 보인다(iOS). */}
+      <button
+        type="button"
+        className={`gallery-post__like${isLiked ? ' is-liked' : ''}`}
+        aria-label={isLiked ? '좋아요 취소' : '좋아요'}
+        onClick={onLike}
+      >
+        <Icon name="favorite" size={24} filled={isLiked} bold />
+      </button>
     </div>
   )
 }

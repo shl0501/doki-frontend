@@ -55,6 +55,39 @@ export const DOUBLE_TAP_SLOP_PX = 30
 /** 숏츠 한 장 크기 (ShortsStore.pageSize) */
 export const SHORTS_PAGE_SIZE = 12
 
+/** 숏츠 격자 (ShortsView: 3열 masonry, gap 1.5, 인셋 0, 높이 0.82, 비율 [0.45,1.6], 기본 9:16) */
+export const SHORTS_GRID_COLUMNS = 3
+export const SHORTS_GRID_GAP_PX = 1.5
+export const SHORTS_TILE_HEIGHT_SCALE = 0.82
+export const SHORTS_ASPECT_CLAMP: [number, number] = [0.45, 1.6]
+export const SHORTS_DEFAULT_ASPECT = 9 / 16
+/** 무한 순환 트리거 — 격자 끝 6칸 앞 / 플레이어 끝 2편 안 (ShortsView cycles) */
+export const SHORTS_GRID_TAIL_TILES = 6
+export const SHORTS_PLAYER_TAIL_PAGES = 2
+/** 웹 전용 가드 — DOM 이 무한히 자라지 않게(README 웹 차이) */
+export const SHORTS_MAX_CYCLES = 20
+export const SHORTS_RENDER_WINDOW = 2
+/** 다음 편 예열 — 2초 뒤(ShortsView.prefetchAhead) */
+export const SHORTS_PREFETCH_DELAY_MS = 2000
+/** 세로 판정 비율 — h/w ≥ 1.6 이면 꽉 채우고 아니면 통째로 (LoopingVideoPlayerView.adaptiveGravity) */
+export const SHORTS_TALL_RATIO = 1.6
+/** 게스트 벽 등장 (ShortsView easeOut 0.2) */
+export const GUEST_WALL_FADE_MS = 200
+
+/** 탐색 프리페치 — 2초 뒤 다음 2장 (SwipeView.prefetchAhead) */
+export const EXPLORE_PREFETCH_DELAY_MS = 2000
+export const EXPLORE_PREFETCH_COUNT = 2
+/** 카드 날아가기 transitionend 미발화 대비 여유 */
+export const SWIPE_FLYOUT_FALLBACK_MS = 120
+
+/** 썸네일 첫 프레임 추출 재시도 (VideoThumbnailView: 4회, 1/2/4/8s) */
+export const THUMB_RETRY_ATTEMPTS = 4
+export const THUMB_RETRY_BASE_MS = 1000
+
+/** 롱프레스 (채팅 버블 신고 — iOS contextMenu) */
+export const LONG_PRESS_MS = 500
+export const LONG_PRESS_SLOP_PX = 10
+
 /** 탐색 노출 순서 — 이서연(2) → 이하은(5) → 서지안(8) (SwipeView.preferredOrder) */
 export const EXPLORE_PREFERRED_ORDER = [2, 5, 8]
 

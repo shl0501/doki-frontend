@@ -2,20 +2,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { GalleryViewer } from './GalleryViewer'
 import { ProfileFlipCard } from './ProfileFlipCard'
+import { BlockConfirmDialog } from '../../components/BlockConfirmDialog'
 import { HeartBurst } from '../../components/HeartBurst'
 import { Icon } from '../../components/Icon'
+import { ReportSheet } from '../../components/ReportSheet'
 import { BackCircleButton } from '../../components/ScreenHeader'
+import { Sheet } from '../../components/Sheet'
 import { VideoThumbnail } from '../../components/VideoThumbnail'
 import { characterApi } from '../../api/characterApi'
 import { galleryApi } from '../../api/galleryApi'
+import { moderationApi } from '../../api/moderationApi'
 import { openVideoCall } from '../../call/openVideoCall'
-import { shortsApi } from '../../api/shortsApi'
 import type { CharacterProfileDetail, GalleryPost } from '../../api/types'
-import { CALL_CREDIT_COST, CHAT_LOCKED_TOAST, STAGE_NAMES } from '../../config/constants'
+import { CHAT_LOCKED_TOAST, STAGE_NAMES } from '../../config/constants'
 import { compareByRecency, parseDate } from '../../domain/dates'
 import { galleryThumbnail, isGirlfriendOnly } from '../../domain/galleryPost'
-import { toShortItem, type ShortItem } from '../../domain/shortItem'
-import { createShortsStore, registerShortsStore } from '../../stores/shortsStore'
+import { usePrice } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { showToast } from '../../stores/toastStore'
 import './ProfilePage.css'
@@ -23,18 +25,31 @@ import './ProfilePage.css'
 /** 여자친구 전용 탭 이름. 탭 라벨·잠금 문구·빈 상태가 모두 이 값을 쓴다. */
 const GIRLFRIEND_ONLY_TITLE = '너에게만'
 
-/** 그리드 한 칸 — 게시글이거나 숏츠다(iOS `ProfileTile`). */
-type Tile =
-  | { kind: 'post'; id: string; post: GalleryPost; createdAt: Date | null; isVideo: boolean }
-  | { kind: 'short'; id: string; short: ShortItem; createdAt: Date | null; isVideo: true }
+/** 그리드 한 칸 — 갤러리 게시글(iOS `ProfileTile.post`). */
+interface Tile {
+  id: string
+  post: GalleryPost
+  createdAt: Date | null
+  isVideo: boolean
+}
+
+const toTile = (post: GalleryPost): Tile => ({
+  id: `post-${post.id}`,
+  post,
+  createdAt: parseDate(post.created_at),
+  isVideo: galleryThumbnail(post)?.isVideo === true,
+})
 
 /**
  * 캐릭터 프로필. iOS `ProfileView` 대응.
  *
- * 하단 그리드는 **게시글과 숏츠를 하나로 합친다.** 만드는 쪽에서는 다른 것이지만
- * 프로필을 보는 쪽에서는 '이 캐릭터가 올린 것'일 뿐이다. 탭을 넘겨야 절반이 보이는
- * 구조라 올린 게 적을수록 텅 비어 보였다. 대신 **공개 / 여자친구 전용**으로 가른다 —
- * 볼 수 있는 사람이 아예 달라서 섞으면 잠긴 것과 안 잠긴 것이 뒤엉킨다.
+ * 하단 그리드는 **갤러리 게시글만** 올린 순서대로 세운다. 숏츠는 넣지 않는다 — 한 영상을
+ * 게시글과 숏츠로 함께 올리면 둘이 같은 파일을 가리켜서, 합쳐 놓으면 같은 영상이 두 번 뜬다.
+ * 숏츠는 숏츠 탭에서 보는 것으로 두고, 프로필은 게시물만 보여 준다(iOS 1152ea9). 그래서 웹은
+ * 프로필에서 숏츠를 아예 부르지 않는다(iOS 는 미사용 요청이 남아 있다 — README 웹 차이).
+ * **공개 / 여자친구 전용**으로 가른다 — 볼 수 있는 사람이 아예 달라서 섞으면 뒤엉킨다.
+ *
+ * 헤더 우측 ellipsis 가 신고·차단 진입점이다(App Store 1.2). 차단하면 프로필을 나간다.
  */
 export default function ProfilePage() {
   const { characterId = '' } = useParams()
@@ -50,22 +65,19 @@ export default function ProfilePage() {
 
   const [detail, setDetail] = useState<CharacterProfileDetail | null>(null)
   const [posts, setPosts] = useState<GalleryPost[]>([])
-  const [shorts, setShorts] = useState<ShortItem[]>([])
   const [loadingPosts, setLoadingPosts] = useState(true)
-  const [loadingShorts, setLoadingShorts] = useState(true)
   const [tab, setTab] = useState<'all' | 'girlfriendOnly'>('all')
   const [isFollowing, setIsFollowing] = useState(false)
   const [followBurst, setFollowBurst] = useState(0)
   const [showCard, setShowCard] = useState(false)
   const [viewerIndex, setViewerIndex] = useState<number | null>(null)
   const [scrolled, setScrolled] = useState(0)
+  const [showMenu, setShowMenu] = useState(false)
+  const [showReport, setShowReport] = useState(false)
+  const [showBlockConfirm, setShowBlockConfirm] = useState(false)
 
-  /** 이 캐릭터 것만 담은 저장소. 안 넘기면 플레이어가 전체 피드를 이어 튼다. */
-  const shortsStore = useMemo(() => createShortsStore(), [])
-  const storeKey = useMemo(() => `profile-${characterId}`, [characterId])
-  useEffect(() => {
-    registerShortsStore(storeKey, shortsStore)
-  }, [storeKey, shortsStore])
+  // 통화 1회 비용은 서버 app_config(price.call_credit_cost)가 원본이다.
+  const callCreditCost = usePrice('call_credit_cost')
 
   /* ------------------------------ 로드 ------------------------------ */
 
@@ -100,59 +112,23 @@ export default function ProfilePage() {
     return () => controller.abort()
   }, [numericId])
 
-  useEffect(() => {
-    if (!Number.isFinite(numericId)) {
-      setLoadingShorts(false)
-      return
-    }
-    const controller = new AbortController()
-    // limit 상한(50)을 넘기면 422 를 받고도 조용히 빈 목록이 된다 — 50 을 지킨다.
-    void shortsApi
-      .fetch({ limit: 50, characterId: numericId }, controller.signal)
-      .then((response) => {
-        const mine = (response.shorts ?? []).map(toShortItem)
-        setShorts(mine)
-        shortsStore.getState().seed(mine)
-      })
-      .catch(() => setShorts([]))
-      .finally(() => setLoadingShorts(false))
-    return () => controller.abort()
-  }, [numericId, shortsStore])
-
   /* ------------------------------ 파생 ------------------------------ */
 
-  const openTiles = useMemo<Tile[]>(() => {
-    // 숏츠는 공개 범위가 없다(전부 공개). 전용은 갤러리 글에서만 나온다.
-    const postTiles: Tile[] = posts
-      .filter((post) => !isGirlfriendOnly(post))
-      .map((post) => ({
-        kind: 'post',
-        id: `post-${post.id}`,
-        post,
-        createdAt: parseDate(post.created_at),
-        isVideo: galleryThumbnail(post)?.isVideo === true,
-      }))
-    const shortTiles: Tile[] = shorts.map((short) => ({
-      kind: 'short',
-      id: `short-${short.id}`,
-      short,
-      createdAt: short.createdAt,
-      isVideo: true,
-    }))
-    return [...postTiles, ...shortTiles].sort((a, b) => compareByRecency(a.createdAt, b.createdAt))
-  }, [posts, shorts])
+  // 시각이 없는 항목은 뒤로 보낸다. 앞에 두면 서버가 값을 안 준 것들이 최신인 척 맨 위를 차지한다.
+  const openTiles = useMemo<Tile[]>(
+    () =>
+      posts
+        .filter((post) => !isGirlfriendOnly(post))
+        .map(toTile)
+        .sort((a, b) => compareByRecency(a.createdAt, b.createdAt)),
+    [posts],
+  )
 
   const lockedTiles = useMemo<Tile[]>(
     () =>
       posts
         .filter(isGirlfriendOnly)
-        .map<Tile>((post) => ({
-          kind: 'post',
-          id: `post-${post.id}`,
-          post,
-          createdAt: parseDate(post.created_at),
-          isVideo: galleryThumbnail(post)?.isVideo === true,
-        }))
+        .map(toTile)
         .sort((a, b) => compareByRecency(a.createdAt, b.createdAt)),
     [posts],
   )
@@ -213,12 +189,15 @@ export default function ProfilePage() {
   )
 
   const openTile = (tile: Tile) => {
-    if (tile.kind === 'short') {
-      navigate(`/shorts/player?start=${tile.short.id}`, { state: { storeKey } })
-      return
-    }
     const index = posts.findIndex((post) => post.id === tile.post.id)
     setViewerIndex(index >= 0 ? index : 0)
+  }
+
+  /** 차단하면 이 캐릭터의 콘텐츠와 대화가 더 이상 보이지 않는다 — 프로필도 나간다(iOS onBack). */
+  const block = async () => {
+    setShowBlockConfirm(false)
+    if (!Number.isFinite(numericId)) return
+    if (await moderationApi.block(numericId)) navigate(-1)
   }
 
   const tiles = tab === 'all' ? openTiles : lockedTiles
@@ -316,7 +295,7 @@ export default function ProfilePage() {
               {callEnabled && (
                 <span className="profile__cost">
                   <Icon name="diamond" size={10} filled />
-                  {CALL_CREDIT_COST}
+                  {callCreditCost}
                 </span>
               )}
             </button>
@@ -367,7 +346,8 @@ export default function ProfilePage() {
                   : `${lockedTiles.length}개가 기다리고 있어요`}
               </p>
             </div>
-          ) : (loadingPosts || loadingShorts) && tiles.length === 0 ? (
+          ) : loadingPosts && tiles.length === 0 ? (
+            // 숏츠 로딩은 이 탭을 좌우하지 않는다 — 게시물만 띄우므로 게시물만 기다린다.
             <div className="spinner spinner--page" />
           ) : tiles.length === 0 ? (
             <div className="profile__empty">
@@ -387,18 +367,15 @@ export default function ProfilePage() {
                   className="profile__tile"
                   onClick={() => openTile(tile)}
                 >
-                  {tile.kind === 'post' ? (
-                    <VideoThumbnail
-                      thumbnailUrl={galleryThumbnail(tile.post)?.url ?? null}
-                      videoUrl={null}
-                    />
-                  ) : (
-                    <VideoThumbnail
-                      thumbnailUrl={tile.short.thumbnailUrl}
-                      videoUrl={tile.short.thumbnailUrl ? null : tile.short.videoUrl}
-                      hue={tile.short.hue}
-                    />
-                  )}
+                  {/* 영상 게시글은 대표 프레임 한 장만 뽑아 캐시한다 — 재생기를 세우지 않는다(iOS thumbnail). */}
+                  {(() => {
+                    const first = galleryThumbnail(tile.post)
+                    return first?.isVideo ? (
+                      <VideoThumbnail thumbnailUrl={null} videoUrl={first.url} hue={(Math.abs(tile.post.id) % 12) / 12} />
+                    ) : (
+                      <VideoThumbnail thumbnailUrl={first?.url ?? null} videoUrl={null} hue={(Math.abs(tile.post.id) % 12) / 12} />
+                    )
+                  })()}
                   {tile.isVideo && (
                     <Icon name="play_arrow" size={11} filled bold className="profile__tile-play" />
                   )}
@@ -412,6 +389,51 @@ export default function ProfilePage() {
       <div className="profile__back">
         <BackCircleButton />
       </div>
+
+      {/* 신고·차단 — App Store 1.2. 캐릭터 단위 조치의 진입점(iOS Menu). */}
+      <div className="profile__more">
+        <button type="button" className="icon-btn" aria-label="더보기" onClick={() => setShowMenu(true)}>
+          <Icon name="more_horiz" size={18} bold />
+        </button>
+      </div>
+
+      <Sheet open={showMenu} onClose={() => setShowMenu(false)} detent="auto" tone="dark">
+        <div className="profile__menu">
+          <button
+            type="button"
+            className="profile__menu-row"
+            onClick={() => {
+              setShowMenu(false)
+              setShowReport(true)
+            }}
+          >
+            <Icon name="report" size={16} filled bold />
+            신고하기
+          </button>
+          <button
+            type="button"
+            className="profile__menu-row"
+            onClick={() => {
+              setShowMenu(false)
+              setShowBlockConfirm(true)
+            }}
+          >
+            <Icon name="back_hand" size={16} filled bold />이 캐릭터 차단
+          </button>
+        </div>
+      </Sheet>
+      <ReportSheet
+        open={showReport}
+        target="character"
+        targetId={Number.isFinite(numericId) ? numericId : 0}
+        onClose={() => setShowReport(false)}
+      />
+      <BlockConfirmDialog
+        open={showBlockConfirm}
+        characterName={name}
+        onConfirm={() => void block()}
+        onCancel={() => setShowBlockConfirm(false)}
+      />
 
       <HeartBurst trigger={followBurst} />
 

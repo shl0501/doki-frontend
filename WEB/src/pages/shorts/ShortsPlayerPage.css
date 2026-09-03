@@ -153,3 +153,43 @@
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
   pointer-events: none;
 }
+
+
+/* ---------- 사진 쇼츠 (iOS scaledToFit + 하단 그라데이션) ---------- */
+
+.short-page__photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+/* ---------- 신고·차단 메뉴 (iOS Menu) ---------- */
+
+.short-page__menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 20px 24px;
+}
+
+.short-page__menu-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 16px;
+  border-radius: var(--r-row);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  text-align: left;
+}
+
+.short-page__menu-row.is-destructive {
+  color: #ff6b6e;
+}

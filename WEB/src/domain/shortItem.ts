@@ -6,6 +6,7 @@ import { pickVariant } from './mediaVariants'
  * 숏츠 한 편의 뷰모델. iOS `ShortItem` 대응(목업 전용 필드는 뺐다 — 웹에는 번들 영상이 없다).
  *
  * `hue` 는 영상이 없을 때만 쓰는 배경색이라 서버 항목은 id 로 적당히 흩어 준다.
+ * `isPhoto` 인 항목은 `videoUrl` 이 곧 사진 주소다 — 재생기에 넣으면 검은 화면이 뜬다.
  */
 export interface ShortItem {
   id: number
@@ -23,9 +24,15 @@ export interface ShortItem {
   photoUrl: string | null
   variants: Record<string, string>
   createdAt: Date | null
+  /** media_type === "image" */
+  isPhoto: boolean
+  /** 가로/세로. 서버가 크기를 모르면 null(세로로 본다). */
+  aspectRatio: number | null
 }
 
 export function toShortItem(feed: ShortsFeedItem): ShortItem {
+  const width = feed.width ?? 0
+  const height = feed.height ?? 0
   return {
     id: feed.id,
     characterId: feed.character_id ?? null,
@@ -42,10 +49,12 @@ export function toShortItem(feed: ShortsFeedItem): ShortItem {
     photoUrl: feed.profile_photo_url,
     variants: feed.variants ?? {},
     createdAt: parseDate(feed.created_at),
+    isPhoto: (feed.media_type ?? 'video') === 'image',
+    aspectRatio: width > 0 && height > 0 ? width / height : null,
   }
 }
 
-/** 지금 회선에 맞는 재생 주소. */
+/** 지금 회선에 맞는 재생 주소(사진이면 사진 주소 — 변형 규칙은 같다). */
 export function shortPlaybackUrl(item: ShortItem): string | null {
   return pickVariant(item.variants, item.videoUrl)
 }

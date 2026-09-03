@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { moderationApi } from '../../api/moderationApi'
 import { AutoPlayVideo } from '../../components/AutoPlayVideo'
 import { Avatar } from '../../components/Avatar'
+import { BlockConfirmDialog } from '../../components/BlockConfirmDialog'
 import { HeartBurst } from '../../components/HeartBurst'
 import { Icon } from '../../components/Icon'
+import { ReportSheet } from '../../components/ReportSheet'
+import { Sheet } from '../../components/Sheet'
 import { VideoScrubBar } from '../../components/VideoScrubBar'
 import { useDoubleTap } from '../../hooks/useDoubleTap'
 import { shortPlaybackUrl, type ShortItem } from '../../domain/shortItem'
@@ -13,6 +17,10 @@ import { shortPlaybackUrl, type ShortItem } from '../../domain/shortItem'
  *
  * `isActive` 와 `isPaused` 를 나눠 넘기는 이유는 AutoPlayVideo 주석에 있다 —
  * 화면을 벗어났다 오면 처음부터, 탭으로 멈췄다 풀면 그 자리에서.
+ *
+ * 사진 게시글도 쇼츠로 나온다 — 재생기에 넣으면 검은 화면만 뜨므로 그림 한 장을 그린다.
+ * 세로가 아닌 영상(정사각·가로)은 꽉 채우면 얼굴까지 잘려 나가 통째로 보여 준다(`fit="adaptive"`).
+ * 레일 맨 아래 ellipsis 가 신고·차단 진입점이다(App Store 1.2).
  */
 interface ShortPageProps {
   item: ShortItem
@@ -23,17 +31,11 @@ interface ShortPageProps {
   isMuted: boolean
   onLike: () => void
   onToggleMute: () => void
+  /** 차단 성공 후 부모가 피드를 새로 받게 한다 — 차단한 캐릭터가 화면에서 사라진다. */
+  onBlocked: () => void
 }
 
-export function ShortPage({
-  item,
-  isActive,
-  shouldPreload,
-  isLiked,
-  isMuted,
-  onLike,
-  onToggleMute,
-}: ShortPageProps) {
+export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onLike, onToggleMute, onBlocked }: ShortPageProps) {
   const navigate = useNavigate()
   const [pausedByTap, setPausedByTap] = useState(false)
   const [burst, setBurst] = useState(0)
@@ -41,9 +43,13 @@ export function ShortPage({
   const [time, setTime] = useState({ current: 0, duration: 0 })
   /** 일시정지 글리프는 잠깐만 보인다 — 0.7초 뒤 사라진다(iOS PausedIndicator). */
   const [showPausedGlyph, setShowPausedGlyph] = useState(false)
+  const [showMenu, setShowMenu] = useState(false)
+  const [showReport, setShowReport] = useState(false)
+  const [showBlockConfirm, setShowBlockConfirm] = useState(false)
   const video = useRef<HTMLVideoElement | null>(null)
 
   const src = shortPlaybackUrl(item)
+  const hasVideo = !item.isPhoto && src !== null
 
   useEffect(() => {
     if (!pausedByTap) {
@@ -55,6 +61,11 @@ export function ShortPage({
     return () => window.clearTimeout(id)
   }, [pausedByTap])
 
+  // 화면을 벗어나면 멈춤을 푼다.
+  useEffect(() => {
+    if (!isActive) setPausedByTap(false)
+  }, [isActive])
+
   const onSurfaceTap = useDoubleTap(
     () => {
       // 더블탭은 켜기만. 이미 좋아요면 연출만 튄다.
@@ -62,7 +73,7 @@ export function ShortPage({
       setBurst((value) => value + 1)
     },
     () => {
-      if (!isActive || !src) return
+      if (!isActive || !hasVideo) return
       setPausedByTap((value) => !value)
     },
   )
@@ -71,9 +82,17 @@ export function ShortPage({
     if (item.characterId !== null) navigate(`/characters/${item.characterId}`)
   }
 
+  const block = async () => {
+    setShowBlockConfirm(false)
+    if (item.characterId === null) return
+    if (await moderationApi.block(item.characterId)) onBlocked()
+  }
+
   return (
     <div className="short-page">
-      {src ? (
+      {item.isPhoto && src ? (
+        <img className="short-page__photo" src={src} alt="" />
+      ) : src ? (
         <AutoPlayVideo
           src={src}
           isPlaying={isActive}
@@ -81,6 +100,7 @@ export function ShortPage({
           muted={isMuted}
           loop
           poster={item.thumbnailUrl}
+          fit="adaptive"
           preload={isActive || shouldPreload ? 'auto' : 'none'}
           videoRef={video}
           onTimeUpdate={(current, duration) => setTime({ current, duration })}
@@ -89,18 +109,14 @@ export function ShortPage({
         <div
           className="short-page__fallback"
           style={{
-            background: `linear-gradient(135deg, hsl(${item.hue * 360} 55% 45%), hsl(${
-              (item.hue + 0.06) * 360
-            } 70% 20%))`,
+            background: `linear-gradient(135deg, hsl(${item.hue * 360} 55% 45%), hsl(${(item.hue + 0.06) * 360} 70% 20%))`,
           }}
         />
       )}
       <div className="short-page__scrim" />
 
       <div className="short-page__surface" onPointerUp={onSurfaceTap}>
-        {showPausedGlyph && isActive && src && (
-          <Icon name="play_arrow" size={56} filled className="short-page__play" />
-        )}
+        {showPausedGlyph && isActive && hasVideo && <Icon name="play_arrow" size={56} filled className="short-page__play" />}
       </div>
 
       <div className="short-page__bottom">
@@ -129,13 +145,17 @@ export function ShortPage({
           >
             <Icon name={isMuted ? 'volume_off' : 'volume_up'} size={22} filled bold />
           </button>
+          {/* 신고·차단. App Store 1.2 — 부적절 콘텐츠에 대한 조치 수단. */}
+          <button type="button" className="short-page__action" aria-label="더보기" onClick={() => setShowMenu(true)}>
+            <Icon name="more_horiz" size={22} bold />
+          </button>
         </div>
       </div>
 
       {item.caption && <p className="short-page__caption truncate">{item.caption}</p>}
 
       {/* 하단 진행 막대 — 잡으면 멈추고, 놓은 자리로 이동해 이어 튼다 (iOS ShortsPlayerView). */}
-      {isActive && src && time.duration > 0 && (
+      {isActive && hasVideo && time.duration > 0 && (
         <div className="short-page__scrub">
           <VideoScrubBar
             current={time.current}
@@ -157,6 +177,42 @@ export function ShortPage({
       )}
 
       <HeartBurst trigger={burst} />
+
+      <Sheet open={showMenu} onClose={() => setShowMenu(false)} detent="auto" tone="dark">
+        <div className="short-page__menu">
+          <button
+            type="button"
+            className="short-page__menu-row is-destructive"
+            onClick={() => {
+              setShowMenu(false)
+              setShowReport(true)
+            }}
+          >
+            <Icon name="report" size={16} filled bold />
+            신고하기
+          </button>
+          {item.characterId !== null && (
+            <button
+              type="button"
+              className="short-page__menu-row is-destructive"
+              onClick={() => {
+                setShowMenu(false)
+                setShowBlockConfirm(true)
+              }}
+            >
+              <Icon name="back_hand" size={16} filled bold />이 캐릭터 차단
+            </button>
+          )}
+        </div>
+      </Sheet>
+
+      <ReportSheet open={showReport} target="shorts" targetId={item.id} onClose={() => setShowReport(false)} />
+      <BlockConfirmDialog
+        open={showBlockConfirm}
+        characterName={item.characterName}
+        onConfirm={() => void block()}
+        onCancel={() => setShowBlockConfirm(false)}
+      />
     </div>
   )
 }

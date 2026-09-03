@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { SHORTS_TALL_RATIO } from '../config/constants'
 
 /**
  * 자동재생 정책을 지키는 `<video>`.
@@ -11,6 +12,9 @@ import { useEffect, useRef } from 'react'
  *   - isPlaying=false → 화면을 벗어남. 다시 오면 **처음부터** 튼다.
  *   - isPaused=true   → 눌러서 멈춤. 풀면 **그 자리에서** 이어진다.
  * 둘을 한 값으로 합치면 탭 재개가 '새로 보러 온 것'으로 읽혀 되감긴다.
+ *
+ * `fit="adaptive"` 는 iOS `adaptiveGravity` 다 — 세로가 가로의 1.6배 이상이면 꽉 채우고(cover),
+ * 정사각·가로는 통째로 보여 준다(contain). 꽉 채우면 얼굴까지 잘려 나간다.
  */
 interface AutoPlayVideoProps {
   src: string | null | undefined
@@ -19,8 +23,8 @@ interface AutoPlayVideoProps {
   muted?: boolean
   loop?: boolean
   poster?: string | null
-  /** 'cover' = 꽉 채움(숏츠·통화), 'contain' = 전체 보이기(갤러리 뷰어) */
-  fit?: 'cover' | 'contain'
+  /** 'cover' = 꽉 채움(통화), 'contain' = 전체 보이기(갤러리 뷰어), 'adaptive' = 비율 보고 결정(숏츠) */
+  fit?: 'cover' | 'contain' | 'adaptive'
   /** active+1 프리로드처럼 미리 받아 두게 할 때 'auto'. */
   preload?: 'none' | 'metadata' | 'auto'
   playbackRate?: number
@@ -49,6 +53,13 @@ export function AutoPlayVideo({
   videoRef,
 }: AutoPlayVideoProps) {
   const ref = useRef<HTMLVideoElement | null>(null)
+  /** adaptive 판정 결과. src 가 바뀌면 cover 로 되돌린다. */
+  const [adaptiveFit, setAdaptiveFit] = useState<'cover' | 'contain'>('cover')
+  const [fitSrc, setFitSrc] = useState(src)
+  if (fitSrc !== src) {
+    setFitSrc(src)
+    setAdaptiveFit('cover')
+  }
 
   // 화면을 벗어났다 돌아오면 처음부터. 들어와 있는 동안의 일시정지는 자리를 지킨다.
   useEffect(() => {
@@ -88,6 +99,8 @@ export function AutoPlayVideo({
     if (video) video.playbackRate = playbackRate
   }, [playbackRate, src])
 
+  const objectFit = fit === 'adaptive' ? adaptiveFit : fit
+
   return (
     <video
       ref={(node) => {
@@ -102,8 +115,18 @@ export function AutoPlayVideo({
       preload={preload}
       disablePictureInPicture
       className={className}
-      style={{ width: '100%', height: '100%', objectFit: fit, ...style }}
+      style={{ width: '100%', height: '100%', objectFit, ...style }}
       onEnded={onEnded}
+      onLoadedMetadata={
+        fit === 'adaptive'
+          ? (event) => {
+              const video = event.currentTarget
+              if (video.videoWidth > 0 && video.videoHeight > 0) {
+                setAdaptiveFit(video.videoHeight / video.videoWidth >= SHORTS_TALL_RATIO ? 'cover' : 'contain')
+              }
+            }
+          : undefined
+      }
       onTimeUpdate={
         onTimeUpdate
           ? (event) => {

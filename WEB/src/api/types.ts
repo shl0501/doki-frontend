@@ -161,11 +161,18 @@ export interface ShortsFeedItem {
   comment_count?: number
   liked?: boolean
   created_at?: string | null
+  /** "video"(기본) | "image" — 사진 쇼츠는 재생기 대신 그림으로 그린다. */
+  media_type?: string | null
+  /** 원본 크기. 격자 칸 비율에 쓴다. 서버가 모르면 세로(9:16)로 본다. */
+  width?: number | null
+  height?: number | null
 }
 
 export interface ShortsListResponse {
   shorts: ShortsFeedItem[]
   next_cursor: string | null
+  /** 게스트에게 목록을 잘라 준 경우 true. */
+  guest_limited?: boolean | null
 }
 
 /* ------------------------------ follow ------------------------------ */

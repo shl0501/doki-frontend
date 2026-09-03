@@ -6,9 +6,11 @@ import { Icon } from '../../components/Icon'
 import { characterApi } from '../../api/characterApi'
 import { exploreApi } from '../../api/exploreApi'
 import { openVideoCall } from '../../call/openVideoCall'
+import { prefetchHead } from '../../api/mediaPrefetch'
 import type { ExploreCharacter } from '../../api/types'
-import { EXPLORE_PREFERRED_ORDER } from '../../config/constants'
+import { EXPLORE_PREFERRED_ORDER, EXPLORE_PREFETCH_COUNT, EXPLORE_PREFETCH_DELAY_MS } from '../../config/constants'
 import { displayTags, orderExplore } from '../../domain/exploreTags'
+import { pickVariant } from '../../domain/mediaVariants'
 import { useStageStore } from '../../stores/stageStore'
 import './ExplorePage.css'
 
@@ -59,6 +61,19 @@ export default function ExplorePage() {
       })
     return () => controller.abort()
   }, [applyStages])
+
+  // 다음 카드들의 프로필 영상 앞부분을 미리 받아 둔다(iOS prefetchAhead). **지금 카드가 먼저다** —
+  // 2초 뒤에 다음 2장. 카드가 바뀌면 취소하고 다시 건다(빠르게 넘길 때 안 받게).
+  useEffect(() => {
+    if (feed.length === 0) return
+    const timer = window.setTimeout(() => {
+      for (let step = 1; step <= EXPLORE_PREFETCH_COUNT; step += 1) {
+        const card = feed[(((index + step) % feed.length) + feed.length) % feed.length]
+        prefetchHead(pickVariant(card.variants, card.profile_video_url))
+      }
+    }, EXPLORE_PREFETCH_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [feed, index])
 
   const current = feed.length > 0 ? feed[((index % feed.length) + feed.length) % feed.length] : null
   const characterId = current ? String(current.id) : ''
@@ -116,11 +131,8 @@ export default function ExplorePage() {
   /** 여자친구면 그냥 거는 전화라 카메라, 아니면 마음을 얻으러 가는 길이라 하트다. */
   const callIcon = !callEnabled ? 'videocam_off' : isGirlfriend ? 'videocam' : 'favorite'
 
-  return (
-    <div className="explore" data-theme="dark">
-      <SwipeDeck feed={feed} index={index} onAdvance={onAdvance} onDoubleTap={onDoubleTap} />
-
-      {current && (
+  // 이 판은 앞 카드의 것이다 — 덱 안에서 카드와 같이 옅어진다(iOS f540793 깜빡임 수정).
+  const info = current && (
         <div className="explore__info">
           {/* 좋아요는 판 밖에 둔다. 통화·프로필과 나란히 앉으면 셋 다 같은
               무게로 보이는데, 이건 넘기면서 툭 누르는 것이지 고르는 게 아니다. */}
@@ -182,7 +194,11 @@ export default function ExplorePage() {
             </button>
           </div>
         </div>
-      )}
+  )
+
+  return (
+    <div className="explore" data-theme="dark">
+      <SwipeDeck feed={feed} index={index} onAdvance={onAdvance} onDoubleTap={onDoubleTap} overlay={info} />
 
       <HeartBurst trigger={burst} />
     </div>
