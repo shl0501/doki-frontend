@@ -33,6 +33,13 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     private(set) var sessionID: String?
     private var instanceURL: String?
 
+    /// 다시 붙는 중인가. 겹쳐 돌면 회선이 두 개 생긴다.
+    private var reconnecting = false
+    /// 연이어 몇 번 실패했나. 간격을 늘리는 데 쓴다.
+    private var reconnectAttempts = 0
+    /// 사용자가 통화를 나갔다. 나간 뒤에 재연결이 돌면 유령 회선이 남는다.
+    private var closedByUser = false
+
     /// 마이크를 안 여는 오디오 장치. 팩토리가 약하게 잡을 수 있어 여기서 붙들어 둔다.
     private static let audioDevice = PlaybackOnlyAudioDevice()
 
@@ -65,6 +72,7 @@ final class RtcVoiceSession: NSObject, ObservableObject {
 
     func connect() async {
         guard peer == nil else { return }
+        closedByUser = false
 
         // 시뮬레이터에서도 연다.
         //
@@ -102,10 +110,13 @@ final class RtcVoiceSession: NSObject, ObservableObject {
             )
 
             state = "연결됨"
+            reconnectAttempts = 0
         } catch {
             trace("실패: \(error)")
             state = "실패: \(error.localizedDescription)"
-            close()
+            // close() 가 아니라 teardown() — close 는 "사용자가 나갔다"로 기록돼
+            // 재연결까지 막는다. 여기는 실패지 이탈이 아니다.
+            teardown()
         }
     }
 
@@ -131,11 +142,42 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     }
 
     func close() {
+        closedByUser = true
+        teardown()
+        state = "idle"
+    }
+
+    /// 회선만 걷는다. `close()`와 달리 "사용자가 나갔다"는 표시를 남기지 않아,
+    /// 재연결이 이 위에 새 회선을 세울 수 있다.
+    private func teardown() {
         peer?.close()
         peer = nil
         sessionID = nil
         isConnected = false
-        state = "idle"
+    }
+
+    /// 끊긴 회선을 걷고 다시 연다.
+    ///
+    /// 게이트웨이는 세션을 1분 유예로 잡아 둔다(grace). 그 안에 다시 붙으면 서버
+    /// 쪽 발화 경로가 그대로 이어진다 — 실제로 회선이 죽은 채 5턴을 대화하는 동안
+    /// 소리만 조용히 사라진 일이 있었다. 화면은 멀쩡해서 사용자는 알 길이 없었다.
+    private func scheduleReconnect() {
+        guard !reconnecting, !closedByUser else { return }
+        reconnecting = true
+        reconnectAttempts += 1
+        // 1초 → 2초 → 4초, 상한 8초. 게이트웨이 유예가 60초라 서두를 것 없고,
+        // 너무 촘촘하면 죽은 네트워크에 요청만 쌓인다.
+        let delay = min(pow(2.0, Double(reconnectAttempts - 1)), 8.0)
+        trace("재연결 \(reconnectAttempts)회차 — \(Int(delay))초 뒤")
+        Task {
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard !closedByUser else { reconnecting = false; return }
+            teardown()
+            reconnecting = false
+            await connect()
+            // connect 가 실패하면 상태 델리게이트를 타지 않으므로 여기서 다시 건다.
+            if !isConnected { scheduleReconnect() }
+        }
     }
 
     // MARK: - 조각들
@@ -251,6 +293,15 @@ extension RtcVoiceSession: RTCPeerConnectionDelegate {
             case .disconnected: "끊김"
             case .closed: "종료"
             default: "대기"
+            }
+            // 끊기면 다시 붙는다. 상태를 적기만 하던 시절에는 회선이 죽은 채
+            // 대화가 이어졌고, 소리만 조용히 사라졌다.
+            //
+            // .disconnected 는 ICE 가 스스로 복구하기도 해서 바로 걷지 않는다 —
+            // 잠깐의 네트워크 출렁임에 회선을 갈아엎으면 오히려 끊김이 길어진다.
+            // .failed/.closed 는 WebRTC 가 포기한 것이라 새로 여는 수밖에 없다.
+            if newState == .failed || newState == .closed {
+                scheduleReconnect()
             }
         }
     }
