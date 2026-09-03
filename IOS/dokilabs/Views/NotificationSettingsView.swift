@@ -45,12 +45,12 @@ struct NotificationSettingsView: View {
                     .notificationSettings().authorizationStatus
             }
             .alert("알림이 꺼져 있어요", isPresented: $showsPushOffAlert) {
+                Button("나중에", role: .cancel) {}
                 Button("설정 열기") {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(url)
                     }
                 }
-                Button("나중에", role: .cancel) {}
             } message: {
                 Text("수신 동의는 저장됐지만, iOS 알림이 꺼져 있어 소식을 받을 수 없어요. 설정에서 알림을 켜 주세요.")
             }
