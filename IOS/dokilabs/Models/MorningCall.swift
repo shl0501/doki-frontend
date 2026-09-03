@@ -14,7 +14,10 @@ enum MorningCall {
     /// 캐릭터 한 명당 월 구독료(원). 서버 app_config(price.morning_call_monthly)가 원본이다.
     static var monthlyPrice: Int { PricingConfig.value("morning_call_monthly") }
 
-    static var priceLabel: String { "월 \(monthlyPrice.formatted())원" }
+    /// 결제가 붙기 전까지는 값을 매기지 않는다 — 결제되지 않는 가격표는 심사에서 걸린다.
+    static var priceLabel: String {
+        AppConfig.paymentsEnabled ? "월 \(monthlyPrice.formatted())원" : "무료"
+    }
 
     /// 기본 기상 시각. 처음 켜는 사람에게 시각부터 고르게 하면 그 자리에서 이탈한다.
     /// 흔한 값을 서버 설정(game.morning_call_default_hour)에서 받아 미리 넣어 둔다.
@@ -24,7 +27,8 @@ enum MorningCall {
 
     /// 여러 명을 구독했을 때 이번 달 청구액.
     static func monthlyTotalLabel(count: Int) -> String {
-        "월 \((monthlyPrice * count).formatted())원"
+        guard AppConfig.paymentsEnabled else { return "무료" }
+        return "월 \((monthlyPrice * count).formatted())원"
     }
 
     /// 새벽 하늘 톤. MY 탭의 멤버십 배너(보라)와 나란히 서므로 겹치지 않는 색을 골랐다.

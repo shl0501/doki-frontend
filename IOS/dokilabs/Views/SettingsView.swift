@@ -128,7 +128,9 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 headerSection
-                membershipBanner
+                if AppConfig.paymentsEnabled {
+                    membershipBanner
+                }
                 morningCallSection
                 girlfriendSection
                 interestedCharactersSection
@@ -189,6 +191,9 @@ struct SettingsView: View {
     // 우상단 작은 크레딧 칩 → 탭하면 충전 시트
     private var creditChip: some View {
         Button {
+            // 충전(=판매)이 없는 동안에는 열지 않는다. 잔액 표시는 그대로 둔다 —
+            // 크레딧은 출석으로도 쌓이므로 잔액 자체는 지금도 의미가 있다.
+            guard AppConfig.paymentsEnabled else { return }
             showRecharge = true
         } label: {
             HStack(spacing: 5) {

@@ -437,11 +437,18 @@ enum SampleData {
         SettingsFollowingUser(id: "maya", name: "Maya", hue: 0.35, online: false),
     ]
 
-    static let settingsMenuItems: [SettingsMenuItem] = [
-        SettingsMenuItem(id: 2, title: "무료 크레딧 받기", subtitle: "출석 체크, 이벤트 참여", icon: "bolt.fill", destructive: false),
-        SettingsMenuItem(id: 0, title: "결제 내역", subtitle: "크레딧 충전 및 사용 내역", icon: "creditcard", destructive: false),
-        SettingsMenuItem(id: 3, title: "고객문의", subtitle: "문의하기 · 자주 묻는 질문", icon: "questionmark.circle", destructive: false),
-    ]
+    /// 눌러서 아무 데도 안 가는 줄은 넣지 않는다 — 심사자가 제일 먼저 누르는 곳이고,
+    /// 반응 없는 메뉴는 2.1(동작하지 않는 기능)로 읽힌다.
+    /// `무료 크레딧 받기`·`결제 내역`은 화면이 생기면 여기로 되돌린다.
+    static var settingsMenuItems: [SettingsMenuItem] {
+        var items: [SettingsMenuItem] = []
+        if AppConfig.paymentsEnabled {
+            items.append(SettingsMenuItem(id: 2, title: "무료 크레딧 받기", subtitle: "출석 체크, 이벤트 참여", icon: "bolt.fill", destructive: false))
+            items.append(SettingsMenuItem(id: 0, title: "결제 내역", subtitle: "크레딧 충전 및 사용 내역", icon: "creditcard", destructive: false))
+        }
+        items.append(SettingsMenuItem(id: 3, title: "고객문의", subtitle: "문의하기 · 자주 묻는 질문", icon: "questionmark.circle", destructive: false))
+        return items
+    }
 
     /// 서버에서만 받는다. 목업 인물을 채워 두면 실제 데이터가 오기 전에 화면에 새어 나온다.
     static let shortItems: [ShortItem] = []

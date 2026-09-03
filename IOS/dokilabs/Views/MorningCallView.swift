@@ -277,7 +277,9 @@ private struct MorningCallSheet: View {
                     )
                 }
             } label: {
-                Text(isOn ? "모닝콜 해지" : "\(MorningCall.priceLabel) 신청하기")
+                Text(isOn
+                     ? "모닝콜 해지"
+                     : (AppConfig.paymentsEnabled ? "\(MorningCall.priceLabel) 신청하기" : "신청하기"))
                     .font(.app(15, weight: .bold))
                     .foregroundStyle(isOn ? AppTheme.secondaryText : .white)
                     .frame(maxWidth: .infinity)
