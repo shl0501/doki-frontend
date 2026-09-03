@@ -60,6 +60,28 @@ enum CallSessionAPI {
         )
     }
 
+    /// 통화 도중 나갔다. 판정 없이 판만 닫는다.
+    ///
+    /// `end` 와 나뉘는 이유는 결과다. 나간 판을 정산하면 나눈 이야기가 모자라
+    /// 언제나 실패가 되는데, 앱은 "이번 도전은 여기서 끝난다"고만 알렸지
+    /// "졌다"고는 하지 않았다.
+    ///
+    /// 실패해도 알리지 않는다 — 사용자는 이미 나가는 중이고, 여기서 오류를 띄우면
+    /// 나가지도 못한 채 붙잡히는 꼴이 된다.
+    static func abandon(callID: Int) async {
+        await GuestSession.ensure()
+
+        var request = URLRequest(
+            url: AppConfig.apiBaseURL.appending(path: "/api/v1/calls/\(callID)/abandon")
+        )
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token = TokenStore.accessToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        _ = try? await URLSession.shared.data(for: request)
+    }
+
     private static func post<T: Decodable>(
         path: String, body: [String: Any], as type: T.Type
     ) async throws -> T {
