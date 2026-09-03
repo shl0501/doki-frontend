@@ -17,12 +17,22 @@
 		DE0000000000000000000032 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = DE0000000000000000000031 /* WebRTC */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		A17F41112FE9400000A78738 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 173F1B012FE917D600A78738 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 173F1B082FE917D600A78738;
+			remoteInfo = dokilabs;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		173F1B092FE917D600A78738 /* dokilabs.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = dokilabs.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		A17F41012FE9400000A78738 /* dokilabsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = dokilabsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A17F30012FE9300000A78738 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		A17F30022FE9300000A78738 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		A17F30032FE9300000A78738 /* Secrets.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig.example; sourceTree = "<group>"; };
+		A17F41012FE9400000A78738 /* dokilabsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = dokilabsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -50,16 +60,6 @@
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
-
-/* Begin PBXContainerItemProxy section */
-		A17F41112FE9400000A78738 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 173F1B012FE917D600A78738 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 173F1B082FE917D600A78738;
-			remoteInfo = dokilabs;
-		};
-/* End PBXContainerItemProxy section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		173F1B062FE917D600A78738 /* Frameworks */ = {
