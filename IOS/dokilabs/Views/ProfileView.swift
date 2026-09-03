@@ -766,11 +766,10 @@ struct ProfileView: View {
         .sheet(isPresented: $showsReport) {
             ReportSheet(target: .character, targetID: Int(character.id) ?? 0)
         }
-        .confirmationDialog(
-            "\(character.name.withParticle("을", "를")) 차단할까요?",
-            isPresented: $showsBlockConfirm,
-            titleVisibility: .visible
-        ) {
+        // alert 로 띄운다. confirmationDialog 는 iOS 26 에서 누른 자리에 붙는
+        // 팝오버로 그려져 말꼬리가 엉뚱한 곳에 생기고 화면을 덮는다.
+        .alert("\(character.name.withParticle("을", "를")) 차단할까요?", isPresented: $showsBlockConfirm) {
+            Button("취소", role: .cancel) {}
             Button("차단하기", role: .destructive) {
                 guard let cid = Int(character.id) else { return }
                 Task {
@@ -779,7 +778,6 @@ struct ProfileView: View {
                     }
                 }
             }
-            Button("취소", role: .cancel) {}
         } message: {
             Text("차단하면 이 캐릭터의 콘텐츠가 더 이상 표시되지 않습니다. 설정 > 차단 목록에서 해제할 수 있습니다.")
         }
@@ -1200,22 +1198,25 @@ private struct GalleryViewer: View {
             // 쇼츠와 같은 하트 연출
             HeartBurstEffect(trigger: burstTrigger)
 
+            // 쇼츠와 같은 자리·같은 모양의 뒤로가기. 예전에는 오른쪽 위 X 였는데,
+            // 같은 성격의 전체화면인데 나가는 자리가 달라 매번 눈이 헤맸다.
             VStack {
                 HStack {
-                    Spacer()
                     Button(action: onClose) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 15, weight: .bold))
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(.black.opacity(0.4), in: Circle())
+                            .frame(width: 38, height: 38)
+                            .background(.black.opacity(0.35), in: Circle())
+                            .overlay { Circle().stroke(.white.opacity(0.2), lineWidth: 1) }
                     }
                     .buttonStyle(.plain)
+                    Spacer()
                 }
                 Spacer()
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 60)
+            .padding(.horizontal, 16)
+            .padding(.top, 56)
         }
         .onAppear { likedIDs = Set(posts.filter(\.liked).map(\.id)) }
     }

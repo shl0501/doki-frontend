@@ -96,6 +96,8 @@ struct RemoteVideoPlayerView: UIViewRepresentable {
     var videoGravity: AVLayerVideoGravity = .resizeAspectFill
     /// 재생 진행 상황(현재 시각, 전체 길이)을 밖으로 알린다. 플레이바가 이 값을 그린다.
     var onProgress: ((TimeInterval, TimeInterval) -> Void)? = nil
+    /// 이 영상에 소리가 들어 있는가. 무음 영상에서 음소거 버튼을 눕히는 데 쓴다.
+    var onAudioAvailability: ((Bool) -> Void)? = nil
     /// 밖에서 구간 이동을 걸 때 쓰는 손잡이. 화면이 슬라이더를 놓는 순간 부른다.
     var seeker: PlayerSeeker? = nil
     /// 앞부분만 받아 두고 나머지를 이어받는 캐시를 거칠지. 쇼츠에서만 켠다.
@@ -118,12 +120,14 @@ struct RemoteVideoPlayerView: UIViewRepresentable {
             adaptiveGravity: adaptiveGravity
         )
         view.onProgress = onProgress
+        view.onAudioAvailability = onAudioAvailability
         seeker?.bind(view)
         return view
     }
 
     func updateUIView(_ uiView: RemotePlayerContainerView, context: Context) {
         uiView.onProgress = onProgress
+        uiView.onAudioAvailability = onAudioAvailability
         seeker?.bind(uiView)
         uiView.configure(videoURL: videoURL, isPlaying: isPlaying, isPaused: isPaused, isMuted: isMuted)
         uiView.setVideoGravity(videoGravity)
@@ -163,6 +167,7 @@ final class RemotePlayerContainerView: UIView {
     private var pausedAt: CMTime?
     /// 진행 상황을 알리는 통로와 그 관찰자.
     var onProgress: ((TimeInterval, TimeInterval) -> Void)?
+    var onAudioAvailability: ((Bool) -> Void)?
     private var timeObserver: Any?
     /// 슬라이더를 잡고 있는 동안은 진행 보고를 멈춘다(손가락과 싸우지 않게).
     private var isScrubbing = false
@@ -219,8 +224,15 @@ final class RemotePlayerContainerView: UIView {
             let size = player.currentItem?.presentationSize ?? .zero
             guard size.width > 0, size.height > 0 else { return }
             let isTall = size.height / size.width >= 1.6
+            let item = player.currentItem
             Task { @MainActor [weak self] in
                 self?.playerLayer.videoGravity = isTall ? .resizeAspectFill : .resizeAspect
+                // 크기를 알 만큼 로드됐으면 트랙 구성도 정해졌다. 소리가 없는 영상이면
+                // 음소거 버튼이 할 일이 없으므로 화면에 그렇게 알린다.
+                if let item, let asset = item.asset as AVAsset? {
+                    let hasAudio = try? await asset.loadTracks(withMediaType: .audio).isEmpty == false
+                    self?.onAudioAvailability?(hasAudio ?? true)
+                }
             }
         }
     }

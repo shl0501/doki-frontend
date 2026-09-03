@@ -505,6 +505,25 @@ private struct ShortPageView: View {
 
     @State private var showsReport = false
     @State private var showsBlockConfirm = false
+    /// 이 영상에 소리가 들어 있는가. 없으면 음소거 버튼이 할 일이 없다.
+    @State private var hasAudio = true
+
+    /// 상태바·다이내믹 아일랜드, 홈 인디케이터가 덮는 높이.
+    ///
+    /// 쇼츠 판은 화면을 통째로 쓰므로(ignoresSafeArea) 영상이 그 밑으로 들어간다.
+    /// 세로가 짧은 영상은 어차피 위아래에 검은 여백이 생기니, 그만큼 안쪽으로
+    /// 들이면 가려지는 부분 없이 다 보인다.
+    private var safeTopInset: CGFloat {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.top }
+            .first ?? 0
+    }
+
+    private var safeBottomInset: CGFloat {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom }
+            .first ?? 0
+    }
 
     private var character: Character { item.character }
 
@@ -520,6 +539,11 @@ private struct ShortPageView: View {
     /// 번들 영상이든 서버 영상이든 틀 것이 있는가. 탭 일시정지·재생 표시가 이 값을 본다.
     private var hasVideo: Bool {
         item.videoURL != nil
+    }
+
+    /// 음소거할 소리가 아예 없는 판. 사진이거나, 오디오 트랙이 없는 영상이다.
+    private var soundless: Bool {
+        item.isPhoto || !hasVideo || !hasAudio
     }
 
     @State private var isPausedManually = false
@@ -554,6 +578,8 @@ private struct ShortPageView: View {
                     Color.white.opacity(0.06)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.top, safeTopInset)
+                .padding(.bottom, safeBottomInset)
                 .clipped()
                 .overlay {
                     LinearGradient(
@@ -570,6 +596,7 @@ private struct ShortPageView: View {
                     isPaused: isPausedManually,
                     isMuted: isMuted,
                     onProgress: { current, duration in progress = (current, duration) },
+                    onAudioAvailability: { hasAudio = $0 },
                     seeker: seeker,
                     useStreamingCache: true,
                     // 세로가 아닌 영상(정사각·가로)은 꽉 채우면 얼굴까지 잘려 나간다.
@@ -577,6 +604,12 @@ private struct ShortPageView: View {
                     adaptiveGravity: true
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // 세로가 짧은 영상(정사각 등)은 통째로 보여 주느라 위아래에 여백이
+                // 생기는데, 그 상태로 화면 전체에 맞추면 영상 윗부분이 상태바·
+                // 다이내믹 아일랜드 밑으로 들어가 가려졌다. 안전 영역만큼 비워 두면
+                // 그 자리는 검은 배경(ZStack 의 Color.black)이 채운다.
+                .padding(.top, safeTopInset)
+                .padding(.bottom, safeBottomInset)
                 .clipped()
                 .overlay {
                     LinearGradient(
@@ -618,6 +651,7 @@ private struct ShortPageView: View {
                     guard isActive, hasVideo else { return }
                     isPausedManually.toggle()
                 }
+
 
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
@@ -686,15 +720,20 @@ private struct ShortPageView: View {
                 }
                 .buttonStyle(.plain)
 
+                // 소리가 없는 영상과 사진은 음소거할 것이 없다. 숨기지 않고 눕힌다 —
+                // 버튼이 사라지면 줄이 흔들리고, 어디 갔나 찾게 된다.
                 Button(action: onToggleMute) {
-                    Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    Image(systemName: soundless
+                          ? "speaker.slash.fill"
+                          : (isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill"))
                         .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(soundless ? .white.opacity(0.35) : .white)
                         .shadow(color: .black.opacity(0.3), radius: 5, y: 2)
                         .frame(width: 46, height: 46)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(soundless)
 
                 // 신고·차단. App Store 1.2 — 부적절 콘텐츠에 대한 조치 수단.
                 Menu {
@@ -726,11 +765,10 @@ private struct ShortPageView: View {
         .sheet(isPresented: $showsReport) {
             ReportSheet(target: .shorts, targetID: item.id)
         }
-        .confirmationDialog(
-            "\(item.characterName.withParticle("을", "를")) 차단할까요?",
-            isPresented: $showsBlockConfirm,
-            titleVisibility: .visible
-        ) {
+        // alert 로 띄운다. confirmationDialog 는 iOS 26 에서 누른 자리에 붙는
+        // 팝오버로 그려져 말꼬리가 엉뚱한 곳에 생기고 화면을 덮는다.
+        .alert("\(item.characterName.withParticle("을", "를")) 차단할까요?", isPresented: $showsBlockConfirm) {
+            Button("취소", role: .cancel) {}
             Button("차단하기", role: .destructive) {
                 guard let characterID = item.characterID else { return }
                 Task {
@@ -739,7 +777,6 @@ private struct ShortPageView: View {
                     }
                 }
             }
-            Button("취소", role: .cancel) {}
         } message: {
             Text("차단하면 이 캐릭터의 콘텐츠가 더 이상 표시되지 않습니다. 설정 > 차단 목록에서 해제할 수 있습니다.")
         }
