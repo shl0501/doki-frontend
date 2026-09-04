@@ -40,8 +40,18 @@ object DokiSession {
     var accessToken: String? = null
         private set
 
-    fun update(token: String?) {
+    /**
+     * 지금 토큰이 회원 것인가(게스트가 아닌가).
+     *
+     * 토큰은 메모리에만 들고 있어서 앱을 껐다 켜면 사라진다. 그때 이 값도 false 로 돌아가고,
+     * 화면이 그걸 보고 소셜 세션에서 다시 발급받는다.
+     */
+    var isMember: Boolean = false
+        private set
+
+    fun update(token: String?, member: Boolean = false) {
         accessToken = token?.takeIf { it.isNotBlank() }
+        isMember = accessToken != null && member
     }
 }
 
@@ -370,7 +380,7 @@ class DokiRepository(
             // 게스트로 둘러보던 중이면 그 토큰이 남아 있다. 먼저 지우고 회원 토큰을 넣는다 —
             // 남겨 두면 다음 요청이 어느 쪽으로 나갈지 순서에 따라 갈린다.
             DokiSession.update(null)
-            DokiSession.update(token)
+            DokiSession.update(token, member = true)
             Log.i(TAG, "$provider session ready")
             true
         }.getOrElse {

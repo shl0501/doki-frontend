@@ -142,6 +142,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -175,6 +178,7 @@ import com.dokilabs.android.data.SubscriptionPlan
 import com.dokilabs.android.data.TermsDocument
 import com.dokilabs.android.network.DokiHomeData
 import com.dokilabs.android.network.DokiRepository
+import com.dokilabs.android.network.DokiSession
 import com.dokilabs.android.auth.GoogleLogin
 import com.dokilabs.android.auth.KakaoLogin
 import com.dokilabs.android.media.ShortsMediaCache
@@ -243,6 +247,8 @@ private fun DokiApp() {
         context.getSharedPreferences("dokilabs_session", android.content.Context.MODE_PRIVATE)
     }
     val repository = remember { DokiRepository() }
+    val appScope = rememberCoroutineScope()
+
     var homeData by remember {
         mutableStateOf(
             DokiHomeData(
@@ -260,11 +266,48 @@ private fun DokiApp() {
     }
     var screen by remember {
         mutableStateOf<AppScreen>(
-            if (sessionPreferences.getBoolean("guest", false)) AppScreen.Explore else AppScreen.Login,
+            // 게스트로 둘러보던 사람도, 로그인해 둔 사람도 로그인 화면을 다시 볼 이유가 없다.
+            if (sessionPreferences.getBoolean("guest", false) ||
+                sessionPreferences.getBoolean("signedIn", false)
+            ) {
+                AppScreen.Explore
+            } else {
+                AppScreen.Login
+            },
         )
     }
     var previousScreen by remember { mutableStateOf<AppScreen>(AppScreen.Explore) }
     var activeTab by remember { mutableStateOf(NavTab.Explore) }
+
+    // 카카오·구글 로그인은 브라우저나 시스템 UI 를 다녀오는 사이 이 액티비티가 새로 만들어질
+    // 수 있다. 그러면 결과를 기다리던 코루틴이 사라져 로그인이 조용히 유실된다 — 사용자는
+    // 분명히 로그인을 마쳤는데 앱은 그대로다(한 번 더 눌러야 되던 증상).
+    //
+    // 그래서 결과를 '기다리는 것'에만 기대지 않는다. 화면으로 돌아올 때마다 SDK 가 저장해 둔
+    // 토큰이 있는지 보고, 있는데 우리 세션이 아직 없으면 그 자리에서 교환한다.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+            // 이미 이 프로세스에서 회원 세션을 세웠으면 할 일이 없다. `signedIn` 은
+            // '로그인한 적 있다'는 기록일 뿐이라 판단 근거로 쓰면 안 된다 — 앱을 껐다 켜면
+            // 토큰은 사라지는데 그 기록은 남아 있어서, 회원인데 게스트로 도는 상태가 된다.
+            if (DokiSession.isMember) return@LifecycleEventObserver
+            val token = KakaoLogin.storedToken() ?: return@LifecycleEventObserver
+            appScope.launch {
+                if (repository.signInWithKakao(token)) {
+                    sessionPreferences.edit()
+                        .putBoolean("signedIn", true)
+                        .putBoolean("guest", false)
+                        .apply()
+                    screen = AppScreen.Explore
+                    activeTab = NavTab.Explore
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var videoCallReturn by remember { mutableStateOf<AppScreen>(AppScreen.Chat) }
     var shortsReturn by remember { mutableStateOf<AppScreen>(AppScreen.Shorts) }
     val view = LocalView.current
@@ -348,7 +391,10 @@ private fun DokiApp() {
                     repository = repository,
                     onSignedIn = {
                         // 회원 세션이 섰으므로 게스트 표시를 지운다.
-                        sessionPreferences.edit().putBoolean("guest", false).apply()
+                        sessionPreferences.edit()
+                            .putBoolean("signedIn", true)
+                            .putBoolean("guest", false)
+                            .apply()
                         screen = AppScreen.Explore
                         activeTab = NavTab.Explore
                     },
@@ -403,6 +449,7 @@ private fun DokiApp() {
                     onVideoCall = ::openVideoCall,
                     onSignOut = {
                         sessionPreferences.edit().clear().apply()
+                        appScope.launch { KakaoLogin.clearSession() }
                         screen = AppScreen.Login
                     },
                 )
@@ -416,6 +463,7 @@ private fun DokiApp() {
                 )
 
                 AppScreen.Settings -> SettingsScreen(
+                    repository = repository,
                     characters = homeData.characters,
                     following = homeData.following,
                     likedShorts = homeData.likedShorts,
@@ -433,6 +481,7 @@ private fun DokiApp() {
                     isGuest = sessionPreferences.getBoolean("guest", false),
                     onLogin = {
                         sessionPreferences.edit().clear().apply()
+                        appScope.launch { KakaoLogin.clearSession() }
                         screen = AppScreen.Login
                     },
                 )
@@ -455,6 +504,7 @@ private fun DokiApp() {
                     onOpenSupport = { screen = AppScreen.Support },
                     onSignOut = {
                         sessionPreferences.edit().clear().apply()
+                        appScope.launch { KakaoLogin.clearSession() }
                         screen = AppScreen.Login
                     },
                 )
@@ -463,6 +513,7 @@ private fun DokiApp() {
                     onBack = { screen = AppScreen.SettingsDetail },
                     onSignOut = {
                         sessionPreferences.edit().clear().apply()
+                        appScope.launch { KakaoLogin.clearSession() }
                         screen = AppScreen.Login
                     },
                 )
@@ -2867,6 +2918,7 @@ private fun RowScope.ProfileFeedTabButton(
 
 @Composable
 private fun SettingsScreen(
+    repository: DokiRepository,
     characters: List<DokiCharacter>,
     following: List<DokiCharacter>,
     likedShorts: List<LikedShort>,
@@ -2888,6 +2940,11 @@ private fun SettingsScreen(
         return
     }
 
+    // 이름·크레딧은 서버가 정본이다. 예전에는 화면에 값이 박혀 있어서 누가 로그인하든
+    // 같은 이름과 같은 크레딧이 보였다.
+    var memberProfile by remember { mutableStateOf<MemberProfile?>(null) }
+    LaunchedEffect(Unit) { memberProfile = repository.loadMemberProfile() }
+
     val girlfriends = following.filter { isGirlfriend(it) }
     val interested = following.filter { !isGirlfriend(it) }
     LazyColumn(
@@ -2901,6 +2958,7 @@ private fun SettingsScreen(
         item {
             MyHeader(
                 avatarCharacter = characters.firstOrNull(),
+                profile = memberProfile,
                 onOpenSettings = onOpenSettings,
             )
         }
@@ -2961,7 +3019,17 @@ private fun SettingsScreen(
 }
 
 @Composable
-private fun MyHeader(avatarCharacter: DokiCharacter?, onOpenSettings: () -> Unit) {
+private fun MyHeader(
+    avatarCharacter: DokiCharacter?,
+    profile: MemberProfile?,
+    onOpenSettings: () -> Unit,
+) {
+    // 서버 값이 최신이다. 이름이 비어 있으면 이메일 앞부분으로 대신한다 — iOS 와 같은 규칙.
+    val displayName = profile?.nickname?.takeIf { it.isNotBlank() }
+        ?: profile?.email?.takeIf { it.isNotBlank() }?.substringBefore("@")
+        ?: "사용자"
+    val displayHandle = profile?.email?.takeIf { it.isNotBlank() } ?: "@user"
+
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (avatarCharacter != null) {
             Avatar(avatarCharacter, 56)
@@ -2972,10 +3040,10 @@ private fun MyHeader(avatarCharacter: DokiCharacter?, onOpenSettings: () -> Unit
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text("재원", color = DokiColors.PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("@guest", color = DokiColors.SecondaryText, fontSize = 13.sp)
+            Text(displayName, color = DokiColors.PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(displayHandle, color = DokiColors.SecondaryText, fontSize = 13.sp)
         }
-        CreditChip(32)
+        CreditChip(profile?.creditBalance ?: 0)
         Spacer(Modifier.width(8.dp))
         IconButton(
             onClick = onOpenSettings,
