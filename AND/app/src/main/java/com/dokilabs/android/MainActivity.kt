@@ -57,6 +57,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.ChatBubble
@@ -66,6 +67,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Language
@@ -1887,6 +1889,12 @@ private fun ProfileScreen(
     var profilePosts by remember(character.id) { mutableStateOf(posts) }
     var profileShorts by remember(character.id) { mutableStateOf(shorts) }
     var isLoadingProfile by remember(character.id) { mutableStateOf(true) }
+    // 통화 한 번에 드는 크레딧. 서버 운영 설정이 정본이고, 값을 못 받으면 0 으로 둔다
+    // (iOS `PricingConfig.value("call_credit_cost")` 와 같다 — 정해지기 전의 표시가 0 이다).
+    var callCreditCost by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        callCreditCost = repository.loadAppConfig()["price.call_credit_cost"]?.toIntOrNull() ?: 0
+    }
     var feedTab by remember(character.id) { mutableStateOf(ProfileFeedTab.Posts) }
     LaunchedEffect(character.id) {
         isLoadingProfile = true
@@ -2055,7 +2063,12 @@ private fun ProfileScreen(
                             }
                         }
                         ProfileIntroButton(onClick = { showIntroCard = true }, modifier = Modifier.padding(top = 10.dp, bottom = 10.dp))
-                        ProfileCallCard(character = currentCharacter, isGirlfriend = isGirlfriend, onVideoCall = onVideoCall)
+                        ProfileCallCard(
+                            character = currentCharacter,
+                            isGirlfriend = isGirlfriend,
+                            callCreditCost = callCreditCost,
+                            onVideoCall = onVideoCall,
+                        )
                     }
                 }
             }
@@ -2544,12 +2557,21 @@ private fun ProfileFeedTileView(tile: ProfileFeedTile, onPlayShort: (Int) -> Uni
 }
 
 @Composable
-private fun ProfileCallCard(character: DokiCharacter, isGirlfriend: Boolean, onVideoCall: () -> Unit) {
+private fun ProfileCallCard(
+    character: DokiCharacter,
+    isGirlfriend: Boolean,
+    callCreditCost: Int,
+    onVideoCall: () -> Unit,
+) {
     val stage = (character.stage ?: 0).coerceIn(0, 3)
+    val callEnabled = character.callEnabled
+    // 아직 여자친구가 아니면 이 통화는 그냥 통화가 아니라 미션이다. '영상통화 도전하기'는
+    // 무슨 일이 벌어지는지만 말하고 무엇을 걸고 하는지는 말하지 않는다. 바로 위 사다리가
+    // '알아가는 중 → 썸타는 중 → 여자친구'라고 적어 두었으니 버튼은 그 끝을 가리킨다.
     val title = when {
         isGirlfriend -> "여자친구와 통화하기"
-        stage == 0 -> "영상통화 시작하기"
-        else -> "영상통화 도전하기"
+        !callEnabled -> "통화 준비 중"
+        else -> "여자친구 만들기"
     }
     Column(
         Modifier
@@ -2568,20 +2590,39 @@ private fun ProfileCallCard(character: DokiCharacter, isGirlfriend: Boolean, onV
                 .fillMaxWidth()
                 .height(44.dp)
                 .clip(CircleShape)
-                .clickable(onClick = onVideoCall)
-                .background(DokiColors.CallButtonGradient)
-                .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                .clickable(enabled = callEnabled, onClick = onVideoCall)
+                // 관계를 한 칸 올리려는 시도라 탐색 카드와 같은 장미빛을 쓴다.
+                // 초록은 통화라는 기능의 색이고, 여기서 누르는 건 기능이 아니라 관계다.
+                .background(if (callEnabled) DokiColors.RomanceRose else Color.White.copy(alpha = 0.08f))
+                .border(1.dp, Color.White.copy(alpha = if (callEnabled) 0.25f else 0.12f), CircleShape)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Default.Videocam, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            // 여자친구면 그냥 거는 전화라 카메라, 아니면 마음을 얻으러 가는 길이라 하트다.
+            Icon(
+                when {
+                    !callEnabled -> Icons.Default.VideocamOff
+                    isGirlfriend -> Icons.Default.Videocam
+                    else -> Icons.Default.Favorite
+                },
+                null,
+                tint = Color.White.copy(alpha = if (callEnabled) 1f else 0.5f),
+                modifier = Modifier.size(18.dp),
+            )
             Spacer(Modifier.width(8.dp))
-            Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(
+                title,
+                color = Color.White.copy(alpha = if (callEnabled) 1f else 0.5f),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+            )
             Spacer(Modifier.weight(1f))
+            // 값은 서버 운영 설정(app_config)이 정본이다. 앱에 박아 두면 가격을 바꿀 때
+            // 스토어 심사를 다시 받아야 한다.
             Row(Modifier.height(24.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.22f)).padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Bolt, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(12.dp))
+                Icon(Icons.Default.Diamond, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(12.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("100", color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("$callCreditCost", color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -2642,7 +2683,8 @@ private fun ProfileFeedHeader(
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp)) {
         ProfileFeedTabButton(
             title = "게시물",
-            icon = Icons.Default.SmartDisplay,
+            // 격자다. 재생 아이콘을 쓰면 영상만 있는 탭처럼 읽히는데 사진도 함께 온다.
+            icon = Icons.Default.GridView,
             count = postCount,
             selected = selected == ProfileFeedTab.Posts,
             onClick = { onSelect(ProfileFeedTab.Posts) },
