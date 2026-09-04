@@ -109,6 +109,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -564,6 +566,8 @@ private fun DokiApp() {
                     },
                 )
                 AppScreen.NotificationSettings -> NotificationSettingsScreen(
+                    repository = repository,
+                    isGuest = sessionPreferences.getBoolean("guest", false),
                     onBack = { screen = AppScreen.SettingsDetail },
                 )
                 AppScreen.BlockedList -> BlockedListScreen(
@@ -3462,18 +3466,82 @@ private fun AccountInfoRow(label: String, value: String) {
 }
 
 @Composable
-private fun NotificationSettingsScreen(onBack: () -> Unit) {
+private fun NotificationSettingsScreen(
+    repository: DokiRepository,
+    isGuest: Boolean,
+    onBack: () -> Unit,
+) {
     val context = LocalContext.current
     val enabled = remember { NotificationManagerCompat.from(context).areNotificationsEnabled() }
+    val scope = rememberCoroutineScope()
+    var marketingOptIn by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var saveFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(isGuest) {
+        if (!isGuest) marketingOptIn = repository.loadMarketingOptIn() ?: false
+    }
+
     Column(Modifier.fillMaxSize().statusBarsPadding().background(DokiColors.Background)) {
         TopBar("알림 설정", onBack)
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                "로그인하면 마케팅 수신 설정을 관리할 수 있어요",
-                color = DokiColors.SecondaryText,
-                fontSize = 13.sp,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DokiColors.MutedFill).padding(16.dp),
-            )
+            if (isGuest) {
+                // 게스트는 계정이 없어 마케팅 수신을 관리할 수 없다. 이유를 보여 준다.
+                Text(
+                    "로그인하면 마케팅 수신 설정을 관리할 수 있어요",
+                    color = DokiColors.SecondaryText,
+                    fontSize = 13.sp,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DokiColors.MutedFill).padding(16.dp),
+                )
+            } else {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(DokiColors.Surface)
+                        .border(1.dp, DokiColors.Border, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("마케팅 정보 수신", color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("새 캐릭터, 이벤트 및 혜택 소식", color = DokiColors.SecondaryText, fontSize = 12.sp)
+                    }
+                    Switch(
+                        checked = marketingOptIn,
+                        enabled = !saving,
+                        onCheckedChange = { next ->
+                            // 화면을 먼저 바꾸고 서버에 보낸다. 실패하면 되돌리고 알린다 —
+                            // 스위치가 눌린 채 멈춰 있으면 저장된 줄 안다.
+                            val previous = marketingOptIn
+                            marketingOptIn = next
+                            saving = true
+                            scope.launch {
+                                if (!repository.updateMarketingOptIn(next)) {
+                                    marketingOptIn = previous
+                                    saveFailed = true
+                                }
+                                saving = false
+                            }
+                        },
+                        colors = SwitchDefaults.colors(checkedTrackColor = DokiColors.AccentBlue),
+                    )
+                }
+                if (saveFailed) {
+                    Text(
+                        "변경 사항이 적용되지 않았습니다. 잠시 후 다시 시도해 주세요.",
+                        color = DokiColors.UrgentRed,
+                        fontSize = 12.sp,
+                    )
+                }
+                if (marketingOptIn && !enabled) {
+                    Text(
+                        "수신 동의는 저장됐지만, 기기 알림이 꺼져 있어 소식을 받을 수 없어요. 설정에서 알림을 켜 주세요.",
+                        color = DokiColors.SecondaryText,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
+            }
             SettingsRow(
                 Icons.Default.Notifications,
                 "푸시 알림",

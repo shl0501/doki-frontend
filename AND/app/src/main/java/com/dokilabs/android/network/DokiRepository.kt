@@ -282,6 +282,33 @@ class DokiRepository(
         }.orEmpty()
     }
 
+    /** 마케팅 수신 동의 여부. 동의 기록이 없으면 null. */
+    suspend fun loadMarketingOptIn(): Boolean? = withContext(Dispatchers.IO) {
+        runApi("consent") {
+            JSONObject(client.get("/api/v1/members/me/consent"))
+                .optJSONObject("consent")?.optBoolean("marketing_opt_in")
+        }
+    }
+
+    /**
+     * 마케팅 수신 동의를 바꾼다.
+     *
+     * `source` 는 '어디서 동의했는가'라는 증빙이라 안드로이드는 android 로 보낸다 —
+     * web 으로 적어 두면 기록이 사실과 달라진다(서버 053 마이그레이션에서 값을 열었다).
+     */
+    suspend fun updateMarketingOptIn(optIn: Boolean): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            client.patch(
+                "/api/v1/members/me/consent/marketing",
+                JSONObject().put("marketing_opt_in", optIn).put("source", "android").toString(),
+            )
+            true
+        }.getOrElse {
+            Log.w(TAG, "marketing consent failed: ${it.message}", it)
+            false
+        }
+    }
+
     suspend fun loadTerms(): List<TermsDocument> = withContext(Dispatchers.IO) {
         runApi("terms") {
             val rows = JSONObject(client.get("/api/v1/terms")).optJSONArray("documents").orEmpty()
