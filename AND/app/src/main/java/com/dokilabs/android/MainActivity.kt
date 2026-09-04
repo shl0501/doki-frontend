@@ -60,6 +60,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.WbTwilight
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.Block
@@ -75,6 +77,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
@@ -1907,7 +1910,7 @@ private fun RelationTabBar(
             .padding(4.dp),
     ) {
         RelationTabButton("girlfriend", "여자친구", girlfriendCount, selected == "girlfriend", DokiColors.RomancePink, onSelect)
-        RelationTabButton("challenging", "도전 중", challengingCount, selected == "challenging", Color(0xFFFF8533), onSelect)
+        RelationTabButton("challenging", "도전 중", challengingCount, selected == "challenging", DokiColors.ChallengeOrange, onSelect)
     }
 }
 
@@ -1932,7 +1935,8 @@ private fun RowScope.RelationTabButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            if (id == "girlfriend") Icons.Default.Favorite else Icons.Default.Bolt,
+            // 불꽃이다(iOS flame.fill). 번개는 크레딧에 쓰는 기호라 뜻이 겹친다.
+            if (id == "girlfriend") Icons.Default.Favorite else Icons.Default.LocalFireDepartment,
             null,
             tint = if (selected) tint else DokiColors.SecondaryText,
             modifier = Modifier.size(14.dp),
@@ -1988,7 +1992,7 @@ private fun ChallengeConversationCard(row: ChatRow, onProfile: () -> Unit, onVid
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(DokiColors.Surface)
-            .border(1.dp, Color(0xFFFF8533).copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+            .border(1.dp, DokiColors.ChallengeOrange.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -3050,7 +3054,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MySectionHeader("관심있는 캐릭터", Icons.Default.Star, DokiColors.PrimaryText, action = "전체보기", onClick = onViewAllFollowing)
+            MySectionHeader("관심있는 캐릭터", Icons.Default.AutoAwesome, DokiColors.PrimaryText, action = "전체보기", onClick = onViewAllFollowing)
             if (interested.isEmpty()) {
                 Text("아직 관심있는 캐릭터가 없어요", color = DokiColors.SecondaryText.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.padding(vertical = 10.dp))
             } else {
@@ -3138,7 +3142,7 @@ private fun CreditChip(amount: Int) {
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Default.Bolt, null, tint = Color(0xFFFF9E2C), modifier = Modifier.size(13.dp))
+        Icon(Icons.Default.Bolt, null, tint = DokiColors.CreditOrange, modifier = Modifier.size(13.dp))
         Spacer(Modifier.width(5.dp))
         Text("$amount", color = DokiColors.PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
@@ -3182,18 +3186,18 @@ private fun GuestSettingsPrompt(onLogin: () -> Unit) {
 @Composable
 private fun MorningCallTeaser(onClick: () -> Unit, enabled: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        MySectionHeader("모닝콜", Icons.Default.VolumeUp, DokiColors.CallGreen)
+        MySectionHeader("모닝콜", Icons.Default.WbTwilight, DokiColors.MorningCallTint)
         Row(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .clickable(onClick = onClick)
-                .background(Brush.linearGradient(listOf(Color(0xFF46D38A), Color(0xFF2DAA7C))))
+                .background(DokiColors.MorningCallGradient)
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.VolumeUp, null, tint = Color.White)
+                Icon(Icons.Default.WbTwilight, null, tint = Color.White)
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
@@ -4653,7 +4657,7 @@ private fun MembershipBanner(onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
-            .background(Brush.linearGradient(listOf(Color(0xFF8E56D9), Color(0xFF5268D9))))
+            .background(DokiColors.MembershipGradient)
             .padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

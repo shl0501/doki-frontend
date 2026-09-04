@@ -41,7 +41,28 @@ object DokiColors {
     /** 관계(여자친구 만들기)에 쓰는 색. 통화 초록과 구분한다 — iOS `romanceRose`. */
     val RomanceRose = Color(0xFFC26180)
 
+    /** 도전 중(아직 여자친구가 아닌 상대). iOS `ChatViews.challenge`. */
+    val ChallengeOrange = Color(0xFFFF852E)
+
+    /**
+     * 모닝콜. 새벽 하늘 톤이라 통화 초록이 아니라 주황·산호색을 쓴다 —
+     * MY 탭에서 멤버십 배너(보라)와 나란히 서므로 겹치지 않는 색을 골랐다.
+     * iOS `MorningCall.gradient` / `MorningCall.tint` 를 RGB 로 옮긴 값이다.
+     */
+    val MorningCallStart = Color(0xFFFAA94B)
+    val MorningCallEnd = Color(0xFFE05A48)
+    val MorningCallTint = Color(0xFFF27E3D)
+
+    /** 크레딧(번개). iOS 는 시스템 orange 를 쓴다. */
+    val CreditOrange = Color(0xFFFF9500)
+
+    /** 멤버십 배너. iOS `SettingsView.membershipBanner` 의 보라 그라데이션. */
+    val MembershipStart = Color(0xFF9346B8)
+    val MembershipEnd = Color(0xFF2F4E9E)
+
     val CallButtonGradient = Brush.linearGradient(listOf(CallGreen, CallGreenDark))
+    val MorningCallGradient = Brush.linearGradient(listOf(MorningCallStart, MorningCallEnd))
+    val MembershipGradient = Brush.linearGradient(listOf(MembershipStart, MembershipEnd))
     val CallBannerGradient = Brush.linearGradient(listOf(CallViolet, CallVioletDark))
 }
 
