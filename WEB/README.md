@@ -111,8 +111,12 @@ api-svc CORS 의 `Access-Control-Expose-Headers` 에 넣어야 한다.
    public client 흐름이라 secret 이 켜져 있으면 그 교환이 막힌다.
 5. `.env` 의 `VITE_KAKAO_JS_KEY` 에 넣는다.
 
-흐름: `Kakao.Auth.authorize` → `/login?code=...` 로 복귀 → 브라우저에서 kauth 토큰 교환 →
-`POST /api/v1/auth/kakao`.
+흐름: `Kakao.Auth.authorize({ prompt: 'select_account' })` → `/login?code=...` 로 복귀 →
+브라우저에서 kauth 토큰 교환 → `POST /api/v1/auth/kakao`.
+
+로그아웃은 우리 세션만 지우고 카카오계정 세션(kauth.kakao.com 쿠키)은 끊지 않는다.
+그래서 재로그인 때 `select_account` 로 계정 선택 화면을 띄운다 — 없으면 남은 카카오
+세션으로 화면 없이 같은 계정에 바로 로그인된다.
 
 ### 애플
 
