@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.LayoutInflater
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -281,6 +282,37 @@ private fun DokiApp() {
     var previousScreen by remember { mutableStateOf<AppScreen>(AppScreen.Explore) }
     var activeTab by remember { mutableStateOf(NavTab.Explore) }
 
+    // 기기 뒤로가기.
+    //
+    // 없으면 어느 화면에서 눌러도 앱이 그대로 닫힌다 — 화면마다 뒤로 버튼을 그려 놓고
+    // 정작 안드로이드가 기대하는 동작은 없는 셈이라, 실수로 한 번 누르면 보던 것을 잃는다.
+    // 탭 화면(탐색·숏츠·통화·MY)과 로그인에서는 시스템에 넘겨 앱을 닫게 둔다.
+    fun parentOf(current: AppScreen): AppScreen? = when (current) {
+        AppScreen.Login, AppScreen.Explore, AppScreen.Shorts, AppScreen.Chat, AppScreen.Settings -> null
+        is AppScreen.LoginPolicies -> AppScreen.Login
+        AppScreen.Search -> AppScreen.Explore
+        is AppScreen.SearchResults -> AppScreen.Search
+        AppScreen.Following, AppScreen.Plans, AppScreen.MorningCall, AppScreen.SettingsDetail -> AppScreen.Settings
+        AppScreen.AccountSettings, AppScreen.NotificationSettings, AppScreen.BlockedList,
+        AppScreen.Notices, AppScreen.AppInfo, AppScreen.TermsPolicies, AppScreen.Support,
+        -> AppScreen.SettingsDetail
+        is AppScreen.NoticeDetail -> AppScreen.Notices
+        // 아래는 어디서 들어왔는지에 따라 돌아갈 곳이 달라서, 탭 기준으로 되돌린다.
+        is AppScreen.ShortsPlayer -> AppScreen.Shorts
+        is AppScreen.Profile, is AppScreen.ChatRoom, is AppScreen.CallStagePicker,
+        is AppScreen.CallConnecting, is AppScreen.VideoCall,
+        -> when (activeTab) {
+            NavTab.Explore -> AppScreen.Explore
+            NavTab.Shorts -> AppScreen.Shorts
+            NavTab.Chat -> AppScreen.Chat
+            NavTab.Profile -> AppScreen.Settings
+        }
+    }
+
+    BackHandler(enabled = parentOf(screen) != null) {
+        parentOf(screen)?.let { screen = it }
+    }
+
     // 카카오·구글 로그인은 브라우저나 시스템 UI 를 다녀오는 사이 이 액티비티가 새로 만들어질
     // 수 있다. 그러면 결과를 기다리던 코루틴이 사라져 로그인이 조용히 유실된다 — 사용자는
     // 분명히 로그인을 마쳤는데 앱은 그대로다(한 번 더 눌러야 되던 증상).
@@ -523,6 +555,7 @@ private fun DokiApp() {
                 )
                 AppScreen.AccountSettings -> AccountSettingsScreen(
                     repository = repository,
+                    isGuest = sessionPreferences.getBoolean("guest", false),
                     onBack = { screen = AppScreen.SettingsDetail },
                     onSignOut = {
                         sessionPreferences.edit().clear().apply()
@@ -1868,7 +1901,7 @@ private fun RelationTabBar(
             .background(DokiColors.Surface.copy(alpha = 0.45f))
             .padding(4.dp),
     ) {
-        RelationTabButton("girlfriend", "여자친구", girlfriendCount, selected == "girlfriend", DokiColors.LikePink, onSelect)
+        RelationTabButton("girlfriend", "여자친구", girlfriendCount, selected == "girlfriend", DokiColors.RomancePink, onSelect)
         RelationTabButton("challenging", "도전 중", challengingCount, selected == "challenging", Color(0xFFFF8533), onSelect)
     }
 }
@@ -1919,7 +1952,7 @@ private fun GirlfriendConversationCard(row: ChatRow, onRoom: () -> Unit, onVideo
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(DokiColors.Surface)
-            .border(1.dp, DokiColors.LikePink.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
+            .border(1.dp, DokiColors.RomancePink.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -2217,7 +2250,7 @@ private fun ProfileScreen(
                                             Modifier
                                                 .height(20.dp)
                                                 .clip(CircleShape)
-                                                .background(DokiColors.LikePink)
+                                                .background(DokiColors.RomancePink)
                                                 .padding(horizontal = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
@@ -2244,10 +2277,10 @@ private fun ProfileScreen(
                                         if (!repository.setFollowed(currentCharacter.id, next)) isFollowing = !next
                                     }
                                 },
-                                modifier = Modifier.size(54.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).border(2.dp, if (isFollowing) DokiColors.LikePink else Color.White.copy(alpha = 0.7f), CircleShape),
+                                modifier = Modifier.size(54.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).border(2.dp, if (isFollowing) DokiColors.RomancePink else Color.White.copy(alpha = 0.7f), CircleShape),
                             ) {
                                 val heartScale by animateFloatAsState(if (isFollowing) 1.12f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "profileHeart")
-                                Icon(if (isFollowing) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, tint = if (isFollowing) DokiColors.LikePink else Color.White, modifier = Modifier.size(28.dp).graphicsLayer { scaleX = heartScale; scaleY = heartScale })
+                                Icon(if (isFollowing) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, tint = if (isFollowing) DokiColors.RomancePink else Color.White, modifier = Modifier.size(28.dp).graphicsLayer { scaleX = heartScale; scaleY = heartScale })
                             }
                             Spacer(Modifier.width(8.dp))
                             IconButton(
@@ -2534,7 +2567,8 @@ private fun HeartBurstEffect(trigger: Int) {
         Icon(
             Icons.Default.Favorite,
             contentDescription = null,
-            tint = DokiColors.LikePink.copy(alpha = (1f - value).coerceIn(0f, 1f)),
+            // 하트 버스트는 좋아요 분홍보다 밝은 색을 쓴다(iOS SharedComponents 와 같은 값).
+            tint = Color(0xFFFF73A3).copy(alpha = (1f - value).coerceIn(0f, 1f)),
             modifier = Modifier.align(Alignment.Center).size(92.dp).graphicsLayer {
                 scaleX = mainScale
                 scaleY = mainScale
@@ -2793,8 +2827,8 @@ private fun ProfileCallCard(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
-            .background(if (isGirlfriend) DokiColors.LikePink.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.35f))
-            .border(1.dp, if (isGirlfriend) DokiColors.LikePink.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+            .background(if (isGirlfriend) DokiColors.RomancePink.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.35f))
+            .border(1.dp, if (isGirlfriend) DokiColors.RomancePink.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -3006,8 +3040,8 @@ private fun SettingsScreen(
         }
         if (girlfriends.isNotEmpty()) {
             item {
-                MySectionHeader("내 여자친구", Icons.Default.Favorite, DokiColors.LikePink)
-                CharacterCircleRow(girlfriends, DokiColors.LikePink, onOpenCharacter)
+                MySectionHeader("내 여자친구", Icons.Default.Favorite, DokiColors.RomancePink)
+                CharacterCircleRow(girlfriends, DokiColors.RomancePink, onOpenCharacter)
             }
         }
         item {
@@ -3219,7 +3253,7 @@ private fun CharacterCircleRow(characters: List<DokiCharacter>, tint: Color, onO
                                 .align(Alignment.BottomEnd)
                                 .size(20.dp)
                                 .clip(CircleShape)
-                                .background(DokiColors.LikePink)
+                                .background(DokiColors.RomancePink)
                                 .border(2.dp, DokiColors.Background, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -3300,7 +3334,7 @@ private fun SettingsDetailScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { TopBar("설정", onBack) }
-        item { SettingsGroupTitle("내 정보") }
+        item { SettingsGroupTitle("알림 및 계정") }
         item { SettingsRow(Icons.Default.Notifications, "알림 설정", "마케팅 수신, 푸시 알림 관리", onOpenNotifications) }
         item { SettingsRow(Icons.Default.Person, "계정 설정", "프로필 수정, 로그아웃, 회원 탈퇴", onOpenAccount) }
         item { SettingsRow(Icons.Default.Policy, "개인정보 보호", "개인정보처리방침 확인", onOpenPolicies) }
@@ -3310,7 +3344,7 @@ private fun SettingsDetailScreen(
         item {
             SettingsRow(Icons.Default.ChatBubble, "고객센터", "문의 및 지원", onOpenSupport)
         }
-        item { Spacer(Modifier.height(8.dp)); SettingsGroupTitle("정보") }
+        item { Spacer(Modifier.height(8.dp)); SettingsGroupTitle("앱 정보") }
         item { SettingsRow(Icons.Default.Settings, "앱 정보", null, onOpenAppInfo) }
         item { SettingsRow(Icons.Default.Policy, "약관 및 정책", null, onOpenPolicies) }
         item {
@@ -3345,6 +3379,7 @@ private fun AccountSettingsScreen(
     repository: DokiRepository,
     onBack: () -> Unit,
     onSignOut: () -> Unit,
+    isGuest: Boolean,
 ) {
     var profile by remember { mutableStateOf<MemberProfile?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -3368,15 +3403,33 @@ private fun AccountSettingsScreen(
                     }
                 } else {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        AccountInfoRow("이용 상태", "게스트 (로그인 안 함)")
-                        profile?.let {
-                            AccountInfoRow("보유 크레딧", "${it.creditBalance}")
-                            AccountInfoRow("팔로잉", "${it.followingCount}명")
+                        // 게스트에게는 상태 한 줄만, 회원에게는 계정 내용을 보여 준다.
+                        // 예전에는 로그인해도 '게스트'라고 적혀 있었다 — 화면에 값이 박혀 있었다.
+                        if (isGuest) {
+                            AccountInfoRow("이용 상태", "게스트 (로그인 안 함)")
+                            profile?.let {
+                                AccountInfoRow("보유 크레딧", "${it.creditBalance}")
+                                AccountInfoRow("팔로잉", "${it.followingCount}명")
+                            }
+                        } else {
+                            AccountInfoRow("닉네임", profile?.nickname?.takeIf { it.isNotBlank() } ?: "-")
+                            AccountInfoRow("이메일", profile?.email?.takeIf { it.isNotBlank() } ?: "-")
+                            profile?.birthDate?.takeIf { it.isNotBlank() }?.let {
+                                AccountInfoRow("생년월일", it)
+                            }
+                            profile?.gender?.takeIf { it.isNotBlank() && it != "none" }?.let {
+                                AccountInfoRow("성별", if (it == "female") "여성" else "남성")
+                            }
+                            profile?.let {
+                                AccountInfoRow("보유 크레딧", "${it.creditBalance}")
+                                AccountInfoRow("팔로잉", "${it.followingCount}명")
+                                AccountInfoRow("회원번호", "#${it.id}")
+                            }
                         }
                     }
                 }
             }
-            Text(
+            if (isGuest) Text(
                 "소셜 계정으로 로그인하면 프로필 수정과 계정 관리 기능을 사용할 수 있어요.",
                 color = DokiColors.SecondaryText,
                 fontSize = 13.sp,
@@ -3389,7 +3442,11 @@ private fun AccountSettingsScreen(
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, DokiColors.Border),
             ) {
-                Text("로그인하러 가기", color = DokiColors.PrimaryText, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (isGuest) "로그인하러 가기" else "로그아웃",
+                    color = if (isGuest) DokiColors.PrimaryText else DokiColors.UrgentRed,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }
@@ -3804,7 +3861,7 @@ private fun CallStagePickerScreen(
                             .width(if (pagerState.currentPage == index) 20.dp else 6.dp)
                             .height(6.dp)
                             .clip(CircleShape)
-                            .background(if (pagerState.currentPage == index) DokiColors.LikePink else DokiColors.Border),
+                            .background(if (pagerState.currentPage == index) DokiColors.RomancePink else DokiColors.Border),
                     )
                 }
             }
@@ -3814,7 +3871,7 @@ private fun CallStagePickerScreen(
                 enabled = !current.locked,
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 12.dp).height(54.dp),
                 shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = DokiColors.LikePink, disabledContainerColor = DokiColors.MutedFill, disabledContentColor = DokiColors.SecondaryText),
+                colors = ButtonDefaults.buttonColors(containerColor = DokiColors.RomancePink, disabledContainerColor = DokiColors.MutedFill, disabledContentColor = DokiColors.SecondaryText),
             ) {
                 Icon(if (current.locked) Icons.Default.Lock else Icons.Default.Videocam, null)
                 Spacer(Modifier.width(8.dp))
@@ -3846,11 +3903,11 @@ private fun StageStoryOverlay(
             Icon(Icons.Default.Close, "닫기", tint = Color.White)
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().navigationBarsPadding().padding(24.dp)) {
-            Text("STAGE ${stage.index}", color = DokiColors.LikePink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("STAGE ${stage.index}", color = DokiColors.RomancePink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(story[0], color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp, modifier = Modifier.padding(top = 10.dp))
             Text(story[1], color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
             Text(story[2], color = Color.White.copy(alpha = 0.88f), fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 20.dp))
-            Button(onClick = onStart, modifier = Modifier.fillMaxWidth().padding(top = 26.dp).height(54.dp), shape = CircleShape, colors = ButtonDefaults.buttonColors(containerColor = DokiColors.LikePink)) {
+            Button(onClick = onStart, modifier = Modifier.fillMaxWidth().padding(top = 26.dp).height(54.dp), shape = CircleShape, colors = ButtonDefaults.buttonColors(containerColor = DokiColors.RomancePink)) {
                 Icon(Icons.Default.Videocam, null)
                 Spacer(Modifier.width(8.dp))
                 Text("도전 시작하기", fontWeight = FontWeight.Bold)
@@ -3996,10 +4053,10 @@ private fun VideoCallScreen(
             Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 82.dp, start = 18.dp, end = 18.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.38f)).border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp)).padding(13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Default.Star, null, tint = DokiColors.LikePink, modifier = Modifier.size(17.dp))
+            Icon(Icons.Default.Star, null, tint = DokiColors.RomancePink, modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
-                Text("이번 통화 미션", color = DokiColors.LikePink, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("이번 통화 미션", color = DokiColors.RomancePink, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text(mission, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
             }
         }

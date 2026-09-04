@@ -26,7 +26,18 @@ object DokiColors {
     val UrgentRed = Color(0xFF6B1213)
     val HangUpRed = Color(0xFFFF3B30)
     val KakaoYellow = Color(0xFFFEE500)
+    /**
+     * 좋아요 하트에 쓰는 분홍. iOS 가 시스템 `.pink` 를 쓰는 자리와 같다
+     * (쇼츠 좋아요, 채팅방 나가기).
+     */
     val LikePink = Color(0xFFFF2D55)
+
+    /**
+     * 관계(여자친구·미션·스테이지)에 쓰는 분홍. 좋아요 분홍과 **다른 색**이다 —
+     * 하나는 콘텐츠에 대한 반응이고 하나는 상대와의 관계라, 같은 색이면 구분이 사라진다.
+     * iOS `AppTheme.romancePink`.
+     */
+    val RomancePink = Color(0xFFFF578A)
     /** 관계(여자친구 만들기)에 쓰는 색. 통화 초록과 구분한다 — iOS `romanceRose`. */
     val RomanceRose = Color(0xFFC26180)
 
