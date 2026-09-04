@@ -46,6 +46,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,6 +68,8 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -216,6 +219,7 @@ private sealed interface AppScreen {
     data class NoticeDetail(val notice: NoticeItem) : AppScreen
     data object AppInfo : AppScreen
     data object TermsPolicies : AppScreen
+    data object Support : AppScreen
     data object Plans : AppScreen
     data object MorningCall : AppScreen
     data class Profile(val character: DokiCharacter) : AppScreen
@@ -448,6 +452,7 @@ private fun DokiApp() {
                     onOpenNotices = { screen = AppScreen.Notices },
                     onOpenAppInfo = { screen = AppScreen.AppInfo },
                     onOpenPolicies = { screen = AppScreen.TermsPolicies },
+                    onOpenSupport = { screen = AppScreen.Support },
                     onSignOut = {
                         sessionPreferences.edit().clear().apply()
                         screen = AppScreen.Login
@@ -481,6 +486,11 @@ private fun DokiApp() {
                     repository = repository,
                     onBack = { screen = AppScreen.SettingsDetail },
                 )
+                AppScreen.Support -> SupportScreen(
+                    repository = repository,
+                    onBack = { screen = AppScreen.SettingsDetail },
+                )
+
                 AppScreen.TermsPolicies -> TermsPoliciesScreen(
                     repository = repository,
                     onBack = { screen = AppScreen.SettingsDetail },
@@ -3158,6 +3168,7 @@ private fun SettingsDetailScreen(
     onOpenNotices: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onOpenPolicies: () -> Unit,
+    onOpenSupport: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -3195,10 +3206,7 @@ private fun SettingsDetailScreen(
         item { Spacer(Modifier.height(8.dp)); SettingsGroupTitle("지원") }
         item { SettingsRow(Icons.Default.Star, "공지사항", "최신 업데이트 및 이벤트", onOpenNotices) }
         item {
-            SettingsRow(Icons.Default.ChatBubble, "고객센터", "문의 및 지원") {
-                val uri = Uri.parse("mailto:$supportEmail?subject=${Uri.encode("dokilabs 문의")}")
-                runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, uri)) }
-            }
+            SettingsRow(Icons.Default.ChatBubble, "고객센터", "문의 및 지원", onOpenSupport)
         }
         item { Spacer(Modifier.height(8.dp)); SettingsGroupTitle("정보") }
         item { SettingsRow(Icons.Default.Settings, "앱 정보", null, onOpenAppInfo) }
@@ -3450,6 +3458,122 @@ private fun AppInfoScreen(repository: DokiRepository, onBack: () -> Unit) {
                         Text(item.first, color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.weight(1f))
                         Text(item.second, color = DokiColors.SecondaryText, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 고객센터.
+ *
+ * 문의 메일의 절반은 이미 답이 있는 것들이다 — 크레딧이 왜 줄었는지, 단계가 왜 안 열리는지.
+ * 먼저 읽게 두고, 그래도 안 풀리면 메일로 보낸다. iOS `SupportView` 와 같은 문답을 쓴다:
+ * 두 앱이 다른 답을 하면 어느 쪽이 맞는지 사용자가 알 길이 없다.
+ */
+@Composable
+private fun SupportScreen(repository: DokiRepository, onBack: () -> Unit) {
+    val context = LocalContext.current
+    var email by remember { mutableStateOf("support@dokilabs.com") }
+    LaunchedEffect(Unit) {
+        repository.loadAppConfig()["support_email"]?.takeIf { it.isNotBlank() }?.let { email = it }
+    }
+    var opened by remember { mutableStateOf<Int?>(null) }
+
+    val questions = listOf(
+        "통화 중에 목소리가 안 들려요" to
+            "무음 모드거나 볼륨이 내려가 있는 경우가 가장 많아요. 옆면 볼륨 버튼을 올려 보세요.\n\n" +
+            "그래도 안 들리면 통화를 나갔다 다시 들어와 주세요. 연결이 끊기면 자막만 나오는 상태가 될 수 있어요.",
+        "대화 횟수는 어떻게 세나요" to
+            "한 번의 통화에서 내가 보내는 말만 세요. 캐릭터가 하는 대답은 횟수에 들어가지 않아요.\n\n" +
+            "횟수를 다 쓰면 그 통화는 거기서 끝나고, 결과를 볼지 물어봐요.",
+        "고백은 언제 할 수 있나요" to
+            "몇 마디 나눈 뒤부터 언제든 할 수 있어요. 횟수를 다 쓸 때까지 기다리지 않아도 돼요.\n\n" +
+            "다만 한 통화에 한 번뿐이고, 고백하면 그 자리에서 결과가 나요. 남은 횟수는 사라져요.",
+        "다음 단계가 안 열려요" to
+            "단계는 앞 단계를 넘겨야 열려요. 통화가 끝나면 나눈 이야기를 보고 넘겼는지 정해져요.\n\n" +
+            "넘기지 못했다면 같은 단계를 다시 도전할 수 있어요.",
+        "계정을 지우고 싶어요" to
+            "설정 > 계정 설정 > 회원 탈퇴에서 직접 지울 수 있어요.\n\n" +
+            "지우면 대화 기록과 진행 상황이 함께 사라지고 되돌릴 수 없어요.",
+    )
+
+    Column(Modifier.fillMaxSize().statusBarsPadding().background(DokiColors.Background)) {
+        TopBar("고객센터", onBack)
+        LazyColumn(
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("무엇을 도와드릴까요", color = DokiColors.PrimaryText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "아래에서 답을 찾지 못하셨다면 메일로 알려 주세요.",
+                        color = DokiColors.SecondaryText,
+                        fontSize = 13.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text("자주 묻는 것", color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            itemsIndexed(questions) { index, (ask, answer) ->
+                val isOpen = opened == index
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(DokiColors.Surface)
+                        .border(1.dp, DokiColors.Border, RoundedCornerShape(16.dp))
+                        .clickable { opened = if (isOpen) null else index }
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isOpen) 10.dp else 0.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            ask,
+                            color = DokiColors.PrimaryText,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            if (isOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = null,
+                            tint = DokiColors.SecondaryText,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    if (isOpen) {
+                        Text(answer, color = DokiColors.SecondaryText, fontSize = 13.sp, lineHeight = 20.sp)
+                    }
+                }
+            }
+            item {
+                // 주소를 눈에 보이게 둔다 — 메일 앱이 없는 기기에서도 어디로 보내야 하는지는
+                // 알 수 있어야 한다.
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(DokiColors.Surface)
+                        .border(1.dp, DokiColors.Border, RoundedCornerShape(16.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("그래도 안 풀렸다면", color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(email, color = DokiColors.SecondaryText, fontSize = 13.sp)
+                    Button(
+                        onClick = {
+                            val uri = Uri.parse("mailto:$email?subject=${Uri.encode("dokilabs 문의")}")
+                            runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, uri)) }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = DokiColors.AccentBlue),
+                    ) {
+                        Text("메일로 문의하기", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
