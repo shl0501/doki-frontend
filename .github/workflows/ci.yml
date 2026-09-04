@@ -65,12 +65,10 @@ jobs:
       - run: npm ci
         working-directory: WEB
 
+      # 환경값을 굽지 않는다 — 번들은 환경 무관 한 벌이고, 소셜 키 등은 CD(deployments deploy_web)가
+      # 배포 때 .env 레포 <env>/frontend/.env 를 serving/<env>/config.json 으로 게시해 앱이 실행 시점에 읽는다.
       - name: 빌드
         working-directory: WEB
-        env:
-          VITE_API_BASE_URL: ""
-          VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.VITE_GOOGLE_WEB_CLIENT_ID }}
-          VITE_KAKAO_JS_KEY: ${{ vars.VITE_KAKAO_JS_KEY }}
         run: npm run build
 
       - name: AWS 자격증명 (OIDC)

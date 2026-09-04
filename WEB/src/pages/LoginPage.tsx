@@ -137,8 +137,9 @@ export default function LoginPage() {
 
           {!kakaoProvider.isConfigured() && !googleProvider.isConfigured() && (
             <p className="login__notice">
-              소셜 로그인을 쓰려면 <code>.env</code> 에<br />
-              <code>VITE_GOOGLE_WEB_CLIENT_ID</code> · <code>VITE_KAKAO_JS_KEY</code> 를 넣어 주세요
+              소셜 로그인은 현재 이용할 수 없어요
+              <br />
+              로그인 없이 둘러볼 수 있어요
             </p>
           )}
         </div>
