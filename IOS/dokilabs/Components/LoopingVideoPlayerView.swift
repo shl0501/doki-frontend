@@ -211,13 +211,16 @@ final class RemotePlayerContainerView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 영상 크기가 잡히는 대로 채움/맞춤을 정한다.
+    /// 영상 크기가 잡히는 대로 화면에 알리고, 필요하면 채움/맞춤도 정한다.
     ///
-    /// 세로가 가로의 1.6배 이상이면 쇼츠가 기대하는 세로 영상이라 화면을 꽉 채운다.
-    /// 정사각·가로는 꽉 채우면 좌우나 얼굴이 잘려 나가므로 통째로 보여 준다
-    /// (위아래에 검은 여백이 생기지만, 잘려서 안 보이는 것보다 낫다).
+    /// **크기 관찰은 항상 건다.** 서버가 미디어 크기를 모르는 경우가 있어서(쇼츠 목록의
+    /// width/height 가 비어 온다) 실제 재생 크기를 아는 곳은 여기뿐이다. 화면은 이 값으로
+    /// 영상이 실제 차지하는 높이를 알아 오버레이를 영상 밑변에 맞춘다.
+    ///
+    /// `adaptiveGravity` 를 켠 곳에서만 채움/맞춤을 함께 정한다. 세로가 가로의 1.6배
+    /// 이상이면 쇼츠가 기대하는 세로 영상이라 화면을 꽉 채우고, 정사각·가로는 꽉 채우면
+    /// 얼굴까지 잘려 나가므로 통째로 보여 준다.
     private func startGravityAdaptation() {
-        guard adaptiveGravity else { return }
         sizeObservation = player.observe(
             \.currentItem?.presentationSize, options: [.initial, .new]
         ) { [weak self] player, _ in
@@ -226,12 +229,15 @@ final class RemotePlayerContainerView: UIView {
             let isTall = size.height / size.width >= 1.6
             let item = player.currentItem
             Task { @MainActor [weak self] in
-                self?.playerLayer.videoGravity = isTall ? .resizeAspectFill : .resizeAspect
+                guard let self else { return }
+                if self.adaptiveGravity {
+                    self.playerLayer.videoGravity = isTall ? .resizeAspectFill : .resizeAspect
+                }
                 // 크기를 알 만큼 로드됐으면 트랙 구성도 정해졌다. 소리가 없는 영상이면
                 // 음소거 버튼이 할 일이 없으므로 화면에 그렇게 알린다.
                 if let item, let asset = item.asset as AVAsset? {
                     let hasAudio = try? await asset.loadTracks(withMediaType: .audio).isEmpty == false
-                    self?.onAudioAvailability?(hasAudio ?? true)
+                    self.onAudioAvailability?(hasAudio ?? true)
                 }
             }
         }

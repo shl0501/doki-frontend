@@ -1,6 +1,14 @@
 import Foundation
 
 enum AppConfig {
+    /// 인앱 결제가 붙었는가.
+    ///
+    /// 지금은 `false` — 플랜·크레딧 충전·모닝콜 요금은 화면만 있고 StoreKit 구매가 없다.
+    /// 값이 붙은 버튼이 실제로 결제되지 않으면 App Review 에서 2.1(동작하지 않는 기능)과
+    /// 3.1.1(IAP 외 디지털 상품 판매)로 걸린다. StoreKit 구매를 붙이는 날 `true` 로 바꾸면
+    /// 가격 표시와 진입점이 한꺼번에 돌아온다.
+    static let paymentsEnabled = false
+
     static var googleIOSClientID: String {
         string(for: "GIDClientID")
     }

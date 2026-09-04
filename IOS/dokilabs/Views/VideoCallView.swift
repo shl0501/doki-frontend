@@ -443,7 +443,7 @@ struct VideoCallView: View {
         }
         .alert("통화를 끝낼까요?", isPresented: $showLeaveConfirm) {
             Button("취소", role: .cancel) {}
-            Button("나가기", role: .destructive) { onBack() }
+            Button("나가기", role: .destructive) { leaveWithoutSettling() }
         } message: {
             Text("지금 나가면 이번 도전은 여기서 끝나고, 쓴 도전은 돌아오지 않아요. 이어서 하려면 처음부터 다시 도전해야 해요.")
         }
@@ -1296,6 +1296,22 @@ struct VideoCallView: View {
     /// 통화를 끝내고 결과 화면으로 넘어간다.
     ///
     /// 판정은 서버 몫이다. 앱은 끝났다는 것만 알리고 답을 기다린다.
+    /// 판정 없이 나간다.
+    ///
+    /// 예전에는 화면만 닫았다. 그러면 서버의 판이 열린 채로 남아, 다시 들어올 때
+    /// 그 판을 이어받는다 — 사흘 뒤에 들어와도 여섯 턴째 한가운데로 떨어지고 남은
+    /// 턴은 네 턴뿐이었다. 바로 위 안내문("이번 도전은 여기서 끝나고, 이어서 하려면
+    /// 처음부터 다시 도전해야 해요")이 지켜지지 않고 있었다.
+    ///
+    /// 서버 응답을 기다리지 않는다. 나가는 동작이 네트워크에 매달리면 안 되고,
+    /// 닫히지 않아도 다음 진입에서 이어질 뿐 데이터가 깨지지는 않는다.
+    private func leaveWithoutSettling() {
+        if let id = callID {
+            Task { await CallSessionAPI.abandon(callID: id) }
+        }
+        onBack()
+    }
+
     private func finishConversation() {
         guard result == nil, !finishing, !isSending, !subtitlePresenting else { return }
         finishing = true

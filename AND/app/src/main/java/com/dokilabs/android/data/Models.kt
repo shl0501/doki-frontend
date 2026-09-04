@@ -1,0 +1,159 @@
+package com.dokilabs.android.data
+
+data class DokiCharacter(
+    val id: String,
+    val name: String,
+    val handle: String,
+    val description: String,
+    val followers: String,
+    val posts: Int,
+    val online: Boolean,
+    val hue: Float,
+    val imageUrl: String? = null,
+    val videoUrl: String? = null,
+    val stage: Int? = null,
+    val age: String? = null,
+    val job: String? = null,
+    val tags: List<String> = emptyList(),
+    val isFollowing: Boolean = false,
+    /**
+     * 통화 버튼을 열어 줄지. 영상 세트나 대화 콘텐츠가 아직 없는 캐릭터는 false 다.
+     * 서버가 정본이고, 값을 모르는 자리에서는 열어 둔다(서버가 다시 막는다).
+     * iOS `Character.callEnabled` 와 같다.
+     */
+    val callEnabled: Boolean = true,
+)
+
+data class DokiPost(
+    val id: Int,
+    val characterId: String,
+    val characterName: String,
+    val time: String,
+    val text: String?,
+    val likes: Int,
+    val liked: Boolean = false,
+    val imageUrl: String? = null,
+    val fullUrl: String? = null,
+    val isVideo: Boolean = false,
+    val isGirlfriendOnly: Boolean = false,
+    val createdAt: String? = null,
+)
+
+enum class MessageKind { Normal, Divider, Call, Photo }
+
+data class ChatMessage(
+    val id: Int,
+    val fromMe: Boolean,
+    val text: String,
+    val kind: MessageKind = MessageKind.Normal,
+    /** 서버가 준 ISO-8601 시각(UTC). 이력 정렬 근거이므로 화면에 쓰지 않아도 들고 있는다. */
+    val createdAt: String? = null,
+)
+
+data class ChatRow(
+    val id: Int,
+    val character: DokiCharacter,
+    val preview: String,
+    val time: String,
+    val urgent: Boolean,
+)
+
+data class ShortItem(
+    val id: Int,
+    val character: DokiCharacter,
+    val caption: String,
+    val sound: String,
+    val likes: Int,
+    val comments: Int,
+    val thumbnailUrl: String? = null,
+    val videoUrl: String? = null,
+    val liked: Boolean = false,
+    /**
+     * 사진 게시물도 쇼츠 목록에 섞여 온다. 재생기에 넣으면 검은 화면만 뜨므로 그림 한 장을
+     * 그리고, 격자에서도 표시를 달리한다. iOS `ShortItem.isPhoto` 와 같다.
+     */
+    val isPhoto: Boolean = false,
+)
+
+data class LikedShort(
+    val id: Int,
+    val characterId: String,
+    val characterName: String,
+    val caption: String,
+    val thumbnailUrl: String?,
+)
+
+data class LikedGalleryMedia(
+    val id: String,
+    val galleryId: Int,
+    val characterId: String,
+    val isVideo: Boolean,
+    val thumbnailUrl: String?,
+    val fullUrl: String?,
+)
+
+data class MemberProfile(
+    val id: Int,
+    val email: String?,
+    val nickname: String?,
+    val creditBalance: Int,
+    val followingCount: Int,
+    val birthDate: String?,
+    val gender: String?,
+)
+
+data class NoticeItem(
+    val id: Int,
+    val title: String,
+    val body: String,
+    val isPinned: Boolean,
+    val createdAt: String,
+)
+
+data class BlockedCharacter(
+    val characterId: Int,
+    val name: String?,
+)
+
+data class TermsDocument(
+    val key: String,
+    val version: Int,
+    val title: String,
+    val body: String,
+)
+
+data class SubscriptionPlan(
+    val id: String,
+    val name: String,
+    val priceLabel: String,
+    val periodLabel: String?,
+    val tagline: String,
+    val dailyCredits: Int,
+    val badge: String?,
+    val highlight: Boolean,
+    val features: List<String>,
+)
+
+data class CallStage(
+    val index: Int,
+    val title: String,
+    val subtitle: String,
+    val locked: Boolean = false,
+)
+
+object StaticData {
+    val plans = listOf(
+        SubscriptionPlan("free", "무료", "0원", null, "가볍게 시작", 3, null, false, listOf("기본 채팅", "매일 3 크레딧", "일부 숏츠 감상")),
+        SubscriptionPlan("light", "라이트", "9,900원", "월", "매일 조금 더 가까이", 20, "추천", true, listOf("영상통화 크레딧", "관계 단계 해금", "우선 응답")),
+        SubscriptionPlan("premium", "프리미엄", "29,000원", "월", "가장 깊은 몰입", 70, "인기", false, listOf("고급 통화 연출", "독점 클립", "모닝콜")),
+    )
+
+    fun stagesFor(character: DokiCharacter): List<CallStage> {
+        val reached = maxOf(character.stage ?: 1, 1)
+        return listOf(
+            CallStage(1, "알아가는 중", "${character.name}와 가볍게 인사하고 분위기를 맞춰요.", locked = reached < 1),
+            CallStage(2, "썸타는 중", "오늘 있었던 일과 속마음을 더 길게 나눠요.", locked = reached < 2),
+            CallStage(3, "여자친구", "서로의 감정을 확인하는 깊은 통화예요.", locked = reached < 3),
+        )
+    }
+}
