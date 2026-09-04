@@ -46,6 +46,8 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
     /// 넘겨준 샘플 수. ADM 에 줄 타임스탬프를 이걸로 만든다 — 탭이 주는 시각은
     /// 변환 전 형식 기준이라 그대로 쓰면 48kHz 기준과 어긋난다.
     private var capturedFrames: Int64 = 0
+    /// 탭이 실제로 불리는지 세는 값. 로그로만 쓴다.
+    private var tapCalls = 0
 
     // MARK: - 형식
 
@@ -223,13 +225,20 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
         // 탭이 주는 형식은 기기가 정한다(시뮬레이터·기기·블루투스가 다 다르다).
         // 그것을 WebRTC 가 원하는 48kHz 모노 s16 으로 변환해서 넘긴다.
         let native = captureEngine.inputNode.outputFormat(forBus: 0)
-        guard native.sampleRate > 0, native.channelCount > 0 else { return false }
+        NSLog("[mic] initializeRecording native=%.0fHz ch=%u", native.sampleRate, native.channelCount)
+        guard native.sampleRate > 0, native.channelCount > 0 else {
+            NSLog("[mic] 입력 형식이 비어 있다 — 녹음 경로를 못 만든다")
+            return false
+        }
         guard let target = AVAudioFormat(
             commonFormat: .pcmFormatInt16,
             sampleRate: Self.sampleRate,
             channels: Self.inputChannels,
             interleaved: true
-        ), let converter = AVAudioConverter(from: native, to: target) else { return false }
+        ), let converter = AVAudioConverter(from: native, to: target) else {
+            NSLog("[mic] 변환기 생성 실패")
+            return false
+        }
 
         captureFormat = target
         self.converter = converter
@@ -237,6 +246,7 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
         installCaptureTap()
         observeConfigurationChange()
         recordingInitialized = true
+        NSLog("[mic] 녹음 준비 완료")
         return true
     }
 
@@ -248,6 +258,7 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
         input.installTap(onBus: 0, bufferSize: 1024, format: native) { [weak self] buffer, _ in
             self?.deliver(buffer)
         }
+        NSLog("[mic] 입력 탭 설치 %.0fHz", native.sampleRate)
     }
 
     var isRecording: Bool { recording }
@@ -258,9 +269,11 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
             captureEngine.prepare()
             try captureEngine.start()
         } catch {
+            NSLog("[mic] 캡처 엔진 시작 실패 %@", error.localizedDescription)
             return false
         }
         recording = true
+        NSLog("[mic] startRecording")
         return true
     }
 
@@ -288,6 +301,10 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
 
     /// 마이크 한 조각을 WebRTC 로 넘긴다. **실시간 오디오 스레드에서 돈다.**
     private func deliver(_ buffer: AVAudioPCMBuffer) {
+        tapCalls += 1
+        if tapCalls % 50 == 1 {
+            NSLog("[mic] 탭 %d회 frames=%u recording=%d", tapCalls, buffer.frameLength, recording ? 1 : 0)
+        }
         guard recording,
               let delegate,
               let converter,
@@ -313,7 +330,10 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
             status.pointee = .haveData
             return buffer
         }
-        guard error == nil, out.frameLength > 0 else { return }
+        guard error == nil, out.frameLength > 0 else {
+            NSLog("[mic] 변환 실패 %@", error?.localizedDescription ?? "빈 결과")
+            return
+        }
 
         var flags = AudioUnitRenderActionFlags()
         var stamp = AudioTimeStamp()
