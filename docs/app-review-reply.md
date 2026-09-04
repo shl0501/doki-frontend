@@ -24,11 +24,28 @@ no user-to-user content sharing.
 **1. Screen recording**
 
 A screen recording captured on a physical iPhone running the latest iOS is
-attached. It starts from app launch and shows, in order: launch → sign-in
-(Sign in with Apple) → terms and age consent → profile setup → character
-discovery → text chat with a character → video call with a character →
-reporting content → blocking a character and the blocked list → account
-deletion. Browsing without an account is also shown.
+attached. It starts from the home screen, tapping the app icon, and shows the
+typical user flow in order:
+
+- Account registration and login: Sign in with Apple, then the required terms
+  and age (16+) consent screen, then profile setup (nickname, date of birth,
+  gender).
+- Main features: character discovery on the Explore tab, a text conversation on
+  the Chat tab, a video call with a character, and the Shorts tab.
+- Content reporting: the "..." menu on a Shorts video and on an individual chat
+  message, choosing "신고하기" (Report), selecting a reason, and the confirmation.
+- Blocking: the "..." menu on a character profile, choosing "이 캐릭터 차단"
+  (Block this character), then MY tab > gear icon > 차단 목록 (Blocked list),
+  and unblocking from there.
+- Account deletion: MY tab > gear icon > 계정 설정 (Account settings) > 회원 탈퇴
+  (Delete account), the confirmation alert, and the app returning to the login
+  screen with the account actually removed.
+- Registration again: signing in once more with the same Apple ID after
+  deletion, which brings up the terms consent and profile setup as a new
+  account.
+
+Browsing without an account ("로그인 없이 둘러보기" on the login screen) is also
+shown.
 
 **2. Purpose and target audience**
 
