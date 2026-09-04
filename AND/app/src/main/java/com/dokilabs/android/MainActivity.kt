@@ -549,6 +549,7 @@ private fun DokiApp() {
                     onOpenAppInfo = { screen = AppScreen.AppInfo },
                     onOpenPolicies = { screen = AppScreen.TermsPolicies },
                     onOpenSupport = { screen = AppScreen.Support },
+                    isGuest = sessionPreferences.getBoolean("guest", false),
                     onSignOut = {
                         sessionPreferences.edit().clear().apply()
                         appScope.launch { KakaoLogin.clearSession() }
@@ -3310,6 +3311,7 @@ private fun SettingsDetailScreen(
     onOpenPolicies: () -> Unit,
     onOpenSupport: () -> Unit,
     onSignOut: () -> Unit,
+    isGuest: Boolean,
 ) {
     val context = LocalContext.current
     var supportEmail by remember { mutableStateOf("support@dokilabs.com") }
@@ -3321,10 +3323,17 @@ private fun SettingsDetailScreen(
     if (confirmSignOut) {
         AlertDialog(
             onDismissRequest = { confirmSignOut = false },
-            title = { Text("로그인 화면으로 이동할까요?") },
-            text = { Text("게스트로 만든 대화 기록은 다시 찾지 못할 수 있어요.") },
+            title = { Text(if (isGuest) "로그인 화면으로 이동할까요?" else "로그아웃할까요?") },
+            text = {
+                Text(
+                    if (isGuest) "게스트로 만든 대화 기록은 다시 찾지 못할 수 있어요."
+                    else "다시 로그인하면 이어서 쓸 수 있어요.",
+                )
+            },
             confirmButton = {
-                Button(onClick = { confirmSignOut = false; onSignOut() }) { Text("이동") }
+                Button(onClick = { confirmSignOut = false; onSignOut() }) {
+                    Text(if (isGuest) "이동" else "로그아웃")
+                }
             },
             dismissButton = {
                 OutlinedButton(onClick = { confirmSignOut = false }) { Text("취소") }
@@ -3352,14 +3361,15 @@ private fun SettingsDetailScreen(
         item { SettingsRow(Icons.Default.Settings, "앱 정보", null, onOpenAppInfo) }
         item { SettingsRow(Icons.Default.Policy, "약관 및 정책", null, onOpenPolicies) }
         item {
+            // 게스트에게 '로그아웃'은 어색하다 — 로그인 화면으로 보내는 버튼이다.
             Text(
-                "로그인하기",
-                color = DokiColors.AccentBlue,
+                if (isGuest) "로그인하기" else "로그아웃",
+                color = if (isGuest) DokiColors.AccentBlue else DokiColors.UrgentRed,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { confirmSignOut = true }
+                    .clickable { if (isGuest) onSignOut() else confirmSignOut = true }
                     .padding(vertical = 18.dp),
                 textAlign = TextAlign.Center,
             )
@@ -3679,7 +3689,17 @@ private fun AppInfoScreen(repository: DokiRepository, onBack: () -> Unit) {
                 Text(companyInfo, color = DokiColors.PrimaryText, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DokiColors.Surface).border(1.dp, DokiColors.Border, RoundedCornerShape(16.dp)).padding(16.dp))
             }
             SettingsGroupTitle("오픈소스 라이선스")
-            listOf("Jetpack Compose" to "Apache-2.0", "Coil" to "Apache-2.0", "OkHttp" to "Apache-2.0", "AndroidX Media3" to "Apache-2.0").forEach { item ->
+            // 실제로 앱에 들어가는 것만 적는다. 의존성을 더하면 여기도 한 줄 더한다 —
+            // 목록이 실물과 어긋나면 고지 자체가 무의미하다.
+            listOf(
+                "Jetpack Compose" to "Apache-2.0",
+                "Coil" to "Apache-2.0",
+                "OkHttp" to "Apache-2.0",
+                "AndroidX Media3" to "Apache-2.0",
+                "Kakao Android SDK" to "Apache-2.0",
+                "AndroidX Credentials" to "Apache-2.0",
+                "Google Identity Services" to "Apache-2.0",
+            ).forEach { item ->
                 Card(colors = CardDefaults.cardColors(containerColor = DokiColors.Surface), border = BorderStroke(1.dp, DokiColors.Border), shape = RoundedCornerShape(16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(16.dp)) {
                         Text(item.first, color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
