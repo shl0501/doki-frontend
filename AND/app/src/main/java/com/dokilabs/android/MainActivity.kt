@@ -64,6 +64,7 @@ import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Diamond
+import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.ChatBubble
@@ -395,8 +396,9 @@ private fun DokiApp() {
     val showsBottomBar = when (screen) {
         AppScreen.Login,
         is AppScreen.LoginPolicies,
-        AppScreen.Search,
-        is AppScreen.SearchResults,
+        // 검색은 바를 단다 — iOS 와 같다. 여기서 바가 사라지면 다른 탭으로 가는 길이
+        // 뒤로가기 하나뿐이 된다.
+        AppScreen.Plans,
         is AppScreen.Profile,
         is AppScreen.ChatRoom,
         AppScreen.Following,
@@ -2203,16 +2205,17 @@ private fun ProfileScreen(
                         })
                     },
                 ) {
-                    if (!currentCharacter.videoUrl.isNullOrBlank()) {
-                        ResourceVideo(uri = currentCharacter.videoUrl, modifier = Modifier.fillMaxSize())
-                    } else {
-                        DokiImage(
-                            imageUrl = currentCharacter.imageUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+                    // 프로필 표지는 **사진 한 장**이다(iOS ParallaxCoverHeader).
+                    //
+                    // 영상을 틀면 탐색 카드와 구분이 사라진다 — 탐색은 넘기며 훑는 자리라
+                    // 움직임이 필요하지만, 프로필은 읽으러 들어온 화면이다. 게다가 여기서
+                    // 재생기를 세우면 아래 게시물 그리드와 재생기가 동시에 돌아 버벅인다.
+                    DokiImage(
+                        imageUrl = currentCharacter.imageUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -2618,7 +2621,8 @@ private fun ProfileIntroButton(onClick: () -> Unit, modifier: Modifier = Modifie
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Default.PersonPin, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        // 신분증 모양이다(iOS person.text.rectangle.fill). 사람 아이콘은 프로필 사진과 뜻이 겹친다.
+        Icon(Icons.Default.Badge, null, tint = Color.White, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
         Text("프로필 소개", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.weight(1f))
