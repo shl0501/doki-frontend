@@ -172,6 +172,7 @@ import com.dokilabs.android.data.SubscriptionPlan
 import com.dokilabs.android.data.TermsDocument
 import com.dokilabs.android.network.DokiHomeData
 import com.dokilabs.android.network.DokiRepository
+import com.dokilabs.android.auth.GoogleLogin
 import com.dokilabs.android.auth.KakaoLogin
 import com.dokilabs.android.media.ShortsMediaCache
 import com.dokilabs.android.ui.DokiColors
@@ -628,7 +629,25 @@ private fun LoginScreen(
                         signingIn = false
                     }
                 }
-                SocialButton("Google로 계속하기", Icons.Default.Language, Color.White, Color.Black.copy(alpha = 0.82f)) { unavailableProvider = "Google" }
+                SocialButton("Google로 계속하기", Icons.Default.Language, Color.White, Color.Black.copy(alpha = 0.82f)) {
+                    if (signingIn) return@SocialButton
+                    signingIn = true
+                    scope.launch {
+                        when (val result = GoogleLogin.login(context)) {
+                            is GoogleLogin.Result.Success ->
+                                if (repository.signInWithGoogle(result.idToken)) {
+                                    onSignedIn()
+                                } else {
+                                    loginError = "로그인에 실패했습니다. 잠시 후 다시 시도해 주세요."
+                                }
+                            GoogleLogin.Result.Cancelled -> Unit
+                            GoogleLogin.Result.NoAccount ->
+                                loginError = "이 기기에 구글 계정이 없습니다. 설정에서 계정을 추가해 주세요."
+                            is GoogleLogin.Result.Failed -> loginError = result.message
+                        }
+                        signingIn = false
+                    }
+                }
                 SocialButton("Apple로 계속하기", Icons.Default.PhoneIphone, Color.Black, Color.White, border = Color.White.copy(alpha = 0.3f)) { unavailableProvider = "Apple" }
             }
             Text(

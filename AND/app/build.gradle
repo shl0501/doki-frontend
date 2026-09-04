@@ -10,6 +10,9 @@ if (localPropsFile.exists()) {
     localPropsFile.withInputStream { localProps.load(it) }
 }
 def kakaoNativeAppKey = localProps.getProperty('KAKAO_NATIVE_APP_KEY', '')
+// 구글은 **웹 클라이언트 ID**를 쓴다. 안드로이드 클라이언트는 앱을 인증하는 용도이고,
+// 발급되는 ID 토큰의 aud 는 웹 클라이언트 ID 다 — 서버(google_audiences)가 그 값을 본다.
+def googleWebClientId = localProps.getProperty('GOOGLE_WEB_CLIENT_ID', '')
 
 android {
     namespace 'com.dokilabs.android'
@@ -28,6 +31,7 @@ android {
         buildConfigField 'String', 'KAKAO_NATIVE_APP_KEY', "\"${kakaoNativeAppKey}\""
         // 카카오톡으로 갔다 돌아오는 통로. 스킴은 'kakao' + 네이티브 앱 키다.
         manifestPlaceholders = [KAKAO_SCHEME: "kakao${kakaoNativeAppKey}"]
+        buildConfigField 'String', 'GOOGLE_WEB_CLIENT_ID', "\"${googleWebClientId}\"" 
     }
 
     buildFeatures {
@@ -67,4 +71,8 @@ dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     // 카카오 로그인. 서버는 SDK 가 준 access token 을 /api/v1/auth/kakao 로 받아 검증한다.
     implementation 'com.kakao.sdk:v2-user:2.25.0'
+    // 구글 로그인. Credential Manager 가 계정 선택을 맡고, 우리는 받은 ID 토큰만 서버로 넘긴다.
+    implementation 'androidx.credentials:credentials:1.3.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.3.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
 }

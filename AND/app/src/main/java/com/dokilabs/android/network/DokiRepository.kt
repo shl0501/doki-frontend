@@ -347,22 +347,34 @@ class DokiRepository(
      * 게스트로 둘러보던 중에 로그인하면 게스트 토큰이 남아 있다 — 먼저 지우고 회원 토큰을
      * 넣는다. 남겨 두면 다음 요청이 어느 쪽으로 나갈지 순서에 따라 갈린다.
      */
-    suspend fun signInWithKakao(kakaoAccessToken: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun signInWithKakao(kakaoAccessToken: String): Boolean =
+        exchangeSocialToken(
+            DokiEndpoints.AUTH_KAKAO,
+            JSONObject().put("access_token", kakaoAccessToken),
+            "kakao",
+        )
+
+    /** 구글 ID 토큰을 회원 세션으로 바꾼다. 서버가 토큰의 aud·서명을 검증한다. */
+    suspend fun signInWithGoogle(idToken: String): Boolean =
+        exchangeSocialToken(DokiEndpoints.AUTH_GOOGLE, JSONObject().put("id_token", idToken), "google")
+
+    private suspend fun exchangeSocialToken(
+        path: String,
+        body: JSONObject,
+        provider: String,
+    ): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val response = JSONObject(
-                client.post(
-                    DokiEndpoints.AUTH_KAKAO,
-                    JSONObject().put("access_token", kakaoAccessToken).toString(),
-                ),
-            )
+            val response = JSONObject(client.post(path, body.toString()))
             val token = response.optString("access_token").takeIf { it.isNotBlank() }
                 ?: return@runCatching false
+            // 게스트로 둘러보던 중이면 그 토큰이 남아 있다. 먼저 지우고 회원 토큰을 넣는다 —
+            // 남겨 두면 다음 요청이 어느 쪽으로 나갈지 순서에 따라 갈린다.
             DokiSession.update(null)
             DokiSession.update(token)
-            Log.i(TAG, "kakao session ready")
+            Log.i(TAG, "$provider session ready")
             true
         }.getOrElse {
-            Log.w(TAG, "kakao sign-in failed: ${it.message}", it)
+            Log.w(TAG, "$provider sign-in failed: ${it.message}", it)
             false
         }
     }
