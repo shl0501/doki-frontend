@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -75,6 +76,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PersonPin
 import androidx.compose.material.icons.filled.PhoneIphone
 import androidx.compose.material.icons.filled.Pause
@@ -133,6 +135,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -193,7 +196,8 @@ class MainActivity : ComponentActivity() {
 
 private sealed interface AppScreen {
     data object Login : AppScreen
-    data object LoginPolicies : AppScreen
+    /** 로그인 화면에서 연 약관. `documentKey` 를 주면 그 문서를 바로 펼친다. */
+    data class LoginPolicies(val documentKey: String? = null) : AppScreen
     data object Explore : AppScreen
     data object Shorts : AppScreen
     data object Chat : AppScreen
@@ -302,7 +306,7 @@ private fun DokiApp() {
 
     val showsBottomBar = when (screen) {
         AppScreen.Login,
-        AppScreen.LoginPolicies,
+        is AppScreen.LoginPolicies,
         AppScreen.Search,
         is AppScreen.SearchResults,
         is AppScreen.Profile,
@@ -340,11 +344,12 @@ private fun DokiApp() {
                         screen = AppScreen.Explore
                         activeTab = NavTab.Explore
                     },
-                    onPolicies = { screen = AppScreen.LoginPolicies },
+                    onPolicies = { key -> screen = AppScreen.LoginPolicies(key) },
                 )
-                AppScreen.LoginPolicies -> TermsPoliciesScreen(
+                is AppScreen.LoginPolicies -> TermsPoliciesScreen(
                     repository = repository,
                     onBack = { screen = AppScreen.Login },
+                    initialDocumentKey = current.documentKey,
                 )
 
                 AppScreen.Explore -> ExploreScreen(
@@ -536,7 +541,7 @@ private fun DokiApp() {
 }
 
 @Composable
-private fun LoginScreen(onGuest: () -> Unit, onPolicies: () -> Unit) {
+private fun LoginScreen(onGuest: () -> Unit, onPolicies: (String?) -> Unit) {
     val context = LocalContext.current
     var unavailableProvider by remember { mutableStateOf<String?>(null) }
     unavailableProvider?.let { provider ->
@@ -592,16 +597,42 @@ private fun LoginScreen(onGuest: () -> Unit, onPolicies: () -> Unit) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().height(50.dp).clickable(onClick = onGuest).padding(top = 15.dp),
             )
+            // 문장 전체를 누르게 두면 어디를 눌러야 무엇이 열리는지 알 수 없다. 문장과
+            // 링크를 나누고, 링크는 44dp 높이를 확보한다(작은 글씨는 손끝보다 좁다).
             Text(
-                "계속 진행하면 이용약관 및 개인정보처리방침에 동의하게 됩니다",
+                "계속 진행하면 아래 약관에 동의하게 됩니다",
                 color = Color.White.copy(alpha = 0.55f),
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 20.dp).padding(top = 14.dp).clickable(onClick = onPolicies),
+                modifier = Modifier.padding(horizontal = 20.dp).padding(top = 14.dp),
             )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                LoginTermsLink("이용약관") { onPolicies("terms_of_service") }
+                Text("·", color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp)
+                LoginTermsLink("개인정보처리방침") { onPolicies("privacy_policy") }
+            }
             Spacer(Modifier.height(20.dp))
         }
+    }
+}
+
+@Composable
+private fun LoginTermsLink(title: String, onClick: () -> Unit) {
+    Box(
+        Modifier.heightIn(min = 44.dp).clickable(onClick = onClick).padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            title,
+            color = Color.White.copy(alpha = 0.8f),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            textDecoration = TextDecoration.Underline,
+        )
     }
 }
 
@@ -1069,6 +1100,7 @@ private fun ShortsGridScreen(
         columns = GridCells.Fixed(3),
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .background(Color.White),
         horizontalArrangement = Arrangement.spacedBy(1.5.dp),
         verticalArrangement = Arrangement.spacedBy(1.5.dp),
@@ -1096,6 +1128,21 @@ private fun ShortsGridScreen(
                         .fillMaxSize()
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.32f)))),
                 )
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.32f))
+                        .padding(5.dp),
+                ) {
+                    Icon(
+                        if (item.isPhoto) Icons.Default.Photo else Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(10.dp),
+                    )
+                }
             }
         }
     }
@@ -1153,8 +1200,8 @@ private fun ShortsPlayerScreen(
     }
     DisposableEffect(player) { onDispose { player.release() } }
 
-    LaunchedEffect(item.videoUrl) {
-        val uri = item.videoUrl
+    LaunchedEffect(item.videoUrl, item.isPhoto) {
+        val uri = if (item.isPhoto) null else item.videoUrl
         if (uri.isNullOrBlank()) {
             player.stop()
             player.clearMediaItems()
@@ -1169,7 +1216,8 @@ private fun ShortsPlayerScreen(
         val size = visibleShorts.size
         for (offset in 1..UPCOMING_PREFETCH) {
             if (offset >= size) break
-            ShortsMediaCache.prefetch(context, visibleShorts[(index + offset) % size].videoUrl)
+            val next = visibleShorts[(index + offset) % size]
+            if (!next.isPhoto) ShortsMediaCache.prefetch(context, next.videoUrl)
         }
     }
     LaunchedEffect(paused, muted, guestWall) {
@@ -1237,19 +1285,31 @@ private fun ShortsPlayerScreen(
         //
         // 하단 바가 있던 높이는 비워 둔다. 그래야 프로필·재생바가 화면 맨 끝까지
         // 내려가지 않고 다른 화면과 같은 눈높이에 선다.
-        AndroidView(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = DokiMetrics.BottomBarOverlayHeight)
-                .navigationBarsPadding(),
-            factory = { viewContext ->
-                (LayoutInflater.from(viewContext).inflate(R.layout.view_player_texture, null) as PlayerView).apply {
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    this.player = player
-                }
-            },
-            update = { view -> if (view.player !== player) view.player = player },
-        )
+        val mediaModifier = Modifier
+            .fillMaxSize()
+            .padding(bottom = DokiMetrics.BottomBarOverlayHeight)
+            .navigationBarsPadding()
+        if (item.isPhoto) {
+            // 사진 게시물도 쇼츠로 온다. 재생기에 넣으면 검은 화면만 뜨므로 그림 한 장을
+            // 그린다. 세로가 아닌 사진도 잘리지 않게 전부 보여 준다.
+            DokiImage(
+                imageUrl = item.thumbnailUrl ?: item.videoUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = mediaModifier,
+            )
+        } else {
+            AndroidView(
+                modifier = mediaModifier,
+                factory = { viewContext ->
+                    (LayoutInflater.from(viewContext).inflate(R.layout.view_player_texture, null) as PlayerView).apply {
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        this.player = player
+                    }
+                },
+                update = { view -> if (view.player !== player) view.player = player },
+            )
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -1346,7 +1406,7 @@ private fun ShortsPlayerScreen(
                 }
             }
             Spacer(Modifier.height(14.dp))
-            ShortsScrubBar(
+            if (!item.isPhoto) ShortsScrubBar(
                 position = position,
                 duration = duration,
                 onBegin = {
@@ -3337,12 +3397,19 @@ private fun AppInfoScreen(repository: DokiRepository, onBack: () -> Unit) {
 }
 
 @Composable
-private fun TermsPoliciesScreen(repository: DokiRepository, onBack: () -> Unit) {
+private fun TermsPoliciesScreen(
+    repository: DokiRepository,
+    onBack: () -> Unit,
+    /** 바로 펼칠 문서의 doc_key. 로그인 화면에서 '이용약관'을 누른 사람에게 목록을 다시
+     *  고르게 하면, 방금 누른 것을 또 찾아야 한다. */
+    initialDocumentKey: String? = null,
+) {
     var documents by remember { mutableStateOf<List<TermsDocument>>(emptyList()) }
     var selected by remember { mutableStateOf<TermsDocument?>(null) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         documents = repository.loadTerms()
+        selected = initialDocumentKey?.let { key -> documents.firstOrNull { it.key == key } }
         loading = false
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().background(DokiColors.Background)) {

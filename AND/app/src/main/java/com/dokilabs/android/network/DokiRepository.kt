@@ -380,6 +380,7 @@ class DokiRepository(
                 thumbnailUrl = row.optStringOrNull("thumbnail_url"),
                 videoUrl = row.bestVariantUrl() ?: row.optStringOrNull("video_url"),
                 liked = row.optBoolean("liked", false),
+                isPhoto = row.optStringOrNull("media_type") == "image",
             )
         }.also {
             Log.i(TAG, "shorts loaded count=${it.size}")

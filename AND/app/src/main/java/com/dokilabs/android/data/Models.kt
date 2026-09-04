@@ -68,6 +68,11 @@ data class ShortItem(
     val thumbnailUrl: String? = null,
     val videoUrl: String? = null,
     val liked: Boolean = false,
+    /**
+     * 사진 게시물도 쇼츠 목록에 섞여 온다. 재생기에 넣으면 검은 화면만 뜨므로 그림 한 장을
+     * 그리고, 격자에서도 표시를 달리한다. iOS `ShortItem.isPhoto` 와 같다.
+     */
+    val isPhoto: Boolean = false,
 )
 
 data class LikedShort(
