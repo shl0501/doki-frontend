@@ -223,14 +223,24 @@ enum ConversationAPI {
         return try decoder().decode(ConversationListResponse.self, from: data).conversations
     }
 
-    /// GET /api/v1/conversations/{id}/messages — 최신순으로 내려오므로 화면용으로 뒤집어 준다.
+    /// GET /api/v1/conversations/{id}/messages — 화면이 그리는 순서(오래된 것부터)로 맞춰 준다.
+    ///
+    /// **예전에는 무조건 뒤집었다.** 서버가 최신순으로 준다고 보고 `reversed()` 를 걸어
+    /// 뒀는데 실제 응답은 오래된 순이라, 대화방을 다시 열면 이력이 거꾸로 쌓여 있었다.
+    /// 순서를 서버 응답 순서에 맡기지 않고 시각으로 정렬한다 — 어느 쪽으로 내려오든
+    /// 화면은 같게 나온다. 시각이 비면(구버전 응답) 받은 순서를 그대로 둔다.
     static func messages(characterID: Int, limit: Int = 30) async throws -> [ConversationMessage] {
         let data = try await get(
             path: "/api/v1/conversations/\(characterID)/messages",
             query: [URLQueryItem(name: "limit", value: String(limit))]
         )
         let rows = try decoder().decode(ConversationMessagesResponse.self, from: data).messages
-        return rows.reversed()
+        guard rows.allSatisfy({ $0.createdAt != nil }) else { return rows }
+        return rows.sorted { lhs, rhs in
+            guard let l = lhs.createdAt, let r = rhs.createdAt else { return false }
+            // 같은 초에 여러 건이 들어오면 id 로 가른다(서버가 순번을 보장한다).
+            return l == r ? lhs.id < rhs.id : l < r
+        }
     }
 
     private static func decoder() -> JSONDecoder {
