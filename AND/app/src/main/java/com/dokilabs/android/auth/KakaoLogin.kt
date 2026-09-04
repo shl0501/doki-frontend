@@ -1,0 +1,57 @@
+package com.dokilabs.android.auth
+
+import android.content.Context
+import com.dokilabs.android.BuildConfig
+import com.kakao.sdk.auth.model.OAuthToken
+import com.kakao.sdk.common.model.ClientError
+import com.kakao.sdk.common.model.ClientErrorCause
+import com.kakao.sdk.user.UserApiClient
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
+
+/**
+ * 카카오 로그인 한 번을 코루틴 한 줄로 만든다.
+ *
+ * 카카오톡이 깔려 있으면 앱으로 보내고(비밀번호를 다시 칠 필요가 없다), 없거나 실패하면
+ * 웹 로그인으로 물러선다. **취소는 실패가 아니다** — 사용자가 뒤로 눌러 돌아온 것뿐인데
+ * 여기서 웹 로그인을 다시 띄우면 빠져나갈 수 없는 굴레가 된다.
+ */
+object KakaoLogin {
+    /** 키가 없으면 카카오 로그인만 비활성한다. 앱은 정상 실행된다. */
+    val isConfigured: Boolean get() = BuildConfig.KAKAO_NATIVE_APP_KEY.isNotBlank()
+
+    sealed interface Result {
+        data class Success(val accessToken: String) : Result
+        data object Cancelled : Result
+        data class Failed(val message: String) : Result
+    }
+
+    suspend fun login(context: Context): Result {
+        if (!isConfigured) return Failed("카카오 로그인이 설정되지 않았습니다")
+        val client = UserApiClient.instance
+        if (client.isKakaoTalkLoginAvailable(context)) {
+            val talk = loginWith { callback -> client.loginWithKakaoTalk(context, callback = callback) }
+            // 카카오톡에서 취소했으면 거기서 끝낸다. 웹으로 다시 밀면 사용자가 방금 한
+            // '그만두기'를 앱이 무시하는 셈이다.
+            if (talk is Result.Success || talk is Result.Cancelled) return talk
+        }
+        return loginWith { callback -> client.loginWithKakaoAccount(context, callback = callback) }
+    }
+
+    private suspend fun loginWith(
+        start: ((OAuthToken?, Throwable?) -> Unit) -> Unit,
+    ): Result = suspendCancellableCoroutine { continuation ->
+        start { token, error ->
+            val result = when {
+                error != null && error is ClientError && error.reason == ClientErrorCause.Cancelled ->
+                    Result.Cancelled
+                error != null -> Result.Failed(error.message ?: error.toString())
+                token != null -> Result.Success(token.accessToken)
+                else -> Result.Failed("카카오 로그인에 실패했습니다")
+            }
+            if (continuation.isActive) continuation.resume(result)
+        }
+    }
+}
+
+private fun Failed(message: String) = KakaoLogin.Result.Failed(message)

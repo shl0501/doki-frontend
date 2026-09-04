@@ -338,6 +338,35 @@ class DokiRepository(
             }.getOrDefault(false)
         }
 
+    /**
+     * 카카오가 준 access token 을 회원 세션으로 바꾼다.
+     *
+     * 서버가 `https://kapi.kakao.com/v2/user/me` 로 그 토큰을 검증하므로(iOS 와 같은 경로),
+     * 앱은 SDK 가 준 토큰을 그대로 넘기기만 하면 된다.
+     *
+     * 게스트로 둘러보던 중에 로그인하면 게스트 토큰이 남아 있다 — 먼저 지우고 회원 토큰을
+     * 넣는다. 남겨 두면 다음 요청이 어느 쪽으로 나갈지 순서에 따라 갈린다.
+     */
+    suspend fun signInWithKakao(kakaoAccessToken: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val response = JSONObject(
+                client.post(
+                    DokiEndpoints.AUTH_KAKAO,
+                    JSONObject().put("access_token", kakaoAccessToken).toString(),
+                ),
+            )
+            val token = response.optString("access_token").takeIf { it.isNotBlank() }
+                ?: return@runCatching false
+            DokiSession.update(null)
+            DokiSession.update(token)
+            Log.i(TAG, "kakao session ready")
+            true
+        }.getOrElse {
+            Log.w(TAG, "kakao sign-in failed: ${it.message}", it)
+            false
+        }
+    }
+
     private fun ensureGuestSession() {
         if (!DokiSession.accessToken.isNullOrBlank()) return
         val response = JSONObject(client.post(DokiEndpoints.AUTH_GUEST))

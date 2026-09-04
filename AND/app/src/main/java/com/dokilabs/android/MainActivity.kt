@@ -172,6 +172,7 @@ import com.dokilabs.android.data.SubscriptionPlan
 import com.dokilabs.android.data.TermsDocument
 import com.dokilabs.android.network.DokiHomeData
 import com.dokilabs.android.network.DokiRepository
+import com.dokilabs.android.auth.KakaoLogin
 import com.dokilabs.android.media.ShortsMediaCache
 import com.dokilabs.android.ui.DokiColors
 import com.dokilabs.android.ui.DokiConfig
@@ -339,6 +340,13 @@ private fun DokiApp() {
         Box(modifier = Modifier.weight(1f)) {
             when (val current = screen) {
                 AppScreen.Login -> LoginScreen(
+                    repository = repository,
+                    onSignedIn = {
+                        // 회원 세션이 섰으므로 게스트 표시를 지운다.
+                        sessionPreferences.edit().putBoolean("guest", false).apply()
+                        screen = AppScreen.Explore
+                        activeTab = NavTab.Explore
+                    },
                     onGuest = {
                         sessionPreferences.edit().putBoolean("guest", true).apply()
                         screen = AppScreen.Explore
@@ -541,9 +549,25 @@ private fun DokiApp() {
 }
 
 @Composable
-private fun LoginScreen(onGuest: () -> Unit, onPolicies: (String?) -> Unit) {
+private fun LoginScreen(
+    repository: DokiRepository,
+    onGuest: () -> Unit,
+    onPolicies: (String?) -> Unit,
+    onSignedIn: () -> Unit,
+) {
     val context = LocalContext.current
     var unavailableProvider by remember { mutableStateOf<String?>(null) }
+    var loginError by remember { mutableStateOf<String?>(null) }
+    var signingIn by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    loginError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { loginError = null },
+            title = { Text("로그인하지 못했어요") },
+            text = { Text(message) },
+            confirmButton = { Button(onClick = { loginError = null }) { Text("확인") } },
+        )
+    }
     unavailableProvider?.let { provider ->
         AlertDialog(
             onDismissRequest = { unavailableProvider = null },
@@ -585,7 +609,25 @@ private fun LoginScreen(onGuest: () -> Unit, onPolicies: (String?) -> Unit) {
                 modifier = Modifier.padding(top = 10.dp, bottom = 36.dp),
             )
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SocialButton("카카오로 계속하기", Icons.Default.ChatBubble, DokiColors.KakaoYellow, Color.Black.copy(alpha = 0.85f)) { unavailableProvider = "카카오" }
+                SocialButton("카카오로 계속하기", Icons.Default.ChatBubble, DokiColors.KakaoYellow, Color.Black.copy(alpha = 0.85f)) {
+                    if (signingIn) return@SocialButton
+                    signingIn = true
+                    scope.launch {
+                        when (val result = KakaoLogin.login(context)) {
+                            is KakaoLogin.Result.Success ->
+                                if (repository.signInWithKakao(result.accessToken)) {
+                                    onSignedIn()
+                                } else {
+                                    loginError = "로그인에 실패했습니다. 잠시 후 다시 시도해 주세요."
+                                }
+                            // 사용자가 그만둔 것이라 알림을 띄우지 않는다. 취소했는데 오류가
+                            // 뜨면 자기가 뭘 잘못한 줄 안다.
+                            KakaoLogin.Result.Cancelled -> Unit
+                            is KakaoLogin.Result.Failed -> loginError = result.message
+                        }
+                        signingIn = false
+                    }
+                }
                 SocialButton("Google로 계속하기", Icons.Default.Language, Color.White, Color.Black.copy(alpha = 0.82f)) { unavailableProvider = "Google" }
                 SocialButton("Apple로 계속하기", Icons.Default.PhoneIphone, Color.Black, Color.White, border = Color.White.copy(alpha = 0.3f)) { unavailableProvider = "Apple" }
             }

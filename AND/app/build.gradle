@@ -1,6 +1,16 @@
 apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 
+// 카카오 네이티브 앱 키는 기기·저장소에 남기지 않는다. iOS 가 Secrets.xcconfig 에 두는 것과
+// 같은 취급으로, 커밋하지 않는 local.properties 에서 읽는다. 없으면 빈 값이고 그때는
+// 카카오 로그인만 비활성된다(앱은 정상 실행).
+def localProps = new Properties()
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.exists()) {
+    localPropsFile.withInputStream { localProps.load(it) }
+}
+def kakaoNativeAppKey = localProps.getProperty('KAKAO_NATIVE_APP_KEY', '')
+
 android {
     namespace 'com.dokilabs.android'
     compileSdk 35
@@ -15,7 +25,9 @@ android {
         buildConfigField 'String', 'API_BASE_URL', '"http://10.0.2.2:8000"'
         buildConfigField 'String', 'GATEWAY_BASE_URL', '"http://10.0.2.2:8090"'
         buildConfigField 'String', 'AUDIO_BRIDGE_BASE_URL', '"http://10.0.2.2:8099"'
-        buildConfigField 'String', 'KAKAO_NATIVE_APP_KEY', '""'
+        buildConfigField 'String', 'KAKAO_NATIVE_APP_KEY', "\"${kakaoNativeAppKey}\""
+        // 카카오톡으로 갔다 돌아오는 통로. 스킴은 'kakao' + 네이티브 앱 키다.
+        manifestPlaceholders = [KAKAO_SCHEME: "kakao${kakaoNativeAppKey}"]
     }
 
     buildFeatures {
@@ -53,4 +65,6 @@ dependencies {
     implementation 'androidx.media3:media3-database:1.7.1'
     implementation 'io.coil-kt:coil-compose:2.7.0'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    // 카카오 로그인. 서버는 SDK 가 준 access token 을 /api/v1/auth/kakao 로 받아 검증한다.
+    implementation 'com.kakao.sdk:v2-user:2.25.0'
 }

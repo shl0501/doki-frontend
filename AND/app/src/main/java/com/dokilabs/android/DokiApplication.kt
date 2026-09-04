@@ -1,0 +1,21 @@
+package com.dokilabs.android
+
+import android.app.Application
+import com.kakao.sdk.common.KakaoSdk
+
+/**
+ * 앱이 뜰 때 한 번 도는 자리.
+ *
+ * 카카오 SDK 는 화면보다 먼저 준비돼 있어야 한다. 로그인 버튼을 누른 뒤에 초기화하면
+ * 첫 시도만 실패하는, 재현하기 어려운 버그가 된다.
+ */
+class DokiApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        // 키가 없으면(local.properties 미설정) 초기화하지 않는다 — 앱은 정상 실행되고
+        // 카카오 로그인만 비활성된다. iOS `AppConfig.kakaoNativeAppKey` 와 같은 규칙이다.
+        BuildConfig.KAKAO_NATIVE_APP_KEY.takeIf { it.isNotBlank() }?.let { key ->
+            KakaoSdk.init(this, key)
+        }
+    }
+}
