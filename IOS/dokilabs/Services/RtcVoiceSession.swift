@@ -41,7 +41,7 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     private var closedByUser = false
 
     /// 마이크를 안 여는 오디오 장치. 팩토리가 약하게 잡을 수 있어 여기서 붙들어 둔다.
-    private static let audioDevice = PlaybackOnlyAudioDevice()
+    private static let audioDevice = CallAudioDevice()
 
     private static let factory: RTCPeerConnectionFactory = {
         RTCInitializeSSL()
@@ -78,7 +78,7 @@ final class RtcVoiceSession: NSObject, ObservableObject {
         //
         // 예전에는 여기서 막았다 — WebRTC 기본 오디오 장치가 음성처리 유닛(AUVoiceIO)을
         // 초기화하다 시뮬레이터에서 abort 했기 때문이다. 지금은 마이크를 안 여는
-        // PlaybackOnlyAudioDevice 를 끼워서 그 경로를 아예 타지 않는다.
+        // CallAudioDevice 를 끼워서 그 경로를 아예 타지 않는다.
         state = "연결 중"
 
         do {
