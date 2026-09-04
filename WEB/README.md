@@ -48,13 +48,19 @@ npm run lint              # oxlint (경고는 허용, 에러는 0)
 
 ---
 
-## 2. 환경 변수 (`.env`)
+## 2. 환경 변수 (`.env`) — 런타임 설정
+
+값은 **빌드에 굽지 않는다.** 앱은 첫 렌더 전에 `/config.json` 을 한 번 읽는다(`src/config/env.ts`).
+로컬에서는 vite dev 서버가 process.env(compose `env_file`) 또는 `WEB/.env` 에서 그 파일을 만들어 주고
+(`vite.config.ts` 의 `runtimeConfigServer`), 배포에서는 CD(deployments `deploy_web`)가 `.env` 레포
+`<env>/frontend/.env` 를 `serving/<env>/config.json` 으로 게시한다. 번들은 환경 무관 한 벌이라 dev 와
+prod 가 같은 릴리스를 쓴다. 못 읽으면(파일 없음·형식 오류) 소셜 버튼 없이 게스트 모드로 뜬다.
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
-| `VITE_API_BASE_URL` | 빈 값 | backend2 주소. **비워 두면 same-origin** 이라 vite 프록시(`/api`→`127.0.0.1:8000`)를 탄다. 프로덕션에서는 `https://api.dokilabs.com` 처럼 절대 주소를 넣는다. |
-| `VITE_GOOGLE_WEB_CLIENT_ID` | 빈 값 | 없으면 구글 버튼이 아예 안 뜬다(게스트는 그대로 동작). |
-| `VITE_KAKAO_JS_KEY` | 빈 값 | 없으면 카카오 버튼이 안 뜬다. |
+| `API_BASE_URL` | 빈 값 | backend2 주소. **비워 두면 same-origin** 이라 vite 프록시(`/api`→`127.0.0.1:8000`)를 탄다. 배포는 CloudFront 가 `/api` 를 같은 오리진으로 붙여 주므로 두지 않는다. |
+| `GOOGLE_WEB_CLIENT_ID` | 빈 값 | 없으면 구글 버튼이 아예 안 뜬다(게스트는 그대로 동작). |
+| `KAKAO_JS_KEY` | 빈 값 | 없으면 카카오 버튼이 안 뜬다. |
 | `API_PROXY_TARGET` / `GATEWAY_PROXY_TARGET` | `127.0.0.1:8000` / `:8090` | (선택) dev 프록시 대상. |
 
 오디오 다리(`/bridge`)·`VITE_TTS_DELIVERY`·`VITE_SPEECH_BRIDGE_POLL`·`VOICE_API_TOKEN` 은 없어졌다 —
@@ -94,7 +100,7 @@ api-svc CORS 의 `Access-Control-Expose-Headers` 에 넣어야 한다.
 1. GCP 콘솔 → 사용자 인증 정보 → OAuth 클라이언트 ID → **웹 애플리케이션** 유형으로 새로 만든다.
    (iOS 가 쓰는 클라이언트는 iOS 유형이라 웹에서 못 쓴다.)
 2. "승인된 자바스크립트 원본"에 `http://localhost:5173` 을 넣는다.
-3. 발급된 ID 를 `.env` 의 `VITE_GOOGLE_WEB_CLIENT_ID` 와 서버(backend2)의
+3. 발급된 ID 를 `.env` 의 `GOOGLE_WEB_CLIENT_ID` 와 서버(backend2)의
    `GOOGLE_WEB_CLIENT_ID` 에 **같은 값으로** 넣는다. 서버가 이 값으로 `id_token` 의
    audience 를 검증하므로 다르면 401 이 난다. (서버 설정 키는 이미 존재한다.)
 
@@ -109,7 +115,7 @@ api-svc CORS 의 `Access-Control-Expose-Headers` 에 넣어야 한다.
 3. 카카오 로그인 → Redirect URI 에 `http://localhost:5173/login` 을 등록한다.
 4. **Client Secret 은 "사용 안 함"** 으로 둔다. 브라우저에서 code→token 교환을 하는
    public client 흐름이라 secret 이 켜져 있으면 그 교환이 막힌다.
-5. `.env` 의 `VITE_KAKAO_JS_KEY` 에 넣는다.
+5. `.env` 의 `KAKAO_JS_KEY` 에 넣는다.
 
 흐름: `Kakao.Auth.authorize({ prompt: 'select_account' })` → `/login?code=...` 로 복귀 →
 브라우저에서 kauth 토큰 교환 → `POST /api/v1/auth/kakao`.

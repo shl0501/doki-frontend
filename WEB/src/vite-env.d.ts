@@ -1,14 +1,6 @@
 /// <reference types="vite/client" />
 
-interface ImportMetaEnv {
-  readonly VITE_API_BASE_URL?: string
-  readonly VITE_GOOGLE_WEB_CLIENT_ID?: string
-  readonly VITE_KAKAO_JS_KEY?: string
-}
-
-interface ImportMeta {
-  readonly env: ImportMetaEnv
-}
+// 환경값은 import.meta.env 로 굽지 않는다 — 실행 시점에 /config.json 으로 읽는다(src/config/env.ts).
 
 /** vite.config.ts `define` — package.json version. */
 declare const __APP_VERSION__: string
