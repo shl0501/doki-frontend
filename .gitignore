@@ -6,3 +6,11 @@ build/
 **/Secrets.xcconfig
 .worktrees/
 docs/review-media/
+
+# Android (AND)
+AND/build/
+AND/app/build/
+AND/.gradle/
+AND/local.properties
+AND/.idea/
+AND/*.iml

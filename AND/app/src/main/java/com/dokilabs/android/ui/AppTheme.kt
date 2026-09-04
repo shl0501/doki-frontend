@@ -1,0 +1,96 @@
+package com.dokilabs.android.ui
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+object DokiColors {
+    val Background = Color(0xFFF8F9FB)
+    val Surface = Color.White
+    val PrimaryText = Color(0xFF07080A)
+    val SecondaryText = Color(0xFF7C8590)
+    val Border = Color(0xFFE8EDF0)
+    val MutedFill = Color(0xFFF7F8FA)
+    val AccentBlue = Color(0xFF2478FF)
+    val CallGreen = Color(0xFF33A885)
+    val CallGreenDark = Color(0xFF268A6E)
+    val CallViolet = Color(0xFF8566F0)
+    val CallVioletDark = Color(0xFF6B52D1)
+    val UrgentRed = Color(0xFF6B1213)
+    val HangUpRed = Color(0xFFFF3B30)
+    val KakaoYellow = Color(0xFFFEE500)
+    val LikePink = Color(0xFFFF2D55)
+    /** 관계(여자친구 만들기)에 쓰는 색. 통화 초록과 구분한다 — iOS `romanceRose`. */
+    val RomanceRose = Color(0xFFC26180)
+
+    val CallButtonGradient = Brush.linearGradient(listOf(CallGreen, CallGreenDark))
+    val CallBannerGradient = Brush.linearGradient(listOf(CallViolet, CallVioletDark))
+}
+
+/**
+ * 앱 전역 설정.
+ *
+ * iOS `AppConfig` 와 같은 값을 들고 있어야 두 앱이 같은 화면을 보여 준다.
+ */
+object DokiConfig {
+    /**
+     * 인앱 결제가 붙었는가.
+     *
+     * 지금은 `false` — 플랜·크레딧 충전·모닝콜 요금은 화면만 있고 결제가 없다. 값이
+     * 붙은 버튼이 실제로 결제되지 않으면 스토어 심사에서 '동작하지 않는 기능'과
+     * '스토어 결제 외 판매'로 걸린다. 결제를 붙이는 날 `true` 로 바꾸면 가격 표시와
+     * 진입점이 한꺼번에 돌아온다. iOS `AppConfig.paymentsEnabled` 와 같은 값이다.
+     */
+    const val PAYMENTS_ENABLED = false
+}
+
+/** 화면 밖에서 참조하는 치수. iOS 쪽 상수와 값을 맞춰 둔다. */
+object DokiMetrics {
+    /**
+     * 하단 바가 화면에서 차지하는 높이.
+     *
+     * 하단 바가 없는 화면(숏츠 플레이어)에서도 이만큼을 비워 둬야 다른 화면과 눈높이가
+     * 맞는다. iOS `CustomBottomBar.overlayHeight` 와 같은 값이다.
+     */
+    val BottomBarOverlayHeight = 74.dp
+}
+
+data class DokiTextStyle(val size: TextUnit, val weight: FontWeight = FontWeight.Normal)
+
+object DokiType {
+    val Brand = DokiTextStyle(40.sp, FontWeight.Bold)
+    val ScreenTitle = DokiTextStyle(26.sp, FontWeight.Bold)
+    val ProfileTitle = DokiTextStyle(22.sp, FontWeight.Bold)
+    val SectionTitle = DokiTextStyle(16.sp, FontWeight.Bold)
+    val Body = DokiTextStyle(14.sp)
+    val Button = DokiTextStyle(15.sp, FontWeight.SemiBold)
+    val Caption = DokiTextStyle(12.sp, FontWeight.Medium)
+    val Tab = DokiTextStyle(8.sp, FontWeight.SemiBold)
+}
+
+private val DokiLightScheme = lightColorScheme(
+    primary = DokiColors.CallGreen,
+    secondary = DokiColors.AccentBlue,
+    background = DokiColors.Background,
+    surface = DokiColors.Surface,
+    onPrimary = Color.White,
+    onSecondary = Color.White,
+    onBackground = DokiColors.PrimaryText,
+    onSurface = DokiColors.PrimaryText,
+)
+
+@Composable
+fun DokiTheme(content: @Composable () -> Unit) {
+    isSystemInDarkTheme()
+    MaterialTheme(
+        colorScheme = DokiLightScheme,
+        content = content,
+    )
+}
