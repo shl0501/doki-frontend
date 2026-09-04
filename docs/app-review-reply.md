@@ -61,18 +61,19 @@ Steps to reach each main feature after launching:
   nickname, date of birth and gender on the profile setup screen.
 - Explore tab: swipe through characters. Tap a character to open the profile.
 - Chat tab: open a conversation and send a message to receive an AI reply.
-- Video call: from a character's profile, tap the green "영상통화하기"
-  (Start video call) button. Allow microphone access, then speak; the character
-  replies in voice while the character video plays.
+- Video call: on the Explore tab card or on a character's profile, tap the pink
+  "여자친구 만들기" (Become her boyfriend) button — it reads "통화하기" (Call) for a
+  character you are already in a relationship with. Allow microphone access, then
+  speak; the character replies in voice while the character video plays.
 - Shorts tab: vertical short video clips of the characters.
 - MY tab: credits, interested characters, morning call and customer support.
   The gear icon at the top right opens Settings (notification settings, account
   settings, privacy policy, blocked list, notices, app info).
-- Reporting: tap the "..." (more) button on a character profile, on a short
-  video, or on an individual chat message and choose "신고" (Report). Reports are
-  reviewed within 24 hours.
-- Blocking: on a character profile, use the same "..." menu and choose "차단"
-  (Block). Blocked characters are listed under MY tab > gear icon (top right) >
+- Reporting: tap the "..." (more) button on a character profile, on a Shorts
+  video, or on an individual chat message and choose "신고하기" (Report). Reports
+  are reviewed within 24 hours.
+- Blocking: on a character profile, use the same "..." menu and choose
+  "이 캐릭터 차단" (Block this character). Blocked characters are listed under MY tab > gear icon (top right) >
   차단 목록 (Blocked list) and can be unblocked there.
 - Account deletion: MY tab > gear icon (top right) > 계정 설정 (Account
   settings) > 회원 탈퇴 (Delete account). Confirming permanently deletes the account and all conversation
@@ -80,11 +81,10 @@ Steps to reach each main feature after launching:
 
 **4. External services used to deliver core functionality**
 
-- Our own backend API and media servers (api.shl0501.store, gw.shl0501.store,
-  bridge.shl0501.store), operated by us.
-- OpenAI API — character dialogue generation.
-- Google Gemini / Vertex AI — character dialogue generation.
-- ElevenLabs — text-to-speech for the characters' voices.
+- Our own backend API and media servers (api.shl0501.store, gw.shl0501.store),
+  operated by us.
+- Google Gemini — character dialogue generation and speech emotion selection.
+- Fish Audio — text-to-speech for the characters' voices.
 - WebRTC (self-hosted gateway) — real-time audio transport during calls.
 - Sign in with Apple, Google Sign-In, Kakao Login — authentication.
 - Firebase Cloud Messaging — push notifications; Firebase Analytics and
@@ -126,18 +126,18 @@ No account credentials are required. Sign in with Apple, Google or Kakao at the
 login screen, or tap "로그인 없이 둘러보기" (Browse without signing in) to use the
 app as a guest.
 
-Main flows: Explore (character discovery) → character profile → "영상통화하기"
-(video call, microphone permission required) / Chat tab (text conversation with
-an AI character) / Shorts tab (short video clips).
+Main flows: Explore (character discovery) → character card or profile →
+"여자친구 만들기" / "통화하기" (video call, microphone permission required) /
+Chat tab (text conversation with an AI character) / Shorts tab (short video clips).
 
-Report: "..." menu on a character profile, a short video, or a chat message.
+Report: "..." menu on a character profile, a Shorts video, or a chat message.
 Block / unblock: "..." menu on a character profile; blocked characters are listed
 under MY tab > gear icon > 차단 목록.
 Account deletion: MY tab > gear icon > 계정 설정 > 회원 탈퇴.
 
 All characters are fictional and all character media is AI-generated in-house;
-no real person is depicted. Dialogue is generated with OpenAI and Google Gemini,
-voices with ElevenLabs, calls run over our own WebRTC gateway; Firebase is used
+no real person is depicted. Dialogue is generated with Google Gemini, voices
+with Fish Audio, calls run over our own WebRTC gateway; Firebase is used
 for push, analytics and crash reporting.
 
 This version contains no in-app purchases — all features are free and in-app
@@ -154,7 +154,8 @@ credits are granted for free only.
 3. 약관 동의 화면(만 16세 이상 + 필수 약관) → 프로필 설정(닉네임/생년월일/성별).
 4. 탐색 탭에서 캐릭터 스와이프 → 캐릭터 프로필 진입.
 5. 채팅 탭에서 메시지 전송 → AI 답장이 오는 것까지.
-6. 프로필에서 **영상통화하기** → 마이크 권한 허용 → 실제로 말하고 캐릭터가 답하는 구간.
+6. 탐색 카드 또는 프로필에서 **여자친구 만들기**(관계가 이미 있으면 **통화하기**) →
+   마이크 권한 허용 → 실제로 말하고 캐릭터가 답하는 구간.
 7. 숏츠 탭 스크롤.
 8. **신고**: 숏츠 또는 채팅 메시지의 `...` → 신고 → 사유 선택 → 접수 완료 화면.
 9. **차단**: 캐릭터 프로필 `...` → 차단 → MY 탭 우상단 톱니 > 차단 목록에서 확인 → 차단 해제.
