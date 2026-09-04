@@ -31,6 +31,13 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     /// 게이트웨이가 발급한 세션 id. 끼어들기로 하던 말을 버릴 때(`/flush`) 이 값이
     /// 필요하다 — 게이트웨이는 client_id 가 아니라 session_id 로 세션을 찾는다.
     private(set) var sessionID: String?
+
+    /// 올려 보내는 마이크. 말할 구간에만 켠다.
+    private var micTrack: RTCAudioTrack?
+    /// 받아쓴 글자가 돌아오는 통로.
+    private var ctrlChannel: RTCDataChannel?
+    /// 받아쓴 문장이 갱신될 때마다 불린다. (문장, 확정 여부)
+    var onTranscript: ((String, Bool) -> Void)?
     private var instanceURL: String?
 
     /// 다시 붙는 중인가. 겹쳐 돌면 회선이 두 개 생긴다.
@@ -88,12 +95,30 @@ final class RtcVoiceSession: NSObject, ObservableObject {
             let pc = try makePeer(ice: config.iceServers)
             peer = pc
 
-            // 받기만 한다. 마이크는 안 쓴다 — 사용자 발화는 텍스트로 온다.
-            pc.addTransceiver(of: .audio, init: {
+            // **마이크를 실어 보낸다.** 예전에는 받기만 했다(`recvOnly`) — 사용자
+            // 발화가 텍스트뿐이라 보낼 것이 없었다. 이제 게이트웨이가 이 트랙을
+            // 받아쓰기로 흘리므로 양방향으로 연다.
+            //
+            // 게이트웨이는 우리가 보낸 방향을 보고 답한다. 옛 앱이 `recvOnly` 로
+            // 오면 지금까지처럼 내려보내기만 하므로, 이 변경이 옛 클라이언트를
+            // 깨지 않는다.
+            let audioSource = Self.factory.audioSource(with: nil)
+            let micTrack = Self.factory.audioTrack(with: audioSource, trackId: "mic0")
+            micTrack.isEnabled = false  // 말할 구간에만 켠다 — 아래 setMicEnabled
+            self.micTrack = micTrack
+            pc.addTransceiver(with: micTrack, init: {
                 let t = RTCRtpTransceiverInit()
-                t.direction = .recvOnly
+                t.direction = .sendRecv
                 return t
             }())
+
+            // 받아쓴 글자가 이 통로로 돌아온다. 게이트웨이가 라벨 "ctrl" 만 받는다.
+            let ctrlConfig = RTCDataChannelConfiguration()
+            ctrlConfig.isOrdered = true
+            if let ch = pc.dataChannel(forLabel: "ctrl", configuration: ctrlConfig) {
+                ch.delegate = self
+                self.ctrlChannel = ch
+            }
 
             let offer = try await pc.offer(for: .init(mandatoryConstraints: nil, optionalConstraints: nil))
             try await pc.setLocalDescription(offer)
@@ -139,6 +164,32 @@ final class RtcVoiceSession: NSObject, ObservableObject {
             touched += 1
         }
         trace("소리 \(muted ? "끔" : "켬") 트랙=\(touched) 수신기=\(peer.receivers.count)")
+    }
+
+    /// 말할 구간을 연다/닫는다.
+    ///
+    /// 회선은 통화 내내 열려 있지만 **받아쓰기는 이 구간에만** 돈다. 늘 받아쓰면
+    /// 옆사람 말이나 TV 소리가 한 턴을 먹는데, 한 통화가 열 턴뿐이라 그 한 번이
+    /// 판을 끝낸다. 요금도 통화 시간만큼 나간다.
+    func setDictating(_ on: Bool) {
+        micTrack?.isEnabled = on
+        sendCtrl(["event": on ? "asr_start" : "asr_stop"])
+    }
+
+    private func sendCtrl(_ payload: [String: Any]) {
+        // 조용히 실패하지 않는다. 채널이 아직 안 열렸으면 그 사실이 보여야
+        // "마이크는 켜지는데 아무 일도 안 난다"의 원인을 찾을 수 있다.
+        guard let ch = ctrlChannel else {
+            trace("ctrl 없음 — \(payload)")
+            return
+        }
+        guard ch.readyState == .open else {
+            trace("ctrl 안 열림(\(ch.readyState.rawValue)) — \(payload)")
+            return
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        ch.sendData(RTCDataBuffer(data: data, isBinary: false))
+        trace("ctrl 보냄 \(payload)")
     }
 
     func close() {
@@ -265,18 +316,6 @@ final class RtcVoiceSession: NSObject, ObservableObject {
         }
         return (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
     }
-
-    /// 원격 오디오는 엘리먼트 없이 자동 재생되지만 **기본 라우팅이 수화부**라
-    /// 스피커를 강제해야 한다. 참고 구현(mobile/src/audio/routing.ts)이 짚어 둔 함정이다.
-    ///
-    /// 카테고리는 `.playback` 이다. 받기만 하므로 마이크가 필요 없고,
-    /// `.playAndRecord` + `.voiceChat` 은 음성처리 유닛을 끌어들여 얻는 것 없이
-    /// 초기화 실패 위험만 늘린다.
-    private func routeToSpeaker() {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, options: [])
-        try? session.setActive(true)
-    }
 }
 
 // MARK: - RTCPeerConnectionDelegate
@@ -317,4 +356,26 @@ extension RtcVoiceSession: RTCPeerConnectionDelegate {
     }
     nonisolated func peerConnection(_: RTCPeerConnection, didRemove _: [RTCIceCandidate]) {}
     nonisolated func peerConnection(_: RTCPeerConnection, didOpen _: RTCDataChannel) {}
+}
+
+// MARK: - RTCDataChannelDelegate
+
+extension RtcVoiceSession: RTCDataChannelDelegate {
+    nonisolated func dataChannelDidChangeState(_ channel: RTCDataChannel) {}
+
+    /// 게이트웨이가 받아쓴 글자를 보낸다.
+    ///
+    ///     {"event":"asr","text":"아까 네가 말한","final":false}
+    ///
+    /// `final` 이 오면 그 문장으로 확정한다. 그전까지는 말하는 동안 자라는 중간
+    /// 결과라 화면에 비추기만 한다.
+    nonisolated func dataChannel(_ channel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
+        guard !buffer.isBinary,
+              let obj = try? JSONSerialization.jsonObject(with: buffer.data) as? [String: Any],
+              obj["event"] as? String == "asr"
+        else { return }
+        let text = obj["text"] as? String ?? ""
+        let isFinal = obj["final"] as? Bool ?? false
+        Task { @MainActor in self.onTranscript?(text, isFinal) }
+    }
 }
