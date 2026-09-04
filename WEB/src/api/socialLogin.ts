@@ -63,7 +63,11 @@ declare global {
       isInitialized: () => boolean
       init: (key: string) => void
       Auth: {
-        authorize: (options: { redirectUri: string; state?: string }) => void
+        authorize: (options: {
+          redirectUri: string
+          state?: string
+          prompt?: 'login' | 'none' | 'create' | 'select_account'
+        }) => void
         setAccessToken?: (token: string) => void
       }
     }
@@ -148,6 +152,12 @@ const KAKAO_STATE_KEY = 'dokilabs.kakaoState'
  * ②를 브라우저에서 하는 이유는 이 앱에 자체 백엔드 콜백이 없어서다. JS 키로 여는
  * public client 흐름이라 client_secret 이 필요 없다(개발자콘솔에서 secret 을
  * '사용 안 함'으로 둬야 한다 — 켜져 있으면 이 교환이 401 로 막힌다).
+ *
+ * 로그아웃은 우리 세션(localStorage)만 지운다. kauth.kakao.com 의 카카오계정 쿠키는
+ * 카카오 것이라 우리가 못 지우고, 그게 남아 있으면 `authorize` 가 화면 없이 같은 계정으로
+ * 바로 code 를 내준다. 그래서 `prompt: 'select_account'` 로 계정 선택 화면을 띄운다 —
+ * 카카오 세션이 없으면 평소 로그인 화면이고, 카카오톡 인앱 브라우저에서도 동작한다
+ * (`'login'` 은 인앱에서 미지원이라 쓰지 않는다).
  */
 export const kakaoProvider: SocialProvider & {
   authorize: () => Promise<void>
@@ -173,7 +183,11 @@ export const kakaoProvider: SocialProvider & {
     } catch {
       /* 저장 못 해도 흐름은 이어진다 — 검증만 건너뛴다 */
     }
-    kakao.Auth.authorize({ redirectUri: kakaoProvider.redirectUri(), state })
+    kakao.Auth.authorize({
+      redirectUri: kakaoProvider.redirectUri(),
+      state,
+      prompt: 'select_account',
+    })
   },
 
   exchangeCode: async (code, state) => {
