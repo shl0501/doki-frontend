@@ -45,6 +45,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -121,6 +122,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -435,6 +437,17 @@ private fun DokiApp() {
                 )
 
                 AppScreen.Shorts -> ShortsGridScreen(
+                    onLoadMore = {
+                        val more = repository.loadMoreShorts(homeData.characters)
+                        if (more.isNotEmpty()) {
+                            // 같은 편이 두 번 들어오지 않게 id 로 거른다.
+                            val known = homeData.shorts.map { it.id }.toSet()
+                            homeData = homeData.copy(
+                                shorts = homeData.shorts + more.filterNot { it.id in known },
+                            )
+                        }
+                        more.isNotEmpty()
+                    },
                     shorts = homeData.shorts,
                     onPlayShort = ::openShortsPlayer,
                 )
@@ -1212,13 +1225,34 @@ private fun ExploreCardMedia(
 private fun ShortsGridScreen(
     shorts: List<ShortItem>,
     onPlayShort: (Int) -> Unit,
+    /** 다음 장을 받아 붙인다. 더 받았으면 true. */
+    onLoadMore: suspend () -> Boolean,
 ) {
     if (shorts.isEmpty()) {
         EmptyState("표시할 숏츠가 없습니다", "API 응답에 숏츠가 없습니다.")
         return
     }
 
+    val gridState = rememberLazyGridState()
+    var loading by remember { mutableStateOf(false) }
+    var exhausted by remember { mutableStateOf(false) }
+
+    // 끝에서 여섯 칸 남았을 때 미리 부른다. 바닥에 닿고서야 부르면 스크롤이 한 번 멈춘다.
+    LaunchedEffect(gridState, shorts.size, exhausted) {
+        snapshotFlow {
+            gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        }.collect { lastVisible ->
+            if (exhausted || loading) return@collect
+            if (lastVisible < shorts.size - 6) return@collect
+            loading = true
+            val more = onLoadMore()
+            if (!more) exhausted = true
+            loading = false
+        }
+    }
+
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Fixed(3),
         modifier = Modifier
             .fillMaxSize()

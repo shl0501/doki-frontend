@@ -406,16 +406,39 @@ class DokiRepository(
         }
     }
 
+    /**
+     * 다음 장을 가리키는 커서. null 이면 더 없다.
+     *
+     * 예전에는 12편을 한 번 받고 끝이었다. 서버에는 수십 편이 있는데 화면에는 늘 12칸만
+     * 깔려서, 볼 것이 없는 앱처럼 보였다.
+     */
+    private var shortsCursor: String? = null
+    private var shortsHasMore: Boolean = true
+
+    /** 다음 장을 받아 온다. 더 없으면 빈 목록. 첫 장은 loadHome 이 받는다. */
+    suspend fun loadMoreShorts(characters: List<DokiCharacter>): List<ShortItem> =
+        withContext(Dispatchers.IO) {
+            if (!shortsHasMore) return@withContext emptyList()
+            runApi("shorts page") { fetchShorts(characters, cursor = shortsCursor) }.orEmpty()
+        }
+
     private fun fetchShorts(
         characters: List<DokiCharacter>,
         characterId: String? = null,
         limit: Int = 12,
+        cursor: String? = null,
     ): List<ShortItem> {
         val body = client.get(
             DokiEndpoints.SHORTS,
-            mapOf("limit" to limit.toString(), "character_id" to characterId),
+            mapOf("limit" to limit.toString(), "character_id" to characterId, "cursor" to cursor),
         )
-        val shorts = JSONObject(body).optJSONArray("shorts").orEmpty()
+        val page = JSONObject(body)
+        // 캐릭터별 목록(프로필 화면)은 전체 피드의 커서와 다른 흐름이라 섞지 않는다.
+        if (characterId == null) {
+            shortsCursor = page.optStringOrNull("next_cursor")
+            shortsHasMore = shortsCursor != null
+        }
+        val shorts = page.optJSONArray("shorts").orEmpty()
         return (0 until shorts.length()).mapNotNull { index ->
             val row = shorts.optJSONObject(index) ?: return@mapNotNull null
             val characterId = row.optInt("character_id", 0).toString()
