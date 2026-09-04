@@ -54,7 +54,15 @@ struct VideoCallView: View {
     @State private var input = ""
     @State private var muted = false
     @State private var showChatLog = true
-    @State private var isSpeaking = false
+    /// 지금 말하는 중인가. 마이크 버튼이 이 값을 켜고 끈다.
+    ///
+    /// 받아쓰기는 **이미 서 있는 통화 회선**으로 간다 — 앱이 마이크 트랙을 실어
+    /// 보내면 게이트웨이가 받아쓰고, 글자가 ctrl 채널로 돌아온다. 업로드도 새
+    /// 연결도 없다. iOS 의 SFSpeechRecognizer 를 쓰지 않으므로 안드로이드도
+    /// 같은 경로를 탄다.
+    @State private var isDictating = false
+    /// 받아쓰기를 시작할 때 입력창에 이미 있던 글. 인식 결과를 이 뒤에 잇는다.
+    @State private var dictationBase: String?
     @State private var queuedResponses: [CallSessionQueueItem] = []
     @State private var pendingResponses: [UUID: PendingCallResponse] = [:]
     // 서버 통화 클립(ADR-0014). idle 은 현재 무드 풀만 플레이어에 넘긴다.
@@ -288,7 +296,7 @@ struct VideoCallView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
-                if isSpeaking {
+                if isDictating {
                     HStack(spacing: 6) {
                         Image(systemName: "waveform")
                             .font(.system(size: 11, weight: .bold))
@@ -325,12 +333,33 @@ struct VideoCallView: View {
         .onChange(of: muted) { _, isMuted in
             speechPlayer?.isMuted = isMuted
         }
+        // 게이트웨이가 받아쓴 글자를 ctrl 채널로 보낸다. 말하는 동안 자라는
+        // 중간 결과를 입력창에 그대로 비춘다 — 끝난 뒤에 한 번에 채우면 그동안
+        // 화면에 아무 반응이 없어 고장으로 읽힌다.
+        .task {
+            voice.onTranscript = { said, isFinal in
+                guard let base = dictationBase else { return }
+                let joined = base.isEmpty
+                    ? said
+                    : (said.isEmpty ? base : base + " " + said)
+                input = joined
+                if isFinal {
+                    dictationBase = nil
+                    if !joined.trimmingCharacters(in: .whitespaces).isEmpty {
+                        inputFocused = true
+                    }
+                }
+            }
+        }
         .onDisappear {
             speechPlayer?.pause()
             speechPlayer = nil
             openingTask?.cancel()
             openingTask = nil
             voice.close()
+            // 마이크를 켠 채 나가면 다음 통화가 그 상태로 시작한다. 나가는
+            // 길이라 받아쓸 이유도 없으므로 구간을 닫는다.
+            if isDictating { voice.setDictating(false) }
         }
         .task {
             // 포스터를 먼저 깔아 첫 프레임 전까지 검은 화면이 없게 한다.
@@ -1312,6 +1341,29 @@ struct VideoCallView: View {
         onBack()
     }
 
+    /// 마이크 버튼. 누르면 듣고, 다시 누르면 멈춰 인식한 문장을 입력창에 붙인다.
+    ///
+    /// 입력창을 덮어쓰지 않고 뒤에 잇는다 — 치다 만 문장이 있는데 말로 보태는
+    /// 경우가 있고, 그때 앞부분이 사라지면 다시 쳐야 한다.
+    private func toggleDictation() {
+        if isDictating {
+            isDictating = false
+            voice.setDictating(false)
+            // 최종 문장은 ctrl 채널로 곧 온다(onTranscript, final=true).
+            // 여기서는 구간만 닫는다.
+        } else {
+            guard voice.isConnected else {
+                errorMessage = "음성 회선이 아직 연결되지 않았어요."
+                return
+            }
+            // 치다 만 문장이 있으면 그 뒤에 잇는다. 말로 보태는 경우가 있고
+            // 그때 앞부분이 사라지면 다시 쳐야 한다.
+            dictationBase = input.trimmingCharacters(in: .whitespacesAndNewlines)
+            isDictating = true
+            voice.setDictating(true)
+        }
+    }
+
     private func finishConversation() {
         guard result == nil, !finishing, !isSending, !subtitlePresenting else { return }
         finishing = true
@@ -1417,18 +1469,26 @@ struct VideoCallView: View {
                 }
                 .buttonStyle(.plain)
 
-                Button {
-                    withAnimation(.easeOut(duration: 0.15)) { isSpeaking.toggle() }
-                } label: {
-                    Image(systemName: isSpeaking ? "mic.fill" : "mic")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(isSpeaking ? AppTheme.callGreen : .white.opacity(0.15), in: Circle())
-                        .overlay { Circle().stroke(isSpeaking ? .clear : .white.opacity(0.2), lineWidth: 1) }
-                        .scaleEffect(isSpeaking ? 1.06 : 1)
+                // 누르면 듣고, 다시 누르면 멈춰 입력창에 채운다. 바로 보내지
+                // 않는 이유는 잘못 들은 문장이 열 턴 중 하나를 먹기 때문이다 —
+                // 사람이 눈으로 확인하고 보낸다.
+                Button(action: toggleDictation) {
+                    Group {
+                        if false {
+                            ProgressView().tint(.white)
+                        } else {
+                            Image(systemName: isDictating ? "mic.fill" : "mic")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                    }
+                    .frame(width: 44, height: 44)
+                    .background(isDictating ? AppTheme.callGreen : .white.opacity(0.15), in: Circle())
+                    .overlay { Circle().stroke(isDictating ? .clear : .white.opacity(0.2), lineWidth: 1) }
+                    .scaleEffect(isDictating ? 1.06 : 1)
                 }
                 .buttonStyle(.plain)
+                .disabled(turnsExhausted)
 
                 // 고유 행동 바텀시트 열기 — 통화 화면 공통 컴포넌트라 등록된 행동 유무와 무관하게 항상 있다.
                 // (행동이 없는 캐릭터는 시트 안에서 빈 상태로 안내한다)
