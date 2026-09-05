@@ -61,8 +61,12 @@ struct VideoCallView: View {
     /// 연결도 없다. iOS 의 SFSpeechRecognizer 를 쓰지 않으므로 안드로이드도
     /// 같은 경로를 탄다.
     @State private var isDictating = false
-    /// 받아쓰기를 시작할 때 입력창에 이미 있던 글. 인식 결과를 이 뒤에 잇는다.
-    @State private var dictationBase: String?
+    /// 받아쓴 글. **입력창과 따로 둔다.**
+    ///
+    /// 예전에는 입력창에 바로 이어 붙였다. 그러면 잘못 인식됐을 때 다시 하기가
+    /// 안 된다 — 다시 누르면 틀린 글 뒤에 또 붙어서, 지우고 시작해야 했다.
+    /// 따로 두면 몇 번을 다시 하든 이 값만 갈리고 입력창은 그대로다.
+    @State private var dictated = ""
     @State private var queuedResponses: [CallSessionQueueItem] = []
     @State private var pendingResponses: [UUID: PendingCallResponse] = [:]
     // 서버 통화 클립(ADR-0014). idle 은 현재 무드 풀만 플레이어에 넘긴다.
@@ -296,19 +300,11 @@ struct VideoCallView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
-                if isDictating {
-                    HStack(spacing: 6) {
-                        Image(systemName: "waveform")
-                            .font(.system(size: 11, weight: .bold))
-                        Text("말하는 중")
-                            .font(.app(11, weight: .bold))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .frame(height: 28)
-                    .background(AppTheme.callGreen, in: Capsule())
-                    .transition(.scale.combined(with: .opacity))
-                    .padding(.bottom, 8)
+                if isDictating || !dictated.isEmpty {
+                    dictationPanel
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 8)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
                 HStack(spacing: 8) {
@@ -338,17 +334,10 @@ struct VideoCallView: View {
         // 화면에 아무 반응이 없어 고장으로 읽힌다.
         .task {
             voice.onTranscript = { said, isFinal in
-                guard let base = dictationBase else { return }
-                let joined = base.isEmpty
-                    ? said
-                    : (said.isEmpty ? base : base + " " + said)
-                input = joined
-                if isFinal {
-                    dictationBase = nil
-                    if !joined.trimmingCharacters(in: .whitespaces).isEmpty {
-                        inputFocused = true
-                    }
-                }
+                // 자라는 중이든 확정이든 같은 자리에 쓴다. 입력창은 건드리지 않는다 —
+                // 손으로 치던 글이 인식 결과에 덮이면 안 된다.
+                if !said.isEmpty { dictated = said }
+                if isFinal { isDictating = false }
             }
         }
         .onDisappear {
@@ -360,6 +349,7 @@ struct VideoCallView: View {
             // 마이크를 켠 채 나가면 다음 통화가 그 상태로 시작한다. 나가는
             // 길이라 받아쓸 이유도 없으므로 구간을 닫는다.
             if isDictating { voice.setDictating(false) }
+            dictated = ""
         }
         .task {
             // 포스터를 먼저 깔아 첫 프레임 전까지 검은 화면이 없게 한다.
@@ -1345,6 +1335,99 @@ struct VideoCallView: View {
     ///
     /// 입력창을 덮어쓰지 않고 뒤에 잇는다 — 치다 만 문장이 있는데 말로 보태는
     /// 경우가 있고, 그때 앞부분이 사라지면 다시 쳐야 한다.
+    /// 받아쓴 글을 입력창과 **따로** 보여 준다.
+    ///
+    /// 왜 따로인가 — 인식은 틀린다. 바로 입력창에 넣으면 틀린 글이 손으로 치던 것과
+    /// 섞이고, 다시 하려면 지우고 시작해야 한다. 여기서 확인하고 넣을지 정한다.
+    ///
+    /// 세 상태가 한 자리에 산다. 듣는 중(자라는 글) · 다 됨(넣기/다시) · 못 알아들음.
+    @ViewBuilder
+    private var dictationPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: isDictating ? "waveform" : "text.quote")
+                    .font(.system(size: 11, weight: .bold))
+                    .symbolEffect(.variableColor.iterative, isActive: isDictating)
+                Text(isDictating ? "듣는 중" : "이렇게 들었어요")
+                    .font(.app(11, weight: .bold))
+                Spacer(minLength: 0)
+                if !isDictating {
+                    Button {
+                        dictated = ""
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.55))
+                            .frame(width: 22, height: 22)
+                    }
+                    .accessibilityLabel("받아쓴 글 지우기")
+                }
+            }
+            .foregroundStyle(isDictating ? AppTheme.callGreen : .white.opacity(0.6))
+
+            Text(dictated.isEmpty ? (isDictating ? "말씀하세요" : "못 알아들었어요") : dictated)
+                .font(.app(15))
+                .foregroundStyle(dictated.isEmpty ? .white.opacity(0.4) : .white)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                // 자라는 동안 줄이 늘었다 줄었다 하면 화면이 튄다. 최소 높이를 준다.
+                .frame(minHeight: 22, alignment: .leading)
+
+            // 듣는 동안에는 버튼을 감춘다. 아직 끝나지 않은 글을 넣게 하면
+            // 반쪽짜리 문장이 입력창에 들어간다.
+            if !isDictating {
+                HStack(spacing: 8) {
+                    Button {
+                        dictated = ""
+                        isDictating = true
+                        voice.setDictating(true)
+                    } label: {
+                        Label("다시", systemImage: "arrow.counterclockwise")
+                            .font(.app(13, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    }
+
+                    Button {
+                        appendDictation()
+                    } label: {
+                        Label("넣기", systemImage: "arrow.down.doc")
+                            .font(.app(13, weight: .bold))
+                            .foregroundStyle(dictated.isEmpty ? .white.opacity(0.35) : .black)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .background(
+                                dictated.isEmpty ? AnyShapeStyle(.white.opacity(0.12))
+                                                 : AnyShapeStyle(AppTheme.callGreen),
+                                in: RoundedRectangle(cornerRadius: 10)
+                            )
+                    }
+                    .disabled(dictated.isEmpty)
+                }
+            }
+        }
+        .padding(12)
+        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(isDictating ? AppTheme.callGreen.opacity(0.5) : .white.opacity(0.12), lineWidth: 1)
+        }
+        .animation(.easeOut(duration: 0.15), value: isDictating)
+        .animation(.easeOut(duration: 0.12), value: dictated)
+    }
+
+    /// 받아쓴 글을 입력창에 넣는다. 손으로 치던 것이 있으면 뒤에 잇는다.
+    private func appendDictation() {
+        let said = dictated.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !said.isEmpty else { return }
+        let base = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        input = base.isEmpty ? said : base + " " + said
+        dictated = ""
+        inputFocused = true
+    }
+
     private func toggleDictation() {
         if isDictating {
             isDictating = false
@@ -1358,7 +1441,8 @@ struct VideoCallView: View {
             }
             // 치다 만 문장이 있으면 그 뒤에 잇는다. 말로 보태는 경우가 있고
             // 그때 앞부분이 사라지면 다시 쳐야 한다.
-            dictationBase = input.trimmingCharacters(in: .whitespacesAndNewlines)
+            // **다시 하면 앞 결과를 버린다.** 이어 붙이면 틀린 글이 계속 쌓인다.
+            dictated = ""
             isDictating = true
             voice.setDictating(true)
         }
@@ -2147,6 +2231,8 @@ struct VideoCallView: View {
         if authManager.isGuest { GuestCallGate.spend() }
         Track.callMessage(characterID: character.id, turn: usedTurns)
         input = ""
+        // 넣지 않고 보낸 받아쓴 글이 다음 턴까지 남으면 헷갈린다.
+        dictated = ""
         // 다 쳤으면 키보드는 내려간다. 통화 화면은 얼굴이 주인공이라
         // 보낸 뒤에도 키보드가 화면 절반을 차지하고 있을 이유가 없다.
         inputFocused = false
