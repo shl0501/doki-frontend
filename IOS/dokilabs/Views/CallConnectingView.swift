@@ -194,16 +194,10 @@ struct CallConnectingView: View {
         }
 
         // 사진 먼저 — 배경이 비어 있는 시간을 없앤다.
-        //
-        // 같은 응답에서 이 단계의 첫 대사 음성 주소도 챙긴다. 미리 합성해 둔
-        // 소리라, 받아만 두면 통화가 열리는 순간 바로 틀 수 있다.
-        var openingAudioURL: URL?
+        // 첫 마디 소리는 통화 스트림(`output_ready.audioUrl`)이 실어 오므로 여기서 받지 않는다.
         do {
             let detail = try await CharacterProfileAPI.fetch(characterID: cid)
             photoURL = detail.photoURL
-            openingAudioURL = detail.stages
-                .first { $0.index == stage.index }?
-                .openingAudioURL
         } catch {
             AppTrace.record(error, context: "프로필 사진 cid=\(cid)")
         }
@@ -228,9 +222,6 @@ struct CallConnectingView: View {
         }
 
         var wanted: [URL] = []
-        // 첫 대사 음성이 맨 앞이다. 통화가 열리자마자 필요하고, 영상보다 훨씬 작다
-        // (60~90KB). 뒤에 두면 영상 몇 편을 기다리다 정작 첫 소리를 놓친다.
-        if let openingAudioURL { wanted.append(openingAudioURL) }
         if let clips {
             // 순서가 곧 우선순위다. 앞의 것이 먼저 필요해진다.
             wanted += clips.greetingURLs

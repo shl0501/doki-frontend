@@ -281,6 +281,9 @@ function parseFrame(text: string): ConversationStreamEnvelope | null {
         attempt: int('attempt', 0),
         turnNo: typeof payload.turnNo === 'number' ? (payload.turnNo as number) : null,
         segments,
+        // 저작된 첫 마디(turn 0)의 소리. 서버가 콘텐츠의 미디어 키를 CDN 주소로 풀어 준다.
+        // 일반 턴에는 없다 — 그 소리는 회선(gateway)으로 온다.
+        audioUrl: typeof payload.audioUrl === 'string' && payload.audioUrl.length > 0 ? payload.audioUrl : null,
       }
       require([ready.generationJobId], ready.attempt)
       if (segments.some((s) => !s.segmentId || s.text.length === 0)) throw new ProtocolViolationError(name)

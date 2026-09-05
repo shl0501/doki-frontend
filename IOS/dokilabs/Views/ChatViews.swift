@@ -491,7 +491,6 @@ struct ChatRoomView: View {
     private let draftAnchor = -1
     @State private var errorMessage: String?
     @State private var nextMessageID = 1
-    @State private var speechPlayer: AVPlayer?
     /// 헤더·말풍선 아바타에 쓸 실제 프로필 사진. 못 받으면 기본 아트로 떨어진다.
     @State private var photoURL: URL?
     /// 길게 눌러 신고하려는 캐릭터 메시지.
@@ -1013,7 +1012,8 @@ struct ChatRoomView: View {
             pacer?.reset()
             removeMessages(ids: subtitleTurn.cancel())
             draft = nil
-        case .commit(let segments):
+        case .commit(let segments, _):
+            // 채팅에는 소리가 없다 — 저작 첫 마디의 audioURL 은 통화 화면만 튼다.
             commit(segments)
         }
     }

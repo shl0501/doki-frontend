@@ -116,7 +116,6 @@ export default function VideoCallPage() {
   const [wardrobe, setWardrobe] = useState<CallStageOption[]>([])
   const [wardrobeCatalog, setWardrobeCatalog] = useState<CallStageCatalog | null>(null)
   const [showWardrobe, setShowWardrobe] = useState(false)
-  const [openingAudioUrl, setOpeningAudioUrl] = useState<string | null>(null)
 
   const activeStage: CallStage | null = useMemo(() => {
     if (liveStage) return liveStage
@@ -255,10 +254,6 @@ export default function VideoCallPage() {
         } catch {
           setWardrobeCatalog(null)
         }
-        if (!isGirlfriend) {
-          const option = (detail.stages ?? []).find((item) => item.index === (stageIndex ?? 1))
-          setOpeningAudioUrl(option?.opening_audio ?? null)
-        }
       })
       .catch(() => {})
 
@@ -296,13 +291,14 @@ export default function VideoCallPage() {
   }, [isGirlfriend, numericId, stageIndex, startCallSession, voice])
 
   // 첫 마디는 클립 준비를 기다리지 않는다. 통화 행이 만들어지면 바로.
+  // 소리는 스트림이 같이 실어 온다(저작 첫 마디의 audioUrl) — 미리 받아 둘 것이 없다.
   useEffect(() => {
     if (callState !== 'ready' || openedOpening.current) return
     openedOpening.current = true
-    void turn.startOpening({ preparedAudioUrl: openingAudioUrl })
+    void turn.startOpening()
     // turn.startOpening 은 안정적이지 않아도 한 번만 부르면 된다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [callState, openingAudioUrl])
+  }, [callState])
 
   /* ------------------------------ 정리 ------------------------------ */
 

@@ -112,7 +112,6 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
   const replyHistory = useRef(new DialogueTurnHistory())
   const openingGeneration = useRef(new DialogueGeneration())
   const openingAbort = useRef<AbortController | null>(null)
-  const playedPreparedOpening = useRef(false)
   const audio = useRef<HTMLAudioElement | null>(null)
   const abort = useRef<AbortController | null>(null)
   /** speaking 클립을 되살리기 위해 기억해 둔 URL·무드. */
@@ -290,7 +289,10 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
 
   /* ------------------------------ 음성 ------------------------------ */
 
-  /** 회선이 없을 때의 폴백·미리 합성한 첫 마디. 로컬 파일이라 회선이 없어도 들린다. */
+  /**
+   * 회선 밖에서 파일로 소리를 낸다 — 회선이 없을 때의 폴백, 그리고 저작된 첫 마디(turn 0)의
+   * 미리 만든 소리(`output_ready.audioUrl`). 파일이라 회선이 없어도 들린다.
+   */
   const speak = useCallback(
     (url: string | null) => {
       audio.current?.pause()
@@ -394,6 +396,9 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
             .map((segment) => segment.trim())
             .filter((segment) => segment.length > 0)
             .join(' ')
+          // 저작된 첫 마디는 서버가 회선으로 소리를 보내지 않는다 — 콘텐츠의 미리 만든 소리를
+          // 여기서 튼다. 일반 턴에는 이 주소가 없으므로 회선 소리와 겹칠 일이 없다.
+          if (effect.audioUrl) speak(callMediaCache.playbackUrl(effect.audioUrl))
           const pacer = activePacer.current
           if (!streamedThisTurn.current || pacer === null) {
             if (whole.length === 0) {
@@ -447,7 +452,7 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
           return
       }
     },
-    [appendMessage, pickFollowupClip, presentCanonicalSubtitle, removeMessages, revealSubtitle, setPresenting, speech, voice],
+    [appendMessage, pickFollowupClip, presentCanonicalSubtitle, removeMessages, revealSubtitle, setPresenting, speak, speech, voice],
   )
 
   /** 이번 턴의 자막 상태를 비운다(새 턴 시작 시). */
@@ -582,12 +587,13 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
   /**
    * 캐릭터가 먼저 말을 건다(turn 0) — iOS `loadGreetingIfNeeded`.
    *
-   * 회선이 붙기를 최대 2초 기다린다(못 붙어도 글자는 받는다 — 소리만 없다). 미리 합성한 첫 마디
-   * 소리(`preparedAudioUrl`)가 있으면 그걸 먼저 틀고 `ttsClientId` 를 **안 보낸다** — 소리를 낼 쪽은
-   * 하나여야 한다. 서버가 이 기능을 꺼 뒀거나 이미 대화가 시작된 run 이면 조용히 넘어간다.
+   * 첫 마디는 다른 턴과 같은 스트림으로 온다. 저작된 첫 마디는 `output_ready` 한 프레임에
+   * 소리 주소까지 실려 와서 `commit` 효과가 파일로 튼다. 생성 첫 마디는 일반 턴처럼 회선으로
+   * 소리가 오므로, 회선이 붙기를 최대 2초 기다려 `ttsClientId` 를 싣는다(못 붙어도 글자는 받는다).
+   * 서버가 이 기능을 꺼 뒀거나 이미 대화가 시작된 run 이면 조용히 넘어간다.
    */
   const startOpening = useCallback(
-    async (options: { preparedAudioUrl?: string | null } = {}) => {
+    async () => {
       if (messagesRef.current.length > 0 || isSending) return
       const generation = openingGeneration.current.token
       const alive = () =>
@@ -599,12 +605,6 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
       }
       if (!alive()) return
 
-      playedPreparedOpening.current = false
-      if (options.preparedAudioUrl) {
-        speak(callMediaCache.playbackUrl(options.preparedAudioUrl))
-        playedPreparedOpening.current = true
-      }
-
       resetTurnSubtitle()
       beginSubtitleTurn()
       const controller = new AbortController()
@@ -615,7 +615,7 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
           {
             kind: 'opening',
             characterRef: String(characterId),
-            ttsClientId: voice.isConnected && !playedPreparedOpening.current ? voice.clientId : null,
+            ttsClientId: voice.isConnected ? voice.clientId : null,
             signal: controller.signal,
           },
           (effect) => {
@@ -630,7 +630,7 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
         setIsOpening(false)
       }
     },
-    [applyTurnEffect, beginSubtitleTurn, characterId, isSending, resetTurnSubtitle, speak, voice],
+    [applyTurnEffect, beginSubtitleTurn, characterId, isSending, resetTurnSubtitle, voice],
   )
 
   /* ---------------------------- 정리/리셋 ---------------------------- */
@@ -664,7 +664,6 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
     armedSpeaking.current = null
     pickedFor.current = null
     lastUserMessage.current = ''
-    playedPreparedOpening.current = false
     audio.current?.pause()
     audio.current = null
   }, [commitMessages, invalidateOpening, setPresenting])

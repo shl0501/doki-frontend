@@ -4,7 +4,8 @@ enum ConversationTurnEffect: Equatable, Sendable {
     case accepted(jobID: String, attempt: Int, executionMode: String)
     case appendDraft(delta: String, complete: String)
     case clearDraft
-    case commit(segments: [String])
+    /// `audioURL` 은 저작된 첫 마디(turn 0)에만 있다 — 그 소리는 회선이 아니라 이 파일로 낸다.
+    case commit(segments: [String], audioURL: URL? = nil)
 }
 
 struct ConversationTurnState: Equatable, Sendable {
@@ -116,7 +117,7 @@ struct ConversationTurnState: Equatable, Sendable {
         draftID = nil
         nextSeq = 0
         draftText = ""
-        return [.commit(segments: ready.segments.map(\.text).filter { !$0.isEmpty })]
+        return [.commit(segments: ready.segments.map(\.text).filter { !$0.isEmpty }, audioURL: ready.audioURL)]
     }
 
     private mutating func reduceFailed(_ failure: ConversationStreamEvent.StreamFailure, id: Int64?) -> [ConversationTurnEffect] {

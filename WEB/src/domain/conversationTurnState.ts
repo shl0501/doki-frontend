@@ -42,6 +42,8 @@ export interface StreamOutputReady {
   attempt: number
   turnNo: number | null
   segments: { segmentId: string | null; text: string }[]
+  /** 저작된 첫 마디(turn 0)의 소리 주소. 일반 턴과 생성 오프닝에는 없다. */
+  audioUrl?: string | null
 }
 
 export interface StreamFailure {
@@ -68,7 +70,7 @@ export type ConversationTurnEffect =
   | { type: 'accepted'; jobId: string; attempt: number; executionMode: string }
   | { type: 'appendDraft'; delta: string; complete: string }
   | { type: 'clearDraft' }
-  | { type: 'commit'; segments: string[] }
+  | { type: 'commit'; segments: string[]; audioUrl?: string }
 
 export type TurnPhase = 'idle' | 'open' | 'succeeded' | 'failed'
 
@@ -181,7 +183,9 @@ export class ConversationTurnState {
     this.draftId = null
     this.nextSeq = 0
     this.draftText = ''
-    return [{ type: 'commit', segments: ready.segments.map((s) => s.text).filter((t) => t.length > 0) }]
+    const segments = ready.segments.map((s) => s.text).filter((t) => t.length > 0)
+    // 저작된 첫 마디는 소리 주소를 같이 실어 온다. 있을 때만 효과에 붙인다 — 일반 턴의 효과 모양은 그대로.
+    return [ready.audioUrl ? { type: 'commit', segments, audioUrl: ready.audioUrl } : { type: 'commit', segments }]
   }
 
   private reduceFailed(failure: StreamFailure, id: number | null): ConversationTurnEffect[] {

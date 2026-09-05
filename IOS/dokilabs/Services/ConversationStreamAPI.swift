@@ -88,6 +88,12 @@ enum ConversationStreamEvent: Equatable, Sendable {
         let attempt: Int
         let turnNo: Int
         let segments: [Segment]
+        /// 저작된 첫 마디(turn 0)의 소리 주소. 서버가 콘텐츠의 미디어 키를 CDN 주소로 풀어 준다.
+        /// 일반 턴과 생성 오프닝에는 없다 — 그 소리는 회선으로 온다. 옵셔널이라 구 서버도 디코딩되고,
+        /// `var` 라 memberwise init 에서 생략할 수 있다(기존 테스트 호출 유지).
+        var audioUrl: String? = nil
+
+        var audioURL: URL? { audioUrl.flatMap(URL.init(string:)) }
 
         struct Segment: Equatable, Sendable, Decodable {
             let segmentId: String

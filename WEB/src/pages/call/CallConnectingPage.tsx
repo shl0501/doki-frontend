@@ -109,8 +109,7 @@ export default function CallConnectingPage() {
         return
       }
 
-      // 사진 먼저 — 배경이 비어 있는 시간을 없앤다. 같은 응답에서 첫 대사 음성 주소와 다른 단계 목록도 챙긴다.
-      let openingAudioUrl: string | null = null
+      // 사진 먼저 — 배경이 비어 있는 시간을 없앤다. 같은 응답에서 다른 단계 목록도 챙긴다.
       let unlockedOthers: number[] = []
       try {
         const detail = await characterApi.profile(numericId, controller.signal)
@@ -119,8 +118,6 @@ export default function CallConnectingPage() {
         setPhotoUrl(detail.profile_photo_url)
         const option = (detail.stages ?? []).find((item) => item.index === stageIndex)
         setStageName(option?.label ?? null)
-        // 여자친구에게는 정해진 첫 마디가 없다 — 서버도 안 내려준다.
-        if (!isGirlfriend) openingAudioUrl = option?.opening_audio ?? null
         if (isGirlfriend) {
           try {
             unlockedOthers = buildCallStageCatalog(detail)
@@ -148,9 +145,8 @@ export default function CallConnectingPage() {
       }
       if (cancelled.current) return
 
-      // 순서가 곧 우선순위다. 앞의 것이 먼저 필요해진다.
+      // 순서가 곧 우선순위다. 앞의 것이 먼저 필요해진다. 첫 마디 소리는 스트림이 실어 오므로 여기 없다.
       const wanted: string[] = []
-      if (openingAudioUrl) wanted.push(openingAudioUrl)
       if (clips) {
         wanted.push(...(clips.reaction ?? []).map((clip) => clip.url)) // 인사
         wanted.push(...(clips.idle?.good ?? Object.values(clips.idle ?? {}).flat()).map((clip) => clip.url))

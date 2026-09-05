@@ -195,7 +195,7 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
 
 ```
 진입   GET /characters/{id} (no-cache, 15s) → 서버 stages[] 카탈로그(검증·정렬·nextPlayable, fail-closed)
-      → 연결 화면: 회선 connect() ‖ 미디어 [opening_audio, 인사, idle(good), speaking, 행동, (여친) 타 단계 idle]
+      → 연결 화면: 회선 connect() ‖ 미디어 [인사, idle(good), speaking, 행동, (여친) 타 단계 idle]
         를 fetchNow 로 한 편씩(마감 15s / 여친 40s, 최소 2.5s), 남은 것은 startDraining
       → 회선을 voiceSessionHandoff 로 통화 화면에 넘긴다
 
@@ -206,8 +206,10 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
       → setRemoteDescription(answer)
       → ontrack: <audio muted> 부착 + WebAudio(Source→Analyser→Gain→destination)
 
-첫 마디 POST /conversations/{id}/calls 성공 → 회선 최대 2s 대기 → stages[].opening_audio 있으면 로컬 재생
-      → POST /conversations/{ref}/opening:stream (미리 튼 판에서는 tts_client_id 생략 — 소리를 낼 쪽은 하나)
+첫 마디 POST /conversations/{id}/calls 성공 → 회선 최대 2s 대기
+      → POST /conversations/{ref}/opening:stream (tts_client_id 는 회선이 붙었으면 항상 실음)
+      → 저작 첫 마디: output_ready 한 프레임(accepted 없음) + audioUrl → 파일 재생(speak)
+      → 생성 첫 마디: 일반 턴과 같은 accepted → draft → output_ready, 소리는 회선으로
 
 턴    send() → stopSpeech()(끼어들기: setMuted(true) + POST /gateway/api/session/{sid}/flush + noteRemaining(0))
       ① 스트리밍 우선: POST /conversations/{ref}/messages:stream (SSE, 바이트 경계 파싱)
@@ -361,7 +363,7 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
 - 채팅 "안녕" 전송 → 7~12초 후 분할 버블(60초 타임아웃 미발동), 잠금 사진 블러
 - 통화 진입: Network 에 `characters/{id}`(no-cache) → `call-clips` → `special-clips` 직렬, 연결 화면에서
   `gateway/api/config` → `session` 200, `chrome://webrtc-internals` 에서 connected + inbound audio
-- 첫 마디가 `opening:stream` 으로 오고, `opening_audio` 가 있으면 로컬 재생(그때 `tts_client_id` 없음)
+- 첫 마디가 `opening:stream` 으로 오고(저작본은 `output_ready` 한 프레임), 그 `audioUrl` 을 파일로 재생
 - 자막이 **글자 단위·문장별 버블**로 흐르고, 응답 중 전송하면 즉시 소리가 끊기며 `session/{id}/flush` 200
 - `/bridge` 요청 0건, 200ms 마다 `gateway/api/sessions` 폴링, OFF 엣지에 speaking 클립 컷
 - `docker compose stop` 으로 gateway 중단 → 다음 턴이 `audio_url` mp3 폴백으로

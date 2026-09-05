@@ -122,10 +122,6 @@ struct VideoCallView: View {
     /// 지난 턴의 클립이 뒤늦게 화면에 얹힌다. 세대가 다르면 그냥 버린다.
     @State private var turnSeq = 0
     /// 첫 오프닝을 기다리는 사이 사용자가 먼저 보내면 이전 오프닝 효과를 버린다.
-    /// 미리 합성해 둔 이 단계의 첫 대사 음성. 진입 화면에서 받아 둔 것을 그대로 튼다.
-    @State private var openingAudioURL: URL?
-    /// 이번 판의 첫 마디를 미리 만든 소리로 이미 틀었는지.
-    @State private var playedPreparedOpening = false
     @State private var openingGeneration = DialogueGeneration()
     @State private var openingTask: Task<Void, Never>?
     /// 이번 턴에 이미 행동을 고른 발화. 한 대화에 하나만 고른다.
@@ -1235,7 +1231,6 @@ struct VideoCallView: View {
         queuedResponses.removeAll()
         pendingResponses.removeAll()
         pickedFor = nil
-        playedPreparedOpening = false
         input = ""
         callID = nil
         callRecovery = nil
@@ -1962,54 +1957,14 @@ struct VideoCallView: View {
         // 기다리는 동안 사용자가 먼저 전송했을 수 있다. 이 검사가 없으면 오프닝이
         // 새 사용자 턴의 자막·히스토리를 뒤늦게 초기화한다.
         guard openingGeneration.accepts(generation), messages.isEmpty, !isSending else { return }
-        // 이 단계의 미리 만든 첫 대사 음성 주소를 챙긴다.
-        //
-        // `loadWardrobe` 에서 채우면 안 된다 — 그건 여자친구 단계에서만 도는 일이라
-        // 나머지 단계는 영영 비어 있었다. 진입 화면이 같은 응답을 보고 이미 파일을
-        // 받아 뒀으므로 여기서는 주소만 있으면 캐시에서 바로 나온다.
-        await loadOpeningAudioURL()
-
-        // 미리 만들어 둔 소리가 있으면 그걸 먼저 튼다.
-        //
-        // 첫 대사는 단계마다 고정된 문구라 미리 합성해 둘 수 있다. 그 자리에서
-        // 만들면 첫 소리까지 9~11초가 걸리는데, 받아 둔 것을 트면 0초다.
-        // 글자는 아래 스트림이 평소대로 흘려보낸다 — 소리만 앞당긴다.
-        playedPreparedOpening = playPreparedOpeningAudio()
+        // 첫 마디는 다른 턴과 같은 스트림으로 온다. 저작된 첫 마디는 `output_ready` 한 프레임에
+        // 소리 주소(`audioUrl`)까지 실려 오고 `.commit` 이 그 파일을 튼다 — 미리 받아 둘 것이
+        // 없다. 생성 첫 마디는 일반 턴처럼 회선으로 소리가 온다.
         do {
             try await streamOpening(generation: generation)
         } catch {
             // 첫 마디는 없어도 통화는 된다. 화면에 오류를 띄우지 않는다.
         }
-    }
-
-    /// 이 단계의 미리 만든 첫 대사 음성 주소를 가져온다.
-    private func loadOpeningAudioURL() async {
-        // 여자친구에게는 정해진 첫 마디가 없다. 그 문구들은 처음 다가가는 장면을 위해
-        // 쓴 것이라("여기 처음이시죠?"), 사귀는 사이에 틀면 매번 같은 장면을 처음부터
-        // 다시 여는 꼴이 된다. 서버도 같은 이유로 첫 마디를 내려주지 않는다.
-        guard !RelationshipStage.isGirlfriend(character.id) else { return }
-        guard openingAudioURL == nil, let cid = Int(character.id),
-              let detail = try? await CharacterProfileAPI.fetch(characterID: cid)
-        else { return }
-        openingAudioURL = detail.stages
-            .first { $0.index == (activeStage?.index ?? 1) }?
-            .openingAudioURL
-    }
-
-    /// 미리 합성해 둔 첫 대사를 튼다. 받아 둔 것이 없으면 아무것도 안 하고 false.
-    ///
-    /// 회선(WebRTC)이 아니라 로컬 파일이라 회선이 안 붙어 있어도 들린다. 서버가 뒤늦게
-    /// 같은 말을 또 내면 겹치므로, 이걸 튼 판에서는 아래 대신읽기를 건너뛴다.
-    @discardableResult
-    private func playPreparedOpeningAudio() -> Bool {
-        guard let url = openingAudioURL else { return false }
-        // 아래는 주소를 손에 넣은 뒤의 재생만 맡는다. 가져오는 일은 `loadOpeningAudioURL`.
-        let playable = CallMediaCache.shared.playbackURL(for: url)
-        speak(playable)
-        // 입모양과 말하기 영상이 이 신호를 본다. 회선 소리가 아니므로 직접 알린다.
-        SpeechActivity.shared.expectSoon()
-        AppTrace.send("첫 마디 미리 만든 소리로 재생")
-        return true
     }
 
     // 서버가 첫 소리를 안 내면 앱이 직접 읽어 주던 안전장치가 여기 있었다.
@@ -2032,14 +1987,12 @@ struct VideoCallView: View {
         beginSubtitleTurn()
         subtitlePresenting = false
         let sentAt = Date()
-        // 미리 만든 소리를 이미 틀었으면 `ttsClientId` 를 안 보낸다.
-        //
-        // 보내면 서버도 같은 문장을 합성해 회선으로 밀어 넣고, 그러면 같은 말이 두 번
-        // 겹쳐 들린다. 소리를 낼 쪽은 하나여야 한다.
+        // 회선이 붙어 있으면 `ttsClientId` 를 싣는다. 저작된 첫 마디는 서버가 회선으로 소리를
+        // 보내지 않으므로(파일 주소가 `output_ready` 에 실린다) 같은 말이 두 번 나지 않는다.
+        // 생성 첫 마디는 일반 턴처럼 이 채널로 소리가 온다.
         let request = ConversationTurnRequest.opening(
             characterRef: character.id,
-            // 회선이 붙어 있어야 첫 마디도 소리로 나간다.
-            ttsClientID: (voice.isConnected && !playedPreparedOpening) ? voice.clientID : nil
+            ttsClientID: voice.isConnected ? voice.clientID : nil
         )
         try await ConversationTurnStream(transport: ConversationStreamAPI.live).run(request: request) { effect in
             guard openingGeneration.accepts(generation) else { return }
@@ -2199,11 +2152,18 @@ struct VideoCallView: View {
             removeMessages(ids: subtitleTurn.cancel())
             provisionalSubtitle = nil
             subtitlePresenting = false
-        case .commit(let segments):
+        case .commit(let segments, let audioURL):
             let whole = segments
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
                 .joined(separator: " ")
+            // 저작된 첫 마디의 소리. 회선(WebRTC)이 아니라 파일이라 회선이 안 붙어 있어도 들리고,
+            // 서버는 이 턴을 회선으로 내지 않으므로 겹치지 않는다. 일반 턴에는 주소가 없다.
+            if let audioURL {
+                speak(CallMediaCache.shared.playbackURL(for: audioURL))
+                // 입모양과 말하기 영상이 이 신호를 본다. 회선 소리가 아니므로 직접 알린다.
+                SpeechActivity.shared.expectSoon()
+            }
             // 초안이 한 글자도 안 나온 결과도 같은 페이서에 넣는다. 한꺼번에 모든
             // 문장을 붙이면 자막은 `messages.last`만 그려 앞 문장들이 보이지 않는다.
             guard streamedThisTurn, let pacer = activePacer else {

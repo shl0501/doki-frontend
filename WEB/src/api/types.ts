@@ -85,10 +85,8 @@ export interface CallStageOption {
   preview_url?: string | null
   photo_url?: string | null
   story?: string | null
-  /** 캐릭터가 통화를 열며 던지는 고정 첫 마디. */
-  opening?: string | null
-  /** 그 첫 마디를 미리 합성해 둔 소리. 연결 화면에서 받아 두었다가 통화가 열리는 순간 바로 튼다. */
-  opening_audio?: string | null
+  // `opening`/`opening_audio` 는 더 이상 읽지 않는다 — 첫 마디는 텍스트·소리 모두 대화 스트림
+  // (`opening:stream` 의 output_ready) 으로 온다. 구버전 서버가 내려줘도 무시한다.
   /** 넘겨 읽는 소개. 비어 있으면 `story` 로 떨어진다(구버전 서버는 키 자체가 없다). */
   intro?: StageIntroPage[] | null
 }

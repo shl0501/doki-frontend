@@ -76,6 +76,25 @@ final class ConversationStreamAPITests: XCTestCase {
             data: Data("{\"generationJobId\":\"job\",\"attempt\":1,\"turnNo\":1,\"segments\":[{\"segmentId\":\"s1\",\"text\":\"hi\"}]}".utf8)
         )
         XCTAssertThrowsError(try transport.envelope(from: readyMissingID))
+
+        // 저작된 첫 마디는 소리 주소를 같이 싣는다. 없는 프레임(일반 턴·구 서버)은 nil 이다.
+        let readyWithAudio = SSEFrame(
+            event: "output_ready",
+            id: 7,
+            data: Data("{\"generationJobId\":\"job\",\"attempt\":1,\"turnNo\":0,\"segments\":[{\"segmentId\":\"s1\",\"text\":\"hi\"}],\"source\":\"pinned\",\"audioRef\":\"characters/2/openings/stage-1.mp3\",\"audioUrl\":\"https://cdn.example.test/characters/2/openings/stage-1.mp3\"}".utf8)
+        )
+        guard case .outputReady(let withAudio) = try transport.envelope(from: readyWithAudio).event else {
+            return XCTFail("expected output_ready")
+        }
+        XCTAssertEqual(withAudio.audioURL, URL(string: "https://cdn.example.test/characters/2/openings/stage-1.mp3"))
+        guard case .outputReady(let withoutAudio) = try transport.envelope(from: SSEFrame(
+            event: "output_ready",
+            id: 8,
+            data: Data("{\"generationJobId\":\"job\",\"attempt\":1,\"turnNo\":1,\"segments\":[{\"segmentId\":\"s1\",\"text\":\"hi\"}]}".utf8)
+        )).event else {
+            return XCTFail("expected output_ready")
+        }
+        XCTAssertNil(withoutAudio.audioURL)
     }
 
     func testUnknownEventsAreIgnoredAndMalformedKnownEventsFail() throws {
