@@ -272,7 +272,8 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
 5. **레거시 재생 계획(`playback`)을 읽지 않는다.** reaction→speaking→followup, reverse_url
    부메랑은 iOS `VideoCallView.swift:1093` 의 이른 `return` 뒤에 있는 죽은 코드다.
    실제 엔진은 idle 루프 + 턴당 오버레이 클립 하나다.
-6. **`voice_set:"1-ai"` 가 하드코딩이다.** iOS 와 같다.
+6. **목소리는 서버가 정한다.** 세션을 열 때 플랫폼(api-svc)이 캐릭터의 Voice UUID 를 chat-svc run 에
+   pin 하고, WEB 은 목소리 식별자를 보내지도 알지도 않는다. iOS 와 같다.
 7. **회선이 죽으면 스스로 다시 붙는다(iOS d7b116f).** `RTCPeerConnection.connectionState` 가
    `failed`/`closed` 일 때만 teardown → connect 를 1·2·4·8·8…초 백오프로 반복하고
    (`domain/retryBackoff.voiceReconnectDelayMs`), `disconnected` 는 ICE 자가복구에 맡겨 상태도 바꾸지

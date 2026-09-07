@@ -149,9 +149,6 @@ export const PACER_DRAIN_POLL_MS = 50
 /** 스트림 연결 타임아웃 (ConversationStreamAPI) */
 export const STREAM_CONNECT_TIMEOUT_MS = 30_000
 
-/** TTS 음성 세트 (VideoCallView.streamSpeech — iOS 하드코딩) */
-export const VOICE_SET = '1-ai'
-
 /** 행동 카드 가격은 서버 app_config(price.call_action_cost) 단일값 — `usePrice('call_action_cost')`. */
 
 /** 행동 클립을 트는 지연 — 시트가 다 내려간 뒤 (VideoCallView) */
