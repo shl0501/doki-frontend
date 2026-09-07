@@ -122,3 +122,15 @@
 .consent__continue:disabled {
   background: color-mix(in srgb, var(--secondary-text) 40%, transparent);
 }
+
+/* 약관을 못 받았을 때의 '다시 시도' — iOS accentBlue semibold 14 텍스트 버튼 */
+.consent__retry {
+  margin-left: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent-blue);
+}
+
+.consent__retry:disabled {
+  opacity: 0.5;
+}

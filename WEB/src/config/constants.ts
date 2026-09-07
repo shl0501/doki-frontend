@@ -8,11 +8,18 @@
  * **원격 설정 폴백**이다. 읽는 쪽은 `stores/remoteConfigStore` 의 게터를 쓴다.
  */
 
+/**
+ * 결제 기능 스위치 (iOS AppConfig.paymentsEnabled / AND DokiConfig.PAYMENTS_ENABLED 와 같은 값).
+ *
+ * 결제 흐름(StoreKit·PG)이 없는데 값이 붙은 버튼이 결제로 이어지지 않으면 "동작하지 않는 기능"이다.
+ * false 면 플랜 배너·충전 시트·모닝콜 가격·결제 메뉴를 한꺼번에 감춘다. 결제를 붙이는 날 true 로.
+ * 런타임 `/config.json` 키로 두지 않은 이유: 허용목록과 배포 레포까지 건드려야 하고, 세 앱이 같은
+ * 빌드타임 상수를 쓰는 편이 어긋날 일이 없다.
+ */
+export const PAYMENTS_ENABLED = false
+
 /** 한 통화의 턴 제한 (CallMission.turnLimit ← game.call_turn_limit, fallback 10) */
 export const MAX_TURNS = 10
-
-/** 고백이 열리는 최소 소모 턴 (VideoCallView.confessAfterTurns ← game.confess_after_turns, fallback 1) */
-export const CONFESS_AFTER_TURNS = 1
 
 /** 재도전 비용·통화 1회 비용 — price.call_retry_cost / price.call_credit_cost (iOS 폴백 0). */
 export const RETRY_CREDIT_COST = 100

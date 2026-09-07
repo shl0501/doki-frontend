@@ -35,11 +35,17 @@ interface TermsState {
   requiredDocumentsReady: boolean
   /** 캐시 → 번들 순 폴백. */
   body: (id: TermsDocumentId) => string
-  /** 서버 약관을 받아 캐시를 갱신한다. 실패해도 조용히 둔다 — 폴백이 있으므로 화면이 비지 않는다. */
-  refresh: () => Promise<void>
+  /**
+   * 서버 약관을 받아 캐시를 갱신한다. 실패해도 던지지 않는다 — 폴백이 있으므로 화면이 비지 않는다.
+   * 성공 여부를 돌려준다: 동의 화면이 재시도를 판단할 근거다(iOS 035e54b).
+   */
+  refresh: () => Promise<boolean>
 }
 
 const initialBodies = readBodies()
+
+/** 진행 중인 조회. RootGate 의 첫 조회와 동의 화면의 조회가 겹치면 한 요청을 같이 기다린다. */
+let inFlight: Promise<boolean> | null = null
 
 export const useTermsStore = create<TermsState>((set, get) => ({
   bodies: initialBodies,
@@ -47,44 +53,55 @@ export const useTermsStore = create<TermsState>((set, get) => ({
 
   body: (id) => get().bodies[id] ?? TERMS_DOCUMENTS[id].body,
 
-  refresh: async () => {
-    let response
-    try {
-      response = await termsApi.fetch()
-    } catch {
-      return
-    }
-    if (!response || !Array.isArray(response.documents)) return
-    const updated: Bodies = {}
-    // 구형 통합 문서를 먼저 폴백으로 채운다.
-    const legacy = response.documents.find((document) => document.doc_key === 'privacy')
-    if (legacy && typeof legacy.body === 'string') {
-      updated.privacyPolicy = legacy.body
-      updated.privacyConsent = legacy.body
-    }
-    for (const document of response.documents) {
-      if (document.doc_key === 'privacy') continue
-      const ids = TERMS_DOC_KEY_MAP[document.doc_key]
-      if (!ids || typeof document.body !== 'string') continue
-      for (const id of ids) {
-        // 새 분리 문서가 게시되면 응답 순서와 관계없이 구형 폴백보다 우선한다.
-        updated[id] = document.body
-      }
-    }
-    try {
-      window.localStorage.setItem(BODIES_KEY, JSON.stringify(updated))
-    } catch {
-      /* 프라이빗 모드 */
-    }
-    set({
-      bodies: updated,
-      requiredDocumentsReady: Boolean(updated.termsOfService && updated.privacyConsent),
+  refresh: () => {
+    if (inFlight) return inFlight
+    inFlight = refreshOnce(set).finally(() => {
+      inFlight = null
     })
-    if (typeof response.consent_version === 'number') {
-      useConsentStore.getState().updateServerConsentVersion(response.consent_version)
-    }
+    return inFlight
   },
 }))
+
+type SetTerms = (partial: Partial<Pick<TermsState, 'bodies' | 'requiredDocumentsReady'>>) => void
+
+async function refreshOnce(set: SetTerms): Promise<boolean> {
+  let response
+  try {
+    response = await termsApi.fetch()
+  } catch {
+    return false
+  }
+  if (!response || !Array.isArray(response.documents)) return false
+  const updated: Bodies = {}
+  // 구형 통합 문서를 먼저 폴백으로 채운다.
+  const legacy = response.documents.find((document) => document.doc_key === 'privacy')
+  if (legacy && typeof legacy.body === 'string') {
+    updated.privacyPolicy = legacy.body
+    updated.privacyConsent = legacy.body
+  }
+  for (const document of response.documents) {
+    if (document.doc_key === 'privacy') continue
+    const ids = TERMS_DOC_KEY_MAP[document.doc_key]
+    if (!ids || typeof document.body !== 'string') continue
+    for (const id of ids) {
+      // 새 분리 문서가 게시되면 응답 순서와 관계없이 구형 폴백보다 우선한다.
+      updated[id] = document.body
+    }
+  }
+  try {
+    window.localStorage.setItem(BODIES_KEY, JSON.stringify(updated))
+  } catch {
+    /* 프라이빗 모드 */
+  }
+  set({
+    bodies: updated,
+    requiredDocumentsReady: Boolean(updated.termsOfService && updated.privacyConsent),
+  })
+  if (typeof response.consent_version === 'number') {
+    useConsentStore.getState().updateServerConsentVersion(response.consent_version)
+  }
+  return true
+}
 
 /** 렌더에서 본문을 구독할 때. */
 export function useTermsBody(id: TermsDocumentId): string {

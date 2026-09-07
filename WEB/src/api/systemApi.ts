@@ -50,6 +50,9 @@ export const systemApi = {
     }
   },
 
-  /** 고객센터 메일 폴백(iOS SystemAPI.fallbackSupportEmail). */
-  fallbackSupportEmail: 'support@dokilabs.com',
+  /**
+   * 고객센터 메일 폴백(iOS SystemAPI.fallbackSupportEmail). 서버 설정 `support_email` 이 원본이다.
+   * support@dokilabs.com 은 받는 사람이 없는 자리 표시였다 — 실제 계정으로(iOS 898f5db).
+   */
+  fallbackSupportEmail: 'owner@example.com',
 }

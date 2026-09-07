@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { APP_VERSION } from './config/appVersion'
+import { PAYMENTS_ENABLED } from './config/constants'
 import { isUpdateRequired } from './domain/versionCompare'
 import { needsProfileSetup, useAuthStore } from './stores/authStore'
 import { useConsentStore } from './stores/consentStore'
@@ -195,7 +196,11 @@ export default function App() {
 
               <Route path="/my" element={<MyPage />} />
               <Route path="/my/settings" element={<SettingsDetailPage />} />
-              <Route path="/my/plans" element={<PlansPage />} />
+              {/* 결제가 없는 동안은 플랜 화면을 딥링크로도 못 열게 한다 — iOS 는 진입점만 없앴지만 웹은 URL 이 실재한다. */}
+              <Route
+                path="/my/plans"
+                element={PAYMENTS_ENABLED ? <PlansPage /> : <Navigate to="/my" replace />}
+              />
               <Route path="/my/morning-call" element={<MorningCallPage />} />
 
               <Route path="/call/:characterId/stage" element={<CallStagePickerPage />} />

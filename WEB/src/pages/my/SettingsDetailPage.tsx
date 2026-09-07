@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { systemApi } from '../../api/systemApi'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Icon } from '../../components/Icon'
 import { ScreenHeader } from '../../components/ScreenHeader'
@@ -10,14 +9,14 @@ import { AppInfoSheet } from './AppInfoSheet'
 import { BlockedListSheet } from './BlockedListSheet'
 import { NoticeListSheet } from './NoticeListSheet'
 import { NotificationSettingsSheet } from './NotificationSettingsSheet'
+import { SupportSheet } from './SupportSheet'
 import { TermsPolicyListSheet } from './TermsPolicyListSheet'
 import { settingsDetailSections } from '../../config/sampleData'
 import { useAuthStore } from '../../stores/authStore'
-import { remoteConfig } from '../../stores/remoteConfigStore'
 import './SettingsDetailPage.css'
 
 /**
- * 설정 상세. iOS `SettingsDetailView` 대응 — 행 8종이 전부 시트/메일로 이어진다.
+ * 설정 상세. iOS `SettingsDetailView` 대응 — 행 8종이 전부 시트로 이어진다.
  *
  * 헤더 우측: 게스트에게 "로그아웃"은 어색하다 — 로그인 화면으로 보내는 버튼이다. 회원은 오터치
  * 한 번에 세션이 날아가지 않게 한 번 묻는다(iOS alert).
@@ -35,18 +34,12 @@ export default function SettingsDetailPage() {
   const [showsNotices, setShowsNotices] = useState(false)
   const [showsAppInfo, setShowsAppInfo] = useState(false)
   const [showsPrivacyDoc, setShowsPrivacyDoc] = useState(false)
+  const [showsSupport, setShowsSupport] = useState(false)
   const [showsSignOutConfirm, setShowsSignOutConfirm] = useState(false)
 
   const leave = () => {
     signOut()
     navigate('/login', { replace: true })
-  }
-
-  /** 고객센터 — 문의 메일을 연다. 주소는 서버 설정(app_config)이 원본이다. */
-  const openSupportMail = () => {
-    const email = remoteConfig.string('support_email', systemApi.fallbackSupportEmail)
-    const subject = encodeURIComponent('dokilabs 문의')
-    window.location.assign(`mailto:${email}?subject=${subject}`)
   }
 
   const openByTitle = (title: string) => {
@@ -73,7 +66,7 @@ export default function SettingsDetailPage() {
         setShowsPrivacyDoc(true)
         break
       case '고객센터':
-        openSupportMail()
+        setShowsSupport(true)
         break
       default:
         break
@@ -149,6 +142,7 @@ export default function SettingsDetailPage() {
       <BlockedListSheet open={showsBlockedList} onClose={() => setShowsBlockedList(false)} />
       <NoticeListSheet open={showsNotices} onClose={() => setShowsNotices(false)} />
       <AppInfoSheet open={showsAppInfo} onClose={() => setShowsAppInfo(false)} />
+      <SupportSheet open={showsSupport} onClose={() => setShowsSupport(false)} />
       <TermsDocumentSheet
         document={showsPrivacyDoc ? 'privacyPolicy' : null}
         onClose={() => setShowsPrivacyDoc(false)}

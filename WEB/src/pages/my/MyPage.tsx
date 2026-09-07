@@ -9,8 +9,9 @@ import { followApi } from '../../api/followApi'
 import { likesApi } from '../../api/likesApi'
 import { memberApi } from '../../api/memberApi'
 import type { LikedGalleryMedia, LikedShort, MemberMe } from '../../api/types'
+import { SupportSheet } from './SupportSheet'
 import { settingsMenuItems } from '../../config/sampleData'
-import { GIRLFRIEND_STAGE } from '../../config/constants'
+import { GIRLFRIEND_STAGE, PAYMENTS_ENABLED } from '../../config/constants'
 import { formatNumber } from '../../domain/korean'
 import { mergeInterested, type InterestedCharacter } from '../../domain/interestedCharacters'
 import { GuestGate } from '../../components/GuestGate'
@@ -26,6 +27,9 @@ import './MyPage.css'
  * 크레딧 잔액은 `/members/me` 가 유일한 출처다 — 별도 credits API 는 iOS 도 안 쓴다.
  * 멤버십 배너 문구·가격은 서버 app_config 가 원본이고, 충전 시트·설정 메뉴는 SampleData 목업,
  * 모닝콜은 로컬 저장이다.
+ *
+ * 결제가 없는 동안(PAYMENTS_ENABLED=false) 멤버십 배너는 감추고 크레딧 칩은 잔액만 보여 준다 —
+ * 크레딧은 출석으로도 쌓이니 잔액 자체는 지금도 뜻이 있다(iOS 6f45573).
  *
  * 게스트에게는 이 탭에 보여 줄 것이 없다. 좋아요·관심 캐릭터·멤버십은 전부 계정에 매달린
  * 것이라, 빈 목록을 늘어놓으면 기능이 고장난 것처럼 보인다. 대신 왜 비어 있는지와 무엇을
@@ -62,6 +66,7 @@ function MemberBody() {
   const [likedShorts, setLikedShorts] = useState<LikedShort[]>([])
   const [likedGallery, setLikedGallery] = useState<LikedGalleryMedia[]>([])
   const [showRecharge, setShowRecharge] = useState(false)
+  const [showSupport, setShowSupport] = useState(false)
   const [viewer, setViewer] = useState<{ items: LikedMediaItem[]; index: number } | null>(null)
 
   // 배너 부제·프리미엄 일일 크레딧은 서버 설정(copy.membership_banner_subtitle / price.plan_premium_daily_credits).
@@ -197,7 +202,14 @@ function MemberBody() {
           <span className="my__handle truncate">{displayHandle}</span>
         </div>
         <div className="spacer" />
-        <button type="button" className="my__credit" onClick={() => setShowRecharge(true)}>
+        <button
+          type="button"
+          className="my__credit"
+          onClick={() => {
+            if (!PAYMENTS_ENABLED) return
+            setShowRecharge(true)
+          }}
+        >
           <Icon name="bolt" size={12} filled bold color="#ff9f43" />
           {formatNumber(creditBalance)}
         </button>
@@ -212,16 +224,18 @@ function MemberBody() {
       </header>
 
       {/* ---------- 멤버십 ---------- */}
-      <button type="button" className="my__membership" onClick={() => navigate('/my/plans')}>
-        <span className="my__membership-icon">
-          <Icon name="workspace_premium" size={20} filled bold />
-        </span>
-        <span className="my__membership-text">
-          <strong>프리미엄 멤버십</strong>
-          <span>{membershipSubtitle}</span>
-        </span>
-        <Icon name="chevron_right" size={14} bold />
-      </button>
+      {PAYMENTS_ENABLED && (
+        <button type="button" className="my__membership" onClick={() => navigate('/my/plans')}>
+          <span className="my__membership-icon">
+            <Icon name="workspace_premium" size={20} filled bold />
+          </span>
+          <span className="my__membership-text">
+            <strong>프리미엄 멤버십</strong>
+            <span>{membershipSubtitle}</span>
+          </span>
+          <Icon name="chevron_right" size={14} bold />
+        </button>
+      )}
 
       {/* ---------- 모닝콜 ---------- */}
       <section className="my__section">
@@ -344,7 +358,16 @@ function MemberBody() {
         <SectionHeader icon="settings" title="설정" tint="var(--primary-text)" />
         <div className="my__menu">
           {settingsMenuItems.map((item) => (
-            <button key={item.id} type="button" className="my__menu-row">
+            <button
+              key={item.id}
+              type="button"
+              className="my__menu-row"
+              onClick={() => {
+                // 설정 상세의 '고객센터'와 같은 화면을 연다 — 두 자리가 같은 일을 하는데 한쪽만
+                // 열리면 눌러 본 사람은 고장으로 읽는다(iOS 898f5db).
+                if (item.title === '고객문의') setShowSupport(true)
+              }}
+            >
               <span className="my__menu-icon">
                 <Icon name={item.icon} size={16} filled bold />
               </span>
@@ -364,6 +387,7 @@ function MemberBody() {
         onClose={() => setShowRecharge(false)}
         onPurchase={(credits) => setCreditBalance((value) => value + credits)}
       />
+      <SupportSheet open={showSupport} onClose={() => setShowSupport(false)} />
 
       {viewer && (
         <LikedMediaViewer

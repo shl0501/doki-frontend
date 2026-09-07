@@ -5,7 +5,7 @@ import { ScreenHeader } from '../../components/ScreenHeader'
 import { Sheet } from '../../components/Sheet'
 import { conversationApi } from '../../api/conversationApi'
 import { followApi } from '../../api/followApi'
-import { GIRLFRIEND_STAGE } from '../../config/constants'
+import { GIRLFRIEND_STAGE, PAYMENTS_ENABLED } from '../../config/constants'
 import { withParticle } from '../../domain/korean'
 import { mergeInterested, type InterestedCharacter } from '../../domain/interestedCharacters'
 import {
@@ -174,7 +174,7 @@ export default function MorningCallPage() {
                 }
               }}
             >
-              {targetIsOn ? '모닝콜 해지' : `${morningCallPriceLabel()} 신청하기`}
+              {targetIsOn ? '모닝콜 해지' : PAYMENTS_ENABLED ? `${morningCallPriceLabel()} 신청하기` : '신청하기'}
             </button>
 
             <p className="morning-sheet__note">언제든 해지할 수 있어요.</p>

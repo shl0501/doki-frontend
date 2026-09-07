@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { MORNING_CALL_DEFAULT_HOUR, MORNING_CALL_DEFAULT_MINUTE } from '../config/constants'
+import { MORNING_CALL_DEFAULT_HOUR, MORNING_CALL_DEFAULT_MINUTE, PAYMENTS_ENABLED } from '../config/constants'
 import { formatNumber } from '../domain/korean'
 import { timeOfDayLabel } from '../domain/dates'
 import { pricing, remoteConfig } from './remoteConfigStore'
@@ -111,12 +111,15 @@ export function morningCallMonthlyPrice(): number {
   return pricing.value('morning_call_monthly')
 }
 
+/** 결제가 없는 동안은 값을 붙이지 않는다 — 결제로 이어지지 않는 가격은 "동작하지 않는 기능"이다(iOS 6f45573). */
 export function morningCallPriceLabel(): string {
+  if (!PAYMENTS_ENABLED) return '무료'
   return `월 ${formatNumber(morningCallMonthlyPrice())}원`
 }
 
 /** 여러 명을 구독했을 때 이번 달 청구액. */
 export function morningCallTotalLabel(count: number): string {
+  if (!PAYMENTS_ENABLED) return '무료'
   return `월 ${formatNumber(morningCallMonthlyPrice() * count)}원`
 }
 

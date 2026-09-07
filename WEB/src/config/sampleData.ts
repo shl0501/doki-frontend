@@ -6,6 +6,8 @@
  * 서버 API 가 생기면 이 파일 대신 그 응답을 쓰면 되고 화면은 손대지 않는다.
  */
 
+import { PAYMENTS_ENABLED } from './constants'
+
 export interface SubscriptionPlan {
   id: string
   name: string
@@ -158,10 +160,17 @@ export function buildCreditPackages(values: ConfigValues): CreditPackage[] {
  * SampleData.settingsMenuItems — 순서·id 까지 iOS 그대로.
  * 아이콘은 SF Symbols → Material Symbols 로만 갈아 끼웠다(DESIGN.md §3).
  * bolt.fill→bolt / creditcard→credit_card / questionmark.circle→help
+ *
+ * 결제가 없는 동안(PAYMENTS_ENABLED=false) '무료 크레딧 받기'·'결제 내역'은 눌러도 갈 곳이 없는
+ * 줄이라 목록에서 뺀다(iOS 6f45573). 고객문의만 남는다.
  */
 export const settingsMenuItems: SettingsMenuItem[] = [
-  { id: 2, title: '무료 크레딧 받기', subtitle: '출석 체크, 이벤트 참여', icon: 'bolt', destructive: false },
-  { id: 0, title: '결제 내역', subtitle: '크레딧 충전 및 사용 내역', icon: 'credit_card', destructive: false },
+  ...(PAYMENTS_ENABLED
+    ? [
+        { id: 2, title: '무료 크레딧 받기', subtitle: '출석 체크, 이벤트 참여', icon: 'bolt', destructive: false },
+        { id: 0, title: '결제 내역', subtitle: '크레딧 충전 및 사용 내역', icon: 'credit_card', destructive: false },
+      ]
+    : []),
   { id: 3, title: '고객문의', subtitle: '문의하기 · 자주 묻는 질문', icon: 'help', destructive: false },
 ]
 
