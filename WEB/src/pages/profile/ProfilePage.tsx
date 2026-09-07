@@ -203,188 +203,190 @@ export default function ProfilePage() {
   const tiles = tab === 'all' ? openTiles : lockedTiles
 
   return (
-    <div className="profile" data-theme="dark" ref={scrollRef} onScroll={onScroll}>
-      {/* ---------- 히어로 ---------- */}
-      <section className="profile__hero">
-        <div
-          className="profile__cover"
-          style={{
-            transform: `translateY(${-scrolled * 0.5}px)`,
-          }}
-        >
-          {detail?.profile_photo_url ? (
-            <img src={detail.profile_photo_url} alt={name} />
-          ) : (
-            <div className="profile__cover-blank" />
-          )}
-        </div>
-        <div
-          className="profile__cover-dim"
-          style={{ opacity: Math.min(scrolled / 300, 0.8) }}
-        />
-        <div className="profile__cover-scrim" />
+    <div className="profile" data-theme="dark">
+      <div className="profile__scroll" ref={scrollRef} onScroll={onScroll}>
+        {/* ---------- 히어로 ---------- */}
+        <section className="profile__hero">
+          <div
+            className="profile__cover"
+            style={{
+              transform: `translateY(${-scrolled * 0.5}px)`,
+            }}
+          >
+            {detail?.profile_photo_url ? (
+              <img src={detail.profile_photo_url} alt={name} />
+            ) : (
+              <div className="profile__cover-blank" />
+            )}
+          </div>
+          <div
+            className="profile__cover-dim"
+            style={{ opacity: Math.min(scrolled / 300, 0.8) }}
+          />
+          <div className="profile__cover-scrim" />
 
-        <div className="profile__hero-body">
-          <div className="profile__name-row">
-            <div className="profile__name-col">
-              <div className="profile__name-line">
-                <h1 className="truncate">{name}</h1>
-                {isGirlfriend && (
-                  <span className="profile__gf-badge">
-                    <Icon name="favorite" size={8} filled bold />
-                    여자친구
+          <div className="profile__hero-body">
+            <div className="profile__name-row">
+              <div className="profile__name-col">
+                <div className="profile__name-line">
+                  <h1 className="truncate">{name}</h1>
+                  {isGirlfriend && (
+                    <span className="profile__gf-badge">
+                      <Icon name="favorite" size={8} filled bold />
+                      여자친구
+                    </span>
+                  )}
+                </div>
+                {subtitle && <p className="profile__subtitle truncate">{subtitle}</p>}
+              </div>
+
+              <div className="spacer" />
+
+              <button
+                type="button"
+                className={`profile__heart${isFollowing ? ' is-on' : ''}`}
+                aria-label={isFollowing ? '좋아요 취소' : '좋아요'}
+                onClick={() => toggleFollow()}
+              >
+                <Icon name="favorite" size={26} filled={isFollowing} bold />
+              </button>
+
+              <button
+                type="button"
+                className={`profile__chat${isGirlfriend ? '' : ' is-locked'}`}
+                aria-label="채팅하기"
+                onClick={openChat}
+              >
+                <Icon name="chat_bubble" size={16} filled />
+                {!isGirlfriend && <span className="profile__chat-lock"><Icon name="lock" size={8} filled bold /></span>}
+              </button>
+            </div>
+
+            <button type="button" className="profile__intro" onClick={() => setShowCard(true)}>
+              <Icon name="badge" size={16} filled />
+              <span>프로필 소개</span>
+              <div className="spacer" />
+              <Icon name="autorenew" size={14} />
+            </button>
+
+            <div className={`profile__call-card${isGirlfriend ? ' is-gf' : ''}`}>
+              {!isGirlfriend && <StageLadder stage={stage} />}
+              {/* 초록은 '기능으로서의 통화' 색이다. 여기서 거는 건 관계를 한 칸 올리려는
+                  시도라, 탐색 카드와 같은 장미빛을 쓴다. 준비 안 된 캐릭터는 회색으로
+                  눕힌다 — 감추지 않는 이유는 "곧 열린다"를 알리는 편이 낫기 때문이다. */}
+              <button
+                type="button"
+                className="profile__call-cta"
+                disabled={!callEnabled}
+                onClick={() => void openVideoCall(navigate, characterId)}
+              >
+                <Icon
+                  name={!callEnabled ? 'videocam_off' : isGirlfriend ? 'videocam' : 'favorite'}
+                  size={16}
+                  filled
+                />
+                <span>
+                  {isGirlfriend
+                    ? '여자친구와 통화하기'
+                    : callEnabled
+                      ? '여자친구 만들기'
+                      : '통화 준비 중'}
+                </span>
+                <div className="spacer" />
+                {callEnabled && (
+                  <span className="profile__cost">
+                    <Icon name="diamond" size={10} filled />
+                    {callCreditCost}
                   </span>
                 )}
-              </div>
-              {subtitle && <p className="profile__subtitle truncate">{subtitle}</p>}
+              </button>
             </div>
-
-            <div className="spacer" />
-
-            <button
-              type="button"
-              className={`profile__heart${isFollowing ? ' is-on' : ''}`}
-              aria-label={isFollowing ? '좋아요 취소' : '좋아요'}
-              onClick={() => toggleFollow()}
-            >
-              <Icon name="favorite" size={26} filled={isFollowing} bold />
-            </button>
-
-            <button
-              type="button"
-              className={`profile__chat${isGirlfriend ? '' : ' is-locked'}`}
-              aria-label="채팅하기"
-              onClick={openChat}
-            >
-              <Icon name="chat_bubble" size={16} filled />
-              {!isGirlfriend && <span className="profile__chat-lock"><Icon name="lock" size={8} filled bold /></span>}
-            </button>
           </div>
-
-          <button type="button" className="profile__intro" onClick={() => setShowCard(true)}>
-            <Icon name="badge" size={16} filled />
-            <span>프로필 소개</span>
-            <div className="spacer" />
-            <Icon name="autorenew" size={14} />
-          </button>
-
-          <div className={`profile__call-card${isGirlfriend ? ' is-gf' : ''}`}>
-            {!isGirlfriend && <StageLadder stage={stage} />}
-            {/* 초록은 '기능으로서의 통화' 색이다. 여기서 거는 건 관계를 한 칸 올리려는
-                시도라, 탐색 카드와 같은 장미빛을 쓴다. 준비 안 된 캐릭터는 회색으로
-                눕힌다 — 감추지 않는 이유는 "곧 열린다"를 알리는 편이 낫기 때문이다. */}
-            <button
-              type="button"
-              className="profile__call-cta"
-              disabled={!callEnabled}
-              onClick={() => void openVideoCall(navigate, characterId)}
-            >
-              <Icon
-                name={!callEnabled ? 'videocam_off' : isGirlfriend ? 'videocam' : 'favorite'}
-                size={16}
-                filled
-              />
-              <span>
-                {isGirlfriend
-                  ? '여자친구와 통화하기'
-                  : callEnabled
-                    ? '여자친구 만들기'
-                    : '통화 준비 중'}
-              </span>
-              <div className="spacer" />
-              {callEnabled && (
-                <span className="profile__cost">
-                  <Icon name="diamond" size={10} filled />
-                  {callCreditCost}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* 팔로우하면 하단에 추천 밴드가 열린다(iOS recommendedSection).
-          추천은 아직 서버가 안 준다 — 가짜 캐릭터를 채워 넣느니 목록을 비워 둔다. */}
-      {isFollowing && (
-        <section className="profile__recommended">
-          <span className="profile__recommended-title">
-            <Icon name="auto_awesome" size={13} filled bold />
-            이런 캐릭터는 어때요?
-          </span>
         </section>
-      )}
 
-      {/* ---------- 게시물 ---------- */}
-      <section className="profile__feed">
-        <div className="profile__tabs">
-          <FeedTabButton
-            active={tab === 'all'}
-            icon="grid_view"
-            title="게시물"
-            count={openTiles.length}
-            onClick={() => setTab('all')}
-          />
-          <FeedTabButton
-            active={tab === 'girlfriendOnly'}
-            icon={isGirlfriend ? 'favorite' : 'lock'}
-            title={GIRLFRIEND_ONLY_TITLE}
-            count={lockedTiles.length}
-            onClick={() => setTab('girlfriendOnly')}
-          />
-        </div>
+        {/* 팔로우하면 하단에 추천 밴드가 열린다(iOS recommendedSection).
+            추천은 아직 서버가 안 준다 — 가짜 캐릭터를 채워 넣느니 목록을 비워 둔다. */}
+        {isFollowing && (
+          <section className="profile__recommended">
+            <span className="profile__recommended-title">
+              <Icon name="auto_awesome" size={13} filled bold />
+              이런 캐릭터는 어때요?
+            </span>
+          </section>
+        )}
 
-        <div className="profile__feed-body">
-          {tab === 'girlfriendOnly' && !isGirlfriend ? (
-            <div className="profile__locked">
-              <Icon name="lock" size={26} filled />
-              <p className="profile__locked-title">
-                여자친구가 되면 {GIRLFRIEND_ONLY_TITLE} 보여줄게
-              </p>
-              <p className="profile__locked-sub">
-                {lockedTiles.length === 0
-                  ? '통화로 관계를 올려보세요'
-                  : `${lockedTiles.length}개가 기다리고 있어요`}
-              </p>
-            </div>
-          ) : loadingPosts && tiles.length === 0 ? (
-            // 숏츠 로딩은 이 탭을 좌우하지 않는다 — 게시물만 띄우므로 게시물만 기다린다.
-            <div className="spinner spinner--page" />
-          ) : tiles.length === 0 ? (
-            <div className="profile__empty">
-              <Icon name={tab === 'all' ? 'photo_library' : 'heart_broken'} size={26} />
-              <span>
-                {tab === 'all'
-                  ? '아직 올라온 게시물이 없어요'
-                  : `아직 ${GIRLFRIEND_ONLY_TITLE} 보여준 게 없어요`}
-              </span>
-            </div>
-          ) : (
-            <div className="profile__grid">
-              {tiles.map((tile) => (
-                <button
-                  key={tile.id}
-                  type="button"
-                  className="profile__tile"
-                  onClick={() => openTile(tile)}
-                >
-                  {/* 영상 게시글은 대표 프레임 한 장만 뽑아 캐시한다 — 재생기를 세우지 않는다(iOS thumbnail). */}
-                  {(() => {
-                    const first = galleryThumbnail(tile.post)
-                    return first?.isVideo ? (
-                      <VideoThumbnail thumbnailUrl={null} videoUrl={first.url} hue={(Math.abs(tile.post.id) % 12) / 12} />
-                    ) : (
-                      <VideoThumbnail thumbnailUrl={first?.url ?? null} videoUrl={null} hue={(Math.abs(tile.post.id) % 12) / 12} />
-                    )
-                  })()}
-                  {tile.isVideo && (
-                    <Icon name="play_arrow" size={11} filled bold className="profile__tile-play" />
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
+        {/* ---------- 게시물 ---------- */}
+        <section className="profile__feed">
+          <div className="profile__tabs">
+            <FeedTabButton
+              active={tab === 'all'}
+              icon="grid_view"
+              title="게시물"
+              count={openTiles.length}
+              onClick={() => setTab('all')}
+            />
+            <FeedTabButton
+              active={tab === 'girlfriendOnly'}
+              icon={isGirlfriend ? 'favorite' : 'lock'}
+              title={GIRLFRIEND_ONLY_TITLE}
+              count={lockedTiles.length}
+              onClick={() => setTab('girlfriendOnly')}
+            />
+          </div>
+
+          <div className="profile__feed-body">
+            {tab === 'girlfriendOnly' && !isGirlfriend ? (
+              <div className="profile__locked">
+                <Icon name="lock" size={26} filled />
+                <p className="profile__locked-title">
+                  여자친구가 되면 {GIRLFRIEND_ONLY_TITLE} 보여줄게
+                </p>
+                <p className="profile__locked-sub">
+                  {lockedTiles.length === 0
+                    ? '통화로 관계를 올려보세요'
+                    : `${lockedTiles.length}개가 기다리고 있어요`}
+                </p>
+              </div>
+            ) : loadingPosts && tiles.length === 0 ? (
+              // 숏츠 로딩은 이 탭을 좌우하지 않는다 — 게시물만 띄우므로 게시물만 기다린다.
+              <div className="spinner spinner--page" />
+            ) : tiles.length === 0 ? (
+              <div className="profile__empty">
+                <Icon name={tab === 'all' ? 'photo_library' : 'heart_broken'} size={26} />
+                <span>
+                  {tab === 'all'
+                    ? '아직 올라온 게시물이 없어요'
+                    : `아직 ${GIRLFRIEND_ONLY_TITLE} 보여준 게 없어요`}
+                </span>
+              </div>
+            ) : (
+              <div className="profile__grid">
+                {tiles.map((tile) => (
+                  <button
+                    key={tile.id}
+                    type="button"
+                    className="profile__tile"
+                    onClick={() => openTile(tile)}
+                  >
+                    {/* 영상 게시글은 대표 프레임 한 장만 뽑아 캐시한다 — 재생기를 세우지 않는다(iOS thumbnail). */}
+                    {(() => {
+                      const first = galleryThumbnail(tile.post)
+                      return first?.isVideo ? (
+                        <VideoThumbnail thumbnailUrl={null} videoUrl={first.url} hue={(Math.abs(tile.post.id) % 12) / 12} />
+                      ) : (
+                        <VideoThumbnail thumbnailUrl={first?.url ?? null} videoUrl={null} hue={(Math.abs(tile.post.id) % 12) / 12} />
+                      )
+                    })()}
+                    {tile.isVideo && (
+                      <Icon name="play_arrow" size={11} filled bold className="profile__tile-play" />
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
 
       <div className="profile__back">
         <BackCircleButton />

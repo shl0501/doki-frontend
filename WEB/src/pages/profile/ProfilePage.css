@@ -1,21 +1,31 @@
+/* 화면 크기로 고정된 상자 — 시트·플립카드·갤러리 뷰어가 여기에 기대어 화면을 덮는다.
+ * 스크롤을 이 상자가 직접 맡으면 `absolute inset: 0` 오버레이가 콘텐츠를 따라 흘러
+ * 문서 맨 위에 걸린다(그리드까지 내려가서 게시글을 열면 뷰어가 화면 밖에 뜬다). */
 .profile {
   position: relative;
   height: 100%;
+  overflow: hidden;
+  background: #000;
+}
+
+.profile__scroll {
+  height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  background: #000;
   scrollbar-width: none;
 }
 
-.profile::-webkit-scrollbar {
+.profile__scroll::-webkit-scrollbar {
   display: none;
 }
 
+/* 좌상단 뒤로 / 우상단 ⋯ 는 캔버스 기준이다. `fixed` 로 두면 뷰포트에 붙어
+ * 데스크톱에서 430 캔버스 밖(브라우저 창 모서리)으로 날아간다. */
 .profile__back {
-  position: fixed;
+  position: absolute;
   top: 8px;
+  left: 10px;
   z-index: 20;
-  margin-left: 10px;
 }
 
 /* ---------- 히어로 ---------- */
@@ -570,7 +580,7 @@
 
 /* 헤더 우측 신고·차단 진입점 (iOS Menu ellipsis 36×36) */
 .profile__more {
-  position: fixed;
+  position: absolute;
   top: 8px;
   right: 10px;
   z-index: 20;
