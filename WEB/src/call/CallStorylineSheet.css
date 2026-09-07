@@ -227,11 +227,54 @@
 }
 
 .storyline__pager-wrap > .storyline__pager {
+  position: relative;
+  z-index: 1;
   flex: 1 1 auto;
   min-height: 0;
 }
 
-/* 소개 장은 사진이 화면을 채운다 — 안쪽 패딩 없이 꽉 채운다. */
+/* 소개 장 뒤의 배경 한 벌 — 영상(또는 사진 한 장). 규칙 장에서는 0.25s 로 걷는다(iOS .opacity + easeInOut). */
+.storyline__backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: #000;
+  pointer-events: none;
+  transition: opacity 0.25s ease-in-out;
+}
+
+.storyline__backdrop.is-hidden {
+  opacity: 0;
+}
+
+.storyline__backdrop > img,
+.storyline__backdrop > video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.storyline__backdrop-blank {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(160deg, #2a2d36, #101216);
+}
+
+/* [.5, .05, .7, .96] 위→아래 */
+.storyline__backdrop-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.5) 0%,
+    rgba(0, 0, 0, 0.05) 33%,
+    rgba(0, 0, 0, 0.7) 66%,
+    rgba(0, 0, 0, 0.96) 100%
+  );
+}
+
+/* 소개 장은 배경이 화면을 채운다 — 안쪽 패딩 없이 꽉 채운다. */
 .storyline__page--intro {
   padding: 0;
   overflow: hidden;

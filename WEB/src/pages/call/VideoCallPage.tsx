@@ -18,10 +18,10 @@ import { callApi } from '../../api/callApi'
 import { characterApi } from '../../api/characterApi'
 import { ApiError } from '../../api/client'
 import type { CallAction, CallClips, CallStageOption } from '../../api/types'
-import { ACTION_PLAY_DELAY_MS, GIRLFRIEND_STAGE, TURN_RESULT_DELAY_MS } from '../../config/constants'
+import { ACTION_PLAY_DELAY_MS, GIRLFRIEND_STAGE, TURN_WRAPUP_PROMPT_DELAY_MS } from '../../config/constants'
 import type { CallStage } from '../../domain/callStage'
 import { buildCallStageCatalog, type CallStageCatalog } from '../../domain/callStageCatalog'
-import { confessAfterTurns, guestTurnLimit, stageBadgeText, turnLimit } from '../../domain/callMission'
+import { guestTurnLimit, stageBadgeText, turnLimit } from '../../domain/callMission'
 import { guestCallGate } from '../../domain/guestGates'
 import { useAuthStore } from '../../stores/authStore'
 import { remoteConfig } from '../../stores/remoteConfigStore'
@@ -46,6 +46,10 @@ import './VideoCallPage.css'
  *  connecting → video 가 replace 라 히스토리는 픽커 경유 [원래, 픽커, 통화] / 직행 [원래, 통화].
  *  둘 다 `navigate(-1)` — 픽커로 돌아간다(iOS videoCallReturnScreen = .callStagePicker). 재도전·다음
  *  단계를 바로 잇기 위해서다. 새로고침으로 히스토리가 비었으면 픽커(직행이면 채팅)로 replace.
+ *
+ *  결과가 나오기 전의 나가기는 한 번 묻는다 — 도전권은 들어온 순간 이미 나갔다(iOS bb517df). 나가면
+ *  서버에도 판을 닫으라고 알린다(`abandon`, iOS aa36697). 브라우저 뒤로가기(popstate)는 확인창을
+ *  못 태운다 — README "웹이라서 다른 것".
  */
 type GuestBlock = { kind: 'calls'; limit: number } | { kind: 'turns'; limit: number }
 
@@ -102,6 +106,8 @@ export default function VideoCallPage() {
   const [didConfess, setDidConfess] = useState(false)
   const [showConfessConfirm, setShowConfessConfirm] = useState(false)
   const [showGuestConfess, setShowGuestConfess] = useState(false)
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false)
+  const [showWrapUpConfirm, setShowWrapUpConfirm] = useState(false)
   const [guestBlock, setGuestBlock] = useState<GuestBlock | null>(null)
   const [result, setResult] = useState<CallOutcome | null>(null)
   const [wrappingUp, setWrappingUp] = useState(false)
@@ -138,8 +144,16 @@ export default function VideoCallPage() {
   const openedOpening = useRef(false)
 
   const maxTurns = turnLimit(remoteConfig.int)
-  const confessAfter = confessAfterTurns(remoteConfig.int)
   const guestLimit = guestTurnLimit(remoteConfig.int)
+
+  /**
+   * 정산 없이 나간다 — 서버에 판을 닫으라고 알리고 바로 떠난다(iOS leaveWithoutSettling).
+   * 결과 화면을 본 뒤의 나가기(result !== null)는 이미 정산된 판이라 그냥 `goBackFromCall`.
+   */
+  const leaveWithoutSettling = useCallback(() => {
+    if (callId.current !== null) callApi.abandon(callId.current)
+    goBackFromCall()
+  }, [goBackFromCall])
 
   useEffect(() => {
     resultRef.current = result
@@ -160,20 +174,29 @@ export default function VideoCallPage() {
   )
 
   /**
-   * 마지막 턴의 답까지 **듣고 나면** 판정으로 넘어간다 — iOS `finishIfTurnsExhausted`.
-   * 자막이 다 흐른 뒤 2.2초 → 정산 대기 덮개 → 종료 API.
+   * 마지막 턴의 답까지 **듣고 나면** 결과를 볼지 묻는다 — iOS `finishIfTurnsExhausted`(9ebcb96).
+   * 자막이 다 흐른 뒤 5초 → "10번의 대화를 모두 썼어요" 팝업 → [결과 보기]를 눌러야 정산으로 간다.
+   * 저절로 넘어가면 마지막 대사를 곱씹을 틈도, 막판에 고백할 틈도 사용자가 정할 수 없다.
    */
   const onReplyLanded = useCallback(() => {
     if (resultRef.current !== null || finishing.current || wrappingUpRef.current || didConfessRef.current) return
     if (isGirlfriend) return
     if (usedTurnsRef.current < maxTurns) return
     const id = window.setTimeout(() => {
-      setWrappingUp(true)
-      wrappingUpRef.current = true
-      finishRef.current(false)
-    }, TURN_RESULT_DELAY_MS)
+      // 5초 사이에 고백했거나 나갔으면 묻지 않는다.
+      if (resultRef.current !== null || finishing.current || wrappingUpRef.current || didConfessRef.current) return
+      setShowWrapUpConfirm(true)
+    }, TURN_WRAPUP_PROMPT_DELAY_MS)
     timers.current.push(id)
   }, [isGirlfriend, maxTurns])
+
+  /** 팝업의 [결과 보기] — 정산 대기 덮개 → 종료 API. */
+  const confirmWrapUp = useCallback(() => {
+    setShowWrapUpConfirm(false)
+    setWrappingUp(true)
+    wrappingUpRef.current = true
+    finishRef.current(false)
+  }, [])
 
   const turn = useCallTurn({
     characterId: numericId,
@@ -224,9 +247,9 @@ export default function VideoCallPage() {
     return dispose
   }, [voice])
 
+  // 회선이 다시 붙으면(자동 재연결) analyser 도 새것이다 — 끊긴 동안은 낡은 노드를 물고 있지 않게 뗀다.
   useEffect(() => {
-    if (!isConnected) return
-    speech.attach(voice.analyserNode)
+    speech.attach(isConnected ? voice.analyserNode : null)
   }, [isConnected, speech, voice])
 
   useEffect(() => {
@@ -333,7 +356,8 @@ export default function VideoCallPage() {
     !didConfess &&
     !turn.isSending &&
     !turn.subtitlePresenting &&
-    usedTurns >= confessAfter &&
+    // 턴을 쌓아야 열리던 조건은 뺐다(iOS bb517df) — 잠긴 이유가 화면에 드러나지 않아 고장으로 읽혔고,
+    // 몇 마디 만에 고백하는 것도 이 판의 선택이다.
     remainingTurns > 0
   /**
    * 막는 것은 **보낼 수 없는 상태**뿐이다 — 말하는 중에도 끼어들 수 있다(접수 왕복 중복만 isSending 이 막는다).
@@ -591,24 +615,31 @@ export default function VideoCallPage() {
       <div className="videocall__top-scrim" />
 
       <header className="videocall__header">
-        <button type="button" className="videocall__round" aria-label="뒤로" onClick={() => goBackFromCall()}>
+        <button
+          type="button"
+          className="videocall__round"
+          aria-label="뒤로"
+          onClick={() => {
+            if (result === null) setShowLeaveConfirm(true)
+            else goBackFromCall()
+          }}
+        >
           <Icon name="chevron_left" size={16} bold />
         </button>
 
         <div className="spacer" />
 
+        {/* 스테이지 표기는 오버레이로 화면 정중앙에 세운다 — 좌우 버튼 폭이 달라 spacer 로는 가운데가 아니었다(iOS bb517df). */}
         {isGirlfriend ? (
-          <span className="videocall__name truncate">{name}</span>
+          <span className="videocall__name videocall__center truncate">{name}</span>
         ) : (
-          <div className="videocall__mission">
+          <div className="videocall__mission videocall__center">
             <span className="videocall__mission-badge">{badgeText}</span>
             <span className={`videocall__turn-text${remainingTurns <= 3 ? ' is-warning' : ''}`}>
               {Math.min(usedTurns, maxTurns)}/{maxTurns}
             </span>
           </div>
         )}
-
-        <div className="spacer" />
 
         {!isGirlfriend && (
           <button
@@ -791,6 +822,31 @@ export default function VideoCallPage() {
         ]}
       />
       <ConfirmDialog
+        open={showLeaveConfirm}
+        title="통화를 끝낼까요?"
+        message={'지금 나가면 이번 도전은 여기서 끝나고, 쓴 도전은 돌아오지 않아요.\n이어서 하려면 처음부터 다시 도전해야 해요.'}
+        actions={[
+          { label: '취소', cancel: true, onClick: () => setShowLeaveConfirm(false) },
+          {
+            label: '나가기',
+            destructive: true,
+            onClick: () => {
+              setShowLeaveConfirm(false)
+              leaveWithoutSettling()
+            },
+          },
+        ]}
+      />
+      <ConfirmDialog
+        open={showWrapUpConfirm}
+        title={`${maxTurns}번의 대화를 모두 썼어요`}
+        message={'이번 통화는 여기까지예요.\n결과를 보기 전에, 마지막으로 고백할 수도 있어요.'}
+        actions={[
+          { label: '잠깐만요', cancel: true, onClick: () => setShowWrapUpConfirm(false) },
+          { label: '결과 보기', onClick: confirmWrapUp },
+        ]}
+      />
+      <ConfirmDialog
         open={showGuestConfess}
         title="로그인하고 고백할까요?"
         message={'고백은 결과가 남는 일이라 계정이 필요해요.\n로그인하면 지금 이 자리에서 이어서 할 수 있어요.'}
@@ -818,7 +874,7 @@ export default function VideoCallPage() {
             className="videocall__wrapup-later"
             onClick={() => {
               setWrappingUp(false)
-              goBackFromCall()
+              leaveWithoutSettling()
             }}
           >
             나중에 보기
@@ -840,7 +896,7 @@ export default function VideoCallPage() {
             label: '돌아가기',
             onClick: () => {
               setGuestBlock(null)
-              goBackFromCall()
+              leaveWithoutSettling()
             },
           }}
         />

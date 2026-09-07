@@ -7,6 +7,8 @@ import { turnLimit } from '../domain/callMission'
 import { callStoryline } from '../domain/callStoryline'
 import { withParticle } from '../domain/korean'
 import { remoteConfig } from '../stores/remoteConfigStore'
+import { AutoPlayVideo } from '../components/AutoPlayVideo'
+import { callMediaCache } from './media/callMediaCache'
 import { StageIntroPage } from './StageIntroPage'
 import { TypedText } from './TypedText'
 import './CallStorylineSheet.css'
@@ -15,9 +17,15 @@ import './CallStorylineSheet.css'
  * 단계를 고르고 통화에 들어가기 직전에 읽는 화면. iOS `CallStorylineSheet` 대응.
  *
  * 서버가 소개(`intro`)를 내려줬으면 **[소개 n장 + 규칙]**, 없으면 예전처럼 **[규칙 + 이야기]** 두 장이다.
- * 소개를 앞에 두는 건 이야기가 먼저 걸려야 규칙이 읽히기 때문이다. 소개 장은 사진이 화면을
+ * 소개를 앞에 두는 건 이야기가 먼저 걸려야 규칙이 읽히기 때문이다. 소개 장은 영상이 화면을
  * 채우는 연출이라 머리말(단계 배지·이름)을 얹지 않고, 우상단 "건너뛰기"가 규칙 장으로 보낸다 —
  * 바로 통화로 보내지는 않는다(시작 단추는 규칙 장에 있다).
+ *
+ * 배경은 **영상 한 벌**이다(iOS c81d6ec). 앞 화면(단계 고르기)의 카드가 이미 같은 단계의 클립을
+ * 틀고 있으므로 그것을 그대로 받아 소개 장들 뒤에 한 번만 깔고 계속 돌린다 — 장마다 다른 사진을
+ * 깔면 넘길 때마다 새 파일을 받느라 검은 판이 보였다. 없으면 사진 한 장으로 고정한다. 규칙 장에서는
+ * 배경을 걷고 재생도 멈춘다 — 글이 빽빽한 장이라 뒤에서 사람이 움직이면 읽기 어렵고, 안 보는
+ * 영상이 회선을 쓸 이유도 없다.
  *
  * 아래 버튼은 마지막 장에 닿기 전까지 '다음 장'이다. 잠가 두면 왜 안 눌리는지 모른 채
  * 화면을 노려보게 되므로, 잠그는 대신 다음 장으로 넘긴다.
@@ -30,8 +38,10 @@ interface CallStorylineSheetProps {
   serverStory?: string | null
   /** 서버가 준 넘겨 읽는 소개. 있으면 이걸로 열고, 규칙은 맨 뒤에 붙는다. */
   introPages?: StageIntroPageModel[]
-  /** 소개 장에 붙은 사진이 없을 때 깔 그림. */
+  /** 소개 장 뒤에 깔 사진 — 영상이 없을 때의 폴백. */
   stagePhoto?: string | null
+  /** 소개 장 뒤에 깔 영상 — 앞 화면 카드가 틀던 그 파일. */
+  stageVideo?: string | null
   onStart: () => void
   onClose: () => void
 }
@@ -43,6 +53,7 @@ export function CallStorylineSheet({
   serverStory,
   introPages = [],
   stagePhoto = null,
+  stageVideo = null,
   onStart,
   onClose,
 }: CallStorylineSheetProps) {
@@ -54,6 +65,13 @@ export function CallStorylineSheet({
   const lastPage = hasIntro ? intro.length : 1
   const isLastPage = page >= lastPage
   const storyPageTag = 1
+
+  // 재생 주소는 열릴 때 한 번 고정한다. 재생 중에 원격→로컬(blob)로 갈아 끼우면 첫 프레임으로 되감긴다.
+  // 픽커가 이미 받아 뒀으면 로컬이고, 아니면 원격 스트리밍으로 시작해 닫힐 때까지 그대로 둔다.
+  const backdropSrc = useMemo(
+    () => (open && stageVideo ? callMediaCache.playbackUrl(stageVideo) : null),
+    [open, stageVideo],
+  )
 
   // 열릴 때마다 첫 장부터.
   useEffect(() => {
@@ -183,6 +201,19 @@ export function CallStorylineSheet({
         )}
 
         <div className="storyline__pager-wrap">
+          {/* 소개 장들 뒤에 한 벌만. 규칙 장에서는 걷고 멈춘다(isPaused — 돌아오면 그 자리에서 이어진다). */}
+          {hasIntro && (
+            <div className={`storyline__backdrop${isLastPage ? ' is-hidden' : ''}`} aria-hidden="true">
+              {backdropSrc ? (
+                <AutoPlayVideo src={backdropSrc} isPlaying isPaused={isLastPage} muted loop fit="cover" preload="auto" />
+              ) : stagePhoto ? (
+                <img src={stagePhoto} alt="" />
+              ) : (
+                <div className="storyline__backdrop-blank" />
+              )}
+              <div className="storyline__backdrop-scrim" />
+            </div>
+          )}
           <div
             className="storyline__pager"
             ref={pager}
@@ -197,7 +228,7 @@ export function CallStorylineSheet({
                 {intro.map((item, idx) => (
                   <div key={item.page} className="storyline__page storyline__page--intro">
                     {/* 보이는 장에서만 타이핑이 시작된다 — 미리 만들어진 옆 장에서 연출이 먼저 돌지 않게. */}
-                    <StageIntroPage page={item} fallbackImage={stagePhoto} isActive={open && page === idx} />
+                    <StageIntroPage page={item} isActive={open && page === idx} />
                   </div>
                 ))}
                 {rulesPage}

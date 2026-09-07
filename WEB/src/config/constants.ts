@@ -132,8 +132,12 @@ export const SPEECH_RMS_THRESHOLD = 0.012
 /** speaking 클립 컷 판정 — 무음이 이만큼 이어지면 발화가 끝난 것 (VideoCallView.speechGapTolerance) */
 export const SPEECH_GAP_TOLERANCE_MS = 800
 
-/** 턴 소진 시 마지막 응답 후 결과까지 기다리는 시간 (VideoCallView.finishIfTurnsExhausted) */
-export const TURN_RESULT_DELAY_MS = 2200
+/**
+ * 턴 소진 시 마지막 응답 후 "결과를 볼까요" 팝업까지 기다리는 시간 (VideoCallView.finishIfTurnsExhausted).
+ * 예전엔 2.2초 뒤 저절로 결과로 넘어갔다 — 마지막 대사를 곱씹을 틈도, 막판에 고백할 틈도 없었다.
+ * 넘어가는 순간은 사용자가 누른다.
+ */
+export const TURN_WRAPUP_PROMPT_DELAY_MS = 5000
 
 /** 자막 페이서 (StreamTextPacer.swift) — 글자 단위 8자/초, 220자 넘게 밀리면 최대 2배 가속 */
 export const PACER_BASE_RATE_CPS = 8

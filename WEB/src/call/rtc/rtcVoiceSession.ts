@@ -1,6 +1,7 @@
 import { GATEWAY_BASE_URL } from '../../config/env'
 import { GATEWAY_BUSY_TIMEOUT_MS, GATEWAY_FLUSH_TIMEOUT_MS } from '../../config/constants'
 import type { GatewayConfig, GatewaySessionAnswer } from '../../api/types'
+import { voiceReconnectDelayMs } from '../../domain/retryBackoff'
 import { ensureAudioContext, peekAudioContext } from './audioContext'
 
 /**
@@ -26,6 +27,14 @@ import { ensureAudioContext, peekAudioContext } from './audioContext'
  * ### 옵저버 패턴
  * 화면은 `subscribe` 로 상태 변화만 받는다. `pc`·`AudioContext` 같은 내부는 노출하지
  * 않는다 — 화면이 그걸 직접 만지면 정리 책임이 두 곳으로 갈라진다.
+ *
+ * ### 회선이 죽으면 스스로 다시 붙는다 (iOS d7b116f)
+ * 회선이 끊겨도 상태만 바뀌고 아무도 반응하지 않던 때가 있었다 — 죽은 채 다섯 턴을 대화하는 동안
+ * 소리만 조용히 사라졌다. 게이트웨이는 세션을 1분 유예로 잡아 두므로, 그 안에 같은 `clientId` 로
+ * 다시 붙으면 서버 쪽 발화 경로가 그대로 이어진다. `connectionState` 가 `failed`/`closed` 일 때만
+ * 회선을 걷고 1·2·4·8초 백오프로 다시 연다. `disconnected` 는 건드리지 않는다 — ICE 가 스스로
+ * 복구하기도 해서, 잠깐의 출렁임에 회선을 갈아엎으면 오히려 끊김이 길어진다. 사용자가 나간
+ * `close()` 는 재연결을 막는다. 백오프 구간의 턴은 mp3 폴백으로 간다(웹만).
  */
 export type RtcState = 'idle' | 'connecting' | 'connected' | 'failed' | 'closed'
 
@@ -56,7 +65,12 @@ export class RtcVoiceSession {
   private analyser: AnalyserNode | null = null
   private gain: GainNode | null = null
 
-  private closed = false
+  /** 사용자가 나갔다(close). 회선이 죽은 것(teardown)과 가른다 — 이게 서 있으면 재연결하지 않는다. */
+  private closedByUser = false
+
+  private reconnecting = false
+  private reconnectAttempts = 0
+  private reconnectTimer: number | null = null
 
   /**
    * connect 시도의 세대. close() 나 새 connect() 가 올리면 진행 중이던 시도는
@@ -104,11 +118,13 @@ export class RtcVoiceSession {
 
   async connect(): Promise<void> {
     if (this.pc) return
+    // 밖에서 먼저 열러 왔으면(마운트 effect·restart) 예약된 재연결은 물린다 — 그 시도를 걷지 않게.
+    this.cancelReconnect()
     // close() 뒤에도 같은 인스턴스로 다시 열 수 있어야 한다 — 한 번 닫혔다고 영구
     // 폐기하면 StrictMode 재생(setup→cleanup→setup)의 두 번째 connect 가 영영 무시된다.
-    this.closed = false
+    this.closedByUser = false
     const gen = ++this.generation
-    const alive = () => !this.closed && this.generation === gen
+    const alive = () => !this.closedByUser && this.generation === gen
     this.setState('connecting')
 
     let pc: RTCPeerConnection | null = null
@@ -142,15 +158,19 @@ export class RtcVoiceSession {
         if (!alive()) return
         switch (currentPc.connectionState) {
           case 'connected':
+            this.reconnectAttempts = 0
             this.setState('connected')
             break
           case 'failed':
             this.setState('failed')
+            this.scheduleReconnect()
             break
-          case 'disconnected':
           case 'closed':
             this.setState('closed')
+            this.scheduleReconnect()
             break
+          // 'disconnected' 는 방치한다 — ICE 자가복구 여지. 상태도 바꾸지 않는다(isConnected 가 흔들리면
+          // 다음 턴이 괜히 mp3 로 빠진다). 정말 죽으면 곧 failed 가 온다.
           default:
             break
         }
@@ -169,7 +189,9 @@ export class RtcVoiceSession {
       this.currentSessionId = answer.session_id
       await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp })
     } catch {
-      // 재연결은 하지 않는다(iOS 패리티). 다음 턴이 mp3 폴백으로 간다.
+      // 첫 연결 실패는 여기서 끝난다(iOS 동일) — 회선이 한 번 붙은 뒤의 failed/closed 만 상태
+      // 핸들러가 scheduleReconnect 로 잇는다. 재연결 시도 자체의 실패는 scheduleReconnect 가 본다.
+      // 회선만 걷는다(teardown) — close 가 아니다. 다음 턴이 mp3 폴백으로 간다.
       if (alive()) {
         this.setState('failed')
         this.teardown()
@@ -191,6 +213,40 @@ export class RtcVoiceSession {
         }
       }
     }
+  }
+
+  /* ----------------------------- 재연결 ---------------------------- */
+
+  /**
+   * 회선이 죽은 자리에서 다시 연다. 1→2→4초, 상한 8초 — 유예가 60초라 서두를 것 없고,
+   * 너무 촘촘하면 죽은 네트워크에 요청만 쌓인다.
+   */
+  private scheduleReconnect(): void {
+    if (this.reconnecting || this.closedByUser) return
+    this.reconnecting = true
+    this.reconnectAttempts += 1
+    const delay = voiceReconnectDelayMs(this.reconnectAttempts)
+    this.reconnectTimer = window.setTimeout(() => {
+      this.reconnectTimer = null
+      this.reconnecting = false
+      if (this.closedByUser) return
+      // 누군가(마운트 effect·restart) 이미 새로 열고 있으면 그 시도를 걷지 않는다.
+      if (this.state === 'connecting') return
+      this.teardown()
+      void this.connect().then(() => {
+        // connect 는 setRemoteDescription 까지만 기다린다. 거기서 던졌으면 catch 가 failed+teardown 을
+        // 했고 상태 핸들러는 안 탄다 — 여기서 다시 건다. ICE 단계 실패는 onconnectionstatechange 가 건다.
+        if (this.state === 'failed' && !this.closedByUser) this.scheduleReconnect()
+      })
+    }, delay)
+  }
+
+  private cancelReconnect(): void {
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
+    this.reconnecting = false
   }
 
   /**
@@ -383,9 +439,11 @@ export class RtcVoiceSession {
    * 즉시 풀린다. 탭을 닫는 경우에는 `keepalive` 로 보낸다(일반 fetch 는 언로드 중에 죽는다).
    */
   close(options: { keepalive?: boolean } = {}): void {
-    if (this.closed) return
-    this.closed = true
-    // 진행 중이던 connect 시도가 있으면 다음 await 에서 스스로 접게 한다.
+    if (this.closedByUser) return
+    this.closedByUser = true
+    // 예약된 재연결을 물리고, 진행 중이던 connect 시도는 다음 await 에서 스스로 접게 한다.
+    this.cancelReconnect()
+    this.reconnectAttempts = 0
     this.generation++
 
     const sessionId = this.currentSessionId
@@ -402,6 +460,11 @@ export class RtcVoiceSession {
     this.setState('closed')
   }
 
+  /**
+   * 회선만 걷는다 — 사용자 이탈 표시는 남기지 않는다(iOS teardown). 서버 세션은 DELETE 하지 않는다:
+   * 게이트웨이 유예 안에 같은 clientId 로 다시 붙어야 발화 경로가 이어진다. 사용자가 나가는 `close()`
+   * 는 DELETE 를 보낸 뒤 이걸 부른다.
+   */
   private teardown(): void {
     this.currentSessionId = null
     this.remoteStream = null

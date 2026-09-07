@@ -71,7 +71,7 @@ export interface StageIntroPage {
   title: string
   /** 제목 아래 한 줄. 없는 장이 더 많다. */
   body?: string | null
-  /** 이 장에 깔 사진. 없으면 그 단계 사진을 쓴다. */
+  /** 이 장에 깔 사진. c81d6ec 이후 웹·iOS 모두 읽지 않는다 — 배경은 시트가 영상 한 벌만 깐다. 서버 계약이라 필드는 남긴다. */
   image?: string | null
 }
 

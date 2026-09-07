@@ -1,4 +1,4 @@
-import { CONFESS_AFTER_TURNS, MAX_TURNS } from '../config/constants.ts'
+import { MAX_TURNS } from '../config/constants.ts'
 import { GUEST_CALL_TURN_LIMIT_FALLBACK } from './guestGates.ts'
 import type { CallStage } from './callStage.ts'
 
@@ -20,11 +20,6 @@ export function turnLimit(read: ConfigIntReader = noConfig): number {
 /** 게스트가 앱 전체에서 말할 수 있는 턴(game.guest_call_turn_limit). */
 export function guestTurnLimit(read: ConfigIntReader = noConfig): number {
   return Math.max(1, read('game.guest_call_turn_limit', GUEST_CALL_TURN_LIMIT_FALLBACK))
-}
-
-/** 고백이 열리는 최소 소모 턴(game.confess_after_turns). */
-export function confessAfterTurns(read: ConfigIntReader = noConfig): number {
-  return Math.max(0, read('game.confess_after_turns', CONFESS_AFTER_TURNS))
 }
 
 /**

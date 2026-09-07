@@ -1,46 +1,13 @@
-/* 통화 진입 소개 장 (iOS StageIntroPageView) */
+/* 통화 진입 소개 장 (iOS StageIntroPageView) — 글자만. 배경은 CallStorylineSheet 의 .storyline__backdrop */
 
 .stage-intro {
   position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: #000;
-}
-
-.stage-intro__image {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.stage-intro__image--blank {
-  background: linear-gradient(160deg, #2a2d36, #101216);
-}
-
-/* [.5, .05, .7, .96] 위→아래 */
-.stage-intro__scrim {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.5) 0%,
-    rgba(0, 0, 0, 0.05) 33%,
-    rgba(0, 0, 0, 0.7) 66%,
-    rgba(0, 0, 0, 0.96) 100%
-  );
-}
-
-.stage-intro__text {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
   gap: 14px;
+  width: 100%;
+  height: 100%;
   padding: 0 24px 56px; /* 아래 페이지 점과 겹치지 않게 */
   color: #fff;
 }

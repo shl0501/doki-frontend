@@ -65,6 +65,24 @@ export const callApi = {
     }),
 
   /**
+   * POST /api/v1/calls/{id}/abandon — 정산 없이 판을 닫는다(iOS aa36697).
+   *
+   * 나가기 확인창은 "이번 도전은 여기서 끝난다"고 알리는데, 화면만 닫으면 서버의 판은 열린 채 남아
+   * 다음 진입이 그것을 이어받는다 — 사흘 뒤 들어와도 여섯 턴째 한가운데로 떨어진다. `end` 로 대신할
+   * 수 없다: 그쪽은 정산 경로라 결과가 나오고, 이야기가 모자란 판은 언제나 실패로 판정된다.
+   *
+   * 응답을 기다리지 않는다. 나가는 동작이 네트워크에 매달리면 안 되고, 닫히지 않아도 다음 진입에서
+   * 이어질 뿐 데이터가 깨지지는 않는다. 오류는 삼킨다.
+   */
+  abandon: (callId: number): void => {
+    void apiFetch<unknown>(`/api/v1/calls/${callId}/abandon`, {
+      method: 'POST',
+      body: {},
+      auth: 'required',
+    }).catch(() => {})
+  },
+
+  /**
    * POST /api/v1/characters/{id}/followup-clip
    *
    * 말하기 뒤에 이어 붙일 클립을 서버가 고른다. 답변에 끼워 오지 않는 이유는 지연이다 —
