@@ -128,7 +128,9 @@ api-svc CORS 의 `Access-Control-Expose-Headers` 에 넣어야 한다.
 
 Service ID + 도메인 검증 + 서버 콜백이 필요해 범위 밖이다. 버튼을 넣지 않았다.
 서버 엔드포인트(`POST /api/v1/auth/apple`)와 `authApi.exchangeAppleIdToken` 은 이미 있으므로,
-Service ID 가 생기면 `src/api/socialLogin.ts` 에 provider 하나만 추가하면 된다.
+Service ID 가 생기면 `src/api/socialLogin.ts` 에 provider 하나만 추가하면 된다. 붙일 때 "요청이
+진행 중이면 다른 소셜 버튼도 잠근다"(iOS e3b2971 `isRequestInProgress`)를 `LoginPage` 의 `busy` 에
+합류시킬 것 — 구글 GIS 렌더 버튼만은 못 잠근다.
 
 ---
 
@@ -165,7 +167,7 @@ src/
 회원 && 재동의 필요 → 약관 동의 화면 → 회원 && 신규 && 닉네임 없음 → 프로필 설정 → 앱.
 강제 업데이트·약관 동의·프로필 설정은 **라우트가 아닌 제자리 게이트**라 딥링크 포함 전 경로를
 막는다. 게스트는 동의·프로필을 거치지 않는다. 시작 시 `GET /app/config`·`GET /terms` 를 함께
-받아 둔다(둘 다 실패해도 앱은 뜬다).
+받아 둔다(둘 다 실패해도 앱은 뜬다). 약관은 동의 화면이 스스로 다시 시도한다(quirk 14).
 
 | Route | iOS | 하단바 |
 |---|---|---|
@@ -229,11 +231,16 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
            kind "emotion"  → **고른 즉시** 1.4배속
       → 남은 발화 판단: 200ms 마다 GET /gateway/api/sessions 의 busy ‖ queue_len>0 → noteRemaining(0.4/0)
 
-종료   턴 소진 → 자막 끝 → 2.2s → "대화가 끝났어요" 덮개 → POST /calls/{id}/end (60s)
+종료   턴 소진 → 자막 끝 → 5s → "N번의 대화를 모두 썼어요" 팝업 [잠깐만요|결과 보기]
+      → 결과 보기 → "대화가 끝났어요" 덮개 → POST /calls/{id}/end (60s)
       → final_dialogue 를 같은 페이서로 흘린 뒤 결과 → 성공이면 프로필 재조회 + catalog.nextPlayable
+      정산 없이 나가기(헤더 뒤로 → 확인창 · "나중에 보기" · 게스트 벽) → POST /calls/{id}/abandon (응답 안 기다림)
 
-정리  speechActivity.detach · 타이머 clear · callMediaCache.stopDraining · DELETE /gateway/api/session/{id}
-      · pc.close · AudioContext.close   (탭 종료는 pagehide 에서 keepalive DELETE)
+회선   connectionState failed/closed → teardown → 1·2·4·8·8…s 백오프로 connect 반복(같은 client_id,
+      이전 세션 DELETE 없음 — 게이트웨이 1분 유예). disconnected 는 방치. 백오프 구간의 턴은 mp3 폴백.
+
+정리  speechActivity.detach · 타이머 clear · 재연결 타이머 clear · callMediaCache.stopDraining
+      · DELETE /gateway/api/session/{id} · pc.close · AudioContext.close   (탭 종료는 pagehide 에서 keepalive DELETE)
 ```
 
 **AudioContext 는 단계 선택 화면의 CTA(사용자 제스처)에서 만든다.** 제스처 밖에서 만들면
@@ -255,21 +262,30 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
 2. **사진 잠금해제 API 를 부르지 않는다.** 잠긴 사진은 원본 URL 이 그대로 오고 화면이
    블러(22px) + 자물쇠 + "{cost} 크레딧으로 보기" 로 가릴 뿐이다. **표시이지 보호가 아니다.**
    서버가 blurred 본을 따로 내려주면 그때 블러를 걷는다.
-3. **크레딧은 `/members/me` 가 유일한 출처다.** 충전 시트에서 카드를 눌러도 로컬 잔액만
-   오른다(결제 미연동). Plans·설정 메뉴도 `config/sampleData.ts` 목업이다.
+3. **크레딧은 `/members/me` 가 유일한 출처다.** 결제가 없는 동안(`PAYMENTS_ENABLED=false`,
+   iOS `AppConfig.paymentsEnabled`·AND `DokiConfig.PAYMENTS_ENABLED` 와 같은 값) 멤버십 배너·충전 시트·
+   `/my/plans`·'결제 내역'·'무료 크레딧 받기' 메뉴를 감추고 모닝콜 가격은 '무료'로 그린다(iOS 6f45573).
+   크레딧 칩은 잔액만 보여 준다 — 출석으로도 쌓이니 잔액 자체는 뜻이 있다. 플래그를 켜면 충전 시트가
+   돌아오지만 여전히 로컬 잔액만 오른다(결제 미연동). Plans·설정 메뉴는 `config/sampleData.ts` 목업이다.
 4. **검색 API 가 없다.** 최근검색어만 로컬에서 관리하고 결과 화면은 항상 비어 있다.
    못 찾았을 때 목데이터를 결과인 척 내놓지 않는다.
 5. **레거시 재생 계획(`playback`)을 읽지 않는다.** reaction→speaking→followup, reverse_url
    부메랑은 iOS `VideoCallView.swift:1093` 의 이른 `return` 뒤에 있는 죽은 코드다.
    실제 엔진은 idle 루프 + 턴당 오버레이 클립 하나다.
 6. **`voice_set:"1-ai"` 가 하드코딩이다.** iOS 와 같다.
-7. **재연결이 없다.** WebRTC 세션이 끊기면 그 통화는 mp3 폴백으로 간다(resume/409 미구현).
+7. **회선이 죽으면 스스로 다시 붙는다(iOS d7b116f).** `RTCPeerConnection.connectionState` 가
+   `failed`/`closed` 일 때만 teardown → connect 를 1·2·4·8·8…초 백오프로 반복하고
+   (`domain/retryBackoff.voiceReconnectDelayMs`), `disconnected` 는 ICE 자가복구에 맡겨 상태도 바꾸지
+   않는다. 사용자가 나간 `close()` 는 재연결을 막는다. 게이트웨이가 세션을 1분 유예로 잡아 두므로 같은
+   `client_id` 로 다시 붙으면 서버 발화 경로가 이어진다. 첫 연결 실패는 재연결하지 않는다(iOS 동일).
+   백오프 구간의 턴은 mp3 폴백으로 간다(웹만). resume/409 는 여전히 미구현.
 8. **액세스 토큰이 만료되면 리프레시로 회전한다.** 401 이면 `POST /auth/refresh` 로 세션을
    살리고 정확히 한 번 재시도한다. **회원 세션은 게스트로 강등되지 않는다** — 리프레시까지
    실패하면 토큰을 지우고 로그인 화면으로 보낸다(iOS 804cd4f 가 예전의 "게스트 강등"을
    로그인이 7일마다 풀리던 버그로 규정). 게스트는 예전처럼 재발급한다.
-9. **`GET /conversations/{id}/messages` 는 최신순으로 온다.** `api/conversationApi.ts` 가
-   뒤집는다(iOS 와 같은 자리).
+9. **`GET /conversations/{id}/messages` 의 응답 순서에 기대지 않는다.** 예전 주석은 "최신순으로 오니
+   뒤집는다"였는데 실제 응답은 오래된 순이라 방을 다시 열면 거꾸로 쌓였다(iOS f1d734b).
+   `domain/conversationHistory.ts` 가 `created_at` 오름차순(동시각은 id, 시각이 비면 받은 순서)으로 정렬한다.
 10. **`.divider`(통화 시작/종료 구분선) 버블은 생성되지 않는다.** 라이브 iOS 도 샘플
     픽스처에만 있고 실제로 만들지 않는다 — 렌더 코드만 남겨 뒀다.
 11. **스테이지 목록은 서버 카탈로그가 유일한 원본이다.** `GET /characters/{id}` 의 `stages[]`
@@ -285,9 +301,13 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
     출처를 남기며, 마케팅 철회와 재동의는 서버 감사 이력에 누적한다.
 14. **`GET /api/v1/terms`는 백엔드 DB가 원본이고, `/app/config`는 공개 허용 키만 제공한다. `/notices`는 아직 없다.**
     웹은 iOS 와 같이 약관 API 실패 시 번들 약관으로, 나머지는 빈 설정 → 내장 폴백
-    (`game.*` 10/3/1), 빈 공지로 degrade 한다. `price.*` 는
-    폴백이 **0** 이다 — 가격을 앱에 박지 않는다는 iOS 원칙 그대로라 지금은 플랜·충전·모닝콜이
-    "₩0"·0 크레딧으로 보인다. 원격 설정은 `localStorage['dokilabs.remoteConfig']` 에 캐시된다.
+    (`game.*` 10/3), 빈 공지로 degrade 한다. `price.*` 는
+    폴백이 **0** 이다 — 가격을 앱에 박지 않는다는 iOS 원칙 그대로다(결제가 없는 동안은 quirk 3 이
+    가격 자체를 감춘다). 원격 설정은 `localStorage['dokilabs.remoteConfig']` 에 캐시된다.
+    약관 동의 화면은 `requiredDocumentsReady` 가 아니면 스스로 `GET /terms` 를 0·1·3초에 세 번
+    두드리고(`domain/retryBackoff.termsRetryDelayMs`), 그래도 없으면 '약관을 불러오지 못했어요 · 다시 시도'
+    를 띄운다(iOS 035e54b). 본문 없이 동의를 받지는 않는다. `termsStore.refresh` 는 성공 여부를 돌려주고
+    동시 호출은 한 요청으로 합친다.
 15. **강제 업데이트는 `web.min_version` 만 본다.** `app.min_version` 은 iOS 바이너리 번호라 웹에
     적용하지 않는다. 현재 버전은 빌드타임 `__APP_VERSION__`(package.json) 이고, 미달이면
     로그인보다 앞에서 "새로고침" 전면 화면이 뜬다. 값이 비면 게이트 없음.
@@ -314,6 +334,26 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
     걷어냈다. 영상 게시글의 타일은 첫 프레임 캡처(`VideoThumbnail`, 실패 시 1/2/4/8s 4회 재시도).
 25. **신고·차단 진입점 3곳** — 프로필 헤더 ellipsis(캐릭터), 숏츠 레일 ellipsis(숏츠), 채팅 캐릭터 버블
     롱프레스 500ms(메시지, 원문 snapshot 동봉). 차단하면 숏츠는 피드 재로드, 프로필은 뒤로.
+26. **정산 없이 나가면 서버 판도 닫는다(iOS aa36697).** 결과가 나오기 전의 헤더 뒤로가기는 "통화를
+    끝낼까요?" 확인창을 거치고(iOS bb517df), [나가기]·wrapup "나중에 보기"·게스트 벽 "돌아가기"는
+    `POST /calls/{id}/abandon` 을 응답을 기다리지 않고 쏜 뒤 떠난다. 결과 화면을 본 뒤의 나가기는 그냥
+    돌아간다. 브라우저 뒤로가기(popstate)는 확인창도 abandon 도 타지 않는다(웹 차이 6).
+27. **턴 소진은 묻는다(iOS 9ebcb96).** 마지막 답의 자막이 끝나고 5초 뒤 "N번의 대화를 모두 썼어요"
+    팝업 — [결과 보기]를 눌러야 정산으로 간다. 고백 버튼의 턴 조건(`confess_after_turns`)은 뺐다
+    (iOS bb517df) — 몇 마디 만에 고백하는 것도 이 판의 선택이다. 단 `remainingTurns > 0` 은 iOS 그대로
+    남아 있어 팝업 뒤에는 고백이 실제로 안 된다(iOS 후속).
+28. **스테이지 소개 장의 배경은 영상 한 벌이다(iOS c81d6ec).** `CallStorylineSheet` 가 픽커 카드가 틀던
+    `clipUrls[stage]` 를 `stageVideo` 로 받아 소개 장들 뒤에 한 번만 깔고 반복하며, 규칙 장에서는 0.25s 로
+    걷고 일시정지한다. 장마다 다른 것은 글자뿐이라 서버 `intro[].image` 는 읽지 않는다. 영상이 없으면
+    `stagePhoto` 한 장 고정. 재생 URL 은 시트가 열릴 때 `callMediaCache.playbackUrl` 로 한 번 고정한다 —
+    재생 중 원격→로컬로 갈아 끼우면 첫 프레임으로 되감긴다.
+29. **고객센터는 시트다(iOS e2a6a62·898f5db).** 설정 상세 '고객센터'와 MY 탭 '고객문의'가 같은
+    `SupportSheet` 를 연다 — FAQ 5문답(iOS·AND 와 글자 그대로 같다) 뒤에 메일 카드. 주소는 서버 설정
+    `support_email`, 폴백 `owner@example.com`.
+30. **숏츠 영상은 `contain` 고정(iOS e76cddd), 사진도 예열한다(iOS 13305c4).** 세로 영상을 꽉 채우면
+    잘린 부분이 노치·주소창에 걸린다. 다음 편 예열은 사진이면 `new Image()`, 영상이면 `<video preload>`.
+    상단 뒤로·하단 오버레이는 `env(safe-area-inset-*)` 만큼 띄운다. 갤러리·좋아요 뷰어의 나가기도 숏츠와
+    같은 좌상단 꺾쇠다(iOS 0002111).
 
 ### 웹이라서 다른 것 (의도한 차이)
 
@@ -341,6 +381,12 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
     미사용으로 남아 있다. 웹은 요청 자체를 없앴다 — 화면은 같고 네트워크 한 줄이 적다.
 11. **롱프레스는 Pointer Events 500ms/10px** 로 만든다(iOS `contextMenu`). 브라우저 기본 컨텍스트 메뉴는
     버블 위에서만 막는다.
+12. **무음 영상에서 음소거 버튼을 눕히지 않는다.** iOS(b6a82c9)는 오디오 트랙이 없는 영상에서 버튼을
+    흐리게 두고 탭을 무시하지만, 브라우저는 오디오 트랙 유무를 믿을 만하게 알려 주지 않는다
+    (`audioTracks` 는 Safari 만, `webkitAudioDecodedByteCount` 는 재생이 진행돼야 하고 음소거 시작에선 안 잡힌다).
+    사진 쇼츠는 애초에 버튼이 없다.
+13. **고객센터 시트는 메일 주소를 글자로 노출한다.** 메일 클라이언트가 없는 브라우저에서 `mailto:` 는
+    아무 일도 안 하므로, 선택·복사할 수 있게 둔다.
 
 (예전의 웹 전용 추가물 — 탐색 검색 버튼·MY 로그아웃 행·일회성 "소리 켜기" 오버레이·
 오디오 기반 "말하는 중" 배지 — 는 iOS 패리티로 제거했다. 마이크 버튼은 iOS 와 같은
@@ -356,7 +402,10 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
 - 리프레시 토큰까지 깨뜨리고 요청 → `/login` 으로, 게스트 재발급 **없음**
 - 게스트로 MY 탭 → "로그인할까요?" 게이트, `/members/me`·`/likes/*`·`/following` 미호출
 - 신규 회원 → 약관 동의 → 프로필 설정(닉네임 없을 때만) → 앱; 서버 동의 기록이 없는 기존 회원도 재동의
-- 설정 상세 8행(알림·계정·개인정보·차단·공지·고객센터 mailto·앱 정보·약관) 전부 열림, 로그아웃 확인 얼럿
+- 설정 상세 8행(알림·계정·개인정보·차단·공지·고객센터 시트·앱 정보·약관) 전부 열림, 로그아웃 확인 얼럿
+- MY 탭: 멤버십 배너 없음, 크레딧 칩은 눌러도 무반응, 설정 메뉴는 '고객문의' 한 줄 → 고객센터 시트(FAQ 5 + 메일 카드),
+  `/my/plans` 직행은 `/my` 로
+- 백엔드를 내린 채 신규 회원으로 동의 화면 진입 → `GET /terms` 3회(0·1·3초) → '다시 시도' → 백엔드 올리고 누르면 버튼 활성
 - 좌측 가장자리에서 오른쪽 스와이프 → 프로필/채팅방에서 뒤로, 통화 화면·탭 루트에선 무반응
 - 스와이프/더블탭 → `POST /explore/{id}/swipe`, `POST /characters/{id}/follow` 발사
 - 숏츠 스냅 페이징 → 콘솔에 자동재생 오류 없음, 활성 페이지만 재생
@@ -366,14 +415,21 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
 - 첫 마디가 `opening:stream` 으로 오고(저작본은 `output_ready` 한 프레임), 그 `audioUrl` 을 파일로 재생
 - 자막이 **글자 단위·문장별 버블**로 흐르고, 응답 중 전송하면 즉시 소리가 끊기며 `session/{id}/flush` 200
 - `/bridge` 요청 0건, 200ms 마다 `gateway/api/sessions` 폴링, OFF 엣지에 speaking 클립 컷
-- `docker compose stop` 으로 gateway 중단 → 다음 턴이 `audio_url` mp3 폴백으로
-- 통화 이탈 시 `DELETE /api/session/{id}` 발사 + 남은 타이머·배경 다운로드 없음
-- 턴 소진 → 자막 끝 → 2.2s → "대화가 끝났어요" → 결과 → 뒤로가기가 **픽커**로
+- `docker compose stop` 으로 gateway 중단 → 다음 턴이 `audio_url` mp3 폴백으로; 다시 올리면 8초 안에
+  `POST /gateway/api/session`(같은 client_id, 이전 세션 DELETE 없음) 후 회선 복귀, 백오프 중 나가면 이후 `POST` 0건
+- 통화 이탈: 헤더 뒤로 → "통화를 끝낼까요?" → [나가기] → `POST /calls/{id}/abandon` + `DELETE /api/session/{id}`
+  발사 + 남은 타이머·배경 다운로드 없음
+- 턴 소진 → 자막 끝 → 5s → "N번의 대화를 모두 썼어요" → [결과 보기] → "대화가 끝났어요" → 결과 → 뒤로가기가 **픽커**로
+- 픽커 카드 → 시트가 카드와 같은 클립을 배경으로 즉시 재생(새 mp4 요청 0건), 장을 넘겨도 배경 끊김 없음,
+  규칙 장에서 배경 페이드아웃·일시정지
 - 고백 → 결과 → `POST /calls/{id}/end`(60s) → 단계 갱신 → 결과 화면 "다음 스테이지로"가 카탈로그의 다음 열린 단계
 - 게스트로 4번째 마디 전송 시 체험 벽, 게스트 통화 횟수 초과(403) 시 "체험 통화를 모두 썼어요"
 - 숏츠 그리드 3열 masonry(칸 높이 제각각, 흰 배경, 우상단 사진/재생 배지), 사진 쇼츠가 이미지로 뜸,
   끝까지 내려도 바닥이 없고 DOM 의 `<video>` 는 5개 이하
 - 게스트로 숏츠 4편째 → "여기까지가 미리보기예요" 벽, 로그인 버튼 → `/login`
 - 탐색 카드를 넘길 때 이름·태그 패널이 카드와 함께 옅어지고 하트/CTA 탭이 드래그를 시작하지 않음
-- 프로필 그리드에 숏츠 없음(`/shorts` 요청 0건), 갤러리 뷰어는 하트만(캡션 바 없음), 헤더 ellipsis → 신고/차단 → 차단 시 뒤로
+- 프로필 그리드에 숏츠 없음(`/shorts` 요청 0건), 갤러리 뷰어는 하트만(캡션 바 없음)·나가기는 좌상단 꺾쇠,
+  헤더 ellipsis → 신고/차단 → 차단 시 뒤로
+- 채팅방을 나갔다 다시 열면 이력이 오래된 것부터 아래로(최신이 맨 아래)
+- 숏츠 세로 영상이 레터박스로 통째로 보이고, 다음 편이 사진이면 Network 에 그 이미지 요청이 2초 뒤 미리 나감
 - 채팅 캐릭터 버블 500ms 롱프레스 → 신고 시트, 내 버블은 무반응

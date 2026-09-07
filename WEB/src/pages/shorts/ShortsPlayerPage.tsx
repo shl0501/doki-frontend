@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ShortPage } from './ShortPage'
 import { GuestGate } from '../../components/GuestGate'
 import { BackCircleButton } from '../../components/ScreenHeader'
-import { prefetchHead } from '../../api/mediaPrefetch'
+import { prefetchHead, prefetchImage } from '../../api/mediaPrefetch'
 import {
   SHORTS_MAX_CYCLES,
   SHORTS_PLAYER_TAIL_PAGES,
@@ -111,12 +111,15 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
       setCycles((value) => Math.min(value + 1, SHORTS_MAX_CYCLES))
     }
 
-    // **지금 보는 영상이 먼저다.** 2초 기다렸다가 다음 편(회선 좋으면 2, 아니면 1)의 앞부분을 예열한다.
+    // **지금 보는 영상이 먼저다.** 2초 기다렸다가 다음 편(회선 좋으면 2, 아니면 1)을 예열한다.
+    // 사진도 같은 창에서 미리 받는다(iOS 13305c4) — 빠져 있으면 영상보다 작은 사진이 오히려 더 늦게 뜬다.
     if (prefetchTimer.current !== null) window.clearTimeout(prefetchTimer.current)
     prefetchTimer.current = window.setTimeout(() => {
       prefetchTimer.current = null
       for (const page of pages.slice(activeIndex + 1, activeIndex + 1 + prefetchDepth())) {
-        if (!page.item.isPhoto) prefetchHead(shortPlaybackUrl(page.item))
+        const url = shortPlaybackUrl(page.item)
+        if (page.item.isPhoto) prefetchImage(url)
+        else prefetchHead(url)
       }
     }, SHORTS_PREFETCH_DELAY_MS)
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AutoPlayVideo } from '../../components/AutoPlayVideo'
 import { Icon } from '../../components/Icon'
+import { BackCircleButton } from '../../components/ScreenHeader'
 import { useActiveSnapItem } from '../../hooks/useActiveSnapItem'
 import './LikedMediaViewer.css'
 
@@ -106,9 +107,10 @@ export function LikedMediaViewer({ items, startIndex, onClose }: LikedMediaViewe
         })}
       </div>
 
-      <button type="button" className="liked-viewer__close icon-btn" aria-label="닫기" onClick={onClose}>
-        <Icon name="close" size={16} bold />
-      </button>
+      {/* 갤러리 뷰어·숏츠 플레이어와 같은 좌상단 꺾쇠. */}
+      <div className="liked-viewer__back">
+        <BackCircleButton onBack={onClose} />
+      </div>
     </div>
   )
 }

@@ -100,7 +100,8 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
           muted={isMuted}
           loop
           poster={item.thumbnailUrl}
-          fit="adaptive"
+          // 비율 무관 통째로 — 세로 영상까지 꽉 채우면 잘린 부분이 노치·주소창에 걸린다(iOS e76cddd).
+          fit="contain"
           preload={isActive || shouldPreload ? 'auto' : 'none'}
           videoRef={video}
           onTimeUpdate={(current, duration) => setTime({ current, duration })}

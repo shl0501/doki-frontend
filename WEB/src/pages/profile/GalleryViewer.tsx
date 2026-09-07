@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AutoPlayVideo } from '../../components/AutoPlayVideo'
 import { HeartBurst } from '../../components/HeartBurst'
 import { Icon } from '../../components/Icon'
+import { BackCircleButton } from '../../components/ScreenHeader'
 import { useActiveSnapItem } from '../../hooks/useActiveSnapItem'
 import { useDoubleTap } from '../../hooks/useDoubleTap'
 import { galleryApi } from '../../api/galleryApi'
@@ -101,9 +102,10 @@ export function GalleryViewer({ posts, startIndex, onClose }: GalleryViewerProps
         ))}
       </div>
 
-      <button type="button" className="gallery-viewer__close icon-btn" aria-label="닫기" onClick={onClose}>
-        <Icon name="close" size={16} bold />
-      </button>
+      {/* 나가는 자리는 숏츠 플레이어와 같은 좌상단 꺾쇠 — 같은 성격의 전체화면인데 자리가 다르면 눈이 헤맨다(iOS 0002111). */}
+      <div className="gallery-viewer__back">
+        <BackCircleButton onBack={onClose} />
+      </div>
 
       <HeartBurst trigger={burst} />
     </div>

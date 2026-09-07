@@ -1,5 +1,6 @@
 import { apiFetch, ApiError } from './client'
 import { SEND_MESSAGE_TIMEOUT_MS } from '../config/constants'
+import { sortConversationHistory } from '../domain/conversationHistory'
 import type {
   ConversationListResponse,
   ConversationMessage,
@@ -55,7 +56,8 @@ export const conversationApi = {
 
   /**
    * GET /api/v1/conversations/{id}/messages
-   * 서버는 **최신순**으로 준다. 화면은 위에서 아래로 흐르므로 여기서 뒤집는다.
+   * 응답 순서에 기대지 않는다 — `created_at` 오름차순으로 정렬해서 돌려준다(iOS f1d734b).
+   * 예전 주석은 "최신순으로 오니 뒤집는다"였는데 실제 응답은 오래된 순이라 방을 다시 열면 거꾸로 쌓였다.
    */
   messages: async (
     characterId: number,
@@ -66,6 +68,6 @@ export const conversationApi = {
       `/api/v1/conversations/${characterId}/messages`,
       { query: { limit }, auth: 'required', signal },
     )
-    return [...(response.messages ?? [])].reverse()
+    return sortConversationHistory(response.messages ?? [])
   },
 }

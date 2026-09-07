@@ -14,7 +14,9 @@ import { SHORTS_TALL_RATIO } from '../config/constants'
  * 둘을 한 값으로 합치면 탭 재개가 '새로 보러 온 것'으로 읽혀 되감긴다.
  *
  * `fit="adaptive"` 는 iOS `adaptiveGravity` 다 — 세로가 가로의 1.6배 이상이면 꽉 채우고(cover),
- * 정사각·가로는 통째로 보여 준다(contain). 꽉 채우면 얼굴까지 잘려 나간다.
+ * 정사각·가로는 통째로 보여 준다(contain). 꽉 채우면 얼굴까지 잘려 나간다. 숏츠는 e76cddd 이후
+ * `contain` 고정이라(잘린 부분이 노치·상태바에 걸린다) 지금 쓰는 화면은 없지만, iOS 가 매개변수를
+ * 남긴 것과 같이 남겨 둔다.
  */
 interface AutoPlayVideoProps {
   src: string | null | undefined
@@ -23,7 +25,7 @@ interface AutoPlayVideoProps {
   muted?: boolean
   loop?: boolean
   poster?: string | null
-  /** 'cover' = 꽉 채움(통화), 'contain' = 전체 보이기(갤러리 뷰어), 'adaptive' = 비율 보고 결정(숏츠) */
+  /** 'cover' = 꽉 채움(통화), 'contain' = 전체 보이기(숏츠·갤러리 뷰어), 'adaptive' = 비율 보고 결정(현재 미사용) */
   fit?: 'cover' | 'contain' | 'adaptive'
   /** active+1 프리로드처럼 미리 받아 두게 할 때 'auto'. */
   preload?: 'none' | 'metadata' | 'auto'

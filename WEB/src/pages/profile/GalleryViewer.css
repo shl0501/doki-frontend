@@ -23,14 +23,12 @@
   scroll-snap-stop: always;
 }
 
-.gallery-viewer__close {
+/* 좌상단 꺾쇠 — 숏츠 플레이어(.shorts-player__top)와 같은 자리·같은 .icon-btn 기본값(38px, 검정 .35, 흰 테두리 .2) */
+.gallery-viewer__back {
   position: absolute;
-  top: 60px;
-  right: 20px;
+  top: 56px;
+  left: 16px;
   z-index: 5;
-  width: 40px;
-  height: 40px;
-  background: rgba(0, 0, 0, 0.4);
 }
 
 /* ---------- 게시글 한 장 ---------- */
