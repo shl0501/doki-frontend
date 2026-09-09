@@ -25,6 +25,7 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     @Published private(set) var state: String = "idle"
     @Published private(set) var isConnected = false
 
+    private let reconnectSleep: @Sendable (TimeInterval) async throws -> Void
     private let transport: URLSession
     private var peer: RTCPeerConnection?
     /// 지금까지 모인 ICE 후보 수. 수집을 언제 끊을지 여기서 판단한다.
@@ -57,7 +58,11 @@ final class RtcVoiceSession: NSObject, ObservableObject {
         )
     }()
 
-    init(clientID: String, transport: URLSession = .shared) {
+    init(clientID: String, transport: URLSession = .shared,
+         reconnectSleep: @escaping @Sendable (TimeInterval) async throws -> Void = {
+             try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000))
+         }) {
+        self.reconnectSleep = reconnectSleep
         self.transport = transport
         self.clientID = clientID
         super.init()
@@ -75,8 +80,11 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     // MARK: - 열기
 
     func connect() async {
+        await connect(epoch: UUID())
+    }
+
+    private func connect(epoch: UUID) async {
         guard peer == nil, !connecting, !Task.isCancelled else { return }
-        let epoch = UUID()
         connectionEpoch = epoch
         connecting = true
         closedByUser = false
@@ -190,7 +198,7 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     /// 게이트웨이는 세션을 1분 유예로 잡아 둔다(grace). 그 안에 다시 붙으면 서버
     /// 쪽 발화 경로가 그대로 이어진다 — 실제로 회선이 죽은 채 5턴을 대화하는 동안
     /// 소리만 조용히 사라진 일이 있었다. 화면은 멀쩡해서 사용자는 알 길이 없었다.
-    private func scheduleReconnect() {
+    func scheduleReconnect() {
         guard !reconnecting, !closedByUser else { return }
         reconnecting = true
         reconnectAttempts += 1
@@ -200,11 +208,13 @@ final class RtcVoiceSession: NSObject, ObservableObject {
         trace("재연결 \(reconnectAttempts)회차 — \(Int(delay))초 뒤")
         let epoch = connectionEpoch
         Task {
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            try? await reconnectSleep(delay)
             guard connectionEpoch == epoch, !closedByUser, !Task.isCancelled else { return }
             teardown()
             reconnecting = false
-            await connect()
+            let attemptEpoch = UUID()
+            await connect(epoch: attemptEpoch)
+            guard connectionEpoch == attemptEpoch, !closedByUser else { return }
             // connect 가 실패하면 상태 델리게이트를 타지 않으므로 여기서 다시 건다.
             if !isConnected { scheduleReconnect() }
         }

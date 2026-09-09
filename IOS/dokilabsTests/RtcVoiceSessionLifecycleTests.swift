@@ -79,4 +79,42 @@ private final class ConfigBarrierProtocol: URLProtocol, @unchecked Sendable {
         XCTAssertNil(voice.sessionID)
     }
 
+
+    func testOldReconnectDoesNotScheduleAgainstNewConnection() async {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ConfigBarrierProtocol.self]
+        let transport = URLSession(configuration: configuration)
+        defer { transport.invalidateAndCancel(); ConfigBarrierProtocol.pending = nil }
+        let initial = expectation(description: "reconnect configuration")
+        actor Sleeps {
+            var calls = 0
+            func next() -> Int { calls += 1; return calls }
+        }
+        let sleeps = Sleeps()
+        let voice = RtcVoiceSession(clientID: "offline-reconnect", transport: transport,
+            reconnectSleep: { _ in
+                if await sleeps.next() > 1 {
+                    try await Task.sleep(nanoseconds: 1_000_000_000)
+                }
+            })
+        ConfigBarrierProtocol.started = initial
+        voice.scheduleReconnect()
+        await fulfillment(of: [initial], timeout: 2)
+        let old = ConfigBarrierProtocol.pending
+        voice.close()
+        let reopened = expectation(description: "new configuration")
+        ConfigBarrierProtocol.started = reopened
+        let currentConnect = Task { await voice.connect() }
+        await fulfillment(of: [reopened], timeout: 2)
+        let current = ConfigBarrierProtocol.pending
+        old?.fail()
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        let sleepCount = await sleeps.calls
+        XCTAssertEqual(sleepCount, 1, "stale scheduler created a retry for the new connection")
+        XCTAssertEqual(voice.state, "연결 중")
+        voice.close()
+        current?.succeed()
+        await currentConnect.value
+    }
+
 }
