@@ -8,11 +8,13 @@ private actor RecoveryTransport: ConversationStreamTransport {
     let cancelPost: Bool
     let alwaysEOF: Bool
     let recoveryStatus: Int
-    init(failRecovery: Bool = false, cancelPost: Bool = false, alwaysEOF: Bool = false, recoveryStatus: Int = 503) {
+    let terminalFailure: Bool
+    init(failRecovery: Bool = false, cancelPost: Bool = false, alwaysEOF: Bool = false, recoveryStatus: Int = 503, terminalFailure: Bool = false) {
         self.failRecovery = failRecovery
         self.cancelPost = cancelPost
         self.alwaysEOF = alwaysEOF
         self.recoveryStatus = recoveryStatus
+        self.terminalFailure = terminalFailure
     }
     func post(_ request: ConversationTurnRequest) async throws -> ConversationStreamConnection {
         requests.append(request)
@@ -24,6 +26,7 @@ private actor RecoveryTransport: ConversationStreamTransport {
     }
     func events(characterRef: String, turnID: String, afterEventID: Int64?) async throws -> ConversationStreamConnection {
         cursors.append(afterEventID)
+        if terminalFailure { return connection([.init(id: 2, event: .failed(.init(errorCode: "PERMANENT_FAILURE", retryable: false)))]) }
         if failRecovery { throw ConversationStreamAPI.StreamError.server(status: recoveryStatus, code: recoveryStatus == 503 ? "CHAT_STREAM_CAPACITY_EXCEEDED" : "INVALID_REQUEST") }
         return connection([ready()])
     }
@@ -95,6 +98,20 @@ final class ConversationTurnRecoveryTests: XCTestCase {
         } catch { XCTFail("unexpected error") }
         let (posts, _) = await transport.snapshot()
         XCTAssertEqual(posts, [request])
+    }
+
+    @MainActor func testNonretryableRecoveryTerminalDoesNotPostAgain() async {
+        let transport = RecoveryTransport(terminalFailure: true)
+        do {
+            try await ConversationTurnStream(transport: transport, sleep: { _ in }, jitter: { 0 }).run(request: request) { _ in }
+            XCTFail("permanent terminal failure must propagate")
+        } catch ConversationStreamAPI.StreamError.server(let status, let code) {
+            XCTAssertEqual(status, 200)
+            XCTAssertEqual(code, "FAILED")
+        } catch { XCTFail("unexpected error") }
+        let (posts, cursors) = await transport.snapshot()
+        XCTAssertEqual(posts, [request])
+        XCTAssertEqual(cursors, [1])
     }
 
 }

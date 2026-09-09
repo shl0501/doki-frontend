@@ -213,6 +213,9 @@ struct ConversationTurnStream: Sendable {
         try await sleep(2)
         let connection = try await transport.events(characterRef: characterRef, turnID: turnID, afterEventID: after)
         try await consume(connection.events, state: &state, onEffect: onEffect)
+        if state.phase == .failed, !state.retryableFailure {
+            throw ConversationStreamAPI.StreamError.server(status: 200, code: "FAILED")
+        }
         return state.phase == .succeeded
     }
 
