@@ -171,8 +171,17 @@ struct ConversationTurnStream: Sendable {
                 state.draftText = ""
                 state.draftID = nil
                 if let turnID {
-                    if let recovered = try await recoverGET(characterRef: request.characterRef, turnID: turnID, after: state.durableCursor, state: &state, onEffect: onEffect) {
-                        if recovered { return }
+                    do {
+                        if let recovered = try await recoverGET(characterRef: request.characterRef, turnID: turnID, after: state.durableCursor, state: &state, onEffect: onEffect) {
+                            if recovered { return }
+                        }
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch let recoveryError as ConversationStreamAPI.StreamError where recoveryError.shouldRetryStream {
+                        // 복구 조회가 일시적으로 포화돼도 아래의 제한된 재시도는
+                        // 기존 요청과 clientMessageID를 그대로 사용한다.
+                    } catch let recoveryError as URLError where recoveryError.code != .cancelled {
+                        // 전송 장애 역시 새 요청 신원을 만들지 않는다.
                     }
                 }
             }
