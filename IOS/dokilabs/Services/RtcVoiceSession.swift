@@ -25,6 +25,7 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     @Published private(set) var state: String = "idle"
     @Published private(set) var isConnected = false
 
+    private let transport: URLSession
     private var peer: RTCPeerConnection?
     /// 지금까지 모인 ICE 후보 수. 수집을 언제 끊을지 여기서 판단한다.
     private var gatheredCandidates = 0
@@ -39,6 +40,8 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     private var reconnectAttempts = 0
     /// 사용자가 통화를 나갔다. 나간 뒤에 재연결이 돌면 유령 회선이 남는다.
     private var closedByUser = false
+    private var connectionEpoch = UUID()
+    private var connecting = false
 
     /// 마이크를 안 여는 오디오 장치. 팩토리가 약하게 잡을 수 있어 여기서 붙들어 둔다.
     private static let audioDevice = PlaybackOnlyAudioDevice()
@@ -54,7 +57,8 @@ final class RtcVoiceSession: NSObject, ObservableObject {
         )
     }()
 
-    init(clientID: String) {
+    init(clientID: String, transport: URLSession = .shared) {
+        self.transport = transport
         self.clientID = clientID
         super.init()
     }
@@ -71,8 +75,12 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     // MARK: - 열기
 
     func connect() async {
-        guard peer == nil else { return }
+        guard peer == nil, !connecting, !Task.isCancelled else { return }
+        let epoch = UUID()
+        connectionEpoch = epoch
+        connecting = true
         closedByUser = false
+        defer { if connectionEpoch == epoch { connecting = false } }
 
         // 시뮬레이터에서도 연다.
         //
@@ -84,6 +92,7 @@ final class RtcVoiceSession: NSObject, ObservableObject {
         do {
             trace("연결 시작 client=\(clientID)")
             let config = try await fetchConfig()
+            try requireCurrent(epoch)
             trace("config ice=\(config.iceServers.count)")
             let pc = try makePeer(ice: config.iceServers)
             peer = pc
@@ -96,12 +105,16 @@ final class RtcVoiceSession: NSObject, ObservableObject {
             }())
 
             let offer = try await pc.offer(for: .init(mandatoryConstraints: nil, optionalConstraints: nil))
+            try requireCurrent(epoch)
             try await pc.setLocalDescription(offer)
+            try requireCurrent(epoch)
             // 후보를 다 모은 뒤 한 번에 보낸다(비-trickle). 게이트웨이가 그 형태를 받는다.
-            await waitForGathering(pc)
+            try await waitForGathering(pc, epoch: epoch)
+            try requireCurrent(epoch)
 
             trace("후보수집 \(pc.iceGatheringState.rawValue)")
             let answer = try await openSession(sdp: pc.localDescription?.sdp ?? offer.sdp)
+            try requireCurrent(epoch)
             trace("세션 \(answer.sessionID) @ \(answer.instanceURL)")
             sessionID = answer.sessionID
             instanceURL = answer.instanceURL
@@ -109,9 +122,16 @@ final class RtcVoiceSession: NSObject, ObservableObject {
                 RTCSessionDescription(type: .answer, sdp: answer.sdp)
             )
 
+            try requireCurrent(epoch)
             state = "연결됨"
             reconnectAttempts = 0
         } catch {
+            guard connectionEpoch == epoch, !closedByUser else { return }
+            if error is CancellationError {
+                teardown()
+                state = "idle"
+                return
+            }
             trace("실패: \(error)")
             state = "실패: \(error.localizedDescription)"
             // close() 가 아니라 teardown() — close 는 "사용자가 나갔다"로 기록돼
@@ -120,11 +140,15 @@ final class RtcVoiceSession: NSObject, ObservableObject {
         }
     }
 
+    private func requireCurrent(_ epoch: UUID) throws {
+        try Task.checkCancellation()
+        guard connectionEpoch == epoch, !closedByUser else { throw CancellationError() }
+    }
+
     /// 지금 들어오는 소리를 끊는다(`true`) / 다시 듣는다(`false`).
     ///
-    /// **이미 게이트웨이로 넘어간 소리는 서버 쪽에서 못 멈춘다** — 오디오 브릿지에
-    /// 중단 API 가 없다. 대신 받는 쪽에서 트랙을 끄면 그 자리에서 조용해진다.
-    /// 남은 소리는 계속 흘러오지만 재생되지 않고 버려진다.
+    /// 서버의 gateway flush와 별개로 로컬 수신 트랙을 즉시 끈다.
+    /// 이미 도착한 오디오도 재생되지 않도록 수신 측에서 차단한다.
     ///
     /// 사용자가 끼어들었을 때 부르고, 다음 턴이 접수되면 다시 켠다.
     func setMuted(_ muted: Bool) {
@@ -143,6 +167,9 @@ final class RtcVoiceSession: NSObject, ObservableObject {
 
     func close() {
         closedByUser = true
+        connectionEpoch = UUID()
+        connecting = false
+        reconnecting = false
         teardown()
         state = "idle"
     }
@@ -152,7 +179,9 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     private func teardown() {
         peer?.close()
         peer = nil
+        gatheredCandidates = 0
         sessionID = nil
+        instanceURL = nil
         isConnected = false
     }
 
@@ -169,9 +198,10 @@ final class RtcVoiceSession: NSObject, ObservableObject {
         // 너무 촘촘하면 죽은 네트워크에 요청만 쌓인다.
         let delay = min(pow(2.0, Double(reconnectAttempts - 1)), 8.0)
         trace("재연결 \(reconnectAttempts)회차 — \(Int(delay))초 뒤")
+        let epoch = connectionEpoch
         Task {
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            guard !closedByUser else { reconnecting = false; return }
+            guard connectionEpoch == epoch, !closedByUser, !Task.isCancelled else { return }
             teardown()
             reconnecting = false
             await connect()
@@ -199,7 +229,7 @@ final class RtcVoiceSession: NSObject, ObservableObject {
 
     private func fetchConfig() async throws -> GatewayConfig {
         let url = AppConfig.gatewayBaseURL.appending(path: "/api/config")
-        let (data, _) = try await URLSession.shared.data(from: url)
+        let (data, _) = try await transport.data(from: url)
         return try JSONDecoder().decode(GatewayConfig.self, from: data)
     }
 
@@ -222,12 +252,13 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     /// 있고, 그러면 예전 코드는 상한 5초를 매번 다 태웠다 — 통화 초반 메시지가
     /// 전부 mp3 폴백(+1.6초)을 무는 원인이었다. 로컬 게이트웨이는 호스트 후보만
     /// 있어도 붙으므로, 후보가 하나라도 모이면 0.3초 여유만 주고 진행한다.
-    private func waitForGathering(_ pc: RTCPeerConnection) async {
+    private func waitForGathering(_ pc: RTCPeerConnection, epoch: UUID) async throws {
         var waited = 0
         while waited < 50 {
+            try requireCurrent(epoch)
             if pc.iceGatheringState == .complete { return }
             if gatheredCandidates > 0, waited >= 5 { return }   // 후보 있음 + 0.5초 경과
-            try? await Task.sleep(nanoseconds: 100_000_000)
+            try await Task.sleep(nanoseconds: 100_000_000)
             waited += 1
         }
     }
@@ -256,7 +287,7 @@ final class RtcVoiceSession: NSObject, ObservableObject {
         request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await transport.data(for: request)
         guard
             let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode)
         else {
@@ -285,6 +316,7 @@ extension RtcVoiceSession: RTCPeerConnectionDelegate {
     nonisolated func peerConnection(_ pc: RTCPeerConnection, didChange newState: RTCPeerConnectionState) {
         trace("상태 \(newState.rawValue)")
         Task { @MainActor in
+            guard peer === pc, !closedByUser else { return }
             isConnected = newState == .connected
             state = switch newState {
             case .connected: "연결됨"
@@ -312,8 +344,11 @@ extension RtcVoiceSession: RTCPeerConnectionDelegate {
     nonisolated func peerConnectionShouldNegotiate(_: RTCPeerConnection) {}
     nonisolated func peerConnection(_: RTCPeerConnection, didChange _: RTCIceConnectionState) {}
     nonisolated func peerConnection(_: RTCPeerConnection, didChange _: RTCIceGatheringState) {}
-    nonisolated func peerConnection(_: RTCPeerConnection, didGenerate _: RTCIceCandidate) {
-        Task { @MainActor in gatheredCandidates += 1 }
+    nonisolated func peerConnection(_ pc: RTCPeerConnection, didGenerate _: RTCIceCandidate) {
+        Task { @MainActor in
+            guard peer === pc, !closedByUser else { return }
+            gatheredCandidates += 1
+        }
     }
     nonisolated func peerConnection(_: RTCPeerConnection, didRemove _: [RTCIceCandidate]) {}
     nonisolated func peerConnection(_: RTCPeerConnection, didOpen _: RTCDataChannel) {}
