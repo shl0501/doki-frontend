@@ -33,6 +33,11 @@ export let GOOGLE_WEB_CLIENT_ID = ''
 /** 카카오 JavaScript 키. 비어 있으면 카카오 버튼이 뜨지 않는다. */
 export let KAKAO_JS_KEY = ''
 
+/** 포트원 V2 공개 식별값. API Secret·웹훅 Secret은 절대 config.json에 싣지 않는다. */
+export let PORTONE_STORE_ID = ''
+export let PORTONE_PAYMENT_CHANNEL_KEY = ''
+export let PORTONE_IDENTITY_CHANNEL_KEY = ''
+
 const CONFIG_PATH = '/config.json'
 const CONFIG_TIMEOUT_MS = 5_000
 
@@ -56,4 +61,7 @@ export async function loadRuntimeConfig(): Promise<void> {
   API_BASE_URL = trimTrailingSlash(config.API_BASE_URL)
   GOOGLE_WEB_CLIENT_ID = config.GOOGLE_WEB_CLIENT_ID
   KAKAO_JS_KEY = config.KAKAO_JS_KEY
+  PORTONE_STORE_ID = config.PORTONE_STORE_ID
+  PORTONE_PAYMENT_CHANNEL_KEY = config.PORTONE_PAYMENT_CHANNEL_KEY
+  PORTONE_IDENTITY_CHANNEL_KEY = config.PORTONE_IDENTITY_CHANNEL_KEY
 }

@@ -1,0 +1,1010 @@
+/*
+ * 공개 랜딩 — 피드 우선.
+ *
+ * 제타·크랙·베이비챗을 참고했다. 셋의 공통점만 남기면 넷이다:
+ *   1. 마케팅 히어로가 없다. 로그아웃 상태에서도 캐릭터 격자가 첫 화면이다.
+ *   2. 헤더 바로 아래 태그 칩 줄이 스티키로 붙는다.
+ *   3. 카드는 세로 커버 + 하단 스크림에 이름, 그 아래 한 줄 소개와 해시태그.
+ *   4. 로그인 진입로가 항상 보이는 자리에 상주한다(사이드바 하단 / 좁은 화면 상단바).
+ *   5. **앱으로 들어가는 문이 따로 없다.** 사이드바·탭·레일이 로그아웃 상태에서도 다 서 있고,
+ *      누르는 순간 세션이 생긴다. 그래서 이 화면은 랜딩이면서 앱의 첫 화면이다.
+ *
+ * 차이도 하나 있다. 레퍼런스 카드는 정지 이미지지만 우리는 캐릭터마다 프로필 영상이
+ * 있어서 호버에 영상이 돈다. 터치에는 호버가 없으므로 사진만으로 카드가 완결되게 두고
+ * 영상은 얹기만 한다.
+ *
+ * 랜딩도 전역 테마 토큰을 그대로 따른다. 사이드바와 모바일 상단바의 테마 토글로 바꾼
+ * 선택이 피드·카드·푸터까지 한 번에 이어진다.
+ */
+
+.lp {
+  --lp-bar-h: 56px;
+  --lp-radius: 16px;
+
+  display: flex;
+  min-height: 100dvh;
+  background: var(--background);
+  color: var(--primary-text);
+}
+
+/* 사이드바 오른쪽 본문. 좁은 화면에서는 사이드바가 없어 이게 전부다. */
+.lp-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-bottom: calc(64px + env(safe-area-inset-bottom)); /* 하단 탭바 자리 */
+}
+
+/* 앱 셸은 캔버스가 안에서 스크롤하지만 랜딩은 페이지가 통째로 구른다.
+   사이드바는 그동안 제자리에 서 있어야 한다. */
+.lp .sidebar {
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+}
+
+.lp-wrap {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+/* ---------------- 상단바 ---------------- */
+
+.lp-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: var(--lp-bar-h);
+  display: flex;
+  align-items: center;
+  background: color-mix(in srgb, var(--background) 82%, transparent);
+  backdrop-filter: saturate(140%) blur(14px);
+  -webkit-backdrop-filter: saturate(140%) blur(14px);
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.lp-bar--stuck {
+  border-bottom-color: var(--border);
+  background: color-mix(in srgb, var(--background) 94%, transparent);
+}
+
+.lp-bar__inner {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.lp-brand {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--primary-text);
+  flex: none;
+}
+
+.lp-brand span {
+  color: var(--romance);
+}
+
+.lp-bar__login {
+  margin-left: auto;
+  padding: 8px 12px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--secondary-text);
+}
+
+.lp-bar__theme {
+  width: 50px;
+  height: 38px;
+  margin-left: auto;
+  border-radius: var(--r-pill);
+}
+
+.lp-bar__theme .theme-toggle__label {
+  display: none;
+}
+
+.lp-bar__theme .theme-toggle__switch {
+  width: 46px;
+  flex-basis: 46px;
+}
+
+.lp-bar__theme[aria-pressed='true'] .theme-toggle__knob {
+  transform: translateX(18px);
+}
+
+.lp-bar__theme + .lp-bar__login {
+  margin-left: 0;
+}
+
+.lp-bar__login:hover {
+  color: var(--primary-text);
+  background: var(--muted-fill);
+}
+
+/* ---------------- 이벤트·공지 배너 ---------------- */
+
+.lp-promos {
+  padding-top: 16px;
+}
+
+.lp-promos__viewport {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.lp-promos__track {
+  display: flex;
+  transition: transform 0.55s cubic-bezier(0.22, 0.72, 0.18, 1);
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.lp-promos__track.is-dragging {
+  transition: none;
+  cursor: grabbing;
+}
+
+.lp-promo {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  flex: 0 0 100%;
+  min-width: 0;
+  min-height: 280px;
+  padding: 36px 72px 40px 28px;
+  overflow: hidden;
+  text-align: left;
+  color: #fff;
+}
+
+.lp-promo[data-tone='rose'] {
+  background:
+    radial-gradient(circle at 83% 30%, rgba(255, 209, 226, 0.42), transparent 25%),
+    linear-gradient(120deg, #9f315b, #da567f 62%, #f191a9);
+}
+
+.lp-promo[data-tone='violet'] {
+  background:
+    radial-gradient(circle at 82% 28%, rgba(218, 202, 255, 0.4), transparent 25%),
+    linear-gradient(120deg, #4c357f, #7859bb 62%, #a78de0);
+}
+
+.lp-promo[data-tone='mint'] {
+  background:
+    radial-gradient(circle at 82% 30%, rgba(201, 255, 237, 0.34), transparent 25%),
+    linear-gradient(120deg, #176b5f, #29947f 62%, #63b9a4);
+}
+
+.lp-promo__copy {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.lp-promo__eyebrow {
+  margin-bottom: 7px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  opacity: 0.78;
+}
+
+.lp-promo__copy strong {
+  font-size: clamp(24px, 5vw, 38px);
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+
+.lp-promo__description {
+  max-width: 580px;
+  margin-top: 11px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.lp-promo__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 24px;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.lp-promo__art {
+  position: absolute;
+  right: -22px;
+  top: 50%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 168px;
+  height: 168px;
+  border-radius: 48px;
+  color: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.13);
+  border: 1px solid rgba(255, 255, 255, 0.17);
+  box-shadow: 0 20px 50px rgba(34, 13, 27, 0.22);
+  transform: translateY(-50%) rotate(8deg);
+  opacity: 0.72;
+}
+
+.lp-promos__arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 4;
+  display: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin-top: -19px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(10px);
+}
+
+.lp-promos__arrow--prev {
+  left: 14px;
+}
+
+.lp-promos__arrow--next {
+  right: 14px;
+}
+
+.lp-promos__dots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+
+.lp-promos__dots button {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.42);
+  transition: width 0.2s ease, background 0.2s ease;
+}
+
+.lp-promos__dots button.is-active {
+  width: 18px;
+  background: #fff;
+}
+
+/* ---------------- 피드 머리 ---------------- */
+
+.lp-feed {
+  padding-top: 24px;
+}
+
+.lp-feed__head h1 {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.lp-feed__head p {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--secondary-text);
+}
+
+/* ---------------- 태그 칩 (스티키) ---------------- */
+
+.lp-chips {
+  position: sticky;
+  top: var(--lp-bar-h);
+  z-index: 20;
+  margin-top: 14px;
+  padding: 10px 0;
+  background: color-mix(in srgb, var(--background) 94%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.lp-chips__row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  /* 오른쪽 끝을 흐려서 "더 있다"를 알린다. 칩 줄은 태그 수만큼 길어져 늘 잘린다. */
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+
+.lp-chips__row::-webkit-scrollbar {
+  display: none;
+}
+
+.lp-chip {
+  flex: none;
+  padding: 8px 14px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--secondary-text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.lp-chip:hover {
+  color: var(--primary-text);
+}
+
+.lp-chip[aria-selected='true'] {
+  color: #fff;
+  background: var(--primary-text);
+  border-color: var(--primary-text);
+}
+
+/* 다크에서 선택 칩은 흰 알약이 된다 — 글자는 배경색으로 뒤집는다. */
+[data-theme='dark'] .lp-chip[aria-selected='true'] {
+  color: var(--background);
+}
+
+/* ---------------- 격자 ---------------- */
+
+.lp-grid {
+  margin-top: 6px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+}
+
+/* ---------------- 카드 ---------------- */
+
+.lp-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-radius: var(--lp-radius);
+  background: transparent;
+  transition: transform 0.16s ease;
+}
+
+.lp-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.lp-card:disabled {
+  opacity: 0.6;
+}
+
+.lp-card:focus-visible {
+  outline: 2px solid var(--romance);
+  outline-offset: 3px;
+}
+
+.lp-card__cover {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--lp-radius);
+  overflow: hidden;
+  background: var(--surface);
+  isolation: isolate;
+}
+
+.lp-card__photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lp-card__initial {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 40px;
+  font-weight: 800;
+  color: var(--secondary-text);
+}
+
+/* 호버 영상은 사진 위에 페이드로 겹친다. 첫 프레임이 늦게 와도 사진이 뒤를 받친다. */
+.lp-card__video {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.lp-card__video[data-visible='true'] {
+  opacity: 1;
+}
+
+.lp-card__badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px 4px 6px;
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--on-image-fill);
+  border: 1px solid var(--on-image-stroke);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  text-shadow: var(--shadow-onimage);
+}
+
+.lp-card__badge .material-symbols-rounded {
+  font-size: 14px;
+}
+
+.lp-card__scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 2;
+  padding: 28px 12px 12px;
+  background: var(--scrim-bottom);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  pointer-events: none;
+}
+
+.lp-card__name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: var(--shadow-onimage);
+}
+
+.lp-card__meta {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.78);
+  text-shadow: var(--shadow-onimage);
+  /* "24 · 패션 스타일리스트 (프리랜서)" 처럼 긴 직업은 2줄로 접히면서 옆 카드와
+     이름 높이가 어긋난다. 스크림은 한 줄까지만 받는다. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 커서가 있는 기기에서만 뜨는 진입 안내. 터치에서는 카드 전체가 이미 버튼이다. */
+.lp-card__hover-cta {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  padding: 5px 10px;
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--romance);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  pointer-events: none;
+}
+
+.lp-card__body {
+  padding: 10px 2px 0;
+}
+
+.lp-card__desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--secondary-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.lp-card__tags {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--romance) 78%, var(--secondary-text));
+  max-height: 18px;
+  overflow: hidden;
+}
+
+/* ---------------- 스켈레톤 ---------------- */
+
+.lp-card--skeleton .lp-card__cover {
+  background: var(--muted-fill);
+  animation: lp-pulse 1.4s ease-in-out infinite;
+}
+
+.lp-sk {
+  display: block;
+  height: 10px;
+  margin-top: 8px;
+  border-radius: 5px;
+  background: var(--muted-fill);
+  animation: lp-pulse 1.4s ease-in-out infinite;
+}
+
+.lp-sk--short {
+  width: 55%;
+}
+
+@keyframes lp-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* ---------------- 비어 있음 / 오류 ---------------- */
+
+.lp-empty {
+  margin-top: 8px;
+  padding: 44px 20px;
+  border: 1px dashed var(--border);
+  border-radius: var(--lp-radius);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.lp-empty strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.lp-empty span {
+  font-size: 13px;
+  color: var(--secondary-text);
+}
+
+.lp-empty button {
+  margin-top: 6px;
+  padding: 9px 18px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--primary-text);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.lp-empty button:hover {
+  background: var(--surface-raised);
+}
+
+/* ---------------- 아래 설명 구간 ---------------- */
+
+.lp-section {
+  padding: 56px 0 0;
+}
+
+.lp-section h2 {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.lp-section__lead {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--secondary-text);
+}
+
+.lp-steps {
+  margin-top: 18px;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 1fr;
+}
+
+.lp-step {
+  padding: 18px;
+  border-radius: var(--lp-radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.lp-step b {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--romance);
+}
+
+.lp-step h3 {
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.lp-step p {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--secondary-text);
+}
+
+.lp-notice {
+  margin-top: 16px;
+  padding: 18px;
+  border-radius: var(--lp-radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lp-notice p {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--secondary-text);
+}
+
+.lp-notice b {
+  color: var(--primary-text);
+}
+
+/* ---------------- 푸터 ---------------- */
+
+.lp-footer {
+  margin-top: 56px;
+  padding: 26px 0 32px;
+  border-top: 1px solid var(--border);
+}
+
+.lp-support {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.lp-support__tag {
+  flex: none;
+  padding: 5px 10px;
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--secondary-text);
+  border: 1px solid var(--border);
+}
+
+.lp-support b {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.lp-support small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--secondary-text);
+}
+
+.lp-foot {
+  margin-top: 20px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--secondary-text);
+}
+
+.lp-foot a:hover {
+  color: var(--primary-text);
+}
+
+/* ---------------- 숏츠 레일 ---------------- */
+
+/*
+ * 베이비챗·크랙의 가로 레일. 앱의 숏츠 탭을 랜딩에 펼쳐 놓은 자리다.
+ * 격자로 깔면 캐릭터 격자와 구분이 안 가서 가로 스크롤로 성격을 다르게 준다.
+ */
+.lp-rail {
+  padding-top: 44px;
+}
+
+.lp-rail__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lp-rail__head h2 {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.lp-rail__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--secondary-text);
+}
+
+.lp-rail__more:hover {
+  color: var(--primary-text);
+}
+
+.lp-rail__row {
+  margin-top: 14px;
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+}
+
+.lp-rail__row::-webkit-scrollbar {
+  display: none;
+}
+
+.lp-short {
+  position: relative;
+  flex: none;
+  width: 132px;
+  aspect-ratio: 9 / 16;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface);
+  scroll-snap-align: start;
+  transition: transform 0.16s ease;
+}
+
+.lp-short:hover {
+  transform: translateY(-2px);
+}
+
+.lp-short:focus-visible {
+  outline: 2px solid var(--romance);
+  outline-offset: 3px;
+}
+
+.lp-short__cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lp-short__video {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.lp-short__video[data-visible='true'] {
+  opacity: 1;
+}
+
+.lp-short__play {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--on-image-fill);
+  border: 1px solid var(--on-image-stroke);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.lp-short__name {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 20px 10px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: var(--shadow-onimage);
+  background: var(--scrim-bottom);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------------- 하단 탭바 (좁은 화면) ---------------- */
+
+/*
+ * 앱의 BottomTabBar 와 같은 탭 구성(`appNavigation.ts`)이다. 예전에는 이 자리에
+ * "앱 열기" 버튼 하나가 있었는데, 그러면 랜딩과 앱이 문 하나로 갈린다. 레퍼런스
+ * 셋 다 그 문이 없다 — 탭이 곧 입구고, 누르는 순간 게스트 세션이 발급된다.
+ */
+.lp-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  height: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: color-mix(in srgb, var(--background) 90%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid var(--border);
+}
+
+.lp-tabbar__item {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--secondary-text);
+}
+
+.lp-tabbar__item:disabled {
+  opacity: 0.5;
+}
+
+.lp-tabbar__item:hover:not(:disabled) {
+  color: var(--primary-text);
+}
+
+/* 홈 탭은 이 화면 자체라 항상 켜져 있다. */
+.lp-tabbar__item[aria-current='page'] {
+  color: var(--primary-text);
+}
+
+/* ---------------- 반응형 ---------------- */
+
+@media (min-width: 640px) {
+  .lp-wrap {
+    padding: 0 24px;
+  }
+
+  .lp-grid {
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 20px;
+  }
+
+  .lp-feed__head h1 {
+    font-size: 26px;
+  }
+
+  .lp-promo {
+    min-height: 340px;
+    padding: 54px 220px 58px 56px;
+  }
+
+  .lp-promo__description {
+    font-size: 15px;
+  }
+
+  .lp-promo__art {
+    right: 72px;
+    width: 190px;
+    height: 190px;
+    opacity: 1;
+  }
+
+  .lp-steps {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+}
+
+@media (min-width: 640px) {
+  .lp-short {
+    width: 150px;
+  }
+}
+
+/* 사이드바가 서는 폭. 상단바와 탭바는 사이드바가 그 일을 대신하므로 사라진다. */
+@media (min-width: 1024px) {
+  .lp-bar,
+  .lp-tabbar {
+    display: none;
+  }
+
+  .lp-main {
+    padding-bottom: 0;
+  }
+
+  /* 상단바가 없으니 칩 줄이 화면 맨 위에 붙는다. */
+  .lp-chips {
+    top: 0;
+  }
+
+  .lp-feed {
+    padding-top: 32px;
+  }
+
+  .lp-promos {
+    padding-top: 36px;
+  }
+
+  .lp-promos__arrow {
+    display: grid;
+    opacity: 0;
+    transition: opacity 0.16s ease, background 0.16s ease;
+  }
+
+  .lp-promos__viewport:hover .lp-promos__arrow,
+  .lp-promos__arrow:focus-visible {
+    opacity: 1;
+  }
+
+  .lp-promos__arrow:hover {
+    background: rgba(0, 0, 0, 0.42);
+  }
+
+  .lp-section {
+    padding-top: 72px;
+  }
+}
+
+/* 커서가 있는 기기에서만 호버 CTA 를 띄운다. 터치에서는 :hover 가 눌린 뒤에도 남는다. */
+@media (hover: hover) and (pointer: fine) {
+  .lp-card:hover:not(:disabled) .lp-card__hover-cta {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-card,
+  .lp-card__video,
+  .lp-card__hover-cta,
+  .lp-bar {
+    transition: none;
+  }
+
+  .lp-promos__track,
+  .lp-promos__dots button {
+    transition: none;
+  }
+
+  .lp-card:hover:not(:disabled) {
+    transform: none;
+  }
+
+  .lp-card--skeleton .lp-card__cover,
+  .lp-sk {
+    animation: none;
+  }
+}

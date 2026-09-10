@@ -32,8 +32,8 @@
 
 .profile__hero {
   position: relative;
-  /* 히어로를 살짝 줄여 하단에 게시글이 미리 보이도록 → 자연스러운 스크롤 유도 */
-  height: calc(100dvh - 40px);
+  /* 원래의 큰 프로필 사진 비율은 유지하되, 아래 게시물은 첫 줄의 일부만 살짝 보인다. */
+  height: max(520px, calc(100dvh - clamp(112px, 16dvh, 150px)));
   overflow: hidden;
 }
 
@@ -264,6 +264,36 @@
   margin-top: 10px;
 }
 
+.profile__scroll-cue {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 30px;
+  margin-top: 5px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.7);
+}
+
+.profile__scroll-cue .ms {
+  animation: profile-scroll-cue 1.6s ease-in-out infinite;
+}
+
+@keyframes profile-scroll-cue {
+  0%,
+  100% {
+    transform: translateY(-1px);
+  }
+
+  50% {
+    transform: translateY(3px);
+  }
+}
+
 .profile__cost {
   display: inline-flex;
   align-items: center;
@@ -329,6 +359,11 @@
 /* ---------- 게시물 ---------- */
 
 .profile__feed {
+  position: relative;
+  z-index: 2;
+  margin-top: -10px;
+  padding-top: 10px;
+  border-radius: 20px 20px 0 0;
   background: #000;
   padding-bottom: 32px;
 }
@@ -397,6 +432,37 @@
   aspect-ratio: 1;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.06);
+}
+
+@media (min-width: 1024px) {
+  .profile__hero {
+    height: calc(100dvh - clamp(132px, 15dvh, 160px));
+  }
+
+  .profile__hero-body {
+    bottom: 18px;
+    padding-right: 32px;
+    padding-left: 32px;
+  }
+
+  .profile__tabs {
+    padding-right: 24px;
+    padding-left: 24px;
+  }
+
+  .profile__feed-body {
+    padding-right: 24px;
+    padding-left: 24px;
+  }
+
+  .profile__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .profile__tile {
+    border-radius: 12px;
+  }
 }
 
 .profile__tile-play {
@@ -575,6 +641,37 @@
   width: 40px;
   height: 40px;
   background: rgba(255, 255, 255, 0.18);
+}
+
+@media (min-width: 1024px) {
+  .flipcard {
+    width: auto;
+    height: min(720px, calc(100dvh - 96px));
+    max-width: calc(100vw - 120px);
+    max-height: none;
+    aspect-ratio: 345 / 560;
+    border-radius: 30px;
+  }
+
+  .flipcard__face {
+    border-radius: 30px;
+  }
+
+  .flipcard__caption h2 {
+    font-size: 34px;
+  }
+
+  .flipcard__face--intro {
+    padding: 38px;
+  }
+
+  .flipcard__intro-title {
+    font-size: 15px;
+  }
+
+  .flipcard__intro-body {
+    font-size: 18px;
+  }
 }
 
 

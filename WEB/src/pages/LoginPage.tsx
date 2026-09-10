@@ -26,7 +26,7 @@ export default function LoginPage() {
   const errorMessage = useAuthStore((state) => state.errorMessage)
   const continueAsGuest = useAuthStore((state) => state.continueAsGuest)
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle)
-  const loginWithKakao = useAuthStore((state) => state.loginWithKakao)
+  const loginWithKakaoCode = useAuthStore((state) => state.loginWithKakaoCode)
   const clearError = useAuthStore((state) => state.clearError)
 
   const googleSlot = useRef<HTMLDivElement | null>(null)
@@ -67,24 +67,23 @@ export default function LoginPage() {
     }
   }, [loginWithGoogle, navigate])
 
-  /* -------- 카카오: 돌아온 ?code= 를 토큰으로 바꾼다 -------- */
+  /* -------- 카카오: 돌아온 ?code= 를 검증한 뒤 서버 교환 엔드포인트로 보낸다 -------- */
   useEffect(() => {
     const code = searchParams.get('code')
     if (!code || !kakaoProvider.isConfigured()) return
 
+    const verifiedCode = kakaoProvider.consumeCallback(code, searchParams.get('state'))
     // 새로고침으로 같은 code 를 두 번 쓰지 않게 주소부터 지운다.
     setSearchParams({}, { replace: true })
+    if (!verifiedCode) return
     setKakaoBusy(true)
 
-    void kakaoProvider
-      .exchangeCode(code, searchParams.get('state'))
-      .then(async (accessToken) => {
-        if (!accessToken) return
-        const ok = await loginWithKakao(accessToken)
+    void loginWithKakaoCode(verifiedCode, kakaoProvider.redirectUri())
+      .then((ok) => {
         if (ok) navigate('/explore', { replace: true })
       })
       .finally(() => setKakaoBusy(false))
-  }, [searchParams, setSearchParams, loginWithKakao, navigate])
+  }, [searchParams, setSearchParams, loginWithKakaoCode, navigate])
 
   const onGuest = useCallback(() => {
     clearError()
@@ -113,9 +112,18 @@ export default function LoginPage() {
           aria-hidden="true"
         />
         <div className="login__scrim" />
+        <div className="login__visual-copy">
+          <span>AI CHARACTER EXPERIENCE</span>
+          <h2>화면 너머의 캐릭터와<br />진짜 대화를 시작하세요.</h2>
+          <p>기억이 이어지는 대화부터 몰입감 있는 영상통화까지.</p>
+        </div>
       </div>
 
       <div className="login__content">
+        <button type="button" className="login__home" onClick={() => navigate('/')}>
+          <Icon name="arrow_back" size={17} />
+          홈으로
+        </button>
         <div className="spacer" />
 
         <div className="login__brand">

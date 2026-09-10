@@ -88,3 +88,31 @@
   line-height: 1.7;
   color: var(--secondary-text);
 }
+
+@media (min-width: 1024px) {
+  .search__bar-row {
+    padding: 28px 32px 18px;
+  }
+
+  .search__field {
+    height: 50px;
+    border-radius: 16px;
+  }
+
+  .search__recents {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 12px 32px 32px;
+  }
+
+  .search__recents h2 {
+    grid-column: 1 / -1;
+    margin-bottom: 4px;
+    font-size: 16px;
+  }
+
+  .search__no-result {
+    padding-top: 140px;
+  }
+}

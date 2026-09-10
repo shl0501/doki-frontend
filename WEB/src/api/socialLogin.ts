@@ -147,11 +147,11 @@ const KAKAO_STATE_KEY = 'dokilabs.kakaoState'
 /**
  * 카카오는 두 걸음이다.
  *   ① `Kakao.Auth.authorize` 가 카카오로 보냈다가 `?code=` 를 달고 돌아온다.
- *   ② 그 code 를 kauth 토큰 엔드포인트에서 access_token 으로 바꾼다.
+ *   ② 그 code 를 우리 API로 보내면 서버가 access_token 으로 바꾼다.
  *
- * ②를 브라우저에서 하는 이유는 이 앱에 자체 백엔드 콜백이 없어서다. JS 키로 여는
- * public client 흐름이라 client_secret 이 필요 없다(개발자콘솔에서 secret 을
- * '사용 안 함'으로 둬야 한다 — 켜져 있으면 이 교환이 401 로 막힌다).
+ * 카카오 공식 흐름상 SDK 초기화·인가 요청에는 JavaScript 키를, 토큰 교환에는 REST API
+ * 키를 쓴다. 따라서 브라우저는 인가 코드까지만 다루고 REST API 키·Client secret 은
+ * 백엔드 환경 변수에만 둔다.
  *
  * 로그아웃은 우리 세션(localStorage)만 지운다. kauth.kakao.com 의 카카오계정 쿠키는
  * 카카오 것이라 우리가 못 지우고, 그게 남아 있으면 `authorize` 가 화면 없이 같은 계정으로
@@ -161,7 +161,7 @@ const KAKAO_STATE_KEY = 'dokilabs.kakaoState'
  */
 export const kakaoProvider: SocialProvider & {
   authorize: () => Promise<void>
-  exchangeCode: (code: string, state: string | null) => Promise<string | null>
+  consumeCallback: (code: string, state: string | null) => string | null
   redirectUri: () => string
 } = {
   id: 'kakao',
@@ -181,7 +181,7 @@ export const kakaoProvider: SocialProvider & {
     try {
       window.sessionStorage.setItem(KAKAO_STATE_KEY, state)
     } catch {
-      /* 저장 못 해도 흐름은 이어진다 — 검증만 건너뛴다 */
+      /* 저장할 수 없으면 돌아온 콜백을 신뢰할 수 없어 로그인은 안전하게 중단된다. */
     }
     kakao.Auth.authorize({
       redirectUri: kakaoProvider.redirectUri(),
@@ -190,9 +190,7 @@ export const kakaoProvider: SocialProvider & {
     })
   },
 
-  exchangeCode: async (code, state) => {
-    if (!KAKAO_JS_KEY) return null
-
+  consumeCallback: (code, state) => {
     let expected: string | null = null
     try {
       expected = window.sessionStorage.getItem(KAKAO_STATE_KEY)
@@ -200,22 +198,9 @@ export const kakaoProvider: SocialProvider & {
     } catch {
       expected = null
     }
-    if (expected && state && expected !== state) return null
-
-    const body = new URLSearchParams({
-      grant_type: 'authorization_code',
-      client_id: KAKAO_JS_KEY,
-      redirect_uri: kakaoProvider.redirectUri(),
-      code,
-    })
-
-    const response = await fetch('https://kauth.kakao.com/oauth/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' },
-      body,
-    })
-    if (!response.ok) return null
-    const payload = (await response.json()) as { access_token?: string }
-    return payload.access_token ?? null
+    // 인가 요청을 시작한 같은 탭에서 돌아온 콜백만 받는다. 토큰 교환은 REST API 키가
+    // 필요한 서버가 맡고, JavaScript 키 외의 카카오 자격 증명은 브라우저에 싣지 않는다.
+    if (!expected || !state || expected !== state) return null
+    return code
   },
 }

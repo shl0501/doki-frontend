@@ -58,6 +58,10 @@
   /* ---- 레이아웃 ---- */
   --canvas-width: 430px;
   --tabbar-height: 62px;
+  /* 데스크톱 왼쪽 네비. 좁은 화면에서는 셸이 아예 안 그린다. */
+  --sidebar-width: 280px;
+  /* 넓은 화면에서 본문이 퍼지는 한계. 세로 미디어 화면은 canvas-width 를 그대로 쓴다. */
+  --content-width: 1040px;
 
   /* ---- 온-이미지 표면 (DESIGN.md 1.1 말미 — 사진/영상 위라 테마 무관) ---- */
   --on-image-fill: rgba(0, 0, 0, 0.32);

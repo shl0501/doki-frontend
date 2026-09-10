@@ -5,6 +5,10 @@
   overflow: hidden;
 }
 
+.explore__web-nav {
+  display: none;
+}
+
 /* ---------- deck ---------- */
 
 .swipe-deck {
@@ -207,4 +211,46 @@
 
 .swipe-deck__overlay .explore__info button {
   pointer-events: auto;
+}
+
+@media (min-width: 1024px) {
+  .app-canvas--explore .app-screen--immersive > .explore {
+    overflow: visible;
+  }
+
+  .explore .swipe-deck {
+    overflow: hidden;
+    border-radius: inherit;
+  }
+
+  .explore__web-nav {
+    position: absolute;
+    inset: 50% -72px auto;
+    z-index: 8;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+    transform: translateY(-50%);
+  }
+
+  .explore__web-nav button {
+    display: grid;
+    place-items: center;
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.32);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    pointer-events: auto;
+    transition: transform 0.16s ease, background 0.16s ease;
+  }
+
+  .explore__web-nav button:hover {
+    background: rgba(0, 0, 0, 0.56);
+    transform: scale(1.06);
+  }
 }

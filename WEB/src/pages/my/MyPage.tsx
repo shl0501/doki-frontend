@@ -25,11 +25,8 @@ import './MyPage.css'
  * MY 탭. iOS `SettingsView` 대응.
  *
  * 크레딧 잔액은 `/members/me` 가 유일한 출처다 — 별도 credits API 는 iOS 도 안 쓴다.
- * 멤버십 배너 문구·가격은 서버 app_config 가 원본이고, 충전 시트·설정 메뉴는 SampleData 목업,
- * 모닝콜은 로컬 저장이다.
- *
- * 결제가 없는 동안(PAYMENTS_ENABLED=false) 멤버십 배너는 감추고 크레딧 칩은 잔액만 보여 준다 —
- * 크레딧은 출석으로도 쌓이니 잔액 자체는 지금도 뜻이 있다(iOS 6f45573).
+ * 멤버십 배너 문구·가격은 서버 app_config 가 원본이고, 결제 주문·검증은 paymentApi가 맡는다.
+ * PAYMENTS_ENABLED는 PG 장애·심사 중 결제 진입점을 한 번에 감추는 긴급 중단 스위치다.
  *
  * 게스트에게는 이 탭에 보여 줄 것이 없다. 좋아요·관심 캐릭터·멤버십은 전부 계정에 매달린
  * 것이라, 빈 목록을 늘어놓으면 기능이 고장난 것처럼 보인다. 대신 왜 비어 있는지와 무엇을
@@ -366,6 +363,7 @@ function MemberBody() {
                 // 설정 상세의 '고객센터'와 같은 화면을 연다 — 두 자리가 같은 일을 하는데 한쪽만
                 // 열리면 눌러 본 사람은 고장으로 읽는다(iOS 898f5db).
                 if (item.title === '고객문의') setShowSupport(true)
+                if (item.title === '결제 내역') navigate('/my/payments')
               }}
             >
               <span className="my__menu-icon">
@@ -385,7 +383,9 @@ function MemberBody() {
         open={showRecharge}
         balance={creditBalance}
         onClose={() => setShowRecharge(false)}
-        onPurchase={(credits) => setCreditBalance((value) => value + credits)}
+        onPurchased={(payment) => {
+          if (payment.credit_balance != null) setCreditBalance(payment.credit_balance)
+        }}
       />
       <SupportSheet open={showSupport} onClose={() => setShowSupport(false)} />
 

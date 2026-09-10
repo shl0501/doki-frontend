@@ -1,47 +1,180 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ApiError } from '../../api/client'
+import { paymentApi, type PaymentCompletion, type PaymentOrder } from '../../api/paymentApi'
 import { Sheet } from '../../components/Sheet'
-import { buildCreditPackages } from '../../config/sampleData'
+import { buildCreditPackages, type CreditPackage } from '../../config/sampleData'
 import { formatNumber } from '../../domain/korean'
+import { pendingFlow } from '../../payments/pendingFlow'
+import { requestCreditPayment } from '../../payments/portOneClient'
 import { useRemoteConfigStore } from '../../stores/remoteConfigStore'
 import './RechargeSheet.css'
 
-/**
- * 크레딧 충전 시트. iOS `SettingsView.rechargeSheet` 대응.
- *
- * **결제는 붙어 있지 않다.** iOS 도 카드를 누르면 로컬 잔액만 올린다 —
- * 실제 결제 흐름이 생기면 `onPurchase` 만 그 호출로 바꾸면 화면은 그대로다.
- */
 interface RechargeSheetProps {
   open: boolean
   balance: number
   onClose: () => void
-  onPurchase: (credits: number) => void
+  onPurchased: (payment: PaymentCompletion) => void
 }
 
-export function RechargeSheet({ open, balance, onClose, onPurchase }: RechargeSheetProps) {
-  // 패키지 크레딧·가격은 서버 app_config(price.credit_package_*)가 원본이다.
+type CheckoutState = 'selecting' | 'confirming' | 'paying' | 'success'
+
+export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeSheetProps) {
+  const navigate = useNavigate()
   const configValues = useRemoteConfigStore((state) => state.values)
   const creditPackages = useMemo(() => buildCreditPackages(configValues), [configValues])
-  return (
-    <Sheet open={open} onClose={onClose} title="크레딧 충전" detent="medium">
-      <div className="recharge">
-        <p className="recharge__balance">보유 {formatNumber(balance)} 크레딧</p>
+  const [selected, setSelected] = useState<CreditPackage | null>(null)
+  const [order, setOrder] = useState<PaymentOrder | null>(null)
+  const [agreed, setAgreed] = useState(false)
+  const [checkoutState, setCheckoutState] = useState<CheckoutState>('selecting')
+  const [error, setError] = useState<string | null>(null)
+  const [requiresIdentity, setRequiresIdentity] = useState(false)
 
-        <div className="recharge__grid">
-          {creditPackages.map((pack) => (
-            <button
-              key={pack.id}
-              type="button"
-              className="recharge__card"
-              onClick={() => onPurchase(pack.credits)}
-            >
-              <strong>{formatNumber(pack.credits)}</strong>
-              <span className="recharge__unit">크레딧</span>
-              <span className="recharge__price">{pack.price}</span>
-              {pack.badge && <span className="recharge__badge">{pack.badge}</span>}
+  const close = () => {
+    if (checkoutState === 'paying') return
+    setSelected(null)
+    setOrder(null)
+    setAgreed(false)
+    setCheckoutState('selecting')
+    setError(null)
+    setRequiresIdentity(false)
+    onClose()
+  }
+
+  const choose = async (pack: CreditPackage) => {
+    setSelected(pack)
+    setOrder(null)
+    setAgreed(false)
+    setError(null)
+    setRequiresIdentity(false)
+    setCheckoutState('confirming')
+    if (pack.priceWon <= 0 || pack.credits <= 0) {
+      setError('상품 가격 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
+      return
+    }
+    try {
+      const created = await paymentApi.createOrder(pack.productId)
+      pendingFlow.savePayment(created)
+      setOrder(created)
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.code === 'IDENTITY_VERIFICATION_REQUIRED') {
+        setRequiresIdentity(true)
+      }
+      setError(cause instanceof Error ? cause.message : '주문 정보를 만들지 못했습니다.')
+    }
+  }
+
+  const pay = async () => {
+    if (!selected || !order || !agreed || checkoutState === 'paying') return
+    setCheckoutState('paying')
+    setError(null)
+    setRequiresIdentity(false)
+    try {
+      const result = await requestCreditPayment(order)
+      if (result === 'redirected') return
+
+      const completion = await paymentApi.complete(order.payment_id)
+      if (completion.status !== 'paid') {
+        setError(completion.message ?? '결제를 확인하고 있습니다. 결제 내역에서 다시 확인해 주세요.')
+        setCheckoutState('confirming')
+        return
+      }
+      pendingFlow.clearPayment(order.payment_id)
+      onPurchased(completion)
+      setCheckoutState('success')
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.code === 'IDENTITY_VERIFICATION_REQUIRED') {
+        setRequiresIdentity(true)
+      }
+      setError(cause instanceof Error ? cause.message : '결제를 시작하지 못했습니다.')
+      setCheckoutState('confirming')
+    }
+  }
+
+  return (
+    <Sheet
+      open={open}
+      onClose={close}
+      title={checkoutState === 'selecting' ? '크레딧 충전' : checkoutState === 'success' ? '충전 완료' : '결제 확인'}
+      detent={checkoutState === 'selecting' ? 'medium' : 'large'}
+    >
+      <div className="recharge">
+        {checkoutState === 'selecting' ? (
+          <>
+            <p className="recharge__balance">보유 {formatNumber(balance)} 크레딧</p>
+            <div className="recharge__grid">
+              {creditPackages.map((pack) => (
+                <button
+                  key={pack.id}
+                  type="button"
+                  className="recharge__card"
+                  disabled={pack.priceWon <= 0 || pack.credits <= 0}
+                  onClick={() => void choose(pack)}
+                >
+                  <strong>{formatNumber(pack.credits)}</strong>
+                  <span className="recharge__unit">크레딧</span>
+                  <span className="recharge__price">{pack.priceWon > 0 ? pack.price : '가격 준비 중'}</span>
+                  {pack.badge && <span className="recharge__badge">{pack.badge}</span>}
+                </button>
+              ))}
+            </div>
+          </>
+        ) : checkoutState === 'success' && selected ? (
+          <div className="recharge__success">
+            <span>✓</span>
+            <h3>{formatNumber(selected.credits)} 크레딧 충전 완료</h3>
+            <p>새 잔액은 서버 확인 후 MY 화면에 반영됩니다.</p>
+            <button type="button" className="recharge__primary" onClick={close}>확인</button>
+          </div>
+        ) : selected ? (
+          <div className="recharge__checkout">
+            <button type="button" className="recharge__back" disabled={checkoutState === 'paying'} onClick={() => setCheckoutState('selecting')}>
+              다른 상품 선택
             </button>
-          ))}
-        </div>
+
+            <div className="recharge__order">
+              <div><span>상품</span><strong>{formatNumber(selected.credits)} 크레딧</strong></div>
+              <div>
+                <span>결제 금액</span>
+                <strong>{order ? `${order.total_amount.toLocaleString('ko-KR')}원` : '확인 중…'}</strong>
+              </div>
+            </div>
+
+            <div className="recharge__policy">
+              <h3>구매 전 확인해 주세요</h3>
+              <ul>
+                <li>크레딧은 디지털 콘텐츠 이용 시 차감됩니다.</li>
+                <li>미사용 크레딧은 결제 내역에서 환불을 신청할 수 있습니다.</li>
+                <li>일부 사용한 경우 사용분을 제외하고 환불될 수 있습니다.</li>
+              </ul>
+            </div>
+
+            <label className="recharge__agree">
+              <input type="checkbox" checked={agreed} disabled={checkoutState === 'paying'} onChange={(event) => setAgreed(event.target.checked)} />
+              <span><b>(필수)</b> 상품 내용과 결제·환불 조건을 확인했습니다.</span>
+            </label>
+
+            {error && <p className="recharge__error" role="alert">{error}</p>}
+            {requiresIdentity && (
+              <button
+                type="button"
+                className="recharge__verify"
+                onClick={() => { close(); navigate('/identity-verification?returnTo=/my') }}
+              >
+                본인인증 하러 가기
+              </button>
+            )}
+
+            <button type="button" className="recharge__primary" disabled={!order || !agreed || checkoutState === 'paying'} onClick={() => void pay()}>
+              {checkoutState === 'paying'
+                ? '결제 확인 중…'
+                : order
+                  ? `${order.total_amount.toLocaleString('ko-KR')}원 결제하기`
+                  : '주문 확인 중…'}
+            </button>
+            <p className="recharge__secure">결제 정보는 도키랩스에 저장되지 않으며 포트원·KCP 보안창에서 처리됩니다.</p>
+          </div>
+        ) : null}
       </div>
     </Sheet>
   )

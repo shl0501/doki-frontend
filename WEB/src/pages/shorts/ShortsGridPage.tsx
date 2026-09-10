@@ -33,6 +33,13 @@ interface LoopedTile {
   item: ShortItem
 }
 
+interface GridMetrics {
+  cellWidth: number
+  columnCount: number
+  gap: number
+  usesWebRatio: boolean
+}
+
 export default function ShortsGridPage() {
   const navigate = useNavigate()
   const items = useGlobalShortsStore((state) => state.items)
@@ -42,7 +49,12 @@ export default function ShortsGridPage() {
   const loadMore = useGlobalShortsStore((state) => state.loadMore)
 
   const [cycles, setCycles] = useState(1)
-  const [cellWidth, setCellWidth] = useState(0)
+  const [metrics, setMetrics] = useState<GridMetrics>({
+    cellWidth: 0,
+    columnCount: SHORTS_GRID_COLUMNS,
+    gap: SHORTS_GRID_GAP_PX,
+    usesWebRatio: false,
+  })
   const root = useRef<HTMLDivElement | null>(null)
   const tailSentinel = useRef<HTMLElement | null>(null)
 
@@ -50,12 +62,17 @@ export default function ShortsGridPage() {
     void load()
   }, [load])
 
-  // 나머지가 남으면 마지막 열과 오른쪽 끝 사이에 실금이 생긴다. 내림으로 폭을 맞춘다.
+  // 모바일은 iOS와 같은 3열 masonry, 웹은 한 화면에 더 많이 보이는 4~5열 9:16 카드다.
   useEffect(() => {
     const node = root.current
     if (!node) return
-    const measure = () =>
-      setCellWidth(Math.floor((node.clientWidth - SHORTS_GRID_GAP_PX * (SHORTS_GRID_COLUMNS - 1)) / SHORTS_GRID_COLUMNS))
+    const measure = () => {
+      const usesWebRatio = node.clientWidth >= 680
+      const columnCount = node.clientWidth >= 900 ? 5 : usesWebRatio ? 4 : SHORTS_GRID_COLUMNS
+      const gap = usesWebRatio ? 12 : SHORTS_GRID_GAP_PX
+      const cellWidth = Math.floor((node.clientWidth - gap * (columnCount - 1)) / columnCount)
+      setMetrics({ cellWidth, columnCount, gap, usesWebRatio })
+    }
     const observer = new ResizeObserver(measure)
     observer.observe(node)
     measure()
@@ -70,15 +87,17 @@ export default function ShortsGridPage() {
 
   const layout = useMemo(
     () =>
-      cellWidth > 0
+      metrics.cellWidth > 0
         ? placeShortestColumn(tiles, {
-            cellWidth,
-            columnCount: SHORTS_GRID_COLUMNS,
-            gap: SHORTS_GRID_GAP_PX,
-            ratioOf: (tile) => tile.item.aspectRatio,
+            cellWidth: metrics.cellWidth,
+            columnCount: metrics.columnCount,
+            gap: metrics.gap,
+            // 데스크톱 목록은 원본 영상 크기와 무관하게 쇼츠 표준 세로 비율로 정돈한다.
+            heightScale: metrics.usesWebRatio ? 1 : undefined,
+            ratioOf: (tile) => metrics.usesWebRatio ? 9 / 16 : tile.item.aspectRatio,
           })
         : null,
-    [cellWidth, tiles],
+    [metrics, tiles],
   )
 
   // 끝에서 여섯 칸 앞에 닿으면 다음 장을 받아 두고, 서버가 끝이면 한 바퀴 더 붙인다.
@@ -97,11 +116,19 @@ export default function ShortsGridPage() {
 
   return (
     <div className="shorts-grid" data-theme="dark">
+      <header className="shorts-grid__header">
+        <div>
+          <span>SHORTS</span>
+          <h1>지금 올라온 쇼츠</h1>
+        </div>
+        <p>캐릭터들의 새로운 순간을 만나보세요.</p>
+      </header>
+
       {/* 폭이 0 이면 배치가 한 번 헛돈다 — 잰 뒤에 그린다. */}
-      <div className="shorts-grid__columns" ref={root}>
+      <div className="shorts-grid__columns" ref={root} style={{ gap: metrics.gap }}>
         {layout &&
           layout.columns.map((column, columnIndex) => (
-            <div key={columnIndex} className="shorts-grid__column">
+            <div key={columnIndex} className="shorts-grid__column" style={{ gap: metrics.gap }}>
               {column.map(({ item: tile, height }) => (
                 <button
                   key={tile.uid}
@@ -114,7 +141,7 @@ export default function ShortsGridPage() {
                   }
                   type="button"
                   className="shorts-grid__tile pressable"
-                  style={{ width: cellWidth, height }}
+                  style={{ width: metrics.cellWidth, height }}
                   onClick={() => navigate(`/shorts/player?start=${tile.item.id}`)}
                 >
                   {tile.item.isPhoto ? (

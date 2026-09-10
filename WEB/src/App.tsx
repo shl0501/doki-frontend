@@ -14,6 +14,7 @@ import { useTermsStore } from './stores/termsStore'
  * 라우트는 lazy chunk 로 나눈다. 통화 계층은 WebRTC·미디어 캐시까지 끌고 오므로
  * 첫 화면(로그인·탐색)에 그 무게를 얹지 않는다.
  */
+const LandingPage = lazy(() => import('./pages/LandingPage'))
 const LoginPage = lazy(() => import('./pages/LoginPage'))
 const TermsConsentPage = lazy(() => import('./pages/TermsConsentPage'))
 const ProfileSetupPage = lazy(() => import('./pages/ProfileSetupPage'))
@@ -31,6 +32,10 @@ const MyPage = lazy(() => import('./pages/my/MyPage'))
 const SettingsDetailPage = lazy(() => import('./pages/my/SettingsDetailPage'))
 const PlansPage = lazy(() => import('./pages/my/PlansPage'))
 const MorningCallPage = lazy(() => import('./pages/my/MorningCallPage'))
+const PaymentHistoryPage = lazy(() => import('./pages/payment/PaymentHistoryPage'))
+const PaymentReturnPage = lazy(() => import('./pages/payment/PaymentReturnPage'))
+const BillingReturnPage = lazy(() => import('./pages/payment/BillingReturnPage'))
+const IdentityVerificationPage = lazy(() => import('./pages/payment/IdentityVerificationPage'))
 const CallStagePickerPage = lazy(() => import('./pages/call/CallStagePickerPage'))
 const CallConnectingPage = lazy(() => import('./pages/call/CallConnectingPage'))
 const VideoCallPage = lazy(() => import('./pages/call/VideoCallPage'))
@@ -51,8 +56,15 @@ function ScreenFallback() {
 function RootGate({ children }: { children: React.ReactNode }) {
   const refreshConfig = useRemoteConfigStore((state) => state.refresh)
   const refreshTerms = useTermsStore((state) => state.refresh)
+  const bootstrap = useAuthStore((state) => state.bootstrap)
   const minVersion = useRemoteConfigStore((state) => state.values['web.min_version'] ?? '')
   const [configLoaded, setConfigLoaded] = useState(false)
+
+  // 세션 판정은 게이트 안이 아니라 여기서 한다. 공개 랜딩(`/`)이 AuthGate 바깥에
+  // 있어서, 아래에 두면 랜딩은 booting 에서 영영 안 벗어난다.
+  useEffect(() => {
+    bootstrap()
+  }, [bootstrap])
 
   useEffect(() => {
     let cancelled = false
@@ -94,7 +106,6 @@ function AuthGate() {
   const status = useAuthStore((state) => state.status)
   const member = useAuthStore((state) => state.member)
   const isNewUser = useAuthStore((state) => state.isNewUser)
-  const bootstrap = useAuthStore((state) => state.bootstrap)
   const refreshStages = useStageStore((state) => state.refresh)
   const requiresConsent = useConsentStore((state) => state.requiresConsent)
   const hydrateConsent = useConsentStore((state) => state.hydrate)
@@ -104,10 +115,6 @@ function AuthGate() {
   // 동의 완료·약관 버전 갱신 순간 다시 그려지도록 revision 을 구독한다.
   useConsentStore((state) => state.revision)
   const location = useLocation()
-
-  useEffect(() => {
-    bootstrap()
-  }, [bootstrap])
 
   useEffect(() => {
     if (status === 'guest' || status === 'member') void refreshStages()
@@ -174,11 +181,13 @@ export default function App() {
     <RootGate>
       <Suspense fallback={<div className="app-canvas center" />}>
         <Routes>
+          {/* 공개 웹사이트의 홈. 세션 유무와 관계없이 `/`는 항상 랜딩을 보여 주고,
+              사용자가 CTA를 눌렀을 때만 앱(`/explore` 이하)으로 들어간다. */}
+          <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
 
           <Route element={<AuthGate />}>
             <Route element={<AppShell />}>
-              <Route index element={<Navigate to="/explore" replace />} />
 
               <Route path="/explore" element={<ExplorePage />} />
 
@@ -202,6 +211,17 @@ export default function App() {
                 element={PAYMENTS_ENABLED ? <PlansPage /> : <Navigate to="/my" replace />}
               />
               <Route path="/my/morning-call" element={<MorningCallPage />} />
+              <Route
+                path="/my/payments"
+                element={PAYMENTS_ENABLED ? <PaymentHistoryPage /> : <Navigate to="/my" replace />}
+              />
+              <Route path="/payments/return" element={<PaymentReturnPage />} />
+              <Route path="/payments/billing-return" element={<BillingReturnPage />} />
+              <Route path="/identity-verification" element={<IdentityVerificationPage />} />
+              <Route
+                path="/identity-verification/return"
+                element={<IdentityVerificationPage returning />}
+              />
 
               <Route path="/call/:characterId/stage" element={<CallStagePickerPage />} />
               <Route path="/call/:characterId/connecting" element={<KeyedCallConnectingPage />} />

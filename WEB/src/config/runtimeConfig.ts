@@ -10,7 +10,14 @@
  * 허용 목록에도 넣어야 게시된다 — 이 파일은 브라우저에 공개되므로 공개 가능한 값만 둔다.
  */
 
-export const RUNTIME_CONFIG_KEYS = ['API_BASE_URL', 'GOOGLE_WEB_CLIENT_ID', 'KAKAO_JS_KEY'] as const
+export const RUNTIME_CONFIG_KEYS = [
+  'API_BASE_URL',
+  'GOOGLE_WEB_CLIENT_ID',
+  'KAKAO_JS_KEY',
+  'PORTONE_STORE_ID',
+  'PORTONE_PAYMENT_CHANNEL_KEY',
+  'PORTONE_IDENTITY_CHANNEL_KEY',
+] as const
 
 export type RuntimeConfigKey = (typeof RUNTIME_CONFIG_KEYS)[number]
 export type RuntimeConfig = Record<RuntimeConfigKey, string>
@@ -20,6 +27,9 @@ export const EMPTY_RUNTIME_CONFIG: RuntimeConfig = Object.freeze({
   API_BASE_URL: '',
   GOOGLE_WEB_CLIENT_ID: '',
   KAKAO_JS_KEY: '',
+  PORTONE_STORE_ID: '',
+  PORTONE_PAYMENT_CHANNEL_KEY: '',
+  PORTONE_IDENTITY_CHANNEL_KEY: '',
 })
 
 /**
