@@ -1,59 +1,15 @@
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from './Icon'
+import { APP_NAVIGATION_ITEMS, isNavigationItemActive } from './appNavigation'
 import './BottomTabBar.css'
 
 /**
  * 하단 탭바. DESIGN.md §2.2 / iOS `SharedComponents.CustomBottomBar`.
  *
- * 4탭: 탐색 / 숏츠 / 통화 / MY. 아이콘 위, 라벨 아래.
- * 활성 배경은 탐색·숏츠·MY 가 primaryText, **통화만 callGreen** 이다.
+ * 5탭: 홈 / 탐색 / 숏츠 / 통화 / MY. 아이콘 위, 라벨 아래.
+ * (홈은 공개 랜딩 `/` 다 — 로그아웃 상태에서도 열리는 화면이라 앱의 첫 칸이 된다.)
+ * 활성 배경은 홈·탐색·숏츠·MY 가 primaryText, **통화만 callGreen** 이다.
  */
-interface Tab {
-  id: string
-  title: string
-  icon: string
-  path: string
-  /** 이 탭에 속한 경로 접두어들 — 하위 화면에서도 탭이 켜져 보여야 한다. */
-  match: string[]
-  accent: string
-}
-
-const TABS: Tab[] = [
-  {
-    id: 'explore',
-    title: '탐색',
-    icon: 'explore',
-    path: '/explore',
-    // 검색은 탐색에서 열린다 — 그 화면에 있는 동안에도 탐색 탭이 켜져 있어야 한다.
-    match: ['/explore', '/search'],
-    accent: 'var(--primary-text)',
-  },
-  {
-    id: 'shorts',
-    title: '숏츠',
-    icon: 'smart_display',
-    path: '/shorts',
-    match: ['/shorts'],
-    accent: 'var(--primary-text)',
-  },
-  {
-    id: 'chat',
-    title: '통화',
-    icon: 'videocam',
-    path: '/chat',
-    match: ['/chat', '/following', '/call'],
-    accent: 'var(--call-green)',
-  },
-  {
-    id: 'my',
-    title: 'MY',
-    icon: 'person',
-    path: '/my',
-    match: ['/my'],
-    accent: 'var(--primary-text)',
-  },
-]
-
 export function BottomTabBar({ floating = false }: { floating?: boolean } = {}) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -61,10 +17,8 @@ export function BottomTabBar({ floating = false }: { floating?: boolean } = {}) 
   return (
     <nav className={`tabbar${floating ? ' tabbar--floating' : ''}`} aria-label="주요 메뉴">
       <div className="tabbar__card">
-        {TABS.map((tab) => {
-          const active = tab.match.some(
-            (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-          )
+        {APP_NAVIGATION_ITEMS.map((tab) => {
+          const active = isNavigationItemActive(tab, pathname)
           return (
             <button
               key={tab.id}

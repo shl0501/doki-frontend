@@ -348,3 +348,28 @@
   font-weight: 700;
   color: var(--accent-blue);
 }
+
+@media (min-width: 1024px) {
+  .chat-room__header {
+    padding: 13px 24px;
+  }
+
+  .chat-room__messages,
+  .chat-room__chips {
+    width: min(100%, 840px);
+    margin-inline: auto;
+  }
+
+  .chat-room__messages {
+    padding: 24px;
+  }
+
+  .bubble-col,
+  .bubble--draft {
+    max-width: 520px;
+  }
+
+  .chat-room__composer {
+    padding: 12px max(24px, calc((100% - 840px) / 2 + 24px)) 18px;
+  }
+}

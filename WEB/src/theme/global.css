@@ -108,6 +108,118 @@ p {
   }
 }
 
+/* ---------- 데스크톱 셸 ----------
+ * 좁은 화면에서는 `.app-frame` 이 아무것도 하지 않는다 — 캔버스 하나만 들어 있는 상자다.
+ * 1024px 부터 왼쪽에 사이드바가 서고 캔버스가 그 옆을 채운다.
+ *
+ * 폭을 두 갈래로 나눈다. 세로 미디어 화면(탐색·숏츠 플레이어·통화)은 폰 폭을 유지하고,
+ * 나머지는 content-width 까지 편다. 어느 쪽이든 비네트와 그림자는 걷는다 —
+ * 사이드바 옆에 그림자 진 카드가 떠 있으면 "웹 안의 폰"으로 되돌아간다. */
+.app-frame {
+  display: flex;
+  min-height: 100dvh;
+}
+
+@media (min-width: 1024px) {
+  body::before {
+    display: none;
+  }
+
+  .app-frame {
+    height: 100dvh;
+  }
+
+  .app-canvas {
+    flex: 1 1 auto;
+    box-shadow: none;
+    margin: 0;
+  }
+
+  .app-canvas--wide {
+    max-width: none;
+    align-items: stretch;
+    padding: 24px 30px;
+    background: var(--canvas-outside);
+  }
+
+  /* 본문을 화면 끝까지 늘리지 않는다. 한 줄이 1200px 를 넘으면 읽는 눈이 줄을 놓친다. */
+  .app-canvas--wide .app-screen > * {
+    width: min(100%, var(--content-width));
+    min-height: 100%;
+    margin-inline: auto;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    background: var(--background);
+    box-shadow: 0 16px 44px rgba(34, 45, 42, 0.08);
+  }
+
+  /* 세로 미디어는 폰 폭 그대로. 남는 자리는 배경으로 둔다. */
+  .app-canvas--phone {
+    max-width: none;
+    background: var(--canvas-outside);
+  }
+
+  .app-canvas--phone .app-screen {
+    width: 100%;
+    max-width: var(--canvas-width);
+    margin-inline: auto;
+    background: var(--background);
+  }
+
+  /* 탐색·쇼츠 플레이어·통화는 데스크톱 높이에 맞춘 9:16 무대로 보여 준다.
+   * 모바일 UI를 브라우저 폭만큼 늘리지 않고, 영상 자체는 더 크게 보이도록 한다. */
+  .app-canvas--immersive {
+    background:
+      radial-gradient(circle at 52% 38%, rgba(51, 168, 133, 0.12), transparent 34%),
+      radial-gradient(circle at 74% 74%, rgba(133, 102, 240, 0.1), transparent 28%),
+      var(--canvas-outside);
+  }
+
+  .app-canvas--shorts-player {
+    background:
+      radial-gradient(circle at 24% 20%, rgba(255, 87, 137, 0.11), transparent 30%),
+      radial-gradient(circle at 78% 76%, rgba(133, 102, 240, 0.12), transparent 32%),
+      var(--canvas-outside);
+  }
+
+  .app-canvas--explore {
+    background:
+      radial-gradient(circle at 28% 30%, rgba(194, 97, 128, 0.13), transparent 31%),
+      radial-gradient(circle at 78% 70%, rgba(51, 168, 133, 0.1), transparent 30%),
+      var(--canvas-outside);
+  }
+
+  .app-canvas--immersive .app-screen--immersive {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    max-width: none;
+    padding: 24px 44px;
+    background: transparent;
+  }
+
+  .app-canvas--immersive .app-screen--immersive > * {
+    width: auto;
+    height: min(calc(100dvh - 48px), 920px);
+    max-width: 100%;
+    aspect-ratio: 9 / 16;
+    flex: 0 1 auto;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 26px;
+    box-shadow:
+      0 28px 80px rgba(0, 0, 0, 0.55),
+      0 0 0 8px rgba(255, 255, 255, 0.025);
+  }
+
+  /* 탭바는 사이드바가 대신한다. */
+  .app-canvas .tabbar {
+    display: none;
+  }
+}
+
 /* 라우트 콘텐츠가 놓이는 자리. 탭바가 보이면 그만큼 아래를 비워 준다. */
 .app-screen {
   position: relative;

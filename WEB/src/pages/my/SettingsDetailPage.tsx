@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Icon } from '../../components/Icon'
 import { ScreenHeader } from '../../components/ScreenHeader'
+import { ThemeToggle } from '../../components/ThemeToggle'
 import { TermsDocumentSheet } from '../../components/TermsDocumentSheet'
 import { AccountSettingsSheet } from './AccountSettingsSheet'
 import { AppInfoSheet } from './AppInfoSheet'
@@ -50,6 +51,9 @@ export default function SettingsDetailPage() {
       case '계정 설정':
         setShowsAccountSettings(true)
         break
+      case '본인인증':
+        navigate('/identity-verification')
+        break
       case '알림 설정':
         setShowsNotificationSettings(true)
         break
@@ -95,6 +99,13 @@ export default function SettingsDetailPage() {
       />
 
       <div className="settings-detail__body">
+        <section className="settings-detail__section">
+          <h2>화면</h2>
+          <div className="settings-detail__rows">
+            <ThemeToggle className="settings-detail__theme" />
+          </div>
+        </section>
+
         {settingsDetailSections.map((section) => (
           <section key={section.id} className="settings-detail__section">
             <h2>{section.title}</h2>

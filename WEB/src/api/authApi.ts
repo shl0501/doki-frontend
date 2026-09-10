@@ -23,6 +23,14 @@ export const authApi = {
       auth: 'none',
     }),
 
+  /** POST /api/v1/auth/kakao/code — 웹 콜백의 인가 코드는 서버에서 토큰으로 교환한다. */
+  exchangeKakaoCode: (code: string, redirectUri: string) =>
+    apiFetch<AuthSession>('/api/v1/auth/kakao/code', {
+      method: 'POST',
+      body: { code, redirect_uri: redirectUri },
+      auth: 'none',
+    }),
+
   /** POST /api/v1/auth/apple — 웹은 Service ID 가 필요해 아직 화면에 없다(계획 §소셜 로그인). */
   exchangeAppleIdToken: (idToken: string) =>
     apiFetch<AuthSession>('/api/v1/auth/apple', {

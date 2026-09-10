@@ -6,6 +6,10 @@
   background: linear-gradient(to bottom, #0e0e12 0%, #040406 100%);
 }
 
+.shorts-grid__header {
+  display: none;
+}
+
 /* 칸 사이로 비치는 색이 곧 그 줄의 색이다. 뒤가 어두우면 그냥 붙어 보이므로 흰색을 깐다. */
 .shorts-grid__columns {
   display: flex;
@@ -58,4 +62,66 @@
   text-align: center;
   font-size: 13px;
   color: var(--secondary-text);
+}
+
+@media (min-width: 1024px) {
+  .shorts-grid {
+    min-height: 100dvh;
+    padding: 34px 32px 48px;
+    background:
+      radial-gradient(circle at 88% 4%, rgba(133, 102, 240, 0.13), transparent 28%),
+      linear-gradient(145deg, #111318 0%, #07080b 72%);
+  }
+
+  .shorts-grid__header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 24px;
+    color: #fff;
+  }
+
+  .shorts-grid__header span {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--romance-soft);
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+  }
+
+  .shorts-grid__header h1 {
+    font-size: 27px;
+    letter-spacing: -0.035em;
+  }
+
+  .shorts-grid__header p {
+    padding-bottom: 3px;
+    color: rgba(255, 255, 255, 0.48);
+    font-size: 12px;
+  }
+
+  .shorts-grid__columns {
+    background: transparent;
+  }
+
+  .shorts-grid__tile {
+    border-radius: 16px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+    transition:
+      transform 0.18s ease-out,
+      box-shadow 0.18s ease-out;
+  }
+
+  .shorts-grid__tile:hover {
+    z-index: 1;
+    transform: translateY(-4px);
+    box-shadow: 0 18px 38px rgba(0, 0, 0, 0.42);
+  }
+
+  .shorts-grid__badge {
+    top: 10px;
+    right: 10px;
+  }
 }

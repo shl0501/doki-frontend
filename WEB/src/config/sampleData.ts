@@ -12,6 +12,7 @@ export interface SubscriptionPlan {
   id: string
   name: string
   priceLabel: string
+  priceWon: number
   periodLabel: string | null
   tagline: string
   dailyCredits: number
@@ -24,8 +25,10 @@ export interface SubscriptionPlan {
 
 export interface CreditPackage {
   id: number
+  productId: string
   credits: number
   price: string
+  priceWon: number
   badge: string | null
 }
 
@@ -91,6 +94,7 @@ export function buildSubscriptionPlans(values: ConfigValues): SubscriptionPlan[]
       id: 'free',
       name: '무료',
       priceLabel: '0원',
+      priceWon: 0,
       periodLabel: null,
       tagline: '가볍게 시작하기',
       dailyCredits: freeDaily,
@@ -108,6 +112,7 @@ export function buildSubscriptionPlans(values: ConfigValues): SubscriptionPlan[]
       id: 'light',
       name: '라이트',
       priceLabel: wonLabel(values, 'plan_light_monthly'),
+      priceWon: priceOf(values, 'plan_light_monthly'),
       periodLabel: '/월',
       tagline: '매일 즐기는',
       dailyCredits: lightDaily,
@@ -127,6 +132,7 @@ export function buildSubscriptionPlans(values: ConfigValues): SubscriptionPlan[]
       id: 'premium',
       name: '프리미엄',
       priceLabel: wonLabel(values, 'plan_premium_monthly'),
+      priceWon: priceOf(values, 'plan_premium_monthly'),
       periodLabel: '/월',
       tagline: '제한 없이 전부',
       dailyCredits: premiumDaily,
@@ -148,12 +154,17 @@ export function buildSubscriptionPlans(values: ConfigValues): SubscriptionPlan[]
 
 /** SampleData.creditPackages — credit_package_{1..4}_credits / _won */
 export function buildCreditPackages(values: ConfigValues): CreditPackage[] {
-  return [1, 2, 3, 4].map((index) => ({
-    id: index - 1,
-    credits: priceOf(values, `credit_package_${index}_credits`),
-    price: `${priceOf(values, `credit_package_${index}_won`).toLocaleString('ko-KR')}원`,
-    badge: index === 2 ? '인기' : index === 4 ? '베스트' : null,
-  }))
+  return [1, 2, 3, 4].map((index) => {
+    const priceWon = priceOf(values, `credit_package_${index}_won`)
+    return {
+      id: index - 1,
+      productId: `credit_package_${index}`,
+      credits: priceOf(values, `credit_package_${index}_credits`),
+      price: `${priceWon.toLocaleString('ko-KR')}원`,
+      priceWon,
+      badge: index === 2 ? '인기' : index === 4 ? '베스트' : null,
+    }
+  })
 }
 
 /**
@@ -161,13 +172,12 @@ export function buildCreditPackages(values: ConfigValues): CreditPackage[] {
  * 아이콘은 SF Symbols → Material Symbols 로만 갈아 끼웠다(DESIGN.md §3).
  * bolt.fill→bolt / creditcard→credit_card / questionmark.circle→help
  *
- * 결제가 없는 동안(PAYMENTS_ENABLED=false) '무료 크레딧 받기'·'결제 내역'은 눌러도 갈 곳이 없는
- * 줄이라 목록에서 뺀다(iOS 6f45573). 고객문의만 남는다.
+ * 결제 기능을 긴급 중단하면 결제 내역 진입점도 감춘다. 무료 크레딧은 아직 별도 기능이 없어
+ * 노출하지 않는다.
  */
 export const settingsMenuItems: SettingsMenuItem[] = [
   ...(PAYMENTS_ENABLED
     ? [
-        { id: 2, title: '무료 크레딧 받기', subtitle: '출석 체크, 이벤트 참여', icon: 'bolt', destructive: false },
         { id: 0, title: '결제 내역', subtitle: '크레딧 충전 및 사용 내역', icon: 'credit_card', destructive: false },
       ]
     : []),
@@ -182,6 +192,7 @@ export const settingsDetailSections: SettingsDetailSection[] = [
     items: [
       { id: 0, title: '알림 설정', subtitle: '마케팅 수신, 푸시 알림 관리', icon: 'notifications' },
       { id: 1, title: '계정 설정', subtitle: '프로필 수정, 로그아웃, 회원 탈퇴', icon: 'person' },
+      { id: 9, title: '본인인증', subtitle: '연령 확인 및 계정 보호', icon: 'verified_user' },
       { id: 2, title: '개인정보 보호', subtitle: '개인정보처리방침 확인', icon: 'settings' },
       { id: 3, title: '차단 목록', subtitle: '차단한 캐릭터 관리', icon: 'close' },
     ],

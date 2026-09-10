@@ -53,6 +53,23 @@
   text-align: left;
 }
 
+.settings-detail__theme {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 70px;
+  padding: 14px 18px;
+  border-radius: var(--r-row);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--primary-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settings-detail__theme .theme-toggle__switch {
+  margin-left: auto;
+}
+
 .settings-detail__icon {
   display: flex;
   align-items: center;
@@ -80,4 +97,14 @@
 .settings-detail__text span {
   font-size: 12px;
   color: var(--secondary-text);
+}
+
+@media (min-width: 1024px) {
+  .settings-detail__body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 24px;
+    padding: 24px 32px 36px;
+  }
 }

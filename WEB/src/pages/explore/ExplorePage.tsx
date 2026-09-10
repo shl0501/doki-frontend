@@ -126,6 +126,22 @@ export default function ExplorePage() {
     [current, feed.length],
   )
 
+  const navigateCard = useCallback(
+    (step: -1 | 1) => {
+      setIndex((value) => (feed.length > 0 ? (value + step + feed.length) % feed.length : 0))
+    },
+    [feed.length],
+  )
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowLeft') navigateCard(-1)
+      if (event.key === 'ArrowRight') navigateCard(1)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [navigateCard])
+
   /** 서버가 준비됐다고 한 캐릭터만 통화를 연다. 값이 없으면(구 응답) 열어 둔다. */
   const callEnabled = current?.call_enabled ?? true
   /** 여자친구면 그냥 거는 전화라 카메라, 아니면 마음을 얻으러 가는 길이라 하트다. */
@@ -199,6 +215,17 @@ export default function ExplorePage() {
   return (
     <div className="explore" data-theme="dark">
       <SwipeDeck feed={feed} index={index} onAdvance={onAdvance} onDoubleTap={onDoubleTap} overlay={info} />
+
+      {feed.length > 1 && (
+        <nav className="explore__web-nav" aria-label="캐릭터 넘기기">
+          <button type="button" aria-label="이전 캐릭터" onClick={() => navigateCard(-1)}>
+            <Icon name="chevron_left" size={30} bold />
+          </button>
+          <button type="button" aria-label="다음 캐릭터" onClick={() => navigateCard(1)}>
+            <Icon name="chevron_right" size={30} bold />
+          </button>
+        </nav>
+      )}
 
       <HeartBurst trigger={burst} />
     </div>

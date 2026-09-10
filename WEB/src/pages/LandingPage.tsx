@@ -1,0 +1,678 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { AutoPlayVideo } from '../components/AutoPlayVideo'
+import { DesktopSidebar } from '../components/DesktopSidebar'
+import { Icon } from '../components/Icon'
+import { ThemeToggle } from '../components/ThemeToggle'
+import { APP_NAVIGATION_ITEMS, isNavigationItemActive } from '../components/appNavigation'
+import { exploreApi } from '../api/exploreApi'
+import { shortsApi } from '../api/shortsApi'
+import type { ExploreCharacter } from '../api/types'
+import { displayTags, orderExplore } from '../domain/exploreTags'
+import { pickVariant } from '../domain/mediaVariants'
+import { toShortItem, type ShortItem } from '../domain/shortItem'
+import { EXPLORE_PREFERRED_ORDER, STAGE_NAMES } from '../config/constants'
+import { useAuthStore } from '../stores/authStore'
+import './LandingPage.css'
+
+const HOME_BANNERS = [
+  {
+    eyebrow: 'NEW',
+    title: '오늘 새로 만날 캐릭터',
+    description: '취향에 맞는 캐릭터를 넘겨보며 새로운 대화를 시작해 보세요.',
+    action: '캐릭터 만나기',
+    path: '/explore',
+    icon: 'auto_awesome',
+    tone: 'rose',
+  },
+  {
+    eyebrow: 'DOKI SHORTS',
+    title: '짧게 보고, 마음이 가면 바로 대화',
+    description: '캐릭터의 새로운 순간을 세로 영상으로 먼저 만나보세요.',
+    action: '숏츠 보기',
+    path: '/shorts',
+    icon: 'play_circle',
+    tone: 'violet',
+  },
+  {
+    eyebrow: 'NOTICE',
+    title: '안전한 이용을 위한 본인인증 안내',
+    description: '연령 확인과 안전한 서비스 이용을 위해 본인인증을 진행할 수 있어요.',
+    action: '내용 확인',
+    path: '/identity-verification',
+    icon: 'verified_user',
+    tone: 'mint',
+  },
+] as const
+
+function fetchLandingCharacters(signal?: AbortSignal): Promise<ExploreCharacter[]> {
+  return exploreApi.fetch(24, null, signal).then((page) => page.characters)
+}
+
+/** 숏츠도 토큰 없이 200 이다(`auth: 'optional'`) — 랜딩에서 그대로 부른다. */
+function fetchLandingShorts(signal?: AbortSignal): Promise<ShortItem[]> {
+  return shortsApi
+    .fetch({ limit: 12 }, signal)
+    .then((page) => (page.shorts ?? []).map(toShortItem).filter((item) => !item.isPhoto))
+}
+
+/**
+ * 카드 한 장.
+ *
+ * 커버는 사진이지만 캐릭터마다 프로필 **영상**이 따로 있다. 제타·크랙·베이비챗의 카드는
+ * 정지 이미지뿐이라 이 자리가 우리 쪽 차별점이다 — 다만 7장을 한꺼번에 틀면 첫 페인트가
+ * 느려지므로 **처음 호버한 순간에만** <video> 를 붙인다. 붙인 뒤에는 남겨서 두 번째
+ * 호버가 즉시 돌게 한다.
+ *
+ * 터치 기기에는 호버가 없다. 그래서 영상은 데스크톱 보너스이고, 사진만으로도 카드가
+ * 완성되어야 한다 — 커버는 항상 사진이 먼저 깔린다.
+ */
+function CharacterCard({
+  character,
+  tags,
+  busy,
+  onOpen,
+}: {
+  character: ExploreCharacter
+  tags: string[]
+  busy: boolean
+  onOpen: () => void
+}) {
+  const [hovered, setHovered] = useState(false)
+  const [videoMounted, setVideoMounted] = useState(false)
+  /**
+   * 프레임이 실제로 흐르기 시작했는지. 영상은 이게 참일 때만 사진 위로 뜬다.
+   *
+   * <video> 는 로딩이 막혀도 오류를 내지 않고 networkState=LOADING 에서 조용히 멈춘다.
+   * 그때 무작정 겹치면 사진이 빈 칸으로 덮인다 — 호버 영상은 어디까지나 덤이라,
+   * 못 받으면 사진 그대로여야 한다.
+   */
+  const [rolling, setRolling] = useState(false)
+  const videoSrc = useMemo(
+    () => pickVariant(character.variants, character.profile_video_url),
+    [character.variants, character.profile_video_url],
+  )
+
+  const enterHover = useCallback(() => {
+    if (videoSrc) setVideoMounted(true)
+    setHovered(true)
+  }, [videoSrc])
+
+  const name = character.name ?? '이름 없음'
+  const meta = [character.age, character.job].filter(Boolean).join(' · ')
+
+  return (
+    <button
+      type="button"
+      className="lp-card"
+      onClick={onOpen}
+      onMouseEnter={enterHover}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={enterHover}
+      onBlur={() => setHovered(false)}
+      disabled={busy}
+      aria-busy={busy}
+      aria-label={`${name}${meta ? `, ${meta}` : ''} — 대화 시작`}
+    >
+      <div className="lp-card__cover">
+        {character.profile_photo_url ? (
+          <img
+            className="lp-card__photo"
+            src={character.profile_photo_url}
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
+        ) : (
+          <span className="lp-card__initial" aria-hidden="true">
+            {name.slice(0, 1)}
+          </span>
+        )}
+
+        {videoMounted && videoSrc && (
+          <div className="lp-card__video" data-visible={hovered && rolling ? 'true' : 'false'}>
+            <AutoPlayVideo
+              src={videoSrc}
+              isPlaying={hovered}
+              loop
+              muted
+              fit="cover"
+              poster={character.profile_photo_url}
+              onTimeUpdate={(current) => {
+                if (current > 0) setRolling(true)
+              }}
+            />
+          </div>
+        )}
+
+        {character.call_enabled && (
+          <span className="lp-card__badge">
+            <span className="material-symbols-rounded" aria-hidden="true">
+              videocam
+            </span>
+            영상통화
+          </span>
+        )}
+
+        <div className="lp-card__scrim">
+          <strong className="lp-card__name">{name}</strong>
+          {meta && <span className="lp-card__meta">{meta}</span>}
+        </div>
+
+        <span className="lp-card__hover-cta" aria-hidden="true">
+          {busy ? '여는 중…' : '대화 시작'}
+        </span>
+      </div>
+
+      <div className="lp-card__body">
+        {character.description && <p className="lp-card__desc">{character.description}</p>}
+        {tags.length > 0 && (
+          <p className="lp-card__tags">
+            {tags.map((tag) => (
+              <span key={tag}>#{tag}</span>
+            ))}
+          </p>
+        )}
+      </div>
+    </button>
+  )
+}
+
+/**
+ * 숏츠 레일 한 칸.
+ *
+ * 베이비챗·크랙의 가로 레일과 같은 자리다. 앱의 숏츠 탭에 있는 것을 랜딩으로 끌어와,
+ * "앱을 열어야 보이는 것"을 없앤다. 커버는 썸네일이고 호버에서만 영상이 돈다 —
+ * 12칸을 한꺼번에 틀면 랜딩이 무거워진다.
+ */
+function ShortTile({ item, onOpen }: { item: ShortItem; onOpen: () => void }) {
+  const [hovered, setHovered] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  const [rolling, setRolling] = useState(false)
+  const src = useMemo(() => pickVariant(item.variants, item.videoUrl), [item.variants, item.videoUrl])
+  const cover = item.thumbnailUrl ?? item.photoUrl
+
+  const enterHover = useCallback(() => {
+    if (src) setMounted(true)
+    setHovered(true)
+  }, [src])
+
+  return (
+    <button
+      type="button"
+      className="lp-short"
+      onClick={onOpen}
+      onMouseEnter={enterHover}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={enterHover}
+      onBlur={() => setHovered(false)}
+      aria-label={`${item.characterName || '숏츠'} — 숏츠 보기`}
+    >
+      {cover && <img className="lp-short__cover" src={cover} alt="" loading="lazy" decoding="async" />}
+      {mounted && src && (
+        <div className="lp-short__video" data-visible={hovered && rolling ? 'true' : 'false'}>
+          <AutoPlayVideo
+            src={src}
+            isPlaying={hovered}
+            loop
+            muted
+            fit="cover"
+            poster={cover}
+            onTimeUpdate={(current) => {
+              if (current > 0) setRolling(true)
+            }}
+          />
+        </div>
+      )}
+      <span className="lp-short__play" aria-hidden="true">
+        <Icon name="play_arrow" size={18} />
+      </span>
+      {item.characterName && <span className="lp-short__name">{item.characterName}</span>}
+    </button>
+  )
+}
+
+/**
+ * 로그인 전에 보이는 공개 첫 화면 — 이자 앱의 첫 화면.
+ *
+ * 예전에는 히어로 카피 → 캐릭터 → 설명 순서에 "앱 열기" 버튼이 달려 있었다. 제타·크랙·
+ * 베이비챗에는 그 문이 없다 — 로그아웃 상태에서 이미 앱 안이고, 사이드바·탭·레일이 전부
+ * 그대로 보인다. 로그인은 나중에, 필요할 때 요구한다.
+ *
+ * 그래서 랜딩이 앱 셸을 그대로 입는다:
+ *   - 데스크톱은 앱과 **같은 `DesktopSidebar`** (컴포넌트 하나를 공유해서 둘이 못 어긋난다)
+ *   - 모바일은 앱과 같은 탭 구성(`APP_NAVIGATION_ITEMS`)의 하단 탭바
+ *   - 본문은 캐릭터 격자 + 숏츠 레일 — 앱의 탐색·숏츠 탭을 미리 펼쳐 놓은 것
+ * 어느 것을 누르든 `enter()` 가 게스트 세션을 발급하고 앱 안쪽 경로로 넘긴다.
+ *
+ * 캐릭터 목록은 토큰 없이도 200 이라 세션을 만들지 않고 그대로 부른다.
+ * 세션은 사용자가 카드를 눌렀을 때 처음 생긴다 — 구경만 하고 떠나는 방문자마다
+ * 게스트 레코드를 만들지 않기 위해서다.
+ */
+export default function LandingPage() {
+  const navigate = useNavigate()
+  const authStatus = useAuthStore((state) => state.status)
+  const continueAsGuest = useAuthStore((state) => state.continueAsGuest)
+
+  const [characters, setCharacters] = useState<ExploreCharacter[]>([])
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [activeTag, setActiveTag] = useState('전체')
+  const [shorts, setShorts] = useState<ShortItem[]>([])
+  const [enteringPath, setEnteringPath] = useState<string | null>(null)
+  const [scrolled, setScrolled] = useState(false)
+  const [activeBanner, setActiveBanner] = useState(0)
+  const [bannerDragX, setBannerDragX] = useState(0)
+  const [bannerDragging, setBannerDragging] = useState(false)
+  const bannerGesture = useRef<{ pointerId: number; startX: number } | null>(null)
+  const bannerDidDrag = useRef(false)
+
+  useEffect(() => {
+    if (bannerDragging) return undefined
+    const timer = window.setInterval(() => {
+      setActiveBanner((value) => (value + 1) % HOME_BANNERS.length)
+    }, 5200)
+    return () => window.clearInterval(timer)
+  }, [bannerDragging])
+
+  const beginBannerSwipe = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    bannerGesture.current = { pointerId: event.pointerId, startX: event.clientX }
+    bannerDidDrag.current = false
+    setBannerDragging(true)
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }, [])
+
+  const moveBannerSwipe = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    const gesture = bannerGesture.current
+    if (!gesture || gesture.pointerId !== event.pointerId) return
+    const distance = event.clientX - gesture.startX
+    if (Math.abs(distance) > 8) bannerDidDrag.current = true
+    setBannerDragX(distance)
+  }, [])
+
+  const endBannerSwipe = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    const gesture = bannerGesture.current
+    if (!gesture || gesture.pointerId !== event.pointerId) return
+    const distance = event.clientX - gesture.startX
+    const threshold = Math.min(100, Math.max(52, event.currentTarget.clientWidth * 0.08))
+    if (distance <= -threshold) {
+      setActiveBanner((value) => (value + 1) % HOME_BANNERS.length)
+    } else if (distance >= threshold) {
+      setActiveBanner((value) => (value - 1 + HOME_BANNERS.length) % HOME_BANNERS.length)
+    }
+    bannerGesture.current = null
+    setBannerDragX(0)
+    setBannerDragging(false)
+  }, [])
+
+  const cancelBannerSwipe = useCallback(() => {
+    bannerGesture.current = null
+    bannerDidDrag.current = false
+    setBannerDragX(0)
+    setBannerDragging(false)
+  }, [])
+
+  const retryCharacters = useCallback(async () => {
+    setLoadState('loading')
+    try {
+      setCharacters(await fetchLandingCharacters())
+      setLoadState('ready')
+    } catch {
+      setLoadState('error')
+    }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetchLandingCharacters(controller.signal)
+      .then((result) => {
+        setCharacters(result)
+        setLoadState('ready')
+      })
+      .catch(() => {
+        // 목록을 못 받아도 랜딩 자체는 서야 한다. 오류 안내와 재시도만 격자 자리에 둔다.
+        if (!controller.signal.aborted) setLoadState('error')
+      })
+    return () => controller.abort()
+  }, [])
+
+  // 숏츠 레일. 못 받으면 레일만 통째로 빠진다 — 랜딩의 본체는 캐릭터 격자다.
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetchLandingShorts(controller.signal)
+      .then(setShorts)
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
+
+  // 상단바는 스크롤 전에는 배경 없이 떠 있고, 내려가면 경계선이 생긴다(레퍼런스 3곳 공통).
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
+  const tagged = useMemo(
+    () =>
+      orderExplore(characters, EXPLORE_PREFERRED_ORDER).map((character) => ({
+        character,
+        tags: displayTags(character),
+      })),
+    [characters],
+  )
+
+  const tags = useMemo(() => {
+    const seen = new Set<string>()
+    for (const { tags: list } of tagged) for (const tag of list) seen.add(tag)
+    return [...seen]
+  }, [tagged])
+
+  const shown = useMemo(
+    () =>
+      activeTag === '전체' ? tagged : tagged.filter(({ tags: list }) => list.includes(activeTag)),
+    [tagged, activeTag],
+  )
+
+  /**
+   * 게스트 세션을 만들고 앱 안으로 들어간다.
+   *
+   * `to` 를 주면 그 캐릭터의 대화방으로, 안 주면 탐색으로 간다. 세션 발급이
+   * 실패해도 로그인 화면으로 보내지는 않는다 — 눌렀는데 아무 일도 없는 것보다
+   * 로그인이라도 띄우는 편이 덜 고장 나 보인다.
+   */
+  const enter = useCallback(
+    async (to: string) => {
+      if (enteringPath !== null || authStatus === 'booting') return
+      setEnteringPath(to)
+      try {
+        // 기존 회원·게스트 세션은 그대로 유지한다. 세션이 없는 방문자만 게스트로 시작한다.
+        if (authStatus === 'signedOut') await continueAsGuest()
+        navigate(to, { replace: true })
+      } catch {
+        navigate('/login', { replace: true })
+      } finally {
+        setEnteringPath(null)
+      }
+    },
+    [authStatus, continueAsGuest, enteringPath, navigate],
+  )
+
+  const signedIn = authStatus === 'member' || authStatus === 'guest'
+  const busy = enteringPath !== null || authStatus === 'booting'
+
+  /** 홈 탭을 눌렀을 때. 이미 홈이므로 이동 대신 맨 위로 올린다(탭바의 관례). */
+  const scrollToTop = useCallback(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [])
+
+  return (
+    <div className="lp">
+      {/*
+        앱과 같은 사이드바. ≥1024px 에서만 뜬다.
+
+        홈(`/`)만 예외로 그냥 둔다 — 이 화면이 곧 홈이라 세션을 만들 이유가 없다.
+        나머지 탭은 앱 안쪽이므로 enter 가 게스트 세션을 먼저 발급한다.
+      */}
+      <DesktopSidebar onNavigate={(path) => (path === '/' ? scrollToTop() : void enter(path))} />
+
+      <div className="lp-main">
+        {/* 사이드바가 없는 좁은 화면 전용 상단바. 데스크톱에서는 사이드바가 이 역할을 한다. */}
+        <header className={`lp-bar${scrolled ? ' lp-bar--stuck' : ''}`}>
+          <div className="lp-wrap lp-bar__inner">
+            <a className="lp-brand" href="#top">
+              doki<span>labs</span>
+            </a>
+            <ThemeToggle className="lp-bar__theme" />
+            {!signedIn && (
+              <Link className="lp-bar__login" to="/login">
+                로그인
+              </Link>
+            )}
+          </div>
+        </header>
+
+        <main id="top">
+        <section className="lp-promos" aria-label="이벤트와 공지">
+          <div className="lp-wrap">
+            <div className="lp-promos__viewport" aria-roledescription="carousel">
+              <div
+                className={`lp-promos__track${bannerDragging ? ' is-dragging' : ''}`}
+                style={{ transform: `translateX(calc(-${activeBanner * 100}% + ${bannerDragX}px))` }}
+                onPointerDown={beginBannerSwipe}
+                onPointerMove={moveBannerSwipe}
+                onPointerUp={endBannerSwipe}
+                onPointerCancel={cancelBannerSwipe}
+              >
+                {HOME_BANNERS.map((banner, bannerIndex) => (
+                  <button
+                    key={banner.title}
+                    type="button"
+                    className="lp-promo"
+                    data-tone={banner.tone}
+                    tabIndex={bannerIndex === activeBanner ? 0 : -1}
+                    aria-hidden={bannerIndex !== activeBanner}
+                    onClick={() => {
+                      if (bannerDidDrag.current) return
+                      void enter(banner.path)
+                    }}
+                  >
+                    <span className="lp-promo__copy">
+                      <span className="lp-promo__eyebrow">{banner.eyebrow}</span>
+                      <strong>{banner.title}</strong>
+                      <span className="lp-promo__description">{banner.description}</span>
+                      <span className="lp-promo__action">
+                        {banner.action}
+                        <Icon name="arrow_forward" size={15} bold />
+                      </span>
+                    </span>
+                    <span className="lp-promo__art" aria-hidden="true">
+                      <Icon name={banner.icon} size={54} filled />
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                className="lp-promos__arrow lp-promos__arrow--prev"
+                aria-label="이전 배너"
+                onClick={() => setActiveBanner((value) => (value - 1 + HOME_BANNERS.length) % HOME_BANNERS.length)}
+              >
+                <Icon name="chevron_left" size={22} bold />
+              </button>
+              <button
+                type="button"
+                className="lp-promos__arrow lp-promos__arrow--next"
+                aria-label="다음 배너"
+                onClick={() => setActiveBanner((value) => (value + 1) % HOME_BANNERS.length)}
+              >
+                <Icon name="chevron_right" size={22} bold />
+              </button>
+
+              <div className="lp-promos__dots" aria-label="배너 선택">
+                {HOME_BANNERS.map((banner, bannerIndex) => (
+                  <button
+                    key={banner.title}
+                    type="button"
+                    className={bannerIndex === activeBanner ? 'is-active' : ''}
+                    aria-label={`${bannerIndex + 1}번째 배너`}
+                    aria-current={bannerIndex === activeBanner ? 'true' : undefined}
+                    onClick={() => setActiveBanner(bannerIndex)}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="characters" className="lp-feed">
+          <div className="lp-wrap">
+            <div className="lp-feed__head">
+              <h1>지금 만날 수 있는 캐릭터</h1>
+              <p>가입 없이 눌러서 바로 대화를 시작할 수 있어요.</p>
+            </div>
+          </div>
+
+          {tags.length > 0 && (
+            <div className="lp-chips">
+              <div className="lp-wrap lp-chips__row" role="tablist" aria-label="태그 필터">
+                {['전체', ...tags].map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    role="tab"
+                    className="lp-chip"
+                    aria-selected={tag === activeTag}
+                    onClick={() => setActiveTag(tag)}
+                  >
+                    {tag === '전체' ? '전체' : `#${tag}`}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="lp-wrap">
+            {loadState === 'loading' ? (
+              <div className="lp-grid" aria-label="캐릭터를 불러오는 중" aria-busy="true">
+                {Array.from({ length: 8 }, (_, index) => (
+                  <div key={index} className="lp-card lp-card--skeleton" aria-hidden="true">
+                    <div className="lp-card__cover" />
+                    <div className="lp-card__body">
+                      <span className="lp-sk" />
+                      <span className="lp-sk lp-sk--short" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : loadState === 'error' ? (
+              <div className="lp-empty" role="alert">
+                <strong>캐릭터를 불러오지 못했어요.</strong>
+                <span>연결을 확인하고 다시 시도해 주세요.</span>
+                <button type="button" onClick={() => void retryCharacters()}>
+                  다시 불러오기
+                </button>
+              </div>
+            ) : shown.length === 0 ? (
+              <div className="lp-empty">
+                <strong>이 태그의 캐릭터는 아직 없어요.</strong>
+                <button type="button" onClick={() => setActiveTag('전체')}>
+                  전체 보기
+                </button>
+              </div>
+            ) : (
+              <div className="lp-grid">
+                {shown.map(({ character, tags: list }) => (
+                  <CharacterCard
+                    key={character.id}
+                    character={character}
+                    tags={list}
+                    busy={enteringPath === `/chat/${character.id}`}
+                    onOpen={() => void enter(`/chat/${character.id}`)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {shorts.length > 0 && (
+          <section id="shorts" className="lp-rail">
+            <div className="lp-wrap lp-rail__head">
+              <h2>숏츠</h2>
+              <button type="button" className="lp-rail__more" onClick={() => void enter('/shorts')}>
+                더 보기
+                <Icon name="chevron_right" size={16} bold />
+              </button>
+            </div>
+            <div className="lp-wrap lp-rail__row">
+              {shorts.map((item) => (
+                <ShortTile key={item.id} item={item} onOpen={() => void enter('/shorts')} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section id="how" className="lp-section">
+          <div className="lp-wrap">
+            <h2>이렇게 가까워집니다</h2>
+            <p className="lp-section__lead">
+              처음부터 가까운 사이는 없습니다. 통화를 넘길 때마다 한 칸씩 올라갑니다.
+            </p>
+            <ol className="lp-steps">
+              <li className="lp-step">
+                <b>STAGE 1</b>
+                <h3>{STAGE_NAMES[0]}</h3>
+                <p>서로를 처음 알아가는 자리. 짧은 대화로 분위기를 봅니다.</p>
+              </li>
+              <li className="lp-step">
+                <b>STAGE 2</b>
+                <h3>{STAGE_NAMES[1]}</h3>
+                <p>말이 조금씩 편해집니다. 통화에서 나눈 이야기가 다음 대화로 이어집니다.</p>
+              </li>
+              <li className="lp-step">
+                <b>STAGE 3</b>
+                <h3>{STAGE_NAMES[2]}</h3>
+                <p>텍스트 채팅과 모닝콜이 열립니다. 아침마다 먼저 전화가 옵니다.</p>
+              </li>
+            </ol>
+          </div>
+        </section>
+
+        <section id="notice" className="lp-section lp-section--notice">
+          <div className="lp-wrap">
+            <h2>알아두실 것</h2>
+            <div className="lp-notice">
+              <p>
+                <b>모든 캐릭터는 생성형 AI로 만든 가상 인물입니다.</b> 실존 인물을 모델로 하지
+                않으며, 대화·음성·이미지·영상은 AI가 만들어 낸 것입니다.
+              </p>
+              <p>
+                이용에는 만 16세 이상 확인과 약관 동의가 필요합니다. 부적절한 콘텐츠는 앱 안에서
+                신고·차단할 수 있고, 접수된 신고는 검토 후 조치합니다.
+              </p>
+            </div>
+          </div>
+        </section>
+        </main>
+
+        <footer className="lp-footer">
+          <div className="lp-wrap">
+            {/* 기관 로고는 사용 규정이 따로 있어 글자만 둔다. */}
+            <div className="lp-support">
+              <span className="lp-support__tag">함께합니다</span>
+              <div>
+                <b>과학기술정보통신부 · AI·SW마에스트로</b>
+                <small>
+                  본 서비스는 과학기술정보통신부 AI·SW마에스트로 과정에서 진행 중인 프로젝트입니다.
+                </small>
+              </div>
+            </div>
+            <div className="lp-foot">
+              <span>© dokilabs</span>
+              <a href="mailto:owner@example.com">owner@example.com</a>
+            </div>
+          </div>
+        </footer>
+      </div>
+
+      {/* 좁은 화면에서는 앱과 같은 탭바가 선다. "앱 열기" 문 대신 탭이 곧 입구다. */}
+      <nav className="lp-tabbar" aria-label="주요 메뉴">
+        {APP_NAVIGATION_ITEMS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className="lp-tabbar__item"
+            aria-current={isNavigationItemActive(item, '/') ? 'page' : undefined}
+            onClick={() => (item.path === '/' ? scrollToTop() : void enter(item.path))}
+            disabled={busy && item.path !== '/'}
+          >
+            <Icon name={item.icon} size={22} filled={isNavigationItemActive(item, '/')} />
+            <span>{item.title}</span>
+          </button>
+        ))}
+      </nav>
+    </div>
+  )
+}

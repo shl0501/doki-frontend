@@ -173,6 +173,7 @@ export default function ProfilePage() {
 
   /** rAF 로 스크롤 값을 모아 히어로 패럴랙스에 쓴다. 매 이벤트마다 setState 하면 렌더가 밀린다. */
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const feedRef = useRef<HTMLElement | null>(null)
   const rafId = useRef<number | null>(null)
   const onScroll = useCallback(() => {
     if (rafId.current !== null) return
@@ -187,6 +188,10 @@ export default function ProfilePage() {
     },
     [],
   )
+
+  const scrollToFeed = useCallback(() => {
+    feedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [])
 
   const openTile = (tile: Tile) => {
     const index = posts.findIndex((post) => post.id === tile.post.id)
@@ -301,6 +306,11 @@ export default function ProfilePage() {
                 )}
               </button>
             </div>
+
+            <button type="button" className="profile__scroll-cue" onClick={scrollToFeed}>
+              <span>사진 더 보기</span>
+              <Icon name="keyboard_arrow_down" size={18} bold />
+            </button>
           </div>
         </section>
 
@@ -316,7 +326,7 @@ export default function ProfilePage() {
         )}
 
         {/* ---------- 게시물 ---------- */}
-        <section className="profile__feed">
+        <section className="profile__feed" ref={feedRef}>
           <div className="profile__tabs">
             <FeedTabButton
               active={tab === 'all'}

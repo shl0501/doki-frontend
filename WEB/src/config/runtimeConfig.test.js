@@ -9,8 +9,22 @@ import {
 } from './runtimeConfig.ts'
 
 test('키 목록은 .env 레포 <env>/frontend/.env 의 KEY 와 같다', () => {
-  assert.deepEqual([...RUNTIME_CONFIG_KEYS], ['API_BASE_URL', 'GOOGLE_WEB_CLIENT_ID', 'KAKAO_JS_KEY'])
-  assert.deepEqual(EMPTY_RUNTIME_CONFIG, { API_BASE_URL: '', GOOGLE_WEB_CLIENT_ID: '', KAKAO_JS_KEY: '' })
+  assert.deepEqual([...RUNTIME_CONFIG_KEYS], [
+    'API_BASE_URL',
+    'GOOGLE_WEB_CLIENT_ID',
+    'KAKAO_JS_KEY',
+    'PORTONE_STORE_ID',
+    'PORTONE_PAYMENT_CHANNEL_KEY',
+    'PORTONE_IDENTITY_CHANNEL_KEY',
+  ])
+  assert.deepEqual(EMPTY_RUNTIME_CONFIG, {
+    API_BASE_URL: '',
+    GOOGLE_WEB_CLIENT_ID: '',
+    KAKAO_JS_KEY: '',
+    PORTONE_STORE_ID: '',
+    PORTONE_PAYMENT_CHANNEL_KEY: '',
+    PORTONE_IDENTITY_CHANNEL_KEY: '',
+  })
 })
 
 test('알려진 키를 문자열 그대로 받는다', () => {
@@ -18,18 +32,31 @@ test('알려진 키를 문자열 그대로 받는다', () => {
     API_BASE_URL: 'https://api.example.com',
     GOOGLE_WEB_CLIENT_ID: 'g.apps.googleusercontent.com',
     KAKAO_JS_KEY: 'k',
+    PORTONE_STORE_ID: 'store-test',
+    PORTONE_PAYMENT_CHANNEL_KEY: 'channel-pay',
+    PORTONE_IDENTITY_CHANNEL_KEY: 'channel-identity',
   })
   assert.deepEqual(parsed, {
     API_BASE_URL: 'https://api.example.com',
     GOOGLE_WEB_CLIENT_ID: 'g.apps.googleusercontent.com',
     KAKAO_JS_KEY: 'k',
+    PORTONE_STORE_ID: 'store-test',
+    PORTONE_PAYMENT_CHANNEL_KEY: 'channel-pay',
+    PORTONE_IDENTITY_CHANNEL_KEY: 'channel-identity',
   })
 })
 
 test('없는 키는 빈 문자열이고 모르는 키는 무시한다 — dev 는 API_BASE_URL 이 없다(same-origin)', () => {
   assert.deepEqual(parseRuntimeConfig({}), EMPTY_RUNTIME_CONFIG)
   const parsed = parseRuntimeConfig({ GOOGLE_WEB_CLIENT_ID: 'g', KAKAO_JS_KEY: 'k', SOMETHING_ELSE: 'x' })
-  assert.deepEqual(parsed, { API_BASE_URL: '', GOOGLE_WEB_CLIENT_ID: 'g', KAKAO_JS_KEY: 'k' })
+  assert.deepEqual(parsed, {
+    API_BASE_URL: '',
+    GOOGLE_WEB_CLIENT_ID: 'g',
+    KAKAO_JS_KEY: 'k',
+    PORTONE_STORE_ID: '',
+    PORTONE_PAYMENT_CHANNEL_KEY: '',
+    PORTONE_IDENTITY_CHANNEL_KEY: '',
+  })
   assert.equal('SOMETHING_ELSE' in parsed, false)
 })
 

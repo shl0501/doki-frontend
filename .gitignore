@@ -4,6 +4,8 @@
 DerivedData/
 build/
 **/Secrets.xcconfig
+**/.env.local
+**/.env.*.local
 .worktrees/
 docs/review-media/
 

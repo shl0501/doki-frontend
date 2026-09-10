@@ -61,7 +61,13 @@ prod 가 같은 릴리스를 쓴다. 못 읽으면(파일 없음·형식 오류)
 | `API_BASE_URL` | 빈 값 | backend2 주소. **비워 두면 same-origin** 이라 vite 프록시(`/api`→`127.0.0.1:8000`)를 탄다. 배포는 CloudFront 가 `/api` 를 같은 오리진으로 붙여 주므로 두지 않는다. |
 | `GOOGLE_WEB_CLIENT_ID` | 빈 값 | 없으면 구글 버튼이 아예 안 뜬다(게스트는 그대로 동작). |
 | `KAKAO_JS_KEY` | 빈 값 | 없으면 카카오 버튼이 안 뜬다. |
+| `PORTONE_STORE_ID` | 빈 값 | 포트원 V2 상점 ID. 브라우저 공개 가능 식별값이다. |
+| `PORTONE_PAYMENT_CHANNEL_KEY` | 빈 값 | KCP 결제·빌링키 발급 채널 키. |
+| `PORTONE_IDENTITY_CHANNEL_KEY` | 빈 값 | KCP 본인인증 채널 키. |
 | `API_PROXY_TARGET` / `GATEWAY_PROXY_TARGET` | `127.0.0.1:8000` / `:8090` | (선택) dev 프록시 대상. |
+
+`PORTONE_API_SECRET`과 `PORTONE_WEBHOOK_SECRET`은 서버 전용이다. 공개되는 `/config.json`이나
+프론트엔드 `.env`에 넣으면 안 된다.
 
 오디오 다리(`/bridge`)·`VITE_TTS_DELIVERY`·`VITE_SPEECH_BRIDGE_POLL`·`VOICE_API_TOKEN` 은 없어졌다 —
 iOS 0f4b819 가 다리를 걷어냈고, 남은 발화 판단·끼어들기는 게이트웨이가 원래 갖고 있던 창구
@@ -69,10 +75,10 @@ iOS 0f4b819 가 다리를 걷어냈고, 남은 발화 판단·끼어들기는 �
 
 ### 테마
 
-기본은 **라이트(iOS `AppTheme` 패리티)** 다. 기존 몰입형 다크는 토큰 세트로 남아 있어
-`localStorage['dokilabs.theme']='dark'` 또는 `?theme=dark` 로 전환된다(`src/theme/theme.ts`).
-iOS 에 토글 UI 가 없으므로 웹에도 없다. iOS 가 화면 단위로 다크를 강제하는 곳(로그인·탐색·
-숏츠·프로필·통화·연결·결과·다크 시트)은 그 화면 루트의 `data-theme="dark"` 가 같은 일을 한다.
+기본은 **라이트(iOS `AppTheme` 패리티)** 다. 홈 상단·데스크톱 사이드바·설정 화면의 스위치로
+라이트/다크를 전환하며 선택은 `localStorage['dokilabs.theme']` 에 저장된다. `?theme=dark` 쿼리도
+지원한다(`src/theme/theme.ts`). 사진·영상 위 조작부처럼 항상 흰 글자와 어두운 스크림이 필요한
+몰입 화면(로그인·탐색·숏츠·프로필·통화 등)은 콘텐츠 가독성을 위한 다크 톤을 유지한다.
 
 ### 프록시가 필수인 이유
 
@@ -88,6 +94,18 @@ backend2 에는 CORS 미들웨어가 있지만 **streaming-gateway 에는 없다
 프로덕션에 통화를 올릴 때도 같은 오리진 뒤에 두거나 게이트웨이에 CORS 를 추가해야 한다.
 스트림 재수신이 쓰는 `x-chat-turn-id` 응답 헤더는 same-origin 이면 그냥 읽히지만, 다른 오리진이면
 api-svc CORS 의 `Access-Control-Expose-Headers` 에 넣어야 한다.
+
+`shl0501.store` 를 웹 진입점으로 쓸 때 CDN/리버스 프록시는 다음 순서를 지켜야 한다.
+
+```text
+/api/*       → api.shl0501.store      (경로 유지: /api/v1/...)
+/gateway/*   → gw.shl0501.store       (/gateway 만 제거: /api/...)
+/config.json → 프론트 정적 origin     (JSON, SPA fallback 금지)
+그 외         → 프론트 정적 origin     (없는 경로만 /index.html SPA fallback)
+```
+
+`/api/*`나 `/gateway/*`의 404를 `/index.html`로 바꾸면 JSON 대신 HTML이 와서 앱이 고장 난다.
+프로덕션 `config.json`의 `API_BASE_URL`은 위처럼 same-origin 프록시를 쓸 때 빈 값이어야 한다.
 
 ---
 
@@ -169,8 +187,14 @@ src/
 막는다. 게스트는 동의·프로필을 거치지 않는다. 시작 시 `GET /app/config`·`GET /terms` 를 함께
 받아 둔다(둘 다 실패해도 앱은 뜬다). 약관은 동의 화면이 스스로 다시 시도한다(quirk 14).
 
+`/`는 이 게이트 앞의 공개 랜딩이다. 세션이 없는 방문자는 캐릭터 목록을 둘러본 뒤 게스트로
+바로 시작하거나 로그인할 수 있고, 기존 회원·게스트는 `/explore`로 곧장 이동한다. 1024px 이상
+앱 화면에서는 하단 탭 대신 왼쪽 사이드바를 쓰며, 탐색·숏츠 플레이어·통화처럼 세로 미디어가
+중심인 화면만 모바일 폭을 유지한다.
+
 | Route | iOS | 하단바 |
 |---|---|---|
+| `/` | 공개 웹 랜딩 | – |
 | `/login` | LoginView | – |
 | `/explore` | .explore | **투명 오버레이**(iOS overlayHeight 74) |
 | `/search`, `/search/results?q=` | .search(Results) | 표시 |
@@ -178,7 +202,33 @@ src/
 | `/chat`, `/chat/:characterId`, `/following` | .chat, .chatRoom, .following | 표시 / 숨김 / 숨김 |
 | `/characters/:id` | .profile | 숨김 |
 | `/my`, `/my/settings`, `/my/plans`, `/my/morning-call` | .settings 계열 | 표시(plans 만 숨김) |
+| `/my/payments`, `/payments/return`, `/payments/billing-return` | 웹 결제 | 숨김 |
+| `/identity-verification`, `/identity-verification/return` | 웹 본인인증 | 숨김 |
 | `/call/:cid/stage` → `/call/:cid/connecting?stage=N` → **replace** `/call/:cid/video?stage=N` | 통화 3단계 | 숨김 |
+
+### PortOne V2 결제·본인인증
+
+브라우저는 `@portone/browser-sdk/v2`로 KCP 보안창만 연다. 가격·주문번호는 서버가 만들며,
+SDK 성공값만 보고 크레딧이나 멤버십을 지급하지 않는다. 복귀 후 서버가 PortOne 단건 조회로
+상태·금액·통화를 검증해 멱등하게 확정해야 한다.
+
+프론트가 기대하는 backend2 계약은 다음과 같다.
+
+| Method | Path | 역할 |
+|---|---|---|
+| `POST` | `/api/v1/payments/orders` | `product_id`로 서버 가격표를 조회해 payment/order ID와 금액 생성 |
+| `POST` | `/api/v1/payments/{paymentId}/complete` | PortOne 조회·금액 검증 후 크레딧 멱등 지급 |
+| `GET` | `/api/v1/payments` | 결제·환불 내역 |
+| `POST` | `/api/v1/payments/{paymentId}/refunds` | 환불 가능 수량 계산 후 PortOne 취소 |
+| `POST` | `/api/v1/subscriptions/billing-key-orders` | 플랜 검증 후 빌링키 발급용 issue ID 생성 |
+| `POST` | `/api/v1/subscriptions` | 빌링키 보관·첫 결제·다음 결제 예약 |
+| `GET` | `/api/v1/subscriptions/me` | 현재 멤버십과 다음 결제일 조회 |
+| `POST` | `/api/v1/subscriptions/me/cancel` | 다음 갱신 중단 |
+| `POST` | `/api/v1/identity-verifications/complete` | PortOne 인증 조회·연령 계산·회원 귀속 |
+| `GET` | `/api/v1/identity-verifications/me` | 현재 회원의 인증 상태 조회 |
+
+결제/취소/빌링키 이벤트 웹훅은 별도 공개 엔드포인트에서 서명을 검증한 뒤 동일한 멱등 처리기로
+합류시킨다. 모바일 redirect 중 앱이 닫혀도 웹훅이 최종 상태를 맞추는 구조여야 한다.
 
 connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 픽커, 통화]`, 여자친구 직행
 `[원래 화면, 통화]` 가 된다. 통화 종료 시 **`navigate(-1)` 이 픽커로**(직행은 온 자리로) 돌아간다
@@ -262,11 +312,9 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
 2. **사진 잠금해제 API 를 부르지 않는다.** 잠긴 사진은 원본 URL 이 그대로 오고 화면이
    블러(22px) + 자물쇠 + "{cost} 크레딧으로 보기" 로 가릴 뿐이다. **표시이지 보호가 아니다.**
    서버가 blurred 본을 따로 내려주면 그때 블러를 걷는다.
-3. **크레딧은 `/members/me` 가 유일한 출처다.** 결제가 없는 동안(`PAYMENTS_ENABLED=false`,
-   iOS `AppConfig.paymentsEnabled`·AND `DokiConfig.PAYMENTS_ENABLED` 와 같은 값) 멤버십 배너·충전 시트·
-   `/my/plans`·'결제 내역'·'무료 크레딧 받기' 메뉴를 감추고 모닝콜 가격은 '무료'로 그린다(iOS 6f45573).
-   크레딧 칩은 잔액만 보여 준다 — 출석으로도 쌓이니 잔액 자체는 뜻이 있다. 플래그를 켜면 충전 시트가
-   돌아오지만 여전히 로컬 잔액만 오른다(결제 미연동). Plans·설정 메뉴는 `config/sampleData.ts` 목업이다.
+3. **크레딧 잔액은 `/members/me`와 결제 완료 응답만 신뢰한다.** 결제창 성공값으로 로컬 잔액을
+   더하지 않는다. 서버가 PortOne 상태·금액을 확인하고 멱등 지급한 뒤 돌려준 `credit_balance`로
+   갱신한다. `PAYMENTS_ENABLED=false`는 PG 장애·심사 중 진입점을 감추는 긴급 중단 스위치다.
 4. **검색 API 가 없다.** 최근검색어만 로컬에서 관리하고 결과 화면은 항상 비어 있다.
    못 찾았을 때 목데이터를 결과인 척 내놓지 않는다.
 5. **레거시 재생 계획(`playback`)을 읽지 않는다.** reaction→speaking→followup, reverse_url

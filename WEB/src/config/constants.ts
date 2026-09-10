@@ -11,12 +11,15 @@
 /**
  * 결제 기능 스위치 (iOS AppConfig.paymentsEnabled / AND DokiConfig.PAYMENTS_ENABLED 와 같은 값).
  *
- * 결제 흐름(StoreKit·PG)이 없는데 값이 붙은 버튼이 결제로 이어지지 않으면 "동작하지 않는 기능"이다.
- * false 면 플랜 배너·충전 시트·모닝콜 가격·결제 메뉴를 한꺼번에 감춘다. 결제를 붙이는 날 true 로.
+ * false 면 플랜 배너·충전 시트·결제 메뉴를 한꺼번에 감추는 긴급 중단 스위치다.
+ * 웹은 PortOne V2 연동 화면이 있으므로 true. 실제 주문 확정은 서버가 담당한다.
  * 런타임 `/config.json` 키로 두지 않은 이유: 허용목록과 배포 레포까지 건드려야 하고, 세 앱이 같은
  * 빌드타임 상수를 쓰는 편이 어긋날 일이 없다.
  */
-export const PAYMENTS_ENABLED = false
+export const PAYMENTS_ENABLED = true
+
+/** 모닝콜은 서버 예약·청구 API가 생기기 전까지 무료 로컬 일정으로 유지한다. */
+export const MORNING_CALL_PAYMENTS_ENABLED = false
 
 /** 한 통화의 턴 제한 (CallMission.turnLimit ← game.call_turn_limit, fallback 10) */
 export const MAX_TURNS = 10

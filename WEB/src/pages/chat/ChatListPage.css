@@ -183,3 +183,27 @@
   color: #fff;
   font-weight: 700;
 }
+
+@media (min-width: 1024px) {
+  .chat-list__head {
+    padding: 28px 30px 20px;
+  }
+
+  .chat-list__body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 14px;
+    padding: 0 30px 30px;
+  }
+
+  .chat-list__tab-empty {
+    grid-column: 1 / -1;
+  }
+
+  .chat-card {
+    min-height: 148px;
+    padding: 18px;
+    border-radius: 18px;
+  }
+}
