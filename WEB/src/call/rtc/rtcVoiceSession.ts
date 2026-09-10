@@ -58,6 +58,11 @@ export class RtcVoiceSession {
   private currentSessionId: string | null = null
   private remoteStream: MediaStream | null = null
   private muted = false
+  /**
+   * 사용자가 끈 스피커. 끼어들기용 `muted` 와 **따로 둔다** — 같은 깃발을 쓰면
+   * 새 턴의 `accepted → setMuted(false)` 가 꺼 둔 스피커를 되살린다.
+   */
+  private speakerEnabled = true
 
   /** Chrome 무음 방지용. 실제 소리는 WebAudio 가 낸다. */
   private sink: HTMLAudioElement | null = null
@@ -327,13 +332,13 @@ export class RtcVoiceSession {
       const source = context.createMediaStreamSource(stream)
       const analyser = new AnalyserNode(context, { fftSize: 512, smoothingTimeConstant: 0 })
       const gain = context.createGain()
-      gain.gain.value = this.muted ? 0 : 1
       source.connect(analyser)
       analyser.connect(gain)
       gain.connect(context.destination)
       this.source = source
       this.analyser = analyser
       this.gain = gain
+      this.applyGain()
     }
     wire()
 
@@ -354,17 +359,38 @@ export class RtcVoiceSession {
     }
   }
 
+  /** 두 깃발(끼어들기 muted · 사용자 스피커)을 하나의 Gain 값으로 접는다. */
+  private applyGain(): void {
+    if (this.gain) this.gain.gain.value = !this.muted && this.speakerEnabled ? 1 : 0
+  }
+
   /**
    * 음소거. 장식용 마이크 토글과 **끼어들기**가 쓴다.
    *
    * Gain 을 0 으로 내리고 **수신 트랙도 끈다**(iOS `setMuted` 는 트랙을 끈다). 트랙을 끄면
    * Analyser 도 같이 멎어 `speech.isSpeaking` 이 즉시 false 가 된다 — 끼어들 때 그게 필요하다.
    * 되돌리지 않으면 그 통화가 통째로 무음이 되므로, 새 턴이 `accepted` 되는 순간 반드시 `setMuted(false)`.
+   *
+   * 사용자가 끈 스피커(`setSpeakerEnabled`)는 **여기와 별개인 Gain 전용 깃발**이다 —
+   * `setMuted(false)` 가 그걸 켜지 않으므로 위의 규칙을 그대로 지켜도 된다.
    */
   setMuted(muted: boolean): void {
     this.muted = muted
-    if (this.gain) this.gain.gain.value = muted ? 0 : 1
+    this.applyGain()
     for (const track of this.remoteStream?.getAudioTracks() ?? []) track.enabled = !muted
+  }
+
+  /**
+   * 사용자가 끈 스피커. Gain 만 내린다 — 트랙은 살려 둔다(발화 감지·클립 컷 타이밍이 Analyser 를 본다).
+   * 소리를 아예 만들지 않게 하는 것은 화면 몫이다(`tts_client_id` 를 안 싣는다).
+   */
+  setSpeakerEnabled(on: boolean): void {
+    this.speakerEnabled = on
+    this.applyGain()
+  }
+
+  get isSpeakerEnabled(): boolean {
+    return this.speakerEnabled
   }
 
   /**

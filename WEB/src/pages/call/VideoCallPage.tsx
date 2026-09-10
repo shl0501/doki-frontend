@@ -13,6 +13,7 @@ import { RtcVoiceSession } from '../../call/rtc/rtcVoiceSession'
 import { SpeechActivity } from '../../call/rtc/speechActivity'
 import { peekAudioContext } from '../../call/rtc/audioContext'
 import { PROVISIONAL_SUBTITLE_ID, useCallTurn, type CallMessage } from '../../call/useCallTurn'
+import { useVoiceReplay } from '../../call/useVoiceReplay'
 import { voiceSessionHandoff } from '../../call/voiceSessionHandoff'
 import { callApi } from '../../api/callApi'
 import { characterApi } from '../../api/characterApi'
@@ -20,6 +21,7 @@ import { ApiError } from '../../api/client'
 import type { CallAction, CallClips, CallStageOption } from '../../api/types'
 import { ACTION_PLAY_DELAY_MS, GIRLFRIEND_STAGE, TURN_WRAPUP_PROMPT_DELAY_MS } from '../../config/constants'
 import type { CallStage } from '../../domain/callStage'
+import { canReplay, replayAnchors, replaySource, type ReplaySource } from '../../domain/callTurnVoice'
 import { buildCallStageCatalog, type CallStageCatalog } from '../../domain/callStageCatalog'
 import { guestTurnLimit, stageBadgeText, turnLimit } from '../../domain/callMission'
 import { guestCallGate } from '../../domain/guestGates'
@@ -88,6 +90,15 @@ export default function VideoCallPage() {
   const [isConnected, setIsConnected] = useState(false)
   /** 장식용 마이크 토글(iOS 패리티). 켜면 "말하는 중" 배지가 뜬다. */
   const [micOn, setMicOn] = useState(false)
+  /**
+   * 스피커. 이 통화에만 사는 상태다(페이지가 통화마다 리마운트된다) — **음소거만** 한다.
+   * 회선은 Gain 0, 파일은 `<audio muted>`. 서버에 보내는 것도, 다시 듣기도 그대로다.
+   */
+  const [speakerOn, setSpeakerOn] = useState(true)
+
+  useEffect(() => {
+    voice.setSpeakerEnabled(speakerOn)
+  }, [speakerOn, voice])
 
   /* ------------------------------ 상태 ------------------------------ */
 
@@ -203,9 +214,13 @@ export default function VideoCallPage() {
     stage: activeIndex,
     voice,
     speech,
+    speakerEnabled: speakerOn,
     onMoodChange,
     onReplyLanded,
   })
+
+  /** 지나간 대사 다시 듣기. 회선 밖 `<audio>` 라 살아 있는 회선은 건드리지 않는다. */
+  const replay = useVoiceReplay({ characterId: numericId, speech })
 
   useEffect(() => {
     usedTurnsRef.current = turn.usedTurns
@@ -383,18 +398,39 @@ export default function VideoCallPage() {
   const currentTurnMessages = useMemo<CallMessage[]>(() => {
     const ids = new Set(turn.turnMessageIds)
     const current = turn.messages.filter((message) => ids.has(message.id))
-    if (turn.provisionalSubtitle) current.push({ id: PROVISIONAL_SUBTITLE_ID, fromMe: false, text: turn.provisionalSubtitle })
+    if (turn.provisionalSubtitle)
+      current.push({ id: PROVISIONAL_SUBTITLE_ID, fromMe: false, text: turn.provisionalSubtitle, turnKey: -1 })
     return current
   }, [turn.messages, turn.turnMessageIds, turn.provisionalSubtitle])
 
   /** 펼쳤을 때 — 이번 통화에서 나눈 말 전부. */
   const expandedMessages = useMemo<CallMessage[]>(() => {
     const all = [...turn.messages]
-    if (turn.provisionalSubtitle) all.push({ id: PROVISIONAL_SUBTITLE_ID, fromMe: false, text: turn.provisionalSubtitle })
+    if (turn.provisionalSubtitle)
+      all.push({ id: PROVISIONAL_SUBTITLE_ID, fromMe: false, text: turn.provisionalSubtitle, turnKey: -1 })
     return all
   }, [turn.messages, turn.provisionalSubtitle])
 
+  /** 다시 듣기 버튼이 붙는 자리 — 턴마다 마지막 캐릭터 문장 하나. */
+  const anchors = useMemo(() => replayAnchors(turn.messages), [turn.messages])
+  const replayGate = {
+    isSending: turn.isSending,
+    isOpening: turn.isOpening,
+    subtitlePresenting: turn.subtitlePresenting,
+    speaking: replay.speaking,
+  }
+  /** 이 버블의 소리를 지금 누를 수 있는가 + 눌렀을 때 무엇을 할지. */
+  const replayFor = (message: CallMessage): { source: ReplaySource | null; disabled: boolean; active: boolean } => {
+    const source = anchors.has(message.id) ? replaySource(turn.voiceTurns[message.turnKey]) : null
+    return {
+      source,
+      disabled: !canReplay(source, replayGate),
+      active: replay.active?.turnKey === message.turnKey,
+    }
+  }
+
   const latest = currentTurnMessages[currentTurnMessages.length - 1] ?? null
+  const latestReplay = latest ? replayFor(latest) : { source: null, disabled: true, active: false }
   const canExpandHistory = expandedMessages.length > 1
 
   // 펼친 목록은 맨 아래에 붙어 있을 때만 따라간다. 위로 올려 읽는 중이면 밀어내지 않는다.
@@ -485,6 +521,7 @@ export default function VideoCallPage() {
     setWrappingUp(false)
     wrappingUpRef.current = false
     turn.stopSpeech()
+    replay.stop()
     voice.close()
     // turn.stopSpeech 는 안정적이지 않지만 result 변화에만 반응하면 된다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -514,8 +551,10 @@ export default function VideoCallPage() {
     const text = input
     setInput('')
     if (isGuest) guestCallGate.spend()
+    // 다시 듣던 소리는 새 턴과 겹치면 안 된다 — 회선은 turn.send 안의 stopSpeech 가 맡는다.
+    replay.stop()
     void turn.send(text)
-  }, [canSend, guestLimit, input, isGuest, turn])
+  }, [canSend, guestLimit, input, isGuest, replay, turn])
 
   /** 재도전 — 턴과 고백 기록을 비우고 새 통화 세션으로 처음부터 다시(오프닝도 다시). */
   const restart = useCallback(() => {
@@ -700,12 +739,26 @@ export default function VideoCallPage() {
               </div>
             ) : (
               // 말이 바뀔 때마다 갈아 끼운다. 밀려 올라가면 자막이 아니라 로그로 읽힌다.
-              <SubtitleBubble
-                key={latest.id}
-                message={latest}
-                name={name}
-                onTap={() => canExpandHistory && setHistoryExpanded(true)}
-              />
+              // 다시 듣기는 버블 **바깥**에 둔다 — 버블 자체가 펼치기 버튼이라 안에 넣으면 못 누른다.
+              <div className="videocall__latest">
+                <SubtitleBubble
+                  key={latest.id}
+                  message={latest}
+                  name={name}
+                  onTap={() => canExpandHistory && setHistoryExpanded(true)}
+                />
+                {latestReplay.source && (
+                  <ReplayButton
+                    active={latestReplay.active}
+                    disabled={latestReplay.disabled}
+                    onClick={() =>
+                      latestReplay.active
+                        ? replay.stop()
+                        : latestReplay.source && replay.play(latest.turnKey, latestReplay.source)
+                    }
+                  />
+                )}
+              </div>
             )}
           </div>
         )}
@@ -733,6 +786,15 @@ export default function VideoCallPage() {
             onClick={() => setMicOn((value) => !value)}
           >
             <Icon name={micOn ? 'mic' : 'mic_off'} size={16} filled bold />
+          </button>
+          <button
+            type="button"
+            className={`videocall__round videocall__round--lg${speakerOn ? '' : ' is-off'}`}
+            aria-label={speakerOn ? '스피커 끄기' : '스피커 켜기'}
+            // 음소거만 — 회선·서버·다시 듣기는 건드리지 않는다(끊으면 되돌릴 수 없다).
+            onClick={() => setSpeakerOn((value) => !value)}
+          >
+            <Icon name={speakerOn ? 'volume_up' : 'volume_off'} size={16} filled bold />
           </button>
           <button
             type="button"
@@ -802,12 +864,24 @@ export default function VideoCallPage() {
             </span>
           </div>
           <div className="videocall__transcript-list">
-            {turn.messages.map((message) => (
-              <div key={message.id} className="videocall__transcript-row">
-                <strong className={message.fromMe ? 'is-mine' : undefined}>{message.fromMe ? '나' : name}</strong>
-                <span>{message.text}</span>
-              </div>
-            ))}
+            {turn.messages.map((message) => {
+              const { source, disabled, active } = replayFor(message)
+              return (
+                <div key={message.id} className="videocall__transcript-row">
+                  <strong className={message.fromMe ? 'is-mine' : undefined}>
+                    {message.fromMe ? '나' : name}
+                    {source && (
+                      <ReplayButton
+                        active={active}
+                        disabled={disabled}
+                        onClick={() => (active ? replay.stop() : replay.play(message.turnKey, source))}
+                      />
+                    )}
+                  </strong>
+                  <span>{message.text}</span>
+                </div>
+              )
+            })}
           </div>
         </div>
       </Sheet>
@@ -925,6 +999,16 @@ export default function VideoCallPage() {
         </div>
       )}
 
+      {/* 다시 듣기 실패는 통화 자체와 무관하다 — 통화 오류가 떠 있으면 그쪽이 먼저다. */}
+      {replay.error && !turn.errorMessage && !callError && (
+        <div className="videocall__error" role="alert">
+          <span>{replay.error}</span>
+          <button type="button" onClick={replay.stop}>
+            확인
+          </button>
+        </div>
+      )}
+
       {callError && (
         <div className="videocall__error" role="alert">
           <span>
@@ -958,6 +1042,24 @@ export default function VideoCallPage() {
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * 다시 듣기 — 이 턴의 소리를 회선 밖에서 다시 튼다. 재생 중이면 같은 자리가 중지 버튼이다.
+ * 자막 버블 안에 넣지 않는다(버블이 이미 버튼이다).
+ */
+function ReplayButton({ active, disabled, onClick }: { active: boolean; disabled: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className={`videocall__replay${active ? ' is-active' : ''}`}
+      aria-label={active ? '재생 중지' : '다시 듣기'}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <Icon name={active ? 'stop_circle' : 'replay'} size={14} bold />
+    </button>
   )
 }
 

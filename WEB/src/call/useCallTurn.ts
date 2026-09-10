@@ -10,6 +10,7 @@ import {
   SPEECH_GAP_TOLERANCE_MS,
   SPEECH_TICK_MS,
 } from '../config/constants'
+import type { TurnVoice } from '../domain/callTurnVoice'
 import type { ConversationTurnEffect } from '../domain/conversationTurnState'
 import { DialogueGeneration, DialogueTurnHistory, sentencesIn } from '../domain/dialogueSentenceBuffer'
 import { DialogueSubtitleTurn } from '../domain/dialogueSubtitleTurn'
@@ -44,6 +45,15 @@ import { StreamTextPacer } from './streamTextPacer'
  * `tts_client_id` 를 받은 서버 사슬(api → chat-svc → voice-svc)이 문장 생성과 동시에 접수하고
  * 소리는 WebRTC 로 흘러 들어온다. output_ready 시점이면 접수는 끝나 있다(speechDispatchDone).
  *
+ * ## 스피커는 음소거만 (웹 추가)
+ * 끄더라도 서버 사슬은 그대로 돈다 — `tts_client_id` 는 회선이 붙었으면 항상 싣고, 비스트리밍
+ * 턴도 mp3 를 그대로 받는다. 그래야 꺼진 동안의 대사도 원장에 남아 **다시 듣기가 된다**.
+ * 바뀌는 것은 **로컬 재생뿐**이다 — 회선은 Gain 0(`setSpeakerEnabled`), 파일은 `element.muted`.
+ *
+ * ## 턴 키
+ * 자막 턴 하나에 키 하나(`turnKey`). 버블에 찍어 두고 `voiceTurns[key]` 에 그 턴의 소리 출처를
+ * 적어 두면, 다시 듣기가 "이 대사의 소리"를 턴 단위로 찾는다.
+ *
  * ## 클립 타이밍
  *  - emotion: 고른 즉시 튼다(배속). 말과 겹쳐도 화면은 살아 있다.
  *  - speaking: 원속도로 틀고, **무음 0.8초 + 이 턴의 문장을 다 보낸 뒤**에 끊는다.
@@ -55,6 +65,8 @@ export interface CallMessage {
   id: number
   fromMe: boolean
   text: string
+  /** 이 말이 속한 대화 턴. 다시 듣기가 턴 단위라 버블마다 찍어 둔다(흐르는 꼬리는 -1). */
+  turnKey: number
 }
 
 export interface OverlayClip {
@@ -72,6 +84,11 @@ interface Options {
   stage: number | null
   voice: RtcVoiceSession
   speech: SpeechActivity
+  /**
+   * 스피커가 켜져 있는가. **음소거 깃발일 뿐이다** — 서버에 보내는 것은 달라지지 않고,
+   * 회선 밖 파일 재생(`speak`)을 `muted` 로 틀지 정하는 데만 쓴다(회선 Gain 은 세션이 맡는다).
+   */
+  speakerEnabled: boolean
   /** 무드가 바뀌면 그 무드의 대기 영상을 미리 받아 두게 한다. */
   onMoodChange: (mood: string) => void
   /** 한 턴의 답변이 자막까지 다 흐른 뒤. 턴 소진 판정(finishIfTurnsExhausted)이 여기 물린다. */
@@ -81,7 +98,15 @@ interface Options {
 /** 흐르는 꼬리 버블의 가상 id (iOS -2). */
 export const PROVISIONAL_SUBTITLE_ID = -2
 
-export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, onReplyLanded }: Options) {
+export function useCallTurn({
+  characterId,
+  stage,
+  voice,
+  speech,
+  speakerEnabled,
+  onMoodChange,
+  onReplyLanded,
+}: Options) {
   const [messages, setMessages] = useState<CallMessage[]>([])
   const [provisionalSubtitle, setProvisionalSubtitle] = useState<string | null>(null)
   const [isSending, setIsSending] = useState(false)
@@ -97,11 +122,19 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
   const [actionLoading, setActionLoading] = useState(false)
   /** 현재 대화 턴(사용자 발화 + 이어지는 캐릭터 문장)의 메시지 ID. 렌더용 사본. */
   const [turnMessageIds, setTurnMessageIds] = useState<number[]>([])
+  /** 턴 키별 소리 출처. 다시 듣기 버튼이 이것만 본다. */
+  const [voiceTurns, setVoiceTurns] = useState<Record<number, TurnVoice>>({})
 
   const messagesRef = useRef<CallMessage[]>([])
   const nextId = useRef(1)
   /** 지금 턴의 번호. 늦게 도착한 지난 턴의 콜백은 이걸 보고 버린다. */
   const turnSeq = useRef(0)
+  /**
+   * 지금 대화 턴의 키. `turnSeq` 와 달리 **자막 턴 하나에 하나**이고(스트리밍 도중에도 안 오른다),
+   * 버블·소리 출처를 같은 값으로 묶는다.
+   */
+  const turnKey = useRef(0)
+  const voiceTurnsRef = useRef<Record<number, TurnVoice>>({})
   const pickedFor = useRef<string | null>(null)
   const lastUserMessage = useRef('')
   const streamedThisTurn = useRef(false)
@@ -131,6 +164,19 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
     onMoodChangeRef.current = onMoodChange
   }, [onMoodChange])
 
+  const speakerRef = useRef(speakerEnabled)
+  useEffect(() => {
+    speakerRef.current = speakerEnabled
+    // 재생을 끊지 않는다 — 음소거만. 재생 중이던 파일도 그 자리에서 소리만 꺼졌다 켜진다.
+    if (audio.current) audio.current.muted = !speakerEnabled
+  }, [speakerEnabled])
+
+  /**
+   * 이번 턴의 소리를 회선으로 받을 것인가. 스피커와 무관하다 — 꺼져 있어도 서버 사슬은
+   * 그대로 돌려 원장에 남긴다(다시 듣기). 안 들리게 하는 것은 회선 Gain 몫.
+   */
+  const voiceChannel = useCallback(() => (voice.isConnected ? voice.clientId : null), [voice])
+
   const usedTurns = messages.filter((message) => message.fromMe).length
 
   /* ---------------------------- 메시지 ---------------------------- */
@@ -145,7 +191,7 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
     (fromMe: boolean, text: string): number => {
       const id = nextId.current++
       replyHistory.current.record(id)
-      commitMessages([...messagesRef.current, { id, fromMe, text }])
+      commitMessages([...messagesRef.current, { id, fromMe, text, turnKey: turnKey.current }])
       return id
     },
     [commitMessages],
@@ -169,7 +215,19 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
   /** 새 사용자 발화·오프닝·결말이 시작되면 펼치기 범위를 새 대화 턴으로 바꾼다. */
   const beginSubtitleTurn = useCallback(() => {
     replyHistory.current.beginTurn()
+    turnKey.current += 1
     setTurnMessageIds([])
+  }, [])
+
+  /**
+   * 이 턴의 소리 출처를 적어 둔다. 늦게 도착한 지난 턴의 콜백이 지금 턴을 덮지 않게
+   * **턴 시작 때 잡아 둔 키**로만 부른다.
+   */
+  const recordTurnVoice = useCallback((key: number, patch: Partial<TurnVoice>) => {
+    const before = voiceTurnsRef.current[key] ?? { turnId: null, voiced: false, fileUrl: null, landed: false }
+    const next = { ...voiceTurnsRef.current, [key]: { ...before, ...patch } }
+    voiceTurnsRef.current = next
+    setVoiceTurns(next)
   }, [])
 
   /** 스트리밍 글자를 현재 문장 말풍선에 붙인다. 문장부호 뒤 공백이 도착하면 앞 문장을 확정한다. */
@@ -292,6 +350,8 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
   /**
    * 회선 밖에서 파일로 소리를 낸다 — 회선이 없을 때의 폴백, 그리고 저작된 첫 마디(turn 0)의
    * 미리 만든 소리(`output_ready.audioUrl`). 파일이라 회선이 없어도 들린다.
+   * 스피커가 꺼져 있어도 **틀기는 튼다** — `muted` 로만 재생한다. 재생을 건너뛰면 립싱크
+   * 타이밍(`expectSoon`)까지 달라져 화면이 다르게 움직인다.
    */
   const speak = useCallback(
     (url: string | null) => {
@@ -299,6 +359,7 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
       audio.current = null
       if (!url || url.length === 0) return
       const element = new Audio(url)
+      element.muted = !speakerRef.current
       audio.current = element
       void element.play().catch(() => {})
       // 잴 소리가 그래프에 없다. 자막이 뜨는 동안 입을 열어 둔다.
@@ -392,13 +453,18 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
           setPresenting(false)
           return
         case 'commit': {
+          const key = turnKey.current
           const whole = effect.segments
             .map((segment) => segment.trim())
             .filter((segment) => segment.length > 0)
             .join(' ')
           // 저작된 첫 마디는 서버가 회선으로 소리를 보내지 않는다 — 콘텐츠의 미리 만든 소리를
           // 여기서 튼다. 일반 턴에는 이 주소가 없으므로 회선 소리와 겹칠 일이 없다.
-          if (effect.audioUrl) speak(callMediaCache.playbackUrl(effect.audioUrl))
+          if (effect.audioUrl) {
+            speak(callMediaCache.playbackUrl(effect.audioUrl))
+            // 다시 듣기는 원격 주소로 잡는다 — 캐시가 비워져도 그때 다시 받으면 된다.
+            recordTurnVoice(key, { fileUrl: effect.audioUrl, voiced: true })
+          }
           const pacer = activePacer.current
           if (!streamedThisTurn.current || pacer === null) {
             if (whole.length === 0) {
@@ -419,6 +485,7 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
             void presentCanonicalSubtitle(whole, turn).then((ok) => {
               if (!ok) return
               speechDispatchDone.current = true
+              recordTurnVoice(key, { landed: true })
               onReplyLandedRef.current?.()
             })
             return
@@ -444,6 +511,7 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
             subtitleTurn.current.complete()
             setPresenting(false)
             speechDispatchDone.current = true
+            recordTurnVoice(key, { landed: true })
             onReplyLandedRef.current?.()
           })
           return
@@ -452,7 +520,18 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
           return
       }
     },
-    [appendMessage, pickFollowupClip, presentCanonicalSubtitle, removeMessages, revealSubtitle, setPresenting, speak, speech, voice],
+    [
+      appendMessage,
+      pickFollowupClip,
+      presentCanonicalSubtitle,
+      recordTurnVoice,
+      removeMessages,
+      revealSubtitle,
+      setPresenting,
+      speak,
+      speech,
+      voice,
+    ],
   )
 
   /** 이번 턴의 자막 상태를 비운다(새 턴 시작 시). */
@@ -471,20 +550,25 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
   const streamTurn = useCallback(
     async (message: string, signal: AbortSignal) => {
       resetTurnSubtitle()
-      await runConversationTurn(
+      const key = turnKey.current
+      const sentTts = voiceChannel() !== null
+      const { turnId } = await runConversationTurn(
         {
           kind: 'message',
           characterRef: String(characterId),
           message,
           clientMessageId: crypto.randomUUID(),
-          ttsClientId: voice.isConnected ? voice.clientId : null,
+          ttsClientId: voiceChannel(),
           signal,
         },
         applyTurnEffect,
       )
+      // 소리를 회선으로 보냈다면 그 턴의 조각이 원장에 남는다 — 다시 듣기의 열쇠.
+      // 파일로 이미 소리가 있었던 턴(저작 첫 마디)의 `voiced` 를 도로 내리지 않는다.
+      recordTurnVoice(key, { turnId, voiced: sentTts || (voiceTurnsRef.current[key]?.voiced ?? false) })
       if (!streamedThisTurn.current) throw new StreamError(200, 'EMPTY_STREAM')
     },
-    [applyTurnEffect, characterId, resetTurnSubtitle, voice],
+    [applyTurnEffect, characterId, recordTurnVoice, resetTurnSubtitle, voiceChannel],
   )
 
   /* --------------------------- 비스트리밍 턴 -------------------------- */
@@ -492,9 +576,11 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
   /** 기존 방식 — iOS `applyPlayback`. 답변이 다 만들어질 때까지 기다렸다가 한 번에 받는다. */
   const legacyTurn = useCallback(
     async (message: string, signal: AbortSignal) => {
+      const key = turnKey.current
+      const sentTts = voiceChannel() !== null
       const response = await conversationApi.send(characterId, message, {
         stage,
-        ttsClientId: voice.isConnected ? voice.clientId : null,
+        ttsClientId: voiceChannel(),
         signal,
       })
       turnSeq.current += 1
@@ -514,15 +600,35 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
         speak(response.audio_url)
       }
 
+      // 비스트리밍 턴은 turn id 가 없다 — 다시 듣기는 mp3 주소로만 된다.
+      recordTurnVoice(key, {
+        turnId: null,
+        voiced: Boolean(response.audio_url) || sentTts,
+        fileUrl: response.audio_url ?? null,
+      })
+
       if (whole.length > 0) {
         pickFollowupClip(whole, mine)
         setPresenting(true)
         void presentCanonicalSubtitle(whole, mine).then((ok) => {
-          if (ok) onReplyLandedRef.current?.()
+          if (!ok) return
+          recordTurnVoice(key, { landed: true })
+          onReplyLandedRef.current?.()
         })
       }
     },
-    [characterId, pickFollowupClip, presentCanonicalSubtitle, setPresenting, speak, speech, stage, voice],
+    [
+      characterId,
+      pickFollowupClip,
+      presentCanonicalSubtitle,
+      recordTurnVoice,
+      setPresenting,
+      speak,
+      speech,
+      stage,
+      voice,
+      voiceChannel,
+    ],
   )
 
   /* ------------------------------ 전송 ------------------------------ */
@@ -607,15 +713,17 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
 
       resetTurnSubtitle()
       beginSubtitleTurn()
+      const key = turnKey.current
+      const sentTts = voiceChannel() !== null
       const controller = new AbortController()
       openingAbort.current = controller
       setIsOpening(true)
       try {
-        await runConversationTurn(
+        const { turnId } = await runConversationTurn(
           {
             kind: 'opening',
             characterRef: String(characterId),
-            ttsClientId: voice.isConnected ? voice.clientId : null,
+            ttsClientId: voiceChannel(),
             signal: controller.signal,
           },
           (effect) => {
@@ -623,6 +731,8 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
             applyTurnEffect(effect)
           },
         )
+        // 저작 첫 마디는 commit 이 이미 파일 주소를 적어 뒀다 — `voiced` 를 도로 내리지 않는다.
+        recordTurnVoice(key, { turnId, voiced: sentTts || (voiceTurnsRef.current[key]?.voiced ?? false) })
       } catch {
         // 첫 마디는 없어도 통화는 된다. 화면에 오류를 띄우지 않는다.
       } finally {
@@ -630,7 +740,16 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
         setIsOpening(false)
       }
     },
-    [applyTurnEffect, beginSubtitleTurn, characterId, isSending, resetTurnSubtitle, voice],
+    [
+      applyTurnEffect,
+      beginSubtitleTurn,
+      characterId,
+      isSending,
+      recordTurnVoice,
+      resetTurnSubtitle,
+      voice,
+      voiceChannel,
+    ],
   )
 
   /* ---------------------------- 정리/리셋 ---------------------------- */
@@ -658,6 +777,9 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
     setProvisionalSubtitle(null)
     setPresenting(false)
     turnSeq.current += 1
+    turnKey.current += 1
+    voiceTurnsRef.current = {}
+    setVoiceTurns({})
     nextId.current = 1
     commitMessages([])
     setOverlay(null)
@@ -683,6 +805,8 @@ export function useCallTurn({ characterId, stage, voice, speech, onMoodChange, o
     messages,
     /** 현재 대화 턴의 메시지 ID(사용자 발화 + 캐릭터 문장). 펼치기 전 자막은 이 중 마지막. */
     turnMessageIds,
+    /** 턴 키 → 소리 출처. 다시 듣기 버튼이 `domain/callTurnVoice` 로 읽는다. */
+    voiceTurns,
     provisionalSubtitle,
     usedTurns,
     isSending,

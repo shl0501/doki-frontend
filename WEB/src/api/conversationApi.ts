@@ -25,7 +25,11 @@ export const conversationApi = {
   send: (
     characterId: number,
     message: string,
-    options: { stage?: number | null; ttsClientId?: string | null; signal?: AbortSignal } = {},
+    options: {
+      stage?: number | null
+      ttsClientId?: string | null
+      signal?: AbortSignal
+    } = {},
   ): Promise<SendMessageResponse> => {
     const trimmed = message.trim()
     if (trimmed.length === 0) {

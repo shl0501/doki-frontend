@@ -57,6 +57,12 @@
   transform: scale(1.06); /* iOS 마이크 토글 scaleEffect */
 }
 
+/* 스피커를 끈 상태 — 켠 쪽(기본)이 평범하고 끈 쪽이 흐리다 */
+.videocall__round--lg.is-off {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.55);
+}
+
 .videocall__name {
   font-size: 17px;
   font-weight: 700;
@@ -172,9 +178,26 @@
 .videocall__input-row {
   display: flex;
   align-items: flex-end;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   padding: 0 16px;
+}
+
+/*
+ * 둥근 버튼이 최대 여섯 개(자막·마이크·스피커·행동·갈아입기·대화)에 입력창과 보내기까지 한 줄이다.
+ * 좁은 화면에서는 버튼을 줄여야 입력창이 남는다 — 줄바꿈은 없다(flex-wrap 을 안 쓴다).
+ */
+@media (max-width: 400px) {
+  .videocall__input-row {
+    gap: 5px;
+    padding: 0 10px;
+  }
+
+  .videocall__input-row .videocall__round--lg,
+  .videocall__input-row .videocall__send {
+    width: 38px;
+    height: 38px;
+  }
 }
 
 .videocall__input {
@@ -416,6 +439,45 @@
   animation: fade-in 0.18s ease-out;
 }
 
+/*
+ * 접힌 자막 + 다시 듣기. 버블은 그대로 한 줄을 다 쓰고(width:100%) 버튼만 옆에 선다 —
+ * 버블 안에 넣으면 버블 자체가 펼치기 버튼이라 눌리지 않는다.
+ */
+.videocall__latest {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+}
+
+.videocall__replay {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 50%;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  cursor: pointer;
+}
+
+.videocall__latest .videocall__replay {
+  /* 버블 첫 줄(이름)의 눈높이 */
+  margin-top: 10px;
+}
+
+.videocall__replay:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.videocall__replay.is-active {
+  background: var(--call-green);
+}
+
 /* 버블: 이름(위) + 본문(아래, 4줄 한계 — 넘치면 앞이 밀려 나간다) */
 .videocall__bubble {
   display: flex;
@@ -544,6 +606,9 @@
 }
 
 .videocall__transcript-row strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
   font-weight: 700;
   color: rgba(255, 255, 255, 0.7);

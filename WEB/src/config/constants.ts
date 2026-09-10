@@ -117,6 +117,8 @@ export const FOLLOWUP_CLIP_TIMEOUT_MS = 8_000
 export const CALL_END_TIMEOUT_MS = 60_000
 /** 프로필 조회 (CharacterProfileAPI) — 카탈로그가 실려 항상 새로 받는다 */
 export const CHARACTER_PROFILE_TIMEOUT_MS = 15_000
+/** 다시 듣기 — 목록 + wav 조각을 받는 상한. 조각이 몇 백 KB 라 기본 15초로는 빠듯하다. */
+export const VOICE_REPLAY_TIMEOUT_MS = 20_000
 
 /** 발화 감지 (SpeechActivity.swift) */
 export const SPEECH_TICK_MS = 50
