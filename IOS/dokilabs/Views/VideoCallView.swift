@@ -38,6 +38,9 @@ struct VideoCallView: View {
     @State private var changing = false
 
     @State private var messages: [ChatMessage] = []
+    /// 여자친구 자유 통화에서만 채운다. 이번 통화의 messages 와 섞지 않는다 —
+    /// 턴 수·오프닝·자막이 지난 이력을 이번 말로 착각하지 않게 하기 위해서다.
+    @State private var pastCallMessages: [ChatMessage] = []
     @State private var provisionalSubtitle: String?
     /// 스트리밍 중인 캐릭터 대사와 이번 턴이 붙인 임시 메시지 ID를 함께 추적한다.
     @State private var subtitleTurn = DialogueSubtitleTurn()
@@ -151,7 +154,8 @@ struct VideoCallView: View {
     @State private var showConfessConfirm = false
     /// 10턴을 다 썼다. 결과로 넘어갈지 사용자에게 묻는다.
     @State private var showWrapUpConfirm = false
-    /// 통화 중 뒤로가기 확인. 나가면 이번 판이 끝나므로 한 번 묻는다.
+    /// 미션 통화의 뒤로가기 확인. 나가면 이번 판이 끝나므로 한 번 묻는다.
+    /// 여자친구 자유 통화는 확인창 없이 바로 끊는다.
     @State private var showLeaveConfirm = false
     /// 서버에 기록 중인 통화. 끝낼 때 이 id 로 성패를 보낸다.
     @State private var callID: Int?
@@ -579,10 +583,14 @@ struct VideoCallView: View {
     private var headerBar: some View {
         HStack(spacing: 8) {
             Button {
-                // 나가면 이번 판은 끝이다. 도전권은 들어온 순간 이미 나갔으므로
-                // 한 마디도 안 했어도 손해다 — 판정이 끝난 뒤가 아니면 언제나 묻는다.
                 if result == nil {
-                    showLeaveConfirm = true
+                    // 미션 통화는 나가면 이번 도전이 끝나므로 한 번 묻는다.
+                    // 여자친구 자유 통화는 도전권이 아니라 그냥 전화라서 확인 없이 바로 끊는다.
+                    if RelationshipStage.isGirlfriend(character.id) {
+                        leaveWithoutSettling()
+                    } else {
+                        showLeaveConfirm = true
+                    }
                 } else {
                     onBack()
                 }
@@ -759,17 +767,35 @@ struct VideoCallView: View {
         return current
     }
 
-    /// 펼쳤을 때 보여 줄 것 — **이번 통화에서 나눈 말 전부**.
+    /// 펼쳤을 때 보여 줄 것 — 이번 통화의 말. 여자친구 자유 통화는 지난 이력을 앞에 붙인다.
     ///
     /// 이번 턴만 보여 주면 펼쳐도 두세 줄뿐이라 위로 끌어올릴 것이 없다. 놓친 말을
     /// 다시 보려고 펴는 자리이므로 통화 처음까지 거슬러 갈 수 있어야 한다.
-    private var expandedSubtitleMessages: [ChatMessage] {
+    private var currentCallHistoryMessages: [ChatMessage] {
         var all = messages.filter { $0.kind == .call }
         if let provisionalSubtitle, !provisionalSubtitle.isEmpty {
             all.append(
                 ChatMessage(id: -2, fromMe: false, text: provisionalSubtitle, kind: .call)
             )
         }
+        return all
+    }
+
+    /// 대화 기록 목록에만 합친다. usedTurns·오프닝·자막은 messages 만 본다.
+    private var expandedSubtitleMessages: [ChatMessage] {
+        var all: [ChatMessage] = []
+        if !pastCallMessages.isEmpty {
+            all.append(contentsOf: pastCallMessages)
+            all.append(
+                ChatMessage(
+                    id: PastCallHistory.dividerID,
+                    fromMe: false,
+                    text: "이번 통화",
+                    kind: .divider
+                )
+            )
+        }
+        all.append(contentsOf: currentCallHistoryMessages)
         return all
     }
 
@@ -782,14 +808,15 @@ struct VideoCallView: View {
         currentTurnSubtitleMessages.last
     }
 
-    /// 두 마디 이상 오갔을 때만 펼칠 것이 있다.
+    /// 지난 이력이 있거나, 이번 통화에서 두 마디 이상 오갔을 때만 펼칠 것이 있다.
     private var canExpandTurnHistory: Bool {
-        expandedSubtitleMessages.count > 1
+        !pastCallMessages.isEmpty || currentCallHistoryMessages.count > 1
     }
 
     @ViewBuilder
     private var chatLogSection: some View {
-        if let latest = subtitleMessage {
+        // 이번 통화 첫 자막이 없어도, 지난 이력이 있으면 목록을 띄운다.
+        if subtitleMessage != nil || !pastCallMessages.isEmpty {
             VStack(spacing: 2) {
                 if canExpandTurnHistory {
                     Button {
@@ -815,8 +842,14 @@ struct VideoCallView: View {
                         ScrollView(.vertical, showsIndicators: false) {
                             LazyVStack(spacing: 7) {
                                 ForEach(expandedSubtitleMessages) { message in
-                                    subtitleBubble(message)
-                                        .id(message.id)
+                                    Group {
+                                        if message.kind == .divider {
+                                            historyDivider(message.text)
+                                        } else {
+                                            subtitleBubble(message)
+                                        }
+                                    }
+                                    .id(message.id)
                                 }
                             }
                         }
@@ -875,7 +908,7 @@ struct VideoCallView: View {
                         .animation(.easeOut(duration: 0.18), value: subtitleAtBottom)
                     }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else {
+                } else if let latest = subtitleMessage {
                     subtitleBubble(latest)
                         // 말이 바뀔 때마다 갈아 끼운다. 밀려 올라가면 자막이 아니라 로그로 읽힌다.
                         .id(latest.id)
@@ -887,6 +920,20 @@ struct VideoCallView: View {
             .padding(.bottom, 12)
             .animation(.easeInOut(duration: 0.22), value: isTurnHistoryExpanded)
         }
+    }
+
+    /// 지난 통화와 이번 통화 사이, 또는 이전 통화의 시작/끝 표시.
+    private func historyDivider(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            Rectangle().fill(.white.opacity(0.22)).frame(height: 1)
+            Text(text)
+                .font(.app(11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.7))
+                .lineLimit(1)
+                .fixedSize()
+            Rectangle().fill(.white.opacity(0.22)).frame(height: 1)
+        }
+        .padding(.vertical, 4)
     }
 
     private func subtitleBubble(_ message: ChatMessage) -> some View {
@@ -1253,8 +1300,11 @@ struct VideoCallView: View {
         callRecovery = nil
         Track.callStart(characterID: character.id, stage: activeStage?.index ?? 0)
         do {
-            callID = try await CallSessionAPI.start(characterID: cid).callID
+            let startedID = try await CallSessionAPI.start(characterID: cid).callID
+            callID = startedID
             errorMessage = nil
+            // 이력 GET 이 첫마디를 막지 않게 뒤에서 받는다. 제외는 방금 받은 이번 통화 id 로만 한다.
+            Task { await loadPastCallHistory(excludingCallID: startedID) }
         } catch CallSessionError.guestLimitReached(let limit) {
             // 재시도로 풀릴 일이 아니다. "다시 시도해 주세요" 를 띄우면 눌러도 계속
             // 같은 벽에 부딪힌다 — 무엇을 하면 되는지를 말해야 한다.
@@ -1928,6 +1978,23 @@ struct VideoCallView: View {
         CallMediaCache.shared.prefetch(urls) { cacheGeneration += 1 }
     }
 
+    /// 여자친구 자유 통화의 지난 통화 메시지. 실패해도 통화는 그대로 시작한다.
+    /// 이번 통화 id 가 정해진 뒤에만 부른다 — 시작에 실패하면 불러오지 않는다.
+    private func loadPastCallHistory(excludingCallID: Int) async {
+        guard RelationshipStage.isGirlfriend(character.id), let cid = Int(character.id) else { return }
+        do {
+            let rows = try await ConversationAPI.messages(characterID: cid)
+            let mapped = PastCallHistory.messages(from: rows, excludingCallID: excludingCallID)
+            pastCallMessages = mapped
+            // 이번 통화 첫 마디가 오기 전에 목록이 비어 보이지 않게, 지난 이력이 있으면 펼친다.
+            if !mapped.isEmpty, messages.isEmpty {
+                isTurnHistoryExpanded = true
+            }
+        } catch {
+            pastCallMessages = []
+        }
+    }
+
     /// 첫 인사는 서버에 보내지 않는다.
     ///
     /// 예전에는 들어가자마자 "안녕"을 유저 발화로 보냈다. 문제가 셋이었다.
@@ -2534,6 +2601,60 @@ struct VideoCallView: View {
         messages.append(message)
         replyHistory.record(messageID: message.id, fromMe: fromMe)
         return message.id
+    }
+}
+
+
+private enum PastCallHistory {
+    /// 이번 통화 메시지와 id 가 겹치지 않게 음수를 쓴다. 자막 꼬리(-2)도 피한다.
+    static let dividerID = -3
+
+    private static let time: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ko_KR")
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
+    /// call_id 있는 행만 통화 이력으로 옮긴다. 사진은 빼고, 시작/끝 마커는 구분선으로 둔다.
+    /// 제외는 이번 통화 id 로만 한다. abandon 은 call_end 를 안 남기므로 열린 통화를 추정하면
+    /// 직전 통화가 통째로 빠진다. 종료 마커가 없어도 다음 "통화 시작"으로 경계가 보인다.
+    static func messages(
+        from rows: [ConversationMessage],
+        excludingCallID: Int
+    ) -> [ChatMessage] {
+        var nextID = -100
+        var mapped: [ChatMessage] = []
+        for row in rows {
+            guard let callID = row.callId, callID != excludingCallID else { continue }
+            if row.messageType == "photo" || row.photo != nil { continue }
+
+            if row.messageType == "call_start" || row.messageType == "call_end" {
+                mapped.append(
+                    ChatMessage(
+                        id: nextID,
+                        fromMe: false,
+                        text: markerText(row),
+                        kind: .divider
+                    )
+                )
+                nextID -= 1
+                continue
+            }
+
+            guard let content = row.content, !content.isEmpty else { continue }
+            mapped.append(
+                ChatMessage(id: nextID, fromMe: row.isFromMe, text: content, kind: .call)
+            )
+            nextID -= 1
+        }
+        return mapped
+    }
+
+    private static func markerText(_ row: ConversationMessage) -> String {
+        let label = row.messageType == "call_end" ? "통화 종료" : "통화 시작"
+        guard let createdAt = row.createdAt else { return label }
+        return "\(time.string(from: createdAt)) \(label)"
     }
 }
 

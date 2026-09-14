@@ -478,6 +478,26 @@
   background: var(--call-green);
 }
 
+.videocall__history-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 0;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.videocall__history-divider::before,
+.videocall__history-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
 /* 버블: 이름(위) + 본문(아래, 4줄 한계 — 넘치면 앞이 밀려 나간다) */
 .videocall__bubble {
   display: flex;

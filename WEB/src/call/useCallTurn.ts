@@ -67,6 +67,7 @@ export interface CallMessage {
   text: string
   /** 이 말이 속한 대화 턴. 다시 듣기가 턴 단위라 버블마다 찍어 둔다(흐르는 꼬리는 -1). */
   turnKey: number
+  kind?: "call" | "divider"
 }
 
 export interface OverlayClip {

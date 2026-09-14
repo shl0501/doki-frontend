@@ -288,6 +288,9 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
       → 결과 보기 → "대화가 끝났어요" 덮개 → POST /calls/{id}/end (60s)
       → final_dialogue 를 같은 페이서로 흘린 뒤 결과 → 성공이면 프로필 재조회 + catalog.nextPlayable
       정산 없이 나가기(헤더 뒤로 → 확인창 · "나중에 보기" · 게스트 벽) → POST /calls/{id}/abandon (응답 안 기다림)
+      여자친구 자유 통화는 확인창 없이 바로 abandon. 통화 id 를 받은 뒤 GET …/messages 로 지난 통화
+      (call_id 있는 행, 사진 제외)를 받아 대화 기록 패널 앞에 "이번 통화" 구분선과 함께 붙인다 — 턴 수·
+      오프닝·자막은 이번 통화 메시지만 본다
 
 회선   connectionState failed/closed → teardown → 1·2·4·8·8…s 백오프로 connect 반복(같은 client_id,
       이전 세션 DELETE 없음 — 게이트웨이 1분 유예). disconnected 는 방치. 백오프 구간의 턴은 mp3 폴백.
@@ -411,6 +414,7 @@ Bearer 로 받아(`apiFetchBlob`) Blob → objectURL → 파트마다 `<audio>` 
     끝낼까요?" 확인창을 거치고(iOS bb517df), [나가기]·wrapup "나중에 보기"·게스트 벽 "돌아가기"는
     `POST /calls/{id}/abandon` 을 응답을 기다리지 않고 쏜 뒤 떠난다. 결과 화면을 본 뒤의 나가기는 그냥
     돌아간다. 브라우저 뒤로가기(popstate)는 확인창도 abandon 도 타지 않는다(웹 차이 6).
+    여자친구 자유 통화는 도전이 아니라 전화라서 확인창 없이 바로 abandon 한다.
 27. **턴 소진은 묻는다(iOS 9ebcb96).** 마지막 답의 자막이 끝나고 5초 뒤 "N번의 대화를 모두 썼어요"
     팝업 — [결과 보기]를 눌러야 정산으로 간다. 고백 버튼의 턴 조건(`confess_after_turns`)은 뺐다
     (iOS bb517df) — 몇 마디 만에 고백하는 것도 이 판의 선택이다. 단 `remainingTurns > 0` 은 iOS 그대로

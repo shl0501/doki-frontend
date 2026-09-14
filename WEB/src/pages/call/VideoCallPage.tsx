@@ -17,8 +17,9 @@ import { useVoiceReplay } from '../../call/useVoiceReplay'
 import { voiceSessionHandoff } from '../../call/voiceSessionHandoff'
 import { callApi } from '../../api/callApi'
 import { characterApi } from '../../api/characterApi'
+import { conversationApi } from '../../api/conversationApi'
 import { ApiError } from '../../api/client'
-import type { CallAction, CallClips, CallStageOption } from '../../api/types'
+import type { CallAction, CallClips, CallStageOption, ConversationMessage } from '../../api/types'
 import { ACTION_PLAY_DELAY_MS, GIRLFRIEND_STAGE, TURN_WRAPUP_PROMPT_DELAY_MS } from '../../config/constants'
 import type { CallStage } from '../../domain/callStage'
 import { canReplay, replayAnchors, replaySource, type ReplaySource } from '../../domain/callTurnVoice'
@@ -49,9 +50,9 @@ import './VideoCallPage.css'
  *  둘 다 `navigate(-1)` — 픽커로 돌아간다(iOS videoCallReturnScreen = .callStagePicker). 재도전·다음
  *  단계를 바로 잇기 위해서다. 새로고침으로 히스토리가 비었으면 픽커(직행이면 채팅)로 replace.
  *
- *  결과가 나오기 전의 나가기는 한 번 묻는다 — 도전권은 들어온 순간 이미 나갔다(iOS bb517df). 나가면
- *  서버에도 판을 닫으라고 알린다(`abandon`, iOS aa36697). 브라우저 뒤로가기(popstate)는 확인창을
- *  못 태운다 — README "웹이라서 다른 것".
+ *  미션 통화의 나가기는 한 번 묻는다 — 도전권은 들어온 순간 이미 나갔다(iOS bb517df). 나가면
+ *  서버에도 판을 닫으라고 알린다(`abandon`, iOS aa36697). 여자친구 자유 통화는 확인 없이
+ *  바로 끊는다. 브라우저 뒤로가기(popstate)는 확인창을 못 태운다 — README "웹이라서 다른 것".
  */
 type GuestBlock = { kind: 'calls'; limit: number } | { kind: 'turns'; limit: number }
 
@@ -113,6 +114,8 @@ export default function VideoCallPage() {
   const [showTranscript, setShowTranscript] = useState(false)
   const [historyExpanded, setHistoryExpanded] = useState(false)
   const [historyAtBottom, setHistoryAtBottom] = useState(true)
+  /** 여자친구 자유 통화의 지난 통화. 이번 통화 turn.messages 와 섞지 않는다. */
+  const [pastCallMessages, setPastCallMessages] = useState<CallMessage[]>([])
   const [input, setInput] = useState('')
   const [didConfess, setDidConfess] = useState(false)
   const [showConfessConfirm, setShowConfessConfirm] = useState(false)
@@ -338,6 +341,28 @@ export default function VideoCallPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [callState])
 
+  // 미션 통화는 이번 판만 보여 준다. 지난 이력을 불러오면 턴·오프닝이 섞인다.
+  // 이번 통화 id 가 있어야 직전 통화를 "안 끝난 통화"로 오인하지 않는다.
+  // abandon 은 call_end 를 남기지 않으므로, 추정으로 빼면 직전 통화가 사라진다.
+  useEffect(() => {
+    if (!isGirlfriend || !Number.isFinite(numericId) || callState !== 'ready') return
+    const currentCallID = callId.current
+    if (currentCallID == null) return
+    const controller = new AbortController()
+    void conversationApi
+      .messages(numericId, 30, controller.signal)
+      .then((rows) => {
+        const mapped = mapPastCallMessages(rows, currentCallID)
+        setPastCallMessages(mapped)
+        // 이번 통화 첫 마디가 오기 전에 목록이 비어 보이지 않게, 지난 이력이 있으면 펼친다.
+        if (mapped.length > 0) setHistoryExpanded(true)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPastCallMessages([])
+      })
+    return () => controller.abort()
+  }, [isGirlfriend, numericId, callState])
+
   /* ------------------------------ 정리 ------------------------------ */
 
   useEffect(() => {
@@ -403,13 +428,22 @@ export default function VideoCallPage() {
     return current
   }, [turn.messages, turn.turnMessageIds, turn.provisionalSubtitle])
 
-  /** 펼쳤을 때 — 이번 통화에서 나눈 말 전부. */
-  const expandedMessages = useMemo<CallMessage[]>(() => {
+  /** 펼쳤을 때 — 이번 통화에서 나눈 말. 지난 이력은 목록을 그릴 때만 앞에 붙인다. */
+  const currentCallHistoryMessages = useMemo<CallMessage[]>(() => {
     const all = [...turn.messages]
     if (turn.provisionalSubtitle)
       all.push({ id: PROVISIONAL_SUBTITLE_ID, fromMe: false, text: turn.provisionalSubtitle, turnKey: -1 })
     return all
   }, [turn.messages, turn.provisionalSubtitle])
+
+  const expandedMessages = useMemo<CallMessage[]>(() => {
+    if (pastCallMessages.length === 0) return currentCallHistoryMessages
+    return [
+      ...pastCallMessages,
+      { id: PAST_CALL_DIVIDER_ID, fromMe: false, text: '이번 통화', kind: 'divider', turnKey: -1 },
+      ...currentCallHistoryMessages,
+    ]
+  }, [pastCallMessages, currentCallHistoryMessages])
 
   /** 다시 듣기 버튼이 붙는 자리 — 턴마다 마지막 캐릭터 문장 하나. */
   const anchors = useMemo(() => replayAnchors(turn.messages), [turn.messages])
@@ -431,7 +465,7 @@ export default function VideoCallPage() {
 
   const latest = currentTurnMessages[currentTurnMessages.length - 1] ?? null
   const latestReplay = latest ? replayFor(latest) : { source: null, disabled: true, active: false }
-  const canExpandHistory = expandedMessages.length > 1
+  const canExpandHistory = pastCallMessages.length > 0 || currentCallHistoryMessages.length > 1
 
   // 펼친 목록은 맨 아래에 붙어 있을 때만 따라간다. 위로 올려 읽는 중이면 밀어내지 않는다.
   useEffect(() => {
@@ -659,7 +693,10 @@ export default function VideoCallPage() {
           className="videocall__round"
           aria-label="뒤로"
           onClick={() => {
-            if (result === null) setShowLeaveConfirm(true)
+            // 미션 통화는 나가면 이번 도전이 끝나므로 한 번 묻는다.
+            // 여자친구 자유 통화는 도전권이 아니라 그냥 전화라서 확인 없이 바로 끊는다.
+            if (result === null && isGirlfriend) leaveWithoutSettling()
+            else if (result === null) setShowLeaveConfirm(true)
             else goBackFromCall()
           }}
         >
@@ -694,7 +731,7 @@ export default function VideoCallPage() {
       </header>
 
       <div className="videocall__bottom">
-        {showSubtitle && latest && (
+        {showSubtitle && (latest || pastCallMessages.length > 0) && (
           <div className="videocall__chatlog">
             {canExpandHistory && (
               <button
@@ -719,9 +756,15 @@ export default function VideoCallPage() {
                   setHistoryAtBottom(node.scrollTop + node.clientHeight >= node.scrollHeight - 24)
                 }}
               >
-                {expandedMessages.map((message) => (
-                  <SubtitleBubble key={message.id} message={message} name={name} onTap={() => setHistoryExpanded(false)} />
-                ))}
+                {expandedMessages.map((message) =>
+                  message.kind === "divider" ? (
+                    <div key={message.id} className="videocall__history-divider">
+                      {message.text}
+                    </div>
+                  ) : (
+                    <SubtitleBubble key={message.id} message={message} name={name} onTap={() => setHistoryExpanded(false)} />
+                  ),
+                )}
                 {!historyAtBottom && (
                   <button
                     type="button"
@@ -737,7 +780,7 @@ export default function VideoCallPage() {
                   </button>
                 )}
               </div>
-            ) : (
+            ) : latest ? (
               // 말이 바뀔 때마다 갈아 끼운다. 밀려 올라가면 자막이 아니라 로그로 읽힌다.
               // 다시 듣기는 버블 **바깥**에 둔다 — 버블 자체가 펼치기 버튼이라 안에 넣으면 못 누른다.
               <div className="videocall__latest">
@@ -759,7 +802,7 @@ export default function VideoCallPage() {
                   />
                 )}
               </div>
-            )}
+            ) : null}
           </div>
         )}
 
@@ -1073,4 +1116,42 @@ function SubtitleBubble({ message, name, onTap }: { message: CallMessage; name: 
       </span>
     </button>
   )
+}
+
+
+const PAST_CALL_DIVIDER_ID = -3
+
+/** call_id 있는 행만 통화 이력으로 옮긴다. 사진은 빼고, 시작/끝 마커는 구분선으로 둔다.
+ *  제외는 이번 통화 id 로만 한다. abandon 은 call_end 를 안 남기므로 열린 통화를 추정하면
+ *  직전 통화가 통째로 빠진다. 종료 마커가 없어도 다음 "통화 시작"으로 경계가 보인다. */
+function mapPastCallMessages(rows: ConversationMessage[], excludingCallID: number): CallMessage[] {
+  let nextID = -100
+  const mapped: CallMessage[] = []
+  for (const row of rows) {
+    if (row.call_id == null || row.call_id === excludingCallID) continue
+    if (row.message_type === "photo" || row.photo) continue
+
+    if (row.message_type === "call_start" || row.message_type === "call_end") {
+      mapped.push({ id: nextID, fromMe: false, text: markerText(row), kind: "divider", turnKey: -1 })
+      nextID -= 1
+      continue
+    }
+
+    const content = row.content?.trim()
+    if (!content) continue
+    const fromMe = row.role === "member" || row.role === "user"
+    mapped.push({ id: nextID, fromMe, text: content, kind: "call", turnKey: -1 })
+    nextID -= 1
+  }
+  return mapped
+}
+
+function markerText(row: ConversationMessage): string {
+  const label = row.message_type === "call_end" ? "통화 종료" : "통화 시작"
+  if (!row.created_at) return label
+  const date = new Date(row.created_at)
+  if (Number.isNaN(date.getTime())) return label
+  const hh = String(date.getHours()).padStart(2, "0")
+  const mm = String(date.getMinutes()).padStart(2, "0")
+  return hh + ":" + mm + " " + label
 }
