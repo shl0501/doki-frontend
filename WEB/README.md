@@ -271,7 +271,7 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
          GET …/turns/{id}/events + Last-Event-ID 재수신. accepted/draft seq/attempt 는
          domain/conversationTurnState 가 검증(위반 → 초안 폐기 + 복구)
          accepted    → setMuted(false)
-         draft_delta → StreamTextPacer 가 **글자 단위 8자/초**(220자 밀리면 최대 2배, 문장 경계 0.35s 쉼)로
+         draft_delta → StreamTextPacer 가 **글자 단위 20자/초**(220자 밀리면 최대 2배, 문장 경계 0.35s 쉼)로
                        흘리고, 문장 경계(종결부호 뒤 공백)마다 버블 하나(ID 추적) + 꼬리는 provisional
          output_ready → finishInput · followup-clip 선택 · drain 뒤 정본을 문장으로 재분할해
                         **추적 중인 ID만** 정합 · speechDispatchDone · onReplyLanded(턴 소진 판정)

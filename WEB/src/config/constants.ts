@@ -144,8 +144,8 @@ export const SPEECH_GAP_TOLERANCE_MS = 800
  */
 export const TURN_WRAPUP_PROMPT_DELAY_MS = 5000
 
-/** 자막 페이서 (StreamTextPacer.swift) — 글자 단위 8자/초, 220자 넘게 밀리면 최대 2배 가속 */
-export const PACER_BASE_RATE_CPS = 8
+/** 자막 페이서 (StreamTextPacer.swift) — 글자 단위 20자/초, 220자 넘게 밀리면 최대 2배 가속 */
+export const PACER_BASE_RATE_CPS = 20
 export const PACER_CATCHUP_BACKLOG = 220
 export const PACER_DRAIN_POLL_MS = 50
 

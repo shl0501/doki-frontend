@@ -127,7 +127,7 @@ export const DialoguePacing = {
     after: string,
     next: string | null = null,
     inputFinished = true,
-    charactersPerSecond = 8,
+    charactersPerSecond = 20,
   ): number {
     const ordinary = charactersPerSecond > 0 ? 1 / charactersPerSecond : 0
     if (!SENTENCE_ENDERS.has(after)) return ordinary
