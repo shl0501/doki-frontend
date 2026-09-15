@@ -1342,7 +1342,7 @@ struct VideoCallView: View {
             AppTrace.send("게스트 통화 한도 도달 \(limit)회")
         } catch {
             callRecovery = .start
-            errorMessage = "통화를 시작하지 못했어요. 다시 시도해 주세요."
+            errorMessage = error.localizedDescription
             AppTrace.record(error, context: "통화 시작 cid=\(cid)")
         }
     }

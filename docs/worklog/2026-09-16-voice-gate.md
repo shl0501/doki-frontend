@@ -137,3 +137,17 @@ tick                               0.1s   판정 주기
 ### 죽은 코드를 하나 지웠다
 
 `toggleDictation()` — 버튼이 음소거가 되면서 부르는 곳이 없어졌다.
+## 04:20 통화 시작 오류 — 만료 인증 재시도 누락
+
+- 화면 관측: 오류 팝업이 뜬 시점에 `MIC tap 0 · peak 0 · CLOSED`였다. VoiceGate가
+  실패한 것이 아니라, 그보다 앞선 `CallSessionAPI.start`가 실패해 VoiceGate를 아직
+  시작하지 않은 상태다.
+- 서버 검증: 화면의 캐릭터는 이서연(ID 2)이며, 새 게스트 토큰으로
+  `POST /api/v1/conversations/2/calls`를 호출하면 `201`, 테스트 판 abandon은 `204`였다.
+  API와 캐릭터 통화 설정은 정상이다.
+- 원인: 대화 API에는 있던 `401 → GuestSession.refresh() → 1회 재시도`가
+  `CallSessionAPI`에만 빠져 있었다. 오래 남은 시뮬레이터 인증이 만료되면 실제 이유를
+  버리고 `badServerResponse`로 바꿔 모든 실패를 같은 팝업으로 보였다.
+- 수정: 통화 POST도 401에서 세션을 갱신하고 한 번 재시도한다. 재시도 후에도 실패하면
+  서버의 문자열 `detail` 또는 HTTP 상태별 메시지를 화면에 보여 준다. 토큰 값은 로그에
+  남기지 않고 경로와 상태 코드만 `AuthLog`에 기록한다.
