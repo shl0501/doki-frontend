@@ -105,6 +105,13 @@ tick                               0.1s   판정 주기
 `tap>0 peak=0`이면 무음 입력, peak가 오르는데 CLOSED면 문턱 문제다. 정상 동작 확인
 후 이 진단 문구를 제거한다.
 
+진단 빌드를 처음 설치할 때 로컬 `Secrets.xcconfig` 없이 빌드해 `GIDClientID`가 빈
+앱으로 기존 설치본을 덮어썼고, `AppConfig.swift`의 설정 검증에서 시작 즉시
+`SIGTRAP`이 났다. STT 변경의 크래시는 아니었다. 기존 정상 DerivedData 앱 번들의
+로컬 빌드 설정을 재사용해 다시 빌드·설치했고, 번들의 `GIDClientID`가 채워진 것과
+재실행 뒤 치명 로그가 없는 것을 확인했다. 이후 진단 빌드도 반드시 로컬 비밀 설정을
+포함해야 한다.
+
 ### 운영에 가려면 게이트웨이 짝도 머지해야 한다
 
 받아쓰기는 `streaming-gateway` 가 한다. 그 구현은 `feat/webrtc-stt` 브랜치에 있고
