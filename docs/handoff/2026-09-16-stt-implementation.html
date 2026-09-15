@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DokiLabs STT 구현 현황</title>
+  <style>
+    :root{--bg:#0b0c0f;--card:#15171c;--line:#2a2d35;--text:#f4f5f7;--muted:#9da3af;--green:#35d399;--yellow:#f8c555;--red:#fb7185;--blue:#60a5fa}
+    *{box-sizing:border-box} body{margin:0;background:radial-gradient(circle at 85% 0,#17223a 0,transparent 32%),var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Pretendard",sans-serif;line-height:1.55}
+    main{width:min(1100px,calc(100% - 32px));margin:0 auto;padding:64px 0 96px} h1{font-size:clamp(36px,6vw,72px);line-height:1.04;margin:12px 0 20px;letter-spacing:-.05em} h2{font-size:25px;margin:0 0 18px} p{margin:0}.eyebrow{font:700 12px ui-monospace,monospace;letter-spacing:.16em;color:var(--green)}.lead{max-width:760px;color:#c9cdd5;font-size:18px}.stamp{color:var(--muted);font:12px ui-monospace,monospace;margin-top:20px}
+    .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px;margin-top:38px}.card{grid-column:span 6;background:linear-gradient(145deg,#181a20,#111318);border:1px solid var(--line);border-radius:22px;padding:24px}.wide{grid-column:1/-1}.third{grid-column:span 4}
+    .state{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px}.dot{width:11px;height:11px;border-radius:50%;background:currentColor;box-shadow:0 0 18px currentColor}.ok{color:var(--green)}.warn{color:var(--yellow)}.bad{color:var(--red)}.muted{color:var(--muted)}
+    .flow{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;align-items:stretch}.step{position:relative;background:#0d0f13;border:1px solid var(--line);border-radius:16px;padding:18px}.step:not(:last-child):after{content:"→";position:absolute;right:-17px;top:42%;z-index:2;color:var(--green);font-weight:900}.num{font:700 11px ui-monospace,monospace;color:var(--blue)}.step b{display:block;margin:8px 0 5px}.step small,.detail{color:var(--muted)}
+    table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:13px 10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:12px}code{font-family:ui-monospace,SFMono-Regular,monospace;color:#b9d5ff;background:#0c111a;padding:2px 6px;border-radius:6px}.callout{border-left:3px solid var(--yellow);padding:14px 16px;background:#1e1a11;border-radius:0 12px 12px 0}.metric{font-size:32px;font-weight:900;margin-top:8px}.metric small{font-size:13px;color:var(--muted);font-weight:500}.todo{display:flex;gap:12px;margin:12px 0}.check{flex:0 0 24px;width:24px;height:24px;border:1px solid var(--line);border-radius:7px;text-align:center;color:var(--green)}
+    @media(max-width:760px){main{padding-top:36px}.card,.third{grid-column:1/-1}.flow{grid-template-columns:1fr}.step:not(:last-child):after{content:"↓";right:50%;top:auto;bottom:-20px}}
+  </style>
+</head>
+<body><main>
+  <div class="eyebrow">VOICE GATE · STT HANDOFF</div>
+  <h1>말할 때만 열리는<br>통화 받아쓰기</h1>
+  <p class="lead">마이크는 통화 내내 소리 크기만 재고, 실제 발화가 감지된 구간만 WebRTC로 게이트웨이에 보내 OpenAI STT로 변환한다.</p>
+  <p class="stamp">2026-09-16 05:30 KST · iOS main · 음성 경로 검증 완료</p>
+
+  <section class="grid">
+    <article class="card third"><div class="state ok"><i class="dot"></i>통화 진입</div><div class="metric">정상</div><p class="detail">세션 API 201, 실제 화면 진입 확인</p></article>
+    <article class="card third"><div class="state ok"><i class="dot"></i>마이크 캡처</div><div class="metric">정상</div><p class="detail"><code>MIC tap</code> 증가를 화면에서 확인</p></article>
+    <article class="card third"><div class="state bad"><i class="dot"></i>최종 자막</div><div class="metric">429 차단</div><p class="detail">음성은 OpenAI 앞까지 도착 · API 크레딧 소진</p></article>
+
+    <article class="card wide">
+      <h2>실제 데이터 흐름</h2>
+      <div class="flow">
+        <div class="step"><span class="num">01 · LOCAL</span><b>MicActivity</b><small>PCM을 저장하지 않고 RMS 크기만 원자 정수로 기록</small></div>
+        <div class="step"><span class="num">02 · LOCAL</span><b>VoiceGate</b><small>0.1초마다 확인. 말 시작 0.18초, 종료 침묵 1.8초</small></div>
+        <div class="step"><span class="num">03 · WEBRTC</span><b>구간 전송</b><small><code>asr_start</code>부터 <code>asr_stop</code>까지만 마이크 트랙 활성화</small></div>
+        <div class="step"><span class="num">04 · GATEWAY</span><b>RealtimeAsr</b><small>24kHz mono PCM을 OpenAI로 보내 부분·최종 자막 수신</small></div>
+        <div class="step"><span class="num">05 · APP</span><b>자동 전송</b><small>최종 자막이 비어 있지 않고 입력창이 비었을 때 한 턴 전송</small></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <h2>방금 막혔던 이유</h2>
+      <div class="callout"><b>TURN 릴레이 포트 41개가 모두 고갈됐다.</b><br><span class="detail">모든 WebRTC가 <code>connecting</code>에 멈춰 음성 프레임이 게이트웨이에 0개 도착했다.</span></div>
+      <div class="todo"><span class="check">✓</span><p><b>누적 TURN 세션 초기화</b><br><span class="detail">coturn·gateway 재시작 완료</span></p></div>
+      <div class="todo"><span class="check">✓</span><p><b>1초 재접속 폭주 수정</b><br><span class="detail">answer 수신을 연결 성공으로 오판해 백오프를 초기화하던 코드 제거</span></p></div>
+      <div class="todo"><span class="check">✓</span><p><b>실제 연결·음성 프레임 확인</b><br><span class="detail"><code>pc_state=connected</code>, <code>inbound_track</code>, <code>asr_level</code>까지 실제 로그 확인</span></p></div>
+      <div class="callout"><b>현재 남은 외부 조건: OpenAI API 크레딧</b><br><span class="detail">전사 요청이 HTTP 429로 거절된다. 앱은 이제 이를 빈 자막으로 숨기지 않고 오류로 표시하며 반복 요청을 멈춘다.</span></div>
+    </article>
+
+    <article class="card">
+      <h2>비용이 발생하는 범위</h2>
+      <table><tr><th>상태</th><th>OpenAI STT</th></tr><tr><td>통화 중 무음</td><td class="ok">전송 없음 · 과금 없음</td></tr><tr><td>발화 감지 후</td><td>말한 시간 + 끝 침묵 1.8초</td></tr><tr><td>현재 모델</td><td><code>gpt-4o-mini-transcribe</code></td></tr><tr><td>공식 예상가</td><td>약 $0.003 / 음성 1분</td></tr></table>
+    </article>
+
+    <article class="card wide">
+      <h2>완료 판정표</h2>
+      <table>
+        <tr><th>관측값</th><th>의미</th><th>현재</th></tr>
+        <tr><td><code>MIC tap</code> 증가</td><td>iOS 캡처 엔진 동작</td><td class="ok">확인</td></tr>
+        <tr><td>gateway <code>pc_state=connected</code></td><td>WebRTC 미디어 경로 연결</td><td class="ok">확인</td></tr>
+        <tr><td>gateway <code>asr_level</code></td><td>음성 PCM이 서버에 도착</td><td class="ok">확인</td></tr>
+        <tr><td><code>asr_partial / asr_segment</code></td><td>OpenAI 전사 결과 수신</td><td class="bad">429 · 크레딧 소진</td></tr>
+        <tr><td>화면 자막 + 1턴 증가</td><td>자동 전송까지 완주</td><td class="bad">크레딧 충전 후 확인</td></tr>
+      </table>
+    </article>
+  </section>
+</main></body></html>

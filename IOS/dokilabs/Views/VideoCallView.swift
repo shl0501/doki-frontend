@@ -352,6 +352,14 @@ struct VideoCallView: View {
                 isDictating = false
                 autoSendDictation()
             }
+            voice.onTranscriptError = { message in
+                // 계속 열고 닫으며 실패 요청을 반복하지 않는다. 사용자가 확인한 뒤
+                // 다음 통화에서 다시 시작하게 하고, 원인은 화면에 분명히 보여 준다.
+                gate.stop()
+                isDictating = false
+                dictated = ""
+                errorMessage = message
+            }
         }
         .onDisappear {
             speechPlayer?.pause()
@@ -359,6 +367,8 @@ struct VideoCallView: View {
             openingTask?.cancel()
             openingTask = nil
             voice.close()
+            voice.onTranscript = nil
+            voice.onTranscriptError = nil
             gate.stop()
             voice.endListening()
             // 마이크를 켠 채 나가면 다음 통화가 그 상태로 시작한다. 나가는

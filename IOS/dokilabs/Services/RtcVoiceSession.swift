@@ -40,6 +40,10 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     private var ctrlChannel: RTCDataChannel?
     /// 받아쓴 문장이 갱신될 때마다 불린다. (문장, 확정 여부)
     var onTranscript: ((String, Bool) -> Void)?
+    /// 게이트웨이는 공급사 오류 전문 대신 화면에 보여도 되는 문장만 보낸다.
+    /// 실패를 빈 자막으로 취급하면 VoiceGate가 계속 새 구간을 열어 같은 요청을
+    /// 반복하므로, 자막과 별도 통로로 올린다.
+    var onTranscriptError: ((String) -> Void)?
     private var instanceURL: String?
 
     /// 다시 붙는 중인가. 겹쳐 돌면 회선이 두 개 생긴다.
@@ -156,8 +160,10 @@ final class RtcVoiceSession: NSObject, ObservableObject {
             )
 
             try requireCurrent(epoch)
-            state = "연결됨"
-            reconnectAttempts = 0
+            // answer를 적용한 것은 협상을 시작했다는 뜻일 뿐, 미디어 경로가 연결된
+            // 것이 아니다. 여기서 성공으로 간주해 재시도 횟수를 0으로 만들면 ICE가
+            // 실패할 때마다 영원히 1초 간격으로 새 TURN 할당을 만들고 포트를 고갈시킨다.
+            state = "연결 중"
         } catch {
             guard connectionEpoch == epoch, !closedByUser else { return }
             if error is CancellationError {
@@ -376,6 +382,9 @@ extension RtcVoiceSession: RTCPeerConnectionDelegate {
         Task { @MainActor in
             guard peer === pc, !closedByUser else { return }
             isConnected = newState == .connected
+            if newState == .connected {
+                reconnectAttempts = 0
+            }
             state = switch newState {
             case .connected: "연결됨"
             case .connecting: "연결 중"
@@ -426,8 +435,14 @@ extension RtcVoiceSession: RTCDataChannelDelegate {
     nonisolated func dataChannel(_ channel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
         guard !buffer.isBinary,
               let obj = try? JSONSerialization.jsonObject(with: buffer.data) as? [String: Any],
-              obj["event"] as? String == "asr"
+              let event = obj["event"] as? String
         else { return }
+        if event == "asr_error" {
+            let message = obj["message"] as? String ?? "음성을 글로 바꾸지 못했어요."
+            Task { @MainActor in self.onTranscriptError?(message) }
+            return
+        }
+        guard event == "asr" else { return }
         let text = obj["text"] as? String ?? ""
         let isFinal = obj["final"] as? Bool ?? false
         Task { @MainActor in self.onTranscript?(text, isFinal) }

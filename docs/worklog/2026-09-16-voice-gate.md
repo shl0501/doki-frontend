@@ -161,3 +161,32 @@ tick                               0.1s   판정 주기
   시뮬레이터 앱의 `dokilabs.debug.dylib` SHA-256이 동일함을 확인했다.
 - 다음 세션은 DerivedData 경로를 하드코딩하지 말고, 해당 빌드의
   `TARGET_BUILD_DIR/WRAPPER_NAME`을 조회하거나 명시적인 `-derivedDataPath`를 사용해야 한다.
+
+## 04:58 STT 미동작 — TURN 포트 고갈과 재접속 횟수 초기화
+
+- 직접 화면에서 통화 진입과 `MIC tap` 증가는 확인됐지만 게이트웨이는 모든 세션이
+  `pc_state=connecting`에 머물렀고 `asr_level`은 한 건도 없었다. 따라서 STT는 아직
+  동작한 것이 아니었다.
+- coturn 로그의 직접 원인은 `create_relay_ioa_sockets: no available ports`였다. 로컬
+  릴레이 범위 `49160–49200`의 41개 포트가 모두 사용 중이었다.
+- iOS가 remote answer를 적용한 직후 실제 ICE 연결 전인데도 `reconnectAttempts=0`으로
+  되돌렸다. 실패할 때마다 백오프가 항상 1초로 재시작되어 TURN 할당을 폭주시켰다.
+- 수정: 재접속 횟수는 `RTCPeerConnectionState.connected`가 실제 도착했을 때만 0으로
+  만든다. answer 적용 뒤 상태도 `연결됨`이 아니라 `연결 중`으로 유지한다.
+
+## 05:26 실제 화면 녹화 — 음성 경로는 성공, 공급사 크레딧에서 실패
+
+사용자가 남긴 8초 화면 녹화를 1초 단위로 확인했다. `MIC tap`은 계속 증가했고
+`peak 143 → 134 → 157 → 166`, `CLOSED → OPEN`이 관측됐다. 게이트웨이의 파일
+로그에서도 같은 세션에 `datachannel`, `inbound_track`, `ctrl_in(asr_start/stop)`,
+`asr_level`이 모두 남았다. 즉 iOS 마이크 → VoiceGate → WebRTC → 게이트웨이까지는
+실제로 동작한다.
+
+자막이 비었던 직접 원인은 OpenAI 전사 요청의 HTTP 429였다. 응답은 조직에 남은
+크레딧이 없다고 명시했다. 기존 게이트웨이는 이 오류를 빈 최종 자막으로 바꿔 앱에
+보내서, 화면에서는 무음과 장애를 구분할 수 없었다.
+
+그래서 전사 실패는 이제 `asr_error`로 보낸다. 공급사 응답 전문은 숨기고
+`quota_exhausted`/`transcription_failed` 코드와 사용자용 문장만 전달한다. iOS는 이를
+받으면 VoiceGate를 멈춰 실패 요청 반복을 막고 오류를 화면에 표시한다. 실제 문장
+전사는 크레딧이 있는 API 키가 주입돼야 완료된다.
