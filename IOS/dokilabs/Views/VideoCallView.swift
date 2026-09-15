@@ -310,6 +310,14 @@ struct VideoCallView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
+                // 임시 현장 진단. 앱 로그가 수집되지 않아 마이크 입력 경로를 화면에서
+                // 직접 가른다. 정상 동작을 확인하면 제거한다.
+                Text("MIC tap \(gate.inputFrames) · peak \(Int(gate.inputPeak)) · \(gate.open ? "OPEN" : "CLOSED")")
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(gate.inputFrames == 0 ? .red : .yellow)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 6)
+
                 HStack(spacing: 8) {
                     stageHint
                     Spacer(minLength: 8)
@@ -1471,9 +1479,6 @@ struct VideoCallView: View {
     /// 회선이 아직 안 섰으면 열어 봐야 소리가 안 올라간다 — 그 순간은 건너뛰고
     /// 다음 판정을 기다린다(판정기는 0.1초마다 다시 본다).
     private func startVoiceGate() {
-        // 판정기가 들을 소리를 먼저 흐르게 한다. 이게 없으면 문이 열려야 소리가
-        // 오고 소리가 와야 문이 열리는 교착이 된다.
-        voice.beginListening()
         gate.onOpen = {
             guard voice.isConnected, !isDictating else { return }
             dictated = ""
@@ -1487,7 +1492,19 @@ struct VideoCallView: View {
             // 확정 문장은 ctrl 채널로 곧 온다(onTranscript, final=true).
             // 전송 판단은 그때 한다 — 여기서는 구간만 닫는다.
         }
-        gate.start()
+
+        // 새 설치에서도 반드시 시스템 권한 절차를 거친 뒤 캡처 엔진을 연다.
+        // 권한 없이 엔진부터 열면 실패가 무음처럼 보여 원인을 알 수 없다.
+        AVAudioApplication.requestRecordPermission { granted in
+            Task { @MainActor in
+                guard granted else {
+                    errorMessage = "음성 입력을 사용하려면 설정에서 마이크 접근을 허용해 주세요."
+                    return
+                }
+                voice.beginListening()
+                gate.start()
+            }
+        }
     }
 
     /// 확정된 받아쓰기를 자동으로 보낸다.

@@ -25,6 +25,9 @@ final class VoiceGate: ObservableObject {
     @Published private(set) var open = false
     /// 음소거. 켜면 열린 구간을 닫고 더는 열지 않는다.
     @Published private(set) var muted = false
+    /// 현장 진단값. 로그가 수집되지 않는 환경에서도 입력 탭과 음량을 화면에서 본다.
+    @Published private(set) var inputFrames: UInt64 = 0
+    @Published private(set) var inputPeak: Double = 0
 
     /// 구간을 열어야 할 때. `setDictating(true)` 를 부르는 자리다.
     var onOpen: (() -> Void)?
@@ -85,6 +88,8 @@ final class VoiceGate: ObservableObject {
 
     private func step() {
         let peak = MicActivity.shared.drainPeak()
+        inputFrames = MicActivity.shared.frameCount
+        inputPeak = peak
         guard !muted else { return }
 
         let now = ProcessInfo.processInfo.systemUptime
