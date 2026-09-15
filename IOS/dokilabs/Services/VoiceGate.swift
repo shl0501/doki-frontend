@@ -1,0 +1,123 @@
+import Combine
+import Foundation
+
+/// 말이 시작되고 끝나는 때를 스스로 판정해 **받아쓰기 구간을 여닫는다.**
+///
+/// 예전에는 사람이 버튼으로 구간을 열고 닫았다. 그 설계의 근거는 옳았다 —
+/// 늘 받아쓰면 옆사람 말이나 TV 소리가 한 턴을 먹고, 요금도 통화 시간만큼 나간다.
+/// 이 판정기는 그 우려를 버리지 않고 **누르는 손가락만 대신한다**: 구간은 여전히
+/// 실제 발화 동안에만 열리고, 소음뿐이던 구간은 빈 자막으로 끝나 전송되지 않는다.
+///
+/// ## 재는 사람은 따로 있다
+///
+/// 크기는 `CallAudioDevice` 의 입력 탭이 실시간 스레드에서 재어 `MicActivity` 에
+/// 남긴다. 여기서는 0.1초마다 그 창의 최대값을 읽어 **문턱과 시간만 따진다.**
+/// 오디오 스레드에 아무것도 얹지 않는 것이 이 분리의 목적이다.
+///
+/// ## 여닫이가 비대칭인 이유
+///
+/// 열 때는 즉시, 닫을 때는 `silenceToClose` 를 기다린다. 말에는 단어 사이 빈틈이
+/// 있어서 대칭으로 하면 문장 하나가 여러 토막으로 잘린다.
+@MainActor
+final class VoiceGate: ObservableObject {
+
+    /// 지금 받아쓰기 구간이 열려 있는가. 화면의 "듣는 중" 표시가 이걸 본다.
+    @Published private(set) var open = false
+    /// 음소거. 켜면 열린 구간을 닫고 더는 열지 않는다.
+    @Published private(set) var muted = false
+
+    /// 구간을 열어야 할 때. `setDictating(true)` 를 부르는 자리다.
+    var onOpen: (() -> Void)?
+    /// 구간을 닫아야 할 때. 확정 자막은 그 뒤 ctrl 채널로 온다.
+    var onClose: (() -> Void)?
+
+    // ── 문턱과 시간 ────────────────────────────────────────────
+    //
+    // 크기 단위는 int16 RMS 다. 무음 바닥은 컴포트 노이즈를 넣어도 100 밑이고
+    // 말소리는 2000~8000 언저리라, 그 사이 넉넉한 곳에 둔다.
+
+    /// 문을 여는 크기.
+    private let openLevel: Double = 500
+    /// **캐릭터가 말하는 동안** 문을 여는 크기. 스피커 잔향이 마이크로 돌아와 문을
+    /// 열면 캐릭터의 말이 사용자 발화로 둔갑한다. 에코 제거(AEC)가 걸러 주지만
+    /// 완전하지 않아 한 겹 더 둔다. **이미 열려 있으면 올리지 않는다** — 끼어들기는
+    /// 살아 있어야 한다.
+    private let openLevelWhileCharacterSpeaks: Double = 1800
+    /// 이만큼 조용하면 말이 끝난 것으로 본다.
+    private let silenceToClose: TimeInterval = 1.8
+    /// 이보다 짧게 끝난 구간은 열렸던 적이 없던 것으로 친다 — 기침·부딪힘.
+    private let minSpeech: TimeInterval = 0.35
+    /// 한 구간의 상한. 받아쓰기가 끝없이 도는 것을 막는다.
+    private let maxSpeech: TimeInterval = 45
+    /// 판정 주기.
+    private let tick: TimeInterval = 0.1
+
+    private var timer: Timer?
+    private var openedAt: TimeInterval = 0
+    private var lastLoudAt: TimeInterval = 0
+
+    // MARK: - 수명
+
+    /// 통화가 열릴 때 부른다.
+    func start() {
+        guard timer == nil else { return }
+        let t = Timer.scheduledTimer(withTimeInterval: tick, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.step() }
+        }
+        // 스크롤·시트가 떠 있어도 판정은 계속 돌아야 한다.
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    /// 통화가 닫힐 때 부른다. 열려 있던 구간은 닫고 나간다.
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        if open { close() }
+    }
+
+    func setMuted(_ value: Bool) {
+        muted = value
+        if value, open { close() }
+    }
+
+    // MARK: - 판정
+
+    private func step() {
+        let peak = MicActivity.shared.drainPeak()
+        guard !muted else { return }
+
+        let now = ProcessInfo.processInfo.systemUptime
+        let threshold = open ? openLevel
+            : (SpeechActivity.shared.isSpeaking ? openLevelWhileCharacterSpeaks : openLevel)
+
+        if peak >= threshold { lastLoudAt = now }
+
+        if !open {
+            guard peak >= threshold else { return }
+            openedAt = now
+            lastLoudAt = now
+            open = true
+            onOpen?()
+            return
+        }
+
+        if now - openedAt >= maxSpeech {
+            close()
+        } else if now - lastLoudAt >= silenceToClose {
+            // 짧은 잡음이었으면 조용히 닫는다. 서버는 빈 자막을 줄 것이고,
+            // 빈 자막은 전송되지 않는다 — 소음이 한 턴을 먹지 않는 자리다.
+            close()
+        }
+    }
+
+    private func close() {
+        open = false
+        onClose?()
+    }
+
+    /// 방금 닫힌 구간이 전송할 만한 길이였는가. 확정 자막이 왔을 때 호출부가 본다.
+    func lastSpeechWasLongEnough() -> Bool {
+        lastLoudAt - openedAt >= minSpeech
+    }
+}

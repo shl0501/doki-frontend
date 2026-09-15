@@ -305,6 +305,12 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
         if tapCalls % 50 == 1 {
             NSLog("[mic] 탭 %d회 frames=%u recording=%d", tapCalls, buffer.frameLength, recording ? 1 : 0)
         }
+
+        // **크기는 `recording` 과 무관하게 잰다.** 받아쓰기 구간을 여는 판단(VoiceGate)이
+        // 이 값을 보는데, 구간이 열려야만 잰다면 영원히 안 열린다 — 닭이 먼저인 문제다.
+        // WebRTC 로 넘기는 것만 아래 guard 가 막는다.
+        Self.noteInputLevel(buffer)
+
         guard recording,
               let delegate,
               let converter,
@@ -355,6 +361,41 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
     /// 무음 바닥은 컴포트 노이즈를 넣어도 100 밑이고 말소리는 2000~8000 언저리다.
     /// 그 사이 넉넉한 곳에 둔다.
     private static let loudThreshold = 300.0
+
+    /// 마이크 버퍼의 크기를 재서 `MicActivity` 에 남긴다.
+    ///
+    /// **실시간 오디오 스레드에서 돈다.** 할당·락 금지 — 포인터 산술과 곱셈뿐이다.
+    ///
+    /// 탭이 주는 형식은 기기가 정한다(보통 float32 비인터리브). 재생 쪽 `noteLevel` 은
+    /// 변환이 끝난 int16 을 보지만 여기는 원본을 보므로, 어느 쪽이 와도 같은
+    /// **int16 눈금**으로 맞춰 내보낸다 — 문턱 상수를 한 벌만 쓰기 위해서다.
+    private static func noteInputLevel(_ buffer: AVAudioPCMBuffer) {
+        let count = Int(buffer.frameLength)
+        guard count > 0 else { return }
+
+        // 전부 볼 필요 없다. 16개마다 하나면 크기는 충분히 나온다.
+        var sum = 0.0
+        var n = 0
+        if let f = buffer.floatChannelData?[0] {
+            var i = 0
+            while i < count {
+                let v = Double(f[i]) * 32767.0   // int16 눈금으로
+                sum += v * v
+                n += 1
+                i += 16
+            }
+        } else if let s16 = buffer.int16ChannelData?[0] {
+            var i = 0
+            while i < count {
+                let v = Double(s16[i])
+                sum += v * v
+                n += 1
+                i += 16
+            }
+        }
+        guard n > 0 else { return }
+        MicActivity.shared.note(rms: (sum / Double(n)).squareRoot())
+    }
 
     /// 재생 직전 버퍼의 크기를 재고, 소리가 나면 표시만 남긴다.
     ///

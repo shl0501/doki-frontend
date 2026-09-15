@@ -64,6 +64,9 @@ struct VideoCallView: View {
     /// 연결도 없다. iOS 의 SFSpeechRecognizer 를 쓰지 않으므로 안드로이드도
     /// 같은 경로를 탄다.
     @State private var isDictating = false
+    /// 말이 시작되고 끝나는 때를 스스로 보는 판정기. 받아쓰기 구간을 여닫는
+    /// 손가락을 대신한다 — 마이크 버튼은 이제 음소거다.
+    @StateObject private var gate = VoiceGate()
     /// 받아쓴 글. **입력창과 따로 둔다.**
     ///
     /// 예전에는 입력창에 바로 이어 붙였다. 그러면 잘못 인식됐을 때 다시 하기가
@@ -337,7 +340,9 @@ struct VideoCallView: View {
                 // 자라는 중이든 확정이든 같은 자리에 쓴다. 입력창은 건드리지 않는다 —
                 // 손으로 치던 글이 인식 결과에 덮이면 안 된다.
                 if !said.isEmpty { dictated = said }
-                if isFinal { isDictating = false }
+                guard isFinal else { return }
+                isDictating = false
+                autoSendDictation()
             }
         }
         .onDisappear {
@@ -346,6 +351,7 @@ struct VideoCallView: View {
             openingTask?.cancel()
             openingTask = nil
             voice.close()
+            gate.stop()
             // 마이크를 켠 채 나가면 다음 통화가 그 상태로 시작한다. 나가는
             // 길이라 받아쓸 이유도 없으므로 구간을 닫는다.
             if isDictating { voice.setDictating(false) }
@@ -1321,6 +1327,7 @@ struct VideoCallView: View {
         do {
             let startedID = try await CallSessionAPI.start(characterID: cid).callID
             callID = startedID
+            startVoiceGate()
             errorMessage = nil
             // 이력 GET 이 첫마디를 막지 않게 뒤에서 받는다. 제외는 방금 받은 이번 통화 id 로만 한다.
             Task { await loadPastCallHistory(excludingCallID: startedID) }
@@ -1464,6 +1471,52 @@ struct VideoCallView: View {
     }
 
     /// 받아쓴 글을 입력창에 넣는다. 손으로 치던 것이 있으면 뒤에 잇는다.
+    /// 판정기를 켜고, 그 판정으로 받아쓰기 구간을 여닫는다.
+    ///
+    /// 회선이 아직 안 섰으면 열어 봐야 소리가 안 올라간다 — 그 순간은 건너뛰고
+    /// 다음 판정을 기다린다(판정기는 0.1초마다 다시 본다).
+    private func startVoiceGate() {
+        gate.onOpen = {
+            guard voice.isConnected, !isDictating else { return }
+            dictated = ""
+            isDictating = true
+            voice.setDictating(true)
+        }
+        gate.onClose = {
+            guard isDictating else { return }
+            isDictating = false
+            voice.setDictating(false)
+            // 확정 문장은 ctrl 채널로 곧 온다(onTranscript, final=true).
+            // 전송 판단은 그때 한다 — 여기서는 구간만 닫는다.
+        }
+        gate.start()
+    }
+
+    /// 확정된 받아쓰기를 자동으로 보낸다.
+    ///
+    /// 보내지 않는 경우가 셋이다.
+    ///
+    ///     빈 자막          소음뿐이던 구간이다. 오류가 아니므로 조용히 넘긴다
+    ///     너무 짧은 구간    기침·부딪힘. 판정기가 길이를 기억한다
+    ///     치던 글이 있음    반쯤 쓴 문장이 제멋대로 나가면 안 된다 — 뒤에 붙여만 둔다
+    ///
+    /// 보낼 때는 **기존 전송 경로를 그대로 탄다.** 게스트 한도 같은 문지기가 자판으로
+    /// 칠 때와 똑같이 걸려야 한다.
+    private func autoSendDictation() {
+        let said = dictated.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !said.isEmpty, gate.lastSpeechWasLongEnough() else {
+            dictated = ""
+            return
+        }
+        guard input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            appendDictation()
+            return
+        }
+        dictated = ""
+        input = said
+        sendMessage()
+    }
+
     private func appendDictation() {
         let said = dictated.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !said.isEmpty else { return }
@@ -1471,26 +1524,6 @@ struct VideoCallView: View {
         input = base.isEmpty ? said : base + " " + said
         dictated = ""
         inputFocused = true
-    }
-
-    private func toggleDictation() {
-        if isDictating {
-            isDictating = false
-            voice.setDictating(false)
-            // 최종 문장은 ctrl 채널로 곧 온다(onTranscript, final=true).
-            // 여기서는 구간만 닫는다.
-        } else {
-            guard voice.isConnected else {
-                errorMessage = "음성 회선이 아직 연결되지 않았어요."
-                return
-            }
-            // 치다 만 문장이 있으면 그 뒤에 잇는다. 말로 보태는 경우가 있고
-            // 그때 앞부분이 사라지면 다시 쳐야 한다.
-            // **다시 하면 앞 결과를 버린다.** 이어 붙이면 틀린 글이 계속 쌓인다.
-            dictated = ""
-            isDictating = true
-            voice.setDictating(true)
-        }
     }
 
     private func finishConversation() {
@@ -1601,23 +1634,23 @@ struct VideoCallView: View {
                 // 누르면 듣고, 다시 누르면 멈춰 입력창에 채운다. 바로 보내지
                 // 않는 이유는 잘못 들은 문장이 열 턴 중 하나를 먹기 때문이다 —
                 // 사람이 눈으로 확인하고 보낸다.
-                Button(action: toggleDictation) {
-                    Group {
-                        if false {
-                            ProgressView().tint(.white)
-                        } else {
-                            Image(systemName: isDictating ? "mic.fill" : "mic")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
-                        }
-                    }
-                    .frame(width: 44, height: 44)
-                    .background(isDictating ? AppTheme.callGreen : .white.opacity(0.15), in: Circle())
-                    .overlay { Circle().stroke(isDictating ? .clear : .white.opacity(0.2), lineWidth: 1) }
-                    .scaleEffect(isDictating ? 1.06 : 1)
+                // 마이크 음소거. **받아쓰기 시작 버튼이 아니다** — 구간을 여닫는 것은
+                // 판정기(VoiceGate)가 하고, 이 버튼은 그 판정기를 통째로 껐다 켠다.
+                // 초록이면 듣는 중, 회색 빗금이면 꺼둔 것이다.
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) { gate.setMuted(!gate.muted) }
+                } label: {
+                    Image(systemName: gate.muted ? "mic.slash.fill" : "mic.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(gate.muted ? .white.opacity(0.15) : AppTheme.callGreen, in: Circle())
+                        .overlay { Circle().stroke(gate.muted ? .white.opacity(0.2) : .clear, lineWidth: 1) }
+                        .scaleEffect(isDictating ? 1.06 : 1)
                 }
                 .buttonStyle(.plain)
                 .disabled(turnsExhausted)
+                .accessibilityLabel(gate.muted ? "마이크 켜기" : "마이크 끄기")
 
                 // 고유 행동 바텀시트 열기 — 통화 화면 공통 컴포넌트라 등록된 행동 유무와 무관하게 항상 있다.
                 // (행동이 없는 캐릭터는 시트 안에서 빈 상태로 안내한다)
