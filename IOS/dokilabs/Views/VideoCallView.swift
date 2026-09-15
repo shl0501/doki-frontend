@@ -700,20 +700,14 @@ struct VideoCallView: View {
                 .foregroundStyle(.white)
                 .lineLimit(1)
         } else {
-            // 세 줄을 **한 배경 안에** 담는다. 캡슐이 첫 줄에만 있어서 아래 두 줄이
-            // 영상 위에 맨몸으로 얹혔고, 밝은 장면에서는 흰 글씨가 묻혀 읽히지 않았다.
+            // 통화 중에는 단계 번호와 턴 수만 남긴다. 관계 단계 문구는 진입 전 화면에서
+            // 이미 보여 주므로 여기까지 반복하면 영상 위 헤더만 불필요하게 커진다.
             VStack(spacing: 2) {
                 missionBar
                 turnText
-                if let stage = activeStage {
-                    Text(stage.name)
-                        .font(.app(9, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.6))
-                        .lineLimit(1)
-                }
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+            .padding(.vertical, 4)
             .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
             // 좌우 버튼과 겹치지 않게 폭을 가둔다.
             .frame(maxWidth: 180)

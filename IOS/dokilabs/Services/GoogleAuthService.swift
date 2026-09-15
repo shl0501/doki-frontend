@@ -2,6 +2,7 @@ import GoogleSignIn
 import UIKit
 
 enum GoogleAuthError: LocalizedError {
+    case configurationMissing
     case noPresenter
     case noIDToken
     case cancelled
@@ -9,6 +10,8 @@ enum GoogleAuthError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .configurationMissing:
+            return "Google 로그인 설정이 누락되었습니다. 앱을 다시 설치해 주세요."
         case .noPresenter:
             return "로그인 화면을 열 수 없습니다. 앱을 다시 실행해 주세요."
         case .noIDToken:
@@ -44,8 +47,15 @@ enum GoogleAuthService {
         return nsError.localizedDescription
     }
 
-    static func configure() {
-        GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: AppConfig.googleIOSClientID)
+    @discardableResult
+    static func configure() -> Bool {
+        guard let clientID = AppConfig.googleIOSClientID else {
+            AuthLog.error("Google SDK configuration missing: GIDClientID")
+            GIDSignIn.sharedInstance.configuration = nil
+            return false
+        }
+        GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: clientID)
+        return true
     }
 
     static func signOut() {
@@ -55,7 +65,9 @@ enum GoogleAuthService {
 
     @MainActor
     static func signIn(presenting viewController: UIViewController) async throws -> String {
-        configure()
+        guard configure() else {
+            throw GoogleAuthError.configurationMissing
+        }
         AuthLog.info("Google SDK signIn start")
 
         if GIDSignIn.sharedInstance.hasPreviousSignIn() {
