@@ -43,6 +43,13 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
     private var converter: AVAudioConverter?
     private var recordingInitialized = false
     private var recording = false
+    /// 통화 내내 마이크를 **듣기만** 하는 중인가.
+    ///
+    /// WebRTC 는 실제로 보낼 때가 되어야 녹음을 시작한다. 그런데 받아쓰기 구간을
+    /// 여는 판단(VoiceGate)은 그 전에 소리를 들어야 한다 — 문이 열려야 소리가 오고
+    /// 소리가 와야 문이 열리는 교착이 된다. 그래서 통화가 서면 캡처를 먼저 돌리고,
+    /// `recording` 은 **WebRTC 로 넘길지**만 가른다.
+    private var monitoring = false
     /// 넘겨준 샘플 수. ADM 에 줄 타임스탬프를 이걸로 만든다 — 탭이 주는 시각은
     /// 변환 전 형식 기준이라 그대로 쓰면 48kHz 기준과 어긋난다.
     private var capturedFrames: Int64 = 0
@@ -261,6 +268,37 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
         NSLog("[mic] 입력 탭 설치 %.0fHz", native.sampleRate)
     }
 
+    // MARK: - 듣기만 하는 경로
+
+    /// 통화가 서면 부른다. 탭을 걸고 캡처 엔진을 돌린다 — 보내지는 않는다.
+    func beginMonitoring() {
+        guard !monitoring else { return }
+        configureSession()
+        installCaptureTap()
+        if !captureEngine.isRunning {
+            captureEngine.prepare()
+            do {
+                try captureEngine.start()
+            } catch {
+                NSLog("[mic] 감시 시작 실패 %@", error.localizedDescription)
+                return
+            }
+        }
+        monitoring = true
+        NSLog("[mic] 감시 시작 — 듣기만 한다")
+    }
+
+    /// 통화가 끝나면 부른다. WebRTC 가 아직 녹음 중이면 엔진은 두고 표시만 내린다.
+    func endMonitoring() {
+        guard monitoring else { return }
+        monitoring = false
+        guard !recording, !recordingInitialized else { return }
+        captureEngine.inputNode.removeTap(onBus: 0)
+        if captureEngine.isRunning { captureEngine.stop() }
+        teardownEngineIfIdle()
+        NSLog("[mic] 감시 끝")
+    }
+
     var isRecording: Bool { recording }
 
     func startRecording() -> Bool {
@@ -281,10 +319,13 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
         guard recording || recordingInitialized else { return true }
         recording = false
         recordingInitialized = false
-        captureEngine.inputNode.removeTap(onBus: 0)
-        if captureEngine.isRunning { captureEngine.stop() }
         converter = nil
         captureFormat = nil
+        // 듣기만 하는 중이면 탭과 엔진은 그대로 둔다. 여기서 걷으면 다음 발화를
+        // 감지할 귀가 사라져 받아쓰기가 한 번 돌고 영영 멈춘다.
+        guard !monitoring else { return true }
+        captureEngine.inputNode.removeTap(onBus: 0)
+        if captureEngine.isRunning { captureEngine.stop() }
         teardownEngineIfIdle()
         return true
     }

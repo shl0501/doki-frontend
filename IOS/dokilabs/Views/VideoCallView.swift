@@ -352,6 +352,7 @@ struct VideoCallView: View {
             openingTask = nil
             voice.close()
             gate.stop()
+            voice.endListening()
             // 마이크를 켠 채 나가면 다음 통화가 그 상태로 시작한다. 나가는
             // 길이라 받아쓸 이유도 없으므로 구간을 닫는다.
             if isDictating { voice.setDictating(false) }
@@ -1476,6 +1477,9 @@ struct VideoCallView: View {
     /// 회선이 아직 안 섰으면 열어 봐야 소리가 안 올라간다 — 그 순간은 건너뛰고
     /// 다음 판정을 기다린다(판정기는 0.1초마다 다시 본다).
     private func startVoiceGate() {
+        // 판정기가 들을 소리를 먼저 흐르게 한다. 이게 없으면 문이 열려야 소리가
+        // 오고 소리가 와야 문이 열리는 교착이 된다.
+        voice.beginListening()
         gate.onOpen = {
             guard voice.isConnected, !isDictating else { return }
             dictated = ""

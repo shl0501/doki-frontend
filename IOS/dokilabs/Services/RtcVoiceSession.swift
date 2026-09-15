@@ -198,6 +198,15 @@ final class RtcVoiceSession: NSObject, ObservableObject {
         trace("소리 \(muted ? "끔" : "켬") 트랙=\(touched) 수신기=\(peer.receivers.count)")
     }
 
+    /// 통화 내내 마이크를 듣기만 한다 — 보내지는 않는다.
+    ///
+    /// 받아쓰기 구간을 여는 판단(`VoiceGate`)이 소리를 들어야 하는데, WebRTC 는
+    /// 실제로 보낼 때가 되어야 녹음을 켠다. 그 사이의 교착을 이걸로 끊는다.
+    func beginListening() { Self.audioDevice.beginMonitoring() }
+
+    /// 듣기를 멈춘다. 통화 화면을 나갈 때.
+    func endListening() { Self.audioDevice.endMonitoring() }
+
     /// 말할 구간을 연다/닫는다.
     ///
     /// 회선은 통화 내내 열려 있지만 **받아쓰기는 이 구간에만** 돈다. 늘 받아쓰면
