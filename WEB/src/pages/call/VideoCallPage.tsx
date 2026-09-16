@@ -332,7 +332,7 @@ export default function VideoCallPage() {
   }, [isGirlfriend, numericId, stageIndex, startCallSession, voice])
 
   // 첫 마디는 클립 준비를 기다리지 않는다. 통화 행이 만들어지면 바로.
-  // 소리는 스트림이 같이 실어 온다(저작 첫 마디의 audioUrl) — 미리 받아 둘 것이 없다.
+  // 소리는 다른 턴처럼 회선으로 온다 — 미리 받아 둘 것이 없다.
   useEffect(() => {
     if (callState !== 'ready' || openedOpening.current) return
     openedOpening.current = true
