@@ -59,7 +59,7 @@ enum GoogleAuthService {
     }
 
     static func signOut() {
-        configure()
+        guard configure() else { return }
         GIDSignIn.sharedInstance.signOut()
     }
 

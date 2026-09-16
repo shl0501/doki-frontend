@@ -190,3 +190,14 @@ tick                               0.1s   판정 주기
 `quota_exhausted`/`transcription_failed` 코드와 사용자용 문장만 전달한다. iOS는 이를
 받으면 VoiceGate를 멈춰 실패 요청 반복을 막고 오류를 화면에 표시한다. 실제 문장
 전사는 크레딧이 있는 API 키가 주입돼야 완료된다.
+
+## 12:09 최신 앱 실행 직후 크래시 — 로컬 Secrets 누락
+
+- 최신 STT 빌드를 만들었던 작업 사본에는 gitignored `IOS/Config/Secrets.xcconfig`가
+  없었다. 빌드는 성공했지만 시작 시 `GoogleAuthService.configure()`가
+  `GIDClientID`를 강제 조회하면서 SIGTRAP으로 종료됐다.
+- 다른 정상 작업 사본의 로컬 설정을 값 노출 없이 현재 작업 사본에 복원하고, 번들에
+  `GIDClientID`가 실제 치환됐는지 확인한 뒤 다시 빌드·설치했다.
+- 재발 방지로 Google 설정 누락을 앱 전체의 시작 크래시로 만들지 않게 했다. 이제 앱은
+  정상 실행되고 Google 로그인만 명확한 “설정되지 않음” 오류를 낸다. 탐색·통화·STT는
+  로그인 공급자 설정 하나 때문에 같이 죽지 않는다.
