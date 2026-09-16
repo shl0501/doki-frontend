@@ -3,6 +3,7 @@ import { AutoPlayVideo } from '../../components/AutoPlayVideo'
 import { Icon } from '../../components/Icon'
 import { BackCircleButton } from '../../components/ScreenHeader'
 import { useActiveSnapItem } from '../../hooks/useActiveSnapItem'
+import { useDragScroll } from '../../hooks/useDragScroll'
 import './LikedMediaViewer.css'
 
 /**
@@ -29,6 +30,7 @@ interface LikedMediaViewerProps {
 
 export function LikedMediaViewer({ items, startIndex, onClose }: LikedMediaViewerProps) {
   const scroller = useRef<HTMLDivElement | null>(null)
+  const viewerDrag = useDragScroll<HTMLDivElement>('y')
   const [muted, setMuted] = useState(false)
   const [pausedByTap, setPausedByTap] = useState(false)
 
@@ -56,7 +58,7 @@ export function LikedMediaViewer({ items, startIndex, onClose }: LikedMediaViewe
 
   return (
     <div className="liked-viewer" data-theme="dark">
-      <div className="liked-viewer__scroller" ref={scroller}>
+      <div className="liked-viewer__scroller" ref={scroller} {...viewerDrag}>
         {items.map((item) => {
           const src = item.full ?? item.url
           const isCurrent = item.id === activeId

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import { CallStorylineSheet } from '../../call/CallStorylineSheet'
@@ -9,7 +9,9 @@ import type { CallStageOption } from '../../api/types'
 import { previousStageName, stageBadge, startStage, type CallStage } from '../../domain/callStage'
 import { buildCallStageCatalog, type CallStageCatalog } from '../../domain/callStageCatalog'
 import { callStoryline } from '../../domain/callStoryline'
+import { withParticle } from '../../domain/korean'
 import { GIRLFRIEND_STAGE } from '../../config/constants'
+import { useDragScroll } from '../../hooks/useDragScroll'
 import { useStageStore } from '../../stores/stageStore'
 import './CallStagePickerPage.css'
 
@@ -50,6 +52,7 @@ export default function CallStagePickerPage() {
   const [centeredIndex, setCenteredIndex] = useState<number | null>(null)
 
   const track = useRef<HTMLDivElement | null>(null)
+  const trackDrag = useDragScroll<HTMLDivElement>('x')
   const didCenter = useRef(false)
 
   const stages = useMemo(() => catalog?.stages ?? [], [catalog])
@@ -102,23 +105,33 @@ export default function CallStagePickerPage() {
 
   /* ------------------------- 가로 캐러셀 중심 ------------------------- */
 
-  useEffect(() => {
+  /** 트랙의 현재 스크롤을 기준으로 카드 중심을 정확히 맞춘다.
+   * offsetLeft는 데스크톱 셸에서 트랙이 아닌 바깥 offsetParent 기준이 될 수 있다. */
+  const centeredScrollLeft = useCallback((node: HTMLDivElement, card: HTMLElement) => {
+    const trackRect = node.getBoundingClientRect()
+    const cardRect = card.getBoundingClientRect()
+    return node.scrollLeft + cardRect.left + cardRect.width / 2 - (trackRect.left + trackRect.width / 2)
+  }, [])
+
+  useLayoutEffect(() => {
     const node = track.current
     if (!node || didCenter.current || centeredIndex === null || loadState !== 'loaded') return
     const card = node.querySelector<HTMLElement>(`[data-stage="${centeredIndex}"]`)
     if (!card) return
     didCenter.current = true
-    // scrollIntoView 는 세로 스크롤까지 건드린다. 가로 위치만 직접 계산한다.
-    node.scrollLeft = card.offsetLeft - (node.clientWidth - card.clientWidth) / 2
-  }, [centeredIndex, loadState, clipUrls])
+    // 레이아웃 직후, 페인트 전에 맞춰 잠긴 옆 카드가 먼저 보이지 않게 한다.
+    node.scrollLeft = centeredScrollLeft(node, card)
+  }, [centeredIndex, loadState, clipUrls, centeredScrollLeft])
 
   const onScroll = useCallback(() => {
     const node = track.current
     if (!node) return
-    const center = node.scrollLeft + node.clientWidth / 2
+    const trackRect = node.getBoundingClientRect()
+    const center = trackRect.left + trackRect.width / 2
     let best: { index: number; distance: number } | null = null
     for (const card of node.querySelectorAll<HTMLElement>('[data-stage]')) {
-      const distance = Math.abs(card.offsetLeft + card.clientWidth / 2 - center)
+      const cardRect = card.getBoundingClientRect()
+      const distance = Math.abs(cardRect.left + cardRect.width / 2 - center)
       const index = Number.parseInt(card.dataset.stage ?? '0', 10)
       if (!best || distance < best.distance) best = { index, distance }
     }
@@ -129,7 +142,7 @@ export default function CallStagePickerPage() {
     const node = track.current
     const card = node?.querySelector<HTMLElement>(`[data-stage="${index}"]`)
     if (!node || !card) return
-    node.scrollTo({ left: card.offsetLeft - (node.clientWidth - card.clientWidth) / 2, behavior: 'smooth' })
+    node.scrollTo({ left: centeredScrollLeft(node, card), behavior: 'smooth' })
   }
 
   /* ------------------------------ 시작 ------------------------------ */
@@ -146,6 +159,9 @@ export default function CallStagePickerPage() {
 
   const selected = stages.find((stage) => stage.index === centeredIndex) ?? startStage(stages)
   const playable = selected?.isPlayable ?? false
+  const selectedPosition = selected ? stages.findIndex((stage) => stage.index === selected.index) : -1
+  const previousStage = selectedPosition > 0 ? stages[selectedPosition - 1] : null
+  const nextStage = selectedPosition >= 0 && selectedPosition < stages.length - 1 ? stages[selectedPosition + 1] : null
 
   const ctaTitle = !selected
     ? '통화하기'
@@ -154,7 +170,7 @@ export default function CallStagePickerPage() {
       : !selected.isUnlocked
         ? (() => {
             const previous = previousStageName(selected)
-            return previous ? `'${previous}'를 넘겨야 열려요` : '아직 잠긴 단계예요'
+            return previous ? `${withParticle(previous, '을', '를')} 넘겨야 열려요` : '아직 잠긴 단계예요'
           })()
         : isGirlfriend
           ? '여기서 만나기'
@@ -167,6 +183,10 @@ export default function CallStagePickerPage() {
         <button type="button" className="stage-picker__back" aria-label="뒤로" onClick={() => navigate(-1)}>
           <Icon name="chevron_left" size={22} bold />
         </button>
+        <div className="stage-picker__heading">
+          <h1>도전 중인 스테이지</h1>
+          {name && <p>{withParticle(name, '과', '와')} 이어질 이야기를 시작해 보세요</p>}
+        </div>
       </header>
 
       {loadState === 'loading' && (
@@ -187,77 +207,93 @@ export default function CallStagePickerPage() {
 
       {loadState === 'loaded' && (
         <>
-          <div className="stage-picker__track" ref={track} onScroll={onScroll} data-cache-generation={cacheGeneration}>
-            {stages.map((stage) => {
-              const isCentered = stage.index === centeredIndex
-              const remote = clipUrls[stage.index]
-              const src = remote ? callMediaCache.playbackUrl(remote) : null
-              const photo = optionOf(stage.index)?.photo_url ?? posterUrl
+          <div className="stage-picker__carousel">
+            <div
+              className="stage-picker__track"
+              ref={track}
+              onScroll={onScroll}
+              data-cache-generation={cacheGeneration}
+              {...trackDrag}
+            >
+              {stages.map((stage) => {
+                const isCentered = stage.index === centeredIndex
+                const remote = clipUrls[stage.index]
+                const src = remote ? callMediaCache.playbackUrl(remote) : null
+                const photo = optionOf(stage.index)?.photo_url ?? posterUrl
 
-              return (
-                <button
-                  key={stage.index}
-                  type="button"
-                  data-stage={stage.index}
-                  className={`stage-card${isCentered ? ' is-centered' : ''}${stage.isPlayable ? ' is-playable' : ''}`}
-                  onClick={() => {
-                    // 옆 카드를 눌렀을 땐 이야기부터 펼치지 않는다. 걸쳐 보이던 걸 끌어오는 게 먼저다.
-                    if (isCentered) setStoryStage(stage)
-                    else scrollToStage(stage.index)
-                  }}
-                >
-                  {src ? (
-                    <video
-                      className="stage-card__media"
-                      src={src}
-                      muted
-                      loop
-                      playsInline
-                      preload="metadata"
-                      autoPlay={isCentered}
-                      ref={(node) => {
-                        if (!node) return
-                        if (isCentered) void node.play().catch(() => {})
-                        else node.pause()
-                      }}
-                    />
-                  ) : photo ? (
-                    <img className="stage-card__media" src={photo} alt="" />
-                  ) : (
-                    <div className="stage-card__media stage-card__media--blank" />
-                  )}
-
-                  <div className="stage-card__scrim" />
-                  {!stage.isPlayable && <div className="stage-card__lock-dim" />}
-
-                  {stage.isCleared ? (
-                    <div className="stage-card__stamp">
-                      <span className="stage-card__stamp-icon is-cleared">
-                        <Icon name="check" size={24} bold />
-                      </span>
-                      <strong>클리어</strong>
-                      <p>이미 넘긴 이야기예요</p>
-                    </div>
-                  ) : !stage.isUnlocked ? (
-                    <div className="stage-card__stamp">
-                      <span className="stage-card__stamp-icon">
-                        <Icon name="lock" size={24} filled bold />
-                      </span>
-                      <strong>잠김</strong>
-                      <p>
-                        {(() => {
-                          const previous = previousStageName(stage)
-                          return previous ? `'${previous}'를 먼저 넘겨야 열려요` : '아직 열리지 않은 이야기예요'
-                        })()}
-                      </p>
-                    </div>
-                  ) : null}
-
-                  <div className="stage-card__top">
-                    {!isGirlfriend && <span className="stage-card__badge">{stageBadge(stage)}</span>}
+                return (
+                  <button
+                    key={stage.index}
+                    type="button"
+                    data-stage={stage.index}
+                    className={`stage-card${isCentered ? ' is-centered' : ''}${stage.isPlayable ? ' is-playable' : ''}`}
+                    onClick={() => {
+                      // 옆 카드를 눌렀을 땐 이야기부터 펼치지 않는다. 걸쳐 보이던 걸 끌어오는 게 먼저다.
+                      if (isCentered) setStoryStage(stage)
+                      else scrollToStage(stage.index)
+                    }}
+                  >
+                  <div className="stage-card__rule-head">
+                    <span>CHAPTER {String(stage.index).padStart(2, '0')}</span>
+                    <span>
+                      {stage.isCleared ? '완료' : stage.isPlayable ? '도전 가능' : '잠김'}
+                    </span>
                   </div>
 
-                  <div className="stage-card__bottom">
+                  <div className="stage-card__visual">
+                    {src ? (
+                      <video
+                        className="stage-card__media"
+                        src={src}
+                        muted
+                        loop
+                        playsInline
+                        preload="metadata"
+                        autoPlay={isCentered}
+                        ref={(node) => {
+                          if (!node) return
+                          if (isCentered) void node.play().catch(() => {})
+                          else node.pause()
+                        }}
+                      />
+                    ) : photo ? (
+                      <img className="stage-card__media" src={photo} alt="" />
+                    ) : (
+                      <div className="stage-card__media stage-card__media--blank" />
+                    )}
+
+                    <div className="stage-card__scrim" />
+                    {!stage.isPlayable && <div className="stage-card__lock-dim" />}
+
+                    {stage.isCleared ? (
+                      <div className="stage-card__stamp">
+                        <span className="stage-card__stamp-icon is-cleared">
+                          <Icon name="check" size={24} bold />
+                        </span>
+                        <strong>클리어</strong>
+                        <p>이미 넘긴 이야기예요</p>
+                      </div>
+                    ) : !stage.isUnlocked ? (
+                      <div className="stage-card__stamp">
+                        <span className="stage-card__stamp-icon">
+                          <Icon name="lock" size={24} filled bold />
+                        </span>
+                        <strong>잠김</strong>
+                        <p>
+                          {(() => {
+                            const previous = previousStageName(stage)
+                            return previous ? `${withParticle(previous, '을', '를')} 먼저 넘겨야 열려요` : '아직 열리지 않은 이야기예요'
+                          })()}
+                        </p>
+                      </div>
+                    ) : null}
+
+                    <div className="stage-card__top">
+                      {!isGirlfriend && <span className="stage-card__badge">{stageBadge(stage)}</span>}
+                    </div>
+                  </div>
+
+                  <div className="stage-card__content">
                     <h2>{isGirlfriend ? callStoryline(stage.index, name).place : stage.name}</h2>
                     {stage.isPlayable && isGirlfriend && <p>{name}와 추억이 있는 곳이에요</p>}
                     {isCentered && (
@@ -267,9 +303,31 @@ export default function CallStagePickerPage() {
                       </span>
                     )}
                   </div>
+                  </button>
+                )
+              })}
+            </div>
+
+            {stages.length > 1 && (
+              <nav className="stage-picker__nav" aria-label="스테이지 이동">
+                <button
+                  type="button"
+                  aria-label="이전 스테이지"
+                  disabled={!previousStage}
+                  onClick={() => previousStage && scrollToStage(previousStage.index)}
+                >
+                  <Icon name="chevron_left" size={28} bold />
                 </button>
-              )
-            })}
+                <button
+                  type="button"
+                  aria-label="다음 스테이지"
+                  disabled={!nextStage}
+                  onClick={() => nextStage && scrollToStage(nextStage.index)}
+                >
+                  <Icon name="chevron_right" size={28} bold />
+                </button>
+              </nav>
+            )}
           </div>
 
           <div className="stage-picker__dots">

@@ -1,308 +1,95 @@
-/* 통화 전 이야기/규칙 시트 — 2장 페이저 (iOS CallStorylineSheet, 다크 고정) */
-
-.storyline {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  color: #fff;
-}
-
-/* ---------- 고정 머리 ---------- */
-
-.storyline__header {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 8px 22px 16px;
-}
-
-.storyline__badge {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 10px;
-  border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.1);
-  font-size: 11px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.75);
-}
-
-.storyline__header h2 {
-  font-size: 28px;
-  font-weight: 700;
-}
-
-/* ---------- 페이저 ---------- */
-
-.storyline__pager {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-}
-
-.storyline__pager::-webkit-scrollbar {
-  display: none;
-}
-
-.storyline__page {
-  flex: none;
-  width: 100%;
-  scroll-snap-align: start;
-  overflow-y: auto;
-  scrollbar-width: none;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 0 22px 28px;
-}
-
-.storyline__page::-webkit-scrollbar {
-  display: none;
-}
-
-/* ---------- 앞장: 규칙 ---------- */
-
-.storyline__objective {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px;
-  border-radius: var(--r-row);
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.storyline__objective-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  flex: none;
-  border-radius: 50%;
-  background: rgba(255, 87, 137, 0.15);
-  color: var(--romance);
-}
-
-.storyline__objective-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.storyline__objective-text small {
-  font-size: 11px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.5);
-}
-
-.storyline__objective-text strong {
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.storyline__rule {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.storyline__rule-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  flex: none;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.6);
-}
-
-.storyline__rule-text {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.storyline__rule-text strong {
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.storyline__rule-text span {
-  font-size: 13px;
-  line-height: 1.55;
-  color: rgba(255, 255, 255, 0.65);
-}
-
-/* ---------- 뒷장: 이야기 ---------- */
-
-.storyline__chips {
-  display: flex;
-  gap: 8px;
-}
-
-.storyline__chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 11px;
-  border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.08);
-  font-size: 12px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.storyline__paragraph {
-  font-size: 15px;
-  line-height: 1.75;
-  color: rgba(255, 255, 255, 0.88);
-}
-
-/* ---------- 페이지 점 + CTA ---------- */
-
-.storyline__dots {
-  flex: none;
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 0 2px;
-}
-
-.storyline__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.25);
-  transition: background 0.2s ease-out;
-}
-
-.storyline__dot.is-on {
-  background: #fff;
-}
-
-.storyline__cta-bar {
-  flex: none;
-  padding: 10px 22px 12px;
-}
-
-.storyline__cta {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  height: 54px;
-  border-radius: var(--r-pill);
-  background: var(--romance-rose);
-  color: #fff;
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.storyline__cta.is-locked {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: rgba(255, 255, 255, 0.45);
-}
-
-
-/* ---------- 서버 소개 장 (iOS StageIntroPageView) ---------- */
-
-.storyline__pager-wrap {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.storyline__pager-wrap > .storyline__pager {
-  position: relative;
-  z-index: 1;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-/* 소개 장 뒤의 배경 한 벌 — 영상(또는 사진 한 장). 규칙 장에서는 0.25s 로 걷는다(iOS .opacity + easeInOut). */
-.storyline__backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  background: #000;
-  pointer-events: none;
-  transition: opacity 0.25s ease-in-out;
-}
-
-.storyline__backdrop.is-hidden {
-  opacity: 0;
-}
-
-.storyline__backdrop > img,
-.storyline__backdrop > video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.storyline__backdrop-blank {
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(160deg, #2a2d36, #101216);
-}
-
-/* [.5, .05, .7, .96] 위→아래 */
-.storyline__backdrop-scrim {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.5) 0%,
-    rgba(0, 0, 0, 0.05) 33%,
-    rgba(0, 0, 0, 0.7) 66%,
-    rgba(0, 0, 0, 0.96) 100%
-  );
-}
-
-/* 소개 장은 배경이 화면을 채운다 — 안쪽 패딩 없이 꽉 채운다. */
-.storyline__page--intro {
+/* 웹 이야기 화면: 사진 / 읽는 영역을 나누고, 안내는 박스 대신 선과 간격으로 구분한다. */
+.storyline-dialog {
+  width: min(1120px, calc(100vw - 64px));
+  height: min(800px, calc(100dvh - 64px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
   padding: 0;
   overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--primary-text);
 }
 
-/* 소개 중에만 뜨는 건너뛰기 — 규칙 장으로 점프(통화 직행 아님) */
-.storyline__skip {
-  position: absolute;
-  top: 14px;
-  right: 16px;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: var(--r-pill);
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  font-size: 12px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.9);
+.storyline-dialog[open] { animation: storyline-rise 260ms ease-out; }
+.storyline-dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(5px); }
+.storyline { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); height: 100%; min-height: 0; }
+.storyline__visual { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #151619; }
+.storyline__visual > img, .storyline__visual > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.storyline__visual-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(transparent 35%, rgba(0, 0, 0, 0.8)); }
+.storyline__visual-caption { position: absolute; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; gap: 12px; padding: clamp(24px, 4vw, 40px); color: #fff; }
+.storyline__visual-caption > span { font-size: 11px; font-weight: 750; letter-spacing: 0.15em; }
+.storyline__visual-caption strong { font-size: clamp(32px, 4vw, 48px); font-weight: 550; line-height: 1.1; letter-spacing: -0.05em; }
+.storyline__visual-caption p { font-size: 14px; color: rgba(255, 255, 255, 0.72); }
+.storyline__content { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.storyline__header { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 0 32px; padding: 32px 0 24px; border-bottom: 1px solid var(--border); }
+.storyline__badge { margin-bottom: 10px; color: var(--romance-soft); font-size: 11px; font-weight: 750; }
+.storyline__header h2 { font-size: clamp(24px, 3vw, 32px); font-weight: 550; letter-spacing: -0.04em; }
+.storyline__close, .storyline__previous { display: grid; flex: none; place-items: center; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--primary-text); }
+.storyline__close { width: 40px; height: 40px; }
+.storyline__reading-head { display: flex; flex: none; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 32px; color: var(--secondary-text); font-size: 11px; }
+.storyline__skip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; font-size: 12px; color: var(--secondary-text); }
+.storyline__skip:hover { color: var(--primary-text); }
+.storyline__pager-wrap { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
+.storyline__pager { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.storyline__pager::-webkit-scrollbar { display: none; }
+.storyline__page { display: flex; flex: 0 0 100%; flex-direction: column; min-width: 0; gap: 24px; padding: 8px 32px 24px; overflow-y: auto; overscroll-behavior: contain; scroll-snap-align: start; scrollbar-width: thin; }
+.storyline__objective { display: flex; flex: none; align-items: flex-start; gap: 14px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
+.storyline__objective-icon { padding-top: 5px; color: var(--romance); }
+.storyline__objective-text { display: flex; flex-direction: column; gap: 8px; }
+.storyline__objective-text small { color: var(--secondary-text); font-size: 12px; }
+.storyline__objective-text strong { font-size: 20px; line-height: 1.5; font-weight: 600; }
+.storyline__rule { display: flex; flex: none; align-items: flex-start; gap: 14px; }
+.storyline__rule-icon { display: grid; flex: none; width: 24px; height: 24px; place-items: center; color: var(--secondary-text); }
+.storyline__rule-text { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
+.storyline__rule-text strong { font-size: 15px; font-weight: 650; line-height: 1.5; }
+.storyline__rule-text > span { font-size: 13px; line-height: 1.8; color: var(--secondary-text); }
+.storyline__chips { display: flex; flex-wrap: wrap; gap: 16px; }
+.storyline__chip { display: inline-flex; align-items: center; gap: 6px; color: var(--secondary-text); font-size: 12px; }
+.storyline__paragraph { font-size: 17px; line-height: 1.9; white-space: pre-line; overflow-wrap: anywhere; }
+/* StageIntroPage의 영상 오버레이 스타일은 이 읽기 영역 안에서만 테마형 텍스트로 바꾼다. */
+.storyline .stage-intro { height: auto; min-height: 100%; justify-content: center; gap: 22px; padding: 12px 0 24px; color: var(--primary-text); }
+.storyline .stage-intro__title { font-size: clamp(25px, 3vw, 36px); line-height: 1.4; font-weight: 550; letter-spacing: -0.035em; }
+.storyline .stage-intro__body { font-size: 16px; line-height: 1.9; color: var(--secondary-text); }
+.storyline__dots { display: flex; flex: none; align-items: center; justify-content: center; gap: 4px; padding: 8px 24px; }
+.storyline__dot { position: relative; width: 28px; height: 24px; }
+.storyline__dot::after { content: ''; position: absolute; top: 10px; right: 3px; left: 3px; height: 3px; border-radius: 2px; background: var(--border); }
+.storyline__dot.is-on::after { background: var(--primary-text); }
+.storyline__cta-bar { display: flex; flex: none; gap: 10px; margin: 0 32px; padding: 20px 0 28px; border-top: 1px solid var(--border); }
+.storyline__previous { width: 54px; height: 54px; }
+.storyline__previous:disabled { opacity: 0.35; }
+.storyline__cta { display: flex; flex: 1 1 auto; min-width: 0; min-height: 54px; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; border-radius: 5px; background: var(--romance-rose); color: #fff; font-size: 15px; font-weight: 700; }
+.storyline__cta.is-locked { border: 1px solid var(--border); background: var(--muted-fill); color: var(--secondary-text); }
+.storyline button:focus-visible { outline: 2px solid var(--romance); outline-offset: 3px; }
+@keyframes storyline-rise { from { opacity: 0; transform: translateY(32px); } to { opacity: 1; transform: none; } }
+@media (max-width: 760px) {
+  .storyline-dialog { width: calc(100vw - 24px); height: calc(100dvh - 24px); }
+  .storyline { grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr); }
+  .storyline__header { margin-inline: 22px; padding-top: 24px; }
+  .storyline__reading-head { padding-inline: 22px; }
+  .storyline__page { padding-inline: 22px; }
+  .storyline__cta-bar { margin-inline: 22px; }
 }
-
-/* 이야기 장 문단 — TypedText 가 block 으로 그린다 */
-.storyline__paragraph {
-  font-size: 15px;
-  line-height: 1.75;
-  color: rgba(255, 255, 255, 0.88);
-  white-space: pre-line;
+@media (max-width: 600px) {
+  .storyline-dialog { width: 100%; height: calc(100dvh - 16px); margin: auto 0 0; border-radius: 8px 8px 0 0; border-bottom: 0; }
+  .storyline { grid-template-columns: 1fr; grid-template-rows: 160px minmax(0, 1fr); }
+  .storyline__visual > img, .storyline__visual > video { object-position: center 30%; }
+  .storyline__visual-caption { gap: 6px; padding: 20px 24px; }
+  .storyline__visual-caption strong { font-size: 28px; }
+  .storyline__visual-caption p { font-size: 12px; }
+  .storyline__header { padding-block: 18px 14px; }
+  .storyline__header h2 { font-size: 24px; }
+  .storyline__badge { margin-bottom: 6px; }
+  .storyline__reading-head { min-height: 40px; }
+  .storyline__cta-bar { padding: 14px 0 max(16px, env(safe-area-inset-bottom)); }
 }
+@media (max-height: 600px) {
+  .storyline__header { padding-block: 16px 12px; }
+  .storyline__reading-head { min-height: 36px; }
+  .storyline__cta-bar { padding-block: 12px; }
+  .storyline__dots { padding-block: 0; }
+}
+@media (max-height: 600px) and (max-width: 600px) { .storyline { grid-template-rows: 100px minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .storyline-dialog[open] { animation: none; } }

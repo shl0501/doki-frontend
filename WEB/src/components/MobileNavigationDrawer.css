@@ -1,0 +1,184 @@
+.mobile-nav {
+  display: block;
+}
+
+.mobile-nav__trigger {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  left: 14px;
+  z-index: 38;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 14px;
+  color: var(--primary-text);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: 0 8px 24px rgba(20, 28, 26, 0.12);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.mobile-nav__trigger:disabled {
+  opacity: 0.45;
+}
+
+/* 프로필·통화 상세에서는 좌상단 뒤로가기 바로 옆에 메뉴를 둔다. */
+.mobile-nav--context .mobile-nav__trigger {
+  left: 60px;
+}
+
+.mobile-nav__layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+  visibility: hidden;
+  transition: visibility 0s linear 0.24s;
+}
+
+.mobile-nav__layer[data-open='true'] {
+  pointer-events: auto;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.mobile-nav__backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(8, 13, 12, 0.48);
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.mobile-nav__layer[data-open='true'] .mobile-nav__backdrop {
+  opacity: 1;
+}
+
+.mobile-nav__panel {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: flex;
+  flex-direction: column;
+  width: min(86vw, 328px);
+  padding: max(18px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  box-shadow: 18px 0 50px rgba(8, 13, 12, 0.22);
+  transform: translateX(-104%);
+  transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  isolation: isolate;
+}
+
+.mobile-nav__layer[data-open='true'] .mobile-nav__panel {
+  transform: translateX(0);
+}
+
+.mobile-nav__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 24px;
+}
+
+.mobile-nav__brand {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.mobile-nav__brand span {
+  color: var(--call-green);
+}
+
+.mobile-nav__close {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  color: var(--secondary-text);
+  background: var(--background);
+}
+
+.mobile-nav__items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mobile-nav__item {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 14px;
+  color: var(--secondary-text);
+  font-weight: 650;
+  text-align: left;
+}
+
+.mobile-nav__item[aria-current='page'] {
+  color: var(--primary-text);
+  background: color-mix(in srgb, var(--call-green) 12%, var(--background));
+}
+
+.mobile-nav__utility {
+  display: grid;
+  gap: 8px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.mobile-nav__utility > button,
+.mobile-nav__theme {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 12px;
+  color: var(--secondary-text);
+  text-align: left;
+}
+
+.mobile-nav__foot {
+  margin-top: auto;
+  padding-top: 18px;
+}
+
+.mobile-nav__foot button {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border-radius: 14px;
+  color: #fff;
+  background: var(--primary-text);
+  font-weight: 700;
+}
+
+.lp-bar .mobile-nav__trigger {
+  position: static;
+  flex: none;
+  box-shadow: none;
+}
+
+@media (min-width: 1024px) {
+  .mobile-nav {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-nav__layer,
+  .mobile-nav__backdrop,
+  .mobile-nav__panel {
+    transition: none;
+  }
+}

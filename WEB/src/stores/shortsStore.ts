@@ -14,6 +14,7 @@ export interface ShortsState {
   items: ShortItem[]
   isLoaded: boolean
   isLoading: boolean
+  loadError: string | null
   hasMore: boolean
   nextCursor: string | null
   /** 게스트라 여기까지만 온 것(서버 `guest_limited`). */
@@ -60,10 +61,13 @@ export function createShortsStore(): ShortsStore {
           hasMore: response.next_cursor !== null && mapped.length > 0,
           guestLimited: response.guest_limited ?? false,
           isLoaded: true,
+          loadError: null,
         })
-      } catch {
-        // 실패하면 그리드가 빈 채로 남는다. 서버가 비어 있는 것과 구분이 안 되므로 남긴다.
-        set({ isLoaded: true })
+      } catch (error) {
+        set({
+          isLoaded: true,
+          loadError: error instanceof Error ? error.message : '숏츠를 불러오지 못했습니다.',
+        })
       } finally {
         set({ isLoading: false })
       }
@@ -73,6 +77,7 @@ export function createShortsStore(): ShortsStore {
       items: [],
       isLoaded: false,
       isLoading: false,
+      loadError: null,
       hasMore: true,
       nextCursor: null,
       guestLimited: false,
@@ -96,7 +101,7 @@ export function createShortsStore(): ShortsStore {
 
       seed: (items) => {
         const liked = new Set(items.filter((item) => item.liked).map((item) => item.id))
-        set({ items, likedIds: liked, isLoaded: true, hasMore: false, nextCursor: null })
+        set({ items, likedIds: liked, isLoaded: true, hasMore: false, nextCursor: null, loadError: null })
       },
 
       removeCharacter: (characterId) => {

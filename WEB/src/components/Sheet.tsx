@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useDragScroll } from '../hooks/useDragScroll'
 import './Sheet.css'
 
 /**
@@ -26,6 +27,7 @@ export function Sheet({
   children,
   tone = 'default',
 }: SheetProps) {
+  const bodyDrag = useDragScroll<HTMLDivElement>('y')
   useEffect(() => {
     if (!open) return
     const onKey = (event: KeyboardEvent) => {
@@ -54,7 +56,7 @@ export function Sheet({
       >
         <div className="sheet__grabber" />
         {title && <h2 className="sheet__title">{title}</h2>}
-        <div className="sheet__body">{children}</div>
+        <div className="sheet__body" {...bodyDrag}>{children}</div>
       </div>
     </div>
   )

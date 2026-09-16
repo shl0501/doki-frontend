@@ -101,45 +101,11 @@
     box-shadow: 0 1px 0 rgba(255, 255, 255, 0.75), 0 7px 20px rgba(24, 39, 35, 0.07);
   }
 
-  .sidebar__spotlight {
-    position: relative;
-    overflow: hidden;
-    margin: 22px 0 14px;
-    padding: 17px;
-    border-radius: 18px;
-    background:
-      radial-gradient(circle at 100% 0, rgba(255, 255, 255, 0.25), transparent 42%),
-      linear-gradient(145deg, #2d9f80, #25765f);
-    color: #fff;
-    box-shadow: 0 14px 30px rgba(38, 138, 110, 0.18);
-  }
-  .sidebar__spotlight > span {
-    display: block;
-    margin-bottom: 7px;
-    color: rgba(255, 255, 255, 0.72);
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-  }
-  .sidebar__spotlight strong {
-    display: block;
-    font-size: 15px;
-    line-height: 1.4;
-  }
-  .sidebar__spotlight button {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    margin-top: 14px;
-    color: #fff;
-    font-size: 12px;
-    font-weight: 800;
-  }
-
   .sidebar__utility {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
     gap: 7px;
+    margin-top: 22px;
     margin-bottom: auto;
   }
   .sidebar__utility button {

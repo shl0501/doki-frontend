@@ -254,30 +254,6 @@
 
 /* ---------- 입력 ---------- */
 
-.chat-room__chips {
-  flex: none;
-  display: flex;
-  gap: 8px;
-  padding: 10px 16px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.chat-room__chips::-webkit-scrollbar {
-  display: none;
-}
-
-.chat-room__chips button {
-  flex: none;
-  height: 34px;
-  padding: 0 20px;
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-size: 12px;
-  font-weight: 600;
-}
-
 .chat-room__composer {
   flex: none;
   display: flex;
@@ -354,8 +330,7 @@
     padding: 13px 24px;
   }
 
-  .chat-room__messages,
-  .chat-room__chips {
+  .chat-room__messages {
     width: min(100%, 840px);
     margin-inline: auto;
   }

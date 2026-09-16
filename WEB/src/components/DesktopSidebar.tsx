@@ -13,7 +13,7 @@ import './DesktopSidebar.css'
  * 데스크톱에는 "지금 누구로 들어와 있는가"가 안 보인다 — 모바일은 MY 탭에서
  * 확인하지만 여기서는 사이드바 아래에 계속 띄워 둔다. 게스트면 로그인 유도가 된다.
  *
- * 공개 랜딩(`/`)도 이 사이드바를 쓴다. 앱과 랜딩이 서로 다른 네비게이션을 그리면
+ * 공개 랜딩(`/home`)도 이 사이드바를 쓴다. 앱과 랜딩이 서로 다른 네비게이션을 그리면
  * 둘 중 하나는 반드시 뒤처지므로 컴포넌트를 하나만 둔다. 다만 랜딩에는 세션이 없는
  * 방문자가 오므로 이동 방법이 다르다 — 그쪽은 게스트 세션을 먼저 발급해야 해서
  * `onNavigate` 로 자기 방식을 넣는다. 안 주면 그냥 라우터로 간다(앱 안쪽).
@@ -34,7 +34,7 @@ export function DesktopSidebar({ onNavigate }: { onNavigate?: (path: string) => 
     <aside className="sidebar" aria-label="주요 메뉴">
       <div className="sidebar__head">
         <div className="sidebar__brand-row">
-          <button type="button" className="sidebar__brand" onClick={() => routerNavigate('/')}>
+          <button type="button" className="sidebar__brand" onClick={() => routerNavigate('/home')}>
             doki<span>labs</span>
           </button>
           <span className="sidebar__web-badge">WEB</span>
@@ -62,20 +62,7 @@ export function DesktopSidebar({ onNavigate }: { onNavigate?: (path: string) => 
         })}
       </nav>
 
-      <section className="sidebar__spotlight">
-        <span>오늘의 대화</span>
-        <strong>새로운 캐릭터를<br />만나보세요</strong>
-        <button type="button" onClick={() => navigate('/search')}>
-          캐릭터 찾기
-          <Icon name="arrow_forward" size={16} bold />
-        </button>
-      </section>
-
       <div className="sidebar__utility">
-        <button type="button" onClick={() => navigate('/search')}>
-          <Icon name="search" size={18} />
-          검색
-        </button>
         <button type="button" onClick={() => navigate('/my/settings')}>
           <Icon name="settings" size={18} />
           설정

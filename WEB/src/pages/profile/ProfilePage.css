@@ -434,11 +434,15 @@
   background: rgba(255, 255, 255, 0.06);
 }
 
-@media (min-width: 1024px) {
+/* 태블릿 이상에서는 히어로가 화면 높이 대부분을 차지하지 않게 한다.
+ * 첫 게시물 줄이 함께 보여 프로필의 다음 내용을 자연스럽게 발견할 수 있다. */
+@media (min-width: 640px) {
   .profile__hero {
-    height: calc(100dvh - clamp(132px, 15dvh, 160px));
+    height: clamp(520px, calc(100dvh - 210px), 590px);
   }
+}
 
+@media (min-width: 1024px) {
   .profile__hero-body {
     bottom: 18px;
     padding-right: 32px;
@@ -710,4 +714,861 @@
   font-weight: 600;
   color: #ff6b6e;
   text-align: left;
+}
+
+/* ========================================================================== */
+/* 2026 웹 프로필 — 사진을 살리되 게시물을 밀어내지 않는 에디토리얼 레이아웃. */
+
+.profile {
+  background:
+    radial-gradient(circle at 20% 5%, rgba(255, 87, 137, 0.11), transparent 32%),
+    #0b0b0d;
+}
+
+.profile__overview {
+  display: grid;
+  grid-template-columns: minmax(220px, 290px) minmax(0, 1fr);
+  gap: clamp(24px, 4vw, 42px);
+  min-height: 410px;
+  padding: 58px clamp(24px, 5vw, 48px) 28px;
+}
+
+.profile__portrait {
+  position: relative;
+  align-self: start;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 28px;
+  background: #171719;
+  box-shadow:
+    0 30px 70px rgba(0, 0, 0, 0.42),
+    0 0 0 8px rgba(255, 255, 255, 0.025);
+}
+
+.profile__portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.profile__portrait:hover img {
+  transform: scale(1.025);
+}
+
+.profile__portrait-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent 58%, rgba(0, 0, 0, 0.46));
+}
+
+.profile__portrait-badge {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 29px;
+  padding: 0 11px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: var(--r-pill);
+  background: rgba(204, 54, 107, 0.82);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 750;
+  backdrop-filter: blur(10px);
+}
+
+.profile__details {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.profile__heading {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+}
+
+.profile__name-col {
+  min-width: 0;
+}
+
+.profile__eyebrow {
+  margin-bottom: 5px;
+  color: rgba(255, 255, 255, 0.38);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.17em;
+}
+
+.profile__heading h1 {
+  color: #fff;
+  font-size: clamp(28px, 3.4vw, 40px);
+  font-weight: 750;
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+}
+
+.profile__subtitle {
+  margin-top: 7px;
+  color: rgba(255, 255, 255, 0.58);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.profile__heading-actions {
+  display: flex;
+  gap: 7px;
+  margin-left: auto;
+}
+
+.profile__heart,
+.profile__chat {
+  position: relative;
+  display: inline-flex;
+  width: auto;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 13px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.075);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 12px;
+  font-weight: 700;
+  transition: 160ms ease;
+}
+
+.profile__heart:hover,
+.profile__chat:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.profile__heart.is-on {
+  border-color: rgba(255, 87, 137, 0.36);
+  background: rgba(255, 87, 137, 0.13);
+  box-shadow: none;
+  color: #ff6f9c;
+}
+
+.profile__chat.is-locked {
+  border-color: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.32);
+}
+
+.profile__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 17px 0 18px;
+  color: rgba(255, 255, 255, 0.46);
+  font-size: 12px;
+}
+
+.profile__meta strong {
+  margin-right: 4px;
+  color: rgba(255, 255, 255, 0.88);
+  font-weight: 750;
+}
+
+.profile__meta-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.profile__intro {
+  display: flex;
+  width: 100%;
+  height: 54px;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 10px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.045);
+  color: rgba(255, 255, 255, 0.76);
+  text-align: left;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.profile__intro:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.075);
+}
+
+.profile__intro-icon,
+.profile__call-icon {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.085);
+}
+
+.profile__intro-copy,
+.profile__call-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profile__intro-copy strong,
+.profile__call-copy strong {
+  color: #fff;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.profile__intro-copy small,
+.profile__call-copy small {
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.43);
+  font-size: 10px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile__call-card {
+  padding: 12px;
+  border: 1px solid rgba(255, 111, 156, 0.2);
+  border-radius: 18px;
+  background:
+    linear-gradient(115deg, rgba(255, 87, 137, 0.12), rgba(133, 102, 240, 0.08)),
+    rgba(255, 255, 255, 0.025);
+}
+
+.profile__call-card.is-gf {
+  border-color: rgba(255, 87, 137, 0.3);
+  background: linear-gradient(115deg, rgba(255, 87, 137, 0.17), rgba(133, 102, 240, 0.1));
+  box-shadow: none;
+}
+
+.profile__call-card .stage-ladder {
+  margin: 0 5px 10px;
+}
+
+.profile__call-card .stage-ladder__label {
+  font-size: 9px;
+}
+
+.profile__call-cta,
+.profile__call-card:not(.is-gf) .profile__call-cta {
+  display: flex;
+  width: 100%;
+  height: 50px;
+  align-items: center;
+  gap: 11px;
+  margin-top: 0;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 14px;
+  background: linear-gradient(105deg, #d94475, #a653bf);
+  box-shadow: 0 8px 24px rgba(170, 52, 107, 0.2);
+  color: #fff;
+  text-align: left;
+}
+
+.profile__call-cta:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.profile__call-cta:disabled {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: none;
+}
+
+.profile__call-cta .profile__call-icon {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.profile__cost {
+  height: 27px;
+  padding: 0 9px;
+  background: rgba(0, 0, 0, 0.18);
+  font-size: 11px;
+}
+
+.profile__recommended {
+  padding: 12px clamp(18px, 5vw, 48px);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.profile__feed {
+  margin-top: 0;
+  padding: 0 0 32px;
+  border-top: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 0;
+  background: #0b0b0d;
+}
+
+.profile__tabs {
+  height: 53px;
+  padding: 0 clamp(18px, 5vw, 48px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+}
+
+.profile__tab {
+  max-width: 190px;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.profile__tab-label {
+  font-size: 12px;
+  letter-spacing: -0.01em;
+}
+
+.profile__tab-underline {
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+}
+
+.profile__tab.is-on .profile__tab-underline {
+  background: linear-gradient(90deg, #ff6f9c, #ab72df);
+}
+
+.profile__feed-body {
+  padding: 16px clamp(18px, 5vw, 48px) 0;
+}
+
+.profile__grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.profile__tile {
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.profile__back,
+.profile__more {
+  top: 14px;
+}
+
+.profile__back {
+  left: 16px;
+}
+
+.profile__more {
+  right: 16px;
+}
+
+.profile__more .icon-btn {
+  background: rgba(20, 20, 22, 0.66);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px);
+}
+
+@media (max-width: 639px) {
+  .profile__overview {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    min-height: 0;
+    padding: 56px 16px 22px;
+  }
+
+  .profile__portrait {
+    aspect-ratio: 16 / 10;
+    border-radius: 22px;
+  }
+
+  .profile__portrait img {
+    object-position: center 30%;
+  }
+
+  .profile__heading {
+    align-items: center;
+  }
+
+  .profile__heading h1 {
+    font-size: 29px;
+  }
+
+  .profile__heading-actions {
+    gap: 5px;
+  }
+
+  .profile__heart,
+  .profile__chat {
+    width: 38px;
+    padding: 0;
+  }
+
+  .profile__heart span,
+  .profile__chat span {
+    display: none;
+  }
+
+  .profile__meta {
+    margin: 13px 0 16px;
+  }
+
+  .profile__grid {
+    gap: 2px;
+  }
+
+  .profile__tile {
+    border-radius: 3px;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 760px) {
+  .profile__overview {
+    grid-template-columns: minmax(190px, 240px) minmax(0, 1fr);
+    gap: 22px;
+    padding-right: 26px;
+    padding-left: 26px;
+  }
+
+  .profile__heading {
+    align-items: flex-start;
+  }
+
+  .profile__heading-actions {
+    gap: 5px;
+  }
+
+  .profile__heart,
+  .profile__chat {
+    width: 38px;
+    padding: 0;
+  }
+
+  .profile__heart span,
+  .profile__chat span {
+    display: none;
+  }
+}
+
+/* 구조 시안 최종 우선순위 — 뒤쪽 시각 토큰이 구획을 다시 카드로 만들지 못하게 한다. */
+.profile__intro {
+  border-radius: 0;
+  background: transparent;
+}
+
+.profile__call-card,
+.profile__call-card.is-gf {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.profile__intro-icon {
+  border-radius: 4px;
+}
+
+.profile__call-cta,
+.profile__call-card:not(.is-gf) .profile__call-cta {
+  border-radius: 5px;
+}
+
+/* ========================================================================== */
+/* 프로필 시안 C — 바깥 박스 없이 인물/정보 2열과 각진 게시물 그리드. */
+
+.profile {
+  background: var(--background);
+  color: var(--primary-text);
+}
+
+.profile__page-head {
+  display: block;
+  padding: 34px clamp(28px, 6vw, 64px) 28px;
+}
+
+.profile__page-title {
+  min-width: 0;
+}
+
+.profile__page-head h1 {
+  margin-top: 5px;
+  color: var(--primary-text);
+  font-size: clamp(28px, 3.3vw, 42px);
+  font-weight: 560;
+  line-height: 1.05;
+  letter-spacing: -0.055em;
+}
+
+.profile__page-subtitle {
+  margin-top: 7px;
+  color: var(--secondary-text);
+  font-size: 11px;
+}
+
+.profile__eyebrow {
+  margin: 0;
+  color: var(--romance-soft);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+}
+
+.profile__page-back,
+.profile__page-actions {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  z-index: 40;
+  display: flex;
+}
+
+.profile__page-back { left: 14px; }
+.profile__page-actions { right: 14px; }
+
+.profile__page-back .icon-btn,
+.profile__page-actions .icon-btn {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--primary-text);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.profile__overview {
+  grid-template-columns: minmax(0, min(40%, 340px)) minmax(0, 1fr);
+  gap: clamp(24px, 4vw, 48px);
+  min-height: 0;
+  margin: 0 clamp(28px, 6vw, 64px);
+  padding: 28px 0 36px;
+  border-top: 1px solid var(--border);
+}
+
+.profile__portrait {
+  width: 100%;
+  display: block;
+  border: 0;
+  border-radius: 2px;
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.profile__portrait:not(:disabled):hover img,
+.profile__portrait:focus-visible img {
+  transform: scale(1.025);
+}
+
+.profile__portrait:focus-visible {
+  outline: 2px solid var(--primary-text);
+  outline-offset: 4px;
+}
+
+.profile__portrait-hint {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+}
+
+.profile__portrait-badge {
+  top: 14px;
+  bottom: auto;
+  border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile__portrait img { transition: none; }
+  .profile__portrait:not(:disabled):hover img,
+  .profile__portrait:focus-visible img { transform: none; }
+}
+
+.profile__details {
+  justify-content: center;
+}
+
+.profile__display-name {
+  color: var(--primary-text);
+  font-size: clamp(38px, 5vw, 58px);
+  font-weight: 500;
+  line-height: 0.98;
+  letter-spacing: -0.065em;
+}
+
+.profile__subtitle {
+  margin-top: 8px;
+  color: var(--secondary-text);
+  font-size: 12px;
+}
+
+.profile__description {
+  display: -webkit-box;
+  max-width: 500px;
+  margin: 18px 0;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--primary-text) 72%, var(--secondary-text));
+  font-size: 12px;
+  line-height: 1.75;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.profile__heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+}
+
+.profile__heart,
+.profile__chat,
+.profile__intro {
+  display: inline-flex;
+  width: auto;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--primary-text);
+  font-size: 11px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.profile__intro:focus-visible {
+  outline: 2px solid var(--primary-text);
+  outline-offset: 3px;
+}
+
+.profile__heart:hover,
+.profile__chat:hover,
+.profile__intro:hover {
+  transform: none;
+  border-color: color-mix(in srgb, var(--primary-text) 22%, var(--border));
+  background: var(--surface-raised);
+}
+
+.profile__heart.is-on {
+  border-color: color-mix(in srgb, var(--romance) 35%, var(--border));
+  background: color-mix(in srgb, var(--romance) 10%, var(--surface));
+  color: var(--romance);
+}
+
+.profile__chat.is-locked {
+  border-color: var(--border);
+  color: var(--secondary-text);
+}
+
+.profile__call-card,
+.profile__call-card.is-gf {
+  margin-top: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.profile__call-card .stage-ladder {
+  margin: 0 0 18px;
+}
+
+.stage-ladder__dot {
+  background: var(--muted-fill);
+  border: 1px solid var(--border);
+}
+
+.stage-ladder__dot.is-on {
+  border-color: var(--call-green);
+}
+
+.stage-ladder__label {
+  color: var(--secondary-text);
+}
+
+.stage-ladder__label.is-on {
+  color: var(--primary-text);
+}
+
+.profile__call-cta,
+.profile__call-card:not(.is-gf) .profile__call-cta {
+  height: 58px;
+  margin: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 5px;
+  background: linear-gradient(110deg, #d94475, #a653bf);
+  box-shadow: none;
+  color: #fff;
+}
+
+.profile__call-cta .profile__call-copy strong {
+  color: #fff;
+}
+
+.profile__call-cta .profile__call-copy small {
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.profile__recommended {
+  margin: 0 clamp(28px, 6vw, 64px);
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+}
+
+.profile__recommended-title {
+  color: var(--primary-text);
+}
+
+.profile__feed {
+  margin: 0 clamp(28px, 6vw, 64px);
+  /* 잠금/빈 탭으로 바뀌어도 스크롤 범위가 줄지 않게 한 화면을 확보한다.
+   * 탭이 화면 위에 일부만 보여도 눌렀던 위치를 유지하도록 탭 높이(48px)도 더한다. */
+  min-height: calc(100% + 48px);
+  padding: 0 0 60px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.profile__tabs {
+  height: 48px;
+  margin-top: 8px;
+  padding: 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.profile__tab {
+  max-width: none;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  padding-right: 24px;
+  color: var(--secondary-text);
+}
+
+.profile__tab.is-on {
+  color: var(--primary-text);
+}
+
+.profile__tab-count,
+.profile__tab.is-on .profile__tab-count {
+  background: var(--muted-fill);
+}
+
+.profile__tab.is-on .profile__tab-underline {
+  background: var(--primary-text);
+}
+
+.profile__feed-body {
+  padding: 14px 0 0;
+}
+
+.profile__grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.profile__tile {
+  border-radius: 0;
+  background: var(--muted-fill);
+}
+
+.profile__empty,
+.profile__locked,
+.profile__locked-title,
+.profile__locked-sub {
+  color: var(--secondary-text);
+}
+
+@media (max-width: 1023px) {
+  .profile__page-head {
+    /* 떠 있는 뒤로가기·햄버거·더보기 아래에서 제목이 시작한다. */
+    padding: calc(max(14px, env(safe-area-inset-top)) + 62px) 14px 24px;
+  }
+}
+
+@media (max-width: 639px) {
+  .profile__page-head h1 {
+    font-size: 24px;
+  }
+
+  .profile__page-subtitle {
+    display: none;
+  }
+
+  .profile__overview {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    margin: 0 14px;
+    padding: 18px 0 24px;
+  }
+
+  .profile__portrait {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+  }
+
+  .profile__display-name {
+    font-size: 37px;
+  }
+
+  .profile__feed,
+  .profile__recommended {
+    margin-right: 14px;
+    margin-left: 14px;
+  }
+
+  .profile__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 640px) and (max-width: 760px) {
+  .profile__overview {
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .profile__portrait {
+    width: 100%;
+  }
+
+  .profile__description {
+    margin: 12px 0;
+    -webkit-line-clamp: 2;
+  }
 }

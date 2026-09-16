@@ -2,15 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AutoPlayVideo } from '../components/AutoPlayVideo'
 import { DesktopSidebar } from '../components/DesktopSidebar'
+import { MobileNavigationDrawer } from '../components/MobileNavigationDrawer'
 import { Icon } from '../components/Icon'
 import { ThemeToggle } from '../components/ThemeToggle'
-import { APP_NAVIGATION_ITEMS, isNavigationItemActive } from '../components/appNavigation'
 import { exploreApi } from '../api/exploreApi'
 import { shortsApi } from '../api/shortsApi'
 import type { ExploreCharacter } from '../api/types'
 import { displayTags, orderExplore } from '../domain/exploreTags'
 import { pickVariant } from '../domain/mediaVariants'
 import { toShortItem, type ShortItem } from '../domain/shortItem'
+import { useDragScroll } from '../hooks/useDragScroll'
 import { EXPLORE_PREFERRED_ORDER, STAGE_NAMES } from '../config/constants'
 import { useAuthStore } from '../stores/authStore'
 import './LandingPage.css'
@@ -19,7 +20,7 @@ const HOME_BANNERS = [
   {
     eyebrow: 'NEW',
     title: '오늘 새로 만날 캐릭터',
-    description: '취향에 맞는 캐릭터를 넘겨보며 새로운 대화를 시작해 보세요.',
+    description: '취향에 맞는 캐릭터를 넘겨보고 프로필에서 영상통화를 시작해 보세요.',
     action: '캐릭터 만나기',
     path: '/explore',
     icon: 'auto_awesome',
@@ -27,7 +28,7 @@ const HOME_BANNERS = [
   },
   {
     eyebrow: 'DOKI SHORTS',
-    title: '짧게 보고, 마음이 가면 바로 대화',
+    title: '짧게 보고, 마음이 가면 영상통화',
     description: '캐릭터의 새로운 순간을 세로 영상으로 먼저 만나보세요.',
     action: '숏츠 보기',
     path: '/shorts',
@@ -112,7 +113,7 @@ function CharacterCard({
       onBlur={() => setHovered(false)}
       disabled={busy}
       aria-busy={busy}
-      aria-label={`${name}${meta ? `, ${meta}` : ''} — 대화 시작`}
+      aria-label={`${name}${meta ? `, ${meta}` : ''} — 프로필 보기`}
     >
       <div className="lp-card__cover">
         {character.profile_photo_url ? (
@@ -160,7 +161,7 @@ function CharacterCard({
         </div>
 
         <span className="lp-card__hover-cta" aria-hidden="true">
-          {busy ? '여는 중…' : '대화 시작'}
+          {busy ? '여는 중…' : '프로필 보기'}
         </span>
       </div>
 
@@ -249,6 +250,16 @@ function ShortTile({ item, onOpen }: { item: ShortItem; onOpen: () => void }) {
  * 세션은 사용자가 카드를 눌렀을 때 처음 생긴다 — 구경만 하고 떠나는 방문자마다
  * 게스트 레코드를 만들지 않기 위해서다.
  */
+/*
+ * 사업장주소는 사업자등록증 기재와 글자까지 같아야 한다.
+ *
+ * 통신판매업 신고번호는 일부러 넣지 않았다 — 신고하지 않았고 할 계획도 없다.
+ * 없는 번호를 적거나 '신고 예정'처럼 사실과 다른 문구를 두면 그게 더 문제가 된다.
+ * 웹에서 유료 결제를 받게 되는 날에는 신고가 먼저다(전자상거래법). PG 가맹점 심사도
+ * 이 번호를 요구한다.
+ */
+const BUSINESS_ADDRESS = '서울특별시 노원구 월계동 500-17'
+
 export default function LandingPage() {
   const navigate = useNavigate()
   const authStatus = useAuthStore((state) => state.status)
@@ -260,19 +271,32 @@ export default function LandingPage() {
   const [shorts, setShorts] = useState<ShortItem[]>([])
   const [enteringPath, setEnteringPath] = useState<string | null>(null)
   const [scrolled, setScrolled] = useState(false)
-  const [activeBanner, setActiveBanner] = useState(0)
+  // 양끝에 복제 슬라이드를 하나씩 둔다. 실제 1번은 position 1에서 시작한다.
+  // 3→1은 마지막 복제본까지 한 칸 이동한 뒤, 보이지 않게 실제 1번으로 되감는다.
+  const [bannerPosition, setBannerPosition] = useState(1)
   const [bannerDragX, setBannerDragX] = useState(0)
   const [bannerDragging, setBannerDragging] = useState(false)
+  const [bannerJumping, setBannerJumping] = useState(false)
   const bannerGesture = useRef<{ pointerId: number; startX: number } | null>(null)
   const bannerDidDrag = useRef(false)
+  const chipsDrag = useDragScroll<HTMLDivElement>('x')
+  const shortsDrag = useDragScroll<HTMLDivElement>('x')
+  const activeBanner = (bannerPosition - 1 + HOME_BANNERS.length) % HOME_BANNERS.length
+  const bannerSlides = [HOME_BANNERS[HOME_BANNERS.length - 1], ...HOME_BANNERS, HOME_BANNERS[0]]
+
+  const moveBanner = useCallback((direction: -1 | 1) => {
+    setBannerPosition((value) =>
+      Math.max(0, Math.min(HOME_BANNERS.length + 1, value + direction)),
+    )
+  }, [])
 
   useEffect(() => {
     if (bannerDragging) return undefined
     const timer = window.setInterval(() => {
-      setActiveBanner((value) => (value + 1) % HOME_BANNERS.length)
+      moveBanner(1)
     }, 5200)
     return () => window.clearInterval(timer)
-  }, [bannerDragging])
+  }, [bannerDragging, moveBanner])
 
   const beginBannerSwipe = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
@@ -296,14 +320,28 @@ export default function LandingPage() {
     const distance = event.clientX - gesture.startX
     const threshold = Math.min(100, Math.max(52, event.currentTarget.clientWidth * 0.08))
     if (distance <= -threshold) {
-      setActiveBanner((value) => (value + 1) % HOME_BANNERS.length)
+      moveBanner(1)
     } else if (distance >= threshold) {
-      setActiveBanner((value) => (value - 1 + HOME_BANNERS.length) % HOME_BANNERS.length)
+      moveBanner(-1)
     }
     bannerGesture.current = null
     setBannerDragX(0)
     setBannerDragging(false)
-  }, [])
+  }, [moveBanner])
+
+  const finishBannerTransition = useCallback(() => {
+    let destination: number | null = null
+    if (bannerPosition === 0) destination = HOME_BANNERS.length
+    if (bannerPosition === HOME_BANNERS.length + 1) destination = 1
+    if (destination === null) return
+
+    // 같은 프레임에서 transition을 끄고 실제 슬라이드로 순간 이동한 다음 다시 켠다.
+    setBannerJumping(true)
+    setBannerPosition(destination)
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => setBannerJumping(false))
+    })
+  }, [bannerPosition])
 
   const cancelBannerSwipe = useCallback(() => {
     bannerGesture.current = null
@@ -377,9 +415,8 @@ export default function LandingPage() {
   /**
    * 게스트 세션을 만들고 앱 안으로 들어간다.
    *
-   * `to` 를 주면 그 캐릭터의 대화방으로, 안 주면 탐색으로 간다. 세션 발급이
-   * 실패해도 로그인 화면으로 보내지는 않는다 — 눌렀는데 아무 일도 없는 것보다
-   * 로그인이라도 띄우는 편이 덜 고장 나 보인다.
+   * 캐릭터 카드는 프로필로, 나머지 진입점은 각 기능 화면으로 간다. 세션 발급이
+   * 실패하면 로그인 화면으로 보내 사용자가 막힌 이유를 알 수 있게 한다.
    */
   const enter = useCallback(
     async (to: string) => {
@@ -411,15 +448,20 @@ export default function LandingPage() {
       {/*
         앱과 같은 사이드바. ≥1024px 에서만 뜬다.
 
-        홈(`/`)만 예외로 그냥 둔다 — 이 화면이 곧 홈이라 세션을 만들 이유가 없다.
+        홈(`/home`)만 예외로 그냥 둔다 — 이 화면이 곧 홈이라 세션을 만들 이유가 없다.
         나머지 탭은 앱 안쪽이므로 enter 가 게스트 세션을 먼저 발급한다.
       */}
-      <DesktopSidebar onNavigate={(path) => (path === '/' ? scrollToTop() : void enter(path))} />
+      <DesktopSidebar onNavigate={(path) => (path === '/home' ? scrollToTop() : void enter(path))} />
 
       <div className="lp-main">
         {/* 사이드바가 없는 좁은 화면 전용 상단바. 데스크톱에서는 사이드바가 이 역할을 한다. */}
         <header className={`lp-bar${scrolled ? ' lp-bar--stuck' : ''}`}>
           <div className="lp-wrap lp-bar__inner">
+            <MobileNavigationDrawer
+              className="lp-bar__menu"
+              disabled={busy}
+              onNavigate={(path) => (path === '/home' ? scrollToTop() : void enter(path))}
+            />
             <a className="lp-brand" href="#top">
               doki<span>labs</span>
             </a>
@@ -437,21 +479,24 @@ export default function LandingPage() {
           <div className="lp-wrap">
             <div className="lp-promos__viewport" aria-roledescription="carousel">
               <div
-                className={`lp-promos__track${bannerDragging ? ' is-dragging' : ''}`}
-                style={{ transform: `translateX(calc(-${activeBanner * 100}% + ${bannerDragX}px))` }}
+                className={`lp-promos__track${bannerDragging ? ' is-dragging' : ''}${bannerJumping ? ' is-jumping' : ''}`}
+                style={{ transform: `translateX(calc(-${bannerPosition * 100}% + ${bannerDragX}px))` }}
                 onPointerDown={beginBannerSwipe}
                 onPointerMove={moveBannerSwipe}
                 onPointerUp={endBannerSwipe}
                 onPointerCancel={cancelBannerSwipe}
+                onTransitionEnd={finishBannerTransition}
               >
-                {HOME_BANNERS.map((banner, bannerIndex) => (
+                {bannerSlides.map((banner, slideIndex) => {
+                  const isVisible = slideIndex === bannerPosition
+                  return (
                   <button
-                    key={banner.title}
+                    key={`${banner.title}-${slideIndex}`}
                     type="button"
                     className="lp-promo"
                     data-tone={banner.tone}
-                    tabIndex={bannerIndex === activeBanner ? 0 : -1}
-                    aria-hidden={bannerIndex !== activeBanner}
+                    tabIndex={isVisible ? 0 : -1}
+                    aria-hidden={!isVisible}
                     onClick={() => {
                       if (bannerDidDrag.current) return
                       void enter(banner.path)
@@ -470,14 +515,15 @@ export default function LandingPage() {
                       <Icon name={banner.icon} size={54} filled />
                     </span>
                   </button>
-                ))}
+                  )
+                })}
               </div>
 
               <button
                 type="button"
                 className="lp-promos__arrow lp-promos__arrow--prev"
                 aria-label="이전 배너"
-                onClick={() => setActiveBanner((value) => (value - 1 + HOME_BANNERS.length) % HOME_BANNERS.length)}
+                onClick={() => moveBanner(-1)}
               >
                 <Icon name="chevron_left" size={22} bold />
               </button>
@@ -485,7 +531,7 @@ export default function LandingPage() {
                 type="button"
                 className="lp-promos__arrow lp-promos__arrow--next"
                 aria-label="다음 배너"
-                onClick={() => setActiveBanner((value) => (value + 1) % HOME_BANNERS.length)}
+                onClick={() => moveBanner(1)}
               >
                 <Icon name="chevron_right" size={22} bold />
               </button>
@@ -498,7 +544,7 @@ export default function LandingPage() {
                     className={bannerIndex === activeBanner ? 'is-active' : ''}
                     aria-label={`${bannerIndex + 1}번째 배너`}
                     aria-current={bannerIndex === activeBanner ? 'true' : undefined}
-                    onClick={() => setActiveBanner(bannerIndex)}
+                    onClick={() => setBannerPosition(bannerIndex + 1)}
                   />
                 ))}
               </div>
@@ -510,13 +556,13 @@ export default function LandingPage() {
           <div className="lp-wrap">
             <div className="lp-feed__head">
               <h1>지금 만날 수 있는 캐릭터</h1>
-              <p>가입 없이 눌러서 바로 대화를 시작할 수 있어요.</p>
+              <p>캐릭터를 눌러 프로필을 보고 영상통화를 시작해 보세요.</p>
             </div>
           </div>
 
           {tags.length > 0 && (
             <div className="lp-chips">
-              <div className="lp-wrap lp-chips__row" role="tablist" aria-label="태그 필터">
+              <div className="lp-wrap lp-chips__row" role="tablist" aria-label="태그 필터" {...chipsDrag}>
                 {['전체', ...tags].map((tag) => (
                   <button
                     key={tag}
@@ -568,8 +614,8 @@ export default function LandingPage() {
                     key={character.id}
                     character={character}
                     tags={list}
-                    busy={enteringPath === `/chat/${character.id}`}
-                    onOpen={() => void enter(`/chat/${character.id}`)}
+                    busy={enteringPath === `/characters/${character.id}`}
+                    onOpen={() => void enter(`/characters/${character.id}`)}
                   />
                 ))}
               </div>
@@ -586,9 +632,13 @@ export default function LandingPage() {
                 <Icon name="chevron_right" size={16} bold />
               </button>
             </div>
-            <div className="lp-wrap lp-rail__row">
+            <div className="lp-wrap lp-rail__row" {...shortsDrag}>
               {shorts.map((item) => (
-                <ShortTile key={item.id} item={item} onOpen={() => void enter('/shorts')} />
+                <ShortTile
+                  key={item.id}
+                  item={item}
+                  onOpen={() => void enter(`/shorts/player?start=${item.id}`)}
+                />
               ))}
             </div>
           </section>
@@ -649,30 +699,35 @@ export default function LandingPage() {
                 </small>
               </div>
             </div>
+            {/*
+              * 사업자 필수정보. 본인확인 심사가 메인 페이지 하단에서 이걸 찾는다.
+              * KCP 요청 항목인 상호명·사업자등록번호·대표자명·대표전화번호는
+              * 로그인이나 API 응답 없이 바로 읽을 수 있어야 한다.
+              *
+              * 값을 화면에 박아 둔 이유: 이 페이지는 로그인 전에도 열려야 하고,
+              * 심사자가 API 응답을 기다리지 않고 봐야 한다. 바뀌면 여기서 고친다.
+              */}
+            <dl className="lp-biz">
+              <div><dt>상호명</dt><dd>도키랩스</dd></div>
+              <div><dt>대표자명</dt><dd>이상현</dd></div>
+              <div><dt>사업자등록번호</dt><dd>459-10-03154</dd></div>
+              <div><dt>사업장주소</dt><dd>{BUSINESS_ADDRESS}</dd></div>
+              <div><dt>대표전화번호</dt><dd><a href="tel:01023086047">010-2308-6047</a></dd></div>
+              <div><dt>이메일</dt><dd><a href="mailto:owner@example.com">owner@example.com</a></dd></div>
+            </dl>
+
             <div className="lp-foot">
-              <span>© dokilabs</span>
-              <a href="mailto:owner@example.com">owner@example.com</a>
+              <span>© 도키랩스</span>
+              <span className="lp-foot__links">
+                <a href="https://shl0501.github.io/dokilabs/policy/terms.html">이용약관</a>
+                <a href="https://shl0501.github.io/dokilabs/policy/privacy.html">개인정보처리방침</a>
+                <a href="https://shl0501.github.io/dokilabs/policy/refund.html">취소·환불 규정</a>
+              </span>
             </div>
           </div>
         </footer>
       </div>
 
-      {/* 좁은 화면에서는 앱과 같은 탭바가 선다. "앱 열기" 문 대신 탭이 곧 입구다. */}
-      <nav className="lp-tabbar" aria-label="주요 메뉴">
-        {APP_NAVIGATION_ITEMS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className="lp-tabbar__item"
-            aria-current={isNavigationItemActive(item, '/') ? 'page' : undefined}
-            onClick={() => (item.path === '/' ? scrollToTop() : void enter(item.path))}
-            disabled={busy && item.path !== '/'}
-          >
-            <Icon name={item.icon} size={22} filled={isNavigationItemActive(item, '/')} />
-            <span>{item.title}</span>
-          </button>
-        ))}
-      </nav>
     </div>
   )
 }

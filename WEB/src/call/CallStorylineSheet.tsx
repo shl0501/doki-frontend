@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon } from '../components/Icon'
-import { Sheet } from '../components/Sheet'
 import type { StageIntroPage as StageIntroPageModel } from '../api/types'
 import { previousStageName, stageBadge, type CallStage } from '../domain/callStage'
 import { turnLimit } from '../domain/callMission'
@@ -11,21 +11,19 @@ import { AutoPlayVideo } from '../components/AutoPlayVideo'
 import { callMediaCache } from './media/callMediaCache'
 import { StageIntroPage } from './StageIntroPage'
 import { TypedText } from './TypedText'
+import { useDragScroll } from '../hooks/useDragScroll'
 import './CallStorylineSheet.css'
 
 /**
  * 단계를 고르고 통화에 들어가기 직전에 읽는 화면. iOS `CallStorylineSheet` 대응.
  *
  * 서버가 소개(`intro`)를 내려줬으면 **[소개 n장 + 규칙]**, 없으면 예전처럼 **[규칙 + 이야기]** 두 장이다.
- * 소개를 앞에 두는 건 이야기가 먼저 걸려야 규칙이 읽히기 때문이다. 소개 장은 영상이 화면을
- * 채우는 연출이라 머리말(단계 배지·이름)을 얹지 않고, 우상단 "건너뛰기"가 규칙 장으로 보낸다 —
- * 바로 통화로 보내지는 않는다(시작 단추는 규칙 장에 있다).
+ * 웹에서는 캐릭터 영상과 읽는 영역을 나란히 배치하고, 좁은 창에서는 사진을 위로 옮긴다.
+ * "건너뛰기"는 규칙 장으로 보낸다. 바로 통화로 보내지는 않는다(시작 단추는 마지막 장에 있다).
  *
  * 배경은 **영상 한 벌**이다(iOS c81d6ec). 앞 화면(단계 고르기)의 카드가 이미 같은 단계의 클립을
- * 틀고 있으므로 그것을 그대로 받아 소개 장들 뒤에 한 번만 깔고 계속 돌린다 — 장마다 다른 사진을
- * 깔면 넘길 때마다 새 파일을 받느라 검은 판이 보였다. 없으면 사진 한 장으로 고정한다. 규칙 장에서는
- * 배경을 걷고 재생도 멈춘다 — 글이 빽빽한 장이라 뒤에서 사람이 움직이면 읽기 어렵고, 안 보는
- * 영상이 회선을 쓸 이유도 없다.
+ * 틀고 있으므로 그것을 그대로 받아 시각 영역에서 한 번만 재생한다. 영상이 없거나 로딩 중이면
+ * 사진을 보여준다. 규칙 장에서는 읽기에 집중할 수 있게 재생을 멈춘다.
  *
  * 아래 버튼은 마지막 장에 닿기 전까지 '다음 장'이다. 잠가 두면 왜 안 눌리는지 모른 채
  * 화면을 노려보게 되므로, 잠그는 대신 다음 장으로 넘긴다.
@@ -58,12 +56,18 @@ export function CallStorylineSheet({
   onClose,
 }: CallStorylineSheetProps) {
   const [page, setPage] = useState(0)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const backdropPressed = useRef(false)
+  const titleId = useId()
   const pager = useRef<HTMLDivElement | null>(null)
+  const pagerDrag = useDragScroll<HTMLDivElement>('x')
 
   const intro = useMemo(() => [...introPages].sort((a, b) => a.page - b.page), [introPages])
   const hasIntro = intro.length > 0
   const lastPage = hasIntro ? intro.length : 1
   const isLastPage = page >= lastPage
+  const showingRules = hasIntro ? isLastPage : page === 0
   const storyPageTag = 1
 
   // 재생 주소는 열릴 때 한 번 고정한다. 재생 중에 원격→로컬(blob)로 갈아 끼우면 첫 프레임으로 되감긴다.
@@ -79,6 +83,35 @@ export function CallStorylineSheet({
     setPage(0)
     const node = pager.current
     if (node) node.scrollTo({ left: 0 })
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const node = dialog.current
+    if (!node) return
+    const trigger = document.activeElement
+    node.showModal()
+    closeButton.current?.focus({ preventScroll: true })
+    return () => {
+      node.close()
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true })
+    }
+  }, [open])
+
+  // 창을 줄여도 지금 읽던 장을 유지한다. 첫 관찰은 진행 중인 smooth 이동을 건드리지 않는다.
+  const currentPage = useRef(page)
+  useLayoutEffect(() => { currentPage.current = page }, [page])
+  useEffect(() => {
+    const node = pager.current
+    if (!open || !node) return
+    let width = node.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (node.clientWidth === width) return
+      width = node.clientWidth
+      node.scrollTo({ left: width * currentPage.current, behavior: 'instant' })
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
   }, [open])
 
   const limit = turnLimit(remoteConfig.int)
@@ -98,7 +131,7 @@ export function CallStorylineSheet({
     return [story.logline, story.beats.join(' ')].filter((part) => part.length > 0)
   }, [serverStory, story])
 
-  if (!stage || !story) return null
+  if (!open || !stage || !story) return null
 
   const isNextButton = stage.isPlayable && !isLastPage
   const ctaTitle = stage.isCleared
@@ -106,7 +139,7 @@ export function CallStorylineSheet({
     : !stage.isUnlocked
       ? (() => {
           const previous = previousStageName(stage)
-          return previous ? `'${previous}'를 넘겨야 열려요` : '아직 잠긴 단계예요'
+          return previous ? `${withParticle(previous, '을', '를')} 넘겨야 열려요` : '아직 잠긴 단계예요'
         })()
       : hasIntro
         ? isLastPage
@@ -118,9 +151,10 @@ export function CallStorylineSheet({
   const ctaIcon = !stage.isPlayable ? 'lock' : isLastPage ? 'videocam' : 'chevron_right'
 
   const goTo = (next: number) => {
-    setPage(next)
+    const target = Math.max(0, Math.min(lastPage, next))
+    setPage(target)
     const node = pager.current
-    if (node) node.scrollTo({ left: node.clientWidth * next, behavior: 'smooth' })
+    if (node) node.scrollTo({ left: node.clientWidth * target, behavior: 'smooth' })
   }
 
   const rulesPage = (
@@ -189,37 +223,60 @@ export function CallStorylineSheet({
 
   const pageCount = hasIntro ? intro.length + 1 : 2
 
-  return (
-    <Sheet open={open} onClose={onClose} detent="large" tone="dark">
+  return createPortal(
+    <dialog
+      ref={dialog}
+      className="storyline-dialog"
+      aria-labelledby={titleId}
+      onCancel={(event) => { event.preventDefault(); onClose() }}
+      onPointerDown={(event) => { backdropPressed.current = event.target === event.currentTarget }}
+      onClick={(event) => {
+        if (backdropPressed.current && event.target === event.currentTarget) onClose()
+        backdropPressed.current = false
+      }}
+    >
       <div className={`storyline${hasIntro ? ' storyline--intro' : ''}`}>
-        {/* 소개 장은 사진이 화면을 채우는 연출이라 머리말을 얹지 않는다. */}
-        {(!hasIntro || isLastPage) && (
-          <div className="storyline__header">
-            <span className="storyline__badge">{stageBadge(stage)}</span>
-            <h2>{stage.name}</h2>
+        <aside className="storyline__visual">
+          {stagePhoto && <img src={stagePhoto} alt="" />}
+          {backdropSrc && (
+            <StorylineVideo key={backdropSrc} src={backdropSrc} paused={showingRules} poster={stagePhoto} />
+          )}
+          <div className="storyline__visual-shade" />
+          <div className="storyline__visual-caption">
+            <span>CHAPTER {String(stage.index).padStart(2, '0')}</span>
+            <strong>{characterName}</strong>
+            <p>{stage.name}</p>
           </div>
-        )}
+        </aside>
+
+        <div className="storyline__content">
+          <header className="storyline__header">
+            <div>
+              <p className="storyline__badge">{stageBadge(stage)}</p>
+              <h2 id={titleId}>{showingRules ? '도전 안내' : '이야기의 시작'}</h2>
+            </div>
+            <button ref={closeButton} type="button" className="storyline__close" aria-label="이야기 닫기" onClick={onClose}>
+              <Icon name="close" size={22} />
+            </button>
+          </header>
+
+          <div className="storyline__reading-head">
+            <span>{page + 1} / {pageCount}</span>
+            {hasIntro && !isLastPage && (
+              <button type="button" className="storyline__skip" onClick={() => goTo(lastPage)}>
+                건너뛰기 <Icon name="arrow_forward" size={16} />
+              </button>
+            )}
+          </div>
 
         <div className="storyline__pager-wrap">
-          {/* 소개 장들 뒤에 한 벌만. 규칙 장에서는 걷고 멈춘다(isPaused — 돌아오면 그 자리에서 이어진다). */}
-          {hasIntro && (
-            <div className={`storyline__backdrop${isLastPage ? ' is-hidden' : ''}`} aria-hidden="true">
-              {backdropSrc ? (
-                <AutoPlayVideo src={backdropSrc} isPlaying isPaused={isLastPage} muted loop fit="cover" preload="auto" />
-              ) : stagePhoto ? (
-                <img src={stagePhoto} alt="" />
-              ) : (
-                <div className="storyline__backdrop-blank" />
-              )}
-              <div className="storyline__backdrop-scrim" />
-            </div>
-          )}
           <div
             className="storyline__pager"
             ref={pager}
+            {...pagerDrag}
             onScroll={(event) => {
               const node = event.currentTarget
-              const next = Math.round(node.scrollLeft / Math.max(node.clientWidth, 1))
+              const next = Math.max(0, Math.min(lastPage, Math.round(node.scrollLeft / Math.max(node.clientWidth, 1))))
               if (next !== page) setPage(next)
             }}
           >
@@ -241,22 +298,25 @@ export function CallStorylineSheet({
             )}
           </div>
 
-          {/* 소개를 건너뛰고 규칙 장으로 간다. 바로 통화로 보내지는 않는다. */}
-          {hasIntro && !isLastPage && (
-            <button type="button" className="storyline__skip" onClick={() => goTo(lastPage)}>
-              건너뛰기
-              <Icon name="fast_forward" size={9} filled bold />
-            </button>
-          )}
         </div>
 
         <div className="storyline__dots">
           {Array.from({ length: pageCount }, (_, index) => (
-            <span key={index} className={`storyline__dot${index === page ? ' is-on' : ''}`} />
+            <button
+              key={index}
+              type="button"
+              className={`storyline__dot${index === page ? ' is-on' : ''}`}
+              aria-label={`${index + 1}페이지로`}
+              aria-current={index === page ? 'step' : undefined}
+              onClick={() => goTo(index)}
+            />
           ))}
         </div>
 
         <div className="storyline__cta-bar">
+          <button type="button" className="storyline__previous" aria-label="이전 페이지" disabled={page === 0} onClick={() => goTo(page - 1)}>
+            <Icon name="chevron_left" size={22} />
+          </button>
           <button
             type="button"
             className={`storyline__cta${stage.isPlayable ? '' : ' is-locked'}`}
@@ -272,9 +332,34 @@ export function CallStorylineSheet({
             {isNextButton && <Icon name={ctaIcon} size={13} bold />}
           </button>
         </div>
+        </div>
       </div>
-    </Sheet>
+    </dialog>,
+    document.body,
   )
+}
+
+/** 첫 영상 프레임이 준비될 때까지 아래 사진을 유지해 검은 로딩 화면을 막는다. */
+function StorylineVideo({ src, paused, poster }: { src: string; paused: boolean; poster: string | null }) {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+    const show = () => setReady(true)
+    const hide = () => setReady(false)
+    const frame = typeof video.requestVideoFrameCallback === 'function'
+      ? video.requestVideoFrameCallback(show)
+      : undefined
+    if (frame === undefined) video.addEventListener('loadeddata', show)
+    video.addEventListener('error', hide)
+    return () => {
+      if (frame !== undefined) video.cancelVideoFrameCallback(frame)
+      video.removeEventListener('loadeddata', show)
+      video.removeEventListener('error', hide)
+    }
+  }, [])
+  return <AutoPlayVideo src={src} videoRef={videoRef} isPlaying isPaused={paused} muted loop fit="cover" preload="auto" poster={poster} style={{ opacity: ready ? 1 : 0 }} />
 }
 
 function Rule({ icon, title, detail }: { icon: string; title: string; detail: string }) {

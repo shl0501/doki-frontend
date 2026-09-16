@@ -47,7 +47,7 @@ export default function IdentityVerificationPage({ returning = false }: { return
   const complete = useCallback(async (identityVerificationId: string) => {
     try {
       const result = await identityVerificationApi.complete(identityVerificationId)
-      if (!result.verified || !result.age_requirement_met) {
+      if (!result.verified || !result.is_adult) {
         setState({ kind: 'error', message: '서비스 이용 연령 기준을 충족하지 않습니다.' })
         return
       }
@@ -67,7 +67,7 @@ export default function IdentityVerificationPage({ returning = false }: { return
     void identityVerificationApi
       .complete(redirectIdentityVerificationId, controller.signal)
       .then((result) => {
-        if (!result.verified || !result.age_requirement_met) {
+        if (!result.verified || !result.is_adult) {
           setState({ kind: 'error', message: '서비스 이용 연령 기준을 충족하지 않습니다.' })
           return
         }
@@ -90,7 +90,8 @@ export default function IdentityVerificationPage({ returning = false }: { return
     pendingFlow.saveIdentityReturnTo(returnTo)
     setState({ kind: 'working' })
     try {
-      const result = await requestIdentityVerification(identityVerificationId)
+      const config = await identityVerificationApi.config()
+      const result = await requestIdentityVerification(identityVerificationId, config)
       if (result === 'completed') await complete(identityVerificationId)
     } catch (error) {
       setState({

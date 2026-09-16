@@ -4,6 +4,7 @@ import { Avatar } from '../../components/Avatar'
 import { Icon } from '../../components/Icon'
 import { ReportSheet } from '../../components/ReportSheet'
 import { useLongPress } from '../../hooks/useLongPress'
+import { useDragScroll } from '../../hooks/useDragScroll'
 import { characterApi } from '../../api/characterApi'
 import { conversationApi } from '../../api/conversationApi'
 import { StreamError } from '../../api/conversationStreamApi'
@@ -53,6 +54,7 @@ export default function ChatRoomPage() {
 
   const nextId = useRef(1)
   const bottom = useRef<HTMLDivElement | null>(null)
+  const messagesDrag = useDragScroll<HTMLDivElement>('y')
   /** 스트림이 도중에 끊겨도 이미 붙은 말풍선은 서버에 저장돼 있다 — 재전송 판단용. */
   const hasStreamedReply = useRef(false)
   /** 이번 턴에 초안으로 붙인 말풍선을 **메시지 ID로** 추적한다(iOS DialogueSubtitleTurn). */
@@ -371,7 +373,7 @@ export default function ChatRoomPage() {
         )}
       </header>
 
-      <div className="chat-room__scroll">
+      <div className="chat-room__scroll" {...messagesDrag}>
         <div className="chat-room__messages">
           {messages.map((message) =>
             message.kind === 'divider' ? (
@@ -396,12 +398,6 @@ export default function ChatRoomPage() {
           )}
           <div ref={bottom} />
         </div>
-      </div>
-
-      {/* 요청 칩은 아직 서버 동작이 없다 — iOS 와 같이 no-op 으로 자리만 지킨다. */}
-      <div className="chat-room__chips">
-        <button type="button">이미지 요청</button>
-        <button type="button">영상 요청</button>
       </div>
 
       <div className="chat-room__composer">

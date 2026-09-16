@@ -1,7 +1,7 @@
 import * as PortOne from '@portone/browser-sdk/v2'
-import type { PaymentOrder, SubscriptionSetup } from '../api/paymentApi'
+import type { PaymentCustomer, PaymentOrder, SubscriptionSetup } from '../api/paymentApi'
+import type { IdentityVerificationConfig } from '../api/identityVerificationApi'
 import {
-  PORTONE_IDENTITY_CHANNEL_KEY,
   PORTONE_PAYMENT_CHANNEL_KEY,
   PORTONE_STORE_ID,
 } from '../config/env'
@@ -34,14 +34,7 @@ function paymentConfig() {
   return { storeId: PORTONE_STORE_ID, channelKey: PORTONE_PAYMENT_CHANNEL_KEY }
 }
 
-function identityConfig() {
-  if (!PORTONE_STORE_ID || !PORTONE_IDENTITY_CHANNEL_KEY) {
-    throw new PortOneConfigurationError('identity')
-  }
-  return { storeId: PORTONE_STORE_ID, channelKey: PORTONE_IDENTITY_CHANNEL_KEY }
-}
-
-function portOneCustomer(customer: PaymentOrder['customer'] | SubscriptionSetup['customer']) {
+function portOneCustomer(customer: PaymentCustomer | SubscriptionSetup['customer']) {
   if (!customer) return undefined
   return {
     customerId: customer.id ?? undefined,
@@ -51,18 +44,30 @@ function portOneCustomer(customer: PaymentOrder['customer'] | SubscriptionSetup[
   }
 }
 
+/** 로컬 웹이 운영 도메인으로 튕기지 않도록 서버 URL은 같은 origin일 때만 사용한다. */
+function sameOriginRedirect(candidate: string | null | undefined, fallbackPath: string): string {
+  const fallback = new URL(fallbackPath, window.location.origin).toString()
+  if (!candidate) return fallback
+  try {
+    const resolved = new URL(candidate, window.location.origin)
+    return resolved.origin === window.location.origin ? resolved.toString() : fallback
+  } catch {
+    return fallback
+  }
+}
+
 /** undefined는 PG가 현재 페이지를 리디렉션해 Promise 결과가 돌아오지 않는 정상 케이스다. */
 export async function requestCreditPayment(order: PaymentOrder): Promise<'completed' | 'redirected'> {
   const response = await PortOne.requestPayment({
-    ...paymentConfig(),
+    storeId: order.store_id,
+    channelKey: order.channel_key,
     paymentId: order.payment_id,
     orderName: order.order_name,
     totalAmount: order.total_amount,
     currency: 'KRW',
     payMethod: 'CARD',
-    customer: portOneCustomer(order.customer),
-    redirectUrl: new URL('/payments/return', window.location.origin).toString(),
-    customData: { orderId: order.order_id },
+    customer: portOneCustomer({ name: order.customer_name, email: order.customer_email }),
+    redirectUrl: sameOriginRedirect(order.redirect_url, '/payments/return'),
   })
   if (!response) return 'redirected'
   if (response.code) throw new PortOneFlowError(response.message ?? '결제가 완료되지 않았습니다.', response.code)
@@ -96,9 +101,11 @@ export function createIdentityVerificationId(): string {
 
 export async function requestIdentityVerification(
   identityVerificationId: string,
+  config: IdentityVerificationConfig,
 ): Promise<'completed' | 'redirected'> {
   const response = await PortOne.requestIdentityVerification({
-    ...identityConfig(),
+    storeId: config.store_id,
+    channelKey: config.channel_key,
     identityVerificationId,
     redirectUrl: new URL('/identity-verification/return', window.location.origin).toString(),
   })

@@ -18,6 +18,12 @@
  */
 export const PAYMENTS_ENABLED = true
 
+/**
+ * 현재 로컬 backend2에는 크레딧 결제 API만 있고 구독 API는 없다.
+ * 존재하지 않는 `/subscriptions/*`를 호출하는 화면을 노출하지 않는다.
+ */
+export const SUBSCRIPTIONS_ENABLED = false
+
 /** 모닝콜은 서버 예약·청구 API가 생기기 전까지 무료 로컬 일정으로 유지한다. */
 export const MORNING_CALL_PAYMENTS_ENABLED = false
 

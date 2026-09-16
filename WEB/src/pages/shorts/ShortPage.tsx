@@ -90,41 +90,68 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
 
   return (
     <div className="short-page">
-      {item.isPhoto && src ? (
-        <img className="short-page__photo" src={src} alt="" />
-      ) : src ? (
-        <AutoPlayVideo
-          src={src}
-          isPlaying={isActive}
-          isPaused={pausedByTap || scrubbing}
-          muted={isMuted}
-          loop
-          poster={item.thumbnailUrl}
-          // 비율 무관 통째로 — 세로 영상까지 꽉 채우면 잘린 부분이 노치·주소창에 걸린다(iOS e76cddd).
-          fit="contain"
-          preload={isActive || shouldPreload ? 'auto' : 'none'}
-          videoRef={video}
-          onTimeUpdate={(current, duration) => setTime({ current, duration })}
-        />
-      ) : (
-        <div
-          className="short-page__fallback"
-          style={{
-            background: `linear-gradient(135deg, hsl(${item.hue * 360} 55% 45%), hsl(${(item.hue + 0.06) * 360} 70% 20%))`,
-          }}
-        />
-      )}
-      <div className="short-page__scrim" />
+      <div className="short-page__media">
+        {item.isPhoto && src ? (
+          <img className="short-page__photo" src={src} alt="" />
+        ) : src ? (
+          <AutoPlayVideo
+            src={src}
+            isPlaying={isActive}
+            isPaused={pausedByTap || scrubbing}
+            muted={isMuted}
+            loop
+            poster={item.thumbnailUrl}
+            // 비율 무관 통째로 — 세로 영상까지 꽉 채우면 잘린 부분이 노치·주소창에 걸린다(iOS e76cddd).
+            fit="contain"
+            preload={isActive || shouldPreload ? 'auto' : 'none'}
+            videoRef={video}
+            onTimeUpdate={(current, duration) => setTime({ current, duration })}
+          />
+        ) : (
+          <div
+            className="short-page__fallback"
+            style={{
+              background: `linear-gradient(135deg, hsl(${item.hue * 360} 55% 45%), hsl(${(item.hue + 0.06) * 360} 70% 20%))`,
+            }}
+          />
+        )}
+        <div className="short-page__scrim" />
 
-      <div className="short-page__surface" onPointerUp={onSurfaceTap}>
-        {showPausedGlyph && isActive && hasVideo && <Icon name="play_arrow" size={56} filled className="short-page__play" />}
+        <div className="short-page__surface" onPointerUp={onSurfaceTap}>
+          {showPausedGlyph && isActive && hasVideo && <Icon name="play_arrow" size={56} filled className="short-page__play" />}
+        </div>
+
+        {/* 하단 진행 막대 — 잡으면 멈추고, 놓은 자리로 이동해 이어 튼다 (iOS ShortsPlayerView). */}
+        {isActive && hasVideo && time.duration > 0 && (
+          <div className="short-page__scrub">
+            <VideoScrubBar
+              current={time.current}
+              duration={time.duration}
+              onBegin={() => setScrubbing(true)}
+              onCommit={(seconds) => {
+                const node = video.current
+                if (node) {
+                  try {
+                    node.currentTime = seconds
+                  } catch {
+                    /* 메타데이터 전이면 무시 */
+                  }
+                }
+                setScrubbing(false)
+              }}
+            />
+          </div>
+        )}
       </div>
 
       <div className="short-page__bottom">
-        <button type="button" className="short-page__author" onClick={openCharacter}>
-          <Avatar url={item.photoUrl} name={item.characterName} size={40} ring="white" />
-          <span className="short-page__name truncate">{item.characterName}</span>
-        </button>
+        <div className="short-page__meta">
+          <button type="button" className="short-page__author" onClick={openCharacter}>
+            <Avatar url={item.photoUrl} name={item.characterName} size={40} ring="white" />
+            <span className="short-page__name truncate">{item.characterName}</span>
+          </button>
+          {item.caption && <p className="short-page__caption truncate">{item.caption}</p>}
+        </div>
 
         <div className="short-page__actions">
           <button
@@ -152,30 +179,6 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
           </button>
         </div>
       </div>
-
-      {item.caption && <p className="short-page__caption truncate">{item.caption}</p>}
-
-      {/* 하단 진행 막대 — 잡으면 멈추고, 놓은 자리로 이동해 이어 튼다 (iOS ShortsPlayerView). */}
-      {isActive && hasVideo && time.duration > 0 && (
-        <div className="short-page__scrub">
-          <VideoScrubBar
-            current={time.current}
-            duration={time.duration}
-            onBegin={() => setScrubbing(true)}
-            onCommit={(seconds) => {
-              const node = video.current
-              if (node) {
-                try {
-                  node.currentTime = seconds
-                } catch {
-                  /* 메타데이터 전이면 무시 */
-                }
-              }
-              setScrubbing(false)
-            }}
-          />
-        </div>
-      )}
 
       <HeartBurst trigger={burst} />
 
