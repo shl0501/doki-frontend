@@ -649,6 +649,15 @@ export default function LandingPage() {
                 </small>
               </div>
             </div>
+            <dl className="lp-biz" aria-label="사업자 정보">
+              <div><dt>상호명</dt><dd>도키랩스</dd></div>
+              <div><dt>사업자번호</dt><dd>459-10-03154</dd></div>
+              <div><dt>대표자명</dt><dd>이상현</dd></div>
+              <div>
+                <dt>대표전화번호</dt>
+                <dd><a href="tel:01023086047">010-2308-6047</a></dd>
+              </div>
+            </dl>
             <div className="lp-foot">
               <span>© dokilabs</span>
               <a href="mailto:owner@example.com">owner@example.com</a>

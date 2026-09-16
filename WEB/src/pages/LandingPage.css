@@ -712,6 +712,31 @@
   color: var(--secondary-text);
 }
 
+/* KCP 본인확인 심사자가 로그인 없이 확인하는 사업자 필수정보. */
+.lp-biz {
+  margin: 22px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--secondary-text);
+}
+
+.lp-biz > div {
+  display: flex;
+  gap: 6px;
+}
+
+.lp-biz dt {
+  flex: none;
+  opacity: 0.72;
+}
+
+.lp-biz dd {
+  margin: 0;
+}
+
 .lp-foot {
   margin-top: 20px;
   display: flex;
@@ -723,6 +748,12 @@
 
 .lp-foot a:hover {
   color: var(--primary-text);
+}
+
+@media (max-width: 560px) {
+  .lp-biz > div {
+    width: 100%;
+  }
 }
 
 /* ---------------- 숏츠 레일 ---------------- */
