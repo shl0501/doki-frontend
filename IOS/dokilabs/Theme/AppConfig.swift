@@ -9,8 +9,12 @@ enum AppConfig {
     /// 가격 표시와 진입점이 한꺼번에 돌아온다.
     static let paymentsEnabled = false
 
-    static var googleIOSClientID: String {
-        string(for: "GIDClientID")
+    /// Google 로그인의 iOS 클라이언트 ID.
+    ///
+    /// 개발 빌드에서 xcconfig 가 빠져도 앱 전체가 시작 단계에서 죽지 않도록 optional 로
+    /// 읽는다. 실제 로그인 시점에는 GoogleAuthService 가 사용자에게 설정 오류를 알린다.
+    static var googleIOSClientID: String? {
+        optionalString(for: "GIDClientID")
     }
 
     static var apiBaseURL: URL {

@@ -195,6 +195,7 @@ src/
     rtc/                     rtcVoiceSession(전략) · speechActivity(옵저버) · audioContext
     media/                   callMediaCache(싱글턴+LRU) · CallVideoStage
     useCallTurn.ts           턴 상태머신
+    useVoiceReplay.ts        지나간 턴 다시 듣기(회선 밖 <audio> 체인)
   pages/                     화면 조립
 ```
 
@@ -284,7 +285,8 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
       → ontrack: <audio muted> 부착 + WebAudio(Source→Analyser→Gain→destination)
 
 첫 마디 POST /conversations/{id}/calls 성공 → 회선 최대 2s 대기
-      → POST /conversations/{ref}/opening:stream (tts_client_id 는 회선이 붙었으면 항상 실음)
+      → POST /conversations/{ref}/opening:stream
+        (tts_client_id 는 회선이 붙었으면 항상 실음)
       → 저작 첫 마디: output_ready 한 프레임(accepted 없음) + audioUrl → 파일 재생(speak)
       → 생성 첫 마디: 일반 턴과 같은 accepted → draft → output_ready, 소리는 회선으로
 
@@ -294,13 +296,14 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
          GET …/turns/{id}/events + Last-Event-ID 재수신. accepted/draft seq/attempt 는
          domain/conversationTurnState 가 검증(위반 → 초안 폐기 + 복구)
          accepted    → setMuted(false)
-         draft_delta → StreamTextPacer 가 **글자 단위 8자/초**(220자 밀리면 최대 2배, 문장 경계 0.35s 쉼)로
+         draft_delta → StreamTextPacer 가 **글자 단위 20자/초**(220자 밀리면 최대 2배, 문장 경계 0.35s 쉼)로
                        흘리고, 문장 경계(종결부호 뒤 공백)마다 버블 하나(ID 추적) + 꼬리는 provisional
          output_ready → finishInput · followup-clip 선택 · drain 뒤 정본을 문장으로 재분할해
                         **추적 중인 ID만** 정합 · speechDispatchDone · onReplyLanded(턴 소진 판정)
       ② 404 ‖ CHAT_STREAM_NOT_AVAILABLE ‖ OPENING_NOT_AVAILABLE 만 기존 POST 로 폴백
          (409 ASSESSMENT_BACKLOG 등은 재시도). 부분 수신 뒤 오류면 재전송하지 않는다.
       → 연결됨 ? 서버 사슬이 접수한 소리가 WebRTC 로 : 응답 audio_url 을 <audio> 로 재생
+        스피커 OFF 는 음소거만 — 회선 Gain 0 · 파일 <audio muted>; 서버 합성·발송·원장은 그대로(다시 듣기 가능)
       → POST /characters/{id}/followup-clip {reply_text, user_message, stage} (8s)
            kind "speaking" → 즉시 1.0배속, 무음 0.8s + 발송 완료 후 컷, 틈 사이 재발화 시 되살림
            kind "emotion"  → **고른 즉시** 1.4배속
@@ -310,6 +313,9 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
       → 결과 보기 → "대화가 끝났어요" 덮개 → POST /calls/{id}/end (60s)
       → final_dialogue 를 같은 페이서로 흘린 뒤 결과 → 성공이면 프로필 재조회 + catalog.nextPlayable
       정산 없이 나가기(헤더 뒤로 → 확인창 · "나중에 보기" · 게스트 벽) → POST /calls/{id}/abandon (응답 안 기다림)
+      여자친구 자유 통화는 확인창 없이 바로 abandon. 통화 id 를 받은 뒤 GET …/messages 로 지난 통화
+      (call_id 있는 행, 사진 제외)를 받아 대화 기록 패널 앞에 "이번 통화" 구분선과 함께 붙인다 — 턴 수·
+      오프닝·자막은 이번 통화 메시지만 본다
 
 회선   connectionState failed/closed → teardown → 1·2·4·8·8…s 백오프로 connect 반복(같은 client_id,
       이전 세션 DELETE 없음 — 게이트웨이 1분 유예). disconnected 는 방치. 백오프 구간의 턴은 mp3 폴백.
@@ -317,6 +323,27 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
 정리  speechActivity.detach · 타이머 clear · 재연결 타이머 clear · callMediaCache.stopDraining
       · DELETE /gateway/api/session/{id} · pc.close · AudioContext.close   (탭 종료는 pagehide 에서 keepalive DELETE)
 ```
+
+**스피커 토글**은 입력 줄의 장식용 마이크 버튼 뒤에 선다(`volume_up`/`volume_off`,
+aria `스피커 끄기`/`스피커 켜기`). 기본 ON 이고 이 통화에만 살며 저장하지 않는다.
+**하는 일은 음소거뿐이다** — 회선은 Gain 만 0 으로 내리고(`setSpeakerEnabled` —
+`gain = !muted && speakerEnabled ? 1 : 0`. 끼어들기의 `setMuted` 는 그대로 `track.enabled` 를
+끈다), 회선 밖 파일 재생은 `element.muted` 로 튼다(껐다 켜면 재생 중이던 파일도 그 자리에서
+소리가 돌아온다). `turn.stopSpeech()`(flush·setMuted)를 부르지 않고, 서버로 보내는 것도
+달라지지 않는다 — 회선이 붙어 있으면 `tts_client_id` 는 그대로 실린다. 그래서 꺼 둔 동안의
+대사도 원장에 남고, 다시 듣기로 들을 수 있다. 재생 중이던 다시 듣기도 끊지 않는다.
+
+**다시 듣기**는 회선으로 지나가 사라진 소리를 서버 원장에서 되받는 경로다.
+`GET …/turns/{turnId}/voice` 로 매니페스트(`{turn_no, parts:[{seq,url}]}`)를 받고, 각 파트를
+Bearer 로 받아(`apiFetchBlob`) Blob → objectURL → 파트마다 `<audio>` 하나를 `ended` 로 잇는다
+(`src/call/useVoiceReplay.ts`, 규칙은 `src/domain/callTurnVoice.ts`). 버튼은 **턴당 하나**
+(그 턴의 마지막 캐릭터 문장)로 대화 내용 시트 행과 접힌 최신 자막 버블 옆에 뜨고, 전송 중·
+첫 마디 중·자막이 흐르는 중·말하는 중에는 비활성이다. 스피커가 꺼져 있어도 누르면 재생한다
+(명시적 제스처). **회선은 건드리지 않는다** — `voice.setMuted`·flush 를 부르지 않고, WebAudio
+그래프 밖의 `<audio>` 라 립싱크 클립도 붙지 않는다. 오류는 `VOICE_TURN_NOT_READY` →
+"아직 준비 중이에요…", `VOICE_TURN_NOT_FOUND` → "이 대사의 소리는 남아 있지 않아요.",
+나머지는 일반 실패 문구다. 비스트리밍 폴백 턴은 턴 id(`x-chat-turn-id`)가 없어 응답
+`audio_url` 이 있을 때만 다시 들을 수 있다.
 
 **AudioContext 는 단계 선택 화면의 CTA(사용자 제스처)에서 만든다.** 제스처 밖에서 만들면
 `suspended` 로 태어나 WebAudio 그래프가 무음이 된다.
@@ -410,6 +437,7 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
     끝낼까요?" 확인창을 거치고(iOS bb517df), [나가기]·wrapup "나중에 보기"·게스트 벽 "돌아가기"는
     `POST /calls/{id}/abandon` 을 응답을 기다리지 않고 쏜 뒤 떠난다. 결과 화면을 본 뒤의 나가기는 그냥
     돌아간다. 브라우저 뒤로가기(popstate)는 확인창도 abandon 도 타지 않는다(웹 차이 6).
+    여자친구 자유 통화는 도전이 아니라 전화라서 확인창 없이 바로 abandon 한다.
 27. **턴 소진은 묻는다(iOS 9ebcb96).** 마지막 답의 자막이 끝나고 5초 뒤 "N번의 대화를 모두 썼어요"
     팝업 — [결과 보기]를 눌러야 정산으로 간다. 고백 버튼의 턴 조건(`confess_after_turns`)은 뺐다
     (iOS bb517df) — 몇 마디 만에 고백하는 것도 이 판의 선택이다. 단 `remainingTurns > 0` 은 iOS 그대로
@@ -459,10 +487,17 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
     사진 쇼츠는 애초에 버튼이 없다.
 13. **고객센터 시트는 메일 주소를 글자로 노출한다.** 메일 클라이언트가 없는 브라우저에서 `mailto:` 는
     아무 일도 안 하므로, 선택·복사할 수 있게 둔다.
+14. **통화 화면의 스피커 토글과 "다시 듣기"는 웹 전용이다(2026-09-10).** 사용자 결정으로 웹을 먼저
+    내고 iOS 는 후속이라, 그때까지는 웹에만 있는 화면이다. 토글은 통화 단위 상태이고 저장하지
+    않는다(기본 ON, 페이지가 통화마다 리마운트된다). 토글은 **음소거만** 한다 — 서버 합성·발송은
+    그대로라 꺼진 동안의 대사도 다시 듣기가 된다. 다시 듣기는 api-svc 가 중계하는 voice-svc
+    저장본이라 회선·스피커 상태와 무관하게 눌린다.
 
 (예전의 웹 전용 추가물 — 탐색 검색 버튼·MY 로그아웃 행·일회성 "소리 켜기" 오버레이·
 오디오 기반 "말하는 중" 배지 — 는 iOS 패리티로 제거했다. 마이크 버튼은 iOS 와 같은
-장식용 토글이고, 발화 감지는 클립 컷 타이밍에만 쓴다.)
+장식용 토글이고, 발화 감지는 클립 컷 타이밍에만 쓴다. **예외는 위 14번의 스피커 토글·다시 듣기**
+— 제거했던 웹 전용 오디오 UI 를 되살린 것이 아니라, iOS 도 뒤따르기로 하고 웹을 선행시킨
+2026-09-10 결정이다.)
 
 ---
 
@@ -489,6 +524,11 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
 - `/bridge` 요청 0건, 200ms 마다 `gateway/api/sessions` 폴링, OFF 엣지에 speaking 클립 컷
 - `docker compose stop` 으로 gateway 중단 → 다음 턴이 `audio_url` mp3 폴백으로; 다시 올리면 8초 안에
   `POST /gateway/api/session`(같은 client_id, 이전 세션 DELETE 없음) 후 회선 복귀, 백오프 중 나가면 이후 `POST` 0건
+- 스피커 OFF → 소리만 안 남; `messages:stream` 요청에 `tts_client_id` 는 그대로 실리고 voice-svc 원장에 delivery 가 남는다(다시 듣기 가능)
+- 스피커 OFF + gateway 중단 → 폴백 응답 `audio_url` 은 여전히 채워지고 `<audio>` 는 `muted` 로 재생
+- 턴이 끝난(landed) 뒤 "다시 듣기" → `turns/{id}/voice` 매니페스트 + 파트마다 200 `audio/wav`, 재생 중 전송하면 즉시 정지,
+  캐릭터가 말하는 중에는 버튼 비활성
+- 오프닝(turn 0)도 "다시 듣기" 로 재생되고, 스피커가 꺼져 있어도 누르면 들린다
 - 통화 이탈: 헤더 뒤로 → "통화를 끝낼까요?" → [나가기] → `POST /calls/{id}/abandon` + `DELETE /api/session/{id}`
   발사 + 남은 타이머·배경 다운로드 없음
 - 턴 소진 → 자막 끝 → 5s → "N번의 대화를 모두 썼어요" → [결과 보기] → "대화가 끝났어요" → 결과 → 뒤로가기가 **픽커**로

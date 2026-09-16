@@ -18,11 +18,18 @@ import {
  * - 재시도가 소진되면 `STREAM_RETRY_EXHAUSTED`.
  *
  * 효과(`ConversationTurnEffect`)는 상태머신이 검증을 끝낸 것만 나간다 — 화면은 이걸 그대로 그린다.
+ *
+ * 성공하면 서버가 준 `x-chat-turn-id` 를 돌려준다(못 받았으면 null) — 다시 듣기가 그 턴의
+ * 소리를 원장에서 찾는 열쇠다.
  */
 export interface RunTurnOptions {
   maxPosts?: number
   sleep?: (ms: number) => Promise<void>
   jitter?: () => number
+}
+
+export interface RunTurnResult {
+  turnId: string | null
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -31,7 +38,7 @@ export async function runConversationTurn(
   request: ConversationTurnRequest,
   onEffect: (effect: ConversationTurnEffect) => void,
   options: RunTurnOptions = {},
-): Promise<void> {
+): Promise<RunTurnResult> {
   const maxPosts = options.maxPosts ?? 4
   const sleep = options.sleep ?? defaultSleep
   const jitter = options.jitter ?? (() => Math.random() * 0.25)
@@ -47,7 +54,7 @@ export async function runConversationTurn(
       const connection = await postTurn(request)
       if (connection.turnId) turnId = connection.turnId
       await consume(connection, state, onEffect, request.signal)
-      if (state.phase === 'succeeded') return
+      if (state.phase === 'succeeded') return { turnId }
       if (state.phase === 'failed' && !state.retryableFailure) throw new StreamError(200, 'FAILED')
     } catch (error) {
       if (isAbort(error, request.signal)) throw error
@@ -60,10 +67,10 @@ export async function runConversationTurn(
       state.draftId = null
       if (turnId) {
         const recovered = await recover(request, turnId, state, onEffect, sleep)
-        if (recovered) return
+        if (recovered) return { turnId }
       }
     }
-    if (state.phase === 'succeeded') return
+    if (state.phase === 'succeeded') return { turnId }
     if (posts >= maxPosts) break
     const delay = Math.min(retryDelaySeconds(posts) + jitter(), 10)
     await sleep(delay * 1000)

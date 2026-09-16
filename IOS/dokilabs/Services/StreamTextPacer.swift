@@ -56,7 +56,7 @@ final class StreamTextPacer {
     private var task: Task<Void, Never>?
 
     init(
-        baseRate: Double = 8,
+        baseRate: Double = 20,
         catchUpThreshold: Int = 220,
         onReveal: @escaping (String) -> Void
     ) {

@@ -38,6 +38,9 @@ struct VideoCallView: View {
     @State private var changing = false
 
     @State private var messages: [ChatMessage] = []
+    /// 여자친구 자유 통화에서만 채운다. 이번 통화의 messages 와 섞지 않는다 —
+    /// 턴 수·오프닝·자막이 지난 이력을 이번 말로 착각하지 않게 하기 위해서다.
+    @State private var pastCallMessages: [ChatMessage] = []
     @State private var provisionalSubtitle: String?
     /// 스트리밍 중인 캐릭터 대사와 이번 턴이 붙인 임시 메시지 ID를 함께 추적한다.
     @State private var subtitleTurn = DialogueSubtitleTurn()
@@ -54,7 +57,22 @@ struct VideoCallView: View {
     @State private var input = ""
     @State private var muted = false
     @State private var showChatLog = true
-    @State private var isSpeaking = false
+    /// 지금 말하는 중인가. 마이크 버튼이 이 값을 켜고 끈다.
+    ///
+    /// 받아쓰기는 **이미 서 있는 통화 회선**으로 간다 — 앱이 마이크 트랙을 실어
+    /// 보내면 게이트웨이가 받아쓰고, 글자가 ctrl 채널로 돌아온다. 업로드도 새
+    /// 연결도 없다. iOS 의 SFSpeechRecognizer 를 쓰지 않으므로 안드로이드도
+    /// 같은 경로를 탄다.
+    @State private var isDictating = false
+    /// 말이 시작되고 끝나는 때를 스스로 보는 판정기. 받아쓰기 구간을 여닫는
+    /// 손가락을 대신한다 — 마이크 버튼은 이제 음소거다.
+    @StateObject private var gate = VoiceGate()
+    /// 받아쓴 글. **입력창과 따로 둔다.**
+    ///
+    /// 예전에는 입력창에 바로 이어 붙였다. 그러면 잘못 인식됐을 때 다시 하기가
+    /// 안 된다 — 다시 누르면 틀린 글 뒤에 또 붙어서, 지우고 시작해야 했다.
+    /// 따로 두면 몇 번을 다시 하든 이 값만 갈리고 입력창은 그대로다.
+    @State private var dictated = ""
     @State private var queuedResponses: [CallSessionQueueItem] = []
     @State private var pendingResponses: [UUID: PendingCallResponse] = [:]
     // 서버 통화 클립(ADR-0014). idle 은 현재 무드 풀만 플레이어에 넘긴다.
@@ -151,7 +169,8 @@ struct VideoCallView: View {
     @State private var showConfessConfirm = false
     /// 10턴을 다 썼다. 결과로 넘어갈지 사용자에게 묻는다.
     @State private var showWrapUpConfirm = false
-    /// 통화 중 뒤로가기 확인. 나가면 이번 판이 끝나므로 한 번 묻는다.
+    /// 미션 통화의 뒤로가기 확인. 나가면 이번 판이 끝나므로 한 번 묻는다.
+    /// 여자친구 자유 통화는 확인창 없이 바로 끊는다.
     @State private var showLeaveConfirm = false
     /// 서버에 기록 중인 통화. 끝낼 때 이 id 로 성패를 보낸다.
     @State private var callID: Int?
@@ -284,19 +303,11 @@ struct VideoCallView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
-                if isSpeaking {
-                    HStack(spacing: 6) {
-                        Image(systemName: "waveform")
-                            .font(.system(size: 11, weight: .bold))
-                        Text("말하는 중")
-                            .font(.app(11, weight: .bold))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .frame(height: 28)
-                    .background(AppTheme.callGreen, in: Capsule())
-                    .transition(.scale.combined(with: .opacity))
-                    .padding(.bottom, 8)
+                if isDictating || !dictated.isEmpty {
+                    dictationPanel
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 8)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
                 HStack(spacing: 8) {
@@ -321,12 +332,31 @@ struct VideoCallView: View {
         .onChange(of: muted) { _, isMuted in
             speechPlayer?.isMuted = isMuted
         }
+        // 게이트웨이가 받아쓴 글자를 ctrl 채널로 보낸다. 말하는 동안 자라는
+        // 중간 결과를 입력창에 그대로 비춘다 — 끝난 뒤에 한 번에 채우면 그동안
+        // 화면에 아무 반응이 없어 고장으로 읽힌다.
+        .task {
+            voice.onTranscript = { said, isFinal in
+                // 자라는 중이든 확정이든 같은 자리에 쓴다. 입력창은 건드리지 않는다 —
+                // 손으로 치던 글이 인식 결과에 덮이면 안 된다.
+                if !said.isEmpty { dictated = said }
+                guard isFinal else { return }
+                isDictating = false
+                autoSendDictation()
+            }
+        }
         .onDisappear {
             speechPlayer?.pause()
             speechPlayer = nil
             openingTask?.cancel()
             openingTask = nil
             voice.close()
+            gate.stop()
+            voice.endListening()
+            // 마이크를 켠 채 나가면 다음 통화가 그 상태로 시작한다. 나가는
+            // 길이라 받아쓸 이유도 없으므로 구간을 닫는다.
+            if isDictating { voice.setDictating(false) }
+            dictated = ""
         }
         .task {
             // 포스터를 먼저 깔아 첫 프레임 전까지 검은 화면이 없게 한다.
@@ -579,10 +609,14 @@ struct VideoCallView: View {
     private var headerBar: some View {
         HStack(spacing: 8) {
             Button {
-                // 나가면 이번 판은 끝이다. 도전권은 들어온 순간 이미 나갔으므로
-                // 한 마디도 안 했어도 손해다 — 판정이 끝난 뒤가 아니면 언제나 묻는다.
                 if result == nil {
-                    showLeaveConfirm = true
+                    // 미션 통화는 나가면 이번 도전이 끝나므로 한 번 묻는다.
+                    // 여자친구 자유 통화는 도전권이 아니라 그냥 전화라서 확인 없이 바로 끊는다.
+                    if RelationshipStage.isGirlfriend(character.id) {
+                        leaveWithoutSettling()
+                    } else {
+                        showLeaveConfirm = true
+                    }
                 } else {
                     onBack()
                 }
@@ -666,20 +700,14 @@ struct VideoCallView: View {
                 .foregroundStyle(.white)
                 .lineLimit(1)
         } else {
-            // 세 줄을 **한 배경 안에** 담는다. 캡슐이 첫 줄에만 있어서 아래 두 줄이
-            // 영상 위에 맨몸으로 얹혔고, 밝은 장면에서는 흰 글씨가 묻혀 읽히지 않았다.
+            // 통화 중에는 단계 번호와 턴 수만 남긴다. 관계 단계 문구는 진입 전 화면에서
+            // 이미 보여 주므로 여기까지 반복하면 영상 위 헤더만 불필요하게 커진다.
             VStack(spacing: 2) {
                 missionBar
                 turnText
-                if let stage = activeStage {
-                    Text(stage.name)
-                        .font(.app(9, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.6))
-                        .lineLimit(1)
-                }
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+            .padding(.vertical, 4)
             .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
             // 좌우 버튼과 겹치지 않게 폭을 가둔다.
             .frame(maxWidth: 180)
@@ -759,17 +787,35 @@ struct VideoCallView: View {
         return current
     }
 
-    /// 펼쳤을 때 보여 줄 것 — **이번 통화에서 나눈 말 전부**.
+    /// 펼쳤을 때 보여 줄 것 — 이번 통화의 말. 여자친구 자유 통화는 지난 이력을 앞에 붙인다.
     ///
     /// 이번 턴만 보여 주면 펼쳐도 두세 줄뿐이라 위로 끌어올릴 것이 없다. 놓친 말을
     /// 다시 보려고 펴는 자리이므로 통화 처음까지 거슬러 갈 수 있어야 한다.
-    private var expandedSubtitleMessages: [ChatMessage] {
+    private var currentCallHistoryMessages: [ChatMessage] {
         var all = messages.filter { $0.kind == .call }
         if let provisionalSubtitle, !provisionalSubtitle.isEmpty {
             all.append(
                 ChatMessage(id: -2, fromMe: false, text: provisionalSubtitle, kind: .call)
             )
         }
+        return all
+    }
+
+    /// 대화 기록 목록에만 합친다. usedTurns·오프닝·자막은 messages 만 본다.
+    private var expandedSubtitleMessages: [ChatMessage] {
+        var all: [ChatMessage] = []
+        if !pastCallMessages.isEmpty {
+            all.append(contentsOf: pastCallMessages)
+            all.append(
+                ChatMessage(
+                    id: PastCallHistory.dividerID,
+                    fromMe: false,
+                    text: "이번 통화",
+                    kind: .divider
+                )
+            )
+        }
+        all.append(contentsOf: currentCallHistoryMessages)
         return all
     }
 
@@ -782,14 +828,15 @@ struct VideoCallView: View {
         currentTurnSubtitleMessages.last
     }
 
-    /// 두 마디 이상 오갔을 때만 펼칠 것이 있다.
+    /// 지난 이력이 있거나, 이번 통화에서 두 마디 이상 오갔을 때만 펼칠 것이 있다.
     private var canExpandTurnHistory: Bool {
-        expandedSubtitleMessages.count > 1
+        !pastCallMessages.isEmpty || currentCallHistoryMessages.count > 1
     }
 
     @ViewBuilder
     private var chatLogSection: some View {
-        if let latest = subtitleMessage {
+        // 이번 통화 첫 자막이 없어도, 지난 이력이 있으면 목록을 띄운다.
+        if subtitleMessage != nil || !pastCallMessages.isEmpty {
             VStack(spacing: 2) {
                 if canExpandTurnHistory {
                     Button {
@@ -815,8 +862,14 @@ struct VideoCallView: View {
                         ScrollView(.vertical, showsIndicators: false) {
                             LazyVStack(spacing: 7) {
                                 ForEach(expandedSubtitleMessages) { message in
-                                    subtitleBubble(message)
-                                        .id(message.id)
+                                    Group {
+                                        if message.kind == .divider {
+                                            historyDivider(message.text)
+                                        } else {
+                                            subtitleBubble(message)
+                                        }
+                                    }
+                                    .id(message.id)
                                 }
                             }
                         }
@@ -875,7 +928,7 @@ struct VideoCallView: View {
                         .animation(.easeOut(duration: 0.18), value: subtitleAtBottom)
                     }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else {
+                } else if let latest = subtitleMessage {
                     subtitleBubble(latest)
                         // 말이 바뀔 때마다 갈아 끼운다. 밀려 올라가면 자막이 아니라 로그로 읽힌다.
                         .id(latest.id)
@@ -887,6 +940,20 @@ struct VideoCallView: View {
             .padding(.bottom, 12)
             .animation(.easeInOut(duration: 0.22), value: isTurnHistoryExpanded)
         }
+    }
+
+    /// 지난 통화와 이번 통화 사이, 또는 이전 통화의 시작/끝 표시.
+    private func historyDivider(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            Rectangle().fill(.white.opacity(0.22)).frame(height: 1)
+            Text(text)
+                .font(.app(11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.7))
+                .lineLimit(1)
+                .fixedSize()
+            Rectangle().fill(.white.opacity(0.22)).frame(height: 1)
+        }
+        .padding(.vertical, 4)
     }
 
     private func subtitleBubble(_ message: ChatMessage) -> some View {
@@ -1253,8 +1320,12 @@ struct VideoCallView: View {
         callRecovery = nil
         Track.callStart(characterID: character.id, stage: activeStage?.index ?? 0)
         do {
-            callID = try await CallSessionAPI.start(characterID: cid).callID
+            let startedID = try await CallSessionAPI.start(characterID: cid).callID
+            callID = startedID
+            startVoiceGate()
             errorMessage = nil
+            // 이력 GET 이 첫마디를 막지 않게 뒤에서 받는다. 제외는 방금 받은 이번 통화 id 로만 한다.
+            Task { await loadPastCallHistory(excludingCallID: startedID) }
         } catch CallSessionError.guestLimitReached(let limit) {
             // 재시도로 풀릴 일이 아니다. "다시 시도해 주세요" 를 띄우면 눌러도 계속
             // 같은 벽에 부딪힌다 — 무엇을 하면 되는지를 말해야 한다.
@@ -1305,6 +1376,152 @@ struct VideoCallView: View {
             Task { await CallSessionAPI.abandon(callID: id) }
         }
         onBack()
+    }
+
+    /// 마이크 버튼. 누르면 듣고, 다시 누르면 멈춰 인식한 문장을 입력창에 붙인다.
+    ///
+    /// 입력창을 덮어쓰지 않고 뒤에 잇는다 — 치다 만 문장이 있는데 말로 보태는
+    /// 경우가 있고, 그때 앞부분이 사라지면 다시 쳐야 한다.
+    /// 받아쓴 글을 입력창과 **따로** 보여 준다.
+    ///
+    /// 왜 따로인가 — 인식은 틀린다. 바로 입력창에 넣으면 틀린 글이 손으로 치던 것과
+    /// 섞이고, 다시 하려면 지우고 시작해야 한다. 여기서 확인하고 넣을지 정한다.
+    ///
+    /// 세 상태가 한 자리에 산다. 듣는 중(자라는 글) · 다 됨(넣기/다시) · 못 알아들음.
+    @ViewBuilder
+    private var dictationPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: isDictating ? "waveform" : "text.quote")
+                    .font(.system(size: 11, weight: .bold))
+                    .symbolEffect(.variableColor.iterative, isActive: isDictating)
+                Text(isDictating ? "듣는 중" : "이렇게 들었어요")
+                    .font(.app(11, weight: .bold))
+                Spacer(minLength: 0)
+                if !isDictating {
+                    Button {
+                        dictated = ""
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.55))
+                            .frame(width: 22, height: 22)
+                    }
+                    .accessibilityLabel("받아쓴 글 지우기")
+                }
+            }
+            .foregroundStyle(isDictating ? AppTheme.callGreen : .white.opacity(0.6))
+
+            Text(dictated.isEmpty ? (isDictating ? "말씀하세요" : "못 알아들었어요") : dictated)
+                .font(.app(15))
+                .foregroundStyle(dictated.isEmpty ? .white.opacity(0.4) : .white)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                // 자라는 동안 줄이 늘었다 줄었다 하면 화면이 튄다. 최소 높이를 준다.
+                .frame(minHeight: 22, alignment: .leading)
+
+            // 듣는 동안에는 버튼을 감춘다. 아직 끝나지 않은 글을 넣게 하면
+            // 반쪽짜리 문장이 입력창에 들어간다.
+            if !isDictating {
+                HStack(spacing: 8) {
+                    Button {
+                        dictated = ""
+                        isDictating = true
+                        voice.setDictating(true)
+                    } label: {
+                        Label("다시", systemImage: "arrow.counterclockwise")
+                            .font(.app(13, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    }
+
+                    Button {
+                        appendDictation()
+                    } label: {
+                        Label("넣기", systemImage: "arrow.down.doc")
+                            .font(.app(13, weight: .bold))
+                            .foregroundStyle(dictated.isEmpty ? .white.opacity(0.35) : .black)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .background(
+                                dictated.isEmpty ? AnyShapeStyle(.white.opacity(0.12))
+                                                 : AnyShapeStyle(AppTheme.callGreen),
+                                in: RoundedRectangle(cornerRadius: 10)
+                            )
+                    }
+                    .disabled(dictated.isEmpty)
+                }
+            }
+        }
+        .padding(12)
+        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(isDictating ? AppTheme.callGreen.opacity(0.5) : .white.opacity(0.12), lineWidth: 1)
+        }
+        .animation(.easeOut(duration: 0.15), value: isDictating)
+        .animation(.easeOut(duration: 0.12), value: dictated)
+    }
+
+    /// 받아쓴 글을 입력창에 넣는다. 손으로 치던 것이 있으면 뒤에 잇는다.
+    /// 판정기를 켜고, 그 판정으로 받아쓰기 구간을 여닫는다.
+    ///
+    /// 회선이 아직 안 섰으면 열어 봐야 소리가 안 올라간다 — 그 순간은 건너뛰고
+    /// 다음 판정을 기다린다(판정기는 0.1초마다 다시 본다).
+    private func startVoiceGate() {
+        // 판정기가 들을 소리를 먼저 흐르게 한다. 이게 없으면 문이 열려야 소리가
+        // 오고 소리가 와야 문이 열리는 교착이 된다.
+        voice.beginListening()
+        gate.onOpen = {
+            guard voice.isConnected, !isDictating else { return }
+            dictated = ""
+            isDictating = true
+            voice.setDictating(true)
+        }
+        gate.onClose = {
+            guard isDictating else { return }
+            isDictating = false
+            voice.setDictating(false)
+            // 확정 문장은 ctrl 채널로 곧 온다(onTranscript, final=true).
+            // 전송 판단은 그때 한다 — 여기서는 구간만 닫는다.
+        }
+        gate.start()
+    }
+
+    /// 확정된 받아쓰기를 자동으로 보낸다.
+    ///
+    /// 보내지 않는 경우가 셋이다.
+    ///
+    ///     빈 자막          소음뿐이던 구간이다. 오류가 아니므로 조용히 넘긴다
+    ///     너무 짧은 구간    기침·부딪힘. 판정기가 길이를 기억한다
+    ///     치던 글이 있음    반쯤 쓴 문장이 제멋대로 나가면 안 된다 — 뒤에 붙여만 둔다
+    ///
+    /// 보낼 때는 **기존 전송 경로를 그대로 탄다.** 게스트 한도 같은 문지기가 자판으로
+    /// 칠 때와 똑같이 걸려야 한다.
+    private func autoSendDictation() {
+        let said = dictated.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !said.isEmpty, gate.lastSpeechWasLongEnough() else {
+            dictated = ""
+            return
+        }
+        guard input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            appendDictation()
+            return
+        }
+        dictated = ""
+        input = said
+        sendMessage()
+    }
+
+    private func appendDictation() {
+        let said = dictated.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !said.isEmpty else { return }
+        let base = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        input = base.isEmpty ? said : base + " " + said
+        dictated = ""
+        inputFocused = true
     }
 
     private func finishConversation() {
@@ -1412,18 +1629,26 @@ struct VideoCallView: View {
                 }
                 .buttonStyle(.plain)
 
+                // 누르면 듣고, 다시 누르면 멈춰 입력창에 채운다. 바로 보내지
+                // 않는 이유는 잘못 들은 문장이 열 턴 중 하나를 먹기 때문이다 —
+                // 사람이 눈으로 확인하고 보낸다.
+                // 마이크 음소거. **받아쓰기 시작 버튼이 아니다** — 구간을 여닫는 것은
+                // 판정기(VoiceGate)가 하고, 이 버튼은 그 판정기를 통째로 껐다 켠다.
+                // 초록이면 듣는 중, 회색 빗금이면 꺼둔 것이다.
                 Button {
-                    withAnimation(.easeOut(duration: 0.15)) { isSpeaking.toggle() }
+                    withAnimation(.easeOut(duration: 0.15)) { gate.setMuted(!gate.muted) }
                 } label: {
-                    Image(systemName: isSpeaking ? "mic.fill" : "mic")
+                    Image(systemName: gate.muted ? "mic.slash.fill" : "mic.fill")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
-                        .background(isSpeaking ? AppTheme.callGreen : .white.opacity(0.15), in: Circle())
-                        .overlay { Circle().stroke(isSpeaking ? .clear : .white.opacity(0.2), lineWidth: 1) }
-                        .scaleEffect(isSpeaking ? 1.06 : 1)
+                        .background(gate.muted ? .white.opacity(0.15) : AppTheme.callGreen, in: Circle())
+                        .overlay { Circle().stroke(gate.muted ? .white.opacity(0.2) : .clear, lineWidth: 1) }
+                        .scaleEffect(isDictating ? 1.06 : 1)
                 }
                 .buttonStyle(.plain)
+                .disabled(turnsExhausted)
+                .accessibilityLabel(gate.muted ? "마이크 켜기" : "마이크 끄기")
 
                 // 고유 행동 바텀시트 열기 — 통화 화면 공통 컴포넌트라 등록된 행동 유무와 무관하게 항상 있다.
                 // (행동이 없는 캐릭터는 시트 안에서 빈 상태로 안내한다)
@@ -1928,6 +2153,23 @@ struct VideoCallView: View {
         CallMediaCache.shared.prefetch(urls) { cacheGeneration += 1 }
     }
 
+    /// 여자친구 자유 통화의 지난 통화 메시지. 실패해도 통화는 그대로 시작한다.
+    /// 이번 통화 id 가 정해진 뒤에만 부른다 — 시작에 실패하면 불러오지 않는다.
+    private func loadPastCallHistory(excludingCallID: Int) async {
+        guard RelationshipStage.isGirlfriend(character.id), let cid = Int(character.id) else { return }
+        do {
+            let rows = try await ConversationAPI.messages(characterID: cid)
+            let mapped = PastCallHistory.messages(from: rows, excludingCallID: excludingCallID)
+            pastCallMessages = mapped
+            // 이번 통화 첫 마디가 오기 전에 목록이 비어 보이지 않게, 지난 이력이 있으면 펼친다.
+            if !mapped.isEmpty, messages.isEmpty {
+                isTurnHistoryExpanded = true
+            }
+        } catch {
+            pastCallMessages = []
+        }
+    }
+
     /// 첫 인사는 서버에 보내지 않는다.
     ///
     /// 예전에는 들어가자마자 "안녕"을 유저 발화로 보냈다. 문제가 셋이었다.
@@ -2040,6 +2282,8 @@ struct VideoCallView: View {
         if authManager.isGuest { GuestCallGate.spend() }
         Track.callMessage(characterID: character.id, turn: usedTurns)
         input = ""
+        // 넣지 않고 보낸 받아쓴 글이 다음 턴까지 남으면 헷갈린다.
+        dictated = ""
         // 다 쳤으면 키보드는 내려간다. 통화 화면은 얼굴이 주인공이라
         // 보낸 뒤에도 키보드가 화면 절반을 차지하고 있을 이유가 없다.
         inputFocused = false
@@ -2534,6 +2778,60 @@ struct VideoCallView: View {
         messages.append(message)
         replyHistory.record(messageID: message.id, fromMe: fromMe)
         return message.id
+    }
+}
+
+
+private enum PastCallHistory {
+    /// 이번 통화 메시지와 id 가 겹치지 않게 음수를 쓴다. 자막 꼬리(-2)도 피한다.
+    static let dividerID = -3
+
+    private static let time: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ko_KR")
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
+    /// call_id 있는 행만 통화 이력으로 옮긴다. 사진은 빼고, 시작/끝 마커는 구분선으로 둔다.
+    /// 제외는 이번 통화 id 로만 한다. abandon 은 call_end 를 안 남기므로 열린 통화를 추정하면
+    /// 직전 통화가 통째로 빠진다. 종료 마커가 없어도 다음 "통화 시작"으로 경계가 보인다.
+    static func messages(
+        from rows: [ConversationMessage],
+        excludingCallID: Int
+    ) -> [ChatMessage] {
+        var nextID = -100
+        var mapped: [ChatMessage] = []
+        for row in rows {
+            guard let callID = row.callId, callID != excludingCallID else { continue }
+            if row.messageType == "photo" || row.photo != nil { continue }
+
+            if row.messageType == "call_start" || row.messageType == "call_end" {
+                mapped.append(
+                    ChatMessage(
+                        id: nextID,
+                        fromMe: false,
+                        text: markerText(row),
+                        kind: .divider
+                    )
+                )
+                nextID -= 1
+                continue
+            }
+
+            guard let content = row.content, !content.isEmpty else { continue }
+            mapped.append(
+                ChatMessage(id: nextID, fromMe: row.isFromMe, text: content, kind: .call)
+            )
+            nextID -= 1
+        }
+        return mapped
+    }
+
+    private static func markerText(_ row: ConversationMessage) -> String {
+        let label = row.messageType == "call_end" ? "통화 종료" : "통화 시작"
+        guard let createdAt = row.createdAt else { return label }
+        return "\(time.string(from: createdAt)) \(label)"
     }
 }
 

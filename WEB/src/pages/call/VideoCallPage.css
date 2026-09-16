@@ -1,113 +1,649 @@
-/* 웹 통화실: 전체 높이의 영상 무대 + 독립 조작부 + 접을 수 있는 대화 패널. */
-.videocall { position: relative; display: flex; flex-direction: column; min-height: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--primary-text); }
-.videocall__header { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; align-items: center; flex: none; gap: 18px; min-height: 82px; padding: 16px 24px; border-bottom: 1px solid var(--border); }
-.videocall__back { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 5px; }
-.videocall__identity { min-width: 0; }
-.videocall__identity h1 { overflow: hidden; font-size: 21px; font-weight: 600; line-height: 1.25; letter-spacing: -.04em; white-space: nowrap; text-overflow: ellipsis; }
-.videocall__connection { display: flex; align-items: center; gap: 6px; margin-top: 5px; color: var(--secondary-text); font-size: 10px; }
-.videocall__connection i { width: 5px; height: 5px; flex: none; border-radius: 50%; background: var(--secondary-text); }
-.videocall__connection.is-connected i { background: var(--call-green); }
-.videocall__mission { display: flex; align-items: center; gap: 18px; padding-right: 12px; color: var(--secondary-text); font-size: 12px; }
-.videocall__mission > span { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.videocall__mission strong { color: var(--primary-text); font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.videocall__mission strong.is-warning { color: var(--warm-orange); }
-.videocall__mission small { color: var(--secondary-text); font-size: 11px; font-weight: 500; }
-.videocall__end { display: inline-flex; grid-column: -2; align-items: center; justify-content: center; gap: 9px; min-height: 42px; padding: 0 16px; border-radius: 5px; background: var(--hang-up-red); color: #fff; font-size: 12px; font-weight: 650; }
-.videocall__workspace { position: relative; display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; }
-.videocall__stage { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; background: #08090b; }
-.videocall__ambient { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.videocall__ambient img { width: 100%; height: 100%; object-fit: cover; filter: blur(48px) brightness(.3); transform: scale(1.12); }
-.videocall__stage > .call-stage { background: transparent; }
-.videocall .call-stage__poster, .videocall .call-stage__idle, .videocall .call-stage__overlay { object-fit: contain; }
-.videocall__subtitles { position: absolute; z-index: 5; right: 24px; bottom: 24px; left: 24px; max-width: 720px; margin-inline: auto; }
-.videocall__bubble { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 14px 18px; border: 1px solid rgba(255,255,255,.15); border-radius: 5px; background: rgba(0,0,0,.65); color: #fff; text-align: left; backdrop-filter: blur(12px); }
-.videocall__bubble-who { color: rgba(255,255,255,.6); font-size: 11px; font-weight: 650; }
-.videocall__bubble-who.is-mine { color: var(--call-green); }
-.videocall__bubble-text { display: flex; flex-direction: column-reverse; max-height: calc(16px * 1.6 * 4); overflow: hidden; font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
-.videocall__dock { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 12px 24px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--background); }
-.videocall__toolbar, .videocall__input-row, .videocall__input-hint, .videocall__error { width: min(980px, 100%); margin-inline: auto; }
-.videocall__toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.videocall__tools { display: flex; gap: 6px; min-width: 0; }
-.videocall__tool { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 44px; min-height: 42px; padding: 0 12px; border-radius: 4px; color: var(--secondary-text); font-size: 12px; }
-.videocall__tool[aria-pressed="true"], .videocall__tool[aria-expanded="true"] { background: var(--muted-fill); color: var(--primary-text); }
-.videocall__tool:hover { background: var(--muted-fill); color: var(--primary-text); }
-.videocall__tool.is-loading { opacity: .5; }
-.videocall__confess { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 1px solid var(--border); border-radius: 4px; color: var(--secondary-text); font-size: 12px; font-weight: 650; }
-.videocall__confess.is-on { border-color: transparent; background: var(--romance-rose); color: #fff; }
-.videocall__confess:disabled { opacity: .5; cursor: not-allowed; }
-.videocall__input-row { display: flex; align-items: flex-end; gap: 10px; }
-.videocall__input { flex: 1 1 auto; min-width: 0; min-height: 48px; max-height: 120px; padding: 13px 16px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--primary-text); font-size: 15px; line-height: 1.5; resize: none; field-sizing: content; }
-.videocall__input::placeholder { color: var(--secondary-text); }
-.videocall__input:disabled { background: var(--muted-fill); opacity: .6; }
-.videocall__send { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 5px; background: var(--muted-fill); color: var(--secondary-text); }
-.videocall__send.is-on { background: var(--primary-text); color: var(--background); }
-.videocall__input-hint { display: flex; justify-content: flex-end; gap: 7px; color: var(--secondary-text); font-size: 10px; line-height: 1.4; }
-.videocall__input-hint span { opacity: .5; }
-.videocall__error { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); color: var(--secondary-text); font-size: 12px; line-height: 1.5; }
-.videocall__error span { flex: 1; min-width: 0; }
-.videocall__error button { flex: none; min-height: 36px; color: var(--primary-text); font-size: 12px; font-weight: 650; }
-.videocall__transcript { position: relative; display: flex; flex-direction: column; flex: 0 0 320px; min-width: 0; min-height: 0; border-left: 1px solid var(--border); background: var(--background); color: var(--primary-text); }
-.videocall__transcript-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 24px; padding: 24px 0 20px; border-bottom: 1px solid var(--border); }
-.videocall__transcript-head p { margin-bottom: 8px; color: var(--romance-soft); font-size: 9px; font-weight: 750; letter-spacing: .14em; }
-.videocall__transcript-head h2 { font-size: 20px; font-weight: 550; letter-spacing: -.04em; }
-.videocall__transcript-head button { display: grid; place-items: center; width: 36px; height: 36px; color: var(--secondary-text); }
-.videocall__transcript-list { display: flex; flex: 1 1 auto; flex-direction: column; gap: 24px; min-height: 0; padding: 24px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.videocall__transcript-row { display: flex; flex-direction: column; gap: 8px; }
-.videocall__transcript-row strong { color: var(--romance-soft); font-size: 11px; font-weight: 650; }
-.videocall__transcript-row strong.is-mine { color: var(--secondary-text); }
-.videocall__transcript-row > span { color: var(--primary-text); font-size: 14px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
-.videocall__transcript-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 20px; min-height: 140px; text-align: center; color: var(--secondary-text); font-size: 13px; line-height: 1.8; }
-.videocall__chatlog-bottom { position: sticky; bottom: 0; display: grid; place-items: center; align-self: flex-end; flex: none; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); }
-.videocall__wrapup { position: absolute; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 40px; background: rgba(0,0,0,.94); color: #fff; text-align: center; }
-.videocall__wrapup h2 { font-size: 30px; font-weight: 550; }
-.videocall__wrapup p { max-width: 480px; font-size: 15px; line-height: 1.8; white-space: pre-line; color: rgba(255,255,255,.65); }
-.videocall__wrapup-note { font-size: 13px; color: rgba(255,255,255,.4); }
-.videocall__wrapup-later { min-height: 44px; font-size: 13px; color: rgba(255,255,255,.65); }
-.videocall > .sheet-root { align-items: center; }
-.videocall > .sheet-root > .sheet { width: min(840px, calc(100% - 48px)); border-radius: 8px 8px 0 0; }
-.videocall .action-sheet__grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 24px 18px; padding: 14px 28px 28px; }
-.videocall .action-card__preview { height: auto; aspect-ratio: 4 / 5; border-radius: 3px; }
-.videocall .action-card__label { font-size: 13px; }
-.videocall .confirm-dialog { max-width: 420px; padding: 24px 24px 12px; border-radius: 8px; }
-.videocall .confirm-dialog strong { font-size: 21px; font-weight: 600; }
-.videocall .confirm-dialog p { padding-block: 8px; line-height: 1.8; }
-.videocall .call-result__video { object-fit: contain; }
-.videocall .call-result__card { width: min(640px, 100%); margin-inline: auto; }
-.videocall .call-result__next, .videocall .call-result__retry { border-radius: 5px; box-shadow: none; }
-.videocall button:focus-visible { outline: 2px solid var(--romance); outline-offset: 3px; }
-@media (max-width: 1023px) {
-  .videocall__header { min-height: 76px; padding: max(14px, env(safe-area-inset-top)) 14px 14px; gap: 12px; }
-  .videocall__identity { padding-left: 44px; }
-  .videocall__mission { gap: 10px; padding-right: 0; }
-  .videocall__dock { padding-inline: 18px; }
+.videocall {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
 }
-@media (max-width: 850px) {
-  .videocall__transcript { position: absolute; z-index: 10; top: 0; right: 0; bottom: 0; width: min(340px, calc(100% - 24px)); box-shadow: -12px 0 36px rgba(0,0,0,.25); }
+
+/* 상단 헤더 가독성용 그라데이션만 남긴다. 하단은 어둡게 덮지 않는다. */
+.videocall__top-scrim {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 50%;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.45), transparent);
+  pointer-events: none;
+  z-index: 3;
 }
-@media (max-width: 639px) {
-  .videocall__header { grid-template-columns: 40px minmax(0,1fr) 44px; row-gap: 8px; }
-  .videocall__identity h1 { font-size: 18px; }
-  .videocall__end { width: 44px; padding: 0; grid-column: 3; grid-row: 1; }
-  .videocall__end > span:not(.ms) { display: none; }
-  .videocall__mission { grid-column: 2 / -1; grid-row: 2; justify-content: flex-end; font-size: 10px; }
-  .videocall__mission strong { font-size: 14px; }
-  .videocall__mission small { font-size: 10px; }
-  .videocall__dock { gap: 8px; padding: 8px 14px max(12px, env(safe-area-inset-bottom)); }
-  .videocall__tools { gap: 2px; }
-  .videocall__tool { flex-direction: column; gap: 3px; min-height: 46px; padding-inline: 8px; }
-  .videocall__tool span { font-size: 9px; }
-  .videocall__confess { min-height: 40px; padding-inline: 12px; gap: 5px; font-size: 11px; }
-  .videocall__input { font-size: 14px; padding: 12px; }
-  .videocall__input-hint { display: none; }
-  .videocall__subtitles { right: 14px; bottom: 14px; left: 14px; }
-  .videocall__bubble-text { font-size: 14px; max-height: calc(14px * 1.6 * 3); }
-  .videocall__error { gap: 8px; font-size: 11px; }
-  .videocall__error button { font-size: 11px; }
-  .videocall > .sheet-root > .sheet { width: calc(100% - 20px); }
-  .videocall .action-sheet__grid { grid-template-columns: repeat(2, minmax(0,1fr)); padding-inline: 20px; }
+
+/* ---------- 헤더 ---------- */
+
+.videocall__header {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 8px;
+  color: #fff;
 }
-@media (max-height: 600px) and (min-width: 640px) {
-  .videocall__header { min-height: 64px; padding-block: 10px; }
-  .videocall__dock { padding-block: 8px; gap: 6px; }
-  .videocall__input-hint { display: none; }
+
+.videocall__round {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+.videocall__round--lg {
+  width: 44px;
+  height: 44px;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.videocall__round--lg.is-on {
+  background: var(--call-green);
+  border-color: transparent;
+  transform: scale(1.06); /* iOS 마이크 토글 scaleEffect */
+}
+
+/* 스피커를 끈 상태 — 켠 쪽(기본)이 평범하고 끈 쪽이 흐리다 */
+.videocall__round--lg.is-off {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.videocall__name {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.videocall__mission {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* 화면 정중앙 오버레이 — 좌우 버튼 폭이 달라 spacer 로는 가운데가 아니었다 (iOS bb517df: .overlay + allowsHitTesting(false)) */
+.videocall__center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  max-width: 180px;
+  pointer-events: none;
+  text-align: center;
+}
+
+.videocall__confess {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 11px;
+  flex: none;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+  transition:
+    padding 0.35s cubic-bezier(0.2, 0.9, 0.3, 1),
+    background 0.35s ease-out;
+}
+
+.videocall__confess.is-on {
+  padding: 0 14px;
+  background: var(--confess-gradient);
+  box-shadow: 0 3px 12px rgba(255, 87, 137, 0.45);
+}
+
+/* ---------- 하단 ---------- */
+
+.videocall__bottom {
+  position: relative;
+  z-index: 5;
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 8px;
+}
+
+/*
+ * 자막 — 방금 말한 한 줄만. 통화는 얼굴을 보는 화면이라 로그가 쌓이면 영상을 가린다.
+ * 전체 이력은 채팅방에서 볼 수 있다.
+ */
+.videocall__subtitle {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: calc(100% - 32px);
+  margin-bottom: 12px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
+  animation: fade-in 0.22s ease-out;
+}
+
+.videocall__subtitle-who {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.videocall__subtitle-colon {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.videocall__subtitle-text {
+  flex: 1 1 auto;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.videocall__speaking {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin-bottom: 8px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--call-green);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  animation: fade-in 0.15s ease-out;
+}
+
+.videocall__input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  width: 100%;
+  padding: 0 16px;
+}
+
+/*
+ * 둥근 버튼이 최대 여섯 개(자막·마이크·스피커·행동·갈아입기·대화)에 입력창과 보내기까지 한 줄이다.
+ * 좁은 화면에서는 버튼을 줄여야 입력창이 남는다 — 줄바꿈은 없다(flex-wrap 을 안 쓴다).
+ */
+@media (max-width: 400px) {
+  .videocall__input-row {
+    gap: 5px;
+    padding: 0 10px;
+  }
+
+  .videocall__input-row .videocall__round--lg,
+  .videocall__input-row .videocall__send {
+    width: 38px;
+    height: 38px;
+  }
+}
+
+.videocall__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 120px;
+  padding: 12px 16px;
+  border-radius: 22px;
+  /* 흰 반투명이면 밝은 영상 위에서 흰 글씨가 묻힌다. 배경을 어둡게 깔아 글씨를 세운다. */
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.4;
+  resize: none;
+  field-sizing: content;
+}
+
+.videocall__input:disabled {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.videocall__input::placeholder {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.videocall__send {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+.videocall__send.is-on {
+  background: var(--call-green);
+}
+
+/* ---------- 고백 확인 ---------- */
+
+.videocall__dialog-root {
+  position: absolute;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px;
+}
+
+.videocall__dialog-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.videocall__dialog {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  border-radius: 20px;
+  background: #1c1e23;
+  border: 1px solid var(--border);
+  color: #fff;
+  text-align: center;
+  animation: fade-in 0.2s ease-out;
+}
+
+.videocall__dialog h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.videocall__dialog p {
+  font-size: 13px;
+  color: var(--secondary-text);
+  padding-bottom: 6px;
+}
+
+.videocall__dialog-primary {
+  height: 48px;
+  border-radius: var(--r-pill);
+  background: var(--confess-gradient);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.videocall__dialog-ghost {
+  height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--secondary-text);
+}
+
+/* ---------- 오류 ---------- */
+
+.videocall__error {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 104px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--r-row);
+  background: rgba(0, 0, 0, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #fff;
+  font-size: 13px;
+}
+
+.videocall__error span {
+  flex: 1 1 auto;
+}
+
+.videocall__error button {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-blue);
+}
+
+
+/* ---------- 헤더 (iOS missionBar / turnText) ---------- */
+
+.videocall__mission-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.videocall__turn-text {
+  font-size: 13px;
+  font-weight: 900;
+  color: #fff;
+  transition: color 0.25s ease-out;
+}
+
+.videocall__turn-text.is-warning {
+  color: var(--warm-orange);
+}
+
+/* 턴 소진 시 고백 버튼 강조 — iOS scaleEffect(1.06) + spring */
+.videocall__confess.is-urgent {
+  transform: scale(1.06);
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ---------- 자막 (iOS chatLogSection) ---------- */
+
+.videocall__chatlog {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 0 16px 12px;
+}
+
+.videocall__chatlog-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 32px;
+}
+
+.videocall__chatlog-toggle span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 16px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.48);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* 펼침: 최대 232px, 위쪽이 밀려 나가고 지금 하는 말이 늘 아래에 남는다 */
+.videocall__chatlog-scroll {
+  position: relative;
+  width: 100%;
+  max-height: 232px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  scrollbar-width: none;
+  animation: chatlog-in 0.22s ease-in-out;
+}
+
+.videocall__chatlog-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes chatlog-in {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.videocall__chatlog-bottom {
+  position: sticky;
+  bottom: 4px;
+  align-self: flex-end;
+  margin-right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+  animation: fade-in 0.18s ease-out;
+}
+
+/*
+ * 접힌 자막 + 다시 듣기. 버블은 그대로 한 줄을 다 쓰고(width:100%) 버튼만 옆에 선다 —
+ * 버블 안에 넣으면 버블 자체가 펼치기 버튼이라 눌리지 않는다.
+ */
+.videocall__latest {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+}
+
+.videocall__replay {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 50%;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  cursor: pointer;
+}
+
+.videocall__latest .videocall__replay {
+  /* 버블 첫 줄(이름)의 눈높이 */
+  margin-top: 10px;
+}
+
+.videocall__replay:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.videocall__replay.is-active {
+  background: var(--call-green);
+}
+
+.videocall__history-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 0;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.videocall__history-divider::before,
+.videocall__history-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* 버블: 이름(위) + 본문(아래, 4줄 한계 — 넘치면 앞이 밀려 나간다) */
+.videocall__bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
+  text-align: left;
+  animation: fade-in 0.22s ease-out;
+}
+
+.videocall__bubble-who {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.videocall__bubble-who.is-mine {
+  color: var(--call-green);
+}
+
+.videocall__bubble-text {
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: calc(15px * 1.45 * 4);
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+/* ---------- 정산 대기 덮개 (iOS wrapUpScreen) ---------- */
+
+.videocall__wrapup {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: 0 40px 36px;
+  background: rgba(0, 0, 0, 0.94);
+  color: #fff;
+  text-align: center;
+  animation: fade-in 0.25s ease-in;
+}
+
+.videocall__wrapup h2 {
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.videocall__wrapup p {
+  font-size: 15px;
+  line-height: 1.6;
+  white-space: pre-line;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.videocall__wrapup-note {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.videocall__wrapup-later {
+  position: absolute;
+  bottom: 36px;
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+/* ---------- 대화 내용 시트 (iOS transcriptSheet) ---------- */
+
+.videocall__transcript {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: #fff;
+}
+
+.videocall__transcript-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 20px 12px;
+}
+
+.videocall__transcript-head h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.videocall__transcript-head span {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.videocall__transcript-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 20px 24px;
+  scrollbar-width: none;
+}
+
+.videocall__transcript-list::-webkit-scrollbar {
+  display: none;
+}
+
+.videocall__transcript-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.videocall__transcript-row strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.videocall__transcript-row strong.is-mine {
+  color: var(--call-green);
+}
+
+.videocall__transcript-row span {
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* 행동 클립 받는 동안 */
+.videocall__round.is-loading {
+  opacity: 0.6;
 }

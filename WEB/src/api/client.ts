@@ -105,17 +105,19 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
   return search ? `${base}?${search}` : base
 }
 
-interface RawResult {
+/** 한 번의 왕복 결과. 본문은 호출부가 정한 방식(`consume`)으로 이미 읽힌 값이다. */
+export interface RawResult<T> {
   status: number
   ok: boolean
-  text: string
+  body: T
 }
 
-async function sendOnce(
+async function sendOnce<T>(
   url: string,
   options: RequestOptions,
   withAuth: boolean,
-): Promise<RawResult> {
+  consume: (response: Response) => Promise<T>,
+): Promise<RawResult<T>> {
   const controller = new AbortController()
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const timer = window.setTimeout(() => controller.abort(), timeoutMs)
@@ -139,19 +141,20 @@ async function sendOnce(
       signal: controller.signal,
       cache: options.cache,
     })
-    return { status: response.status, ok: response.ok, text: await response.text() }
+    // 본문 수신도 같은 타이머 안에서 끝나야 한다 — Response 를 그대로 넘기면 타이머가 먼저 풀린다.
+    return { status: response.status, ok: response.ok, body: await consume(response) }
   } finally {
     window.clearTimeout(timer)
     options.signal?.removeEventListener('abort', onOuterAbort)
   }
 }
 
-function parseError(result: RawResult): ApiError {
+function parseError(text: string, status: number): ApiError {
   let detail: string | null = null
   let code: string | null = null
   let payload: Record<string, unknown> = {}
   try {
-    const parsed = JSON.parse(result.text) as { detail?: unknown }
+    const parsed = JSON.parse(text) as { detail?: unknown }
     detail = extractDetail(parsed)
     // FastAPI `detail` 이 객체면({code, message, limit …}) 코드와 나머지를 따로 든다
     // (iOS CallSessionAPI 의 GUEST_CALL_LIMIT_REACHED 분기가 이걸 본다).
@@ -165,23 +168,27 @@ function parseError(result: RawResult): ApiError {
   } catch {
     detail = null
   }
-  return new ApiError(detail ?? fallbackMessage(result.status), result.status, code, payload)
+  return new ApiError(detail ?? fallbackMessage(status), status, code, payload)
 }
 
 /**
- * 요청 한 건. 성공하면 파싱된 본문, 실패하면 `ApiError` 를 던진다.
- *
- * 본문이 비어 있는 204/200 도 있으므로(팔로우 토글 등) `T` 가 void 인 호출을 허용한다.
+ * 인증 · 타임아웃 · 401 한 번 재시도까지의 공통 경로. 본문을 **어떻게 읽을지**만 호출부가 정한다
+ * (`consume`) — 타임아웃 타이머가 본문 수신까지 덮어야 해서 `Response` 를 그대로 넘기지 않는다.
+ * 성공/실패 판정과 오류 변환은 부르는 쪽 몫이다.
  */
-export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function sendAuthenticated<T>(
+  path: string,
+  options: RequestOptions,
+  consume: (response: Response) => Promise<T>,
+): Promise<RawResult<T>> {
   const auth = options.auth ?? 'optional'
   if (auth !== 'none') await guestSession.ensure()
 
   const url = buildUrl(path, options.query)
 
-  let result: RawResult
+  let result: RawResult<T>
   try {
-    result = await sendOnce(url, options, auth !== 'none')
+    result = await sendOnce(url, options, auth !== 'none', consume)
   } catch (error) {
     if (isAbortError(error) && options.signal?.aborted) throw error
     throw new ApiError(networkMessage(error), 0)
@@ -190,25 +197,50 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   // 토큰이 만료됐거나 저장이 유실된 경우 — 회전(또는 게스트 재발급) 뒤 **한 번만** 다시 시도한다.
   if (result.status === 401 && auth === 'required') {
     await guestSession.refresh()
-    // 회원 세션이 리프레시까지 실패해 끝났으면 토큰이 없다. 무의미한 재시도 대신 그대로 알린다 —
-    // authStore 가 세션 종료를 받아 로그인 화면으로 보낸다.
-    if (!tokenStore.accessToken) throw parseError(result)
-    try {
-      result = await sendOnce(url, options, true)
-    } catch (error) {
-      if (isAbortError(error) && options.signal?.aborted) throw error
-      throw new ApiError(networkMessage(error), 0)
+    // 회원 세션이 리프레시까지 실패해 끝났으면 토큰이 없다. 무의미한 재시도 대신 401 을 그대로
+    // 돌려준다 — 호출부가 던지고 authStore 가 세션 종료를 받아 로그인 화면으로 보낸다.
+    if (tokenStore.accessToken) {
+      try {
+        result = await sendOnce(url, options, true, consume)
+      } catch (error) {
+        if (isAbortError(error) && options.signal?.aborted) throw error
+        throw new ApiError(networkMessage(error), 0)
+      }
     }
   }
 
-  if (!result.ok) throw parseError(result)
-  if (result.text.length === 0) return undefined as T
+  return result
+}
+
+/**
+ * 요청 한 건. 성공하면 파싱된 본문, 실패하면 `ApiError` 를 던진다.
+ *
+ * 본문이 비어 있는 204/200 도 있으므로(팔로우 토글 등) `T` 가 void 인 호출을 허용한다.
+ */
+export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const result = await sendAuthenticated(path, options, (response) => response.text())
+
+  if (!result.ok) throw parseError(result.body, result.status)
+  if (result.body.length === 0) return undefined as T
 
   try {
-    return JSON.parse(result.text) as T
+    return JSON.parse(result.body) as T
   } catch {
     throw new ApiError('서버 응답을 처리할 수 없습니다.', result.status)
   }
+}
+
+/**
+ * 바이트를 그대로 받는다(다시 듣기 wav). `<audio src>` 로는 Bearer 를 못 실어서 여기로 받고
+ * objectURL 로 튼다. 실패 응답은 `apiFetch` 와 같은 규칙으로 코드까지 파싱한다.
+ */
+export async function apiFetchBlob(path: string, options: RequestOptions = {}): Promise<Blob> {
+  const result = await sendAuthenticated<Blob | string>(path, options, (response) =>
+    response.ok ? response.blob() : response.text(),
+  )
+
+  if (!result.ok) throw parseError(typeof result.body === 'string' ? result.body : '', result.status)
+  return result.body as Blob
 }
 
 /**

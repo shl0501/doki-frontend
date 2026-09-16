@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { GuestGate } from '../../components/GuestGate'
 import { Icon } from '../../components/Icon'
+import { Sheet } from '../../components/Sheet'
 import { CallActionSheet } from '../../call/CallActionSheet'
 import { CallResultView, type CallOutcome } from '../../call/CallResultView'
 import { WardrobeSheet } from '../../call/WardrobeSheet'
@@ -12,13 +13,16 @@ import { RtcVoiceSession } from '../../call/rtc/rtcVoiceSession'
 import { SpeechActivity } from '../../call/rtc/speechActivity'
 import { peekAudioContext } from '../../call/rtc/audioContext'
 import { PROVISIONAL_SUBTITLE_ID, useCallTurn, type CallMessage } from '../../call/useCallTurn'
+import { useVoiceReplay } from '../../call/useVoiceReplay'
 import { voiceSessionHandoff } from '../../call/voiceSessionHandoff'
 import { callApi } from '../../api/callApi'
 import { characterApi } from '../../api/characterApi'
+import { conversationApi } from '../../api/conversationApi'
 import { ApiError } from '../../api/client'
-import type { CallAction, CallClips, CallStageOption } from '../../api/types'
+import type { CallAction, CallClips, CallStageOption, ConversationMessage } from '../../api/types'
 import { ACTION_PLAY_DELAY_MS, GIRLFRIEND_STAGE, TURN_WRAPUP_PROMPT_DELAY_MS } from '../../config/constants'
 import type { CallStage } from '../../domain/callStage'
+import { canReplay, replayAnchors, replaySource, type ReplaySource } from '../../domain/callTurnVoice'
 import { buildCallStageCatalog, type CallStageCatalog } from '../../domain/callStageCatalog'
 import { guestTurnLimit, stageBadgeText, turnLimit } from '../../domain/callMission'
 import { guestCallGate } from '../../domain/guestGates'
@@ -46,9 +50,9 @@ import './VideoCallPage.css'
  *  둘 다 `navigate(-1)` — 픽커로 돌아간다(iOS videoCallReturnScreen = .callStagePicker). 재도전·다음
  *  단계를 바로 잇기 위해서다. 새로고침으로 히스토리가 비었으면 픽커(직행이면 채팅)로 replace.
  *
- *  결과가 나오기 전의 나가기는 한 번 묻는다 — 도전권은 들어온 순간 이미 나갔다(iOS bb517df). 나가면
- *  서버에도 판을 닫으라고 알린다(`abandon`, iOS aa36697). 브라우저 뒤로가기(popstate)는 확인창을
- *  못 태운다 — README "웹이라서 다른 것".
+ *  미션 통화의 나가기는 한 번 묻는다 — 도전권은 들어온 순간 이미 나갔다(iOS bb517df). 나가면
+ *  서버에도 판을 닫으라고 알린다(`abandon`, iOS aa36697). 여자친구 자유 통화는 확인 없이
+ *  바로 끊는다. 브라우저 뒤로가기(popstate)는 확인창을 못 태운다 — README "웹이라서 다른 것".
  */
 type GuestBlock = { kind: 'calls'; limit: number } | { kind: 'turns'; limit: number }
 
@@ -85,6 +89,17 @@ export default function VideoCallPage() {
   const speech = useMemo(() => new SpeechActivity(), [])
 
   const [isConnected, setIsConnected] = useState(false)
+  /** 장식용 마이크 토글(iOS 패리티). 켜면 "말하는 중" 배지가 뜬다. */
+  const [micOn, setMicOn] = useState(false)
+  /**
+   * 스피커. 이 통화에만 사는 상태다(페이지가 통화마다 리마운트된다) — **음소거만** 한다.
+   * 회선은 Gain 0, 파일은 `<audio muted>`. 서버에 보내는 것도, 다시 듣기도 그대로다.
+   */
+  const [speakerOn, setSpeakerOn] = useState(true)
+
+  useEffect(() => {
+    voice.setSpeakerEnabled(speakerOn)
+  }, [speakerOn, voice])
 
   /* ------------------------------ 상태 ------------------------------ */
 
@@ -97,7 +112,10 @@ export default function VideoCallPage() {
   const [showSubtitle, setShowSubtitle] = useState(true)
   const [showActions, setShowActions] = useState(false)
   const [showTranscript, setShowTranscript] = useState(false)
+  const [historyExpanded, setHistoryExpanded] = useState(false)
   const [historyAtBottom, setHistoryAtBottom] = useState(true)
+  /** 여자친구 자유 통화의 지난 통화. 이번 통화 turn.messages 와 섞지 않는다. */
+  const [pastCallMessages, setPastCallMessages] = useState<CallMessage[]>([])
   const [input, setInput] = useState('')
   const [didConfess, setDidConfess] = useState(false)
   const [showConfessConfirm, setShowConfessConfirm] = useState(false)
@@ -137,7 +155,6 @@ export default function VideoCallPage() {
   const finishRef = useRef<(guess: boolean) => void>(() => {})
   const nextStageGeneration = useRef(0)
   const historyList = useRef<HTMLDivElement | null>(null)
-  const transcriptToggle = useRef<HTMLButtonElement>(null)
   const openedOpening = useRef(false)
 
   const maxTurns = turnLimit(remoteConfig.int)
@@ -200,9 +217,13 @@ export default function VideoCallPage() {
     stage: activeIndex,
     voice,
     speech,
+    speakerEnabled: speakerOn,
     onMoodChange,
     onReplyLanded,
   })
+
+  /** 지나간 대사 다시 듣기. 회선 밖 `<audio>` 라 살아 있는 회선은 건드리지 않는다. */
+  const replay = useVoiceReplay({ characterId: numericId, speech })
 
   useEffect(() => {
     usedTurnsRef.current = turn.usedTurns
@@ -283,11 +304,12 @@ export default function VideoCallPage() {
       .then((loaded) => {
         setClips(loaded)
         const idle = loaded.idle?.good ?? Object.values(loaded.idle ?? {}).flat()
-        // 감정 카탈로그는 수십 편이다. 전부 받지 않고 화면이 반복 재생할 idle만 예열한다.
-        // 실제 감정·말하기 클립은 서버 선택 결과를 받은 뒤 useCallTurn.fetchNow가 한 편만 받는다.
-        const background = idle
-          .map((clip) => clip.url)
-          .filter((url) => url && !callMediaCache.isCached(url))
+        const background = [
+          ...(loaded.reaction ?? []).map((clip) => clip.url),
+          ...idle.map((clip) => clip.url),
+          ...(loaded.speaking ?? []).map((clip) => clip.url),
+          ...(loaded.followup ?? []).map((clip) => clip.url),
+        ].filter((url) => url && !callMediaCache.isCached(url))
         callMediaCache.startDraining(background)
       })
       .catch(() => {})
@@ -296,6 +318,7 @@ export default function VideoCallPage() {
       .actions(numericId, stageIndex, controller.signal)
       .then((loaded) => {
         setActions(loaded)
+        callMediaCache.prefetch(loaded.map((action) => action.url))
       })
       .catch(() => {})
 
@@ -317,6 +340,28 @@ export default function VideoCallPage() {
     // turn.startOpening 은 안정적이지 않아도 한 번만 부르면 된다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [callState])
+
+  // 미션 통화는 이번 판만 보여 준다. 지난 이력을 불러오면 턴·오프닝이 섞인다.
+  // 이번 통화 id 가 있어야 직전 통화를 "안 끝난 통화"로 오인하지 않는다.
+  // abandon 은 call_end 를 남기지 않으므로, 추정으로 빼면 직전 통화가 사라진다.
+  useEffect(() => {
+    if (!isGirlfriend || !Number.isFinite(numericId) || callState !== 'ready') return
+    const currentCallID = callId.current
+    if (currentCallID == null) return
+    const controller = new AbortController()
+    void conversationApi
+      .messages(numericId, 30, controller.signal)
+      .then((rows) => {
+        const mapped = mapPastCallMessages(rows, currentCallID)
+        setPastCallMessages(mapped)
+        // 이번 통화 첫 마디가 오기 전에 목록이 비어 보이지 않게, 지난 이력이 있으면 펼친다.
+        if (mapped.length > 0) setHistoryExpanded(true)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPastCallMessages([])
+      })
+    return () => controller.abort()
+  }, [isGirlfriend, numericId, callState])
 
   /* ------------------------------ 정리 ------------------------------ */
 
@@ -378,25 +423,56 @@ export default function VideoCallPage() {
   const currentTurnMessages = useMemo<CallMessage[]>(() => {
     const ids = new Set(turn.turnMessageIds)
     const current = turn.messages.filter((message) => ids.has(message.id))
-    if (turn.provisionalSubtitle) current.push({ id: PROVISIONAL_SUBTITLE_ID, fromMe: false, text: turn.provisionalSubtitle })
+    if (turn.provisionalSubtitle)
+      current.push({ id: PROVISIONAL_SUBTITLE_ID, fromMe: false, text: turn.provisionalSubtitle, turnKey: -1 })
     return current
   }, [turn.messages, turn.turnMessageIds, turn.provisionalSubtitle])
 
-  /** 펼쳤을 때 — 이번 통화에서 나눈 말 전부. */
-  const expandedMessages = useMemo<CallMessage[]>(() => {
+  /** 펼쳤을 때 — 이번 통화에서 나눈 말. 지난 이력은 목록을 그릴 때만 앞에 붙인다. */
+  const currentCallHistoryMessages = useMemo<CallMessage[]>(() => {
     const all = [...turn.messages]
-    if (turn.provisionalSubtitle) all.push({ id: PROVISIONAL_SUBTITLE_ID, fromMe: false, text: turn.provisionalSubtitle })
+    if (turn.provisionalSubtitle)
+      all.push({ id: PROVISIONAL_SUBTITLE_ID, fromMe: false, text: turn.provisionalSubtitle, turnKey: -1 })
     return all
   }, [turn.messages, turn.provisionalSubtitle])
 
+  const expandedMessages = useMemo<CallMessage[]>(() => {
+    if (pastCallMessages.length === 0) return currentCallHistoryMessages
+    return [
+      ...pastCallMessages,
+      { id: PAST_CALL_DIVIDER_ID, fromMe: false, text: '이번 통화', kind: 'divider', turnKey: -1 },
+      ...currentCallHistoryMessages,
+    ]
+  }, [pastCallMessages, currentCallHistoryMessages])
+
+  /** 다시 듣기 버튼이 붙는 자리 — 턴마다 마지막 캐릭터 문장 하나. */
+  const anchors = useMemo(() => replayAnchors(turn.messages), [turn.messages])
+  const replayGate = {
+    isSending: turn.isSending,
+    isOpening: turn.isOpening,
+    subtitlePresenting: turn.subtitlePresenting,
+    speaking: replay.speaking,
+  }
+  /** 이 버블의 소리를 지금 누를 수 있는가 + 눌렀을 때 무엇을 할지. */
+  const replayFor = (message: CallMessage): { source: ReplaySource | null; disabled: boolean; active: boolean } => {
+    const source = anchors.has(message.id) ? replaySource(turn.voiceTurns[message.turnKey]) : null
+    return {
+      source,
+      disabled: !canReplay(source, replayGate),
+      active: replay.active?.turnKey === message.turnKey,
+    }
+  }
+
   const latest = currentTurnMessages[currentTurnMessages.length - 1] ?? null
+  const latestReplay = latest ? replayFor(latest) : { source: null, disabled: true, active: false }
+  const canExpandHistory = pastCallMessages.length > 0 || currentCallHistoryMessages.length > 1
 
   // 펼친 목록은 맨 아래에 붙어 있을 때만 따라간다. 위로 올려 읽는 중이면 밀어내지 않는다.
   useEffect(() => {
     const node = historyList.current
-    if (!node || !showTranscript || !historyAtBottom) return
+    if (!node || !historyExpanded || !historyAtBottom) return
     node.scrollTop = node.scrollHeight
-  }, [showTranscript, historyAtBottom, expandedMessages])
+  }, [historyExpanded, historyAtBottom, expandedMessages])
 
   const showsWardrobeButton = isGirlfriend && wardrobe.filter((option) => option.unlocked ?? true).length > 1
 
@@ -479,6 +555,7 @@ export default function VideoCallPage() {
     setWrappingUp(false)
     wrappingUpRef.current = false
     turn.stopSpeech()
+    replay.stop()
     voice.close()
     // turn.stopSpeech 는 안정적이지 않지만 result 변화에만 반응하면 된다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -508,8 +585,10 @@ export default function VideoCallPage() {
     const text = input
     setInput('')
     if (isGuest) guestCallGate.spend()
+    // 다시 듣던 소리는 새 턴과 겹치면 안 된다 — 회선은 turn.send 안의 stopSpeech 가 맡는다.
+    replay.stop()
     void turn.send(text)
-  }, [canSend, guestLimit, input, isGuest, turn])
+  }, [canSend, guestLimit, input, isGuest, replay, turn])
 
   /** 재도전 — 턴과 고백 기록을 비우고 새 통화 세션으로 처음부터 다시(오프닝도 다시). */
   const restart = useCallback(() => {
@@ -567,10 +646,15 @@ export default function VideoCallPage() {
         setMood('good')
         setCacheGeneration((v) => v + 1)
 
-        const rest = idles.slice(1).filter((url) => url && !callMediaCache.isCached(url))
+        const rest = [
+          ...(loaded.speaking ?? []).map((clip) => clip.url),
+          ...idles.slice(1),
+          ...(loaded.followup ?? []).map((clip) => clip.url),
+        ].filter((url) => url && !callMediaCache.isCached(url))
         callMediaCache.startDraining(rest)
         const acts = await callApi.actions(numericId, index).catch(() => [] as CallAction[])
         setActions(acts)
+        callMediaCache.prefetch(acts.map((action) => action.url))
       })()
     },
     [activeIndex, numericId, wardrobe, wardrobeCatalog],
@@ -587,211 +671,212 @@ export default function VideoCallPage() {
 
   const badgeText = stageBadgeText(activeStage, memberStage)
 
-  /* ------------------------------ 웹 통화 무대 ------------------------------ */
-  const connectionLabel = callState === 'error'
-    ? '연결 확인이 필요해요'
-    : callState === 'starting'
-      ? '통화 준비 중'
-      : isConnected ? '음성 연결됨' : '음성 연결 중'
-  const closeTranscript = () => {
-    setShowTranscript(false)
-    transcriptToggle.current?.focus({ preventScroll: true })
-  }
+  /* ------------------------------ 렌더 ------------------------------ */
 
   return (
-    <div className="videocall">
+    <div className="videocall" data-theme="dark">
+      <CallVideoStage
+        posterUrl={posterUrl}
+        idleUrls={idleUrls}
+        overlayUrl={turn.overlay?.url ?? null}
+        overlayPlaying={turn.overlay?.playing ?? false}
+        overlayRate={turn.overlay?.rate ?? 1}
+        muted
+        onOverlayEnded={turn.handleOverlayEnded}
+      />
+
+      <div className="videocall__top-scrim" />
+
       <header className="videocall__header">
         <button
           type="button"
-          className="videocall__back"
+          className="videocall__round"
           aria-label="뒤로"
           onClick={() => {
-            if (result === null) setShowLeaveConfirm(true)
+            // 미션 통화는 나가면 이번 도전이 끝나므로 한 번 묻는다.
+            // 여자친구 자유 통화는 도전권이 아니라 그냥 전화라서 확인 없이 바로 끊는다.
+            if (result === null && isGirlfriend) leaveWithoutSettling()
+            else if (result === null) setShowLeaveConfirm(true)
             else goBackFromCall()
           }}
         >
-          <Icon name="chevron_left" size={22} />
+          <Icon name="chevron_left" size={16} bold />
         </button>
-        <div className="videocall__identity">
-          <h1>{name || '영상통화'}</h1>
-          <span className={'videocall__connection' + (callState === 'ready' && isConnected ? ' is-connected' : '')} role="status">
-            <i aria-hidden="true" />{connectionLabel}
-          </span>
-        </div>
-        {!isGirlfriend && (
-          <div className="videocall__mission">
-            <span>{badgeText}</span>
-            <strong className={remainingTurns <= 3 ? 'is-warning' : undefined}>
-              {Math.min(usedTurns, maxTurns)}<small> / {maxTurns}턴</small>
-            </strong>
+
+        <div className="spacer" />
+
+        {/* 스테이지 표기는 오버레이로 화면 정중앙에 세운다 — 좌우 버튼 폭이 달라 spacer 로는 가운데가 아니었다(iOS bb517df). */}
+        {isGirlfriend ? (
+          <span className="videocall__name videocall__center truncate">{name}</span>
+        ) : (
+          <div className="videocall__mission videocall__center">
+            <span className="videocall__mission-badge">{badgeText}</span>
+            <span className={`videocall__turn-text${remainingTurns <= 3 ? ' is-warning' : ''}`}>
+              {Math.min(usedTurns, maxTurns)}/{maxTurns}
+            </span>
           </div>
         )}
-        <button
-          type="button"
-          className="videocall__end"
-          aria-label="통화 종료"
-          onClick={() => {
-            if (result === null) setShowLeaveConfirm(true)
-            else goBackFromCall()
-          }}
-        >
-          <Icon name="call_end" size={20} filled /><span>통화 종료</span>
-        </button>
+
+        {!isGirlfriend && (
+          <button
+            type="button"
+            className={`videocall__confess${canConfess ? ' is-on' : ''}${canConfess && turnsExhausted ? ' is-urgent' : ''}`}
+            disabled={!canConfess}
+            onClick={onConfessTap}
+          >
+            <Icon name="favorite" size={11} filled bold />
+            고백하기
+          </button>
+        )}
       </header>
 
-      <div className="videocall__workspace">
-        <section className="videocall__stage" aria-label="캐릭터 영상" data-theme="dark">
-          {posterUrl && <div className="videocall__ambient" aria-hidden="true"><img src={posterUrl} alt="" /></div>}
-          <CallVideoStage
-            posterUrl={posterUrl}
-            idleUrls={idleUrls}
-            overlayUrl={turn.overlay?.url ?? null}
-            overlayPlaying={turn.overlay?.playing ?? false}
-            overlayRate={turn.overlay?.rate ?? 1}
-            muted
-            onOverlayEnded={turn.handleOverlayEnded}
-          />
-          {showSubtitle && latest && (
-            <div className="videocall__subtitles">
-              <SubtitleBubble
-                key={latest.id}
-                message={latest}
-                name={name}
-                onTap={() => { setShowTranscript(true); setHistoryAtBottom(true) }}
-              />
-            </div>
-          )}
-        </section>
-        {showTranscript && (
-          <aside
-            className="videocall__transcript"
-            id="call-transcript"
-            aria-label="이번 통화 대화 내용"
-            onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closeTranscript() } }}
-          >
-            <div className="videocall__transcript-head">
-              <div><p>THIS CALL</p><h2>대화 내용</h2></div>
-              <button type="button" aria-label="대화 내용 닫기" onClick={closeTranscript}><Icon name="close" size={20} /></button>
-            </div>
-            <div
-              className="videocall__transcript-list"
-              ref={historyList}
-              onScroll={(event) => {
-                const node = event.currentTarget
-                setHistoryAtBottom(node.scrollTop + node.clientHeight >= node.scrollHeight - 24)
-              }}
-            >
-              {expandedMessages.length === 0 ? (
-                <div className="videocall__transcript-empty"><Icon name="chat_bubble_outline" size={28} /><p>통화 중 나눈 이야기가<br />여기에 쌓여요.</p></div>
-              ) : expandedMessages.map((message) => (
-                <div key={message.id} className="videocall__transcript-row">
-                  <strong className={message.fromMe ? 'is-mine' : undefined}>{message.fromMe ? '나' : name}</strong>
-                  <span>{message.text}</span>
-                </div>
-              ))}
-              {!historyAtBottom && (
-                <button type="button" className="videocall__chatlog-bottom" aria-label="최신 대화로" onClick={() => {
-                  const node = historyList.current
-                  if (node) node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' })
-                  setHistoryAtBottom(true)
-                }}><Icon name="arrow_downward" size={18} /></button>
-              )}
-            </div>
-          </aside>
+      <div className="videocall__bottom">
+        {showSubtitle && (latest || pastCallMessages.length > 0) && (
+          <div className="videocall__chatlog">
+            {canExpandHistory && (
+              <button
+                type="button"
+                className="videocall__chatlog-toggle"
+                aria-label={historyExpanded ? '이번 턴 대화 접기' : '이번 턴 대화 펼치기'}
+                onClick={() => setHistoryExpanded((value) => !value)}
+              >
+                <span>
+                  <Icon name={historyExpanded ? 'keyboard_arrow_down' : 'keyboard_arrow_up'} size={9} bold />
+                </span>
+              </button>
+            )}
+
+            {historyExpanded && canExpandHistory ? (
+              <div
+                className="videocall__chatlog-scroll"
+                ref={historyList}
+                onScroll={(event) => {
+                  const node = event.currentTarget
+                  // 24px 는 손가락이 살짝 떨려도 붙어 있는 것으로 봐 주는 여유다.
+                  setHistoryAtBottom(node.scrollTop + node.clientHeight >= node.scrollHeight - 24)
+                }}
+              >
+                {expandedMessages.map((message) =>
+                  message.kind === "divider" ? (
+                    <div key={message.id} className="videocall__history-divider">
+                      {message.text}
+                    </div>
+                  ) : (
+                    <SubtitleBubble key={message.id} message={message} name={name} onTap={() => setHistoryExpanded(false)} />
+                  ),
+                )}
+                {!historyAtBottom && (
+                  <button
+                    type="button"
+                    className="videocall__chatlog-bottom"
+                    aria-label="맨 아래로"
+                    onClick={() => {
+                      const node = historyList.current
+                      if (node) node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' })
+                      setHistoryAtBottom(true)
+                    }}
+                  >
+                    <Icon name="arrow_downward" size={11} bold />
+                  </button>
+                )}
+              </div>
+            ) : latest ? (
+              // 말이 바뀔 때마다 갈아 끼운다. 밀려 올라가면 자막이 아니라 로그로 읽힌다.
+              // 다시 듣기는 버블 **바깥**에 둔다 — 버블 자체가 펼치기 버튼이라 안에 넣으면 못 누른다.
+              <div className="videocall__latest">
+                <SubtitleBubble
+                  key={latest.id}
+                  message={latest}
+                  name={name}
+                  onTap={() => canExpandHistory && setHistoryExpanded(true)}
+                />
+                {latestReplay.source && (
+                  <ReplayButton
+                    active={latestReplay.active}
+                    disabled={latestReplay.disabled}
+                    onClick={() =>
+                      latestReplay.active
+                        ? replay.stop()
+                        : latestReplay.source && replay.play(latest.turnKey, latestReplay.source)
+                    }
+                  />
+                )}
+              </div>
+            ) : null}
+          </div>
         )}
-      </div>
 
-      <footer className="videocall__dock">
-      {turn.errorMessage && !callError && (
-        <div className="videocall__error" role="alert">
-          <span>{turn.errorMessage}</span>
-          <button type="button" onClick={turn.clearError}>
-            확인
+        {micOn && (
+          <div className="videocall__speaking">
+            <Icon name="graphic_eq" size={11} filled bold />
+            말하는 중
+          </div>
+        )}
+
+        <div className="videocall__input-row">
+          <button
+            type="button"
+            className="videocall__round videocall__round--lg"
+            aria-label={showSubtitle ? '자막 끄기' : '자막 켜기'}
+            onClick={() => setShowSubtitle((value) => !value)}
+          >
+            <Icon name="closed_caption" size={16} filled={showSubtitle} bold />
           </button>
-        </div>
-      )}
-
-      {callError && (
-        <div className="videocall__error" role="alert">
-          <span>
-            {callError === 'start'
-              ? '통화를 시작하지 못했어요. 다시 시도해 주세요.'
-              : '결과 저장에 실패했어요. 다시 시도하면 같은 통화를 안전하게 정산해요.'}
-          </span>
-          {/* 시작 실패에는 "나가기"도 준다 — 재시도만 있으면 갇힌다(iOS callRecovery == .start). */}
-          {callError === 'start' && (
-            <button type="button" onClick={() => goBackFromCall()}>
-              나가기
+          <button
+            type="button"
+            className={`videocall__round videocall__round--lg${micOn ? ' is-on' : ''}`}
+            aria-label={micOn ? '마이크 끄기' : '마이크 켜기'}
+            onClick={() => setMicOn((value) => !value)}
+          >
+            <Icon name={micOn ? 'mic' : 'mic_off'} size={16} filled bold />
+          </button>
+          <button
+            type="button"
+            className={`videocall__round videocall__round--lg${speakerOn ? '' : ' is-off'}`}
+            aria-label={speakerOn ? '스피커 끄기' : '스피커 켜기'}
+            // 음소거만 — 회선·서버·다시 듣기는 건드리지 않는다(끊으면 되돌릴 수 없다).
+            onClick={() => setSpeakerOn((value) => !value)}
+          >
+            <Icon name={speakerOn ? 'volume_up' : 'volume_off'} size={16} filled bold />
+          </button>
+          <button
+            type="button"
+            className={`videocall__round videocall__round--lg${turn.actionLoading ? ' is-loading' : ''}`}
+            aria-label="행동"
+            onClick={() => setShowActions(true)}
+          >
+            <Icon name="auto_fix_high" size={16} filled bold />
+          </button>
+          {showsWardrobeButton && (
+            <button
+              type="button"
+              className="videocall__round videocall__round--lg"
+              aria-label="갈아입기"
+              onClick={() => setShowWardrobe(true)}
+            >
+              <Icon name="apparel" size={16} filled bold />
             </button>
           )}
           <button
             type="button"
-            onClick={() => {
-              if (callError === 'start') {
-                setCallError(null)
-                void startCallSession().then((ok) => {
-                  if (ok) {
-                    openedOpening.current = false
-                  }
-                })
-              } else {
-                finishConversation(didConfessRef.current)
-              }
-            }}
+            className="videocall__round videocall__round--lg"
+            aria-label="대화 내용"
+            onClick={() => setShowTranscript(true)}
           >
-            다시 시도
+            <Icon name="chat" size={16} filled bold />
           </button>
-        </div>
-      )}
-        <div className="videocall__toolbar">
-          <div className="videocall__tools" role="group" aria-label="통화 도구">
-            <button type="button" className="videocall__tool" aria-label={showSubtitle ? '자막 끄기' : '자막 켜기'} aria-pressed={showSubtitle} onClick={() => setShowSubtitle((value) => !value)}>
-              <Icon name="closed_caption" size={21} filled={showSubtitle} /><span>자막</span>
-            </button>
-            <button type="button" className={'videocall__tool' + (turn.actionLoading ? ' is-loading' : '')} aria-label="행동" onClick={() => setShowActions(true)}>
-              <Icon name="auto_fix_high" size={21} /><span>행동</span>
-            </button>
-            {showsWardrobeButton && (
-              <button type="button" className="videocall__tool" aria-label="갈아입기" onClick={() => setShowWardrobe(true)}>
-                <Icon name="apparel" size={21} /><span>옷장</span>
-              </button>
-            )}
-            <button
-              type="button"
-              ref={transcriptToggle}
-              className="videocall__tool"
-              aria-label="대화 내용"
-              aria-expanded={showTranscript}
-              aria-controls="call-transcript"
-              onClick={() => { setShowTranscript((value) => !value); setHistoryAtBottom(true) }}
-            >
-              <Icon name="chat" size={21} /><span>대화</span>
-            </button>
-          </div>
-          {!isGirlfriend && (
-            <button
-              type="button"
-              className={'videocall__confess' + (canConfess ? ' is-on' : '')}
-              disabled={!canConfess}
-              onClick={onConfessTap}
-            >
-              <Icon name="favorite" size={17} filled />고백하기
-            </button>
-          )}
-        </div>
-        <div className="videocall__input-row">
+
           <textarea
             className="videocall__input"
-            aria-label="통화 메시지"
             value={input}
             rows={1}
-            disabled={turnsExhausted || callState !== 'ready' || isFinishing || didConfess}
+            disabled={turnsExhausted}
             placeholder={
               turnsExhausted
-                ? maxTurns + '턴을 모두 썼어요'
-                : callState !== 'ready'
-                  ? '통화가 연결되면 메시지를 보낼 수 있어요'
-                  : turn.isOpening ? '첫 마디를 듣는 중...' : '하고 싶은 말을 입력해보세요'
+                ? `${maxTurns}턴을 모두 썼어요 · 고백만 남았어요`
+                : turn.isOpening
+                  ? '첫 마디를 듣는 중...'
+                  : '메시지 입력...'
             }
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
@@ -801,15 +886,48 @@ export default function VideoCallPage() {
               }
             }}
           />
-          <button type="button" className={'videocall__send' + (canSend ? ' is-on' : '')} aria-label="보내기" disabled={!canSend} onClick={send}>
-            {turn.isSending ? <div className="spinner" /> : <Icon name="arrow_upward" size={20} />}
+
+          <button type="button" className={`videocall__send${canSend ? ' is-on' : ''}`} aria-label="보내기" disabled={!canSend} onClick={send}>
+            {turn.isSending ? <div className="spinner" /> : <Icon name="arrow_upward" size={14} bold />}
           </button>
         </div>
-        <p className="videocall__input-hint">Enter로 전송 <span>·</span> Shift + Enter로 줄바꿈</p>
-      </footer>
+      </div>
 
       <CallActionSheet open={showActions} actions={actions} onClose={() => setShowActions(false)} onPick={pickAction} />
+
       <WardrobeSheet open={showWardrobe} stages={wardrobe} current={activeIndex} onClose={() => setShowWardrobe(false)} onPick={changeStage} />
+
+      {/* 통화 중 나눈 대화 전체 (iOS transcriptSheet) */}
+      <Sheet open={showTranscript} onClose={() => setShowTranscript(false)} detent="large" tone="dark">
+        <div className="videocall__transcript">
+          <div className="videocall__transcript-head">
+            <h2>대화 내용</h2>
+            <span>
+              {usedTurns}/{maxTurns}턴
+            </span>
+          </div>
+          <div className="videocall__transcript-list">
+            {turn.messages.map((message) => {
+              const { source, disabled, active } = replayFor(message)
+              return (
+                <div key={message.id} className="videocall__transcript-row">
+                  <strong className={message.fromMe ? 'is-mine' : undefined}>
+                    {message.fromMe ? '나' : name}
+                    {source && (
+                      <ReplayButton
+                        active={active}
+                        disabled={disabled}
+                        onClick={() => (active ? replay.stop() : replay.play(message.turnKey, source))}
+                      />
+                    )}
+                  </strong>
+                  <span>{message.text}</span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </Sheet>
 
       <ConfirmDialog
         open={showConfessConfirm}
@@ -915,8 +1033,76 @@ export default function VideoCallPage() {
         />
       )}
 
+      {turn.errorMessage && !callError && (
+        <div className="videocall__error" role="alert">
+          <span>{turn.errorMessage}</span>
+          <button type="button" onClick={turn.clearError}>
+            확인
+          </button>
+        </div>
+      )}
 
+      {/* 다시 듣기 실패는 통화 자체와 무관하다 — 통화 오류가 떠 있으면 그쪽이 먼저다. */}
+      {replay.error && !turn.errorMessage && !callError && (
+        <div className="videocall__error" role="alert">
+          <span>{replay.error}</span>
+          <button type="button" onClick={replay.stop}>
+            확인
+          </button>
+        </div>
+      )}
+
+      {callError && (
+        <div className="videocall__error" role="alert">
+          <span>
+            {callError === 'start'
+              ? '통화를 시작하지 못했어요. 다시 시도해 주세요.'
+              : '결과 저장에 실패했어요. 다시 시도하면 같은 통화를 안전하게 정산해요.'}
+          </span>
+          {/* 시작 실패에는 "나가기"도 준다 — 재시도만 있으면 갇힌다(iOS callRecovery == .start). */}
+          {callError === 'start' && (
+            <button type="button" onClick={() => goBackFromCall()}>
+              나가기
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (callError === 'start') {
+                setCallError(null)
+                void startCallSession().then((ok) => {
+                  if (ok) {
+                    openedOpening.current = false
+                  }
+                })
+              } else {
+                finishConversation(didConfessRef.current)
+              }
+            }}
+          >
+            다시 시도
+          </button>
+        </div>
+      )}
     </div>
+  )
+}
+
+/**
+ * 다시 듣기 — 이 턴의 소리를 회선 밖에서 다시 튼다. 재생 중이면 같은 자리가 중지 버튼이다.
+ * 자막 버블 안에 넣지 않는다(버블이 이미 버튼이다).
+ */
+function ReplayButton({ active, disabled, onClick }: { active: boolean; disabled: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className={`videocall__replay${active ? ' is-active' : ''}`}
+      aria-label={active ? '재생 중지' : '다시 듣기'}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <Icon name={active ? 'stop_circle' : 'replay'} size={14} bold />
+    </button>
   )
 }
 
@@ -930,4 +1116,42 @@ function SubtitleBubble({ message, name, onTap }: { message: CallMessage; name: 
       </span>
     </button>
   )
+}
+
+
+const PAST_CALL_DIVIDER_ID = -3
+
+/** call_id 있는 행만 통화 이력으로 옮긴다. 사진은 빼고, 시작/끝 마커는 구분선으로 둔다.
+ *  제외는 이번 통화 id 로만 한다. abandon 은 call_end 를 안 남기므로 열린 통화를 추정하면
+ *  직전 통화가 통째로 빠진다. 종료 마커가 없어도 다음 "통화 시작"으로 경계가 보인다. */
+function mapPastCallMessages(rows: ConversationMessage[], excludingCallID: number): CallMessage[] {
+  let nextID = -100
+  const mapped: CallMessage[] = []
+  for (const row of rows) {
+    if (row.call_id == null || row.call_id === excludingCallID) continue
+    if (row.message_type === "photo" || row.photo) continue
+
+    if (row.message_type === "call_start" || row.message_type === "call_end") {
+      mapped.push({ id: nextID, fromMe: false, text: markerText(row), kind: "divider", turnKey: -1 })
+      nextID -= 1
+      continue
+    }
+
+    const content = row.content?.trim()
+    if (!content) continue
+    const fromMe = row.role === "member" || row.role === "user"
+    mapped.push({ id: nextID, fromMe, text: content, kind: "call", turnKey: -1 })
+    nextID -= 1
+  }
+  return mapped
+}
+
+function markerText(row: ConversationMessage): string {
+  const label = row.message_type === "call_end" ? "통화 종료" : "통화 시작"
+  if (!row.created_at) return label
+  const date = new Date(row.created_at)
+  if (Number.isNaN(date.getTime())) return label
+  const hh = String(date.getHours()).padStart(2, "0")
+  const mm = String(date.getMinutes()).padStart(2, "0")
+  return hh + ":" + mm + " " + label
 }

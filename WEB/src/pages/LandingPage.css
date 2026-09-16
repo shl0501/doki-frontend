@@ -146,12 +146,8 @@
   cursor: grab;
 }
 
-.lp-promos__track.is-dragging,
-.lp-promos__track.is-jumping {
-  transition: none;
-}
-
 .lp-promos__track.is-dragging {
+  transition: none;
   cursor: grabbing;
 }
 
@@ -716,29 +712,7 @@
   color: var(--secondary-text);
 }
 
-.lp-foot {
-  margin-top: 20px;
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 12px;
-  color: var(--secondary-text);
-}
-
-.lp-foot a:hover {
-  color: var(--primary-text);
-}
-
-.lp-foot__links {
-  display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-/*
- * 사업자 필수정보. 읽히는 게 목적이라 장식을 넣지 않는다.
- * 좁은 화면에서는 한 줄에 하나씩, 넓으면 두 줄로 접힌다 — 심사자가 한눈에 대조한다.
- */
+/* KCP 본인확인 심사자가 로그인 없이 확인하는 사업자 필수정보. */
 .lp-biz {
   margin: 22px 0 0;
   display: flex;
@@ -763,14 +737,22 @@
   margin: 0;
 }
 
+.lp-foot {
+  margin-top: 20px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--secondary-text);
+}
+
+.lp-foot a:hover {
+  color: var(--primary-text);
+}
+
 @media (max-width: 560px) {
   .lp-biz > div {
     width: 100%;
-  }
-
-  .lp-foot {
-    flex-direction: column;
-    gap: 8px;
   }
 }
 
@@ -892,6 +874,53 @@
   text-overflow: ellipsis;
 }
 
+/* ---------------- 하단 탭바 (좁은 화면) ---------------- */
+
+/*
+ * 앱의 BottomTabBar 와 같은 탭 구성(`appNavigation.ts`)이다. 예전에는 이 자리에
+ * "앱 열기" 버튼 하나가 있었는데, 그러면 랜딩과 앱이 문 하나로 갈린다. 레퍼런스
+ * 셋 다 그 문이 없다 — 탭이 곧 입구고, 누르는 순간 게스트 세션이 발급된다.
+ */
+.lp-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  height: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: color-mix(in srgb, var(--background) 90%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid var(--border);
+}
+
+.lp-tabbar__item {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--secondary-text);
+}
+
+.lp-tabbar__item:disabled {
+  opacity: 0.5;
+}
+
+.lp-tabbar__item:hover:not(:disabled) {
+  color: var(--primary-text);
+}
+
+/* 홈 탭은 이 화면 자체라 항상 켜져 있다. */
+.lp-tabbar__item[aria-current='page'] {
+  color: var(--primary-text);
+}
+
 /* ---------------- 반응형 ---------------- */
 
 @media (min-width: 640px) {
@@ -938,7 +967,8 @@
 
 /* 사이드바가 서는 폭. 상단바와 탭바는 사이드바가 그 일을 대신하므로 사라진다. */
 @media (min-width: 1024px) {
-  .lp-bar {
+  .lp-bar,
+  .lp-tabbar {
     display: none;
   }
 
