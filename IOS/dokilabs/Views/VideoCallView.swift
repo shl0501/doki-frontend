@@ -310,13 +310,14 @@ struct VideoCallView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
-                // 임시 현장 진단. 앱 로그가 수집되지 않아 마이크 입력 경로를 화면에서
-                // 직접 가른다. 정상 동작을 확인하면 제거한다.
+                #if DEBUG
+                // 개발 빌드에서만 마이크 입력 경로를 화면으로 확인한다.
                 Text("MIC tap \(gate.inputFrames) · peak \(Int(gate.inputPeak)) · \(gate.open ? "OPEN" : "CLOSED")")
                     .font(.system(size: 10, weight: .medium, design: .monospaced))
                     .foregroundStyle(gate.inputFrames == 0 ? .red : .yellow)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 6)
+                #endif
 
                 HStack(spacing: 8) {
                     stageHint
