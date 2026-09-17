@@ -134,6 +134,20 @@ tick                               0.1s   판정 주기
 캐릭터 목소리가 저 혼자 전송된다       → 이 값을 올린다
 ```
 
+## 2026-09-17 · 실행 중 크래시 — 캡처 탭 중복 설치
+
+- 크래시 위치는 `CallAudioDevice.installCaptureTap()`의 `installTap(onBus: 0)`이었다.
+  AVFAudio가 Objective-C 예외를 던져 WebRTC worker thread에서 `SIGABRT`로 종료됐다.
+- `beginMonitoring()`이 VAD용 입력 탭을 설치해 캡처 엔진을 돌리는 동안,
+  `initializeRecording()`도 같은 bus 0 탭을 제거·재설치했다. 두 함수는 각각 메인과
+  WebRTC worker에서 올 수 있는데 상태와 AVAudioEngine 조작에 직렬화가 없었다.
+- 재생 전용 `engine`의 구성 변경 콜백도 별도 `captureEngine`의 탭을 재설치하고 있었다.
+  서로 다른 엔진인데 함께 탭이 사라진다는 전제가 잘못됐다.
+- 수정: VAD와 WebRTC가 입력 탭 하나를 공유한다. `captureTapInstalled`로 설치 여부를
+  추적하고, 설치·제거·캡처 엔진 시작/종료를 `NSRecursiveLock`으로 직렬화했다. 재생
+  엔진 구성 변경 시 캡처 탭을 건드리는 코드와 실행 중인 캡처 엔진에 `start()`를 다시
+  호출하는 경로도 제거했다.
+
 ### 죽은 코드를 하나 지웠다
 
 `toggleDictation()` — 버튼이 음소거가 되면서 부르는 곳이 없어졌다.

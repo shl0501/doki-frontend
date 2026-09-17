@@ -41,6 +41,11 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
 
     private var captureFormat: AVAudioFormat?
     private var converter: AVAudioConverter?
+    /// 캡처 엔진과 입력 탭은 메인(VAD), WebRTC worker, 설정 변경 콜백에서 만진다.
+    /// AVAudioEngine 은 같은 bus 의 탭을 동시에 교체하면 NSException 으로 abort 하므로
+    /// 설치·제거·시작·종료를 반드시 이 락 안에서 직렬화한다.
+    private let captureLifecycleLock = NSRecursiveLock()
+    private var captureTapInstalled = false
     private var recordingInitialized = false
     private var recording = false
     /// 통화 내내 마이크를 **듣기만** 하는 중인가.
@@ -185,15 +190,10 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
         if let node = sourceNode, let format = renderFormat {
             engine.connect(node, to: engine.mainMixerNode, format: format)
         }
-        // 입력 탭도 함께 사라진다. 녹음 중이었다면 다시 건다 — 이걸 빠뜨리면
-        // 립싱크가 뜬 순간부터 받아쓰기가 조용히 죽는다.
-        if recordingInitialized {
-            installCaptureTap()
-            if recording, !captureEngine.isRunning {
-                captureEngine.prepare()
-                try? captureEngine.start()
-            }
-        }
+        // `engine` 은 재생 전용이고 입력 탭은 별도 `captureEngine` 에 있다. 재생 엔진의
+        // 구성 변경 때 캡처 탭을 다시 걸면 WebRTC worker 의 녹음 초기화와 경합해
+        // `InstallTapOnNode` 가 NSException 으로 앱을 abort 한다. 캡처 수명주기는 아래
+        // 전용 락과 단일 탭 상태가 관리한다.
         guard !engine.isRunning else { return }
         _ = startEngineIfNeeded()
     }
@@ -225,6 +225,8 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
     var isRecordingInitialized: Bool { recordingInitialized }
 
     func initializeRecording() -> Bool {
+        captureLifecycleLock.lock()
+        defer { captureLifecycleLock.unlock() }
         guard initialized, !recordingInitialized else { return recordingInitialized }
 
         configureSession()
@@ -258,20 +260,32 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
     }
 
     private func installCaptureTap() {
+        // 호출자는 `captureLifecycleLock` 을 잡고 있다. VAD 감시와 WebRTC 녹음은 같은
+        // 탭을 공유한다. 이미 설치됐다면 실행 중인 탭을 제거·재설치하지 않는다.
+        guard !captureTapInstalled else { return }
         let input = captureEngine.inputNode
         let native = input.outputFormat(forBus: 0)
         guard native.sampleRate > 0 else { return }
-        input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 1024, format: native) { [weak self] buffer, _ in
             self?.deliver(buffer)
         }
+        captureTapInstalled = true
         NSLog("[mic] 입력 탭 설치 %.0fHz", native.sampleRate)
+    }
+
+    /// 설치한 탭이 있을 때만 제거한다. `removeTap` 자체를 중복 호출하는 경합도 막는다.
+    private func removeCaptureTap() {
+        guard captureTapInstalled else { return }
+        captureEngine.inputNode.removeTap(onBus: 0)
+        captureTapInstalled = false
     }
 
     // MARK: - 듣기만 하는 경로
 
     /// 통화가 서면 부른다. 탭을 걸고 캡처 엔진을 돌린다 — 보내지는 않는다.
     func beginMonitoring() {
+        captureLifecycleLock.lock()
+        defer { captureLifecycleLock.unlock() }
         guard !monitoring else { return }
         configureSession()
         installCaptureTap()
@@ -290,10 +304,12 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
 
     /// 통화가 끝나면 부른다. WebRTC 가 아직 녹음 중이면 엔진은 두고 표시만 내린다.
     func endMonitoring() {
+        captureLifecycleLock.lock()
+        defer { captureLifecycleLock.unlock() }
         guard monitoring else { return }
         monitoring = false
         guard !recording, !recordingInitialized else { return }
-        captureEngine.inputNode.removeTap(onBus: 0)
+        removeCaptureTap()
         if captureEngine.isRunning { captureEngine.stop() }
         teardownEngineIfIdle()
         NSLog("[mic] 감시 끝")
@@ -302,13 +318,17 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
     var isRecording: Bool { recording }
 
     func startRecording() -> Bool {
+        captureLifecycleLock.lock()
+        defer { captureLifecycleLock.unlock() }
         guard recordingInitialized, !recording else { return recording }
-        do {
-            captureEngine.prepare()
-            try captureEngine.start()
-        } catch {
-            NSLog("[mic] 캡처 엔진 시작 실패 %@", error.localizedDescription)
-            return false
+        if !captureEngine.isRunning {
+            do {
+                captureEngine.prepare()
+                try captureEngine.start()
+            } catch {
+                NSLog("[mic] 캡처 엔진 시작 실패 %@", error.localizedDescription)
+                return false
+            }
         }
         recording = true
         NSLog("[mic] startRecording")
@@ -316,6 +336,8 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
     }
 
     func stopRecording() -> Bool {
+        captureLifecycleLock.lock()
+        defer { captureLifecycleLock.unlock() }
         guard recording || recordingInitialized else { return true }
         recording = false
         recordingInitialized = false
@@ -324,7 +346,7 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
         // 듣기만 하는 중이면 탭과 엔진은 그대로 둔다. 여기서 걷으면 다음 발화를
         // 감지할 귀가 사라져 받아쓰기가 한 번 돌고 영영 멈춘다.
         guard !monitoring else { return true }
-        captureEngine.inputNode.removeTap(onBus: 0)
+        removeCaptureTap()
         if captureEngine.isRunning { captureEngine.stop() }
         teardownEngineIfIdle()
         return true
