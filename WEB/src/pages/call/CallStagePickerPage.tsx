@@ -45,7 +45,7 @@ export default function CallStagePickerPage() {
   const [options, setOptions] = useState<CallStageOption[]>([])
   const [name, setName] = useState('')
   const [posterUrl, setPosterUrl] = useState<string | null>(null)
-  /** 도전 단계의 미리보기 영상. 다른 단계는 사진으로 둔다. */
+  /** 단계별 미리보기 영상. 실제 video 요소는 가운데 선택된 카드 하나에만 만든다. */
   const [clipUrls, setClipUrls] = useState<Record<number, string>>({})
   const [cacheGeneration, setCacheGeneration] = useState(0)
   const [storyStage, setStoryStage] = useState<CallStage | null>(null)
@@ -83,15 +83,16 @@ export default function CallStagePickerPage() {
           loaded.firstPlayable ?? [...loaded.stages].reverse().find((stage) => stage.isUnlocked) ?? loaded.stages[0] ?? null
         setCenteredIndex(start?.index ?? null)
 
-        // 영상은 도전 단계 하나만. 미리보기가 없으면 1단계에 한해 프로필 영상으로 대신한다.
+        // 서버가 준 단계별 미리보기 주소는 모두 보관한다. 다만 동시에 내려받지 않고,
+        // 현재 가운데 온 카드만 아래 effect에서 예열한다.
         const urls: Record<number, string> = {}
-        if (start) {
-          const raw = detail.stage_preview_urls?.[String(start.index)]
-          if (raw) urls[start.index] = raw
-          else if (start.index === 1 && detail.profile_video_url) urls[start.index] = detail.profile_video_url
+        for (const stage of loaded.stages) {
+          const raw = detail.stage_preview_urls?.[String(stage.index)]
+          if (raw) urls[stage.index] = raw
+          else if (stage.index === 1 && detail.profile_video_url) urls[stage.index] = detail.profile_video_url
         }
         setClipUrls(urls)
-        callMediaCache.prefetch(Object.values(urls))
+        if (start && urls[start.index]) callMediaCache.prefetch([urls[start.index]])
         setLoadState('loaded')
       })
       .catch(() => {
@@ -102,6 +103,14 @@ export default function CallStagePickerPage() {
   }, [applyStage, characterId, numericId, reloadId])
 
   useEffect(() => callMediaCache.onChange(() => setCacheGeneration((v) => v + 1)), [])
+
+  // 옆 카드를 선택하면 그 단계의 영상만 받는다. 나머지 단계는 사진으로 남겨
+  // 동시에 여러 영상을 여는 비용 없이 선택한 카드가 바로 움직이게 한다.
+  useEffect(() => {
+    if (centeredIndex === null) return
+    const remote = clipUrls[centeredIndex]
+    if (remote) callMediaCache.prefetch([remote])
+  }, [centeredIndex, clipUrls])
 
   /* ------------------------- 가로 캐러셀 중심 ------------------------- */
 
@@ -142,6 +151,9 @@ export default function CallStagePickerPage() {
     const node = track.current
     const card = node?.querySelector<HTMLElement>(`[data-stage="${index}"]`)
     if (!node || !card) return
+    // 클릭 자체가 선택이다. smooth scroll의 onScroll을 기다리면 브라우저에 따라
+    // 선택값이 안 바뀌거나 한 박자 늦어 영상이 이전 카드에 남는다.
+    setCenteredIndex(index)
     node.scrollTo({ left: centeredScrollLeft(node, card), behavior: 'smooth' })
   }
 
@@ -218,7 +230,7 @@ export default function CallStagePickerPage() {
               {stages.map((stage) => {
                 const isCentered = stage.index === centeredIndex
                 const remote = clipUrls[stage.index]
-                const src = remote ? callMediaCache.playbackUrl(remote) : null
+                const src = isCentered && remote ? callMediaCache.playbackUrl(remote) : null
                 const photo = optionOf(stage.index)?.photo_url ?? posterUrl
 
                 return (

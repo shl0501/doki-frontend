@@ -5,7 +5,6 @@
   overflow: hidden;
 }
 
-.call-stage__poster,
 .call-stage__idle,
 .call-stage__overlay {
   position: absolute;
@@ -15,17 +14,12 @@
   object-fit: cover;
 }
 
-.call-stage__poster {
-  z-index: 0;
-}
-
 .call-stage__idle {
   z-index: 1;
 }
 
-/* 교체는 크로스페이드로. 요소를 새로 만들지 않으므로 첫 프레임이 이미 준비돼 있다. */
+/* iOS처럼 첫 프레임이 준비되는 즉시 전환한다. 페이드를 넣으면 두 영상이 겹쳐 보인다. */
 .call-stage__overlay {
   z-index: 2;
-  transition: opacity 0.18s ease-out;
   pointer-events: none;
 }
