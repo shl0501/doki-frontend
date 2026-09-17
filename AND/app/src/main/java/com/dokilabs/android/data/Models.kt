@@ -1,5 +1,17 @@
 package com.dokilabs.android.data
 
+/**
+ * 받침 유무에 맞는 조사를 붙인다. iOS `String.withParticle` 과 같은 규칙이다.
+ *
+ * 한글 음절 영역 밖(영문·숫자 등)은 판단할 근거가 없다. 받침 없는 쪽으로 읽는 편이
+ * 어색함이 덜하다("Vivian가"보다 "Vivian이"가 더 튄다... 의 반대 — iOS 주석 참조).
+ */
+fun String.withParticle(withFinal: String, withoutFinal: String): String {
+    val last = lastOrNull()?.code ?: return this
+    if (last !in 0xAC00..0xD7A3) return this + withoutFinal
+    return this + if ((last - 0xAC00) % 28 == 0) withoutFinal else withFinal
+}
+
 data class DokiCharacter(
     val id: String,
     val name: String,
@@ -41,6 +53,14 @@ data class DokiPost(
 
 enum class MessageKind { Normal, Divider, Call, Photo }
 
+/** 캐릭터가 보낸 사진 한 장. iOS `ChatPhoto` 와 같은 필드다. `message_type == "photo"` 행에만 있다. */
+data class ChatPhoto(
+    val url: String?,
+    val title: String?,
+    val locked: Boolean,
+    val unlockCost: Int?,
+)
+
 data class ChatMessage(
     val id: Int,
     val fromMe: Boolean,
@@ -48,6 +68,7 @@ data class ChatMessage(
     val kind: MessageKind = MessageKind.Normal,
     /** 서버가 준 ISO-8601 시각(UTC). 이력 정렬 근거이므로 화면에 쓰지 않아도 들고 있는다. */
     val createdAt: String? = null,
+    val photo: ChatPhoto? = null,
 )
 
 data class ChatRow(
@@ -134,12 +155,37 @@ data class SubscriptionPlan(
     val features: List<String>,
 )
 
+/** 통화 한 판의 정산 결과. 판정은 서버가 한다. */
+data class CallOutcome(
+    val missionCleared: Boolean,
+    val stage: Int,
+    val resultVideoUrl: String?,
+    val finalDialogue: String?,
+    /** 서버가 실제로 판정했는가. false 면 정산을 거부한 것이라 성패를 말할 수 없다. */
+    val settled: Boolean = true,
+)
+
+/** 통화 중 고를 수 있는 행동 하나 (서버 special-clips). */
+data class CallActionItem(
+    val id: Int,
+    val label: String,
+    val description: String,
+    val videoUrl: String,
+)
+
 data class CallStage(
     val index: Int,
     val title: String,
     val subtitle: String,
     val locked: Boolean = false,
-)
+    /** 이미 깬 단계. 관계는 되돌아가지 않으므로 다시 고를 수 없다 (iOS `isCleared`). */
+    val cleared: Boolean = false,
+    /** 바로 아래 관계 단계 이름. 잠긴 이유를 설명할 때 쓴다 (iOS `previousName`). */
+    val previousName: String? = null,
+) {
+    /** 지금 고를 수 있는가. 열려 있고 아직 안 깬 단계 — 딱 지금 자리 하나뿐이다. */
+    val playable: Boolean get() = !locked && !cleared
+}
 
 object StaticData {
     val plans = listOf(

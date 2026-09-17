@@ -35,18 +35,19 @@ export default function ExplorePage() {
   })
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set())
   const [burst, setBurst] = useState(0)
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
 
   useEffect(() => {
     window.sessionStorage.setItem(CARD_INDEX_KEY, String(index))
   }, [index])
 
-  useEffect(() => {
+  const loadFeed = useCallback(() => {
     const controller = new AbortController()
+    setLoadState('loading')
     void exploreApi
       .fetch(20, null, controller.signal)
       .then((response) => {
         const characters = response.characters ?? []
-        if (characters.length === 0) return
         // 단계 캐시를 여기서도 채운다. 대화방 목록만 믿으면 채팅한 적 없는
         // 캐릭터는 여자친구여도 잠겨 보인다. 0 은 안 덮는다(stageStore 가 max 병합).
         const map: Record<string, number> = {}
@@ -55,12 +56,18 @@ export default function ExplorePage() {
         }
         applyStages(map)
         setFeed(orderExplore(characters, EXPLORE_PREFERRED_ORDER))
+        setLoadState('ready')
       })
       .catch(() => {
-        // 실패하면 화면이 비어 있다. 목업을 깔면 실제 인물로 바뀔 때 화면이 튄다.
+        if (!controller.signal.aborted) setLoadState('error')
       })
     return () => controller.abort()
   }, [applyStages])
+
+  useEffect(() => {
+    const cancel = loadFeed()
+    return cancel
+  }, [loadFeed])
 
   // 다음 카드들의 프로필 영상 앞부분을 미리 받아 둔다(iOS prefetchAhead). **지금 카드가 먼저다** —
   // 2초 뒤에 다음 2장. 카드가 바뀌면 취소하고 다시 건다(빠르게 넘길 때 안 받게).
@@ -213,8 +220,24 @@ export default function ExplorePage() {
   )
 
   return (
-    <div className="explore" data-theme="dark">
+    <div className="explore">
       <SwipeDeck feed={feed} index={index} onAdvance={onAdvance} onDoubleTap={onDoubleTap} overlay={info} />
+
+      {!current && (
+        <div className="explore__state" role={loadState === 'error' ? 'alert' : 'status'}>
+          {loadState === 'loading' ? (
+            <><div className="spinner" /><span>캐릭터를 불러오는 중이에요</span></>
+          ) : loadState === 'error' ? (
+            <>
+              <Icon name="error_outline" size={30} />
+              <strong>캐릭터를 불러오지 못했어요</strong>
+              <button type="button" onClick={() => loadFeed()}>다시 시도</button>
+            </>
+          ) : (
+            <><Icon name="person_search" size={32} /><strong>지금 만날 수 있는 캐릭터가 없어요</strong></>
+          )}
+        </div>
+      )}
 
       {feed.length > 1 && (
         <nav className="explore__web-nav" aria-label="캐릭터 넘기기">

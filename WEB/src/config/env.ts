@@ -24,7 +24,7 @@ function trimTrailingSlash(value: string): string {
 /** backend2. 빈 문자열이면 same-origin(`/api/...`)이고 dev proxy 또는 CloudFront 가 받는다. */
 export let API_BASE_URL = ''
 
-/** WebRTC 게이트웨이. dev proxy 가 `/gateway` 접두어를 벗겨 8090 으로 넘긴다. */
+/** WebRTC 게이트웨이. dev proxy 또는 CloudFront의 동일 출처 `/gateway` behavior를 탄다. */
 export const GATEWAY_BASE_URL = '/gateway'
 
 /** 구글 GIS 웹 클라이언트 ID. 비어 있으면 구글 버튼이 뜨지 않는다. */

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { Sheet } from '../components/Sheet'
 import type { CallStageOption } from '../api/types'
+import { useDragScroll } from '../hooks/useDragScroll'
 import './WardrobeSheet.css'
 
 /**
@@ -23,6 +24,7 @@ interface WardrobeSheetProps {
 
 export function WardrobeSheet({ open, stages, current, onClose, onPick }: WardrobeSheetProps) {
   const track = useRef<HTMLDivElement | null>(null)
+  const trackDrag = useDragScroll<HTMLDivElement>('x')
   const [centered, setCentered] = useState<number | null>(null)
 
   // 열리면 지금 입고 있는 카드를 가운데로.
@@ -51,7 +53,7 @@ export function WardrobeSheet({ open, stages, current, onClose, onPick }: Wardro
 
   return (
     <Sheet open={open} onClose={onClose} detent="medium" tone="dark">
-      <div className="wardrobe__carousel" ref={track} onScroll={onScroll}>
+      <div className="wardrobe__carousel" ref={track} onScroll={onScroll} {...trackDrag}>
         {stages.map((option) => {
           const unlocked = option.unlocked ?? true
           const isCurrent = option.index === current

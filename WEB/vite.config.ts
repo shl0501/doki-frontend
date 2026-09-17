@@ -54,6 +54,8 @@ function runtimeConfigServer(env: Record<string, string>): Plugin {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const apiTarget = process.env.API_PROXY_TARGET || env.API_PROXY_TARGET || 'http://127.0.0.1:8000'
+  const followupClipTarget =
+    process.env.FOLLOWUP_CLIP_PROXY_TARGET || env.FOLLOWUP_CLIP_PROXY_TARGET || ''
   const gatewayTarget =
     process.env.GATEWAY_PROXY_TARGET || env.GATEWAY_PROXY_TARGET || 'http://127.0.0.1:8090'
   return {
@@ -64,6 +66,14 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       proxy: {
+        ...(followupClipTarget
+          ? {
+              '^/api/v1/characters/\\d+/followup-clip': {
+                target: followupClipTarget,
+                changeOrigin: true,
+              },
+            }
+          : {}),
         '/api': {
           target: apiTarget,
           changeOrigin: true,

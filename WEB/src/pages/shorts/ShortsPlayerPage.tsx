@@ -14,6 +14,7 @@ import { GUEST_SHORTS_LIMIT, guestShortsGate } from '../../domain/guestGates'
 import { prefetchDepth } from '../../domain/mediaVariants'
 import { shortPlaybackUrl, type ShortItem } from '../../domain/shortItem'
 import { useActiveSnapItem } from '../../hooks/useActiveSnapItem'
+import { useDragScroll } from '../../hooks/useDragScroll'
 import { useInfiniteScroll } from '../../hooks/useInfiniteScroll'
 import { useAuthStore } from '../../stores/authStore'
 import { resolveShortsStore } from '../../stores/shortsStore'
@@ -57,6 +58,8 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
   const useStore = useMemo(() => resolveShortsStore(storeKey), [storeKey])
 
   const allItems = useStore((state) => state.items)
+  const isLoaded = useStore((state) => state.isLoaded)
+  const loadError = useStore((state) => state.loadError)
   const likedIds = useStore((state) => state.likedIds)
   const hasMore = useStore((state) => state.hasMore)
   const load = useStore((state) => state.load)
@@ -70,11 +73,19 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
   const [cycles, setCycles] = useState(1)
   const [guestWall, setGuestWall] = useState(false)
   const scroller = useRef<HTMLDivElement | null>(null)
+  const playerDrag = useDragScroll<HTMLDivElement>('y')
   const prefetchTimer = useRef<number | null>(null)
 
   useEffect(() => {
+    // 목록에서 눌러 들어온 경우 이미 여러 페이지가 붙어 있을 수 있다. 여기서 reload 하면
+    // 첫 장만 남아, 뒤쪽에서 누른 start ID를 잃고 엉뚱한 첫 영상이 재생된다.
+    // 비어 있을 때만 load가 첫 장을 받으며, 인증 주체 변경에 따른 reload는 목록 화면이 맡는다.
     void load()
   }, [load])
+
+  useEffect(() => {
+    if (!isGuest) setGuestWall(false)
+  }, [isGuest])
 
   const startId = Number.parseInt(searchParams.get('start') ?? '', 10)
 
@@ -142,12 +153,17 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
   )
 
   return (
-    <div className="shorts-player" data-theme="dark">
-      <div className="shorts-player__scroller" ref={scroller}>
+    <div className="shorts-player">
+      <div className="shorts-player__scroller" ref={scroller} {...playerDrag}>
         {pages.map((page, index) => {
           const within = activeIndex < 0 ? index <= SHORTS_RENDER_WINDOW : Math.abs(index - activeIndex) <= SHORTS_RENDER_WINDOW
           return (
-            <div key={page.uid} className="shorts-player__page" ref={register(page.uid)}>
+            <div
+              key={page.uid}
+              className="shorts-player__page"
+              data-short-id={page.item.id}
+              ref={register(page.uid)}
+            >
               {within && (
                 <ShortPage
                   item={page.item}
@@ -170,6 +186,18 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
       <div className="shorts-player__top">
         <BackCircleButton />
       </div>
+
+      {pages.length === 0 && (
+        <div className="shorts-player__state" role={loadError ? 'alert' : 'status'}>
+          {!isLoaded ? (
+            <><div className="spinner" /><span>숏츠를 불러오는 중이에요</span></>
+          ) : loadError ? (
+            <><strong>{loadError}</strong><button type="button" onClick={() => void reload()}>다시 시도</button></>
+          ) : (
+            <strong>재생할 숏츠가 없어요</strong>
+          )}
+        </div>
+      )}
 
       {/* 게스트가 쇼츠를 볼 만큼 봤을 때 덮는 화면 (iOS guestShortsWall) */}
       {guestWall && (

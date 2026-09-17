@@ -22,18 +22,71 @@ class DokiApiClient(
     fun get(path: String, query: Map<String, String?> = emptyMap()): String =
         execute("GET", path, query = query)
 
-    fun post(path: String, body: String = "{}"): String =
-        execute("POST", path, body)
+    /**
+     * @param timeoutSeconds 이 요청만 다른 제한을 줄 때. 대화 한 턴이 7~12초라 기본 20초로는
+     *   정상 응답이 잘린다(웹도 같은 이유로 60초를 쓴다).
+     */
+    fun post(path: String, body: String = "{}", timeoutSeconds: Long? = null): String =
+        execute("POST", path, body, timeoutSeconds = timeoutSeconds)
 
     fun patch(path: String, body: String): String = execute("PATCH", path, body)
 
     fun delete(path: String): String = execute("DELETE", path)
+
+    /**
+     * SSE(text/event-stream) 를 줄 단위로 읽어 `(event, data)` 로 넘긴다.
+     *
+     * 프레임은 빈 줄로 끝난다:
+     *   id: 1234
+     *   event: sentence
+     *   data: {...}
+     *   <빈 줄>
+     *
+     * 한 턴이 길어서 callTimeout 을 끈다(0 = 무제한). 대신 읽기 타임아웃으로 죽은 연결을
+     * 걷어낸다 — callTimeout 을 걸면 정상 스트림도 그 시점에 잘린다.
+     */
+    fun stream(path: String, body: String, onEvent: (event: String, data: String) -> Unit) {
+        val normalizedBase = baseUrl.trimEnd('/')
+        val url = "$normalizedBase$path".toHttpUrl()
+        val builder = Request.Builder().url(url)
+            .header("Accept", "text/event-stream")
+        if (url.host == "10.0.2.2") builder.header("Host", "127.0.0.1:${url.port}")
+        tokenProvider()?.takeIf { it.isNotBlank() }?.let {
+            builder.header("Authorization", "Bearer $it")
+        }
+        val streaming = client.newBuilder()
+            .callTimeout(Duration.ZERO)
+            .readTimeout(Duration.ofSeconds(60))
+            .build()
+        streaming.newCall(builder.post(body.toRequestBody(json)).build()).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("HTTP ${response.code}: ${response.body?.string().orEmpty()}")
+            }
+            val source = response.body?.source() ?: return
+            var event = "message"
+            val data = StringBuilder()
+            while (true) {
+                val line = source.readUtf8Line() ?: break
+                when {
+                    line.isEmpty() -> {
+                        if (data.isNotEmpty()) onEvent(event, data.toString())
+                        event = "message"
+                        data.setLength(0)
+                    }
+                    line.startsWith("event:") -> event = line.removePrefix("event:").trim()
+                    line.startsWith("data:") -> data.append(line.removePrefix("data:").trim())
+                    // id: 는 재수신용이라 지금은 쓰지 않는다.
+                }
+            }
+        }
+    }
 
     private fun execute(
         method: String,
         path: String,
         body: String? = null,
         query: Map<String, String?> = emptyMap(),
+        timeoutSeconds: Long? = null,
     ): String {
         val normalizedBase = baseUrl.trimEnd('/')
         val normalizedPath = if (path.startsWith("/")) path else "/$path"
@@ -60,7 +113,10 @@ class DokiApiClient(
             else -> error("Unsupported method $method")
         }
 
-        client.newCall(request).execute().use { response ->
+        val caller = timeoutSeconds
+            ?.let { client.newBuilder().callTimeout(Duration.ofSeconds(it)).build() }
+            ?: client
+        caller.newCall(request).execute().use { response ->
             val responseBody = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 throw IOException("HTTP ${response.code}: $responseBody")

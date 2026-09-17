@@ -1,0 +1,198 @@
+/* iOS VideoCallView.swift layout reference. This stylesheet changes only the HTML study. */
+.mobile-lab-bar{display:none}.ios-layout .preview-label{width:min(100%,390px);letter-spacing:.055em}.ios-layout .phone-screen{--safe-top:59px;--safe-bottom:34px;--native-bottom-height:164px;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif}.ios-layout .portrait{object-fit:cover;object-position:center}.ios-layout .video-fallback{background-image:url('ios-call-poster.jpg')}.ios-layout .phone-screen:after{background:linear-gradient(180deg,#00000073,transparent 50%)}
+.ios-system-bar{position:absolute;z-index:8;top:0;left:0;right:0;height:59px;pointer-events:none;display:flex;align-items:center;justify-content:space-between;padding:0 29px;color:#fff;font-size:13px;font-weight:600}.ios-island{position:absolute;left:50%;top:10px;width:118px;height:34px;border-radius:24px;background:#090a09;transform:translateX(-50%)}.ios-system-right{display:flex;align-items:center;gap:5px}.ios-system-right svg{width:15px;height:15px;stroke-width:2}.ios-battery{position:relative;display:block;width:22px;height:11px;border:1px solid #fff9;border-radius:3px;padding:1px}.ios-battery:before{content:"";display:block;width:100%;height:100%;border-radius:1px;background:#fff}.ios-battery:after{content:"";position:absolute;width:2px;height:5px;background:#fff8;left:100%;top:2px;margin-left:1px;border-radius:1px}
+.ios-header{position:absolute;z-index:7;top:calc(var(--safe-top) + 4px);left:10px;right:10px;height:34px;display:flex;align-items:center;justify-content:space-between;gap:8px}.ios-back{display:grid;place-items:center;width:34px;height:34px;flex:none;background:#ffffff2e;color:white;border-radius:50%}.ios-back svg{width:17px;height:17px;stroke-width:2}.ios-stage{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;max-width:180px;padding:5px 10px;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:12px;background:#00000059;color:#fff;white-space:nowrap}.ios-stage-name{font-size:13px;line-height:26px;height:26px;font-weight:700;padding:0 11px;background:#0006;border:1px solid #ffffff26;border-radius:20px}.ios-turns{font-size:13px;line-height:16px;font-weight:900;font-variant-numeric:tabular-nums}.ios-turns.warning{color:#ff8c52}.ios-stage small{font-size:9px;font-weight:600;color:#fff9;line-height:11px}.ios-confess{margin-left:auto;display:flex;align-items:center;justify-content:center;gap:5px;height:34px;padding:0 14px;border-radius:20px;color:#fff;font-size:12px;font-weight:700;background:linear-gradient(90deg,#ff6694,#ff736b);box-shadow:0 3px 12px #ff669473}.ios-confess svg{width:12px;height:12px;fill:currentColor;stroke:none}.ios-confess:disabled{opacity:1;background:#ffffff38;box-shadow:0 3px 8px #0004;padding:0 11px}
+.ios-bottom{position:absolute;left:0;right:0;bottom:var(--safe-bottom);z-index:6;display:flex;flex-direction:column;align-items:stretch;gap:0}.ios-subtitles{padding:0 16px 12px}.ios-expand{display:flex;align-items:center;justify-content:center;width:44px;height:32px;margin:0 auto 2px;color:#ffffffe6}.ios-expand span{display:grid;place-items:center;width:26px;height:16px;border-radius:14px;background:#0000007a}.ios-expand svg{width:10px;height:10px;stroke-width:2.5}.ios-subtitle-card,.ios-message-card{display:block;width:100%;padding:11px 14px;border-radius:14px;background:#00000080;border:1px solid #ffffff1f;color:white;text-align:left}.ios-subtitle-card .speaker,.ios-message-card .speaker{display:block;font-size:12px;line-height:15px;font-weight:700;color:#ffffffbf;margin:0 0 3px;text-shadow:none}.ios-subtitle-card .speaker.from-me,.ios-message-card .speaker.from-me{color:#33a885}.ios-subtitle-card p,.ios-message-card p{font-size:15px;font-weight:500;line-height:1.35;text-wrap:pretty;overflow-wrap:anywhere;color:white;margin:0;text-shadow:none;white-space:pre-wrap}.ios-subtitle-card p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}.ios-history{max-height:232px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;display:flex;flex-direction:column;gap:7px}.ios-speech-indicator{height:28px;display:flex;align-items:center;justify-content:center;gap:6px;align-self:center;padding:0 12px;margin-bottom:8px;background:#33a885;border-radius:20px;font-size:11px;font-weight:700;color:#fff}.ios-speech-indicator svg{width:13px;height:13px}.ios-empty-hint{height:8px;flex:none}
+.ios-inputbar{display:flex;align-items:flex-end;gap:8px;padding:0 16px;min-height:44px}.ios-input-tools{display:flex;gap:8px;flex:none}.ios-tool,.ios-send{display:grid;place-items:center;width:44px;height:44px;flex:none;background:#ffffff26;border:1px solid #fff3;color:#fff;border-radius:50%}.ios-tool svg{width:19px;height:19px;stroke-width:1.8}.ios-tool[aria-pressed=false].ios-captions{color:#ffffff80;background:#ffffff0f;border-color:#ffffff1f}.ios-tool[aria-pressed=true].ios-mic{background:#33a885;border-color:transparent;transform:scale(1.06)}.ios-input{width:0;min-width:0;flex:1;display:block;border:1px solid #ffffff40;color:#fff;background:#0009;border-radius:22px;padding:12px 16px;min-height:44px;height:44px;max-height:118px;resize:none;outline:0;font:400 14px/19px -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;scrollbar-width:none;overflow-y:auto}.ios-input::placeholder{color:#fff8}.ios-input:focus-visible{outline:1px solid #ffffff70;outline-offset:1px}.ios-input:disabled{background:#00000059}.ios-send{background:#33a885;border:0}.ios-send svg{width:19px;height:19px;stroke-width:2.5}.ios-send:disabled{opacity:1;background:#fff3}.is-input-focused .ios-input-tools{display:none}.ios-home-indicator{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:134px;height:5px;background:#fff;border-radius:5px;z-index:7;pointer-events:none}
+/* New HUD sits between the original header and subtitles; original controls do not move. */
+.ios-layout .hud-a,.ios-layout .hud-b,.ios-layout .hud-e{top:135px;left:20px;right:20px;margin-top:0}.ios-layout .hud-a .current-number{font-size:27px}.ios-layout .hud-a .track-wrap{margin-top:23px}.ios-layout .hud-a .track{height:15px}.ios-layout .hud-a .remaining-line{margin-top:11px}.ios-layout .hud-b .distance-number b{font-size:43px}.ios-layout .hud-b .distance-track{margin-top:15px}.ios-layout .hud-d{top:139px;bottom:calc(var(--native-bottom-height) + var(--safe-bottom) + 24px);left:20px;right:20px;margin-top:0}.ios-layout .hud-d .vertical-meter{top:77px;min-height:110px}.ios-layout .hud-e .goal-orbit,.ios-layout .hud-e .orbit-svg{width:98px;height:98px}.ios-layout .hud-e{gap:17px}.ios-layout .hud-e .delta{left:90px}.ios-layout .hud-c{bottom:calc(var(--native-bottom-height) + var(--safe-bottom) + 18px);left:16px;right:16px;margin-top:0;padding:12px 14px 11px;border-radius:14px;background:#0008;border:1px solid #ffffff26}.ios-layout .hud-c .current-number{font-size:24px}.ios-layout .hud-c .checkpoint-path{margin-top:22px;margin-bottom:25px}.ios-layout .hud-c .status{margin-top:30px}.ios-layout .hud-c .delta{right:14px}.ios-layout .goal-burst{top:285px}.ios-layout .hud-hidden .goal-hud,.ios-layout .hud-hidden .goal-burst{visibility:hidden}.ios-layout .goal-burst small{font-size:7px}.ios-reference{font-size:9px;line-height:1.85;color:var(--muted);margin-top:15px}.ios-reference strong{color:#59634f;font-weight:600}.ios-lab-actions{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0 0}.ios-lab-actions button{padding:8px 10px;border:1px solid var(--line);border-radius:3px;font-size:9px}.ios-lab-actions button:hover{border-color:#999b89}.ios-layout .play-turn{font-size:11px;min-height:40px;border-radius:3px;background:#e4ddcc;color:#32332c;margin-top:10px;border:1px solid #c2b99e}.ios-layout .turn-status{color:var(--muted);font-size:9px;margin-top:15px;margin-bottom:0}.ios-layout .turn-state i{background:#8a967a}.ios-layout .settings-panel .section{margin-top:18px;padding-top:14px}.ios-layout .settings-panel .fine-print{margin-top:12px}.ios-layout .settings-panel .event-summary{margin-top:15px}
+.ios-alert{border:0;padding:0;width:270px;border-radius:14px;overflow:hidden;background:#eeeef2f5;color:#141414;box-shadow:0 12px 50px #0004}.ios-alert::backdrop{background:#0006}.ios-alert-content{padding:20px 17px 17px;text-align:center}.ios-alert h2{font-size:17px;font-weight:600;margin:0 0 6px}.ios-alert p{font-size:13px;line-height:1.4;white-space:pre-line}.ios-alert small{display:block;font-size:10px;line-height:1.5;color:#707078;margin-top:10px}.ios-alert-buttons{display:flex;border-top:1px solid #aeb0b64d}.ios-alert-buttons button{height:44px;flex:1;font-size:16px;color:#007aff}.ios-alert-buttons button+button{border-left:1px solid #aeb0b64d}.ios-alert-buttons .destructive{color:#ff3b30}.ios-sheet{border:0;padding:23px;width:min(430px,calc(100% - 24px));border-radius:20px;background:#f7f7fa;color:#181818;box-shadow:0 12px 60px #0005}.ios-sheet::backdrop{background:#0006}.ios-sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:25px}.ios-sheet h2{font-size:19px;font-weight:650}.ios-sheet-close{display:grid;place-items:center;width:30px;height:30px;background:#e4e4e8;border-radius:50%;color:#73737a}.ios-sheet-body{padding:20px 2px 40px;text-align:center}.ios-sheet-body>svg{width:35px;height:35px;color:#8b71db;margin-bottom:12px}.ios-sheet-body h3{font-size:15px;font-weight:600}.ios-sheet-body p{font-size:12px;color:#777;margin-top:10px;line-height:1.6}.ios-layout .drawer .ios-lab-actions #open-settings{display:none}
+@media(max-width:1150px) and (min-width:681px){.ios-layout .phone-screen{--safe-top:54px;--safe-bottom:30px}.ios-layout .hud-a,.ios-layout .hud-b,.ios-layout .hud-e{top:129px}}
+@media(max-width:680px){.ios-layout .mobile-lab-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;height:38px;padding:0 13px;background:#eeede8;color:#44483c;font-size:10px}.mobile-lab-bar button{display:flex;align-items:center;gap:5px;padding:7px 0;font-size:10px}.mobile-lab-bar button svg{width:14px;height:14px}.ios-layout .phone-screen{height:calc(100dvh - 38px);min-height:582px;--safe-top:59px;--safe-bottom:34px}.ios-layout .ios-system-bar{height:59px}.ios-layout .ios-header{top:63px}.ios-layout .goal-hud{margin-top:0}.ios-layout .ios-sheet{position:fixed;top:auto;bottom:0;left:0;right:0;width:100%;margin:0;border-radius:20px 20px 0 0;padding-bottom:max(28px,env(safe-area-inset-bottom))}.ios-layout .ios-inputbar{gap:8px}.ios-layout .ios-input-tools{gap:8px}}
+@media(max-width:350px){.ios-layout .ios-stage{max-width:118px;padding-inline:6px}.ios-layout .ios-confess{font-size:11px;padding:0 10px;gap:4px}.ios-layout .ios-confess svg{width:11px;height:11px}.ios-layout .ios-inputbar{gap:6px}.ios-layout .ios-input-tools{gap:6px}.ios-layout .ios-input{padding-inline:11px;font-size:13px}.ios-layout .hud-a,.ios-layout .hud-b,.ios-layout .hud-e{left:16px;right:16px}.ios-layout .ios-system-bar{padding-inline:24px}.ios-layout .ios-island{width:98px}.ios-layout .hud-c{padding-inline:12px}.ios-layout .hud-e{gap:13px}}
+
+/*
+ * Non-obscuring HUD pass.
+ * The persistent state is confined to a narrow edge rail below the native header.
+ * Large numbers, cards and center-screen celebrations are intentionally removed;
+ * a score change animates inside this rail and never over the character's face.
+ */
+.ios-layout .phone-screen{--hud-top:calc(var(--safe-top) + 72px)}
+.ios-layout .goal-hud{
+  top:var(--hud-top);bottom:auto;left:18px;right:18px;height:38px;
+  padding:0;background:none;border:0;border-radius:0;
+  filter:drop-shadow(0 1px 4px #0009);overflow:visible
+}
+.ios-layout .goal-hud:before{
+  content:"";position:absolute;z-index:-1;left:-18px;right:-18px;top:-7px;height:54px;
+  background:linear-gradient(180deg,#0006,transparent);pointer-events:none
+}
+.ios-layout .hud-kicker{font-size:8px;line-height:12px;margin:0!important}
+.ios-layout .current-number,.ios-layout .hud-a .current-number,.ios-layout .hud-c .current-number{font-size:12px;letter-spacing:0}
+.ios-layout .current-number small{font-size:8px}
+.ios-layout .target-text{font-size:8px!important;padding:0!important;gap:3px}
+.ios-layout .target-text b{font-size:10px}.ios-layout .target-text svg{width:9px;height:9px}
+.ios-layout .remaining-line{margin:0!important;font-size:8px}.ios-layout .remaining-line .remaining-text{font-size:9px}
+.ios-layout .status{font-size:7px;margin:0!important}.ios-layout .track{height:4px!important;border-radius:3px}
+.ios-layout .goal-marker{top:-4px;bottom:-4px}.ios-layout .goal-marker svg{display:none}
+.ios-layout .delta{top:-2px!important;right:0!important;left:auto!important;font-size:12px!important}
+
+.ios-layout .hud-a .hud-heading{height:15px;align-items:center}.ios-layout .hud-a .hud-heading>div{display:flex;align-items:center;gap:5px}
+.ios-layout .hud-a .track-wrap{margin-top:5px;padding:1px}.ios-layout .hud-a .meter-scale{display:none}
+.ios-layout .hud-a .remaining-line{margin-top:4px!important}.ios-layout .hud-a .status{margin-left:auto!important}
+
+.ios-layout .hud-b .distance-head{height:15px;align-items:center}.ios-layout .hud-b .distance-copy{display:flex;align-items:baseline;gap:5px}
+.ios-layout .hud-b .distance-copy .hud-kicker{margin:0}.ios-layout .hud-b .distance-number{gap:3px}
+.ios-layout .hud-b .distance-number b{font-size:13px;letter-spacing:0}.ios-layout .hud-b .distance-number span{font-size:8px}
+.ios-layout .hud-b .distance-track{margin-top:5px}.ios-layout .hud-b .remaining-line{margin-top:4px!important}
+.ios-layout .hud-b>.status{position:absolute;right:0;bottom:0}
+
+.ios-layout .hud-c{top:var(--hud-top);bottom:auto;padding:0;background:none;border:0;border-radius:0}
+.ios-layout .hud-c .hud-heading{height:15px;align-items:center}.ios-layout .hud-c .current-stack{display:flex;align-items:center;gap:5px}
+.ios-layout .hud-c .checkpoint-path{margin:5px 8px 0 0}.ios-layout .hud-c .checkpoint{width:7px;height:7px;top:-2px}
+.ios-layout .hud-c .checkpoint.final{width:10px;height:10px;top:-4px}.ios-layout .hud-c .checkpoint span{display:none}
+.ios-layout .hud-c .checkpoint small{top:9px;font-size:6px}.ios-layout .hud-c .checkpoint.final small{top:11px}
+.ios-layout .hud-c>.status{display:none}
+
+.ios-layout .hud-d{top:var(--hud-top);bottom:auto;left:18px;right:18px;height:38px}
+.ios-layout .hud-d .hud-heading{height:15px;align-items:center}.ios-layout .hud-d .hud-heading>div{display:flex;align-items:center;gap:6px}
+.ios-layout .hud-d .vertical-meter{position:absolute;left:0;right:0;top:20px;width:auto;height:4px;min-height:0}
+.ios-layout .hud-d .vertical-meter .track{width:100%;height:4px;margin:0}
+.ios-layout .hud-d .fill,.ios-layout .hud-d .ghost{top:0;bottom:0;width:calc(var(--score)*1%);height:100%}
+.ios-layout .hud-d .ghost{width:calc(var(--ghost)*1%)}
+.ios-layout .hud-d .goal-marker{left:calc(var(--goal)*1%);right:auto;top:-4px;bottom:-4px;width:2px;height:auto}
+.ios-layout .hud-d .live-pointer{right:auto;left:calc(var(--score)*1%);bottom:auto;top:8px;transform:translateX(-50%);font-size:8px}
+.ios-layout .hud-d .live-pointer:after,.ios-layout .hud-d .vertical-max,.ios-layout .hud-d .vertical-min{display:none}
+.ios-layout .hud-d .vertical-target-label{right:auto;left:5px;bottom:5px;font-size:6px}
+
+.ios-layout .hud-e{top:var(--hud-top);left:18px;right:18px;height:38px;display:flex;gap:7px;align-items:center}
+.ios-layout .hud-e .goal-orbit,.ios-layout .hud-e .orbit-svg{width:34px;height:34px}
+.ios-layout .hud-e .orbit-svg circle{stroke-width:6}.ios-layout .hud-e .orbit-number{gap:0}
+.ios-layout .hud-e .orbit-number>.current-number{font-size:10px}.ios-layout .hud-e .orbit-number small{font-size:5px}
+.ios-layout .hud-e .orbit-target{display:none}.ios-layout .hud-e .orbit-copy{display:flex;align-items:center;gap:6px;flex:1}
+.ios-layout .hud-e .orbit-copy .remaining-text{font-size:9px}.ios-layout .hud-e .orbit-copy .target-text{margin:0 0 0 auto}.ios-layout .hud-e .status{display:none}
+
+.ios-layout .goal-burst{
+  top:calc(var(--hud-top) + 44px);padding:6px 10px;gap:6px;border-radius:14px;
+  background:#182019b8;backdrop-filter:blur(5px)
+}
+.ios-layout .goal-burst svg{width:13px;height:13px}.ios-layout .goal-burst b{font-size:9px}.ios-layout .goal-burst small{display:none}
+@media(max-width:350px){.ios-layout .goal-hud,.ios-layout .hud-c,.ios-layout .hud-d,.ios-layout .hud-e{left:14px;right:14px}}
+
+/* Final: affinity occupies no additional video area; it lives inside the existing stage HUD. */
+.ios-layout .ios-stage{gap:2px;padding-block:4px;max-width:172px}
+.ios-layout .ios-stage-row{height:14px;display:flex;align-items:center;justify-content:center;gap:7px}
+.ios-layout .ios-stage-row .ios-turns{line-height:14px}
+.ios-layout .ios-stage .goal-hud{
+  position:relative!important;inset:auto!important;width:72px;height:12px;margin:0!important;
+  display:flex;align-items:center;gap:4px;padding:0!important;filter:none;overflow:visible
+}
+.ios-layout .ios-stage .goal-hud:before{display:none}
+.ios-affinity-value{height:12px;display:flex;align-items:center;gap:2px;color:#fff;font-size:8px;line-height:1;text-shadow:none;white-space:nowrap}
+.ios-affinity-value svg{width:8px;height:8px;fill:#ff7c9f;stroke:#ff7c9f}
+.ios-affinity-value b{font-size:8px}.ios-affinity-value small{font-size:6px;color:#ffffffa6}
+.ios-affinity-track{position:relative;width:31px;height:3px;flex:none;overflow:hidden;border-radius:3px;background:#ffffff2e}
+.ios-affinity-track .fill,.ios-affinity-track .ghost{position:absolute;inset:0 auto 0 0;height:100%;width:calc(var(--progress)*1%);border-radius:inherit}
+.ios-affinity-track .fill{z-index:2;background:linear-gradient(90deg,#c85f82,#ff8fae)}
+.ios-affinity-track .ghost{z-index:1;width:calc(var(--ghost-progress)*1%);background:#fff;opacity:.45}
+.ios-affinity-track .fill:after{display:none}
+.ios-affinity-goal{position:absolute;z-index:3;top:0;bottom:0;right:0;width:1px;background:#fff}
+.ios-layout .ios-stage .delta{top:-10px!important;right:-3px!important;font-size:8px!important;color:#fff!important;text-shadow:0 1px 3px #000}
+.ios-layout .goal-burst{display:none!important}
+.ios-layout .phone-screen.celebrate .ios-stage{animation:stage-goal-pulse 850ms ease-out both}
+.ios-layout .hud-hidden .ios-stage-row .goal-hud{visibility:hidden}
+@keyframes stage-goal-pulse{0%,100%{box-shadow:none}35%{box-shadow:0 0 0 2px #c9e5c9aa,0 0 14px #c9e5c999}}
+@media(max-width:350px){.ios-layout .ios-stage{max-width:150px}.ios-layout .ios-stage .goal-hud{width:64px}.ios-affinity-track{width:24px}}
+
+/* 12 genuinely different, low-obstruction placement studies. */
+.ios-layout .phone-screen>.goal-hud{
+  position:absolute!important;z-index:8;display:flex;align-items:center;gap:5px;
+  inset:auto!important;width:auto;height:auto;margin:0!important;padding:0!important;
+  background:none;border:0;border-radius:0;filter:drop-shadow(0 1px 4px #000b);
+  overflow:visible;pointer-events:none
+}
+.ios-layout .phone-screen>.goal-hud:before{display:none}
+.ios-layout .phone-screen>.goal-hud .ios-affinity-value{display:flex}
+.ios-layout .phone-screen>.goal-hud .ios-affinity-track{display:block}
+.ios-heart-dots,.ios-mini-ring,.ios-goal-heart{display:none}
+.ios-heart-dots{align-items:center;gap:3px}
+.ios-heart-dots i{display:block;width:10px;height:10px;color:#ffffff5c;transition:color .35s,transform .35s}
+.ios-heart-dots i svg{width:100%;height:100%;fill:currentColor;stroke:currentColor}
+.ios-heart-dots i.is-filled{color:#ff769d}
+.ios-mini-ring,.ios-goal-heart{place-items:center;color:#ff7c9f}
+.ios-mini-ring svg,.ios-goal-heart svg{fill:currentColor;stroke:currentColor}
+.ios-layout .phone-screen.is-scoring>.goal-hud .ios-affinity-value svg{animation:affinity-heart-beat .7s ease-out}
+.ios-layout .phone-screen.is-scoring>.goal-hud .delta{animation:score-delta .95s ease-out both}
+.ios-layout .phone-screen.celebrate>.goal-hud{animation:compact-goal-glow .9s ease-out}
+.ios-layout .hud-hidden>.goal-hud{visibility:hidden}
+
+/* A · existing center HUD extension */
+.design-a>.hud-a{top:112px!important;left:50%!important;transform:translateX(-50%);width:102px!important;justify-content:center}
+.design-a>.hud-a .ios-affinity-track{width:43px}
+
+/* B · independent miniature capsule */
+.design-b>.hud-b{top:112px!important;left:50%!important;transform:translateX(-50%);padding:5px 8px!important;background:#090b0a73;border:1px solid #ffffff24;border-radius:20px}
+.design-b>.hud-b .ios-affinity-track{width:38px}
+
+/* C · a full-width, three point top rail */
+.design-c>.hud-c{top:112px!important;left:18px!important;right:18px!important;width:auto!important}
+.design-c>.hud-c .ios-affinity-value{position:absolute;right:0;bottom:7px}
+.design-c>.hud-c .ios-affinity-track{width:100%;height:3px}
+
+/* D · left edge vertical meter */
+.design-d>.hud-d{top:122px!important;left:15px!important;width:28px!important;height:108px!important;flex-direction:column;gap:5px}
+.design-d>.hud-d .ios-affinity-value small{display:none}
+.design-d>.hud-d .ios-affinity-track{width:4px;height:72px;transform:rotate(180deg)}
+.design-d>.hud-d .ios-affinity-track .fill,.design-d>.hud-d .ios-affinity-track .ghost{width:100%;height:calc(var(--progress)*1%);inset:auto 0 0}
+.design-d>.hud-d .ios-affinity-goal{left:0;right:0;top:0;width:auto;height:1px}
+
+/* E · right edge ring */
+.design-e>.hud-e{top:121px!important;right:15px!important;left:auto!important;width:34px!important;flex-direction:column;gap:3px}
+.design-e>.hud-e .ios-affinity-track{display:none}
+.design-e>.hud-e .ios-mini-ring{display:grid;width:28px;height:28px;border-radius:50%;background:conic-gradient(#ff7c9f calc(var(--progress)*1%),#ffffff2b 0);box-shadow:inset 0 0 0 5px #25201f}
+.design-e>.hud-e .ios-mini-ring svg{width:9px;height:9px}
+.design-e>.hud-e .ios-affinity-value svg,.design-e>.hud-e .ios-affinity-value small{display:none}
+
+/* F · five discrete hearts */
+.design-f>.hud-f{top:113px!important;left:50%!important;transform:translateX(-50%);padding:4px 7px!important;background:#080a0966;border-radius:14px}
+.design-f>.hud-f .ios-affinity-value,.design-f>.hud-f .ios-affinity-track{display:none}
+.design-f>.hud-f .ios-heart-dots{display:flex}
+.design-f>.hud-f:after{content:attr(aria-valuenow);font:700 7px/1 ui-monospace;color:#fff9;margin-left:2px}
+
+/* G · line tucked directly below the Dynamic Island */
+.design-g>.hud-g{top:51px!important;left:50%!important;transform:translateX(-50%);width:146px!important;justify-content:center}
+.design-g>.hud-g .ios-affinity-value{font-size:7px}.design-g>.hud-g .ios-affinity-track{width:82px;height:2px}
+
+/* H · progress halo around the existing stage badge */
+.design-h>.hud-h{top:62px!important;left:50%!important;transform:translateX(-50%);width:112px!important;height:73px!important;justify-content:center;align-items:flex-end}
+.design-h>.hud-h:before{display:block!important;content:"";position:absolute;left:8px;right:8px;top:0;height:38px;border-radius:24px;background:conic-gradient(from -90deg,#ff7c9f calc(var(--progress)*1%),#ffffff24 0);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;padding:1.5px}
+.design-h>.hud-h .ios-affinity-track{display:none}
+
+/* I · the score result sits immediately above the dialogue area */
+.design-i>.hud-i{left:18px!important;right:18px!important;bottom:calc(var(--native-bottom-height) + var(--safe-bottom) + 8px)!important;width:auto!important}
+.design-i>.hud-i .ios-affinity-value{order:2}.design-i>.hud-i .ios-affinity-track{width:100%;height:2px}
+
+/* J · an L-shaped corner gauge */
+.design-j>.hud-j{top:111px!important;left:0!important;width:74px!important;height:73px!important;align-items:flex-start;padding:8px 0 0 13px!important}
+.design-j>.hud-j:before{display:block!important;content:"";position:absolute;left:0;top:0;width:58px;height:58px;border-left:3px solid #ff7c9f;border-top:3px solid #ff7c9f;border-radius:10px 0 0 0;opacity:calc(.35 + var(--progress)*.0065)}
+.design-j>.hud-j .ios-affinity-track{display:none}.design-j>.hud-j .ios-affinity-value small{display:none}
+
+/* K · heart and number only; delta appears transiently */
+.design-k>.hud-k{top:112px!important;left:50%!important;transform:translateX(-50%);padding:3px 6px!important;background:#080a0959;border-radius:12px}
+.design-k>.hud-k .ios-affinity-track{display:none}.design-k>.hud-k .ios-affinity-value svg{width:11px;height:11px}
+.design-k>.hud-k .ios-affinity-value small{display:none}
+
+/* L · current heart travels toward a fixed goal heart */
+.design-l>.hud-l{top:112px!important;left:50%!important;transform:translateX(-50%);width:154px!important}
+.design-l>.hud-l .ios-affinity-value{position:absolute;top:7px;left:50%;transform:translateX(-50%)}
+.design-l>.hud-l .ios-affinity-value svg{display:none}
+.design-l>.hud-l .ios-affinity-track{width:100%;height:2px;overflow:visible}
+.design-l>.hud-l .ios-affinity-track:after{content:"♥";position:absolute;z-index:5;left:calc(var(--progress)*1%);top:50%;transform:translate(-50%,-52%);font-size:12px;color:#ff7c9f;text-shadow:0 0 6px #ff7c9f}
+.design-l>.hud-l .ios-goal-heart{display:grid;position:absolute;right:-5px;width:12px;height:12px;color:#fff}
+.design-l>.hud-l .ios-goal-heart svg{width:10px;height:10px}
+
+.drawer-nav{display:grid;grid-template-columns:repeat(4,1fr);flex-wrap:wrap}
+.concept-nav{max-height:455px;overflow:auto;scrollbar-width:thin}
+@keyframes affinity-heart-beat{0%,100%{transform:scale(1)}35%{transform:scale(1.55)}62%{transform:scale(.92)}}
+@keyframes compact-goal-glow{0%,100%{filter:drop-shadow(0 1px 4px #000b)}40%{filter:drop-shadow(0 0 9px #ff95b4)}}
+@media(max-width:350px){.design-c>.hud-c,.design-i>.hud-i{left:14px!important;right:14px!important}.design-l>.hud-l{width:130px!important}}

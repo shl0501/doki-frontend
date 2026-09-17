@@ -5,7 +5,7 @@ import { voiceReconnectDelayMs } from '../../domain/retryBackoff'
 import { ensureAudioContext, peekAudioContext } from './audioContext'
 
 /**
- * 통화 음성을 WebRTC 로 받는 회선. iOS `RtcVoiceSession.swift` 이식.
+ * 통화 음성을 WebRTC 로 주고받는 회선. iOS `RtcVoiceSession.swift` 이식.
  *
  * 세션은 **앱이 연다** — 게이트웨이가 offer 를 만들 수 없어서다(WebRTC 는 부르는 쪽이
  * offer 를 낸다). 대신 무엇을 말할지는 서버가 정한다. 앱은 회선만 열어 두고 기다린다.
@@ -70,6 +70,25 @@ export class RtcVoiceSession {
   private analyser: AnalyserNode | null = null
   private gain: GainNode | null = null
 
+  /**
+   * 원본 마이크는 통화 내내 음량만 잰다. 서버로 가는 갈래는 Gain 0으로 닫아 두었다가
+   * VoiceGate가 실제 발화 구간을 열 때만 1로 올린다. 같은 트랙 자체를 꺼 버리면
+   * Analyser도 무음이 되어 "소리가 나야 문을 여는" 판정과 교착되기 때문이다.
+   */
+  private microphoneStream: MediaStream | null = null
+  private microphoneSource: MediaStreamAudioSourceNode | null = null
+  private microphoneAnalyser: AnalyserNode | null = null
+  private microphoneGain: GainNode | null = null
+  private microphoneDestination: MediaStreamAudioDestinationNode | null = null
+  private microphoneSetup: Promise<void> | null = null
+  private microphoneFailure: string | null = null
+  private dictating = false
+
+  /** 게이트웨이 STT 제어와 인식 결과가 오가는 채널. */
+  private ctrlChannel: RTCDataChannel | null = null
+  onTranscript: ((text: string, final: boolean) => void) | null = null
+  onMicrophoneError: ((message: string | null) => void) | null = null
+
   /** 사용자가 나갔다(close). 회선이 죽은 것(teardown)과 가른다 — 이게 서 있으면 재연결하지 않는다. */
   private closedByUser = false
 
@@ -119,6 +138,19 @@ export class RtcVoiceSession {
     return this.analyser
   }
 
+  /** VoiceGate가 사용자의 RMS를 읽는 노드. 원격 캐릭터 음성 analyser와 별개다. */
+  get microphoneAnalyserNode(): AnalyserNode | null {
+    return this.microphoneAnalyser
+  }
+
+  get hasMicrophone(): boolean {
+    return this.microphoneDestination !== null
+  }
+
+  get microphoneError(): string | null {
+    return this.microphoneFailure
+  }
+
   /* ----------------------------- 열기 ----------------------------- */
 
   async connect(): Promise<void> {
@@ -135,7 +167,7 @@ export class RtcVoiceSession {
     let pc: RTCPeerConnection | null = null
     let openedSessionId: string | null = null
     try {
-      const config = await this.fetchConfig()
+      const [config] = await Promise.all([this.fetchConfig(), this.prepareMicrophone(alive)])
       if (!alive()) return
 
       pc = new RTCPeerConnection({
@@ -148,9 +180,20 @@ export class RtcVoiceSession {
       })
       this.pc = pc
 
-      // 받기만 한다. 마이크는 안 쓴다 — 사용자 발화는 텍스트로 온다.
-      // getUserMedia 를 안 부르므로 **권한 프롬프트도 안 뜬다.**
-      pc.addTransceiver('audio', { direction: 'recvonly' })
+      // 마이크를 쓸 수 있으면 iOS와 같이 양방향으로 연다. 권한 거절·장치 없음은
+      // 수신 전용으로 내려가므로 텍스트 통화와 캐릭터 음성까지 막지는 않는다.
+      const microphoneTrack = this.microphoneDestination?.stream.getAudioTracks()[0] ?? null
+      if (microphoneTrack) pc.addTransceiver(microphoneTrack, { direction: 'sendrecv' })
+      else pc.addTransceiver('audio', { direction: 'recvonly' })
+
+      // 게이트웨이는 라벨 `ctrl`만 받는다. asr_start/asr_stop을 보내고 partial/final
+      // 받아쓰기를 같은 채널로 돌려받는다.
+      const ctrl = pc.createDataChannel('ctrl', { ordered: true })
+      ctrl.onopen = () => {
+        if (alive() && this.dictating) this.sendCtrl({ event: 'asr_start' })
+      }
+      ctrl.onmessage = (event) => this.receiveCtrl(event.data)
+      this.ctrlChannel = ctrl
 
       pc.ontrack = (event) => {
         if (!alive()) return
@@ -291,6 +334,115 @@ export class RtcVoiceSession {
       pc.addEventListener('icegatheringstatechange', onStateChange)
       pc.addEventListener('icecandidate', onCandidate)
     })
+  }
+
+  /* ------------------------- 마이크 · 받아쓰기 ------------------------- */
+
+  /**
+   * 원본 마이크에서 판정용 Analyser와 송신용 MediaStreamDestination을 만든다.
+   * 실패를 던지지 않는다. 마이크 없이도 기존 텍스트 통화는 열려야 한다.
+   */
+  private async prepareMicrophone(alive: () => boolean): Promise<void> {
+    if (this.hasMicrophone) return
+    if (this.microphoneSetup) return this.microphoneSetup
+
+    this.microphoneSetup = (async () => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        this.reportMicrophoneError('이 브라우저에서는 마이크를 사용할 수 없어요.')
+        return
+      }
+
+      let stream: MediaStream | null = null
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+          video: false,
+        })
+        // 기다리는 동안 화면을 나갔다면 새로 얻은 장치를 즉시 돌려준다.
+        if (!alive()) {
+          for (const track of stream.getTracks()) track.stop()
+          return
+        }
+
+        const context = peekAudioContext() ?? ensureAudioContext()
+        void context.resume()
+        const source = context.createMediaStreamSource(stream)
+        const analyser = new AnalyserNode(context, { fftSize: 512, smoothingTimeConstant: 0 })
+        const gain = context.createGain()
+        const destination = context.createMediaStreamDestination()
+        gain.gain.value = this.dictating ? 1 : 0
+        source.connect(analyser)
+        source.connect(gain)
+        gain.connect(destination)
+
+        this.microphoneStream = stream
+        this.microphoneSource = source
+        this.microphoneAnalyser = analyser
+        this.microphoneGain = gain
+        this.microphoneDestination = destination
+        this.reportMicrophoneError(null)
+      } catch (error) {
+        for (const track of stream?.getTracks() ?? []) track.stop()
+        const message =
+          error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'SecurityError')
+            ? '마이크 권한을 허용하면 음성으로 말할 수 있어요.'
+            : '마이크를 열지 못했어요. 텍스트로는 계속 대화할 수 있어요.'
+        this.reportMicrophoneError(message)
+      }
+    })().finally(() => {
+      this.microphoneSetup = null
+    })
+
+    return this.microphoneSetup
+  }
+
+  /** VoiceGate가 판정한 실제 발화 구간만 서버 STT에 연다. */
+  setDictating(on: boolean): void {
+    if (on && !this.hasMicrophone) return
+    this.dictating = on
+    const gain = this.microphoneGain
+    if (gain) gain.gain.setValueAtTime(on ? 1 : 0, gain.context.currentTime)
+    this.sendCtrl({ event: on ? 'asr_start' : 'asr_stop' })
+  }
+
+  private sendCtrl(payload: { event: 'asr_start' | 'asr_stop' }): void {
+    if (this.ctrlChannel?.readyState !== 'open') return
+    this.ctrlChannel.send(JSON.stringify(payload))
+  }
+
+  private receiveCtrl(data: string | ArrayBuffer | Blob): void {
+    if (typeof data === 'string') {
+      this.parseCtrl(data)
+      return
+    }
+    if (data instanceof Blob) {
+      void data.text().then((text) => this.parseCtrl(text))
+      return
+    }
+    this.parseCtrl(new TextDecoder().decode(data))
+  }
+
+  private parseCtrl(raw: string): void {
+    let payload: { event?: string; text?: string; final?: boolean; message?: string }
+    try {
+      payload = JSON.parse(raw) as typeof payload
+    } catch {
+      return
+    }
+    if (payload.event === 'asr') {
+      this.onTranscript?.(payload.text ?? '', payload.final === true)
+    } else if (payload.event === 'asr_error') {
+      this.reportMicrophoneError(payload.message?.trim() || '음성을 알아듣지 못했어요. 다시 말해 주세요.')
+    }
+  }
+
+  private reportMicrophoneError(message: string | null): void {
+    this.microphoneFailure = message
+    this.onMicrophoneError?.(message)
   }
 
   /**
@@ -466,6 +618,7 @@ export class RtcVoiceSession {
    */
   close(options: { keepalive?: boolean } = {}): void {
     if (this.closedByUser) return
+    if (this.dictating) this.setDictating(false)
     this.closedByUser = true
     // 예약된 재연결을 물리고, 진행 중이던 connect 시도는 다음 await 에서 스스로 접게 한다.
     this.cancelReconnect()
@@ -483,6 +636,7 @@ export class RtcVoiceSession {
     }
 
     this.teardown()
+    this.releaseMicrophone()
     this.setState('closed')
   }
 
@@ -494,6 +648,15 @@ export class RtcVoiceSession {
   private teardown(): void {
     this.currentSessionId = null
     this.remoteStream = null
+    this.dictating = false
+    if (this.microphoneGain) this.microphoneGain.gain.value = 0
+
+    if (this.ctrlChannel) {
+      this.ctrlChannel.onopen = null
+      this.ctrlChannel.onmessage = null
+      this.ctrlChannel.close()
+      this.ctrlChannel = null
+    }
 
     try {
       this.source?.disconnect()
@@ -519,5 +682,25 @@ export class RtcVoiceSession {
       this.pc.close()
       this.pc = null
     }
+  }
+
+  /** 사용자가 통화를 나갈 때만 장치까지 반납한다. 재연결 teardown은 이 경로를 타지 않는다. */
+  private releaseMicrophone(): void {
+    try {
+      this.microphoneSource?.disconnect()
+      this.microphoneAnalyser?.disconnect()
+      this.microphoneGain?.disconnect()
+      this.microphoneDestination?.disconnect()
+    } catch {
+      /* 이미 닫힌 AudioContext */
+    }
+    for (const track of this.microphoneStream?.getTracks() ?? []) track.stop()
+    for (const track of this.microphoneDestination?.stream.getTracks() ?? []) track.stop()
+    this.microphoneStream = null
+    this.microphoneSource = null
+    this.microphoneAnalyser = null
+    this.microphoneGain = null
+    this.microphoneDestination = null
+    this.microphoneSetup = null
   }
 }

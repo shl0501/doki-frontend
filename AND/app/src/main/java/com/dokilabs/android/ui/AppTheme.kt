@@ -40,6 +40,10 @@ object DokiColors {
     val RomancePink = Color(0xFFFF578A)
     /** 관계(여자친구 만들기)에 쓰는 색. 통화 초록과 구분한다 — iOS `romanceRose`. */
     val RomanceRose = Color(0xFFC26180)
+    /** 하트 버스트 중앙 하트 (웹 --romance). */
+    val Romance = Color(0xFFFF5789)
+    /** 흩날리는 작은 하트 (웹 --romance-soft). */
+    val RomanceSoft = Color(0xFFFF6194)
 
     /** 도전 중(아직 여자친구가 아닌 상대). iOS `ChatViews.challenge`. */
     val ChallengeOrange = Color(0xFFFF852E)
@@ -81,6 +85,18 @@ object DokiConfig {
      * 진입점이 한꺼번에 돌아온다. iOS `AppConfig.paymentsEnabled` 와 같은 값이다.
      */
     const val PAYMENTS_ENABLED = false
+
+    /**
+     * 통화 연결 화면 대기 (iOS CallConnectingView).
+     *
+     * 회선이 금방 서도 최소 2.5초는 보여 준다 — 0.3초 만에 지나가면 무슨 일이 일어났는지
+     * 읽을 틈이 없다. 상한 15초를 넘기면 회선 없이 통화로 넘어간다(자막은 그대로 온다).
+     */
+    /** 한 통화의 턴 제한 (iOS VideoCallView.maxTurns). */
+    const val MAX_CALL_TURNS = 10
+
+    const val CONNECT_MIN_WAIT_MS = 2500L
+    const val CONNECT_MAX_WAIT_MS = 15_000L
 }
 
 /** 화면 밖에서 참조하는 치수. iOS 쪽 상수와 값을 맞춰 둔다. */

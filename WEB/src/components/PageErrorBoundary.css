@@ -1,0 +1,24 @@
+.page-error {
+  width: 100%;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 80px 24px;
+  color: var(--primary-text);
+  background: var(--background);
+  text-align: center;
+}
+
+.page-error h1 { font-size: 22px; }
+.page-error p, .page-error a { color: var(--secondary-text); }
+.page-error a { text-decoration: underline; text-underline-offset: 4px; }
+.page-error__retry {
+  padding: 12px 24px;
+  border-radius: var(--r-pill);
+  background: var(--primary-text);
+  color: var(--background);
+  font-weight: 600;
+}

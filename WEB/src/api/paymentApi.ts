@@ -11,12 +11,15 @@ export interface PaymentCustomer {
 
 /** 서버가 가격표를 검증하고 채번한 결제 주문. 브라우저가 금액을 정본으로 만들지 않는다. */
 export interface PaymentOrder {
-  order_id: string
+  store_id: string
+  channel_key: string
   payment_id: string
   order_name: string
   total_amount: number
   currency: 'KRW'
-  customer?: PaymentCustomer | null
+  redirect_url: string
+  customer_email?: string | null
+  customer_name?: string | null
 }
 
 export interface PaymentCompletion {
@@ -29,13 +32,51 @@ export interface PaymentCompletion {
 }
 
 export interface PaymentHistoryItem {
-  payment_id: string
-  order_name: string
-  amount: number
-  status: PaymentCompletion['status']
-  paid_at?: string | null
-  created_at: string
-  refundable?: boolean
+  id: number
+  transaction_type: string | null
+  change_amount: number | null
+}
+
+export interface CreditPackageOffer {
+  id: number
+  credits: number
+  price: number | null
+}
+
+interface LocalPaymentResponse {
+  order_id: string | null
+  status: string | null
+  amount: number | null
+  goods_name: string | null
+  result_msg: string | null
+  granted_credit: number | null
+}
+
+function paymentStatus(value: string | null): PaymentCompletion['status'] {
+  switch ((value ?? '').toLowerCase()) {
+    case 'paid':
+    case 'completed':
+      return 'paid'
+    case 'cancelled':
+    case 'canceled':
+      return 'cancelled'
+    case 'refunded':
+      return 'refunded'
+    case 'failed':
+      return 'failed'
+    default:
+      return 'pending'
+  }
+}
+
+function completionOf(response: LocalPaymentResponse, fallbackId: string): PaymentCompletion {
+  return {
+    payment_id: response.order_id ?? fallbackId,
+    status: paymentStatus(response.status),
+    order_name: response.goods_name ?? '크레딧 충전',
+    amount: response.amount ?? 0,
+    message: response.result_msg,
+  }
 }
 
 export interface SubscriptionSetup {
@@ -55,37 +96,54 @@ export interface SubscriptionSummary {
 }
 
 export const paymentApi = {
-  /** 상품 ID만 보낸다. 금액·주문명·paymentId는 서버 가격표에서 만든다. */
-  createOrder: (productId: string, signal?: AbortSignal) =>
-    apiFetch<PaymentOrder>('/api/v1/payments/orders', {
+  /** 로컬 backend2가 공개하는 가격표. 화면의 원격 설정값보다 이 응답을 우선한다. */
+  packages: async (signal?: AbortSignal): Promise<CreditPackageOffer[]> => {
+    const response = await apiFetch<{ packages: CreditPackageOffer[] }>('/api/v1/credits/packages', {
+      auth: 'none',
+      cache: 'no-store',
+      signal,
+    })
+    return response.packages ?? []
+  },
+
+  /** 패키지 ID만 보낸다. 금액·주문명·PortOne 공개 설정은 서버가 만든다. */
+  createOrder: (creditPackageId: number, signal?: AbortSignal) =>
+    apiFetch<PaymentOrder>('/api/v1/payments/prepare', {
       method: 'POST',
-      body: { product_id: productId, product_type: 'credit' satisfies PurchasableKind },
+      body: { credit_package_id: creditPackageId },
       auth: 'required',
       signal,
     }),
 
   /** 서버가 포트원 단건 조회로 상태·금액을 검증하고 멱등하게 크레딧을 지급한다. */
-  complete: (paymentId: string, signal?: AbortSignal) =>
-    apiFetch<PaymentCompletion>(`/api/v1/payments/${encodeURIComponent(paymentId)}/complete`, {
+  complete: async (orderId: string, signal?: AbortSignal) => {
+    const response = await apiFetch<LocalPaymentResponse>(`/api/v1/payments/${encodeURIComponent(orderId)}/complete`, {
       method: 'POST',
       auth: 'required',
       timeoutMs: 30_000,
       signal,
-    }),
+    })
+    return completionOf(response, orderId)
+  },
 
-  history: (signal?: AbortSignal) =>
-    apiFetch<PaymentHistoryItem[]>('/api/v1/payments', {
+  history: async (signal?: AbortSignal): Promise<PaymentHistoryItem[]> => {
+    const response = await apiFetch<{ items: PaymentHistoryItem[] }>('/api/v1/members/me/payments', {
       auth: 'required',
       cache: 'no-store',
       signal,
-    }),
+    })
+    return response.items ?? []
+  },
 
-  requestRefund: (paymentId: string) =>
-    apiFetch<PaymentHistoryItem>(`/api/v1/payments/${encodeURIComponent(paymentId)}/refunds`, {
+  requestRefund: async (orderId: string, reason = '고객 요청') => {
+    const response = await apiFetch<LocalPaymentResponse>(`/api/v1/payments/${encodeURIComponent(orderId)}/cancel`, {
       method: 'POST',
+      body: { reason },
       auth: 'required',
       timeoutMs: 30_000,
-    }),
+    })
+    return completionOf(response, orderId)
+  },
 
   createSubscriptionSetup: (planId: string) =>
     apiFetch<SubscriptionSetup>('/api/v1/subscriptions/billing-key-orders', {

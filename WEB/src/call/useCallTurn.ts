@@ -150,7 +150,6 @@ export function useCallTurn({
   const abort = useRef<AbortController | null>(null)
   /** speaking 클립을 되살리기 위해 기억해 둔 URL·무드. */
   const armedSpeaking = useRef<{ url: string; mood: string | null } | null>(null)
-
   const overlayRef = useRef<OverlayClip | null>(null)
   useEffect(() => {
     overlayRef.current = overlay
@@ -304,6 +303,12 @@ export function useCallTurn({
         if (current.mood) onMoodChangeRef.current(current.mood)
       }
 
+      // iOS startLipTracking: 첫 프레임 준비 콜백이 오지 못한 감정 영상은 TTS가 끝난
+      // 시점에 한 번 더 시작한다. 준비된 영상은 handleOverlayReady에서 이미 시작한다.
+      if (!now && settled && speechDispatchDone.current && current?.kind === 'emotion' && !current.playing) {
+        setOverlay({ ...current, playing: true })
+      }
+
       ticks += 1
       if (ticks % Math.max(1, Math.round(GATEWAY_BUSY_POLL_MS / SPEECH_TICK_MS)) === 0 && !polling) {
         polling = true
@@ -322,6 +327,14 @@ export function useCallTurn({
     setOverlay(null)
     if (current?.kind === 'speaking') armedSpeaking.current = null
     if (current?.mood) onMoodChangeRef.current(current.mood)
+  }, [])
+
+  /** iOS ActionClipPlayerView.onFirstFrame: 감정 영상은 첫 프레임이 준비되는 즉시 화면에 올린다. */
+  const handleOverlayReady = useCallback(() => {
+    setOverlay((current) => {
+      if (!current || current.playing || current.kind !== 'emotion') return current
+      return { ...current, playing: true }
+    })
   }, [])
 
   /* ---------------------------- 행동 클립 ---------------------------- */
@@ -393,26 +406,33 @@ export function useCallTurn({
       if (replyText.length === 0 || pickedFor.current === replyText) return
       pickedFor.current = replyText
       void (async () => {
+        const startedAt = performance.now()
         const pick = await callApi.pickFollowupClip(characterId, replyText, {
           userMessage: lastUserMessage.current,
           stage,
         })
-        if (!pick?.clip || mine !== turnSeq.current) return
+        if (import.meta.env.DEV) {
+          console.info('[call:video-pick]', {
+            elapsedMs: Math.round(performance.now() - startedAt),
+            kind: pick?.kind ?? null,
+            mood: pick?.mood ?? null,
+            clipKey: pick?.clip?.clip_key ?? null,
+            hasClip: Boolean(pick?.clip),
+            currentTurn: mine === turnSeq.current,
+          })
+        }
+        // 이 엔드포인트는 감정 영상만 쓴다. 구버전 서버가 speaking 을 돌려줘도
+        // 재생하지 않고 현재 대기 영상을 유지한다.
+        if (!pick?.clip || pick.kind !== 'emotion' || mine !== turnSeq.current) return
         const remote = pick.clip.url
         // 안 받혀 있으면 원격을 스트리밍으로 튼다 — 기다리지 않는다. 다만 fetchNow 가 받는 동안
         // 배경 줄을 세워 회선을 몰아 준다(다음번 같은 클립을 위해).
         void callMediaCache.fetchNow(remote)
         const playable = callMediaCache.playbackUrl(remote)
 
-        if (pick.kind === 'speaking') {
-          // 감정이 안 잡힌 평범한 말 — 말하는 영상을 TTS 가 나오는 동안만. 원속도로 틀되 소리가 멎으면 틱이 끊는다.
-          armedSpeaking.current = { url: playable, mood: pick.mood }
-          setOverlay({ url: playable, playing: true, rate: 1, kind: 'speaking', mood: pick.mood })
-          return
-        }
-        // 감정 클립 — **고른 즉시 튼다.** 말이 끝나기를 기다리면 자막이 뜨고도 몇 초 화면이 굳는다.
+        // iOS와 동일: 감정 클립은 먼저 마운트해 두고, 첫 프레임 준비 콜백에서 재생한다.
         armedSpeaking.current = null
-        setOverlay({ url: playable, playing: true, rate: CLIP_RATE, kind: 'emotion', mood: pick.mood })
+        setOverlay({ url: playable, playing: false, rate: CLIP_RATE, kind: 'emotion', mood: pick.mood })
       })()
     },
     [characterId, stage],
@@ -544,18 +564,27 @@ export function useCallTurn({
     async (message: string, signal: AbortSignal) => {
       resetTurnSubtitle()
       const key = turnKey.current
-      const sentTts = voiceChannel() !== null
+      const ttsClientId = voiceChannel()
+      const sentTts = ttsClientId !== null
+      if (import.meta.env.DEV) {
+        console.info('[call:tts-request]', {
+          kind: 'message',
+          requested: sentTts,
+          voiceConnected: sentTts,
+        })
+      }
       const { turnId } = await runConversationTurn(
         {
           kind: 'message',
           characterRef: String(characterId),
           message,
           clientMessageId: crypto.randomUUID(),
-          ttsClientId: voiceChannel(),
+          ttsClientId,
           signal,
         },
         applyTurnEffect,
       )
+      if (import.meta.env.DEV) console.info('[call:tts-request]', { kind: 'message', accepted: true, turnId })
       // 소리를 회선으로 보냈다면 그 턴의 조각이 원장에 남는다 — 다시 듣기의 열쇠.
       recordTurnVoice(key, { turnId, voiced: sentTts })
       if (!streamedThisTurn.current) throw new StreamError(200, 'EMPTY_STREAM')
@@ -706,7 +735,15 @@ export function useCallTurn({
       resetTurnSubtitle()
       beginSubtitleTurn()
       const key = turnKey.current
-      const sentTts = voiceChannel() !== null
+      const ttsClientId = voiceChannel()
+      const sentTts = ttsClientId !== null
+      if (import.meta.env.DEV) {
+        console.info('[call:tts-request]', {
+          kind: 'opening',
+          requested: sentTts,
+          voiceConnected: voice.isConnected,
+        })
+      }
       const controller = new AbortController()
       openingAbort.current = controller
       setIsOpening(true)
@@ -715,7 +752,7 @@ export function useCallTurn({
           {
             kind: 'opening',
             characterRef: String(characterId),
-            ttsClientId: voiceChannel(),
+            ttsClientId,
             signal: controller.signal,
           },
           (effect) => {
@@ -723,6 +760,7 @@ export function useCallTurn({
             applyTurnEffect(effect)
           },
         )
+        if (import.meta.env.DEV) console.info('[call:tts-request]', { kind: 'opening', accepted: true, turnId })
         recordTurnVoice(key, { turnId, voiced: sentTts })
       } catch {
         // 첫 마디는 없어도 통화는 된다. 화면에 오류를 띄우지 않는다.
@@ -808,6 +846,7 @@ export function useCallTurn({
     overlay,
     actionLoading,
     handleOverlayEnded,
+    handleOverlayReady,
     playActionClip,
     send,
     startOpening,

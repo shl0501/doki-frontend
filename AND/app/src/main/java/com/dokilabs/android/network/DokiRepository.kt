@@ -1,7 +1,12 @@
 package com.dokilabs.android.network
 
 import android.util.Log
+import com.dokilabs.android.data.CallActionItem
+import com.dokilabs.android.data.CallOutcome
 import com.dokilabs.android.data.ChatMessage
+import com.dokilabs.android.data.CallStage
+import com.dokilabs.android.data.ChatPhoto
+import com.dokilabs.android.data.MessageKind
 import com.dokilabs.android.data.ChatRow
 import com.dokilabs.android.data.BlockedCharacter
 import com.dokilabs.android.data.DokiCharacter
@@ -27,6 +32,14 @@ data class DokiHomeData(
     val following: List<DokiCharacter> = emptyList(),
     val likedShorts: List<LikedShort> = emptyList(),
     val likedGallery: List<LikedGalleryMedia> = emptyList(),
+    /**
+     * 서버가 게스트라서 숏츠 목록을 잘라 준 것(`guest_limited`).
+     *
+     * 30편을 달라고 해도 3편만 온다 — 앱이 잘못 부르는 게 아니라 게스트 한도다
+     * (iOS `GuestShortsGate` / 웹 `GUEST_SHORTS_LIMIT`). 이 값을 안 보면 격자가
+     * 세 칸만 그려지고 아래가 빈 채로 남아서, 고장 난 화면처럼 보인다.
+     */
+    val shortsGuestLimited: Boolean = false,
 )
 
 data class DokiProfileData(
@@ -110,6 +123,7 @@ class DokiRepository(
             following = following,
             likedShorts = likedShorts,
             likedGallery = likedGallery,
+            shortsGuestLimited = shortsGuestLimited,
         )
     }
 
@@ -178,6 +192,23 @@ class DokiRepository(
         // created_at 은 UTC ISO-8601 이라 문자열 비교로도 시간 순서가 맞는다.
         val rows = (0 until messages.length()).mapNotNull { index ->
             val row = messages.optJSONObject(index) ?: return@mapNotNull null
+            // 사진 행은 content 가 제목뿐이라, 텍스트 말풍선이 아니라 사진으로 그린다 (iOS 와 같다).
+            val photoRow = row.optJSONObject("photo")
+            if (photoRow != null) {
+                return@mapNotNull ChatMessage(
+                    id = row.optInt("id", index),
+                    fromMe = false,
+                    text = photoRow.optStringOrNull("title").orEmpty(),
+                    kind = MessageKind.Photo,
+                    createdAt = row.optString("created_at").ifBlank { null },
+                    photo = ChatPhoto(
+                        url = photoRow.optStringOrNull("url"),
+                        title = photoRow.optStringOrNull("title"),
+                        locked = photoRow.optBoolean("locked", false),
+                        unlockCost = if (photoRow.has("unlock_cost")) photoRow.optInt("unlock_cost") else null,
+                    ),
+                )
+            }
             ChatMessage(
                 id = row.optInt("id", index),
                 fromMe = row.optString("role") in setOf("member", "user"),
@@ -190,12 +221,30 @@ class DokiRepository(
         else rows.sortedWith(compareBy({ it.createdAt }, { it.id }))
     }
 
-    suspend fun sendMessage(characterId: String, message: String): List<ChatMessage> =
+    /**
+     * 대화 한 턴.
+     *
+     * `stage` 를 안 보내면 서버가 1단계 세트에서 반응을 고른다 — 대기 영상은 그 단계 것이라
+     * 클립이 넘어갈 때 의상이 바뀐다. 화면이 고른 값을 그대로 넘긴다.
+     *
+     * `ttsClientId` 는 **WebRTC 회선이 실제로 붙었을 때만** 넘긴다. 넘기면 서버가 mp3 를
+     * 만들지 않고 회선으로 바로 흘리므로, 회선이 죽어 있는데 넘기면 소리가 아예 안 난다.
+     */
+    suspend fun sendMessage(
+        characterId: String,
+        message: String,
+        stage: Int? = null,
+        ttsClientId: String? = null,
+    ): List<ChatMessage> =
         withContext(Dispatchers.IO) {
             ensureGuestSession()
+            val payload = JSONObject().put("message", message)
+            if (stage != null) payload.put("stage", stage)
+            if (!ttsClientId.isNullOrBlank()) payload.put("tts_client_id", ttsClientId)
             val response = client.post(
                 "/api/v1/conversations/$characterId/messages",
-                JSONObject().put("message", message).toString(),
+                payload.toString(),
+                timeoutSeconds = SEND_MESSAGE_TIMEOUT_SECONDS,
             )
             val replies = JSONObject(response).optJSONArray("replies").orEmpty()
             val sent = ChatMessage(System.nanoTime().toInt(), true, message)
@@ -309,6 +358,18 @@ class DokiRepository(
         }
     }
 
+    /**
+     * 재동의 기준 버전. 서버 `/api/v1/terms` 의 `consent_version` 이 원본이다.
+     *
+     * 이 값이 올라가면 이미 동의한 사람도 다시 받아야 한다 — 약관이 바뀐 것이므로
+     * 예전 동의는 지금 약관에 대한 동의가 아니다(iOS `ConsentStore.serverVersion`).
+     */
+    suspend fun loadConsentVersion(): Int? = withContext(Dispatchers.IO) {
+        runApi("consent version") {
+            JSONObject(client.get("/api/v1/terms")).optInt("consent_version", 0)
+        }?.takeIf { it > 0 }
+    }
+
     suspend fun loadTerms(): List<TermsDocument> = withContext(Dispatchers.IO) {
         runApi("terms") {
             val rows = JSONObject(client.get("/api/v1/terms")).optJSONArray("documents").orEmpty()
@@ -349,6 +410,10 @@ class DokiRepository(
 
     suspend fun reportShort(shortId: Int, reason: String, detail: String): Boolean =
         reportContent("shorts", shortId, reason, detail)
+
+    /** AI 발화 신고. 대화 한 마디 단위다(iOS 채팅방의 길게 누르기). */
+    suspend fun reportMessage(messageId: Int, reason: String, detail: String): Boolean =
+        reportContent("message", messageId, reason, detail)
 
     suspend fun reportCharacter(characterId: Int, reason: String, detail: String): Boolean =
         reportContent("character", characterId, reason, detail)
@@ -395,6 +460,16 @@ class DokiRepository(
     suspend fun signInWithGoogle(idToken: String): Boolean =
         exchangeSocialToken(DokiEndpoints.AUTH_GOOGLE, JSONObject().put("id_token", idToken), "google")
 
+    /**
+     * 마지막 소셜 로그인이 **신규 가입**이었는가. 프로필 첫 설정 게이트가 읽는다.
+     *
+     * 닉네임 유무만 보면 기존 계정도 재로그인 때마다 붙잡힌다 — 기존 계정은
+     * [설정 > 계정 설정 > 프로필 수정]으로 언제든 채울 수 있으니 가입 때 한 번이면 된다
+     * (iOS `AuthManager.needsProfileSetup` 과 같은 규칙).
+     */
+    var lastSignInWasNewUser: Boolean = false
+        private set
+
     private suspend fun exchangeSocialToken(
         path: String,
         body: JSONObject,
@@ -404,6 +479,7 @@ class DokiRepository(
             val response = JSONObject(client.post(path, body.toString()))
             val token = response.optString("access_token").takeIf { it.isNotBlank() }
                 ?: return@runCatching false
+            lastSignInWasNewUser = response.optBoolean("is_new_user", false)
             // 게스트로 둘러보던 중이면 그 토큰이 남아 있다. 먼저 지우고 회원 토큰을 넣는다 —
             // 남겨 두면 다음 요청이 어느 쪽으로 나갈지 순서에 따라 갈린다.
             DokiSession.update(null)
@@ -441,6 +517,8 @@ class DokiRepository(
      */
     private var shortsCursor: String? = null
     private var shortsHasMore: Boolean = true
+    /** 마지막 전체 피드 응답의 `guest_limited`. 캐릭터별 목록은 건드리지 않는다. */
+    private var shortsGuestLimited: Boolean = false
 
     /** 다음 장을 받아 온다. 더 없으면 빈 목록. 첫 장은 loadHome 이 받는다. */
     suspend fun loadMoreShorts(characters: List<DokiCharacter>): List<ShortItem> =
@@ -448,6 +526,297 @@ class DokiRepository(
             if (!shortsHasMore) return@withContext emptyList()
             runApi("shorts page") { fetchShorts(characters, cursor = shortsCursor) }.orEmpty()
         }
+
+    /**
+     * 통화 한 판을 연다. iOS `CallSessionAPI.start`.
+     *
+     * 이 판의 `callId` 가 있어야 끝낼 때 정산이 된다. 없으면 결과를 저장할 데가 없다.
+     */
+    suspend fun startCall(characterId: String): Int? = withContext(Dispatchers.IO) {
+        ensureGuestSession()
+        runApi("call start") {
+            JSONObject(client.post("/api/v1/conversations/$characterId/calls")).optInt("call_id")
+        }?.takeIf { it > 0 }
+    }
+
+    /**
+     * 통화를 끝내고 미션 성패를 알린다. iOS `CallSessionAPI.end`.
+     *
+     * 판정은 서버가 한다 — 앱이 보내는 `mission_cleared` 는 "고백했다"는 사실일 뿐이고,
+     * 돌아오는 값이 정본이다. 나눈 이야기가 모자라면 고백해도 실패로 돌아온다.
+     */
+    suspend fun endCall(callId: Int, missionCleared: Boolean): CallOutcome? =
+        withContext(Dispatchers.IO) {
+            ensureGuestSession()
+            // 503 CHAT_SETTLEMENT_UNAVAILABLE 은 **정산 거부**다(나눈 이야기가 모자람 등).
+            // 실패로 접어 올린다 — 여기서 null 을 주면 호출부가 '서버가 조용하다'로 읽고
+            // 앱의 추측(성공)을 쓴다. 거부를 성공으로 바꾸면 거짓말이 된다.
+            runCatching {
+                val row = JSONObject(
+                    client.post(
+                        "/api/v1/calls/$callId/end",
+                        JSONObject().put("mission_cleared", missionCleared).toString(),
+                        timeoutSeconds = SEND_MESSAGE_TIMEOUT_SECONDS,
+                    ),
+                )
+                CallOutcome(
+                    missionCleared = row.optBoolean("mission_cleared", missionCleared),
+                    stage = row.optInt("stage", 0),
+                    resultVideoUrl = row.optStringOrNull("result_video_url"),
+                    finalDialogue = row.optStringOrNull("final_dialogue"),
+                    settled = true,
+                )
+            }.getOrElse { error ->
+                Log.w(TAG, "call end 실패", error)
+                val refused = error.message?.contains("CHAT_SETTLEMENT_UNAVAILABLE") == true
+                if (refused) {
+                    // 서버가 판정을 거부했다. 성공이라고 말할 근거가 없다.
+                    CallOutcome(
+                        missionCleared = false,
+                        stage = 0,
+                        resultVideoUrl = null,
+                        finalDialogue = null,
+                        settled = false,
+                    )
+                } else {
+                    null  // 망 오류 등 — 호출부가 앱의 추측을 쓴다
+                }
+            }
+        }
+
+    /**
+     * 통화 도중 나갔다. **판정 없이 판만 닫는다.** iOS `CallSessionAPI.abandon`.
+     *
+     * `end` 와 나뉘는 이유는 결과다. 나간 판을 정산하면 나눈 이야기가 모자라 언제나
+     * 실패가 되는데, 사용자는 "여기서 그만한다"고 했지 "졌다"고 하지 않았다.
+     *
+     * 실패해도 알리지 않는다 — 이미 나가는 중인데 여기서 오류를 띄우면 나가지도 못한다.
+     */
+    suspend fun abandonCall(callId: Int) = withContext(Dispatchers.IO) {
+        runCatching { client.post("/api/v1/calls/$callId/abandon") }
+        Unit
+    }
+
+    /** 통화에 들어가기 전 넘겨 읽는 소개 한 장. iOS `StageIntroPage` 와 같은 필드다. */
+    data class StageIntroPage(val page: Int, val title: String, val body: String?, val image: String?)
+
+    /**
+     * 스테이지 카드 한 장이 쓰는 그림과 이야기. 영상이 없으면 사진으로 떨어진다.
+     *
+     * `story`·`intro` 는 소개 시트가 쓴다 — 문구를 서버가 내려주므로 앱 배포 없이
+     * 고칠 수 있고, 비어 있으면 앱 안의 기본 문구로 떨어진다(iOS 와 같은 규칙).
+     */
+    data class StageArtwork(
+        val photoUrl: String?,
+        val previewUrl: String?,
+        val story: String? = null,
+        val intro: List<StageIntroPage> = emptyList(),
+        /** 이 단계가 열려 있는가. 옷장(갈아입기)이 잠긴 카드를 눕히는 데 쓴다. */
+        val unlocked: Boolean = true,
+    )
+
+    /**
+     * 단계별 카드 그림. iOS `CallStagePickerView.applyArtwork` 와 같은 출처를 쓴다.
+     *
+     * 통화 중 대기 클립(`/call-clips`)이 아니라 **캐릭터 상세의 단계 미리보기**다 — 둘 다
+     * 단계마다 다르지만 서로 다른 자산이고, 심사에 올라간 iOS 가 보여주는 쪽은 이것이다.
+     */
+    suspend fun fetchStageArtwork(characterId: String): Map<Int, StageArtwork> =
+        withContext(Dispatchers.IO) {
+            runApi("stage artwork") {
+                val stages = JSONObject(client.get("/api/v1/characters/$characterId"))
+                    .optJSONArray("stages") ?: return@runApi emptyMap()
+                buildMap {
+                    for (i in 0 until stages.length()) {
+                        val row = stages.optJSONObject(i) ?: continue
+                        val index = row.optInt("index", 0)
+                        if (index == 0) continue
+                        put(index, parseStageArtwork(row))
+                    }
+                }
+            }.orEmpty()
+        }
+
+    private fun parseStageArtwork(row: JSONObject): StageArtwork {
+        val introRows = row.optJSONArray("intro")
+        val intro = (0 until (introRows?.length() ?: 0)).mapNotNull { j ->
+            val pageRow = introRows?.optJSONObject(j) ?: return@mapNotNull null
+            val title = pageRow.optStringOrNull("title") ?: return@mapNotNull null
+            StageIntroPage(
+                page = pageRow.optInt("page", j + 1),
+                title = title,
+                body = pageRow.optStringOrNull("body"),
+                image = pageRow.optStringOrNull("image"),
+            )
+        }.sortedBy { it.page }
+        return StageArtwork(
+            photoUrl = row.optStringOrNull("photo_url"),
+            previewUrl = row.optStringOrNull("preview_url"),
+            story = row.optStringOrNull("story"),
+            intro = intro,
+            unlocked = row.optBoolean("unlocked", true),
+        )
+    }
+
+    /** 스테이지 픽커가 쓰는 한 벌 — 서버가 준 단계 목록과 단계별 그림. */
+    data class StageCatalog(val stages: List<CallStage>, val artwork: Map<Int, StageArtwork>)
+
+    /**
+     * 통화 단계 카탈로그. iOS `CallStageCatalog(validating:)` 와 같은 규칙이다.
+     *
+     * 이름과 잠금 여부를 **서버가 준다.** 앱이 이름 배열을 들고 있으면 항목이 3개뿐이라
+     * 특전(보너스) 단계는 표시할 이름이 없다. `cleared` 는 관계 단계(`stage`)보다 낮거나
+     * 같은 관계 단계 — 관계는 되돌아가지 않으므로 다시 고를 수 없다.
+     */
+    suspend fun fetchStageCatalog(characterId: String): StageCatalog? =
+        withContext(Dispatchers.IO) {
+            runApi("stage catalog") {
+                val body = JSONObject(client.get("/api/v1/characters/$characterId"))
+                val rows = body.optJSONArray("stages") ?: return@runApi null
+                val relationshipStage = body.optInt("stage", 0)
+                data class ParsedRow(val index: Int, val label: String, val isBonus: Boolean, val unlocked: Boolean, val art: StageArtwork)
+                val parsed = (0 until rows.length()).mapNotNull { i ->
+                    val row = rows.optJSONObject(i) ?: return@mapNotNull null
+                    val index = row.optInt("index", 0)
+                    if (index == 0) return@mapNotNull null
+                    ParsedRow(
+                        index = index,
+                        label = row.optStringOrNull("label") ?: "스테이지 $index",
+                        isBonus = row.optString("kind") == "bonus",
+                        unlocked = row.optBoolean("unlocked", true),
+                        art = parseStageArtwork(row),
+                    )
+                }.sortedBy { it.index }
+                if (parsed.isEmpty()) return@runApi null
+                var previousRelationshipName: String? = null
+                val stages = parsed.map { row ->
+                    val stage = CallStage(
+                        index = row.index,
+                        title = row.label,
+                        subtitle = "",
+                        locked = !row.unlocked,
+                        cleared = !row.isBonus && row.index <= relationshipStage,
+                        previousName = previousRelationshipName,
+                    )
+                    if (!row.isBonus) previousRelationshipName = row.label
+                    stage
+                }
+                StageCatalog(stages, parsed.associate { it.index to it.art })
+            }
+        }
+
+    /**
+     * 통화 중 고를 수 있는 행동. iOS `CallActionAPI.fetch` 와 같은 창구다.
+     *
+     * `GET /api/v1/characters/{id}/special-clips?stage=N` — 단계마다 다른 세트가 온다.
+     * 등록이 없는 조합도 있다(`count: 0`). 그때는 빈 목록이고 화면이 안내를 대신 띄운다.
+     */
+    suspend fun fetchCallActions(characterId: String, stage: Int?): List<CallActionItem> =
+        withContext(Dispatchers.IO) {
+            ensureGuestSession()
+            runApi("call actions") {
+                val body = client.get(
+                    "/api/v1/characters/$characterId/special-clips",
+                    mapOf("stage" to stage?.toString()),
+                )
+                val rows = JSONObject(body).optJSONArray("actions").orEmpty()
+                (0 until rows.length()).mapNotNull { index ->
+                    val row = rows.optJSONObject(index) ?: return@mapNotNull null
+                    if (!row.optBoolean("is_active", true)) return@mapNotNull null
+                    val url = row.optStringOrNull("url") ?: return@mapNotNull null
+                    CallActionItem(
+                        id = row.optInt("id", index),
+                        label = row.optString("label").ifBlank { "행동" },
+                        description = row.optStringOrNull("description").orEmpty(),
+                        videoUrl = url,
+                    )
+                }
+            }.orEmpty()
+        }
+
+    /**
+     * 통화에 들어가면 캐릭터가 **먼저** 거는 첫 마디. iOS `CallConnectingView` → `VideoCallView` 흐름.
+     *
+     * 서버는 SSE 로 문장을 하나씩 흘린다. 다 모아서 한 번에 띄우지 않고 오는 대로 넘기는
+     * 이유는 첫 문장이 3~4초 만에 오는데 마지막까지 기다리면 10초가 넘어서다.
+     *
+     *   event: accepted      생성 시작
+     *   event: sentence      {"text": "안녕하세요."}   ← 이것만 쓴다
+     *   event: output_ready  전체 묶음(중복이라 무시)
+     *
+     * `ttsClientId` 를 실으면 문장을 만드는 동시에 그 회선으로 목소리가 나간다.
+     * 실패하면 조용히 접는다 — 첫 마디가 없어도 사용자가 먼저 말을 걸면 통화는 돌아간다.
+     */
+    suspend fun streamOpening(
+        characterId: String,
+        ttsClientId: String?,
+        onSentence: (String) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        ensureGuestSession()
+        val payload = JSONObject()
+        if (!ttsClientId.isNullOrBlank()) payload.put("tts_client_id", ttsClientId)
+        runCatching {
+            client.stream(
+                "/api/v1/conversations/$characterId/opening:stream",
+                payload.toString(),
+            ) { event, data ->
+                if (event != "sentence") return@stream
+                val text = JSONObject(data).optString("text").trim()
+                if (text.isNotEmpty()) onSentence(text)
+            }
+        }.onFailure { Log.w(TAG, "opening stream 실패", it) }
+        Unit
+    }
+
+    /**
+     * 대화 한 턴을 SSE 로 받는다. iOS `ConversationTurnStream` 과 같은 창구
+     * (`POST /conversations/{id}/messages:stream` — 프레임 형식은 오프닝과 같다).
+     *
+     * 문장이 오는 대로 하나씩 말풍선에 얹는다 — 다 모아서 한 번에 띄우면 첫 문장이
+     * 3초 만에 왔는데도 끝까지 기다리게 된다.
+     *
+     * **스트림이 아예 안 열렸을 때만 false 를 돌려준다.** 열린 뒤의 실패에 non-stream
+     * 으로 다시 보내면 서버가 같은 턴을 두 번 처리한다.
+     */
+    suspend fun streamChatTurn(
+        characterId: String,
+        message: String,
+        onSentence: (String) -> Unit,
+    ): Boolean = withContext(Dispatchers.IO) {
+        ensureGuestSession()
+        var sawSentence = false
+        var fullText: String? = null
+        runCatching {
+            client.stream(
+                "/api/v1/conversations/$characterId/messages:stream",
+                JSONObject().put("message", message).toString(),
+            ) { event, data ->
+                when (event) {
+                    "sentence" -> {
+                        val text = JSONObject(data).optString("text").trim()
+                        if (text.isNotEmpty()) {
+                            sawSentence = true
+                            onSentence(text)
+                        }
+                    }
+                    // 문장 이벤트를 못 받은 스트림의 안전망. 평소에는 중복이라 무시한다.
+                    "output_ready" -> if (!sawSentence) {
+                        fullText = runCatching {
+                            JSONObject(data).optString("text").trim().ifBlank { null }
+                        }.getOrNull()
+                    }
+                }
+            }
+            if (!sawSentence) fullText?.let { onSentence(it) }
+            true
+        }.getOrElse {
+            Log.w(TAG, "chat turn stream 실패 — 한 방 방식으로 내려간다", it)
+            false
+        }
+    }
+
+    /** 마지막 숏츠 응답이 게스트라서 잘린 것인지. `loadMoreShorts` 뒤에도 최신값이다. */
+    fun shortsWereGuestLimited(): Boolean = shortsGuestLimited
 
     private fun fetchShorts(
         characters: List<DokiCharacter>,
@@ -464,6 +833,7 @@ class DokiRepository(
         if (characterId == null) {
             shortsCursor = page.optStringOrNull("next_cursor")
             shortsHasMore = shortsCursor != null
+            shortsGuestLimited = page.optBoolean("guest_limited", false)
         }
         val shorts = page.optJSONArray("shorts").orEmpty()
         return (0 until shorts.length()).mapNotNull { index ->
@@ -691,5 +1061,8 @@ class DokiRepository(
 
     private companion object {
         const val TAG = "DokiRepository"
+
+        /** 한 턴이 7~12초다. 기본 20초로는 정상 응답이 잘린다(웹 SEND_MESSAGE_TIMEOUT_MS 와 같은 값). */
+        const val SEND_MESSAGE_TIMEOUT_SECONDS = 60L
     }
 }

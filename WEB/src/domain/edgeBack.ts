@@ -15,8 +15,6 @@
 export type EdgeBackTarget = 'back' | string | null
 
 export function edgeBackTarget(pathname: string): EdgeBackTarget {
-  if (pathname === '/search') return '/explore'
-  if (pathname.startsWith('/search/results')) return '/search'
   if (pathname === '/my/settings' || pathname === '/my/plans' || pathname === '/my/morning-call') return '/my'
   if (pathname.startsWith('/shorts/player')) return '/shorts'
   if (pathname.startsWith('/characters/')) return 'back'

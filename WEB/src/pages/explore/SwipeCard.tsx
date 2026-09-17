@@ -31,7 +31,9 @@ export function SwipeCard({ character, isFront, style, onTransitionEnd }: SwipeC
           loop
           muted
           poster={character.profile_photo_url}
-          preload={isFront ? 'auto' : 'metadata'}
+          // 다음 카드가 앞 카드로 올라오는 순간 바로 첫 프레임을 그릴 수 있게 한다.
+          // 덱에는 두 장만 마운트하므로 auto로 두어도 동시 영상 수는 늘지 않는다.
+          preload="auto"
         />
       ) : character.profile_photo_url ? (
         <img src={character.profile_photo_url} alt="" />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { GalleryViewer } from './GalleryViewer'
 import { ProfileFlipCard } from './ProfileFlipCard'
@@ -17,6 +17,7 @@ import type { CharacterProfileDetail, GalleryPost } from '../../api/types'
 import { CHAT_LOCKED_TOAST, STAGE_NAMES } from '../../config/constants'
 import { compareByRecency, parseDate } from '../../domain/dates'
 import { galleryThumbnail, isGirlfriendOnly } from '../../domain/galleryPost'
+import { useDragScroll } from '../../hooks/useDragScroll'
 import { usePrice } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { showToast } from '../../stores/toastStore'
@@ -69,12 +70,12 @@ export default function ProfilePage() {
   const [tab, setTab] = useState<'all' | 'girlfriendOnly'>('all')
   const [isFollowing, setIsFollowing] = useState(false)
   const [followBurst, setFollowBurst] = useState(0)
-  const [showCard, setShowCard] = useState(false)
+  const [cardFace, setCardFace] = useState<'photo' | 'intro' | null>(null)
   const [viewerIndex, setViewerIndex] = useState<number | null>(null)
-  const [scrolled, setScrolled] = useState(0)
   const [showMenu, setShowMenu] = useState(false)
   const [showReport, setShowReport] = useState(false)
   const [showBlockConfirm, setShowBlockConfirm] = useState(false)
+  const profileDrag = useDragScroll<HTMLDivElement>('y')
 
   // 통화 1회 비용은 서버 app_config(price.call_credit_cost)가 원본이다.
   const callCreditCost = usePrice('call_credit_cost')
@@ -171,28 +172,6 @@ export default function ProfilePage() {
     else showToast(CHAT_LOCKED_TOAST, 'lock')
   }, [isGirlfriend, navigate, characterId])
 
-  /** rAF 로 스크롤 값을 모아 히어로 패럴랙스에 쓴다. 매 이벤트마다 setState 하면 렌더가 밀린다. */
-  const scrollRef = useRef<HTMLDivElement | null>(null)
-  const feedRef = useRef<HTMLElement | null>(null)
-  const rafId = useRef<number | null>(null)
-  const onScroll = useCallback(() => {
-    if (rafId.current !== null) return
-    rafId.current = window.requestAnimationFrame(() => {
-      rafId.current = null
-      setScrolled(scrollRef.current?.scrollTop ?? 0)
-    })
-  }, [])
-  useEffect(
-    () => () => {
-      if (rafId.current !== null) window.cancelAnimationFrame(rafId.current)
-    },
-    [],
-  )
-
-  const scrollToFeed = useCallback(() => {
-    feedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [])
-
   const openTile = (tile: Tile) => {
     const index = posts.findIndex((post) => post.id === tile.post.id)
     setViewerIndex(index >= 0 ? index : 0)
@@ -208,96 +187,114 @@ export default function ProfilePage() {
   const tiles = tab === 'all' ? openTiles : lockedTiles
 
   return (
-    <div className="profile" data-theme="dark">
-      <div className="profile__scroll" ref={scrollRef} onScroll={onScroll}>
-        {/* ---------- 히어로 ---------- */}
-        <section className="profile__hero">
-          <div
-            className="profile__cover"
-            style={{
-              transform: `translateY(${-scrolled * 0.5}px)`,
-            }}
+    <div className="profile">
+      <div className="profile__page-back">
+        <BackCircleButton />
+      </div>
+      <div className="profile__page-actions">
+        <button type="button" className="icon-btn" aria-label="더보기" onClick={() => setShowMenu(true)}>
+          <Icon name="more_horiz" size={18} bold />
+        </button>
+      </div>
+      <div className="profile__scroll" {...profileDrag}>
+        <header className="profile__page-head">
+          <div className="profile__page-title">
+            <p className="profile__eyebrow">CHARACTER PROFILE</p>
+            <h1 className="truncate">{name}</h1>
+            {subtitle && <p className="profile__page-subtitle truncate">{subtitle}</p>}
+          </div>
+        </header>
+
+        {/* ---------- 캐릭터 요약 ---------- */}
+        <section className="profile__overview">
+          <button
+            type="button"
+            className="profile__portrait"
+            aria-label={`${name} 프로필 카드 보기`}
+            aria-haspopup="dialog"
+            aria-expanded={cardFace !== null}
+            disabled={!detail}
+            onClick={() => setCardFace('photo')}
           >
             {detail?.profile_photo_url ? (
-              <img src={detail.profile_photo_url} alt={name} />
+              <img src={detail.profile_photo_url} alt="" />
             ) : (
-              <div className="profile__cover-blank" />
+              <span className="profile__cover-blank" />
             )}
-          </div>
-          <div
-            className="profile__cover-dim"
-            style={{ opacity: Math.min(scrolled / 300, 0.8) }}
-          />
-          <div className="profile__cover-scrim" />
+            <span className="profile__portrait-shade" />
+            {isGirlfriend && (
+              <span className="profile__portrait-badge">
+                <Icon name="favorite" size={11} filled bold />
+                여자친구
+              </span>
+            )}
+            <span className="profile__portrait-hint">
+              프로필 카드 보기
+              <Icon name="open_in_full" size={16} />
+            </span>
+          </button>
 
-          <div className="profile__hero-body">
-            <div className="profile__name-row">
-              <div className="profile__name-col">
-                <div className="profile__name-line">
-                  <h1 className="truncate">{name}</h1>
-                  {isGirlfriend && (
-                    <span className="profile__gf-badge">
-                      <Icon name="favorite" size={8} filled bold />
-                      여자친구
-                    </span>
-                  )}
-                </div>
-                {subtitle && <p className="profile__subtitle truncate">{subtitle}</p>}
-              </div>
+          <div className="profile__details">
+            <h2 className="profile__display-name truncate">{name}</h2>
+            {subtitle && <p className="profile__subtitle truncate">{subtitle}</p>}
+            {detail?.description && <p className="profile__description">{detail.description}</p>}
 
-              <div className="spacer" />
-
+            <div className="profile__heading-actions">
               <button
                 type="button"
                 className={`profile__heart${isFollowing ? ' is-on' : ''}`}
                 aria-label={isFollowing ? '좋아요 취소' : '좋아요'}
                 onClick={() => toggleFollow()}
               >
-                <Icon name="favorite" size={26} filled={isFollowing} bold />
+                <Icon name="favorite" size={16} filled={isFollowing} bold />
+                <span>{isFollowing ? '관심 중' : '관심'}</span>
               </button>
-
+              <button
+                type="button"
+                className="profile__intro"
+                aria-haspopup="dialog"
+                aria-expanded={cardFace !== null}
+                onClick={() => setCardFace('intro')}
+              >
+                <Icon name="auto_awesome" size={15} filled />
+                <span>프로필 소개</span>
+              </button>
               <button
                 type="button"
                 className={`profile__chat${isGirlfriend ? '' : ' is-locked'}`}
                 aria-label="채팅하기"
                 onClick={openChat}
               >
-                <Icon name="chat_bubble" size={16} filled />
-                {!isGirlfriend && <span className="profile__chat-lock"><Icon name="lock" size={8} filled bold /></span>}
+                <Icon name={isGirlfriend ? 'chat_bubble' : 'lock'} size={14} filled />
+                <span>채팅</span>
               </button>
             </div>
 
-            <button type="button" className="profile__intro" onClick={() => setShowCard(true)}>
-              <Icon name="badge" size={16} filled />
-              <span>프로필 소개</span>
-              <div className="spacer" />
-              <Icon name="autorenew" size={14} />
-            </button>
-
             <div className={`profile__call-card${isGirlfriend ? ' is-gf' : ''}`}>
               {!isGirlfriend && <StageLadder stage={stage} />}
-              {/* 초록은 '기능으로서의 통화' 색이다. 여기서 거는 건 관계를 한 칸 올리려는
-                  시도라, 탐색 카드와 같은 장미빛을 쓴다. 준비 안 된 캐릭터는 회색으로
-                  눕힌다 — 감추지 않는 이유는 "곧 열린다"를 알리는 편이 낫기 때문이다. */}
               <button
                 type="button"
                 className="profile__call-cta"
                 disabled={!callEnabled}
                 onClick={() => void openVideoCall(navigate, characterId)}
               >
-                <Icon
-                  name={!callEnabled ? 'videocam_off' : isGirlfriend ? 'videocam' : 'favorite'}
-                  size={16}
-                  filled
-                />
-                <span>
-                  {isGirlfriend
-                    ? '여자친구와 통화하기'
-                    : callEnabled
-                      ? '여자친구 만들기'
-                      : '통화 준비 중'}
+                <span className="profile__call-icon">
+                  <Icon
+                    name={!callEnabled ? 'videocam_off' : isGirlfriend ? 'videocam' : 'favorite'}
+                    size={17}
+                    filled
+                  />
                 </span>
-                <div className="spacer" />
+                <span className="profile__call-copy">
+                  <strong>
+                    {isGirlfriend
+                      ? '여자친구와 통화하기'
+                      : callEnabled
+                        ? '여자친구 만들기'
+                        : '통화 준비 중'}
+                  </strong>
+                  <small>{isGirlfriend ? '지금 영상 통화를 시작해요' : '통화하며 관계를 이어가세요'}</small>
+                </span>
                 {callEnabled && (
                   <span className="profile__cost">
                     <Icon name="diamond" size={10} filled />
@@ -306,11 +303,6 @@ export default function ProfilePage() {
                 )}
               </button>
             </div>
-
-            <button type="button" className="profile__scroll-cue" onClick={scrollToFeed}>
-              <span>사진 더 보기</span>
-              <Icon name="keyboard_arrow_down" size={18} bold />
-            </button>
           </div>
         </section>
 
@@ -326,7 +318,7 @@ export default function ProfilePage() {
         )}
 
         {/* ---------- 게시물 ---------- */}
-        <section className="profile__feed" ref={feedRef}>
+        <section className="profile__feed">
           <div className="profile__tabs">
             <FeedTabButton
               active={tab === 'all'}
@@ -398,17 +390,6 @@ export default function ProfilePage() {
         </section>
       </div>
 
-      <div className="profile__back">
-        <BackCircleButton />
-      </div>
-
-      {/* 신고·차단 — App Store 1.2. 캐릭터 단위 조치의 진입점(iOS Menu). */}
-      <div className="profile__more">
-        <button type="button" className="icon-btn" aria-label="더보기" onClick={() => setShowMenu(true)}>
-          <Icon name="more_horiz" size={18} bold />
-        </button>
-      </div>
-
       <Sheet open={showMenu} onClose={() => setShowMenu(false)} detent="auto" tone="dark">
         <div className="profile__menu">
           <button
@@ -449,12 +430,14 @@ export default function ProfilePage() {
 
       <HeartBurst trigger={followBurst} />
 
-      {showCard && (
+      {cardFace !== null && (
         <ProfileFlipCard
           name={name}
+          subtitle={subtitle}
           description={detail?.description ?? ''}
           photoUrl={detail?.profile_photo_url ?? null}
-          onClose={() => setShowCard(false)}
+          initialFace={cardFace}
+          onClose={() => setCardFace(null)}
         />
       )}
 
@@ -515,7 +498,7 @@ function StageLadder({ stage }: { stage: number | null }) {
               <span
                 className="stage-ladder__line"
                 style={{
-                  background: step < current ? 'var(--call-green)' : 'rgba(255,255,255,0.18)',
+                  background: step < current ? 'var(--call-green)' : 'var(--border)',
                 }}
               />
             )}
@@ -526,7 +509,7 @@ function StageLadder({ stage }: { stage: number | null }) {
                   size={8}
                   filled
                   bold
-                  color={reached ? '#fff' : 'rgba(255,255,255,0.45)'}
+                  color={reached ? '#fff' : 'var(--secondary-text)'}
                 />
               ) : completed ? (
                 <Icon name="check" size={9} bold color="#fff" />

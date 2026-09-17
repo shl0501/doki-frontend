@@ -9,6 +9,35 @@
   display: none;
 }
 
+.explore__state {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px;
+  color: rgba(255, 255, 255, 0.82);
+  text-align: center;
+}
+
+.explore__state strong {
+  color: #fff;
+  font-size: 16px;
+}
+
+.explore__state button {
+  min-width: 112px;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: var(--r-pill);
+  color: #fff;
+  font-weight: 700;
+}
+
 /* ---------- deck ---------- */
 
 .swipe-deck {
@@ -23,6 +52,8 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
+  /* 새 video의 첫 프레임이 아직 그려지지 않은 찰나에도 뒤 카드가 비치지 않게 한다. */
+  background: #0a0a0c;
   will-change: transform, opacity;
   backface-visibility: hidden;
 }
@@ -213,7 +244,7 @@
   pointer-events: auto;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 640px) {
   .app-canvas--explore .app-screen--immersive > .explore {
     overflow: visible;
   }

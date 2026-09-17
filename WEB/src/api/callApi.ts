@@ -10,6 +10,15 @@ import type {
 } from './types'
 
 /**
+ * 실제 대화문은 건드리지 않고 영상 판독기에만 초성 표현의 뜻을 보충한다.
+ * 현재 배포된 판독기는 `닥쳐`는 화남으로 잡지만 `ㄷㅊ`은 평범한 말로 놓친다.
+ */
+function clipContextUserMessage(value: string): string {
+  const trimmed = value.trim()
+  return trimmed === 'ㄷㅊ' ? 'ㄷㅊ (닥쳐)' : trimmed
+}
+
+/**
  * iOS `CallClipsAPI` + `CallActionAPI` + `CallSessionAPI` + `FollowupClipAPI` 를 하나로 묶었다.
  * 넷 다 통화 화면 하나가 쓰는 것이라 파일을 나눠 봐야 찾기만 번거롭다.
  */
@@ -98,7 +107,7 @@ export const callApi = {
     if (replyText.trim().length === 0) return null
     const body: Record<string, unknown> = { reply_text: replyText }
     // 사용자 발화도 함께 넘긴다(iOS FollowupClipAPI.pick) — 맥락이 있어야 잘 고른다.
-    if (userMessage && userMessage.length > 0) body.user_message = userMessage
+    if (userMessage && userMessage.length > 0) body.user_message = clipContextUserMessage(userMessage)
     if (stage != null) body.stage = stage
     try {
       return await apiFetch<FollowupPick>(`/api/v1/characters/${characterId}/followup-clip`, {

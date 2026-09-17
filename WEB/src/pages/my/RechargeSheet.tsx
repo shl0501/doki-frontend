@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { paymentApi, type PaymentCompletion, type PaymentOrder } from '../../api/paymentApi'
@@ -22,13 +22,33 @@ type CheckoutState = 'selecting' | 'confirming' | 'paying' | 'success'
 export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeSheetProps) {
   const navigate = useNavigate()
   const configValues = useRemoteConfigStore((state) => state.values)
-  const creditPackages = useMemo(() => buildCreditPackages(configValues), [configValues])
+  const fallbackPackages = useMemo(() => buildCreditPackages(configValues), [configValues])
+  const [serverPackages, setServerPackages] = useState<CreditPackage[] | null>(null)
+  const creditPackages = serverPackages ?? fallbackPackages
   const [selected, setSelected] = useState<CreditPackage | null>(null)
   const [order, setOrder] = useState<PaymentOrder | null>(null)
   const [agreed, setAgreed] = useState(false)
   const [checkoutState, setCheckoutState] = useState<CheckoutState>('selecting')
   const [error, setError] = useState<string | null>(null)
   const [requiresIdentity, setRequiresIdentity] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    const controller = new AbortController()
+    void paymentApi.packages(controller.signal).then((packages) => {
+      setServerPackages(packages.map((pack, index) => ({
+        id: pack.id,
+        productId: String(pack.id),
+        credits: pack.credits,
+        priceWon: pack.price ?? 0,
+        price: `${(pack.price ?? 0).toLocaleString('ko-KR')}원`,
+        badge: index === 1 ? '인기' : index === packages.length - 1 ? '베스트' : null,
+      })))
+    }).catch(() => {
+      // 서버 가격표를 못 읽으면 유효한 app_config 폴백만 그대로 사용한다.
+    })
+    return () => controller.abort()
+  }, [open])
 
   const close = () => {
     if (checkoutState === 'paying') return
@@ -53,7 +73,9 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
       return
     }
     try {
-      const created = await paymentApi.createOrder(pack.productId)
+      const packageId = Number.parseInt(pack.productId, 10)
+      if (!Number.isFinite(packageId)) throw new Error('상품 번호가 올바르지 않습니다.')
+      const created = await paymentApi.createOrder(packageId)
       pendingFlow.savePayment(created)
       setOrder(created)
     } catch (cause) {

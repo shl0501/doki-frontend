@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Avatar } from '../../components/Avatar'
 import { Icon } from '../../components/Icon'
 import { callApi } from '../../api/callApi'
 import { characterApi } from '../../api/characterApi'
@@ -137,22 +136,16 @@ export default function CallConnectingPage() {
       } catch {
         /* 클립을 못 받아도 통화는 시작한다 — 화면이 포스터로 시작할 뿐이다 */
       }
-      let actionUrls: string[] = []
-      try {
-        actionUrls = (await callApi.actions(numericId, stageIndex, controller.signal)).map((action) => action.url)
-      } catch {
-        /* 행동 없이 진행 */
-      }
       if (cancelled.current) return
 
-      // 순서가 곧 우선순위다. 앞의 것이 먼저 필요해진다. 첫 마디 소리는 스트림이 실어 오므로 여기 없다.
+      // 실제 첫 화면에 필요한 대기 영상만 먼저 받는다. reaction 카탈로그 전체는 수십 편이라
+      // 연결 화면에서 받으면 통화 진입이 느려지고 수백 MB를 쓸 수 있다. 감정·행동 클립은
+      // 서버가 고른 한 편을 재생 직전에 fetchNow 한다.
       const wanted: string[] = []
       if (clips) {
-        wanted.push(...(clips.reaction ?? []).map((clip) => clip.url)) // 인사
-        wanted.push(...(clips.idle?.good ?? Object.values(clips.idle ?? {}).flat()).map((clip) => clip.url))
-        wanted.push(...(clips.speaking ?? []).map((clip) => clip.url))
+        const idles = clips.idle?.good ?? Object.values(clips.idle ?? {}).flat()
+        if (idles[0]?.url) wanted.push(idles[0].url)
       }
-      wanted.push(...actionUrls)
       if (isGirlfriend) wanted.push(...(await otherStageIdles(unlockedOthers)))
       if (cancelled.current) return
 
@@ -201,34 +194,32 @@ export default function CallConnectingPage() {
   }, [characterId, directSuffix, isGirlfriend, navigate, numericId, stageIndex])
 
   return (
-    <div className="connecting" data-theme="dark">
-      <div className="connecting__backdrop">
-        {photoUrl && <img src={photoUrl} alt="" />}
-        <div className="connecting__backdrop-scrim" />
-      </div>
-
+    <div className="connecting">
+      <header className="connecting__header"><Icon name="videocam" size={20} /><span>영상통화</span></header>
       <div className="connecting__body">
-        <div className="connecting__avatar">
-          <span className="connecting__pulse" />
-          <Avatar url={photoUrl} name={name} size={136} ring="white" />
+        <div className="connecting__portrait">
+          {photoUrl ? <img src={photoUrl} alt="" /> : <Icon name="person" size={48} />}
         </div>
-
-        <h1 className="connecting__name">{name}</h1>
-        <p className="connecting__status">연결 중{'.'.repeat(dots)}</p>
-        {stageName && <span className="connecting__stage">{stageName}</span>}
+        <div className="connecting__details">
+          <p className="connecting__eyebrow">CONNECTING</p>
+          <h1 className="connecting__name">{name || '잠시만요'}</h1>
+          {stageName && <span className="connecting__stage">{stageName}</span>}
+          <div className="connecting__progress" aria-hidden="true"><span /></div>
+          <p className="connecting__status" role="status">연결 중{'.'.repeat(dots)}</p>
+          <p className="connecting__note">영상과 음성을 준비하고 있어요.<br />잠시 후 얼굴을 마주해요.</p>
+          <button
+            type="button"
+            className="connecting__cancel"
+            aria-label="통화 취소"
+            onClick={() => {
+              cancelled.current = true
+              navigate(-1)
+            }}
+          >
+            <Icon name="call_end" size={19} filled />연결 취소
+          </button>
+        </div>
       </div>
-
-      <button
-        type="button"
-        className="connecting__cancel"
-        aria-label="통화 취소"
-        onClick={() => {
-          cancelled.current = true
-          navigate(-1)
-        }}
-      >
-        <Icon name="close" size={24} bold />
-      </button>
     </div>
   )
 }

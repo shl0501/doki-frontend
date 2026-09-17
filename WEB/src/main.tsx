@@ -5,6 +5,10 @@ import App from './App'
 import './theme/global.css'
 import { loadRuntimeConfig } from './config/env'
 import { initTheme } from './theme/theme'
+import { installChunkRecovery } from './config/chunkRecovery'
+import { PageErrorBoundary } from './components/PageErrorBoundary'
+
+installChunkRecovery()
 
 async function bootstrap(): Promise<void> {
   initTheme()
@@ -18,7 +22,9 @@ async function bootstrap(): Promise<void> {
   createRoot(container).render(
     <StrictMode>
       <BrowserRouter>
-        <App />
+        <PageErrorBoundary>
+          <App />
+        </PageErrorBoundary>
       </BrowserRouter>
     </StrictMode>,
   )

@@ -5,6 +5,7 @@ import { Icon } from '../../components/Icon'
 import { BackCircleButton } from '../../components/ScreenHeader'
 import { useActiveSnapItem } from '../../hooks/useActiveSnapItem'
 import { useDoubleTap } from '../../hooks/useDoubleTap'
+import { useDragScroll } from '../../hooks/useDragScroll'
 import { galleryApi } from '../../api/galleryApi'
 import type { GalleryPost } from '../../api/types'
 import { galleryItems } from '../../domain/galleryPost'
@@ -28,6 +29,7 @@ interface GalleryViewerProps {
 
 export function GalleryViewer({ posts, startIndex, onClose }: GalleryViewerProps) {
   const scroller = useRef<HTMLDivElement | null>(null)
+  const viewerDrag = useDragScroll<HTMLDivElement>('y')
   const [likedIds, setLikedIds] = useState<Set<number>>(
     () => new Set(posts.filter((post) => post.liked).map((post) => post.id)),
   )
@@ -83,7 +85,7 @@ export function GalleryViewer({ posts, startIndex, onClose }: GalleryViewerProps
 
   return (
     <div className="gallery-viewer" data-theme="dark">
-      <div className="gallery-viewer__scroller" ref={scroller}>
+      <div className="gallery-viewer__scroller" ref={scroller} {...viewerDrag}>
         {posts.map((post) => (
           <div key={post.id} className="gallery-viewer__page" ref={register(post.id)}>
             <PostPage

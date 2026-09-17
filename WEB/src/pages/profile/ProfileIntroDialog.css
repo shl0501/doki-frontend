@@ -1,0 +1,76 @@
+.profile-intro-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--primary-text);
+}
+
+.profile-intro-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.profile-intro-dialog__content {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 50px);
+}
+
+.profile-intro-dialog__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 28px;
+  padding: 24px 0 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.profile-intro-dialog__header p {
+  margin-bottom: 6px;
+  color: var(--secondary-text);
+  font-size: 12px;
+}
+
+.profile-intro-dialog__header h2 {
+  overflow-wrap: anywhere;
+  font-size: 28px;
+  font-weight: 550;
+  letter-spacing: -0.04em;
+}
+
+.profile-intro-dialog__close {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.profile-intro-dialog__close:hover {
+  background: var(--muted-fill);
+}
+
+.profile-intro-dialog__close:focus-visible {
+  outline: 2px solid var(--primary-text);
+  outline-offset: 3px;
+}
+
+.profile-intro-dialog__body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px 28px 32px;
+  font-size: 15px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

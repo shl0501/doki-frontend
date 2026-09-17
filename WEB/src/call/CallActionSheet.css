@@ -1,3 +1,7 @@
+.action-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 24px 20px; }
+.action-sheet__head h2 { font-size: 21px; font-weight: 550; }
+.action-sheet__head button { display: grid; place-items: center; width: 40px; height: 40px; color: #fff; }
+
 .action-sheet__grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));

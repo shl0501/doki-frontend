@@ -22,7 +22,7 @@ Pointer Events 로 한다.
 cd dokilabs-platform/backend2
 docker compose up -d
 
-# 통화(음성)까지 볼 때만 — gateway(:8090), audio-bridge(:8099) 등
+# 통화(음성)까지 볼 때만 — gateway(:8090), voice(:8787) 등
 cd dokilabs-platform/services
 docker compose -f compose.yaml up -d
 ```
@@ -46,6 +46,25 @@ npm run build             # tsc -b && vite build — 이게 통과해야 한다
 npm run lint              # oxlint (경고는 허용, 에러는 0)
 ```
 
+### 1.4 shl0501.store 정적 웹 배포
+
+빌드의 `dist/`를 tar.gz로 묶어 서버 `/tmp/`에 업로드한 뒤,
+`scripts/activate-static-release.sh`를 SSH 표준입력으로 실행한다.
+
+```bash
+# RELEASE는 매번 새 이름, ARCHIVE는 업로드한 실제 파일명으로 지정한다.
+ssh -i KEY ubuntu@203.0.113.14 \
+  'sudo bash -s -- RELEASE /tmp/ARCHIVE.tar.gz' < scripts/activate-static-release.sh
+```
+
+이 스크립트는 기존 `config.json`을 유지하고, **이전 릴리스의 해시형 JS/CSS도 함께 제공**한 뒤
+`current` 링크만 원자적으로 교체한다. 이전 파일을 빼면 배포 전에 열어 둔 탭에서 개별 쇼츠 등
+lazy 화면을 누를 때 404가 나므로, 다른 CD 경로도 동일한 보존 정책을 적용해야 한다.
+이전 assets는 자동 삭제하지 않는다. 앱 심사용 백엔드·API·nginx 설정과 서비스는 변경하지 않는다.
+
+웹은 chunk 로딩 실패 시 현재 주소에서 빌드별 한 번만 자동 새로고침한다.
+계속 실패하면 로그인 세션을 지우지 않고 재시도 화면을 표시한다.
+
 ---
 
 ## 2. 환경 변수 (`.env`) — 런타임 설정
@@ -58,7 +77,7 @@ prod 가 같은 릴리스를 쓴다. 못 읽으면(파일 없음·형식 오류)
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
-| `API_BASE_URL` | 빈 값 | backend2 주소. **비워 두면 same-origin** 이라 vite 프록시(`/api`→`127.0.0.1:8000`)를 탄다. 배포는 CloudFront 가 `/api` 를 같은 오리진으로 붙여 주므로 두지 않는다. |
+| `API_BASE_URL` | 빈 값 | 앱과 공유하는 API 주소. **비워 두면 same-origin** 이라 vite 프록시(`/api`→`127.0.0.1:8000`)를 탄다. |
 | `GOOGLE_WEB_CLIENT_ID` | 빈 값 | 없으면 구글 버튼이 아예 안 뜬다(게스트는 그대로 동작). |
 | `KAKAO_JS_KEY` | 빈 값 | 없으면 카카오 버튼이 안 뜬다. |
 | `PORTONE_STORE_ID` | 빈 값 | 포트원 V2 상점 ID. 브라우저 공개 가능 식별값이다. |
@@ -95,14 +114,22 @@ backend2 에는 CORS 미들웨어가 있지만 **streaming-gateway 에는 없다
 스트림 재수신이 쓰는 `x-chat-turn-id` 응답 헤더는 same-origin 이면 그냥 읽히지만, 다른 오리진이면
 api-svc CORS 의 `Access-Control-Expose-Headers` 에 넣어야 한다.
 
-`shl0501.store` 를 웹 진입점으로 쓸 때 CDN/리버스 프록시는 다음 순서를 지켜야 한다.
+심사 중인 iOS 앱이 쓰는 `shl0501.store`는 운영 경로 그대로 유지한다. 웹은 `dokilabs.com`을
+dev CloudFront에 별도 커스텀 도메인으로 연결하고 다음 same-origin 경로를 그대로 제공한다.
 
 ```text
-/api/*       → api.shl0501.store      (경로 유지: /api/v1/...)
-/gateway/*   → gw.shl0501.store       (/gateway 만 제거: /api/...)
+/api/*       → dev api-svc       (경로 유지: /api/v1/...)
+/gateway/*   → dev gateway       (경로 유지: /gateway/api/...)
 /config.json → 프론트 정적 origin     (JSON, SPA fallback 금지)
 그 외         → 프론트 정적 origin     (없는 경로만 /index.html SPA fallback)
 ```
+
+이때 `config.json`의 `API_BASE_URL`은 비워 둔다. 그러면 `dev.dokilabs.com`과
+`dokilabs.com`이 같은 번들과 `/api`, `/gateway` 경로를 그대로 쓴다.
+
+소셜 로그인도 dev API의 서버 설정과 audience/app이 같아야 한다. 따라서 `dokilabs.com`은 dev
+`config.json`과 같은 Google Web Client ID와 Kakao JavaScript 키를 쓰고, 각 공급자 콘솔에서
+`https://dokilabs.com`(카카오는 `/login` redirect 포함)을 기존 dev 클라이언트에 추가한다.
 
 `/api/*`나 `/gateway/*`의 404를 `/index.html`로 바꾸면 JSON 대신 HTML이 와서 앱이 고장 난다.
 프로덕션 `config.json`의 `API_BASE_URL`은 위처럼 same-origin 프록시를 쓸 때 빈 값이어야 한다.
@@ -198,7 +225,6 @@ src/
 | `/` | 공개 웹 랜딩 | – |
 | `/login` | LoginView | – |
 | `/explore` | .explore | **투명 오버레이**(iOS overlayHeight 74) |
-| `/search`, `/search/results?q=` | .search(Results) | 표시 |
 | `/shorts`, `/shorts/player?start=` | .shorts, .shortsPlayer | 표시 / 숨김 |
 | `/chat`, `/chat/:characterId`, `/following` | .chat, .chatRoom, .following | 표시 / 숨김 / 숨김 |
 | `/characters/:id` | .profile | 숨김 |
@@ -217,19 +243,18 @@ SDK 성공값만 보고 크레딧이나 멤버십을 지급하지 않는다. 복
 
 | Method | Path | 역할 |
 |---|---|---|
-| `POST` | `/api/v1/payments/orders` | `product_id`로 서버 가격표를 조회해 payment/order ID와 금액 생성 |
-| `POST` | `/api/v1/payments/{paymentId}/complete` | PortOne 조회·금액 검증 후 크레딧 멱등 지급 |
-| `GET` | `/api/v1/payments` | 결제·환불 내역 |
-| `POST` | `/api/v1/payments/{paymentId}/refunds` | 환불 가능 수량 계산 후 PortOne 취소 |
-| `POST` | `/api/v1/subscriptions/billing-key-orders` | 플랜 검증 후 빌링키 발급용 issue ID 생성 |
-| `POST` | `/api/v1/subscriptions` | 빌링키 보관·첫 결제·다음 결제 예약 |
-| `GET` | `/api/v1/subscriptions/me` | 현재 멤버십과 다음 결제일 조회 |
-| `POST` | `/api/v1/subscriptions/me/cancel` | 다음 갱신 중단 |
-| `POST` | `/api/v1/identity-verifications/complete` | PortOne 인증 조회·연령 계산·회원 귀속 |
-| `GET` | `/api/v1/identity-verifications/me` | 현재 회원의 인증 상태 조회 |
+| `GET` | `/api/v1/credits/packages` | 서버 가격표 조회 |
+| `POST` | `/api/v1/payments/prepare` | `credit_package_id`로 주문과 PortOne 공개 설정 생성 |
+| `POST` | `/api/v1/payments/{orderId}/complete` | PortOne 조회·금액 검증 후 크레딧 멱등 지급 |
+| `GET` | `/api/v1/members/me/payments` | 크레딧 적립·사용 내역 |
+| `POST` | `/api/v1/payments/{orderId}/cancel` | 미사용 결제 취소 |
+| `GET` | `/api/v1/identity/config` | 본인인증용 PortOne 공개 설정 조회 |
+| `POST` | `/api/v1/identity/verify` | PortOne 인증 조회·연령 계산 후 회원 귀속 |
+| `GET` | `/api/v1/identity/me` | 현재 회원의 인증 상태 조회 |
 
-결제/취소/빌링키 이벤트 웹훅은 별도 공개 엔드포인트에서 서명을 검증한 뒤 동일한 멱등 처리기로
-합류시킨다. 모바일 redirect 중 앱이 닫혀도 웹훅이 최종 상태를 맞추는 구조여야 한다.
+결제 이벤트 웹훅은 별도 공개 엔드포인트에서 서명을 검증한 뒤 동일한 멱등 처리기로 합류한다.
+모바일 redirect 중 앱이 닫혀도 웹훅이 최종 상태를 맞춘다. 로컬 backend2에는 아직 구독 API가
+없으므로 웹도 멤버십 진입점을 숨긴다(`SUBSCRIPTIONS_ENABLED=false`).
 
 connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 픽커, 통화]`, 여자친구 직행
 `[원래 화면, 통화]` 가 된다. 통화 종료 시 **`navigate(-1)` 이 픽커로**(직행은 온 자리로) 돌아간다
@@ -342,8 +367,6 @@ Bearer 로 받아(`apiFetchBlob`) Blob → objectURL → 파트마다 `<audio>` 
 3. **크레딧 잔액은 `/members/me`와 결제 완료 응답만 신뢰한다.** 결제창 성공값으로 로컬 잔액을
    더하지 않는다. 서버가 PortOne 상태·금액을 확인하고 멱등 지급한 뒤 돌려준 `credit_balance`로
    갱신한다. `PAYMENTS_ENABLED=false`는 PG 장애·심사 중 진입점을 감추는 긴급 중단 스위치다.
-4. **검색 API 가 없다.** 최근검색어만 로컬에서 관리하고 결과 화면은 항상 비어 있다.
-   못 찾았을 때 목데이터를 결과인 척 내놓지 않는다.
 5. **레거시 재생 계획(`playback`)을 읽지 않는다.** reaction→speaking→followup, reverse_url
    부메랑은 iOS `VideoCallView.swift:1093` 의 이른 `return` 뒤에 있는 죽은 코드다.
    실제 엔진은 idle 루프 + 턴당 오버레이 클립 하나다.

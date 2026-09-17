@@ -1,123 +1,38 @@
-.connecting {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  background: #000;
-  overflow: hidden;
+.connecting { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: auto; background: var(--background); color: var(--primary-text); }
+.connecting__header { display: flex; flex: none; align-items: center; gap: 12px; min-height: 82px; padding: 24px 32px; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600; }
+.connecting__body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; flex: 1 0 auto; gap: clamp(40px, 6vw, 90px); width: min(960px, 100%); margin-inline: auto; padding: 36px; }
+.connecting__portrait { display: grid; place-items: center; justify-self: end; width: min(100%, 370px); max-height: calc(100dvh - 170px); aspect-ratio: 4 / 5; overflow: hidden; background: var(--surface); color: var(--secondary-text); }
+.connecting__portrait img { width: 100%; height: 100%; object-fit: cover; }
+.connecting__details { min-width: 0; }
+.connecting__eyebrow { margin-bottom: 18px; color: var(--romance-soft); font-size: 10px; font-weight: 800; letter-spacing: .16em; }
+.connecting__name { font-size: clamp(32px, 5vw, 52px); line-height: 1.2; font-weight: 550; letter-spacing: -.055em; }
+.connecting__stage { display: block; margin-top: 14px; font-size: 13px; color: var(--secondary-text); }
+.connecting__progress { width: min(260px, 100%); height: 2px; margin-block: 34px 20px; overflow: hidden; background: var(--border); }
+.connecting__progress span { display: block; width: 45%; height: 100%; background: var(--romance-soft); animation: connecting-progress 1.6s ease-in-out infinite; }
+.connecting__status { font-size: 15px; font-weight: 600; }
+.connecting__note { margin-top: 12px; font-size: 13px; line-height: 1.8; color: var(--secondary-text); }
+.connecting__cancel { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; margin-top: 32px; padding-inline: 20px; border: 1px solid var(--border); border-radius: 4px; color: var(--primary-text); font-size: 13px; }
+.connecting__cancel:hover { color: var(--hang-up-red); }
+.connecting__cancel:focus-visible { outline: 2px solid var(--romance); outline-offset: 3px; }
+@keyframes connecting-progress { from { transform: translateX(-110%); } to { transform: translateX(325%); } }
+@media (max-width: 1023px) { .connecting__header { min-height: 76px; padding-left: 120px; } }
+@media (max-width: 639px) {
+  .connecting__body { grid-template-columns: 1fr; align-content: center; gap: 24px; padding: 24px; }
+  .connecting__portrait { justify-self: center; width: min(190px, 50vw); max-height: none; }
+  .connecting__details { text-align: center; }
+  .connecting__eyebrow { margin-bottom: 10px; }
+  .connecting__name { font-size: 32px; }
+  .connecting__stage { margin-top: 8px; }
+  .connecting__progress { margin: 22px auto 16px; }
+  .connecting__note { margin-top: 8px; }
+  .connecting__cancel { margin-top: 22px; }
 }
-
-.connecting__backdrop {
-  position: absolute;
-  inset: 0;
+@media (max-height: 650px) and (max-width: 639px) {
+  .connecting__body { gap: 16px; padding: 16px 24px; }
+  .connecting__portrait { width: 100px; }
+  .connecting__name { font-size: 27px; }
+  .connecting__progress { margin-block: 16px 12px; }
+  .connecting__note { font-size: 12px; }
+  .connecting__cancel { margin-top: 14px; }
 }
-
-/*
- * 프로필 사진을 크게 깔고 흐리게 덮는다. 통화 화면도 인물 영상으로 시작하므로
- * 두 화면이 같은 그림에서 이어지는 것처럼 보인다.
- */
-.connecting__backdrop img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  filter: blur(28px);
-  opacity: 0.5;
-  transform: scale(1.15);
-}
-
-.connecting__backdrop-scrim {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.55),
-    rgba(0, 0, 0, 0.25),
-    rgba(0, 0, 0, 0.8)
-  );
-}
-
-.connecting__body {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  color: #fff;
-}
-
-.connecting__avatar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 220px;
-  height: 220px;
-  margin-bottom: 26px;
-}
-
-@keyframes connect-pulse {
-  from {
-    transform: scale(1);
-    opacity: 0.85;
-  }
-  to {
-    transform: scale(1.6);
-    opacity: 0;
-  }
-}
-
-.connecting__pulse {
-  position: absolute;
-  width: 136px;
-  height: 136px;
-  border-radius: 50%;
-  border: 2px solid rgba(51, 168, 133, 0.5);
-  animation: connect-pulse 1.7s ease-out infinite;
-}
-
-.connecting__avatar .avatar {
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.28);
-}
-
-.connecting__name {
-  font-size: 28px;
-  font-weight: 700;
-}
-
-.connecting__status {
-  margin-top: 6px;
-  font-size: 14px;
-  color: rgba(255, 255, 255, 0.65);
-  /* 점만 바뀌는데 글자가 흔들리면 산만하다. 폭을 고정한다. */
-  min-width: 84px;
-  text-align: center;
-}
-
-.connecting__stage {
-  display: inline-flex;
-  align-items: center;
-  height: 26px;
-  margin-top: 18px;
-  padding: 0 11px;
-  border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  font-size: 11px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.connecting__cancel {
-  position: absolute;
-  bottom: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  background: var(--hang-up-red);
-  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.4);
-  color: #fff;
-}
+@media (prefers-reduced-motion: reduce) { .connecting__progress span { animation: none; width: 100%; opacity: .5; } }

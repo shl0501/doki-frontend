@@ -11,13 +11,14 @@ import { memberApi } from '../../api/memberApi'
 import type { LikedGalleryMedia, LikedShort, MemberMe } from '../../api/types'
 import { SupportSheet } from './SupportSheet'
 import { settingsMenuItems } from '../../config/sampleData'
-import { GIRLFRIEND_STAGE, PAYMENTS_ENABLED } from '../../config/constants'
+import { GIRLFRIEND_STAGE, PAYMENTS_ENABLED, SUBSCRIPTIONS_ENABLED } from '../../config/constants'
 import { formatNumber } from '../../domain/korean'
 import { mergeInterested, type InterestedCharacter } from '../../domain/interestedCharacters'
 import { GuestGate } from '../../components/GuestGate'
+import { useDragScroll } from '../../hooks/useDragScroll'
 import { useAuthStore } from '../../stores/authStore'
 import { morningCallTotalLabel, morningCallPriceLabel, useMorningCallStore } from '../../stores/morningCallStore'
-import { useRemoteConfigStore, useRemoteString } from '../../stores/remoteConfigStore'
+import { useRemoteConfigStore } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import './MyPage.css'
 
@@ -49,6 +50,8 @@ export default function MyPage() {
 
 function MemberBody() {
   const navigate = useNavigate()
+  const likedShortsDrag = useDragScroll<HTMLDivElement>('x')
+  const likedGalleryDrag = useDragScroll<HTMLDivElement>('x')
 
   const authStatus = useAuthStore((state) => state.status)
   const member = useAuthStore((state) => state.member)
@@ -66,12 +69,6 @@ function MemberBody() {
   const [showSupport, setShowSupport] = useState(false)
   const [viewer, setViewer] = useState<{ items: LikedMediaItem[]; index: number } | null>(null)
 
-  // 배너 부제·프리미엄 일일 크레딧은 서버 설정(copy.membership_banner_subtitle / price.plan_premium_daily_credits).
-  const premiumDaily = useRemoteConfigStore((state) => state.values['price.plan_premium_daily_credits'] ?? '0')
-  const membershipSubtitle = useRemoteString(
-    'copy.membership_banner_subtitle',
-    `매일 ${premiumDaily} 크레딧 · 무제한 영상통화`,
-  )
   // 모닝콜 가격은 원격 설정이라 값이 바뀌면 다시 계산되도록 values 를 구독한다.
   useRemoteConfigStore((state) => state.values)
 
@@ -221,14 +218,14 @@ function MemberBody() {
       </header>
 
       {/* ---------- 멤버십 ---------- */}
-      {PAYMENTS_ENABLED && (
+      {SUBSCRIPTIONS_ENABLED && (
         <button type="button" className="my__membership" onClick={() => navigate('/my/plans')}>
           <span className="my__membership-icon">
             <Icon name="workspace_premium" size={20} filled bold />
           </span>
           <span className="my__membership-text">
             <strong>프리미엄 멤버십</strong>
-            <span>{membershipSubtitle}</span>
+            <span>매일 크레딧 · 무제한 영상통화</span>
           </span>
           <Icon name="chevron_right" size={14} bold />
         </button>
@@ -305,7 +302,7 @@ function MemberBody() {
         {likedShorts.length === 0 ? (
           <p className="my__empty-line">아직 좋아요한 숏츠가 없어요</p>
         ) : (
-          <div className="my__strip">
+          <div className="my__strip" {...likedShortsDrag}>
             {likedShorts.map((item, index) => (
               <button
                 key={item.id}
@@ -333,7 +330,7 @@ function MemberBody() {
         {likedGallery.length === 0 ? (
           <p className="my__empty-line">아직 좋아요한 게시물이 없어요</p>
         ) : (
-          <div className="my__strip">
+          <div className="my__strip" {...likedGalleryDrag}>
             {likedGallery.map((item, index) => (
               <button
                 key={`${item.gallery_id}-${item.thumb_url ?? item.url ?? index}`}
@@ -383,8 +380,11 @@ function MemberBody() {
         open={showRecharge}
         balance={creditBalance}
         onClose={() => setShowRecharge(false)}
-        onPurchased={(payment) => {
-          if (payment.credit_balance != null) setCreditBalance(payment.credit_balance)
+        onPurchased={() => {
+          void memberApi.me().then((profile) => {
+            setMe(profile)
+            setCreditBalance(profile.credit_balance)
+          }).catch(() => {})
         }}
       />
       <SupportSheet open={showSupport} onClose={() => setShowSupport(false)} />
@@ -436,8 +436,9 @@ function CharacterRow({
   stages: Record<string, number>
   onOpen: (id: string) => void
 }) {
+  const rowDrag = useDragScroll<HTMLDivElement>('x')
   return (
-    <div className="my__strip my__strip--avatars">
+    <div className="my__strip my__strip--avatars" {...rowDrag}>
       {characters.map((character) => (
         <button
           key={character.id}

@@ -24,7 +24,11 @@ interface CallActionSheetProps {
 export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSheetProps) {
   const price = usePrice('call_action_cost')
   return (
-    <Sheet open={open} onClose={onClose} title="행동" detent="medium" tone="dark">
+    <Sheet open={open} onClose={onClose} detent="medium" tone="dark">
+      <div className="action-sheet__head">
+        <h2>행동</h2>
+        <button type="button" aria-label="행동 닫기" onClick={onClose}><Icon name="close" size={22} /></button>
+      </div>
       {actions.length === 0 ? (
         <div className="action-sheet__empty">
           <Icon name="auto_fix_high" size={34} />

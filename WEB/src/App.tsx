@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { APP_VERSION } from './config/appVersion'
-import { PAYMENTS_ENABLED } from './config/constants'
+import { PAYMENTS_ENABLED, SUBSCRIPTIONS_ENABLED } from './config/constants'
 import { isUpdateRequired } from './domain/versionCompare'
 import { needsProfileSetup, useAuthStore } from './stores/authStore'
 import { useConsentStore } from './stores/consentStore'
@@ -20,8 +20,6 @@ const TermsConsentPage = lazy(() => import('./pages/TermsConsentPage'))
 const ProfileSetupPage = lazy(() => import('./pages/ProfileSetupPage'))
 const ForceUpdatePage = lazy(() => import('./pages/ForceUpdatePage'))
 const ExplorePage = lazy(() => import('./pages/explore/ExplorePage'))
-const SearchPage = lazy(() => import('./pages/search/SearchPage'))
-const SearchResultsPage = lazy(() => import('./pages/search/SearchResultsPage'))
 const ShortsGridPage = lazy(() => import('./pages/shorts/ShortsGridPage'))
 const ShortsPlayerPage = lazy(() => import('./pages/shorts/ShortsPlayerPage'))
 const ChatListPage = lazy(() => import('./pages/chat/ChatListPage'))
@@ -60,7 +58,7 @@ function RootGate({ children }: { children: React.ReactNode }) {
   const minVersion = useRemoteConfigStore((state) => state.values['web.min_version'] ?? '')
   const [configLoaded, setConfigLoaded] = useState(false)
 
-  // 세션 판정은 게이트 안이 아니라 여기서 한다. 공개 랜딩(`/`)이 AuthGate 바깥에
+  // 세션 판정은 게이트 안이 아니라 여기서 한다. 공개 랜딩(`/home`)이 AuthGate 바깥에
   // 있어서, 아래에 두면 랜딩은 booting 에서 영영 안 벗어난다.
   useEffect(() => {
     bootstrap()
@@ -181,18 +179,16 @@ export default function App() {
     <RootGate>
       <Suspense fallback={<div className="app-canvas center" />}>
         <Routes>
-          {/* 공개 웹사이트의 홈. 세션 유무와 관계없이 `/`는 항상 랜딩을 보여 주고,
+          {/* 공개 웹사이트의 홈. `/`는 정식 홈 주소인 `/home`으로 정규화하고,
               사용자가 CTA를 눌렀을 때만 앱(`/explore` 이하)으로 들어간다. */}
-          <Route path="/" element={<LandingPage />} />
+          <Route path="/" element={<Navigate to="/home" replace />} />
+          <Route path="/home" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
 
           <Route element={<AuthGate />}>
             <Route element={<AppShell />}>
 
               <Route path="/explore" element={<ExplorePage />} />
-
-              <Route path="/search" element={<SearchPage />} />
-              <Route path="/search/results" element={<SearchResultsPage />} />
 
               <Route path="/shorts" element={<ShortsGridPage />} />
               <Route path="/shorts/player" element={<ShortsPlayerPage />} />
@@ -208,7 +204,7 @@ export default function App() {
               {/* 결제가 없는 동안은 플랜 화면을 딥링크로도 못 열게 한다 — iOS 는 진입점만 없앴지만 웹은 URL 이 실재한다. */}
               <Route
                 path="/my/plans"
-                element={PAYMENTS_ENABLED ? <PlansPage /> : <Navigate to="/my" replace />}
+                element={SUBSCRIPTIONS_ENABLED ? <PlansPage /> : <Navigate to="/my" replace />}
               />
               <Route path="/my/morning-call" element={<MorningCallPage />} />
               <Route

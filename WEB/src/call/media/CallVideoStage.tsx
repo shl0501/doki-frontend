@@ -4,10 +4,13 @@ import './CallVideoStage.css'
 /**
  * 통화 화면의 영상 무대. iOS `CallSessionVideoPlayerView` + 오버레이 조합의 웹판.
  *
- * 세 층을 **겹쳐 둔다**:
- *   ① 포스터 `<img>`  — 첫 프레임 전까지 검은 화면이 없게 한다
- *   ② idle `<video>`  — 현재 무드 풀을 무한 순환(ended 마다 다음 인덱스)
- *   ③ 오버레이 `<video>` — 감정/행동 클립. opacity 0 으로 **미리 마운트**했다가 크로스페이드
+ * 두 영상 층을 **겹쳐 둔다**:
+ *   ① idle `<video>`  — 현재 무드 풀을 무한 순환(ended 마다 다음 인덱스)
+ *   ② 오버레이 `<video>` — 감정/행동 클립. opacity 0 으로 **미리 마운트**했다가 즉시 전환
+ *
+ * 통화 중에는 정지 이미지를 깔지 않는다. 프로필·단계 사진은 영상과 의상/장소가
+ * 다르고, Chrome의 큰 비디오 합성 레이어 뒤에 남으면 이전 캐릭터 사진이 조각난 채
+ * 비치는 문제가 있었다. 첫 프레임 전의 짧은 순간은 검은 배경으로 둔다.
  *
  * ③을 미리 마운트하는 게 핵심이다. 바꿀 때 요소를 새로 만들면 그때부터 8MB 를 열어서
  * 첫 프레임까지 검은 화면이 남는다. 답변이 오는 즉시 물려 두면 교체 순간에는
@@ -16,8 +19,7 @@ import './CallVideoStage.css'
  * `key={overlayUrl}` 로 주소가 바뀔 때만 요소를 새로 만든다 — 재사용하면 옛 영상이 나온다.
  */
 interface CallVideoStageProps {
-  posterUrl: string | null
-  /** 현재 무드의 대기 영상들(재생용 URL). 비면 포스터만 보인다. */
+  /** 현재 무드의 대기 영상들(재생용 URL). 비면 검은 배경만 보인다. */
   idleUrls: string[]
   /** 지금 물려 둔 오버레이 클립. 대기 중이어도 값이 있다. */
   overlayUrl: string | null
@@ -25,16 +27,17 @@ interface CallVideoStageProps {
   overlayPlaying: boolean
   overlayRate: number
   muted: boolean
+  onOverlayReady: () => void
   onOverlayEnded: () => void
 }
 
 export function CallVideoStage({
-  posterUrl,
   idleUrls,
   overlayUrl,
   overlayPlaying,
   overlayRate,
   muted,
+  onOverlayReady,
   onOverlayEnded,
 }: CallVideoStageProps) {
   const idleRef = useRef<HTMLVideoElement | null>(null)
@@ -67,7 +70,9 @@ export function CallVideoStage({
     video.playbackRate = overlayRate
     if (overlayPlaying) {
       video.currentTime = 0
-      void video.play().catch(() => {})
+      void video.play().catch((error: unknown) => {
+        if (import.meta.env.DEV) console.warn('[call:video]', { event: 'play-rejected', src: overlayUrl, error })
+      })
     } else {
       video.pause()
     }
@@ -75,8 +80,6 @@ export function CallVideoStage({
 
   return (
     <div className="call-stage">
-      {posterUrl && <img className="call-stage__poster" src={posterUrl} alt="" />}
-
       {idleSrc && (
         <video
           key={idleSrc}
@@ -86,6 +89,7 @@ export function CallVideoStage({
           muted={muted}
           playsInline
           autoPlay
+          loop={idleUrls.length === 1}
           preload="auto"
           disablePictureInPicture
           onEnded={() => setIdle((current) => ({ ...current, index: current.index + 1 }))}
@@ -103,6 +107,22 @@ export function CallVideoStage({
           playsInline
           preload="auto"
           disablePictureInPicture
+          onLoadedData={() => {
+            if (import.meta.env.DEV) console.info('[call:video]', { event: 'loaded', src: overlayUrl })
+            onOverlayReady()
+          }}
+          onPlaying={() => {
+            if (import.meta.env.DEV) console.info('[call:video]', { event: 'playing', src: overlayUrl })
+          }}
+          onError={(event) => {
+            if (import.meta.env.DEV) {
+              console.warn('[call:video]', {
+                event: 'error',
+                src: overlayUrl,
+                mediaError: event.currentTarget.error?.code ?? null,
+              })
+            }
+          }}
           onEnded={onOverlayEnded}
         />
       )}

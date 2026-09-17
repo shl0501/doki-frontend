@@ -148,7 +148,10 @@ export function SwipeDeck({ feed, index, onAdvance, onDoubleTap, overlay }: Swip
     >
       {backIndex !== null && (
         <SwipeCard
-          key={`back-${feed[backIndex].id}`}
+          // 뒤 카드가 다음 렌더에서 앞 카드가 되어도 같은 video DOM을 유지한다.
+          // 역할(front/back)을 key에 넣으면 승격 순간 video가 다시 만들어져
+          // 포스터나 그 다음 카드가 한 프레임 비칠 수 있다.
+          key={`character-${feed[backIndex].id}`}
           character={feed[backIndex]}
           isFront={false}
           style={{
@@ -160,7 +163,7 @@ export function SwipeDeck({ feed, index, onAdvance, onDoubleTap, overlay }: Swip
         />
       )}
       <SwipeCard
-        key={`front-${feed[frontIndex].id}`}
+        key={`character-${feed[frontIndex].id}`}
         character={feed[frontIndex]}
         isFront
         onTransitionEnd={onFrontTransitionEnd}
