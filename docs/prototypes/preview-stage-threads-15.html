@@ -1,0 +1,1149 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>스테이지 스레드 15편 · 대본 검수</title>
+<style>
+:root{--bg:#0b0a08;--surface:#15130f;--surface2:#1c1914;--line:#302b23;--paper:#eee7da;--muted:#9b9488;--dim:#676158;--gold:#c68b41;--me:#4a3822;--you:#211e19;--green:#7fa18c;--red:#c67664;--serif:"AppleMyungjo","Nanum Myeongjo",serif;--sans:"Apple SD Gothic Neo","Pretendard","Noto Sans KR",system-ui,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,monospace}*{box-sizing:border-box}html{background:var(--bg)}body{margin:0;color:var(--paper);background:radial-gradient(circle at 75% 8%,#3e291333,transparent 32rem),var(--bg);font-family:var(--sans);-webkit-font-smoothing:antialiased}button{font:inherit}.page{width:min(1220px,calc(100% - 36px));margin:auto;padding:54px 0 90px}.kicker,.label{font:9px/1.4 var(--mono);letter-spacing:.16em;text-transform:uppercase}.kicker{color:var(--gold);margin:0 0 14px}.hero{display:flex;justify-content:space-between;gap:50px;align-items:end;padding-bottom:34px;border-bottom:1px solid var(--line)}h1{font:400 clamp(34px,5vw,60px)/1.15 var(--serif);letter-spacing:-.035em;margin:0}.hero p{max-width:480px;color:var(--muted);font-size:13px;line-height:1.75;margin:0}.controls{position:sticky;top:0;z-index:30;padding:12px 0;background:#0b0a08ed;border-bottom:1px solid var(--line);backdrop-filter:blur(16px)}.cast,.stage-tabs{display:flex;gap:7px;overflow:auto;scrollbar-width:none}.cast::-webkit-scrollbar,.stage-tabs::-webkit-scrollbar{display:none}.cast button,.stage-tabs button{flex:none;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:999px;padding:7px 12px;cursor:pointer}.cast button{font-size:12px}.stage-tabs{margin-top:8px}.stage-tabs button{font:9px/1.3 var(--mono);letter-spacing:.08em}.cast button.on,.stage-tabs button.on{color:var(--paper);background:var(--surface2);border-color:#65543e}.work{display:grid;grid-template-columns:minmax(0,1fr) 354px;gap:clamp(42px,7vw,90px);padding-top:42px;align-items:start}.story{min-width:0}.stage-code{color:var(--gold);font:10px/1.4 var(--mono);letter-spacing:.14em;margin-bottom:11px}.story h2{font:400 clamp(28px,4vw,44px)/1.25 var(--serif);letter-spacing:-.025em;margin:0;max-width:720px}.meta{margin-top:10px;color:var(--dim);font:10px/1.5 var(--mono);letter-spacing:.08em}.story-grid{display:grid;grid-template-columns:1fr 1fr;margin-top:30px;border-top:1px solid var(--line)}.story-block{padding:16px 18px 17px 0;border-bottom:1px solid var(--line)}.story-block:nth-child(even){padding-left:18px;border-left:1px solid var(--line)}.story-block .label{display:block;color:var(--dim);margin-bottom:7px}.story-block p{margin:0;color:var(--muted);font-size:13px;line-height:1.72;word-break:keep-all}.story-block.goal p{color:var(--paper);font-weight:650}.photo-plan{margin-top:25px}.photo-plan h3{font:400 19px/1.4 var(--serif);margin:0 0 10px}.photo-plan ul{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}.photo-plan li{display:grid;grid-template-columns:70px 1fr;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);color:var(--muted);font-size:12px}.photo-plan b{color:var(--gold);font:9px/1.5 var(--mono);font-weight:400}.note{margin-top:22px;padding:13px 15px;border-left:2px solid var(--gold);background:#21170e;color:#c9b89f;font-size:12px;line-height:1.65}.phone-wrap{position:sticky;top:112px}.phone{position:relative;width:354px;height:700px;overflow:hidden;background:#0b0a08;border:1px solid #39332a;border-radius:32px;box-shadow:0 32px 80px #0009,inset 0 0 0 6px #12110e}.status{height:26px;display:flex;justify-content:space-between;align-items:end;padding:0 20px 5px;color:#777066;font:8px/1 var(--mono)}.room{height:61px;display:flex;align-items:center;gap:10px;padding:10px 15px;border-bottom:1px solid #221f1a}.avatar{width:35px;height:35px;display:grid;place-items:center;flex:none;border-radius:50%;background:#2a261f;color:#c5bbaa;font:11px/1 var(--serif)}.room b{display:block;font-size:13px}.room small{display:block;margin-top:3px;color:var(--dim);font:8px/1.3 var(--mono);letter-spacing:.08em}.log{position:absolute;inset:87px 0 74px;overflow-y:auto;display:flex;flex-direction:column;gap:7px;padding:15px 12px 12px;scrollbar-width:none}.log::-webkit-scrollbar{display:none}.msg{max-width:82%;opacity:0;transform:translateY(6px);transition:.25s ease}.msg.show,.sys.show,.day.show{opacity:1;transform:none}.msg.me{align-self:flex-end}.msg.you{align-self:flex-start}.bubble{padding:8px 11px;border-radius:13px;font-size:12.5px;line-height:1.52;word-break:keep-all}.me .bubble{background:var(--me);color:#f3ebdc;border-bottom-right-radius:3px}.you .bubble{background:var(--you);color:var(--paper);border-bottom-left-radius:3px}.photo{width:240px;padding:0;overflow:hidden;background:#19150f;border:1px solid #4d3923;border-radius:13px}.me .photo{border-bottom-right-radius:3px}.you .photo{border-bottom-left-radius:3px}.photo-visual{aspect-ratio:4/3;display:grid;place-items:center;padding:18px;text-align:center;color:#b28c5c;background:radial-gradient(circle at 70% 15%,#66431f55,transparent 45%),linear-gradient(145deg,#201a12,#100f0c);font:10px/1.65 var(--mono);letter-spacing:.07em}.photo-caption{padding:8px 10px;color:#aa9d8c;border-top:1px solid #392c1c;font-size:10.5px;line-height:1.45}.tail{display:block;margin-top:3px;color:var(--dim);font:8px/1.3 var(--mono)}.me .tail{text-align:right}.sys,.day{align-self:center;max-width:90%;color:var(--dim);font:8.5px/1.5 var(--mono);letter-spacing:.08em;text-align:center;padding:5px 0;opacity:0;transform:translateY(5px);transition:.25s ease}.day{color:#87663d;letter-spacing:.14em}.old{opacity:.42!important}.ghost .bubble{background:transparent;border:1px dashed #403a31;color:#777067}.strike .bubble{text-decoration:line-through;color:#5f5a52}.typing .bubble{display:flex;gap:4px;padding:11px 13px}.typing i{width:5px;height:5px;border-radius:50%;background:#777067;animation:bob 1.1s infinite}.typing i:nth-child(2){animation-delay:.16s}.typing i:nth-child(3){animation-delay:.32s}@keyframes bob{30%{transform:translateY(-3px);opacity:1}0%,60%,100%{transform:none;opacity:.35}}.spacer{flex:none;height:230px}.cta{position:absolute;left:12px;right:12px;bottom:12px;height:50px;border:0;border-radius:11px;background:var(--paper);color:#15120e;font-size:13.5px;font-weight:750;cursor:pointer}.cta:disabled{background:#2b2823;color:#6a645b;cursor:default}.phone-hint{margin:11px 0 0;text-align:center;color:var(--dim);font:8.5px/1.5 var(--mono);letter-spacing:.09em}.reset{display:block;margin:5px auto 0;color:#8d8579;background:transparent;border:0;font:8.5px/1.5 var(--mono);cursor:pointer}@media(max-width:860px){.hero{display:block}.hero p{margin-top:20px}.work{grid-template-columns:1fr}.phone-wrap{position:static;justify-self:center}.story-grid{grid-template-columns:1fr}.story-block:nth-child(even){padding-left:0;border-left:0}}@media(max-width:390px){.page{width:calc(100% - 20px);padding-top:32px}.phone{width:calc(100vw - 20px);height:min(700px,calc(100vh - 28px))}.phone-wrap{width:100%}}
+.intro-copy{margin-top:25px}.intro-copy h3{font:400 19px/1.4 var(--serif);margin:0 0 10px}.intro-copy ol{display:grid;grid-template-columns:1fr 1fr;gap:1px;list-style:none;padding:1px;margin:0;background:var(--line)}.intro-copy li{min-height:72px;padding:13px 14px;background:var(--surface);color:var(--paper);font:14px/1.55 var(--serif);white-space:pre-line}.intro-copy b{display:block;margin-bottom:5px;color:var(--gold);font:8px/1.3 var(--mono);font-weight:400}
+.photo-visual.actual{position:relative;display:block;padding:0;aspect-ratio:auto;background:#111}.photo-visual.actual img{display:block;width:100%;height:auto;object-fit:contain}.photo-visual.actual .photo-fallback{display:none}.photo-visual.actual.failed{aspect-ratio:4/5}.photo-visual.actual.failed img{display:none}.photo-visual.actual.failed .photo-fallback{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:28px;color:#c3aa88;text-align:center;background:radial-gradient(circle at 70% 15%,#66431f55,transparent 45%),linear-gradient(145deg,#201a12,#100f0c)}.photo-tag{position:absolute;left:7px;top:7px;padding:4px 6px;border-radius:999px;background:#0b0a08cc;color:#e4d5bc;font:7px/1 var(--mono);letter-spacing:.1em}
+.msg.scene{align-self:center;max-width:94%}.scene .photo{width:292px;border-radius:16px;border-color:#2f2921}.scene .photo-visual{aspect-ratio:4/5}.scene .photo-visual.actual{aspect-ratio:auto}.scene .photo-visual.actual.failed{aspect-ratio:4/5}
+.photo-visual.concept{display:flex;flex-direction:column;justify-content:center;gap:12px;padding:28px}.concept span{color:#77664f;font:8px/1.4 var(--mono);letter-spacing:.12em}.concept b{color:#c3aa88;font:400 13px/1.7 var(--serif);word-break:keep-all}
+.narration{align-self:center;max-width:88%;padding:8px 10px;color:#b8afa1;font:italic 11px/1.65 var(--serif);text-align:center;word-break:keep-all}
+.thought{align-self:flex-end;max-width:82%}.thought .bubble{background:transparent;border:1px dashed #4a4339;color:#aaa195;font-style:italic}.thought .tail{text-align:right;font-style:italic}
+.share-actions{display:flex;align-items:center;gap:10px;margin-top:18px}.share-button{border:1px solid #65543e;border-radius:999px;padding:9px 14px;color:var(--paper);background:var(--surface2);font-size:11px;cursor:pointer}.share-hint{color:var(--dim);font:8px/1.4 var(--mono);letter-spacing:.08em}
+</style></head>
+<body><main class="page">
+<header class="hero"><div><p class="kicker">15 story threads · review draft</p><h1>관계가 바뀌기 직전,<br>남아 있던 대화</h1><div class="share-actions"><button class="share-button" id="downloadPage">공유용 HTML 저장</button><span class="share-hint">파일 하나만 전달하면 열립니다</span></div></div><p>DB에 있는 스테이지 사진은 실제 이미지로 채웠다. 화면 안의 괄호형 카드는 아직 사진이 없어 새로 촬영하거나 제작해야 하는 컷이다.</p></header>
+<div class="controls"><div class="cast" id="cast"></div><div class="stage-tabs" id="stageTabs"></div></div>
+<section class="work"><article class="story"><div class="stage-code" id="code"></div><h2 id="title"></h2><div class="meta" id="meta"></div><div class="story-grid" id="storyGrid"></div><div class="intro-copy"><h3>DB에 저장된 소개 문구</h3><ol id="introPages"></ol></div><div class="photo-plan"><h3>사진 배치</h3><ul id="photos"></ul></div><div class="note" id="note"></div></article><aside class="phone-wrap"><div class="phone"><div class="status"><span>21:48</span><span>LTE · 78%</span></div><header class="room"><span class="avatar" id="avatar"></span><span><b id="roomName"></b><small id="roomSub"></small></span></header><div class="log" id="log" tabindex="0"></div><button class="cta" id="cta" disabled></button></div><p class="phone-hint" id="hint">아래로 내리면 다음 메시지가 나타납니다</p><button class="reset" id="reset">처음부터</button></aside></section>
+</main>
+<script>
+const DATA=[
+{id:"seoyeon",name:"이서연",stages:[
+{n:1,title:"소개받은 사람과 처음 마주 앉기 직전",place:"주말 낮 · 카페",relation:"서로 이름과 소개받은 사실만 아는 첫 만남",setup:"선배가 사진과 후배 서연을 소개했다. 선배가 넘긴 것은 서연의 얼굴이 아니라 서연이 직접 찍은 사진이었다. 이후 서연과 약속을 잡았고 그녀가 먼저 카페에 도착했다.",turn:"선배에게 전해 들은 정보와 서연이 직접 보내는 짧은 메시지의 온도가 다르다. 창가 자리와 필름 카메라 사진을 마지막으로 실제 소개팅이 시작된다.",goal:"대화 속도와 취향을 확인하며 서로를 알아 가기",format:"제3자 대화 → 당사자 대화 · 주선자에게 정보를 받고 서연과 약속 확인",room:"과 선배",sub:"소개해 준 사람 → 이서연",cta:"서연에게 전화하기",photos:["선배가 전달한 서연 촬영 사진","서연이 보내는 카페 창가 자리","창가에 먼저 도착한 서연의 모습"],note:"DB 소개 네 장의 소개팅→사진→창가→다음 만남 순서를 따른다.",msgs:[{you:"저번에 말한 사진과 후배 있잖아"},{you:"이번 주말에 보기로 했대?"},{me:"응 토요일 낮"},{you:"말수가 적어서 네가 천천히 물어봐"},{photo:"서연이 찍은 흐린 골목 사진",side:"you",cap:"선배가 전달한 사진 · 서연 얼굴이 아니라 서연의 시선"},{sys:"— 이서연과 새 대화 —"},{you:"안녕하세요. 선배한테 얘기 들었어요"},{me:"안녕하세요 토요일 맞죠?"},{you:"네. 저 조금 일찍 도착했어요"},{photo:"카페 창가와 테이블 위 필름 카메라",side:"you",cap:"서연이 직접 알려 주는 자리"},{you:"창가 쪽에 있을게요"},{typing:1},{you:"천천히 오셔도 돼요"}]},
+{n:2,title:"같은 작품 앞에서 다른 것을 보는 첫 데이트",place:"평일 저녁 · 전시장",relation:"소개팅 이후 연락을 이어 왔고 처음 약속한 데이트",setup:"서연은 설명 없이 사진을 보내곤 했다. 이번에는 그 사진 가운데 하나와 닮은 전시를 함께 보기로 처음 약속했다.",turn:"전시장에 들어가기 전까지는 서연과 카톡한다. 같은 작품 앞에 선 뒤에는 화면이 아니라 직접 대화하고, 서연이 말을 고르는 침묵을 주인공의 속말로 보여 준다.",goal:"해석의 차이와 서연의 속도를 존중하며 상호 호감 확인하기",format:"당사자 대화 → 현장 독백 · 약속 카톡 뒤 전시장에서는 직접 대화",room:"이서연",sub:"전시 보러 가는 날",cta:"서연이 고른 말을 기다린다",photos:["서연이 며칠 전 설명 없이 보낸 사진","전시장 입구나 포스터","두 사람이 나란히 보는 추상 작품"],note:"같은 공간에서 작품 감상을 카톡으로 주고받던 장면을 제거했다.",msgs:[{day:"며칠 전"},{photo:"설명 없이 도착한 흐린 빛의 사진",side:"you",cap:"서연이 이유를 설명하지 않고 보낸 사진"},{me:"이거 어디예요?"},{typing:1},{you:"그냥 보여드리고 싶었어요"},{day:"오늘"},{you:"저 먼저 들어와 있어요"},{photo:"전시장 안, 빛이 다른 두 영역으로 갈리는 작품",side:"you",cap:"서연이 기다리는 위치를 알려 주는 사진"},{you:"이 사진 앞에 있어요"},{sys:"두 사람은 같은 작품 앞에 나란히 섰다"},{me:"나는 색이 먼저 보였다",ghost:1},{me:"서연은 이게 몇 시에 찍혔을지를 말했다",ghost:1},{sys:"서연이 다음 말을 천천히 고른다"},{me:"이번에는 침묵을 채우지 말자",ghost:1},{sys:"서연이 고른 말을 끝까지 기다린다"}]},
+{n:3,title:"정돈되지 않은 이야기를 꺼내는 늦은 밤",place:"늦은 밤 · 가게 앞 야장",relation:"하루에도 몇 번씩 연락하지만 아직 존댓말을 쓰는 썸",setup:"서연이 늦게 봐도 괜찮겠냐며 야장 사진을 보냈다. 둘은 플라스틱 의자와 거리 소음이 있는 곳에서 만나기로 한다.",turn:"약속까지는 서연과 카톡한다. 자리에 앉은 뒤에는 카메라를 내려놓은 서연의 말과 이를 듣는 주인공의 속말로 바뀌고, 마지막 마음은 직접 전한다.",goal:"서연에게 마음을 말하고 연인이 되기",format:"당사자 대화 → 현장 독백 · 약속 뒤에는 직접 듣고 직접 고백",room:"이서연",sub:"오늘 · 늦은 밤",cta:"서연에게 직접 마음을 말한다",photos:["스트링 라이트가 켜진 야장 전경","따뜻한 안주와 각자 편한 음료","카메라를 내려놓고 정면을 보는 서연"],note:"야구 설정은 전부 제외했다. 야장 안에서 서로 카톡하는 연출도 제거했다.",msgs:[{you:"오늘은 조금 늦게 봐도 괜찮아요?"},{me:"네 어디서 볼까요"},{photo:"플라스틱 의자와 스트링 라이트가 있는 야장",side:"you",cap:"서연이 먼저 골라 보낸 장소"},{you:"여기요. 오늘은 좀 오래 얘기하고 싶어요"},{me:"좋아요. 곧 갈게요"},{sys:"두 사람은 거리 소음이 들리는 야장에 마주 앉았다"},{photo:"카메라를 테이블에 내려놓고 정면을 보는 서연",side:"me",cap:"찍는 대신 지금 대화에 머무는 순간"},{me:"서연이 정리되지 않은 이야기까지 꺼낸다",ghost:1},{me:"말을 고르는 동안 이번에는 기다렸다",ghost:1},{sys:"서연: 오늘은 사진보다 지금이 더 기억에 남을 것 같아요"},{me:"눈치챈 것 같지만 먼저 묻지는 않는다",ghost:1},{me:"오늘은 돌려 말하지 말자",ghost:1},{sys:"서연은 다음 말을 기다리고 있다"}]}
+]},
+{id:"sera",name:"박세라",stages:[
+{n:1,title:"친구가 추천한 미국 파티에서 세라를 발견",place:"밤 · 미국의 클럽 파티",relation:"세라와는 오늘 처음 만난 완전한 타인",setup:"미국에 사는 친구를 만나러 왔다. 그 친구가 추천한 파티에 혼자 갔고, 파티 안에는 아는 사람이 없다.",turn:"자기 무리와 분위기를 주도하던 세라가 한국말을 한다. 친구에게 상황을 중계하던 주인공은 결국 혼자 말을 걸지 결정해야 한다.",goal:"주눅 들지 않고 말을 걸어 다시 만날 여지 만들기",room:"미국 사는 친구",sub:"파티를 추천한 사람",cta:"세라에게 말 걸기",photos:["입구에서 본 낯선 파티 전경","무리 중심에서 분위기를 주도하는 세라","세라가 옆 사람과 한국말을 하는 순간"],note:"사용자 피드백 반영: 혼자 떠난 여행이 아니라 미국 거주 친구를 보러 온 여행이다.",msgs:[{you:"내가 말한 파티 오늘이야"},{me:"너도 같이 가는 거 아니었어?"},{you:"오늘은 못 가 ㅠ 그래도 너 좋아할 분위기야"},{day:"파티 도착"},{me:"나 진짜 혼자 왔는데"},{photo:"낯선 클럽의 테이블 구역과 사람들",side:"me",cap:"아는 사람이 한 명도 없는 첫 시야"},{me:"영어도 반은 못 알아듣겠고"},{you:"십 분만 있어보고 별로면 나와"},{me:"근데 사람들 한가운데 있는 애 있거든"},{photo:"자기 무리와 분위기를 주도하는 세라",side:"me",cap:"세라의 무리와 테이블이 함께 보이는 컷"},{me:"쟤가 손 드니까 다 따라 함"},{me:"완전 다른 세계 사람 같아"},{photo:"옆 사람에게 몸을 기울여 말하는 세라",side:"me",cap:"한국말을 한다는 걸 알아차리는 순간"},{me:"잠깐 방금 한국말 들었어"},{you:"그럼 가서 말 걸어봐"},{me:"뭐라고 하지",tail:"읽음"}]},
+{n:2,title:"세라가 머무는 호텔 카페에서 다시 만남",place:"호텔 안 카페 · 창가 자리",relation:"클럽 이후 연락을 이어 온 지인",setup:"세라가 먼저 호텔 카페로 불렀다. 가족 소유 호텔이 아니라, 현재 DB에는 세라가 지내는 호텔이라고만 정해져 있다.",turn:"직원들은 세라를 알아보고 빠르게 응대한다. 세라가 주는 특별 대우와 상대가 스스로 선택할 권리를 분리하는 대화가 필요하다.",goal:"특별 대우와 선택권을 분리하며 서로의 호감 확인하기",room:"박세라",sub:"다시 만나기로 한 날",cta:"세라를 만나러 간다",photos:["호텔 카페의 창가 테이블","직원이 먼저 준비해 둔 자리와 음료","조금 지쳤지만 약속을 지키러 나온 세라"],note:"가족 호텔·판례 노트 등 초안에서 만든 설정은 사용하지 않는다.",msgs:[{you:"오늘 시간 되지"},{me:"응 어디로 가면 돼?"},{photo:"호텔 안 카페의 창가 테이블",side:"you",cap:"세라가 먼저 정해 둔 만남 장소"},{you:"내가 있는 호텔 카페. 창가 자리 잡아놨어"},{me:"여기 직원들이 너 다 아는 것 같던데"},{you:"좀 오래 있었거든. 주문도 빨리 나올 거야"},{you:"그리고 오늘은 그 옷 말고 다른 거 입으면 안 돼?"},{me:"옷은 내가 고를게"},{typing:1},{you:"아 진짜 단호하네"},{you:"알았어. 그건 네가 정해"},{you:"자리는 그냥 편해서 잡은 거야. 부담 갖지 말고"},{photo:"테이블 맞은편에 앉은 세라",side:"you",cap:"무리 없이 둘만 만나는 장면"},{you:"나 이번 주 좀 피곤했는데 이 약속은 안 미뤘어"}]},
+{n:3,title:"사람들의 시선이 있는 호텔 라운지에서 고백",place:"밤 · 세라가 머무는 호텔 라운지",relation:"서로 분명한 호감이 있지만 아직 연인은 아닌 썸",setup:"호텔 카페에서 세라의 호의와 주인공의 선택권을 분리한 뒤에도 계속 만났다. 오늘 세라가 다시 라운지로 불렀다.",turn:"세라를 알아보는 사람과 가족 회사 관계자들이 오간다. 세라가 공개된 자리에서 주인공을 숨기지 않고, 조건 없이 관계를 선택하는지가 핵심이다.",goal:"공개된 자리의 체면과 마음을 함께 마주하며 관계 확정하기",room:"박세라",sub:"미국에서의 마지막 밤",cta:"세라에게 마음을 말한다",photos:["사람들이 오가는 호텔 라운지","세라를 알아보고 인사하는 주변 사람들","사람들의 시선 속에서도 맞은편을 보는 세라"],note:"사용자 피드백 반영: 시험·진토닉·한강은 제외. 기존 소개의 ‘마지막 밤’과 실제 DB 라운지 장면을 한 상황으로 연결했다.",msgs:[{you:"내일 가는 거 맞지"},{me:"응 아침 비행기"},{you:"그럼 오늘 라운지로 와"},{me:"사람 많지 않아?"},{photo:"밤의 호텔 라운지와 오가는 사람들",side:"you",cap:"세라를 알아보는 사람이 있는 공개된 자리"},{you:"많아. 나 아는 사람도 좀 있고"},{me:"괜찮겠어?"},{typing:1},{you:"뭐가"},{you:"너랑 있는 걸 왜 안 괜찮아해야 하는데"},{photo:"주변 인사를 받으면서도 주인공 쪽을 보는 세라",side:"you",cap:"숨기지 않는 선택을 보여 주는 컷"},{you:"지난번처럼 네가 싫다는 조건 붙일 생각도 없어"},{you:"오늘은 그냥 네가 하고 싶은 말 들어볼래"},{sys:"출국 전 마지막으로 남은 대화"}]}
+]},
+{id:"haeun",name:"이하은",stages:[
+{n:1,title:"말 한 번 못 걸어본 같은 과 동기에게 보내는 첫 메시지",place:"학교 근처 · 늘 가던 카페",relation:"같은 과지만 한 번도 대화하지 않은 동기",setup:"일주일에 두세 번 찾는 카페의 창가 두 번째 자리에서 늘 같은 사람을 봤다. 한참 뒤 2학년 때 같은 수업을 들었던 이하은이라는 사실을 떠올렸다.",turn:"하은은 과에서 아는 사람이 많지만 나는 한 번도 말을 걸지 못했다. 하은과의 대화방에는 메시지가 하나도 없고, 오늘도 보내지 못한 문장만 쌓인다.",goal:"첫 메시지를 보내 서로 얼굴과 이름을 아는 사이가 되기",format:"독백 · 비어 있는 이하은 대화방에 썼다 지우는 메시지",room:"이하은",sub:"대화 없음",cta:"이번에는 보낸다",photos:["늘 같은 창가 자리에 앉은 하은의 옆모습","밑줄 긋는 책과 반쯤 남은 스콘","하은에게 보내려다 멈춘 카페 창가 사진"],note:"DB 소개 3장에 ‘말 한번 못 걸어본 그녀’라고 명시돼 있다. 재회·옛 지인 설정은 전부 폐기했다.",msgs:[{sys:"주고받은 메시지가 없습니다"},{photo:"내 자리에서 보이는 창가 두 번째 자리와 낯익은 옆모습",side:"me",cap:"찍었지만 아직 보내지 못한 사진"},{me:"오늘도 그 자리에 앉아 있었다",ghost:1},{me:"하은아 안녕 나 기억나?",ghost:1,strike:1},{sys:"지움"},{me:"저 혹시 문정과 맞으시죠?",ghost:1,strike:1},{sys:"지움"},{photo:"책에 밑줄을 긋는 손과 반쯤 남은 스콘",side:"me",cap:"멀리서 보이는 현재 장면"},{me:"저도 이 카페 자주 와요",ghost:1,strike:1},{sys:"지움"},{me:"2학년 때 같은 수업 들었던 것 같은데",ghost:1},{sys:"세 번 썼다 지웠다"},{me:"하은아, 나 같은 과 OO인데",ghost:1},{sys:"이번에는 지우지 않는다"}]},
+{n:2,title:"서점에서 마주친 우연을 다음 약속으로 바꾸기",place:"낮 · 책을 사러 들른 서점",relation:"첫 대화 이후 소소한 연락이 오가기 시작한 사이",setup:"카페에서 처음 말을 건 뒤 새 카페와 날씨 같은 연락이 오갔다. 아직 따로 만나자는 약속은 하지 않았다.",turn:"책을 사러 들어간 서점에서 하은의 익숙한 뒷모습을 발견한다. 같은 판본 두 권의 이유를 직접 듣고 헤어진 뒤, 하은에게 먼저 메시지가 온다. 이때 우연을 다음 약속으로 바꾼다.",goal:"다음 만남을 직접 약속해 우연히 보는 사이에서 벗어나기",format:"당사자 대화 · 서점에서는 직접 대화하고, 헤어진 뒤 이어지는 카톡",room:"이하은",sub:"서점에서 헤어진 뒤",cta:"다음 약속을 보낸다",photos:["책장 사이에서 발견한 하은의 뒷모습","하은이 보내온 같은 판본 두 권 사진","다음에 함께 갈 서점이나 카페 사진"],note:"서점 안에서 마주 보고 카톡하지 않는다. 현장 장면이 끝난 뒤 하은과 이어지는 메시지다.",msgs:[{day:"며칠 전"},{you:"오늘 비 오는데 창가 자리 비었어요"},{me:"하은 씨는 갔어요?"},{you:"저는 조금 전에 나왔어요"},{day:"오늘 · 서점에서 헤어진 뒤"},{you:"아까는 진짜 놀랐어요"},{you:"책장 사이에서 갑자기 이름 불러서"},{me:"나도 하은 씨인 줄 알고도 한참 봤어요"},{photo:"집에 와서 다시 펼쳐 둔 같은 판본 두 권",side:"you",cap:"하은이 직접 보내온 밑줄용과 보관용 책"},{you:"아까 물어본 거요. 왼쪽이 밑줄용이고 오른쪽이 보관용이에요"},{me:"이제 이해했어요"},{typing:1},{you:"오늘도 우연이었네요"},{me:"다음은 우연 아니게 해도 돼요?"},{me:"같이 갈 날짜 정해요"}]},
+{n:3,title:"집 앞에서 돌아서지 않은 첫날, 준비된 두 잔 앞에서 고백",place:"밤 · 하은의 집 앞과 집 안",relation:"자주 만나고 집까지 데려다주는 썸",setup:"데려다주는 길이 자연스러워졌지만 늘 집 앞에서 인사하고 돌아섰다. 오늘은 하은이 처음으로 들어오라고 말한다.",turn:"현관 너머 식탁에 잔 두 개가 놓여 있다. 돌아와서 꺼낸 것이 아니라 만나러 나가기 전부터 준비한 자리다. 함께 있는 동안 휴대폰으로 대화하지 않고, 주인공의 속말만 쌓이다가 직접 고백한다.",goal:"하은에게 마음을 전하고 연인이 되기",format:"독백 · 현장에서 본 장면과 속말, 마지막 말만 하은에게 직접 전달",room:"나만 보는 메모",sub:"하은의 집 · 말하기 직전",cta:"하은에게 직접 말한다",photos:["하루가 끝난 하은의 집 앞","현관 너머 보이는 식탁과 두 잔","따뜻한 음료를 사이에 두고 마주 앉은 하은"],note:"같은 공간에서 카톡하는 부자연스러운 연출을 제거했다. 하은의 초대는 현장 사건이고 화면은 주인공의 독백이다.",msgs:[{sys:"평소라면 집 앞에서 인사하고 돌아섰다"},{photo:"불이 켜진 현관 앞에 함께 멈춘 두 사람",side:"me",cap:"오늘은 하은이 먼저 들어오라고 했다"},{me:"괜찮냐고 두 번이나 물었다",ghost:1},{me:"하은은 두 번 다 자기가 먼저 말한 거라고 했다",ghost:1},{photo:"현관 너머 식탁에 미리 놓인 잔 두 개",side:"me",cap:"돌아와서 꺼낸 것이 아니라 외출 전부터 준비한 자리"},{me:"내가 올 걸 생각하고 나간 거구나",ghost:1},{sys:"하은은 따뜻한 음료를 따르고 맞은편에 앉았다"},{me:"이 밤이 끝나기 전에 말해야 한다",ghost:1},{me:"오늘 일기에 우리 사이가 뭐라고 적힐지",ghost:1},{me:"하은아, 나 할 말 있어",ghost:1},{sys:"이번 문장은 화면이 아니라 하은에게 직접 말한다"}]}
+]},
+{id:"somin",name:"한소민",stages:[
+{n:1,title:"카페에서 처음 본 소민에게 말을 걸기 전",place:"평일 오후 · 카페",relation:"오늘 처음 본 완전한 타인",setup:"같은 카페 옆자리에 앉았을 뿐 아무 접점이 없다. 소민 옆에는 합주 악보와 케이블이 든 가방이 있지만 주인공은 아직 소민이 밴드 보컬인지 모른다.",turn:"소민에게 직접 메시지를 보낼 수 없으므로 보내지 못한 메모 형식으로 망설임을 보여 준다. 실제 통화는 말을 건 직후의 첫 대화다.",goal:"솔직하게 호감을 표현하고 서로의 표현 방식 알아보기",room:"새 메모",sub:"아직 보내지 않은 말",cta:"소민에게 직접 말 걸기",photos:["카페 옆자리의 소민과 노트","의자 옆 악보·케이블 가방","따뜻한 음료와 한쪽 이어폰"],note:"공연장 첫 만남은 폐기. 실제 DB도 카페 첫 만남이다.",msgs:[{sys:"보낼 상대가 없습니다"},{photo:"이어폰 한쪽을 낀 채 노트를 쓰는 옆자리 사람",side:"me",cap:"얼굴보다 행동과 분위기를 먼저 보여 주는 컷"},{me:"한 시간째 같은 자리에 있다",ghost:1},{me:"나도 그렇고",ghost:1},{photo:"의자 옆 합주 악보와 케이블 가방",side:"me",cap:"밴드라고 확정하지 않는 작은 단서"},{me:"저 가방 뭐냐고 물어볼까",ghost:1,strike:1},{sys:"지움"},{photo:"더운 날의 따뜻한 음료와 한쪽 이어폰",side:"me",cap:"소민의 목 관리 습관을 직접 설명하지 않는 컷"},{me:"안녕하세요",ghost:1,strike:1},{sys:"지움"},{me:"나가기 전에 한 마디만 하면 되는데",ghost:1},{me:"저기요, 혹시",ghost:1},{sys:"이번에는 화면이 아니라 직접 말한다"}]},
+{n:2,title:"공원에서 서로 다른 감정 온도를 확인",place:"낮 · 공원 산책로와 벤치",relation:"카페 첫 만남 뒤 연락을 이어 온 지인",setup:"오늘 공원에서 다시 만나기로 했다. 소민은 감정을 크고 솔직하게 말하지만 주인공은 구체적인 행동으로 조용히 표현한다.",turn:"소민은 같은 크기의 반응을 원하지만, 상대의 조용한 방식도 관심일 수 있음을 세어 보려 한다.",goal:"서로 다른 감정 표현 방식을 인정하며 상호 호감 확인하기",room:"한소민",sub:"공원에서 만나기 전",cta:"소민에게 내 방식을 설명한다",photos:["약속한 공원 입구","나란히 걷는 산책로 시점","둘이 앉게 될 벤치와 소민의 가방"],note:"DB 기준 장소는 막연한 약속 장소가 아니라 공원 산책로와 벤치다.",msgs:[{you:"나 벌써 도착했어요"},{me:"나도 거의 다 왔어요"},{photo:"공원 입구에서 멀리 손을 흔드는 소민",side:"you",cap:"소민의 큰 표현이 먼저 보이는 컷"},{you:"오늘 진짜 보고 싶었는데"},{me:"응"},{you:"응 하나가 끝이에요?"},{me:"늦을까 봐 20분 일찍 나왔어요"},{typing:1},{you:"아"},{you:"그게 당신 방식인가"},{photo:"산책로 옆 벤치와 미리 사 둔 음료",side:"me",cap:"말 대신 먼저 준비한 행동을 보여 주는 컷"},{me:"소민이 좋아한다고 한 거 기억해서 사 왔고요"},{you:"이렇게 말하면 알겠어요"},{you:"내가 크게 말한다고 똑같이 할 필요는 없는데, 가끔은 알려줘요"},{sys:"둘은 다른 온도를 같은 마음으로 읽어야 한다"}]},
+{n:3,title:"소민이 준비 중인 무대를 처음 함께 봄",place:"밤 · 빌린 합주실",relation:"표현 방식의 차이를 확인한 뒤 계속 만난 썸",setup:"소민이 먼저 합주실로 초대했다. 다가오는 공연을 위해 건반을 점검하고 어려운 부분을 반복해서 연습 중이다.",turn:"소민은 같은 부분에서 몇 번 틀리지만 숨기지 않는다. 주인공은 조용히 곁에 있는 방식으로도 확실한 마음을 보여 줘야 한다.",goal:"공연 준비와 실수까지 함께 나누며 관계 확정하기",room:"한소민",sub:"합주실로 부른 날",cta:"소민에게 마음을 말한다",photos:["시간을 빌린 작은 합주실 전경","건반과 펼쳐 둔 악보·케이블","틀린 뒤 다시 같은 부분을 연습하는 소민"],note:"실제 DB 장면은 기타 튜닝이 아니라 건반 점검과 반복 연습이다.",msgs:[{you:"오늘 저녁에 시간 있어요?"},{me:"있어요"},{you:"합주실 올래요"},{me:"공연 보러 오지 말라면서요"},{you:"공연 말고 연습"},{photo:"작은 합주실과 켜진 건반, 펼친 악보",side:"you",cap:"빌린 시간과 공간이 드러나는 전경"},{you:"아무한테나 보여주는 건 아니에요"},{me:"몇 시까지 가면 돼요?"},{you:"8시. 근데 잘하는 것만 보여준다는 뜻은 아니고"},{day:"합주실"},{photo:"같은 마디에 표시가 여러 번 된 악보",side:"you",cap:"어려운 부분과 반복한 흔적"},{you:"방금 또 틀렸죠"},{me:"응. 그래도 계속 듣고 싶어요"},{typing:1},{you:"조용히 듣기만 해도 돼요. 그냥 여기 있어 줘요"},{sys:"소민은 가장 감추고 싶던 과정까지 보여 줬다"}]}
+]},
+{id:"jian",name:"서지안",stages:[
+{n:1,title:"같은 과 동기와 처음 단둘이 공부하는 날",place:"학교 도서관 열람실과 복도",relation:"얼굴과 이름만 알고 지낸 같은 과 동기",setup:"오늘 함께 공부하기로 미리 약속했다. 지안은 자료와 계획표를 펼쳐 두고, 열람실 밖에서는 말과 장난이 조금 늘어난다.",turn:"공부 방식만 아는 동기에서 한 사람으로 알아 가는 자리다. 사적인 과거를 만들어 내지 않고 오늘의 대화에서 시작한다.",goal:"함께 공부하는 자리에서 서로를 개인으로 알아 갈 여지 만들기",room:"서지안",sub:"도서관에서 만나기로 한 날",cta:"지안과 공부 밖의 이야기를 한다",photos:["도서관 열람실의 나란한 두 자리","지안의 자료와 정돈된 계획표","머리를 식히러 나온 조용한 복도"],note:"DB에는 같은 ‘문헌정보학과’ 동기라고 적혀 있으나 캐릭터 설정과 충돌하므로 학과명은 대본에서 노출하지 않았다.",msgs:[{you:"오늘 도서관 오시는 거 맞죠"},{me:"네, 먼저 자리 잡을까요?"},{photo:"도서관 열람실의 나란한 두 자리",side:"you",cap:"스터디 모임이 아니라 둘이 약속한 자리"},{you:"제가 자리 잡았어요. 자료는 각자 보는 걸로"},{me:"계획표까지 만들었어요?"},{photo:"자료 옆에 놓인 정돈된 계획표",side:"you",cap:"지안의 공부 방식을 보여 주는 컷"},{you:"안 만들면 어디까지 했는지 불안해서요"},{day:"두 시간 뒤"},{you:"잠깐 밖에 나갈래요? 머리가 안 돌아가요"},{photo:"사람이 드문 도서관 복도와 자판기",side:"you",cap:"공부 밖 대화가 시작될 공간"},{me:"지안 씨도 그런 말 해요?"},{you:"저를 뭐라고 생각하신 거예요"},{typing:1},{you:"나오면 알려드릴게요. 공부 얘기 말고"}]},
+{n:2,title:"공부를 마치고 함께 걷는 캠퍼스 길",place:"해질녘 · 캠퍼스 길과 정문 앞",relation:"도서관에서 함께 공부해 온 지인",setup:"공부가 끝나면 자연스럽게 함께 나선다. 둘만 있을 때 지안은 좋아하는 것과 두려운 것을 말하지만 사람이 지나가면 다시 조심스러워진다.",turn:"다음 만남을 공부가 아닌 이유로 만들 수 있는지 확인한다. 지안의 조심스러움을 재촉하지 않아야 한다.",goal:"공부 밖의 사적인 이야기를 나누며 서로의 호감 확인하기",room:"서지안",sub:"공부 끝나고 걷는 길",cta:"공부 아닌 약속을 꺼낸다",photos:["해질녘 캠퍼스 산책로","길어진 골목과 건물 그림자","정문 앞에서 멈춰 선 지안"],note:"DB 장면 범위는 캠퍼스와 정문 앞이다. 기존 소개의 지하철 열차는 실제 장면 정의에 없다.",msgs:[{you:"오늘도 같은 자리예요"},{me:"이제 말 안 해도 알 것 같아요"},{you:"그건 조금 무서운데요"},{me:"뭐가요?"},{you:"너무 당연해지는 거"},{day:"공부를 마친 뒤"},{photo:"해질녘 캠퍼스 길과 길어진 그림자",side:"you",cap:"둘만 걸을 때 말이 늘어나는 구간"},{you:"저 이런 시간 좋아해요"},{me:"해 질 때요?"},{you:"네. 사람 얼굴보다 그림자가 길어지는 시간"},{photo:"정문 쪽으로 이어지는 조용한 길",side:"you",cap:"다음 약속을 꺼내기 전의 짧은 구간"},{me:"다음엔 공부 안 하고 이 길만 걸을래요?"},{typing:1},{you:"그건 약속 잡자는 말 맞죠?"},{me:"네 맞아요"}]},
+{n:3,title:"학교 밖 데이트를 마치고 집 방향으로 걷는 길",place:"밤 · 집 방향의 거리",relation:"분명한 호감이 있지만 아직 연인은 아닌 썸",setup:"오늘 처음 학교 밖에서 데이트했다. 돌아가는 길에 지안은 자신의 실수와 불안을 솔직하게 꺼내려 한다.",turn:"지안은 지적받으면 행동 하나가 아니라 자기 전체가 심사받는다고 느낀다. 막연한 자기비난 대신 행동·영향·다음 조치를 나눠 말하는 것이 핵심이다.",goal:"실수와 불안을 구체적인 책임으로 나누며 관계 확정하기",room:"서지안",sub:"데이트가 끝나 가는 밤",cta:"지안에게 함께하겠다고 말한다",photos:["학교 밖에서 보낸 첫 데이트의 마지막 장소","집 방향으로 이어지는 밤거리","사람이 줄어든 길에서 편해진 지안"],note:"비·닫힌 가게·못 산 옷 같은 초안 장치는 빼고 실제 DB 목표인 실수와 자기비난 문제를 중심에 뒀다.",msgs:[{day:"데이트 전"},{you:"제가 장소를 잘 고른 건지 모르겠어요"},{me:"같이 가는 게 더 중요해요"},{day:"돌아가는 길"},{photo:"데이트를 마치고 집 방향으로 이어지는 밤거리",side:"you",cap:"아직 둘이 함께 걷고 있는 현재 위치"},{you:"오늘 제가 중간에 좀 이상했죠"},{me:"어떤 부분이요?"},{you:"제가 하나 실수하면 그냥 제가 별로인 사람처럼 느껴져서"},{you:"괜찮다고 해달라는 뜻은 아니에요"},{typing:1},{you:"제가 한 행동이 뭐였고, 뭐가 불편했는지 제대로 듣고 싶어요"},{me:"그럼 하나씩 얘기해요. 지안 씨 전체를 판단하지 않고"},{photo:"사람이 줄어든 길에서 조금 편해진 지안",side:"you",cap:"안심이 아니라 구체적인 대화를 선택한 뒤"},{you:"그렇게 말해주는 사람이랑은 다음도 생각하고 싶어요"},{sys:"집으로 가는 길이 끝나기 전에 관계를 정해야 한다"}]}
+]}];
+
+const INTRO_PAGES={
+"seoyeon-1":["떨리는\n그녀와의 소개팅","사진만 보고\n이미 마음이 갔다","창가에 앉은\n그녀가 보인다","다음에 또\n만날 수 있을까?"],
+"seoyeon-2":["같이 보기로 한 전시","같은 그림 앞에서\n다른 말을 한다","그녀는 천천히\n말을 고른다","그 속도에\n맞출 수 있을까?"],
+"seoyeon-3":["늦은 밤 야장","정돈되지 않은\n이야기까지 꺼낸다","아직 전하지 못한\n나의 마음","오늘은\n말해도 될까?"],
+"sera-1":["낯선 미국에서\n처음 참석한 파티","사람들 한가운데\n서 있던 그녀","다른 세계에\n사는 듯한 그녀","그녀가\n더욱 궁금해진다"],
+"sera-2":["다시 만나기로 한 호텔","이 호텔이\n그녀의 것이었다고?","뭐든 먼저\n내어주는 그녀","마음도\n그중에 있을까?"],
+"sera-3":["미국에서의\n마지막 밤","떠난다는 걸\n이미 알고 있던 그녀","어쩌면 마지막일지\n모를 만남","한국에서도\n그녀를 볼 수 있을까?"],
+"haeun-1":["늘 가던 카페,\n낯익은 옆모습","대학교 동기였던 그녀","인기가 많아,\n말 한번 못 걸어본 그녀","그녀는 나를\n알고 있을까?"],
+"haeun-2":["책을 사러\n들른 서점","책장 사이,\n익숙한 뒷모습","그날 이후로\n연락이 오갔다","우연이라고\n말해도 될까?"],
+"haeun-3":["하루가 끝나고,\n그녀의 집 앞","들어오라고\n먼저 말한 그녀","식탁 위에\n잔이 두 개","이 밤이 끝나기 전에\n말할 수 있을까?"],
+"somin-1":["혼자 앉아 있는데\n자꾸 눈이 가는 사람","한 마디만\n걸어보고 싶다","이런 사람한테\n애인이 없을 리가","그래도 번호는\n물어볼 수 있을까?"],
+"somin-2":["번호를 주고받고\n처음 만나는 날","멀리서부터\n손을 흔드는 그녀","크게 웃는 그녀,\n조용한 나","이 온도 차가\n괜찮은 걸까?"],
+"somin-3":["밴드를 한다던 그녀","오늘은 그 무대를\n나한테만 보여 준다","떨렸는지,\n중간에 한 번 틀렸다","나도 그만큼\n들려줄 수 있을까?"],
+"jian-1":["공부 얘기밖에\n안 해본 그녀","오늘 처음\n같은 자리에 앉았다","쉬러 나온 복도에서\n처음 나눈 딴 얘기","이 사람,\n원래 이런 사람이었나?"],
+"jian-2":["공부를 마치고\n같이 나선 길","다음엔 공부 말고\n다른 걸로 만나고 싶다","같은 열차를\n기다리는 몇 분","그 말을\n꺼낼 수 있을까?"],
+"jian-3":["공부가 아닌 이유로\n만난 첫날","계획대로 되지 않은 하루,\n그런데 좋았다","집으로 걷는 길이\n자꾸 짧아진다","여기서 헤어지면\n또 동기로 돌아간다"]
+};
+
+const STORIES=[
+{id:"seoyeon",name:"이서연",stages:[
+{n:1,title:"소개팅 상대를 처음 마주하기 직전",place:"주말 낮 · 카페",relation:"소개로 처음 만나는 완전한 타인",setup:"아는 선배가 사진과 후배 이서연을 소개했다. 이름과 나이, 말수가 적다는 것만 들었다. 선배가 보내준 것은 서연의 얼굴이 아니라 서연이 직접 찍은 사진이었다.",turn:"선배와의 대화에서 서연의 첫 메시지로 넘어간다. 서연은 약속보다 일찍 도착해 창가 자리 사진을 보내고, 인트로는 카페 문을 열기 직전에 끝난다.",goal:"서연의 속도에 맞춰 대화하고 다음 만남의 여지 만들기",format:"제3자 대화 → 당사자 대화",callOpen:"서연: ‘안녕하세요. 혹시 선배가 소개해 준 분 맞죠?’",room:"과 선배 → 이서연",sub:"소개팅 당일",cta:"통화 시작하기",photos:["선배가 전달한 서연 촬영 사진","서연이 보내는 창가 자리","카페 밖에서 보이는 서연"],note:"DB 소개 문구의 소개팅·사진·창가·다음 만남을 순서대로 전달한다.",msgs:[{you:"저번에 말한 사진과 후배 있잖아"},{you:"이번 토요일 괜찮대"},{photo:"흐린 날 골목을 찍은 필름 사진",side:"you",cap:"선배가 넘긴 사진 · 서연이 찍은 것"},{me:"사진 분위기 좋다"},{you:"말 많은 애는 아니니까 천천히 물어봐"},{sys:"— 이서연과 새 대화 —"},{you:"안녕하세요. 선배한테 연락처 받았어요"},{me:"안녕하세요. 토요일 세 시 맞죠?"},{day:"토요일"},{you:"저 조금 일찍 왔어요"},{photo:"카페 창가 자리와 테이블 위 필름 카메라",side:"you",cap:"서연이 알려 주는 현재 자리"},{you:"창가 쪽에 있을게요"},{sys:"카페 문 너머로 서연이 보인다"}]},
+{n:2,title:"같은 작품을 다르게 보는 첫 데이트",place:"평일 저녁 · 전시장",relation:"소개팅 뒤 매일 연락하지만 오늘이 첫 데이트",setup:"소개팅 뒤 연락이 매일 이어졌다. 서연은 설명 없이 사진을 보내곤 했고, 이번에는 처음으로 둘이 약속을 잡아 전시를 보기로 했다.",turn:"최근 대화와 서연이 보낸 사진으로 가까워진 관계를 보여 준다. 오늘 서연이 전시장 안에서 기다리는 위치를 보내고, 인트로는 같은 작품 앞에 서는 순간 끝난다.",goal:"해석의 차이와 서연의 느린 대화 속도를 존중하며 호감 확인하기",format:"당사자와 이어 온 대화",callOpen:"서연: ‘오셨어요? 저는 이걸 보면 색보다 시간이 먼저 궁금해져요.’",room:"이서연",sub:"매일 연락 중 · 첫 데이트",cta:"통화 시작하기",photos:["설명 없이 받은 흐린 빛 사진","전시장 입구","서연이 기다리는 작품"],note:"작품 앞의 실제 대화는 인트로에 넣지 않고 통화 첫 장면으로 넘긴다.",msgs:[{day:"며칠 전"},{photo:"창문에 늦은 오후 빛이 걸린 사진",side:"you",cap:"설명 없이 서연에게 온 사진"},{me:"이거 어디예요?"},{typing:1},{you:"그냥 보여드리고 싶었어요"},{me:"다음엔 같이 보고 싶네요"},{you:"그럼 전시 하나 같이 볼래요?"},{day:"오늘"},{you:"저 먼저 들어와 있어요"},{photo:"전시장 안쪽의 빛이 갈라지는 작품",side:"you",cap:"서연이 기다리는 위치"},{you:"이 사진 앞에 있어요"},{sys:"둘은 곧 같은 작품 앞에 선다"}]},
+{n:3,title:"정돈되지 않은 이야기를 나누는 늦은 밤",place:"늦은 밤 · 야장",relation:"하루에도 몇 번씩 연락하는 썸",setup:"전시 이후 연락과 통화가 자연스러운 일상이 됐다. 오늘은 서연이 늦은 시간 야장에서 만나자고 먼저 장소 사진을 보냈다.",turn:"짧은 통화 기록과 약속 메시지로 이미 가까운 사이임을 보여 준다. 카메라를 챙기지 않았다는 서연의 말이 평소보다 솔직한 밤을 예고하고, 자리에 앉기 직전 끝난다.",goal:"정돈되지 않은 마음까지 듣고 서연에게 직접 고백하기",format:"당사자와 이어 온 대화",callOpen:"서연: ‘오늘은 사진 찍으러 온 거 아니에요. 그냥 얘기하고 싶어서요.’",room:"이서연",sub:"오늘 통화 3회 · 늦은 밤",cta:"통화 시작하기",photos:["서연이 고른 야장 전경","따뜻한 안주가 놓일 테이블","카메라 없이 기다리는 서연"],note:"사용자 피드백대로 야구 관련 설정은 전부 제외했다.",msgs:[{sys:"오늘 통화 · 08:14 / 16:32 / 21:05"},{you:"아까 끊고 나서 생각났는데"},{you:"오늘 조금 늦게 만나도 괜찮아요?"},{me:"네. 어디로 갈까요"},{photo:"스트링 라이트와 플라스틱 의자가 있는 야장",side:"you",cap:"서연이 고른 장소"},{you:"여기요"},{you:"시끄러워도 오히려 말하기 편할 것 같아서"},{me:"카메라도 가져와요?"},{typing:1},{you:"오늘은 안 가져가려고요"},{you:"그냥 기억하고 싶은 날도 있으니까"},{sys:"서연은 야장 안쪽 자리에서 기다리고 있다"}]}
+]},
+{id:"sera",name:"박세라",stages:[
+{n:1,title:"미국 친구가 추천한 파티에서 처음 본 세라",place:"밤 · 미국의 파티",relation:"세라와는 한마디도 나누지 않은 완전한 타인",setup:"미국에 사는 친구를 만나러 왔다. 친구가 오늘 파티를 추천했지만 함께 가지는 못했고, 주인공은 아는 사람이 없는 파티에 혼자 들어왔다.",turn:"한국에 있는 것이 아니라 현지에 사는 친구에게 파티 상황을 실시간으로 보낸다. 사람들 중심에 있는 세라가 한국말을 하는 것을 듣고, 말을 걸기 직전 끝난다.",goal:"주눅 들지 않고 세라에게 말을 걸어 다시 만날 여지 만들기",format:"제3자 대화 · 미국에 사는 친구에게 실시간 중계",callOpen:"세라: ‘잠깐, 한국 사람이에요?’",room:"미국 사는 친구",sub:"파티를 추천한 사람",cta:"통화 시작하기",photos:["친구에게 보내는 낯선 파티 전경","무리 중심의 세라","한국말을 하는 세라"],note:"사용자 피드백 반영: 친구를 보러 미국에 왔고 그 친구가 파티를 추천했다.",msgs:[{you:"내가 추천한 파티 도착했어?"},{me:"응. 근데 네가 같이 오는 줄 알았지"},{you:"미안 오늘은 진짜 못 가"},{you:"십 분만 있어봐. 너 좋아할 분위기야"},{photo:"낯선 파티의 테이블과 사람들",side:"me",cap:"친구에게 보내는 현재 상황"},{me:"아는 사람 한 명도 없고 영어도 반은 못 알아듣겠어"},{me:"근데 사람들 한가운데 있는 애 보임?"},{photo:"사람들이 따라 움직이는 중심의 세라",side:"me",cap:"처음 눈에 들어온 세라"},{me:"쟤는 여기가 자기 집 같아"},{photo:"옆 사람에게 몸을 기울여 말하는 세라",side:"me",cap:"한국말을 들은 순간"},{me:"잠깐 방금 한국말 했어"},{you:"그럼 직접 물어봐"},{sys:"세라가 이쪽을 돌아본다"}]},
+{n:2,title:"다시 만나기로 한 호텔의 정체",place:"낮 · 호텔 카페",relation:"파티에서 연락처를 받고 다시 만나기로 한 사이",setup:"파티 뒤 세라와 연락이 이어졌고 세라가 먼저 호텔 카페로 불렀다. 장소를 친구에게 말하자 예상하지 못한 답이 돌아온다.",turn:"친구와의 대화로 ‘이 호텔이 세라 쪽 소유’라는 소개 문구를 밝힌 뒤 세라의 대화방으로 전환한다. 세라는 이미 자리와 마실 것을 준비해 두었다.",goal:"세라의 특별 대우와 진짜 호감을 구분하기",format:"제3자 대화 → 당사자 대화",callOpen:"세라: ‘왔네. 일단 앉아. 뭐 마시는지는 내가 아직 안 골랐어.’",room:"미국 사는 친구 → 박세라",sub:"두 번째 만남",cta:"통화 시작하기",photos:["친구에게 보내는 호텔 외관","세라가 잡아 둔 창가 자리","미리 준비된 두 잔"],note:"DB 소개 2장의 ‘이 호텔이 그녀의 것이었다고?’를 관계 정보로 살렸다. 소유 방식은 현재 가족 운영으로 가정한다.",msgs:[{me:"나 오늘 그 파티에서 만난 세라 다시 봐"},{you:"벌써? 어디서"},{photo:"세라가 보낸 호텔 위치와 외관",side:"me",cap:"세라가 지정한 두 번째 만남 장소"},{me:"여기 호텔 카페"},{you:"너 걔가 누군지도 모르고 번호 받은 거야?"},{you:"그 호텔 세라네 집에서 하는 데야"},{me:"뭐?"},{sys:"— 박세라와 새 대화 —"},{you:"도착하면 로비 말고 카페로 바로 와"},{photo:"창가에 잡아 둔 두 사람 자리",side:"you",cap:"세라가 먼저 준비한 자리"},{you:"자리랑 마실 건 준비해뒀어"},{you:"부담 가지라는 뜻은 아니고"},{you:"직접 보고 고를 건 네가 골라"},{sys:"세라가 창가에서 손을 든다"}]},
+{n:3,title:"미국에서의 마지막 밤",place:"밤 · 호텔 라운지",relation:"서로 호감은 분명하지만 아직 이름을 정하지 않은 썸",setup:"몇 번의 만남 뒤 내일 한국으로 돌아간다. 출국일을 직접 말하지 않았지만 세라는 이미 알고 있었고 마지막 밤에 호텔 라운지로 오라고 했다.",turn:"세라는 언제 떠나냐고 묻는 대신 오늘 몇 시까지 함께할 수 있는지를 묻는다. 공개된 라운지로 부르는 선택은 주인공을 숨기지 않겠다는 뜻이기도 하다.",goal:"이 관계가 미국에서 끝나지 않도록 마음을 말하고 한국에서의 약속 잡기",format:"당사자와의 대화",callOpen:"세라: ‘내일 간다면서. 왜 나한테는 먼저 말 안 했어?’",room:"박세라",sub:"미국에서의 마지막 밤",cta:"통화 시작하기",photos:["세라가 보내는 호텔 라운지","내일 출국 항공편 화면","라운지에서 기다리는 세라"],note:"시험·진토닉·한강 소재는 전부 제외했다.",msgs:[{you:"내일 가는 거 맞지"},{me:"어떻게 알았어?"},{you:"알 방법은 많아"},{you:"몇 시 비행기인지는 안 물어볼게"},{you:"오늘 몇 시까지 있을 수 있어?"},{me:"세라가 있으라는 데까지"},{typing:1},{you:"그럼 라운지로 와"},{photo:"사람들이 오가는 밤의 호텔 라운지",side:"you",cap:"세라가 마지막 만남으로 고른 공개된 자리"},{me:"아는 사람들 많아도 괜찮아?"},{you:"너랑 있는 게 왜 안 괜찮아"},{sys:"내일이면 각자의 나라로 돌아간다"}]}
+]},
+{id:"haeun",name:"이하은",stages:[
+{n:1,title:"말 한 번 못 걸어본 같은 과 동기",place:"학교 근처 · 늘 가던 카페",relation:"같은 과지만 한 번도 대화하지 않은 동기",setup:"일주일에 두세 번 가는 카페에서 늘 같은 옆모습을 봤다. 한참 뒤 2학년 때 같은 수업을 들었던 이하은이라는 것을 떠올렸다.",turn:"같은 과 동기와 나누는 대화 속에서 하은의 이름, 학교에서의 인지도, 한 번도 말하지 못한 관계가 드러난다. 친구에게 카페 사진을 보내며 하은이 나를 알지 묻고, 실제로 시선이 마주치는 순간 끝난다.",goal:"하은에게 처음 말을 걸어 서로 얼굴과 이름을 아는 사이가 되기",format:"제3자 대화 · 같은 과 동기에게 하은과 현재 상황을 이야기",callOpen:"하은: ‘어? 혹시 우리 과 맞죠? 2학년 때 같은 수업 들었던 것 같은데.’",room:"같은 과 동기",sub:"학교 근처 · 카페에서 실시간",cta:"통화 시작하기",photos:["평소 자주 가는 카페 전경","2학년 수업에서 멀리 보았던 하은","창가에서 책을 읽는 하은","책·형광펜·반쯤 남은 스콘","고개를 들기 직전의 하은"],note:"첫 대화는 실제 통화에 남긴다. 인트로에서는 친구와의 대화와 사진으로 현재 관계만 이해시킨다.",msgs:[{me:"너 이하은 알아?"},{you:"알지. 같은 과잖아"},{me:"오 말도 해봄?"},{you:"몇 번? 근데 너도 아는 사이 아니야?"},{me:"아니 한 번도 말 안 해봤어"},{photo:"2학년 때 같은 수업, 사람들 사이에 앉아 있던 하은",side:"me",cap:"같은 수업을 들었지만 말은 걸지 못했다"},{you:"걔 학교에서 유명했잖아"},{me:"그래서 더 말 못 걸었지"},{photo:"평소 일주일에 두세 번 가는 학교 앞 카페",side:"me",cap:"요즘 하은을 계속 마주치는 곳"},{me:"근데 요즘 여기 올 때마다 봄"},{photo:"창가 두 번째 자리에서 책을 읽는 하은",side:"me",cap:"늘 같은 자리에 앉아 있는 낯익은 옆모습"},{you:"오늘도 있어?"},{photo:"책과 형광펜, 접시에 반쯤 남은 스콘",side:"me",cap:"지금 하은의 테이블"},{me:"응. 바로 앞에"},{me:"근데 나를 알긴 할까?"},{you:"같은 수업 들었으면 얼굴은 알 수도 있지"},{photo:"책에서 고개를 들기 직전의 하은",side:"me",cap:"처음 시선이 마주치기 직전"},{you:"이번엔 그냥 물어봐"},{sys:"하은이 고개를 들고 이쪽을 본다"}]},
+{n:2,title:"서점에서 다시 마주친 우연",place:"낮 · 책을 사러 들른 서점",relation:"첫 대화 뒤 소소한 연락만 오가는 사이",setup:"카페에서 처음 말을 건 뒤 연락이 시작됐다. 새 카페와 날씨 같은 이야기는 하지만 아직 만나자고 약속한 적은 없다.",turn:"책을 사러 들른 서점에서 하은을 우연히 발견한다. 가까운 친구에게 지금 상황과 하은이 같은 책을 두 권 든 모습을 보내며, 이번에는 우연으로 끝내지 않겠다고 정한다.",goal:"하은에게 다음 만남을 제안해 약속으로 만나는 사이가 되기",format:"제3자 대화 · 서점에서 친구에게 현재 관계와 상황을 전달",callOpen:"하은: ‘어? 여기서 또 보네요. 책 사러 왔어요?’",room:"친한 친구",sub:"서점에서 실시간",cta:"통화 시작하기",photos:["책장 사이 하은의 뒷모습","같은 판본 두 권","하은에게 다가가기 직전의 통로"],note:"서점 안에서 하은과 카톡하지 않는다. 실제 재회와 두 권의 이유는 통화에서 나온다.",msgs:[{me:"그때 카페에서 처음 말 건 같은 과 애 기억나?"},{you:"요즘 연락한다던 애?"},{me:"응. 근데 아직 따로 만난 적은 없어"},{me:"나 지금 책 사러 서점 왔는데"},{photo:"책장 사이의 익숙한 뒷모습",side:"me",cap:"약속하지 않았는데 다시 마주친 하은"},{me:"앞에 하은이 있음"},{you:"이 정도면 인연 아니냐"},{photo:"같은 판본 두 권을 들고 있는 하은",side:"me",cap:"밑줄용과 보관용이라는 건 아직 모른다"},{me:"똑같은 책을 왜 두 권 들고 있지"},{you:"그건 가서 물어봐"},{me:"이번에도 우연이었다고 하고 끝내면 안 될 것 같아"},{sys:"하은이 책장에서 돌아선다"}]},
+{n:3,title:"미리 준비된 두 사람의 자리",place:"밤 · 하은의 집 앞과 거실",relation:"자주 만나고 집까지 데려다주는 썸",setup:"서점에서 약속을 잡은 뒤 둘은 자주 만났다. 함께 걷고 하은을 집까지 데려다주는 일이 자연스러워졌지만, 늘 현관 앞에서 인사하고 돌아섰다.",turn:"하은이 처음으로 집에 들어오라고 하고, 만나러 나오기 전부터 준비해 둔 잔 두 개가 보인다. 매일 일기를 쓰는 하은에게 오늘 밤이 어떻게 남을지를 떠올리는 순간 인트로가 끝난다.",goal:"이 밤이 끝나기 전에 하은에게 마음을 전하고 연인이 되기",format:"독백 · 자주 만나게 된 과정과 오늘 달라진 상황을 회상",callOpen:"하은: ‘따뜻한 걸로 괜찮죠? 오늘은 조금 오래 얘기하고 싶었어요.’",room:"나의 이야기",sub:"하은의 집 · 늦은 밤",cta:"통화 시작하기",photos:["최근 함께 다닌 카페와 산책길","오늘 집으로 걸어가는 하은의 뒷모습","평소 헤어지던 현관 앞","처음 열린 현관문","식탁 위에 미리 놓인 잔 두 개","창가에 놓인 하은의 일기장"],note:"기존 맥락인 귀가길·첫 초대·미리 준비한 두 잔·하은의 일기·밤이 끝나기 전의 고백을 모두 유지했다.",msgs:[{day:"하은과 자주 만나게 된 뒤"},{photo:"함께 찾아다닌 카페와 나란히 걷던 산책길",side:"me",cap:"우연이 아니라 약속으로 만나기 시작한 두 사람"},{me:"서점에서 다음 약속을 잡은 뒤 우리는 자주 만났다"},{me:"카페에 가고, 오래 걷고, 하루가 끝나면 하은을 집까지 데려다줬다"},{photo:"오늘도 집 방향으로 앞서 걷는 하은의 뒷모습",side:"me",cap:"어느새 자연스러워진 귀가길"},{me:"이 길은 이제 굳이 말하지 않아도 함께 걷는 길이 됐다"},{photo:"늘 인사하고 돌아서던 하은의 집 현관 앞",side:"me",cap:"평소라면 오늘도 여기서 끝났을 자리"},{me:"우리는 늘 여기서 인사하고 헤어졌다"},{me:"그런데 오늘은 하은이 먼저 들어오라고 했다"},{photo:"처음으로 열린 현관문 너머의 따뜻한 불빛",side:"me",cap:"처음 달라진 오늘의 선택"},{me:"신발을 벗다가 식탁이 보였다"},{photo:"식탁 위에 나란히 놓인 잔 두 개",side:"me",cap:"하은이 만나러 나오기 전부터 준비해 둔 두 사람의 자리"},{me:"돌아와서 꺼낸 게 아니다"},{me:"오늘 내가 들어올 걸 생각하고 미리 놓아둔 거다"},{photo:"창가에 덮어 둔 하은의 일기장",side:"me",cap:"하은은 하루가 끝나면 꼭 일기를 쓴다"},{me:"오늘 밤은 저기에 어떻게 적힐까"},{me:"그건 이 밤이 끝나기 전에 내가 무슨 말을 하느냐에 달렸다"},{sys:"하은이 따뜻한 음료를 들고 거실로 돌아온다"}]}
+]},
+{id:"somin",name:"한소민",stages:[
+{n:1,title:"카페에서 처음 본 사람에게 건넨 첫마디",place:"평일 오후 · 카페",relation:"오늘 처음 본 완전한 타인에서 막 대화를 시작한 사이",setup:"옆 테이블에 혼자 앉은 사람이 계속 눈에 들어온다. 한쪽 이어폰을 끼고 노트에 무언가를 썼다 지우며, 더운 날에도 따뜻한 음료를 마신다.",turn:"짧은 관찰 독백 뒤 소민이 자리에서 일어나려는 순간 주인공이 직접 말을 건다. 소민이 이어폰을 빼고 대화를 받아주는 데서 인트로가 끝나며, 실제 통화는 그 대화를 이어 간다.",goal:"솔직한 호감을 부담스럽지 않게 표현하고 연락처를 물을 여지 만들기",format:"독백 → 당사자와 직접 대화",callOpen:"소민: ‘아, 괜찮아요. 그런데 저한테 왜 말 걸었어요?’",room:"한소민",sub:"카페 · 방금 시작된 첫 대화",cta:"통화 시작하기",photos:["혼자 앉은 소민이 보이는 카페 전경","한쪽 이어폰을 끼고 노트를 쓰는 소민","따뜻한 음료와 오래 머문 흔적","가방을 챙기다 돌아보는 소민"],note:"제3자는 사용하지 않는다. 공연장과 밴드 단서도 제외하고, 카페에서 실제로 시작된 첫 대화에 집중한다.",msgs:[{day:"평일 오후 · 카페"},{photo:"옆 테이블에 혼자 앉아 있는 사람과 카페 전경",side:"me",cap:"오늘 처음 본 소민"},{me:"한 시간 전부터 자꾸 눈이 갔다"},{photo:"한쪽 이어폰을 끼고 노트에 무언가를 쓰는 소민",side:"me",cap:"쓰고 지우기를 반복하는 모습"},{me:"한 마디만 걸어보고 싶었다"},{photo:"더운 날인데도 따뜻한 음료가 놓인 테이블",side:"me",cap:"한 시간 넘게 같은 자리에 머문 흔적"},{me:"이런 사람에게 애인이 없을 리가 없다고 생각했다"},{me:"그래도 물어보지 않으면 모르는 일이다"},{photo:"노트를 덮고 가방을 챙기다 이쪽을 돌아보는 소민",side:"me",cap:"오늘이 끝나기 직전의 순간"},{sys:"나는 자리에서 일어나 소민에게 다가갔다"},{me:"저기요, 혹시 잠깐 괜찮으세요?"},{you:"네? 저한테 말씀하신 거예요?"},{me:"네. 아까부터 한 마디만 걸어보고 싶어서요"},{sys:"소민이 한쪽 이어폰을 빼고 다시 자리에 앉는다"}]},
+{n:2,title:"처음 따로 만난 두 사람의 온도 차",place:"낮 · 공원",relation:"번호를 주고받고 처음 약속해서 만난 사이",setup:"카페에서 번호를 받은 뒤 오늘 처음 따로 만나기로 했다. 소민은 먼저 와 있었고 주인공을 발견하자 멀리서부터 크게 손을 흔들었다.",turn:"처음 만났을 때와 달리 소민은 말도 웃음도 크고, 주인공은 주로 듣는다. 소민이 그 침묵을 재미없다는 뜻으로 오해했음을 직접 꺼내면서 인트로가 끝난다.",goal:"서로 다른 표현 온도를 설명하고 한 번 더 만날 여지 만들기",format:"당사자와 직접 대화",callOpen:"소민: ‘그럼 듣고만 있지 말고, 지금 무슨 생각하는지 조금만 말해줘요.’",room:"한소민",sub:"번호를 받은 뒤 첫 약속",cta:"통화 시작하기",photos:["약속한 공원 입구","멀리서 손을 흔드는 소민","크게 웃는 소민","조용히 걷는 두 사람","둘이 멈춰 앉은 벤치"],note:"친구를 끼우지 않는다. 직접 대화 속에서 ‘크게 웃는 그녀, 조용한 나’의 온도 차가 드러난다.",msgs:[{day:"번호를 주고받고 처음 만나는 날"},{photo:"약속한 공원 입구에서 먼저 기다리는 소민",side:"you",cap:"따로 만나는 것은 오늘이 처음"},{you:"여기요! 저 먼저 왔어요"},{photo:"멀리서부터 크게 손을 흔드는 소민",side:"you",cap:"카페에서 봤을 때와 다른 모습"},{me:"많이 기다렸어요?"},{you:"아뇨. 나도 방금 왔어요"},{photo:"이야기하다가 소리 내서 크게 웃는 소민",side:"you",cap:"주변이 한 번씩 돌아볼 정도로 큰 웃음"},{you:"나 너무 크게 웃었죠"},{me:"아니요. 괜찮아요"},{photo:"나란히 걷지만 소민 쪽으로 기울어진 대화",side:"you",cap:"소민이 주로 말하고 주인공이 듣는 시간"},{you:"근데 아까부터 나만 말하는 것 같아요"},{me:"듣는 게 좋아서요"},{photo:"산책로 옆 벤치에 멈춰 앉은 두 사람",side:"you",cap:"온도 차를 직접 확인하게 될 자리"},{you:"나는 재미없어서 조용한 줄 알았는데"},{me:"그 반대예요. 한 번 더 만나고 싶을 만큼 재밌어요"},{typing:1},{sys:"소민이 이번에는 대답을 기다린다"}]},
+{n:3,title:"소민이 감춰온 무대를 처음 보는 밤",place:"밤 · 합주실",relation:"표현 방식의 차이를 알면서도 계속 만나는 썸",setup:"소민이 밴드를 한다는 사실은 한참 뒤에 알았다. 공연은 보러 오지 말라고 하던 소민이 오늘 처음 아무도 없는 합주실로 불렀다.",turn:"초대 메시지와 현장 독백을 잇는다. 소민은 준비 중인 곡의 어려운 부분에서 한 번 틀리지만 멈추지 않는다. 가장 자신 없는 과정까지 보여 준 순간에 인트로가 끝난다.",goal:"소민이 보여 준 만큼 솔직하게 마음을 전하고 연인이 되기",format:"당사자와의 초대 대화 → 현장 독백",callOpen:"소민: ‘방금 틀린 거 들었죠? 그래도 끝까지는 들어줄 거죠?’",room:"한소민",sub:"처음 받은 합주실 초대",cta:"통화 시작하기",photos:["소민이 보내는 합주실 위치","펼친 악보와 건반","실수 뒤 다시 연습하는 소민"],note:"공연장이 아닌 합주실이다. 실제 DB 장면에 맞춰 건반과 반복 연습을 사용한다.",msgs:[{you:"오늘 저녁 시간 있어요?"},{me:"있어요"},{you:"합주실 올래요"},{me:"공연은 보러 오지 말라면서요"},{you:"공연 말고 연습"},{photo:"작은 합주실과 켜진 건반",side:"you",cap:"소민이 처음 공개한 자기 공간"},{you:"아무한테나 보여 주는 건 아니에요"},{day:"합주실"},{sys:"소민은 같은 부분을 몇 번이고 다시 연주한다"},{photo:"여러 번 표시된 악보와 건반 위 손",side:"me",cap:"잘하는 결과가 아니라 준비 과정"},{sys:"한 음이 어긋났지만 소민은 끝까지 연주했다"},{me:"저 정도를 보여 준 사람에게 나도 말해야 한다",ghost:1},{sys:"소민이 건반에서 손을 뗀다"}]}
+]},
+{id:"jian",name:"서지안",stages:[
+{n:1,title:"공부 이야기만 해 본 동기의 새로운 모습",place:"학교 도서관 → 복도",relation:"같은 학교 동기지만 공부 이야기만 해 본 사이",setup:"도서관에서 우연히 마주쳤고 빈자리가 하나뿐이라 오늘 처음 같은 자리에 앉았다. 지금까지 나눈 말은 과제와 공부 이야기가 전부였다.",turn:"주인공의 메모식 독백으로 기존 관계를 보여 준다. 쉬러 나온 복도에서 지안이 처음으로 옷과 자기 취향 이야기를 꺼내며, 낯선 모습을 발견하는 순간 끝난다.",goal:"지안과 공부가 아닌 이야기를 자연스럽게 이어 가기",format:"독백 · 도서관에서 관찰한 관계와 변화",callOpen:"지안: ‘아까 셔츠 어디 거냐고 물었죠? 사실 저 옷 만져보는 버릇이 있어요.’",room:"나만 보는 메모",sub:"도서관 복도 · 대화 직전",cta:"통화 시작하기",photos:["처음 나란히 앉은 도서관 자리","지안의 자료와 옷소매","쉬러 나온 복도와 자판기"],note:"미리 정한 스터디가 아니라 도서관에서 우연히 만나 처음 같은 자리에 앉은 설정이다.",msgs:[{me:"같은 학교에서 2년을 봤다",ghost:1},{me:"말해 본 건 과제랑 시험 얘기뿐",ghost:1},{photo:"도서관의 빈자리 하나와 그 옆에 앉은 지안",side:"me",cap:"오늘 처음 같은 자리에 앉게 된 이유"},{me:"빈자리가 여기밖에 없었다",ghost:1},{sys:"두 시간 뒤 · 둘 다 복도로 나왔다"},{photo:"자판기 앞에서 셔츠 소매를 만지는 지안",side:"me",cap:"처음 시작된 공부 밖의 이야기"},{me:"내가 셔츠 어디 거냐고 물었다",ghost:1},{me:"지안은 3년 입었다고 했다",ghost:1},{me:"이 사람 원래 이런 얘기도 했나",ghost:1},{sys:"지안이 이번에는 먼저 다음 말을 꺼낸다"}]},
+{n:2,title:"같은 열차를 기다리는 짧은 몇 분",place:"저녁 · 도서관에서 지하철역까지",relation:"같이 공부하고 자연스럽게 함께 나서는 사이",setup:"그날 이후 도서관에서 만나면 자연스럽게 옆에 앉는다. 끝나는 시간과 가는 방향이 같아 역까지 함께 걷는 일이 반복됐다.",turn:"최근 약속 메시지와 귀가길 독백을 통해 가까워진 관계를 보여 준다. 공부가 아닌 이유로 만나고 싶지만 매번 같은 열차가 먼저 도착하는 순간에 끝난다.",goal:"열차가 오기 전에 공부가 아닌 다음 약속을 꺼내기",format:"당사자와의 공부 약속 → 귀가길 독백",callOpen:"지안: ‘열차 곧 오겠네요. 아까부터 할 말 있는 표정인데.’",room:"서지안",sub:"같이 공부하고 돌아가는 사이",cta:"통화 시작하기",photos:["도서관에서 잡은 나란한 자리","해질녘 골목 그림자","같은 열차를 기다리는 플랫폼"],note:"DB 소개 3장의 ‘같은 열차를 기다리는 몇 분’을 실제 장면에 포함했다.",msgs:[{you:"오늘도 창가 쪽 자리예요"},{me:"이제 말 안 해도 알 것 같아요"},{you:"그건 조금 무서운데요"},{me:"뭐가요?"},{you:"너무 당연해지는 거"},{day:"공부를 마친 뒤"},{photo:"역으로 돌아가는 길의 긴 골목 그림자",side:"me",cap:"지안이 일부러 골라 걷는 길"},{me:"이 길을 좋아한다고 했다",ghost:1},{me:"사진은 안 찍고 노트에 적는다고",ghost:1},{photo:"같은 열차를 기다리는 플랫폼",side:"me",cap:"말을 꺼낼 수 있는 몇 분"},{me:"다음에는 공부 말고 만나자고 해야 한다",ghost:1},{sys:"도착 안내 방송이 들린다"}]},
+{n:3,title:"다시 동기로 돌아가기 싫은 첫 데이트의 끝",place:"주말 밤 · 골목 동네에서 집으로 가는 길",relation:"처음으로 공부가 아닌 이유로 만난 썸",setup:"오늘 처음 공부가 아닌 약속으로 지안이 좋아하는 골목 동네에 왔다. 가려던 가게는 닫혔고 비까지 내려 계획대로 된 것은 하나도 없었다.",turn:"예정이 어긋났는데도 함께 있는 시간이 좋았다는 독백으로 관계를 보여 준다. 집으로 걷는 길이 짧아지고, 여기서 헤어지면 월요일에 다시 동기로 돌아갈 것 같은 순간에 끝난다.",goal:"헤어지기 전에 지안에게 마음을 말하고 동기가 아닌 사이가 되기",format:"독백 · 첫 데이트의 끝에서 직접 고백하기 직전",callOpen:"지안: ‘오늘 계획대로 된 건 하나도 없었는데… 이상하게 싫지는 않았어요.’",room:"나만 보는 메모",sub:"첫 데이트가 끝나기 직전",cta:"통화 시작하기",photos:["문 닫힌 가게와 내리는 비","비를 피한 창가 자리","집으로 이어지는 짧은 골목"],note:"DB 소개 네 장의 첫 데이트·어긋난 계획·짧은 귀가길·동기로 돌아감의 두려움을 그대로 따른다.",msgs:[{photo:"문이 닫힌 가게 앞과 갑자기 내리는 비",side:"me",cap:"계획대로 되지 않은 첫 시작"},{me:"가려던 가게는 닫혔고 비도 왔다",ghost:1},{me:"준비한 건 하나도 못 했다",ghost:1},{photo:"비를 피해 들어간 곳의 창가 두 자리",side:"me",cap:"계획에 없었지만 오래 머문 장소"},{me:"그런데 오늘이 좋았다",ghost:1},{me:"지안도 계속 집에 갈 시간을 늦췄다",ghost:1},{photo:"집 방향으로 이어지는 밤의 골목",side:"me",cap:"오래 있었는데도 짧게 느껴지는 길"},{me:"여기서 그냥 헤어지면",ghost:1},{me:"월요일에는 또 동기로 돌아간다",ghost:1},{me:"오늘 안에 우리 사이 이름을 바꿔야 한다",ghost:1},{sys:"지안이 걸음을 늦추고 이쪽을 본다"}]}
+]}
+];
+
+const PHOTO_BEATS={
+"seoyeon-1":[
+{after:"이번 토요일 괜찮대",photo:"소개팅 장소와 시간이 표시된 약속 화면",side:"you",cap:"선배가 함께 넘긴 약속 정보"},
+{after:"안녕하세요. 토요일 세 시 맞죠?",photo:"약속 장소인 카페의 낮 외관",side:"me",cap:"서연을 만나러 도착한 카페"},
+{after:"창가 쪽에 있을게요",photo:"카페 문 너머 창가에 먼저 앉아 있는 서연",side:"me",cap:"사진으로만 상상하던 사람을 처음 발견한 순간"}
+],
+"seoyeon-2":[
+{after:"그냥 보여드리고 싶었어요",photo:"며칠 동안 서연이 설명 없이 보내온 사진들",side:"you",cap:"매일 연락하게 된 관계를 보여 주는 사진 묶음"},
+{after:"그럼 전시 하나 같이 볼래요?",photo:"오늘 함께 보기로 한 전시 포스터",side:"you",cap:"둘이 처음 잡은 데이트 약속"},
+{after:"오늘",photo:"전시장 입구와 저녁 관람 안내판",side:"me",cap:"약속 시간에 도착한 현재 위치"}
+],
+"seoyeon-3":[
+{after:"오늘 통화 · 08:14 / 16:32 / 21:05",photo:"하루에 세 번 남은 통화 기록 화면",side:"me",cap:"할 말이 없어도 전화를 거는 사이"},
+{after:"아까 끊고 나서 생각났는데",photo:"서연이 방금 찍어 보낸 늦은 밤 골목",side:"you",cap:"약속을 꺼내기 직전 서연이 있던 곳"},
+{after:"여기요",photo:"따뜻한 안주와 두 잔이 놓인 야장 테이블",side:"you",cap:"서연이 먼저 잡아 둔 자리"},
+{after:"오늘은 안 가져가려고요",photo:"카메라 없이 빈손으로 기다리는 서연",side:"you",cap:"사진보다 대화에 머물기로 한 밤"}
+],
+"sera-1":[
+{after:"내가 추천한 파티 도착했어?",photo:"미국에 사는 친구가 보내 준 파티 초대 화면",side:"you",cap:"친구가 이 파티를 추천했다는 첫 단서"},
+{after:"십 분만 있어봐. 너 좋아할 분위기야",photo:"입장 팔찌와 낯선 파티 입구",side:"me",cap:"혼자 파티 안으로 들어온 순간"}
+],
+"sera-2":[
+{after:"여기 호텔 카페",photo:"호텔 이름이 보이는 로비 입구",side:"me",cap:"친구가 장소를 알아보는 단서"},
+{after:"뭐?",photo:"로비에서 세라를 알아보고 인사하는 직원",side:"me",cap:"호텔과 세라의 관계가 실제로 드러나는 순간"},
+{after:"자리랑 마실 건 준비해뒀어",photo:"창가 테이블에 먼저 놓인 두 잔",side:"you",cap:"세라가 먼저 내어 준 호의"}
+],
+"sera-3":[
+{after:"어떻게 알았어?",photo:"침대 옆에 닫아 둔 여행 가방",side:"me",cap:"내일 떠난다는 사실을 보여 주는 현재 상태"},
+{after:"몇 시 비행기인지는 안 물어볼게",photo:"내일 아침 출국 시간이 표시된 항공편 화면",side:"me",cap:"이미 정해져 있는 이별 시간"},
+{after:"그럼 라운지로 와",photo:"호텔 로비에서 라운지로 이어지는 밤의 복도",side:"you",cap:"마지막 만남으로 가는 길"},
+{after:"아는 사람들 많아도 괜찮아?",photo:"사람들 사이 창가에서 기다리는 세라",side:"you",cap:"주인공을 숨기지 않고 부른 자리"}
+],
+"haeun-2":[
+{after:"요즘 연락한다던 애?",photo:"카페와 날씨 사진이 오간 최근 대화 화면",side:"me",cap:"첫 대화 뒤 소소한 연락이 이어진 관계"},
+{after:"나 지금 책 사러 서점 왔는데",photo:"동네 서점 입구와 안쪽의 빽빽한 책장",side:"me",cap:"약속 없이 책을 사러 들른 장소"},
+{after:"그건 가서 물어봐",photo:"하은에게 다가가는 책장 사이의 짧은 통로",side:"me",cap:"우연을 약속으로 바꾸기 직전"}
+],
+"somin-1":[
+{after:"한 마디만 걸어보고 싶었다",photo:"두 테이블 사이에 그대로 놓인 빈 의자",side:"me",cap:"가까이 있지만 아직 말을 건 적 없는 거리"}
+],
+"somin-3":[
+{after:"합주실 올래요",photo:"소민이 보내 준 합주실 위치와 예약 시간",side:"you",cap:"처음 받은 소민의 작업 공간 초대"},
+{after:"아무한테나 보여 주는 건 아니에요",photo:"복도 끝에 있는 작은 합주실 문",side:"me",cap:"소민이 기다리는 방 앞"},
+{after:"합주실",photo:"아무도 없는 방에서 혼자 악보를 확인하는 소민",side:"me",cap:"완성된 무대가 아닌 준비 과정을 보는 순간"}
+],
+"jian-1":[
+{after:"같은 학교에서 2년을 봤다",photo:"강의실에서 멀리 보았던 지안의 모습",side:"me",cap:"공부 이야기밖에 나누지 않았던 학교 동기"},
+{after:"빈자리가 여기밖에 없었다",photo:"지안의 자료와 나란히 놓인 내 노트",side:"me",cap:"처음 같은 자리에서 공부하게 된 날"},
+{after:"두 시간 뒤 · 둘 다 복도로 나왔다",photo:"조용한 복도 끝의 자판기",side:"me",cap:"처음 공부 밖 이야기가 시작될 공간"}
+],
+"jian-2":[
+{after:"오늘도 창가 쪽 자리예요",photo:"도서관 창가에 나란히 놓인 두 사람의 자료",side:"you",cap:"말하지 않아도 반복되는 같이 공부하는 시간"},
+{after:"공부를 마친 뒤",photo:"도서관 정문을 함께 나서는 두 사람",side:"me",cap:"끝나는 시간이 비슷해 자연스럽게 같이 나선 길"},
+{after:"이 길을 좋아한다고 했다",photo:"골목을 나란히 걷는 두 사람의 긴 그림자",side:"me",cap:"역까지 일부러 돌아가는 지안의 길"}
+],
+"jian-3":[
+{after:"가려던 가게는 닫혔고 비도 왔다",photo:"한 우산 아래 젖은 골목을 걷는 두 사람",side:"me",cap:"계획이 틀어진 뒤에도 함께 이어 간 하루"},
+{after:"그런데 오늘이 좋았다",photo:"비를 피해 앉은 창가에서 웃는 지안",side:"me",cap:"계획에 없었지만 오래 기억될 순간"}
+]};
+
+for(const character of STORIES){
+  for(const stage of character.stages){
+    const additions=PHOTO_BEATS[`${character.id}-${stage.n}`]||[];
+    for(const addition of additions){
+      const index=stage.msgs.findIndex(message=>message.me===addition.after||message.you===addition.after||message.sys===addition.after||message.day===addition.after);
+      if(index>=0) stage.msgs.splice(index+1,0,{photo:addition.photo,side:addition.side,cap:addition.cap});
+    }
+  }
+}
+
+// DB에 저장된 소개 이미지 60장. 각 배열은 stage 1~3, page 1~4 순서다.
+const DB_CHARACTER_ID={seoyeon:2,sera:4,haeun:5,somin:6,jian:8};
+const DB_IMAGE_HASHES={
+seoyeon:["ab7b487451794602a9a8c9206672f8f6","f9d7025e6f5a4b4f8b6874c072961b6f","f674fa63cc304162adea5c71866d2f21","c254be327f234908b4de270198a61997","ee36b36737714544a0470ce3fe85ad95","ff3df70f4f3644739afb27dee5bbfe68","7a0a84ac4b29495a91749a6d3bacd449","11decd66e2424499b49364a11373d11d","1ca241fc6b214a6d8f8218a7888807bf","9343823186dd4c688b842cab1d2de578","4978a5f1f52940f4b78af5e924d7d018","b0402cd160a14cea8ef9d7e264347dc5"],
+sera:["ed771c2655404a00aa28d4e60eab216e","758fad2ca3e64219a13a594621d85626","9721d7aaf6eb4bec95c6008f05def163","20170d29ab6f4872ae5c9e03bc7163e1","e7c61765f925419f817eb16f5a7b20f7","1d8205980fff4f12841b93ecee20c793","f15cca256eeb4834b75e8ef10057e3d7","86c859b46544494698bec594b811f3fc","08abc299c773493db0933b28629614cf","842f3a7db7d34122a398cb948eebf5fa","59e2c79cfab548a8a758414a156eee10","cddda20bfedc4881857a169bdfd4f14b"],
+haeun:["8a0ebcb0f2fe40e89e2bf65a1a7bb870","10470d065027478aa5cc90cfe825e5f1","34777ee030834bb8aac5464ad33ad230","1f76076eb6274ce885ecb48879375bd0","d857b1d8e7304212b2185f807ba1f8c1","8e54750bec6c4e01ab20e31e51b2296a","f45d19c31b3d4bff92ed4453e4734ff6","88485ad520864211843387be6a82e703","b2bf07bef602455aa4431974e3ddbe7c","049108f7f3264c75a766b6a065b1c723","5f44ed69195b46f9ab72c3ee47401b29","fc7127f0ad364f2591d015d57e1c2d74"],
+somin:["7bba83b6d254472eb7dfb69a8e331c20","1b178f247d904d809f0179abda08f8d8","2145787bf2aa49e7ac6adba76aac56d4","3c1cb82ac3a4482da98def99a59be814","e0320cddc5b140d0ac3d9e8f0f3e00d1","cd739e105dd642a89bf8167c47e554cc","b03b685346324b0081e03c17d8ac7c8a","075af223c8e44922a3942ad428f978e6","d3b398bb6f744fdeab80fd524c0efe9e","c46d46fb37e74282babd29b03ee8b257","f10842f76cf44106b149cfc6125e9ce1","8a1a6afe8e9946589e48a1542d6b9e89"],
+jian:["c00203f4f1c8450ba74da0be97370bcc","19478cad6b5b4e1a863f677b4311f34b","3d1b16a3dcfa409894bc62bf9bec9ef2","8d7458137ecf41e2a9fe2cea56a68598","7c475169c91b45a282fa764399236c01","51230916674f4d24aeb5d4fdc54cb808","8bc9cc3eeb10467db1621cf1d575732d","17bbf15ccc9c46a1802334526b5bf157","fd9572a6711c454e94f5c328f746cedc","4e49452a986c4d1eac7345a0037eb8e8","d445e63dff5d4ae2a0527d04f17f44d3","0e8de071ba2f4c1696edc55dfb04d654"]
+};
+const dbp=(db,photo,cap,side="me")=>({db,photo,cap,side});
+const prop=(photo,cap,side="me")=>({photo,cap,side});
+
+// 사진을 확인한 뒤 다시 다듬은 최종 검수본. 기존 배열은 비교용 초안으로 남기고 런타임에서 이 내용으로 교체한다.
+const FINAL_STORIES={
+"seoyeon-1":{
+  title:"소개팅 상대가 먼저 보내 온 자기소개",place:"주말 낮 · 카페",relation:"소개를 받고 연락만 나눈 뒤 오늘 처음 만나는 사이",
+  setup:"선배에게 서로의 연락처를 받은 뒤 서연이 먼저 메시지를 보냈다. 사진과 학생이고 사진을 찍으며 걷는 것을 좋아한다고 짧게 소개한 뒤, 다음 날 카페에서 만나기로 한다.",
+  turn:"서연의 짧은 자기소개로 어떤 사람인지 먼저 보여 준다. 소개팅 당일 먼저 도착한 서연이 창가 자리를 알려 오고, 실제로 눈이 마주치기 직전에 끝난다.",
+  goal:"서연과 자연스럽게 서로를 알아 가고 다음 만남의 여지 만들기",format:"당사자 대화 · 서연이 먼저 보내 온 자기소개",callOpen:"서연: ‘창가 쪽인데, 혹시 지금 들어오신 분 맞아요?’",room:"이서연",sub:"소개팅 전날부터 당일까지",cta:"통화 시작하기",note:"주선자 대화 없이 서연의 자기소개로 시작한다. DB 사진 4장의 프로필→첫 연락→창가→다음 만남 흐름은 유지했다.",
+  msgs:[{sys:"— 이서연과 새 대화 —"},{you:"안녕하세요. 이번에 소개팅하기로 한 이서연이에요"},{you:"선배한테 연락처 받아서 제가 먼저 연락드렸어요"},{me:"안녕하세요. 저도 연락드리려고 했어요"},dbp(1,"서연의 프로필에 올라온 사진","처음 알게 된 이서연의 모습","you"),{you:"저는 사진과 다니고 있고요"},{you:"필름 카메라 들고 그냥 걷다가 사진 찍는 걸 좋아해요"},dbp(2,"휴대폰 화면 속 서연의 프로필 사진","사진만 보고도 자꾸 눈이 갔다"),{you:"그리고 제가 말을 조금 천천히 하는 편이라"},{you:"처음에는 너무 조용해 보일 수도 있어요"},{me:"괜찮아요. 저도 천천히 얘기하는 게 좋아요"},{typing:1},{you:"다행이네요 :)"},{you:"그럼 내일 세 시에 뵐게요"},prop("휴대폰으로 약속 장소를 확인하는 서연","처음 잡힌 약속을 확인하는 서연의 모습","you"),{day:"다음 날"},{you:"저 조금 일찍 도착했어요"},dbp(3,"창가에 먼저 앉아 있는 서연","카페 안에서 처음 마주친 모습","you"),{you:"창가 쪽이에요. 천천히 오세요"},dbp(4,"카페 앞에서 이쪽을 돌아보는 서연","한 번으로 끝내고 싶지 않은 첫인상"),{sys:"문을 열자 서연이 고개를 든다"}]
+},
+"seoyeon-2":{
+  title:"같은 작품을 다르게 보는 첫 데이트",place:"평일 저녁 · 전시장",relation:"소개팅 뒤 매일 연락하고 처음 따로 약속한 사이",
+  setup:"첫 만남 뒤 연락이 하루도 끊기지 않았다. 서연은 긴 설명 대신 자신이 본 장면을 사진으로 보내 왔고, 이번에는 둘이 처음 전시 약속을 잡았다.",
+  turn:"평소 오간 사진과 약속 메시지로 가까워진 관계를 보여 준다. 전시장 안에서 같은 작품을 바라보지만 서로 다른 것을 본다는 사실을 알게 되고, 서연이 다음 말을 고르는 침묵에서 끝난다.",
+  goal:"서연의 말을 재촉하지 않고 기다리며 한 발 더 가까워지기",format:"당사자 대화 → 현장 독백",callOpen:"서연: ‘저는 색보다… 이걸 찍은 시간이 먼저 궁금해요.’",room:"이서연",sub:"매일 연락 중 · 첫 데이트",cta:"통화 시작하기",note:"DB 전시장 사진 4장을 모두 사용. 실제 통화는 같은 작품 앞에서 이어진다.",
+  msgs:[{day:"며칠 전"},{you:"오늘은 이게 좋았어요"},prop("늦은 오후의 빛을 카메라에 담는 서연","좋아하는 장면 속에 서연도 함께 보이는 사진","you"),{me:"어디예요?"},{you:"비밀. 대신 비슷한 거 보러 갈래요?"},{me:"좋아요. 언제요?"},{day:"오늘 · 전시장"},dbp(1,"전시장 안으로 먼저 걸어가는 서연","둘이 처음 잡은 전시 약속"),{you:"저 먼저 들어왔어요"},dbp(2,"작품 앞에 멈춰 선 서연","서연이 기다리는 위치","you"),{me:"찾았어요. 지금 뒤에 있어요"},dbp(3,"설명을 읽고 있는 서연","작품보다 먼저 궁금해진 서연의 생각"),{sys:"둘은 같은 작품 앞에 나란히 선다"},dbp(4,"작품 앞에서 천천히 이쪽을 보는 서연","말을 고르는 데 시간이 걸리는 사람"),{me:"나는 색이 좋다고 했다",ghost:1},{me:"서연은 잠깐 생각한 뒤 입을 열었다",ghost:1},{me:"이번에는 먼저 채우지 말고 기다리자",ghost:1}]
+},
+"seoyeon-3":{
+  title:"늦은 밤, 평소보다 오래 남은 자리",place:"늦은 밤 · 야외 테라스",relation:"자주 연락하고 둘이 만나는 것이 자연스러워진 썸",
+  setup:"연락과 통화가 일상이 됐다. 오늘은 늦은 저녁 야외 테라스에서 만나기로 했고, 서연이 먼저 와서 안쪽 자리를 잡았다.",
+  turn:"오늘 있었던 일을 얘기하며 웃다가 대화가 잠깐 끊긴다. 서로 할 말이 있는 듯 눈이 마주친 순간에 끝난다.",
+  goal:"서연에게 마음을 직접 전하고 연인이 되기",format:"서연의 짧은 메시지와 사진",callOpen:"서연: ‘아까부터 할 말 있는 것 같은데. 무슨 일이에요?’",room:"이서연",sub:"자주 만나는 사이 · 늦은 밤",cta:"통화 시작하기",note:"특별한 취미나 프로필 설정 없이 평범한 늦은 밤 데이트로 구성했다.",
+  msgs:[{sys:"오늘 통화 · 아침 / 오후 / 방금 전"},prop("통화를 막 끝내고 휴대폰을 내려다보는 서연","할 말이 없어도 전화를 거는 사이"),{you:"아까 끊고 나니까 할 말이 또 생각났어요"},{me:"다시 전화할까요?"},{you:"아니요. 오늘은 얼굴 보고 얘기하고 싶어요"},dbp(1,"불빛이 켜진 야외 테라스의 서연","서연이 먼저 고른 늦은 밤 자리","you"),{me:"지금 갈게요. 카메라도 가져와요?"},{you:"오늘은 안 가져왔어요"},dbp(2,"테이블에 앉아 기다리는 서연","찍는 대신 대화에 머물기로 한 밤","you"),dbp(3,"잔을 앞에 두고 이쪽을 보는 서연","정돈되지 않은 이야기까지 꺼내는 순간"),{sys:"서연은 평소보다 오래, 중간중간 멈추며 말했다"},{me:"이번에는 그 침묵을 내가 채우지 않았다",ghost:1},dbp(4,"말을 마치고 웃는 서연","이미 마음을 눈치챈 듯한 표정"),{me:"오늘은 나도 돌려 말하지 말자",ghost:1},{sys:"서연이 조용히 다음 말을 기다린다"}]
+},
+"sera-1":{
+  title:"미국 친구가 추천한 파티에서 처음 본 세라",place:"밤 · 미국의 파티",relation:"세라와 한마디도 나누지 않은 완전한 타인",
+  setup:"미국에 사는 친구를 만나러 왔다. 친구가 꼭 가보라며 파티를 추천했지만 사정이 생겨 함께 오지는 못했고, 주인공은 아는 사람이 없는 안으로 혼자 들어왔다.",
+  turn:"현지 친구에게 상황을 실시간으로 보내며 낯선 분위기를 설명한다. 사람들 중심에 있던 세라가 한국말을 하는 것을 듣고 말을 걸기로 한 순간 끝난다.",
+  goal:"세라에게 자연스럽게 말을 걸어 이름과 연락처 얻기",format:"제3자 대화 · 미국에 사는 친구에게 실시간 중계",callOpen:"세라: ‘어? 한국 사람이에요?’",room:"미국 사는 친구",sub:"파티를 추천한 사람",cta:"통화 시작하기",note:"친구를 만나러 미국에 왔고 그 친구가 파티를 추천했다는 설정을 첫 대화에서 분명히 했다.",
+  msgs:[{day:"미국에 온 둘째 날"},{you:"내가 말한 파티 도착했어?"},{me:"응. 너도 같이 오는 줄 알고 온 건데"},{you:"미안. 오늘은 진짜 못 빠져나가. 대신 여기까지 왔으니 십 분만 있어봐"},prop("파티 입구에서 안쪽을 바라보는 세라","파티 안내 사진에서도 먼저 눈에 들어오는 세라","you"),{me:"아는 사람 한 명도 없고 영어도 반은 놓치겠어"},dbp(1,"파티 안에서 처음 눈에 들어온 세라","혼자 있던 주인공이 처음 발견한 사람"),{me:"근데 사람들 한가운데 있는 여자 보이지"},dbp(2,"음악에 맞춰 주변을 이끄는 세라","사람들이 자연스럽게 따라 움직인다"),{me:"저 사람은 여기가 자기 집 같다"},dbp(3,"테이블에서 여유롭게 웃는 세라","나와 전혀 다른 세계에 사는 듯한 사람"),{you:"그 정도로 궁금하면 가서 말 걸어"},dbp(4,"옆 사람에게 한국말을 건네는 세라","낯선 곳에서 익숙한 말이 들린 순간"),{me:"잠깐. 방금 한국말 했어"},{you:"그럼 이제 핑계 없네"},{sys:"세라가 이쪽을 돌아본다"}]
+},
+"sera-2":{
+  title:"다시 만나기로 한 호텔의 정체",place:"저녁 · 호텔 라운지",relation:"파티에서 연락처를 받고 두 번째로 만나는 사이",
+  setup:"파티에서 연락처를 주고받은 뒤 세라가 먼저 다시 보자고 했다. 보내 온 주소는 그날 파티가 열린 호텔이었고, 현지 친구는 그곳이 세라 가족이 운영하는 곳이라고 알려 준다.",
+  turn:"친구와의 대화로 호텔과 세라의 관계를 자연스럽게 밝힌 뒤 당사자 대화로 전환한다. 세라는 자리와 마실 것을 먼저 내어 주지만, 그 호의 안에 마음까지 있는지는 아직 알 수 없다.",
+  goal:"세라의 호의에 휩쓸리지 않고 내 선택을 말하며, 그 안의 진짜 호감 확인하기",format:"제3자 대화 → 당사자 대화",callOpen:"세라: ‘왜 그렇게 굳어 있어? 호텔 얘기 들었구나.’",room:"미국 사는 친구 → 박세라",sub:"두 번째 만남",cta:"통화 시작하기",note:"DB 사진은 밤의 호텔 라운지다. ‘그녀의 호텔’은 1단계 파티가 열린 가족 운영 호텔로 연결했다.",
+  msgs:[{me:"나 오늘 그 파티에서 만난 세라 다시 봐"},{you:"벌써? 어디서"},{me:"주소 보낼게"},prop("호텔 입구에서 먼저 기다리는 세라","두 번째 만남 장소와 세라가 함께 보이는 사진","me"),{you:"잠깐, 너 진짜 모르고 가는 거야?"},{me:"뭘?"},{you:"그날 파티도 거기였잖아. 세라네 가족이 운영하는 호텔이야"},{sys:"— 박세라와 새 대화 —"},{you:"도착했어? 라운지 안쪽이야"},dbp(1,"호텔 라운지에서 먼저 기다리는 세라","다시 만나기로 한 호텔","you"),{me:"응. 방금 호텔 얘기 좀 들었어"},dbp(2,"휴대폰을 내려놓고 이쪽을 보는 세라","숨길 일 아니라는 듯한 반응","you"),{you:"그래서? 이제 못 오겠어?"},{me:"아니. 그냥 네가 좀 다르게 보여서"},dbp(3,"마실 것을 먼저 건네는 세라","자리도 음료도 먼저 내어 주는 사람","you"),{you:"일단 와. 네가 마실 건 네가 골라"},dbp(4,"창가 자리에서 기다리는 세라","호의와 마음을 구분해야 하는 두 번째 만남"),{sys:"세라가 맞은편 자리를 손끝으로 가리킨다"}]
+},
+"sera-3":{
+  title:"미국에서의 마지막 밤",place:"늦은 오후 · 호텔 로비",relation:"서로의 호감은 분명하지만 아직 연인은 아닌 썸",
+  setup:"몇 번의 만남 뒤 내일이면 한국으로 돌아간다. 출국일을 직접 말하지 않았지만 세라는 이미 알고 있었고, 마지막 밤이 시작되기 전에 호텔 로비로 오라고 했다.",
+  turn:"세라는 언제 떠나느냐보다 오늘 몇 시까지 함께할 수 있는지를 묻는다. 아는 사람들이 지나는 공개된 로비에서도 관계를 숨기지 않고, 앞으로의 선택도 혼자 정하지 않겠다고 말하는 순간 끝난다.",
+  goal:"공개된 자리에서도 서로를 숨기지 않고, 한국에서 관계를 이어 갈 방법을 함께 정하기",format:"당사자 대화",callOpen:"세라: ‘내일 간다면서. 왜 나는 다른 사람한테 들어야 해?’",room:"박세라",sub:"미국에서의 마지막 날",cta:"통화 시작하기",note:"밝은 DB 사진에 맞춰 출국 전 마지막 밤으로 넘어가기 직전의 호텔 로비 장면으로 정리했다.",
+  msgs:[{you:"내일 가는 거 맞지"},{me:"어떻게 알았어?"},{you:"그게 중요해? 나한테는 말도 안 했잖아"},prop("여행 가방 옆에서 휴대폰을 내려다보는 세라","출국 사실을 알게 된 세라의 굳은 표정"),{me:"말하면 진짜 끝나는 것 같아서"},{you:"몇 시 비행기인지는 안 물어볼게"},{you:"오늘 몇 시까지 나랑 있을 수 있어?"},dbp(1,"호텔 로비에서 기다리는 세라","마지막 밤이 시작되기 전"),{me:"네가 있으라는 데까지"},dbp(2,"소파에서 자리를 비켜 주는 세라","떠난다는 걸 이미 알고 있던 사람","you"),{you:"그럼 내려와. 나 로비야"},{me:"사람들 다 지나다니는데 괜찮아?"},dbp(3,"사람들 사이에서 이쪽을 보는 세라","아는 사람 앞에서도 관계를 숨기지 않는 선택","you"),{you:"너랑 만나는 걸 숨기는 것처럼 보이긴 싫어"},{me:"한국 가면 우리 어떻게 되는 거야?"},dbp(4,"로비 입구에서 멈춰 선 세라","여기서 끝낼지 이어 갈지 묻는 순간","you"),{you:"그걸 나 혼자 정할 생각은 없어. 와서 네 생각도 말해"},{sys:"이 밤이 끝나기 전에 두 사람의 다음을 정해야 한다"}]
+},
+"haeun-1":{
+  title:"말 한 번 못 걸어본 같은 과 동기",place:"학교 근처 · 늘 가던 카페",relation:"같은 과지만 한 번도 대화하지 않은 동기",
+  setup:"늘 가는 카페의 같은 자리에서 자꾸 낯익은 사람을 봤다. 한참 뒤 2학년 때 같은 수업을 들었던 이하은이라는 것이 떠올랐지만, 아직 한 번도 말을 걸어 본 적은 없다.",
+  turn:"같은 과 동기와 나누는 대화로 하은의 이름과 학교에서의 인지도, 지금까지 말 한 번 못 해 본 관계를 전달한다. 오늘도 카페에 있는 하은과 눈이 마주치기 직전에 끝난다.",
+  goal:"하은에게 처음 말을 걸어 서로 얼굴과 이름을 아는 사이가 되기",format:"제3자 대화 · 같은 과 동기에게 카페 상황을 실시간으로 전달",callOpen:"하은: ‘어? 혹시 우리 과 맞죠? 2학년 때 같은 수업 들었던 것 같은데.’",room:"같은 과 동기",sub:"학교 앞 카페 · 실시간",cta:"통화 시작하기",note:"요청한 동기 대화 구조를 유지하고 DB 사진 4장으로 학교에서 본 하은과 현재 카페 장면을 연결했다.",
+  msgs:[{me:"너 이하은 알아?"},{you:"알지. 같은 과잖아"},{me:"오, 말도 해봄?"},{you:"몇 번은. 근데 너도 아는 사이 아니야?"},{me:"아니. 같은 수업 들어 놓고 한 번도 말 안 해봤어"},dbp(1,"늘 가는 카페에서 본 하은","자꾸 눈에 들어오던 낯익은 옆모습"),{you:"걔 학교에서 꽤 유명했잖아"},{me:"그래서 더 못 걸었지"},dbp(2,"학교에서 노트를 안고 지나가던 하은","같은 과라는 걸 뒤늦게 떠올린 순간"),dbp(3,"수업이 끝난 뒤 계단에 앉아 있던 하은","가까이 있었지만 말 한 번 못 해 본 동기"),{you:"근데 갑자기 왜 물어봐?"},{me:"지금 내 바로 앞에 있어"},prop("책과 형광펜 옆에서 스콘을 먹는 하은","카페에 있는 하은이 분명히 보이는 현재 사진"),dbp(4,"카페 창가에서 고개를 드는 하은","나를 알지 궁금해지는 순간"),{me:"나를 알긴 할까?"},{you:"같은 수업 들었으면 얼굴은 알 수도 있지. 이번엔 그냥 물어봐"},{sys:"하은이 책에서 시선을 들어 이쪽을 본다"}]
+},
+"haeun-2":{
+  title:"서점에서 다시 마주친 우연",place:"낮 · 동네 서점",relation:"첫 대화 뒤 소소한 연락만 오가는 사이",
+  setup:"카페에서 처음 말을 건 뒤 연락이 시작됐다. 새로 생긴 카페나 비 오는 날 창가 같은 소소한 이야기는 하지만, 아직 서로 만나자고 약속한 적은 없다.",
+  turn:"최근 하은과 오간 짧은 메시지로 관계를 보여 준 뒤, 책을 사러 들른 서점에서 하은의 익숙한 뒷모습을 발견한다. 같은 책을 두 권 든 하은에게 다가가기 직전에 끝난다.",
+  goal:"우연한 재회를 다음 약속으로 바꾸기",format:"당사자와의 최근 대화 → 현장 독백",callOpen:"하은: ‘어? 여기서 또 보네요. 책 사러 왔어요?’",room:"이하은",sub:"연락은 하지만 약속한 적은 없는 사이",cta:"통화 시작하기",note:"서점 안에서 억지로 카톡하지 않고, 앞부분의 대화 기록과 현장 독백을 나눴다.",
+  msgs:[{day:"며칠 전"},{you:"학교 뒤에 새 카페 생긴 거 봤어요?"},{me:"아직요. 하은 씨는 가봤어요?"},{you:"비 오는 날 가려고 아껴두는 중이에요"},prop("비 오는 카페 창가에 앉아 밖을 보는 하은","좋아하는 자리에 있는 자기 모습을 보내 준 하은","you"),{day:"오늘 · 서점"},dbp(1,"책장 사이에서 발견한 하은","약속하지 않았는데 다시 마주친 사람"),{me:"책 사러 왔다가 익숙한 뒷모습을 봤다",ghost:1},dbp(2,"높은 책장에서 책을 고르는 하은","아직 나를 발견하지 못했다"),dbp(3,"아래 칸을 살피는 하은","그냥 지나가면 또 우연으로 끝난다"),{me:"손에 같은 책이 두 권이었다",ghost:1},dbp(4,"같은 판본 두 권을 펼쳐 보는 하은","한 권은 밑줄용, 한 권은 보관용이라는 건 아직 모른다"),{me:"이번에는 먼저 다가가자",ghost:1},{sys:"하은이 인기척을 느끼고 돌아선다"}]
+},
+"haeun-3":{
+  title:"미리 준비된 두 사람의 자리",place:"밤 · 하은의 집 앞과 거실",relation:"자주 만나고 집까지 데려다주는 썸",
+  setup:"서점에서 다음 약속을 잡은 뒤 둘은 자주 만났다. 카페를 찾고 오래 걷고, 하루가 끝나면 하은을 집 앞까지 데려다주는 일이 자연스러워졌지만 늘 현관에서 헤어졌다.",
+  turn:"독백만으로 반복된 귀가길과 오늘 달라진 선택을 보여 준다. 하은이 처음 들어오라고 하고, 미리 놓아둔 잔 두 개와 일기장을 본 순간 끝난다.",
+  goal:"이 밤이 끝나기 전에 하은에게 마음을 전하고 연인이 되기",format:"독백",callOpen:"하은: ‘따뜻한 걸로 괜찮죠? 오늘은 조금 오래 얘기하고 싶었어요.’",room:"나만 보는 이야기",sub:"하은의 집 · 늦은 밤",cta:"통화 시작하기",note:"요청대로 전편 독백. 귀가길·첫 초대·두 잔·일기의 기존 맥락을 DB 사진과 맞췄다.",
+  msgs:[{day:"하은과 자주 만나게 된 뒤"},prop("함께 걷던 산책길에서 이쪽을 돌아보는 하은","우연이 아니라 약속으로 만나기 시작한 뒤의 하은"),{me:"서점에서 다음 약속을 잡은 뒤 우리는 자주 만났다",ghost:1},{me:"카페에 가고 오래 걷고, 돌아가는 길에는 늘 하은을 집까지 데려다줬다",ghost:1},dbp(1,"오늘도 하은의 집 앞에 도착한 순간","어느새 당연해진 귀가길"),{me:"평소라면 여기서 인사하고 돌아섰을 시간",ghost:1},dbp(2,"현관 앞에서 먼저 멈춰 선 하은","오늘은 하은이 먼저 들어오라고 했다"),{me:"처음 열린 문 안으로 따라 들어갔다",ghost:1},dbp(3,"따뜻한 불빛의 거실로 들어가는 하은","늘 끝나던 자리 다음으로 처음 넘어온 밤"),{me:"신발을 벗다가 식탁이 보였다",ghost:1},dbp(4,"식탁 위에 미리 놓인 두 잔","나가기 전부터 준비해 둔 두 사람의 자리"),prop("창가에서 일기장을 펼치는 하은","하루가 끝나면 일기를 쓰는 하은의 모습"),{me:"오늘 밤은 저기에 어떻게 적힐까",ghost:1},{me:"그건 내가 이 밤이 끝나기 전에 무슨 말을 하느냐에 달렸다",ghost:1},{sys:"하은이 따뜻한 음료를 들고 돌아온다"}]
+},
+"somin-1":{
+  title:"카페에서 처음 본 사람에게 건넬 첫마디",place:"늦은 오후 · 조명이 어두운 카페 라운지",relation:"오늘 처음 본 완전한 타인",
+  setup:"옆 테이블에 혼자 앉은 사람이 계속 눈에 들어온다. 이어폰 한쪽을 끼고 노트에 무언가를 썼다 지우기를 반복했고, 한 시간이 지나도 둘 다 자리를 뜨지 않았다.",
+  turn:"관찰 독백으로 처음 본 관계를 분명히 한다. 소민이 노트를 덮고 일어나려는 순간, 오늘이 지나면 다시 볼 수 없다는 생각에 직접 말을 걸기 직전 끝난다.",
+  goal:"소민에게 부담스럽지 않게 말을 걸어 연락처를 물을 기회 만들기",format:"독백 → 실제 통화에서 첫 직접 대화",callOpen:"소민: ‘네? 저한테 말씀하신 거예요?’",room:"나만 보는 이야기",sub:"처음 본 사람 · 카페",cta:"통화 시작하기",note:"공연장·밴드 단서는 전부 제외. DB 사진의 어두운 라운지를 카페 좌석으로 사용했다.",
+  msgs:[{day:"늦은 오후 · 카페"},dbp(1,"옆 테이블에 혼자 앉아 있는 소민","오늘 처음 본 사람"),{me:"한 시간 전부터 자꾸 눈이 갔다",ghost:1},prop("한쪽 이어폰을 낀 채 노트를 고쳐 쓰는 소민","소민의 얼굴과 오래 붙든 노트가 함께 보이는 사진"),dbp(2,"음료를 마시며 혼자 시간을 보내는 소민","둘 다 한 시간이 지나도록 자리를 뜨지 않았다"),{me:"한 마디만 걸어보고 싶었다",ghost:1},dbp(3,"자리에서 일어나려는 소민","지금 놓치면 오늘로 끝난다"),{me:"이런 사람에게 애인이 없을 리 없다는 생각이 먼저 들었다",ghost:1},dbp(4,"테이블에 기대 잠시 눈을 감은 소민","말을 걸지 말지 마지막으로 망설이는 순간"),{me:"그건 물어봐야 아는 일이다",ghost:1},{sys:"소민이 노트를 덮고 가방을 챙긴다"},{me:"저기요, 잠깐 괜찮으세요?"},{sys:"소민이 한쪽 이어폰을 빼고 돌아본다"}]
+},
+"somin-2":{
+  title:"처음 따로 만난 두 사람의 온도 차",place:"주말 낮 · 공원",relation:"번호를 주고받은 뒤 처음 약속해서 만난 사이",
+  setup:"카페에서 번호를 받은 뒤 오늘 처음 따로 만나기로 했다. 소민은 먼저 와 있었고 주인공을 발견하자 멀리서부터 크게 손을 흔들었다.",
+  turn:"카페에서 혼자 있던 모습과 달리 소민은 어색함을 감추듯 계속 말하고 크게 웃는다. 주로 듣기만 한 주인공을 보고 소민이 재미없었느냐고 묻는 순간 끝난다.",
+  goal:"표현 온도의 차이를 오해로 남기지 않고 다음 약속 만들기",format:"당사자와 직접 대화",callOpen:"소민: ‘그럼 듣고만 있지 말고, 지금 무슨 생각하는지 조금만 말해줘요.’",room:"한소민",sub:"번호를 받은 뒤 첫 약속",cta:"통화 시작하기",note:"DB 사진에 맞춰 공원 피크닉으로 정리. 활발함은 성격 단정이 아니라 첫 약속의 어색함을 메우는 행동으로 설명했다.",
+  msgs:[{day:"번호를 주고받고 처음 만나는 날"},dbp(1,"돗자리 위에서 먼저 기다리는 소민","따로 만나는 것은 오늘이 처음","you"),{you:"여기요! 저 먼저 왔어요"},dbp(2,"멀리서부터 손을 흔드는 소민","카페에서 봤을 때와 다른 첫인상","you"),{me:"많이 기다렸어요?"},{you:"아뇨, 나도 방금 왔어요. 앉아요"},prop("돗자리 위에 간식과 두 잔을 펼쳐 놓는 소민","첫 약속을 먼저 준비해 온 소민의 모습","you"),dbp(3,"이야기하다 크게 웃는 소민","대화가 끊길 때마다 먼저 다음 말을 꺼냈다","you"),{you:"나 오늘 너무 떠들죠"},{me:"아니요. 듣는 게 좋아서요"},dbp(4,"잠시 조용해진 소민","침묵을 재미없다는 뜻으로 오해한 순간","you"),{you:"근데 아까부터 나만 말하는 것 같아서"},{you:"혹시 생각보다 재미없어요?"},{me:"그 반대예요"},{typing:1},{sys:"소민이 이번에는 먼저 말을 잇지 않고 대답을 기다린다"}]
+},
+"somin-3":{
+  title:"소민이 감춰 온 무대를 처음 보는 밤",place:"밤 · 공연이 끝난 합주 공간",relation:"표현 방식의 차이를 알면서도 계속 만나는 썸",
+  setup:"한참 뒤에야 소민이 밴드 보컬이라는 사실을 알았다. 공연은 보러 오지 말라던 소민이 오늘 처음 사람이 모두 빠진 뒤의 무대로 불렀다.",
+  turn:"초대 메시지 뒤 실제 무대로 전환한다. 소민은 주인공 한 사람 앞에서 노래하다 한 번 틀리지만 멈추지 않고 끝까지 부른다. 가장 불안한 모습까지 보여 준 순간에 끝난다.",
+  goal:"소민이 보여 준 만큼 솔직하게 마음을 말하고 다음 행동까지 약속하며 연인이 되기",format:"당사자 초대 대화 → 현장 독백",callOpen:"소민: ‘방금 틀린 거 들었죠? 그래도 끝까지는 들어줄 거죠?’",room:"한소민",sub:"처음 받은 무대 뒤 초대",cta:"통화 시작하기",note:"실제 DB 사진의 마이크·드럼·사람이 빠진 무대를 그대로 사용했다.",
+  msgs:[{you:"오늘 밤 시간 있어요?"},{me:"있어요. 왜요?"},{you:"공연 끝나고 여기로 올래요"},prop("무대 뒤 복도에서 휴대폰으로 위치를 보내는 소민","처음 자기 공간으로 초대하는 소민의 모습","you"),{me:"공연은 보러 오지 말라면서요"},{you:"공연 보러 오는 건 말고. 다 끝난 뒤에"},dbp(1,"사람이 빠진 무대에서 마이크를 든 소민","오늘은 이 무대를 한 사람에게만 보여 준다","you"),{sys:"마지막 스태프까지 나가고 문이 닫혔다"},dbp(2,"마이크 높이를 다시 맞추는 소민","평소보다 긴장한 손"),{you:"한 곡만 들려줄게요"},dbp(3,"한 음을 놓친 뒤 웃는 소민","틀렸지만 노래를 멈추지는 않았다"),{me:"완벽한 무대가 아니라 준비하는 자신까지 보여 주고 있었다",ghost:1},dbp(4,"노래를 마치고 무대 끝에 앉은 소민","이제 내 대답을 기다리는 사람"),{me:"저만큼 보여 준 사람에게 나도 말해야 한다",ghost:1},{sys:"소민이 마이크를 내려놓고 이쪽을 본다"}]
+},
+"jian-1":{
+  title:"도서관에서 처음 나란히 앉은 날",place:"학교 도서관 → 복도 끝 쉼터",relation:"같은 학교 동기지만 공부 이야기만 해 본 사이",
+  setup:"같은 과에서 2년을 봤지만 과제와 수업 이야기만 몇 번 나눴다. 오늘 도서관에서 우연히 마주쳤고, 지안이 빈 옆자리를 내주면서 처음 같이 공부하게 됐다.",
+  turn:"도서관에서 마주친 순간부터 자리를 잡고 같이 공부하는 시간까지 먼저 보여 준다. 두 시간쯤 지나 함께 복도로 쉬러 나오면서 처음 공부 밖의 대화가 시작된다.",
+  goal:"지안과 공부가 아닌 이야기를 자연스럽게 이어 가기",format:"도서관에서 우연히 마주침 → 같이 공부 → 복도에서 대화",callOpen:"지안: ‘우리 맨날 과제 얘기만 했죠. 오늘은 다른 얘기 해도 돼요?’",room:"서지안",sub:"도서관에서 처음 같이 공부한 날",cta:"통화 시작하기",note:"스터디 약속이 아니라 도서관에서 우연히 만나 처음 같이 공부하게 된 흐름이다.",
+  msgs:[{day:"학교 도서관"},dbp(1,"자료를 찾고 있는 지안","같은 과에서 2년을 봤지만 공부 얘기만 한 동기"),{me:"오늘도 인사만 하고 지나갈 줄 알았다",ghost:1},dbp(2,"빈자리 옆에 앉아 공부하는 지안","자리가 하나뿐이라 처음 나란히 앉은 날"),{me:"두 시간 동안 나눈 말은 ‘이거 제출 오늘 맞죠?’가 전부였다",ghost:1},{sys:"잠시 뒤 · 둘 다 복도로 나왔다"},dbp(3,"복도 끝 햇빛 드는 쉼터에 앉은 지안","처음 공부 밖 이야기가 시작된 자리"),{me:"그 셔츠 어디 거예요?"},{you:"이거요? 산 지 3년 됐어요"},{me:"되게 오래 입었네요"},prop("리넨 셔츠 소매를 만지며 설명하는 지안","옷의 촉감을 먼저 기억하는 지안의 표정과 손"),dbp(4,"책을 덮고 이쪽을 보는 지안","처음 보는 동기의 표정"),{you:"저는 산 옷보다 못 산 옷을 더 오래 기억해요"},{me:"왜요?"},{sys:"지안이 잠깐 생각하다 처음으로 자기 이야기를 이어 간다"}]
+},
+"jian-2":{
+  title:"같은 열차를 기다리는 짧은 몇 분",place:"저녁 · 도서관에서 지하철역까지",relation:"같이 공부하고 자연스럽게 함께 나서는 사이",
+  setup:"그날 이후 도서관에서 만나면 자연스럽게 옆에 앉는다. 끝나는 시간이 비슷해 함께 나서고, 가는 방향도 같아 같은 열차를 기다리는 일이 반복됐다.",
+  turn:"최근의 짧은 공부 약속으로 가까워진 관계를 보여 준 뒤 플랫폼의 독백으로 전환한다. 공부 말고 다른 이유로 만나자는 말을 꺼내려는 순간 열차 안내 방송이 들린다.",
+  goal:"열차가 오기 전에 공부가 아닌 다음 약속 꺼내기",format:"당사자와의 최근 대화 → 귀가길 독백",callOpen:"지안: ‘아까부터 할 말 있는 표정인데. 열차 오기 전에 말해요.’",room:"서지안",sub:"같이 공부하고 돌아가는 사이",cta:"통화 시작하기",note:"DB 사진 4장이 모두 플랫폼 장면이라 현재 시점은 역에 집중하고, 도서관과 골목은 대사로만 연결했다.",
+  msgs:[{you:"오늘도 도서관 와요?"},{me:"네. 지난번 자리요?"},{you:"이미 옆자리까지 잡아뒀어요"},prop("창가 자리에 두 사람의 노트를 놓고 기다리는 지안","자연스러워진 같이 공부하는 시간","you"),{day:"공부를 마치고 · 지하철역"},dbp(1,"플랫폼으로 먼저 걸어가는 지안","끝나는 시간이 비슷해져 함께 나선 길"),{me:"지안은 오늘도 골목으로 조금 돌아왔다",ghost:1},dbp(2,"같은 열차를 기다리는 지안","매번 생기는 짧은 몇 분"),{me:"다음에는 공부 말고 만나자고 말하고 싶었다",ghost:1},dbp(3,"안내판을 확인하다 웃는 지안","말을 꺼낼 수 있는 시간은 자꾸 줄어든다"),{sys:"곧 열차가 도착한다는 방송이 나온다"},dbp(4,"플랫폼에서 이쪽을 기다리는 지안","이번에도 열차가 먼저 오기 직전"),{me:"오늘은 놓치지 말자",ghost:1},{sys:"지안이 내가 머뭇거리는 걸 알아챈다"}]
+},
+"jian-3":{
+  title:"다시 동기로 돌아가기 싫은 첫 데이트의 끝",place:"주말 늦은 오후 · 골목이 있는 동네",relation:"처음으로 공부가 아닌 이유로 만난 썸",
+  setup:"처음으로 공부가 아닌 약속을 잡아 지안이 골라 둔 동네에 왔다. 지안이 영업시간을 잘못 봐 가게는 닫혀 있었고 계획은 틀어졌지만, 둘은 그대로 골목을 오래 걸었다.",
+  turn:"주인공에게는 즉흥적인 산책이 좋았지만 지안은 자기 실수 때문에 하루를 망쳤다고 생각한다. 집 방향으로 갈라지는 길 앞에서 그 불안을 처음 꺼내려는 순간 끝난다.",
+  goal:"한 번의 실수와 지안이라는 사람을 분리해 이야기하고, 마음과 다음 관계를 구체적으로 정하기",format:"독백 · 첫 데이트의 끝",callOpen:"지안: ‘오늘 제가 시간 잘못 봐서… 하루를 다 망친 것 같아요. 미안해요.’",room:"나만 보는 이야기",sub:"첫 데이트가 끝나기 직전",cta:"통화 시작하기",note:"사진이 맑은 낮이라 비 설정은 제거. 소개 문구의 어긋난 계획·짧은 귀가길과 DB 목표의 실수·자기비난을 한 흐름으로 연결했다.",
+  msgs:[{day:"공부가 아닌 이유로 만난 첫날"},prop("휴무 안내가 붙은 가게 앞에서 난처하게 웃는 지안","영업시간을 잘못 확인해 미안해하는 지안의 모습"),{me:"가려던 가게는 문이 닫혀 있었다",ghost:1},{me:"지안은 미안하다는 말을 몇 번이나 했다",ghost:1},dbp(1,"골목의 꽃 앞에서 멈춘 지안","문 닫힌 가게 대신 시작한 산책"),{me:"괜찮다고 해도 지안의 표정은 쉽게 풀리지 않았다",ghost:1},dbp(2,"햇빛 드는 길을 천천히 걷는 지안","서두를 이유 없이 오래 걷게 된 오후"),dbp(3,"길 건너에서 이쪽을 돌아보는 지안","내게는 충분히 좋았던 첫 데이트"),{me:"준비한 건 하나도 못 했는데 이상하게 좋았다",ghost:1},dbp(4,"집 방향 갈림길 앞의 지안","오래 있었는데도 자꾸 짧아지는 길"),{me:"여기서 그냥 헤어지면 월요일엔 또 동기로 돌아간다",ghost:1},{me:"지안은 아직 자기 실수부터 말하려는 얼굴이었다",ghost:1},{sys:"지안이 걸음을 늦추고 조심스럽게 입을 연다"}]
+}
+};
+
+// 실제 카톡 화면은 설명을 읽는 대신 짧은 말과 사진을 번갈아 보도록 압축한다.
+const COMPACT_MESSAGES={
+"seoyeon-1":[
+  {sys:"— 이서연과 새 대화 —"},
+  {you:"안녕하세요. 이번에 소개팅하기로 한 이서연이에요"},
+  {you:"사진과 다니고, 사진 찍으면서 걷는 걸 좋아해요"},
+  dbp(1,"서연의 프로필 사진","처음 알게 된 서연","you"),
+  dbp(2,"휴대폰 화면 속 서연","사진으로 먼저 본 사람"),
+  {me:"내일 봬요"},
+  prop("휴대폰으로 약속 장소를 확인하는 서연","약속을 확인하는 서연","you"),
+  {day:"다음 날"},{you:"저 먼저 왔어요. 창가 쪽이에요"},
+  dbp(3,"창가에 앉아 있는 서연","카페에서 처음 마주친 모습","you"),
+  dbp(4,"카페 앞에서 돌아보는 서연","다음에도 보고 싶은 첫인상"),
+  {sys:"문을 열자 서연이 고개를 든다"}
+],
+"seoyeon-2":[
+  {day:"며칠 전"},prop("늦은 오후의 빛을 찍는 서연","서연이 좋아하는 시간","you"),
+  {you:"오늘은 이게 좋았어요"},{me:"다음에는 같이 봐요"},{you:"그럼 전시 갈래요?"},
+  {day:"오늘"},dbp(1,"전시장에 들어가는 서연","첫 전시 약속"),
+  {you:"저 먼저 들어왔어요"},dbp(2,"작품 앞의 서연","서연이 기다리는 곳","you"),
+  {sys:"같은 작품 앞에 나란히 섰다"},dbp(3,"설명을 읽는 서연","서로 다른 시선"),
+  dbp(4,"천천히 이쪽을 보는 서연","말을 고르는 중"),{me:"이번에는 기다리자",ghost:1}
+],
+"seoyeon-3":[
+  prop("통화를 막 끝낸 서연","하루에도 몇 번씩 통화하는 사이"),
+  {you:"오늘은 얼굴 보고 얘기하고 싶어요"},{me:"지금 갈게요"},
+  dbp(1,"밤의 야외 테라스에 있는 서연","서연이 고른 자리","you"),
+  dbp(2,"테이블에서 기다리는 서연","카메라 없이 나온 밤","you"),
+  {sys:"서연은 평소보다 오래 말했다"},dbp(3,"이쪽을 보는 서연","정돈되지 않은 이야기"),
+  {me:"말이 멈출 때마다 기다렸다",ghost:1},dbp(4,"말을 마치고 웃는 서연","이제 내 차례"),
+  {me:"오늘은 말하자",ghost:1}
+],
+"sera-1":[
+  {you:"추천한 파티 도착했어?"},{me:"응. 너도 오는 줄 알았지"},{you:"미안. 딱 십 분만 있어봐"},
+  prop("파티 입구의 세라","안내 사진에서도 눈에 띈 사람","you"),
+  dbp(1,"파티에서 처음 본 세라","처음 눈에 들어온 사람"),{me:"가운데 있는 여자 보여?"},
+  dbp(2,"사람들을 이끄는 세라","모두가 따라 움직인다"),dbp(3,"여유롭게 웃는 세라","전혀 다른 세계의 사람"),
+  dbp(4,"한국말을 하는 세라","익숙한 말이 들린 순간"),{me:"방금 한국말 했어"},{you:"그럼 말 걸어봐"},
+  {sys:"세라가 이쪽을 돌아본다"}
+],
+"sera-2":[
+  {me:"나 오늘 세라 다시 봐"},{you:"어디서?"},prop("호텔 입구에서 기다리는 세라","두 번째 만남","me"),
+  {you:"거기 세라네 가족 호텔이야"},{sys:"— 박세라와 새 대화 —"},{you:"라운지 안쪽이야"},
+  dbp(1,"라운지에서 기다리는 세라","다시 만난 호텔","you"),{me:"호텔 얘기 들었어"},
+  dbp(2,"휴대폰을 내려놓는 세라","태연한 반응","you"),{you:"그래서 안 올 거야?"},{me:"아니"},
+  dbp(3,"마실 것을 건네는 세라","먼저 내미는 호의","you"),{you:"네가 마실 건 네가 골라"},
+  dbp(4,"창가의 세라","호의인지 마음인지"),{sys:"세라가 맞은편 자리를 가리킨다"}
+],
+"sera-3":[
+  {you:"내일 가는 거 맞지"},{me:"어떻게 알았어?"},prop("여행 가방 옆의 세라","출국 사실을 알게 된 세라"),
+  {you:"오늘 몇 시까지 있을 수 있어?"},{me:"네가 있으라는 데까지"},
+  dbp(1,"호텔 로비의 세라","마지막 밤이 시작되기 전"),dbp(2,"자리를 비켜 주는 세라","이미 알고 있던 사람","you"),
+  {you:"나 로비야"},{me:"사람들 많은데 괜찮아?"},dbp(3,"사람들 사이의 세라","숨기지 않는 선택","you"),
+  {you:"숨는 것처럼 만나긴 싫어"},{me:"한국 가면 우리는?"},dbp(4,"로비 입구의 세라","여기서 끝낼지"),
+  {you:"와서 같이 정해"}
+],
+"haeun-1":[
+  {me:"너 이하은 알아?"},{you:"알지. 같은 과잖아"},{me:"말도 해봄?"},{you:"몇 번. 너는?"},{me:"한 번도"},
+  dbp(1,"카페에서 본 하은","낯익은 옆모습"),{you:"걔 학교에서 유명했잖아"},{me:"그래서 더 못 걸었지"},
+  dbp(2,"학교의 하은","같은 과라는 걸 떠올렸다"),dbp(3,"계단에 앉은 하은","가까이 있었던 동기"),
+  {me:"지금 내 앞에 있어"},prop("스콘을 먹으며 책 보는 하은","지금 카페의 하은"),{me:"나를 알긴 할까?"},
+  dbp(4,"고개를 드는 하은","처음 눈이 마주치기 직전"),{you:"그냥 물어봐"}
+],
+"haeun-2":[
+  {day:"며칠 전"},{you:"새 카페 생긴 거 봤어요?"},{me:"아직요"},
+  prop("비 오는 창가의 하은","소소한 연락이 이어지는 사이","you"),
+  {day:"오늘"},dbp(1,"서점에서 발견한 하은","또 마주친 사람"),{me:"하은이다",ghost:1},
+  dbp(2,"책을 고르는 하은","아직 나를 못 봤다"),dbp(3,"아래 칸을 보는 하은","다가갈까 말까"),
+  {me:"같은 책이 두 권이네",ghost:1},dbp(4,"책 두 권을 든 하은","이번에는 약속으로"),
+  {sys:"하은이 돌아선다"}
+],
+"haeun-3":[
+  prop("산책길에서 돌아보는 하은","자주 만나게 된 뒤"),{me:"요즘은 자주 만났다",ghost:1},
+  dbp(1,"하은의 집 앞","늘 함께 걷는 귀가길"),{me:"평소엔 여기서 헤어졌다",ghost:1},
+  dbp(2,"현관 앞의 하은","오늘은 들어오라고 했다"),dbp(3,"거실로 들어가는 하은","처음 열린 문"),
+  dbp(4,"두 잔이 놓인 식탁","미리 준비된 자리"),prop("일기를 쓰는 하은","매일 하루를 적는 사람"),
+  {me:"오늘은 뭐라고 적힐까",ghost:1},{sys:"하은이 따뜻한 음료를 들고 돌아온다"}
+],
+"somin-1":[
+  {day:"늦은 오후"},dbp(1,"옆 테이블의 소민","오늘 처음 본 사람"),{me:"자꾸 눈이 갔다",ghost:1},
+  prop("이어폰을 끼고 노트 쓰는 소민","쓰고 지우기를 반복한다"),dbp(2,"혼자 음료를 마시는 소민","한 시간이 지나도 그대로"),
+  {me:"한 마디만",ghost:1},dbp(3,"자리에서 일어나는 소민","지금 놓치면 끝"),dbp(4,"잠시 눈을 감은 소민","마지막 망설임"),
+  {me:"물어봐야 안다",ghost:1},{sys:"소민이 가방을 챙긴다"},{me:"저기요, 잠깐 괜찮으세요?"}
+],
+"somin-2":[
+  dbp(1,"돗자리에서 기다리는 소민","첫 약속","you"),{you:"여기요!"},dbp(2,"손을 흔드는 소민","카페와 다른 모습","you"),
+  {me:"많이 기다렸어요?"},{you:"나도 방금 왔어요"},prop("간식을 펼치는 소민","먼저 준비한 약속","you"),
+  dbp(3,"크게 웃는 소민","소민이 주로 말한 시간","you"),{you:"나 너무 떠들죠"},{me:"듣는 게 좋아서요"},
+  dbp(4,"조용해진 소민","서로 다른 온도","you"),{you:"혹시 재미없어요?"},{me:"그 반대예요"}
+],
+"somin-3":[
+  {you:"오늘 밤 시간 있어요?"},{me:"있어요"},prop("무대 뒤에서 위치를 보내는 소민","처음 받은 초대","you"),
+  {you:"공연 끝나고 와요"},dbp(1,"빈 무대의 소민","한 사람을 위한 무대","you"),
+  {sys:"사람들이 모두 나갔다"},dbp(2,"마이크를 맞추는 소민","긴장한 손"),{you:"한 곡만 들려줄게요"},
+  dbp(3,"실수 뒤 웃는 소민","그래도 멈추지 않았다"),dbp(4,"무대 끝의 소민","이제 내 대답을 기다린다"),
+  {me:"이제 내 차례다",ghost:1}
+],
+"jian-1":[
+  dbp(1,"자료를 찾는 지안","공부 얘기만 한 동기"),{me:"2년 동안 과제 얘기뿐",ghost:1},
+  dbp(2,"옆자리의 지안","처음 나란히 앉은 날"),{sys:"잠시 뒤 · 복도"},
+  dbp(3,"복도 끝의 지안","처음 시작된 다른 이야기"),{me:"그 셔츠 어디 거예요?"},{you:"이거요? 3년 됐어요"},
+  prop("셔츠 소매를 만지는 지안","촉감을 먼저 기억하는 사람"),dbp(4,"책을 덮는 지안","처음 보는 표정"),
+  {you:"못 산 옷을 더 오래 기억해요"},{me:"왜요?"}
+],
+"jian-2":[
+  {you:"오늘도 도서관 와요?"},{me:"지난번 자리요?"},{you:"옆자리 잡아뒀어요"},
+  prop("자리에서 기다리는 지안","자연스러워진 공부 시간","you"),{day:"돌아가는 길"},
+  dbp(1,"플랫폼의 지안","같이 나선 길"),{me:"오늘도 같이 왔다",ghost:1},
+  dbp(2,"열차를 기다리는 지안","짧은 몇 분"),{me:"다음엔 공부 말고",ghost:1},
+  dbp(3,"안내판을 보는 지안","시간이 줄어든다"),{sys:"열차 도착 안내"},
+  dbp(4,"이쪽을 보는 지안","이번에는 말할 수 있을까")
+],
+"jian-3":[
+  {day:"첫 데이트"},prop("닫힌 가게 앞의 지안","처음부터 어긋난 계획"),
+  {me:"가게는 쉬는 날이었다",ghost:1},{me:"지안은 계속 미안해했다",ghost:1},
+  dbp(1,"골목의 지안","대신 시작한 산책"),dbp(2,"햇빛 속의 지안","계획에 없던 오후"),
+  dbp(3,"돌아보는 지안","내게는 좋았던 하루"),{me:"그래도 좋았다",ghost:1},
+  dbp(4,"갈림길의 지안","다시 동기로 돌아가기 전"),{me:"오늘은 말해야 한다",ghost:1},
+  {sys:"지안이 조심스럽게 입을 연다"}
+]};
+
+const scene=(db,photo,cap)=>dbp(db,photo,cap,"scene");
+const extra=(photo,cap)=>prop(photo,cap,"scene");
+
+// 최종 화면용: 주인공이 보내는 텍스트 없이 현재 장면으로 바로 들어간다.
+const PRESENTATION_MESSAGES={
+"seoyeon-1":[
+  {you:"안녕하세요. 이번에 소개팅하기로 한 이서연이에요"},
+  scene(1,"서연의 프로필 사진","처음 본 서연"),
+  {you:"사진과 다니고, 사진 찍으면서 걷는 걸 좋아해요"},
+  scene(2,"휴대폰 화면 속 서연","사진으로 먼저 본 사람"),
+  extra("휴대폰으로 약속 장소를 확인하는 서연","소개팅 전날"),
+  {day:"다음 날"},{you:"저 먼저 왔어요. 창가 쪽이에요"},
+  scene(3,"카페 창가의 서연","처음 마주친 모습"),
+  scene(4,"카페 앞에서 돌아보는 서연","다음에도 보고 싶은 첫인상"),
+  {sys:"문을 열자 서연이 고개를 든다"}
+],
+"seoyeon-2":[
+  extra("늦은 오후의 빛을 찍는 서연","며칠 전 서연이 보낸 사진"),
+  {day:"전시장에 도착했다"},
+  scene(1,"전시장에 들어가는 서연","첫 전시 약속"),
+  {you:"저 먼저 들어왔어요"},
+  scene(2,"작품 앞의 서연","서연이 기다리는 곳"),
+  {sys:"같은 작품 앞에 나란히 섰다"},
+  scene(3,"설명을 읽는 서연","서로 다른 시선"),
+  scene(4,"천천히 이쪽을 보는 서연","말을 고르는 중")
+],
+"seoyeon-3":[
+  extra("통화를 막 끝낸 서연","하루에도 몇 번씩 통화하는 사이"),
+  {you:"오늘은 얼굴 보고 얘기하고 싶어요"},
+  scene(1,"밤의 야외 테라스에 있는 서연","서연이 고른 자리"),
+  scene(2,"테이블에서 기다리는 서연","카메라 없이 나온 밤"),
+  {sys:"서연은 평소보다 오래 말했다"},
+  scene(3,"이쪽을 보는 서연","정돈되지 않은 이야기"),
+  scene(4,"말을 마치고 웃는 서연","이제 마음을 말할 차례")
+],
+"sera-1":[
+  {you:"파티 도착했어? 오늘은 같이 못 가. 딱 십 분만 있어봐"},
+  extra("파티 입구의 세라","안내 사진에서도 눈에 띈 사람"),
+  scene(1,"파티에서 처음 본 세라","처음 눈에 들어온 사람"),
+  scene(2,"사람들을 이끄는 세라","모두가 따라 움직인다"),
+  scene(3,"여유롭게 웃는 세라","전혀 다른 세계의 사람"),
+  scene(4,"한국말을 하는 세라","익숙한 말이 들린 순간"),
+  {you:"한국 사람이면 가서 말 걸어봐"},
+  {sys:"세라가 이쪽을 돌아본다"}
+],
+"sera-2":[
+  {you:"벌써 세라 다시 본다고?"},
+  extra("호텔 입구에서 기다리는 세라","두 번째 만남"),
+  {you:"그 호텔 세라네 가족이 운영하는 곳이야"},
+  {sys:"— 박세라와 새 대화 —"},{you:"라운지 안쪽이야"},
+  scene(1,"라운지에서 기다리는 세라","다시 만난 호텔"),
+  scene(2,"휴대폰을 내려놓는 세라","태연한 반응"),
+  scene(3,"마실 것을 건네는 세라","먼저 내미는 호의"),
+  {you:"네가 마실 건 네가 골라"},
+  scene(4,"창가의 세라","호의인지 마음인지")
+],
+"sera-3":[
+  {sys:"내일이면 한국으로 돌아간다"},
+  extra("여행 가방 옆의 세라","출국 사실을 알게 된 세라"),
+  {you:"오늘 몇 시까지 있을 수 있어?"},
+  scene(1,"호텔 로비의 세라","마지막 밤이 시작되기 전"),
+  scene(2,"자리를 비켜 주는 세라","이미 알고 있던 사람"),
+  {you:"나 로비야"},
+  scene(3,"사람들 사이의 세라","숨기지 않는 선택"),
+  {you:"숨는 것처럼 만나긴 싫어"},
+  scene(4,"로비 입구의 세라","여기서 끝낼지"),
+  {you:"와서 같이 정해"}
+],
+"haeun-1":[
+  {you:"너 하은이랑 같은 과면서 말 한 번 안 해봤다고?"},
+  scene(1,"카페에서 본 하은","낯익은 옆모습"),
+  {you:"걔 학교에서 꽤 유명했잖아"},
+  scene(2,"학교의 하은","같은 과라는 걸 떠올렸다"),
+  scene(3,"계단에 앉은 하은","가까이 있었던 동기"),
+  {you:"지금 바로 앞에 있어?"},
+  extra("스콘을 먹으며 책 보는 하은","지금 카페의 하은"),
+  scene(4,"고개를 드는 하은","처음 눈이 마주치기 직전"),
+  {you:"이번엔 그냥 물어봐"}
+],
+"haeun-2":[
+  {you:"비 오는 날 가려고 아껴두는 카페예요"},
+  extra("비 오는 창가의 하은","소소한 연락이 이어지는 사이"),
+  {day:"서점에 들어왔다"},
+  scene(1,"서점에서 발견한 하은","또 마주친 사람"),
+  scene(2,"책을 고르는 하은","아직 이쪽을 못 봤다"),
+  scene(3,"아래 칸을 보는 하은","다가가기 직전"),
+  scene(4,"책 두 권을 든 하은","이번에는 약속으로"),
+  {sys:"하은이 돌아선다"}
+],
+"haeun-3":[
+  extra("산책길에서 돌아보는 하은","자주 만나게 된 뒤"),
+  {sys:"어느새 자주 만나는 사이가 됐다"},
+  scene(1,"하은의 집 앞","늘 함께 걷는 귀가길"),
+  {sys:"평소에는 여기서 헤어졌다"},
+  scene(2,"현관 앞의 하은","오늘은 들어오라고 했다"),
+  scene(3,"거실로 들어가는 하은","처음 열린 문"),
+  scene(4,"두 잔이 놓인 식탁","미리 준비된 자리"),
+  extra("일기를 쓰는 하은","매일 하루를 적는 사람"),
+  {sys:"오늘은 뭐라고 적힐까"}
+],
+"somin-1":[
+  {day:"늦은 오후 · 카페"},
+  scene(1,"옆 테이블의 소민","오늘 처음 본 사람"),
+  {sys:"자꾸 눈이 갔다"},
+  extra("이어폰을 끼고 노트 쓰는 소민","쓰고 지우기를 반복한다"),
+  scene(2,"혼자 음료를 마시는 소민","한 시간이 지나도 그대로"),
+  scene(3,"자리에서 일어나는 소민","지금 놓치면 끝"),
+  scene(4,"잠시 눈을 감은 소민","마지막 망설임"),
+  {sys:"소민이 가방을 챙긴다"},
+  {sys:"결국 말을 걸었다"}
+],
+"somin-2":[
+  {day:"번호를 주고받고 처음 만난 날"},
+  scene(1,"돗자리에서 기다리는 소민","첫 약속"),
+  {you:"여기요!"},
+  scene(2,"손을 흔드는 소민","카페와 다른 모습"),
+  extra("간식을 펼치는 소민","먼저 준비한 약속"),
+  scene(3,"크게 웃는 소민","소민이 주로 말한 시간"),
+  {you:"나 너무 떠들죠"},
+  scene(4,"조용해진 소민","서로 다른 온도"),
+  {you:"혹시 재미없어요?"}
+],
+"somin-3":[
+  {you:"오늘 공연 끝나고 올래요?"},
+  extra("무대 뒤에서 위치를 보내는 소민","처음 받은 초대"),
+  scene(1,"빈 무대의 소민","한 사람을 위한 무대"),
+  {sys:"사람들이 모두 나갔다"},
+  scene(2,"마이크를 맞추는 소민","긴장한 손"),
+  {you:"한 곡만 들려줄게요"},
+  scene(3,"실수 뒤 웃는 소민","그래도 멈추지 않았다"),
+  scene(4,"무대 끝의 소민","이제 대답을 기다린다")
+],
+"jian-1":[
+  {day:"학교 도서관"},
+  scene(1,"자료를 찾는 지안","공부 얘기만 한 동기"),
+  {sys:"2년 동안 나눈 건 과제 얘기가 전부였다"},
+  scene(2,"옆자리의 지안","처음 나란히 앉은 날"),
+  {day:"잠시 뒤 · 복도"},
+  scene(3,"복도 끝의 지안","처음 시작된 다른 이야기"),
+  {you:"이 셔츠요? 산 지 3년 됐어요"},
+  extra("셔츠 소매를 만지는 지안","촉감을 먼저 기억하는 사람"),
+  scene(4,"책을 덮는 지안","처음 보는 표정"),
+  {you:"못 산 옷을 더 오래 기억해요"}
+],
+"jian-2":[
+  {you:"오늘도 옆자리 잡아뒀어요"},
+  extra("자리에서 기다리는 지안","자연스러워진 공부 시간"),
+  {day:"공부를 마치고 나왔다"},
+  scene(1,"플랫폼의 지안","같이 나선 길"),
+  scene(2,"열차를 기다리는 지안","짧은 몇 분"),
+  {sys:"다음에는 공부 말고 만나고 싶다"},
+  scene(3,"안내판을 보는 지안","시간이 줄어든다"),
+  {sys:"열차 도착 안내"},
+  scene(4,"이쪽을 보는 지안","이번에는 말할 수 있을까")
+],
+"jian-3":[
+  {day:"공부가 아닌 이유로 만난 첫날"},
+  extra("닫힌 가게 앞의 지안","처음부터 어긋난 계획"),
+  {sys:"가려던 가게는 쉬는 날이었다"},
+  scene(1,"골목의 지안","대신 시작한 산책"),
+  scene(2,"햇빛 속의 지안","계획에 없던 오후"),
+  scene(3,"돌아보는 지안","그래도 좋았던 하루"),
+  scene(4,"갈림길의 지안","다시 동기로 돌아가기 전"),
+  {sys:"지안이 조심스럽게 입을 연다"}
+]};
+
+const PHOTO_CONCEPTS={
+"seoyeon-1":[
+  "필름 카메라를 목에 걸고 골목을 걷는 서연의 자연스러운 전신",
+  "소개받기 전에 휴대폰 화면으로 먼저 보게 된 서연의 얼굴",
+  "휴대폰으로 카페 위치를 확인하며 걸어가는 서연",
+  "카페 창가에서 필름 카메라를 테이블에 두고 기다리는 서연",
+  "문 열리는 소리에 고개를 들어 이쪽을 보는 서연"
+],
+"seoyeon-2":[
+  "전시 포스터 옆에서 카메라를 들고 서 있는 서연",
+  "조용한 전시장 안으로 먼저 걸어 들어가는 서연의 뒷모습",
+  "큰 작품 앞에 혼자 멈춰 서 있는 서연",
+  "작품 설명을 가까이 들여다보는 서연의 옆모습",
+  "작품을 등지고 천천히 이쪽을 돌아보는 서연"
+],
+"seoyeon-3":[
+  "늦은 밤 통화를 막 끝내고 휴대폰을 내려다보는 서연",
+  "조명이 켜진 야외 테라스로 들어오는 서연",
+  "빈 맞은편 자리를 두고 테이블에서 기다리는 서연",
+  "카메라 없이 두 손을 모은 채 진지하게 이야기하는 서연",
+  "긴 이야기를 마친 뒤 긴장이 풀려 작게 웃는 서연"
+],
+"sera-1":[
+  "파티 홍보 사진 속 사람들 한가운데 서 있는 세라",
+  "낯선 파티장 안에서 처음 눈에 들어온 세라의 전신",
+  "음악이 바뀌자 손을 들며 사람들을 이끄는 세라",
+  "붐비는 테이블 한가운데서 여유롭게 웃는 세라",
+  "옆 사람에게 몸을 기울여 한국말을 하는 세라"
+],
+"sera-2":[
+  "호텔 입구에서 휴대폰을 들고 먼저 기다리는 세라",
+  "호텔 라운지 안쪽 자리에 혼자 앉아 있는 세라",
+  "휴대폰을 내려놓고 아무렇지 않게 이쪽을 보는 세라",
+  "테이블 너머로 마실 것을 먼저 건네는 세라",
+  "창가 맞은편 자리에서 눈을 피하지 않는 세라"
+],
+"sera-3":[
+  "여행 가방 옆에서 출국 메시지를 확인한 세라의 굳은 표정",
+  "밝은 호텔 로비 소파에서 기다리는 세라",
+  "자기 옆자리에 놓인 가방을 치우며 자리를 내주는 세라",
+  "사람들이 지나는 로비 한가운데서 이쪽을 바라보는 세라",
+  "로비 입구에 서서 마지막 대답을 기다리는 세라"
+],
+"haeun-1":[
+  "늘 가던 카페 창가에서 혼자 책을 읽는 하은",
+  "학교 복도에서 책과 노트를 안고 지나가는 하은",
+  "수업이 끝난 뒤 계단에 앉아 친구들의 인사를 받는 하은",
+  "책과 형광펜 옆에서 스콘을 먹는 하은",
+  "책에서 고개를 들어 처음 이쪽을 알아보는 하은"
+],
+"haeun-2":[
+  "비 오는 카페 창가에 앉아 밖을 바라보는 하은",
+  "서점의 긴 책장 사이에서 발견한 하은의 뒷모습",
+  "높은 칸의 책을 꺼내려고 손을 뻗는 하은",
+  "아래쪽 책을 살피려고 책장 앞에 앉은 하은",
+  "같은 책 두 권을 품에 안고 이쪽을 돌아보는 하은"
+],
+"haeun-3":[
+  "함께 걷던 산책길에서 앞서가다 이쪽을 돌아보는 하은",
+  "늦은 밤 자기 집 대문 앞에 멈춰 선 하은",
+  "현관문을 열고 들어오라는 듯 뒤돌아보는 하은",
+  "따뜻한 거실 안으로 먼저 걸어 들어가는 하은",
+  "잔 두 개가 놓인 식탁 너머에서 음료를 준비하는 하은",
+  "창가에 앉아 오늘의 일기를 쓰는 하은"
+],
+"somin-1":[
+  "조명이 어두운 카페에서 옆 테이블에 혼자 앉은 소민",
+  "이어폰을 한쪽만 끼고 노트를 쓰다 지우는 소민",
+  "음료를 손에 든 채 한참 생각에 잠긴 소민",
+  "노트를 덮고 자리에서 일어나려는 소민",
+  "말을 거는 소리에 이어폰을 빼며 돌아보는 소민"
+],
+"somin-2":[
+  "공원 돗자리 위에서 먼저 도착해 기다리는 소민",
+  "멀리서 주인공을 발견하고 크게 손을 흔드는 소민",
+  "돗자리 위에 간식과 음료를 펼쳐 놓는 소민",
+  "이야기하다 몸을 숙일 만큼 크게 웃는 소민",
+  "웃음이 멈춘 뒤 상대 표정을 살피는 소민"
+],
+"somin-3":[
+  "무대 뒤 복도에서 휴대폰으로 위치를 보내는 소민",
+  "사람이 모두 빠진 무대에서 혼자 마이크를 든 소민",
+  "긴장한 표정으로 마이크 높이를 다시 맞추는 소민",
+  "한 음을 틀린 뒤 민망한 듯 웃으면서도 노래를 잇는 소민",
+  "노래를 마치고 무대 끝에 앉아 이쪽을 바라보는 소민"
+],
+"jian-1":[
+  "학교 도서관 자료실 입구에서 우연히 주인공을 발견한 지안",
+  "빈 옆자리의 의자를 빼주며 앉으라는 지안",
+  "같은 테이블에서 책과 노트를 펼친 채 공부하는 지안",
+  "두 시간 뒤 책을 덮고 자리에서 일어나는 지안",
+  "복도 끝 쉼터에 음료를 들고 앉아 주인공을 바라보는 지안"
+],
+"jian-2":[
+  "도서관 창가에 두 사람의 노트를 놓고 기다리는 지안",
+  "공부를 마치고 지하철 플랫폼으로 먼저 걸어가는 지안",
+  "같은 열차를 기다리며 선로 쪽을 바라보는 지안",
+  "도착 안내판을 확인하다 이쪽을 향해 웃는 지안",
+  "할 말이 있다는 걸 눈치채고 가만히 기다리는 지안"
+],
+"jian-3":[
+  "휴무 안내가 붙은 가게 앞에서 난처하게 웃는 지안",
+  "계획을 바꿔 걷다가 골목의 꽃 앞에 멈춘 지안",
+  "햇빛이 길게 드는 골목을 천천히 걷는 지안",
+  "길 건너에서 주인공이 따라오는지 돌아보는 지안",
+  "집 방향이 갈리는 길목에서 걸음을 늦춘 지안"
+]};
+
+// 이전 일을 설명하는 사진을 버리고, 각 스테이지의 현재 장소만 바로 보여 준다.
+Object.assign(PHOTO_CONCEPTS,{
+"seoyeon-3":[
+  "야외 테라스 안쪽 자리에 먼저 앉아 있는 서연",
+  "주인공을 발견하고 웃으며 손을 드는 서연",
+  "간단한 음식 앞에서 오늘 있었던 일을 이야기하는 서연",
+  "사소한 이야기를 하다가 편하게 웃는 서연",
+  "대화가 잠깐 끊긴 뒤 조용히 눈을 맞추는 서연"
+],
+"sera-3":[
+  "해 질 무렵 호텔 로비 창가에 앉아 있는 세라",
+  "밝은 호텔 로비 소파에서 이쪽을 기다리는 세라",
+  "자기 옆자리에 놓인 가방을 치우며 자리를 내주는 세라",
+  "사람들이 지나는 로비 한가운데서 이쪽을 바라보는 세라",
+  "로비 입구에 서서 마지막 대답을 기다리는 세라"
+],
+"haeun-1":[
+  "늘 가던 카페 창가에서 혼자 책을 읽는 하은",
+  "머리를 묶으며 책장을 넘기는 하은",
+  "책 옆에 형광펜을 놓고 밑줄을 긋는 하은",
+  "반쯤 남은 스콘을 먹으며 창밖을 보는 하은",
+  "책에서 고개를 들어 처음 이쪽을 알아보는 하은"
+],
+"haeun-2":[
+  "서점의 긴 책장 사이에서 발견한 하은의 뒷모습",
+  "높은 칸의 책을 꺼내려고 손을 뻗는 하은",
+  "책 한 권을 펼쳐 그 자리에서 읽는 하은",
+  "아래쪽 책을 살피려고 책장 앞에 앉은 하은",
+  "같은 책 두 권을 품에 안고 이쪽을 돌아보는 하은"
+],
+"haeun-3":[
+  "늦은 밤 자기 집 대문 앞에 멈춰 선 하은",
+  "현관문을 열고 들어오라는 듯 뒤돌아보는 하은",
+  "따뜻한 거실 안으로 먼저 걸어 들어가는 하은",
+  "잔 두 개가 놓인 식탁 너머에서 음료를 준비하는 하은",
+  "맞은편 자리에 앉아 두 손으로 잔을 감싸는 하은",
+  "창가에 놓인 일기장을 잠깐 바라보는 하은"
+],
+"somin-3":[
+  "사람이 모두 빠진 무대 중앙에 혼자 서 있는 소민",
+  "빈 객석을 바라보며 마이크를 든 소민",
+  "긴장한 표정으로 마이크 높이를 다시 맞추는 소민",
+  "한 음을 틀린 뒤 민망한 듯 웃으면서도 노래를 잇는 소민",
+  "노래를 마치고 무대 끝에 앉아 이쪽을 바라보는 소민"
+],
+"jian-2":[
+  "공부를 마치고 지하철역으로 함께 걷는 지안",
+  "플랫폼으로 먼저 걸어 들어가는 지안",
+  "같은 열차를 기다리며 선로 쪽을 바라보는 지안",
+  "도착 안내판을 확인하다 이쪽을 향해 웃는 지안",
+  "할 말이 있다는 걸 눈치채고 가만히 기다리는 지안"
+]});
+
+// 각 스테이지에 저장된 기존 이미지 4장을 먼저 쓰고, 다섯 번째 컷만 신규 사진 콘티로 남긴다.
+const montage=key=>PHOTO_CONCEPTS[key].map((photo,index)=>({photo,side:"scene",...(index<4?{db:index+1}:{})}));
+
+const DIRECT_PRESENTATION_MESSAGES={
+"seoyeon-1":[
+  {you:"안녕하세요. 이번에 소개팅하기로 한 이서연이에요"},
+  {you:"사진과 다니고 있어요"},
+  ...montage("seoyeon-1")
+],
+"seoyeon-2":[
+  {day:"전시장에 도착했다"},
+  ...montage("seoyeon-2")
+],
+"seoyeon-3":[
+  {day:"늦은 밤 · 야외 테라스"},
+  ...montage("seoyeon-3")
+],
+"sera-1":[
+  {day:"미국에 사는 친구가 추천한 파티"},
+  ...montage("sera-1")
+],
+"sera-2":[
+  {day:"다시 만나기로 한 호텔"},
+  ...montage("sera-2")
+],
+"sera-3":[
+  {day:"미국에서의 마지막 밤"},
+  {sys:"내일이면 한국으로 돌아간다"},
+  ...montage("sera-3")
+],
+"haeun-1":[
+  {you:"너 하은이랑 같은 과잖아"},
+  {you:"근데 말 한 번 안 해봤다고?"},
+  ...montage("haeun-1"),
+  {you:"지금 바로 앞에 있으면 그냥 물어봐"}
+],
+"haeun-2":[
+  {day:"책을 사러 들른 서점"},
+  ...montage("haeun-2")
+],
+"haeun-3":[
+  {day:"늦은 밤 · 하은의 집 앞"},
+  ...montage("haeun-3"),
+  {sys:"평소에는 현관 앞에서 헤어졌다"}
+],
+"somin-1":[
+  {day:"늦은 오후 · 카페"},
+  ...montage("somin-1")
+],
+"somin-2":[
+  {day:"번호를 주고받고 처음 만난 날"},
+  ...montage("somin-2")
+],
+"somin-3":[
+  {day:"사람들이 모두 나간 뒤의 무대"},
+  ...montage("somin-3")
+],
+"jian-1":[
+  {day:"학교 도서관"},
+  ...montage("jian-1")
+],
+"jian-2":[
+  {day:"공부를 마치고 나온 길"},
+  ...montage("jian-2")
+],
+"jian-3":[
+  {day:"공부가 아닌 이유로 만난 첫날"},
+  ...montage("jian-3")
+]};
+
+const situation=(key,heading,text)=>[
+  {day:heading},
+  {narration:text},
+  ...montage(key)
+];
+
+const SITUATION_PRESENTATION_MESSAGES={
+"seoyeon-1":situation("seoyeon-1","주말 낮 · 카페","선배에게 소개받은 이서연. 오늘 처음 만난다."),
+"seoyeon-2":situation("seoyeon-2","평일 저녁 · 전시장","소개팅 뒤 매일 연락이 이어졌다. 오늘은 처음 함께 보는 전시다."),
+"seoyeon-3":situation("seoyeon-3","늦은 밤 · 야외 테라스","하루에도 몇 번씩 통화하는 사이. 아직 마음은 전하지 않았다."),
+"sera-1":situation("sera-1","미국 · 처음 가 본 파티","미국에 사는 친구가 추천한 파티. 안에는 아는 사람이 없다."),
+"sera-2":situation("sera-2","저녁 · 호텔 라운지","파티에서 만난 세라와 두 번째 만남. 이 호텔은 세라 가족이 운영한다."),
+"sera-3":situation("sera-3","미국에서의 마지막 밤","내일이면 한국으로 돌아간다. 이 밤이 마지막일 수도 있다."),
+"haeun-1":situation("haeun-1","학교 앞 · 늘 가던 카페","같은 과 동기 이하은. 같은 수업을 들었지만 말 한 번 해 본 적 없다."),
+"haeun-2":situation("haeun-2","낮 · 동네 서점","처음 말을 건 뒤 연락은 이어졌지만, 따로 약속한 적은 없다. 서점에서 또 마주쳤다."),
+"haeun-3":situation("haeun-3","늦은 밤 · 하은의 집","자주 만나고 집까지 데려다주는 사이. 오늘 처음 들어오라고 했다."),
+"somin-1":situation("somin-1","늦은 오후 · 카페","옆자리에 앉은 처음 보는 사람. 지금 놓치면 다시 볼 수 없다."),
+"somin-2":situation("somin-2","주말 낮 · 공원","번호를 주고받고 처음 만나는 날. 소민은 먼저 와 있다."),
+"somin-3":situation("somin-3","밤 · 사람들이 빠진 무대","소민이 밴드를 한다는 건 한참 뒤에 알았다. 오늘 처음 빈 무대로 불렀다."),
+"jian-1":situation("jian-1","학교 도서관","같은 과 동기. 공부 이야기밖에 안 해 봤고, 오늘 처음 옆자리에 앉았다."),
+"jian-2":situation("jian-2","저녁 · 지하철역","같이 공부하고 함께 나서는 사이. 같은 열차를 기다리는 몇 분이 남았다."),
+"jian-3":situation("jian-3","주말 늦은 오후 · 골목 동네","공부가 아닌 이유로 만난 첫날. 계획은 틀어졌지만 함께 걷는 시간은 좋았다.")
+};
+
+const STAGE_BEATS={
+"seoyeon-1":[
+  "선배에게 소개받은 사진과 학생 이서연. 오늘 처음 만난다.",
+  "서연은 먼저 카페 창가에 와 있다.",
+  "이번 만남이 한 번으로 끝날지는 오늘 정해진다."
+],
+"seoyeon-2":[
+  "소개팅 뒤로 연락이 매일 이어졌다.",
+  "같은 작품 앞에 섰지만, 서로 다른 것을 본다.",
+  "서연이 다음 말을 고르는 동안 기다린다."
+],
+"seoyeon-3":[
+  "하루에도 몇 번씩 통화하지만 아직 연인은 아니다.",
+  "서연은 평소보다 개인적인 이야기까지 꺼낸다.",
+  "오늘은 돌려 말하지 않기로 했다."
+],
+"sera-1":[
+  "미국에 사는 친구가 추천한 파티. 안에는 아는 사람이 없다.",
+  "사람들 한가운데 있는 세라에게 자꾸 눈이 간다.",
+  "잠시 뒤, 세라가 한국말을 하는 걸 들었다."
+],
+"sera-2":[
+  "파티에서 연락처를 받은 세라와 두 번째 만남이다.",
+  "약속 장소는 세라 가족이 운영하는 호텔이었다.",
+  "늘 먼저 내어주는 사람이라, 마음도 그런지 알기 어렵다."
+],
+"sera-3":[
+  "내일이면 한국으로 돌아간다.",
+  "말하지 않았는데 세라는 이미 알고 있었다.",
+  "여기서 끝낼지, 한국에서도 이어갈지 정해야 한다."
+],
+"haeun-1":[
+  "같은 과 동기 이하은. 같은 수업을 들었지만 말 한 번 해 본 적 없다.",
+  "요즘은 늘 가던 카페에서 자주 마주친다.",
+  "하은은 내 얼굴을 알고 있을까."
+],
+"haeun-2":[
+  "카페에서 처음 말을 건 뒤 소소한 연락이 이어졌다.",
+  "약속한 적은 없는데 서점에서 또 마주쳤다.",
+  "이번에도 우연으로 끝내면 아무 일도 생기지 않는다."
+],
+"haeun-3":[
+  "자주 만나고, 집까지 데려다주는 사이가 됐다.",
+  "오늘은 처음 들어오라고 했다. 식탁에는 잔이 두 개 놓여 있다.",
+  "이 밤이 끝나기 전에 마음을 말해야 한다."
+],
+"somin-1":[
+  "카페 옆자리에 혼자 앉은 사람. 오늘 처음 봤다.",
+  "한 시간이 지나도록 자꾸 눈이 간다.",
+  "소민이 나가면 오늘로 끝이다."
+],
+"somin-2":[
+  "번호를 주고받고 처음 따로 만나는 날이다.",
+  "소민은 계속 말하고 크게 웃는다. 나는 주로 듣고 있다.",
+  "이 온도 차를 소민은 어떻게 느끼고 있을까."
+],
+"somin-3":[
+  "소민이 밴드를 한다는 건 한참 뒤에 알았다.",
+  "오늘은 사람이 모두 빠진 무대를 나에게만 보여준다.",
+  "저만큼 보여준 사람에게 이제 내가 답할 차례다."
+],
+"jian-1":[
+  "같은 과 동기지만 공부 이야기밖에 해 본 적 없다.",
+  "빈자리가 하나뿐이라 오늘 처음 옆에 앉았다.",
+  "쉬러 나온 복도에서 처음으로 다른 이야기가 시작됐다."
+],
+"jian-2":[
+  "도서관에서 만나면 자연스럽게 옆에 앉는 사이가 됐다.",
+  "공부가 끝나면 함께 나와 같은 열차를 기다린다.",
+  "다음에는 공부 말고 만나자는 말보다 열차가 늘 먼저 온다."
+],
+"jian-3":[
+  "공부가 아닌 이유로 만난 첫날이다.",
+  "계획대로 된 건 없었는데 함께 걷는 시간은 좋았다.",
+  "여기서 헤어지면 월요일에는 다시 동기로 돌아간다."
+]};
+
+const balancedFlow=(key,heading)=>{
+  const photos=montage(key),beats=STAGE_BEATS[key];
+  const output=[{day:heading},{narration:beats[0]}];
+  photos.forEach((photo,index)=>{
+    output.push(photo);
+    if(index===1) output.push({narration:beats[1]});
+    if(index===3) output.push({narration:beats[2]});
+  });
+  return output;
+};
+
+const BALANCED_PRESENTATION_MESSAGES={
+"seoyeon-1":balancedFlow("seoyeon-1","주말 낮 · 카페"),
+"seoyeon-2":balancedFlow("seoyeon-2","평일 저녁 · 전시장"),
+"seoyeon-3":balancedFlow("seoyeon-3","늦은 밤 · 야외 테라스"),
+"sera-1":balancedFlow("sera-1","미국 · 처음 가 본 파티"),
+"sera-2":balancedFlow("sera-2","저녁 · 호텔 라운지"),
+"sera-3":balancedFlow("sera-3","미국에서의 마지막 밤"),
+"haeun-1":balancedFlow("haeun-1","학교 앞 · 늘 가던 카페"),
+"haeun-2":balancedFlow("haeun-2","낮 · 동네 서점"),
+"haeun-3":balancedFlow("haeun-3","늦은 밤 · 하은의 집"),
+"somin-1":balancedFlow("somin-1","늦은 오후 · 카페"),
+"somin-2":balancedFlow("somin-2","주말 낮 · 공원"),
+"somin-3":balancedFlow("somin-3","밤 · 사람들이 빠진 무대"),
+"jian-1":balancedFlow("jian-1","학교 도서관"),
+"jian-2":balancedFlow("jian-2","저녁 · 지하철역"),
+"jian-3":balancedFlow("jian-3","주말 늦은 오후 · 골목 동네")
+};
+
+// 직접 연락할 수 있는 상황에서는 설명문보다 당사자의 짧은 메시지를 쓴다.
+BALANCED_PRESENTATION_MESSAGES["seoyeon-1"]=[
+  {you:"안녕하세요. 이번에 소개팅하기로 한 이서연이에요."},
+  ...montage("seoyeon-1").slice(0,2),
+  {you:"저 먼저 도착했어요."},
+  ...montage("seoyeon-1").slice(2,3),
+  {you:"창가에 앉아 있을게요."},
+  ...montage("seoyeon-1").slice(3)
+];
+
+const COUNTERPART_PRESENTATION_MESSAGES={
+"seoyeon-1":[
+  {you:"안녕하세요. 이번에 소개팅하기로 한 이서연이에요."},
+  ...montage("seoyeon-1").slice(0,2),
+  {you:"저 먼저 도착했어요."},
+  ...montage("seoyeon-1").slice(2,3),
+  {you:"창가에 앉아 있을게요."},
+  ...montage("seoyeon-1").slice(3)
+],
+"seoyeon-2":[
+  {you:"저 먼저 들어와 있어요."},
+  ...montage("seoyeon-2").slice(0,2),
+  {you:"이 그림 좀 이상하지 않아요?"},
+  ...montage("seoyeon-2").slice(2,3),
+  {you:"저는 색보다 몇 시쯤 그렸는지가 먼저 궁금해요."},
+  ...montage("seoyeon-2").slice(3,4),
+  {you:"같은 그림 보고 다른 얘기하는 거 재밌네요."},
+  ...montage("seoyeon-2").slice(4)
+],
+"seoyeon-3":[
+  {you:"저 먼저 와 있어요."},
+  ...montage("seoyeon-3").slice(0,2),
+  {you:"안쪽 자리가 덜 시끄러워요."},
+  ...montage("seoyeon-3").slice(2,3),
+  {you:"오늘 하루 진짜 길었어요."},
+  ...montage("seoyeon-3").slice(3,4),
+  {you:"그래도 이렇게 보니까 좋네요."},
+  ...montage("seoyeon-3").slice(4),
+  {you:"근데 아까부터 할 말 있는 사람처럼 보여요."}
+],
+"sera-1":[
+  {you:"내가 말한 파티 들어갔어?"},
+  ...montage("sera-1").slice(0,2),
+  {you:"혼자라고 구석에만 있지 말고."},
+  ...montage("sera-1").slice(2,4),
+  {you:"한국말 들렸으면 가서 말 걸어봐."},
+  ...montage("sera-1").slice(4)
+],
+"sera-2":[
+  {you:"라운지 안쪽이야."},
+  ...montage("sera-2").slice(0,2),
+  {you:"여기, 사실 내 호텔이야."},
+  ...montage("sera-2").slice(2,3),
+  {you:"지난번 파티도 여기서 한 거고."},
+  ...montage("sera-2").slice(3,4),
+  {you:"왜, 그렇게 놀랄 일이야?"},
+  ...montage("sera-2").slice(4)
+],
+"sera-3":[
+  {you:"내일 간다면서."},
+  ...montage("sera-3").slice(0,2),
+  {you:"왜 나한테는 말 안 했어?"},
+  ...montage("sera-3").slice(2,3),
+  {you:"오늘 몇 시까지 있을 수 있어?"},
+  ...montage("sera-3").slice(3,4),
+  {you:"한국에서도 볼 건지 오늘 정하자."},
+  ...montage("sera-3").slice(4)
+],
+"haeun-1":[
+  {you:"하은이? 알지. 같은 과잖아."},
+  ...montage("haeun-1").slice(0,2),
+  {you:"너 같은 수업 들었는데 말 한 번 안 해봤어?"},
+  ...montage("haeun-1").slice(2,4),
+  {you:"지금 바로 앞에 있으면 그냥 물어봐."},
+  ...montage("haeun-1").slice(4)
+],
+"haeun-2":[
+  {you:"저 지금 서점이에요."},
+  ...montage("haeun-2").slice(0,2),
+  {you:"이 책 살까 보고 있어요."},
+  ...montage("haeun-2").slice(2,4),
+  {you:"왜 두 권이냐고요?"},
+  ...montage("haeun-2").slice(4),
+  {you:"하나는 밑줄용, 하나는 보관용이에요."}
+],
+"haeun-3":[
+  {you:"오늘도 데려다줘서 고마워요."},
+  ...montage("haeun-3").slice(0,2),
+  {you:"그냥 가지 말고 잠깐 들어올래요?"},
+  ...montage("haeun-3").slice(2,4),
+  {you:"따뜻한 거 준비해뒀어요."},
+  ...montage("haeun-3").slice(4,5),
+  {you:"오늘은 조금 오래 얘기하고 싶어요."},
+  ...montage("haeun-3").slice(5)
+],
+"somin-1":[
+  {you:"네? 저한테 말씀하신 거예요?"},
+  ...montage("somin-1").slice(0,2),
+  {you:"아, 괜찮아요."},
+  ...montage("somin-1").slice(2,4),
+  {you:"근데 저한테 왜 말 걸었어요?"},
+  ...montage("somin-1").slice(4)
+],
+"somin-2":[
+  {you:"여기요! 저 먼저 왔어요."},
+  ...montage("somin-2").slice(0,2),
+  {you:"나 오늘 너무 말 많죠."},
+  ...montage("somin-2").slice(2,4),
+  {you:"아까부터 나만 말하는 것 같아서."},
+  ...montage("somin-2").slice(4),
+  {you:"혹시 생각보다 재미없어요?"}
+],
+"somin-3":[
+  {you:"공연 끝나고 와줄래요?"},
+  ...montage("somin-3").slice(0,2),
+  {you:"오늘은 한 곡만 들려줄게요."},
+  ...montage("somin-3").slice(2,4),
+  {you:"방금 틀린 거 들었죠?"},
+  ...montage("somin-3").slice(4),
+  {you:"그래도 끝까지 들어줄 거죠?"}
+],
+"jian-1":[
+  {day:"학교 도서관"},
+  {you:"어, 여기서 보네요."},
+  ...montage("jian-1").slice(0,1),
+  {you:"자리 찾는 중이에요?"},
+  ...montage("jian-1").slice(1,2),
+  {you:"여기 하나 비었어요. 같이 앉아요."},
+  ...montage("jian-1").slice(2,3),
+  {day:"두 시간 뒤"},
+  ...montage("jian-1").slice(3,4),
+  {you:"저 이제 집중 안 되는데, 잠깐 나갈래요?"},
+  ...montage("jian-1").slice(4),
+  {you:"같이 공부한 건 오늘이 처음이네요."}
+],
+"jian-2":[
+  {you:"오늘도 같이 가네요."},
+  ...montage("jian-2").slice(0,2),
+  {you:"열차 곧 오겠어요."},
+  ...montage("jian-2").slice(2,4),
+  {you:"아까부터 할 말 있는 표정인데."},
+  ...montage("jian-2").slice(4),
+  {you:"오기 전에 말해요."}
+],
+"jian-3":[
+  {you:"미안해요. 영업시간을 잘못 봤어요."},
+  ...montage("jian-3").slice(0,2),
+  {you:"그냥 걸을래요?"},
+  ...montage("jian-3").slice(2,4),
+  {you:"계획대로 된 건 하나도 없는데…"},
+  ...montage("jian-3").slice(4),
+  {you:"이상하게 싫지는 않았어요."}
+]};
+
+COUNTERPART_PRESENTATION_MESSAGES["sera-1"]=[
+  {thought:"미국 사는 친구가 추천한 파티에 혼자 왔다."},
+  ...montage("sera-1").slice(0,1),
+  {thought:"아는 사람도 없고, 영어도 절반은 놓친다."},
+  ...montage("sera-1").slice(1,3),
+  {thought:"그런데 사람들 한가운데 있는 저 사람은 자꾸 눈에 들어온다."},
+  ...montage("sera-1").slice(3,4),
+  {thought:"잠깐. 방금 한국말 한 건가?"},
+  ...montage("sera-1").slice(4)
+];
+
+COUNTERPART_PRESENTATION_MESSAGES["somin-1"]=[
+  {thought:"옆 테이블에 혼자 앉은 사람에게 자꾸 눈이 간다."},
+  ...montage("somin-1").slice(0,2),
+  {thought:"한 시간이 지나도 안 일어난다. 나도 그렇고."},
+  ...montage("somin-1").slice(2,4),
+  {thought:"지금 놓치면 오늘로 끝이다."},
+  ...montage("somin-1").slice(4),
+  {thought:"한 마디만 걸어보자."}
+];
+
+const PRESENTATION_META={
+"sera-1":{format:"보내지 않은 속마음과 사진",room:"속마음",sub:"처음 가 본 미국 파티"},
+"haeun-3":{format:"당사자의 짧은 메시지와 사진",room:"이하은",sub:"집 앞에서 처음 이어진 대화"},
+"somin-1":{format:"보내지 않은 속마음과 사진",room:"속마음",sub:"카페 옆자리의 처음 본 사람"},
+"jian-3":{format:"지안의 짧은 메시지와 사진",room:"서지안",sub:"첫 데이트가 끝나기 직전"}
+};
+
+for(const character of STORIES){
+  for(const stage of character.stages){
+    const key=`${character.id}-${stage.n}`;
+    Object.assign(stage,FINAL_STORIES[key]);
+    Object.assign(stage,PRESENTATION_META[key]||{});
+    stage.msgs=COUNTERPART_PRESENTATION_MESSAGES[key];
+    const photoMessages=stage.msgs.filter(message=>message.photo);
+    PHOTO_CONCEPTS[key].forEach((description,index)=>photoMessages[index].photo=description);
+    const base=(stage.n-1)*4;
+    for(const message of stage.msgs){
+      if(message.db){
+        const hash=DB_IMAGE_HASHES[character.id][base+message.db-1];
+        message.src=`https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/${DB_CHARACTER_ID[character.id]}/stage_intro/${hash}/original.png`;
+      }
+    }
+    stage.photoPlan=stage.msgs.filter(message=>message.photo);
+  }
+}
+
+const pathCharacter=(location.pathname.match(/preview-stage-threads-(seoyeon|sera|haeun|somin|jian)\.html$/)||[])[1];
+const focusId=new URLSearchParams(location.search).get('character')||pathCharacter;
+const requestedStage=Math.max(1,Math.min(3,Number(new URLSearchParams(location.search).get('stage'))||1));
+const initialIndex=focusId?STORIES.findIndex(c=>c.id===focusId):0;
+const cast=document.querySelector('#cast'),tabs=document.querySelector('#stageTabs'),log=document.querySelector('#log'),spacer=document.createElement('div');spacer.className='spacer';let ci=initialIndex<0?0:initialIndex,si=requestedStage-1,shown=0,lock=false;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+function buttons(){cast.innerHTML=STORIES.map((c,i)=>({c,i})).filter(x=>!focusId||x.c.id===focusId).map(({c,i})=>`<button class="${i===ci?'on':''}" data-c="${i}">${c.name}</button>`).join('');tabs.innerHTML=STORIES[ci].stages.map((s,i)=>`<button class="${i===si?'on':''}" data-s="${i}">STAGE ${s.n} · ${s.n===1?'알아가는 중':s.n===2?'썸타는 중':'고백하기'}</button>`).join('');cast.querySelectorAll('button').forEach(b=>b.onclick=()=>{ci=+b.dataset.c;si=0;render()});tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>{si=+b.dataset.s;render()})}
+function node(m){if(m.thought){let x=document.createElement('div');x.className='msg thought';x.innerHTML=`<div class="bubble">${esc(m.thought)}</div><span class="tail">속마음</span>`;return x}if(m.narration){let x=document.createElement('div');x.className='narration';x.textContent=m.narration;return x}if(m.sys||m.day){let x=document.createElement('div');x.className=m.day?'day':'sys';x.textContent=m.day?`— ${m.day} —`:m.sys;return x}let x=document.createElement('div');x.className=`msg ${m.side || (m.me ? 'me' : 'you')}${m.old?' old':''}${m.ghost?' ghost':''}${m.strike?' strike':''}${m.typing?' typing':''}`;if(m.typing){x.innerHTML='<div class="bubble"><i></i><i></i><i></i></div>';return x}if(m.photo){const description=esc(m.photo);x.innerHTML=m.src?`<div class="photo"><div class="photo-visual actual"><img src="${esc(m.src)}" alt="${description}" loading="lazy" onerror="this.parentElement.classList.add('failed')"><span class="photo-tag">기존 DB 사진</span><div class="photo-fallback"><span>사진을 불러오지 못했습니다</span><b>(${description})</b></div></div><div class="photo-caption">${description}</div></div>`:`<div class="photo"><div class="photo-visual concept"><span>새로 필요한 사진</span><b>(${description})</b></div></div>`}else{x.innerHTML=`<div class="bubble">${esc(m.me||m.you)}</div>`}if(m.tail)x.innerHTML+=`<span class="tail">${esc(m.tail)}</span>`;return x}
+function fit(){spacer.style.height='0px';let done=shown>=current().msgs.length;spacer.style.height=`${done?55:Math.max(150,log.clientHeight+160-spacer.offsetTop)}px`}
+function reveal(){let s=current();if(shown>=s.msgs.length)return false;let x=node(s.msgs[shown++]);log.insertBefore(x,spacer);requestAnimationFrame(()=>x.classList.add('show'));if(shown>=s.msgs.length){document.querySelector('#cta').disabled=false;document.querySelector('#hint').textContent='대본을 모두 읽었습니다'}fit();return true}
+function bottom(){return log.scrollHeight-log.scrollTop-log.clientHeight<42}function pump(){if(lock||!bottom())return;lock=true;reveal();setTimeout(()=>lock=false,90)}
+function current(){return STORIES[ci].stages[si]}
+function render(){buttons();let c=STORIES[ci],s=current();document.querySelector('#code').textContent=`${c.name} · STAGE ${s.n}`;document.querySelector('#title').textContent=s.title;document.querySelector('#meta').textContent=`${s.place} · ${s.relation}`;document.querySelector('#storyGrid').innerHTML=`<div class="story-block"><span class="label">관계와 출발점</span><p>${esc(s.setup)}</p></div><div class="story-block"><span class="label">통화가 시작되기 직전</span><p>${esc(s.turn)}</p></div><div class="story-block goal"><span class="label">이번 도전 목표</span><p>${esc(s.goal)}</p></div><div class="story-block"><span class="label">전개 방식</span><p>${esc(s.format)}</p></div><div class="story-block"><span class="label">실제 통화 첫 대사 예시</span><p>${esc(s.callOpen)}</p></div>`;document.querySelector('#introPages').innerHTML=INTRO_PAGES[`${c.id}-${s.n}`].map((p,i)=>`<li><b>PAGE ${i+1}</b>${esc(p)}</li>`).join('');const usedPhotos=s.photoPlan||s.msgs.filter(message=>message.photo);const existingCount=usedPhotos.filter(photo=>photo.src).length;document.querySelector('#photos').innerHTML=usedPhotos.map((photo,i)=>`<li><b>CUT ${i+1}<br>${photo.src?'기존 사진':'신규 필요'}</b><span>(${esc(photo.photo)} 사진)</span></li>`).join('');document.querySelector('#note').textContent=`기존 DB 사진 ${existingCount}장 사용 · 새로 필요한 사진 ${usedPhotos.length-existingCount}장 · 기존 사진은 화면에서 바로 확인 가능`;document.querySelector('#avatar').textContent=s.room.slice(0,1);document.querySelector('#roomName').textContent=s.room;document.querySelector('#roomSub').textContent=s.sub;document.querySelector('#cta').textContent=s.cta;document.querySelector('#cta').disabled=true;document.querySelector('#hint').textContent='아래로 내리면 다음 메시지가 나타납니다';log.replaceChildren(spacer);shown=0;reveal();reveal();log.scrollTop=0;setTimeout(fit,50)}
+log.addEventListener('scroll',pump,{passive:true});log.addEventListener('wheel',e=>{if(e.deltaY>0)pump()},{passive:true});let ty=0;log.addEventListener('touchstart',e=>ty=e.touches[0].clientY,{passive:true});log.addEventListener('touchmove',e=>{let y=e.touches[0].clientY;if(ty-y>4)pump();ty=y},{passive:true});document.querySelector('#reset').onclick=render;document.querySelector('#downloadPage').onclick=()=>{const blob=new Blob(['<!doctype html>\n'+document.documentElement.outerHTML],{type:'text/html;charset=utf-8'});const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='stage-story-review.html';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)};render();if(new URLSearchParams(location.search).get('show')==='all'){while(reveal());}
+</script></body></html>
