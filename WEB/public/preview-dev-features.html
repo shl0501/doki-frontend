@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>dev 기능 1·4 설명</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" />
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f3f4f6;color:#17181b;font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.page{max-width:1180px;margin:auto;padding:44px 24px 72px}.eyebrow{font-size:12px;font-weight:800;letter-spacing:.12em;color:#8a5cff}.lead{margin:8px 0 32px;font-size:15px;color:#696d75}.grid{display:grid;grid-template-columns:1fr 1fr;gap:26px}.card{padding:22px;border:1px solid #dedfe3;border-radius:18px;background:white;box-shadow:0 10px 30px rgba(25,28,35,.06)}h1{margin:0;font-size:27px}h2{margin:0 0 7px;font-size:19px}.desc{margin:0 0 18px;color:#696d75;font-size:13px;line-height:1.6}.phone{position:relative;width:min(100%,390px);height:690px;margin:auto;overflow:hidden;border:8px solid #1a1b1e;border-radius:38px;background:#0d0e11;box-shadow:0 16px 44px rgba(0,0,0,.2)}.status{height:34px;padding:9px 20px;color:white;font-size:10px;position:relative;z-index:4;display:flex;justify-content:space-between}.ms{font-family:"Material Symbols Rounded";font-size:20px;line-height:1}.call video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.55)}.call-head{position:relative;z-index:2;display:flex;align-items:center;padding:8px 14px;color:white}.round{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.38);border:1px solid rgba(255,255,255,.18);color:white}.call-name{flex:1;text-align:center}.call-name b{display:block;font-size:15px}.call-name small{font-size:10px;color:rgba(255,255,255,.65)}.call-bottom{position:absolute;z-index:2;left:14px;right:14px;bottom:24px}.bubble-row{display:flex;align-items:flex-start;gap:7px;margin-bottom:13px}.bubble{flex:1;padding:12px 14px;border-radius:15px;background:rgba(0,0,0,.62);border:1px solid rgba(255,255,255,.16);color:white}.bubble b{display:block;margin-bottom:4px;font-size:11px;color:rgba(255,255,255,.67)}.bubble span{font-size:14px;line-height:1.5}.replay{width:28px;height:28px;margin-top:9px}.controls{display:flex;align-items:center;gap:7px}.controls .round{width:43px;height:43px;background:rgba(0,0,0,.55)}.controls .round.off{opacity:.52}.controls input{min-width:0;flex:1;height:43px;padding:0 15px;border:1px solid rgba(255,255,255,.2);border-radius:22px;background:rgba(0,0,0,.58);color:white}.tag{position:absolute;z-index:3;padding:6px 9px;border-radius:7px;background:#8a5cff;color:white;font-size:10px;font-weight:700}.tag-speaker{right:57px;bottom:76px}.tag-replay{right:43px;bottom:140px}.search-phone{background:#f8f9fb}.search-phone .status{color:#17181b}.searchbar{display:flex;align-items:center;gap:8px;padding:10px 15px 14px}.back{border:0;background:none}.field{height:44px;flex:1;display:flex;align-items:center;gap:9px;padding:0 14px;border:1px solid #e2e3e7;border-radius:22px;background:#eceef2;color:#737780;font-size:13px}.recents{padding:8px 18px}.recents h3{font-size:14px}.recent{height:52px;margin:10px 0;padding:0 16px;display:flex;align-items:center;justify-content:space-between;border:1px solid #e5e6ea;border-radius:14px;background:white;font-size:14px}.result{display:none;padding:82px 20px;text-align:center;color:#737780;font-size:13px;line-height:1.7}.search-actions{display:flex;gap:8px;margin:18px auto 0;width:min(100%,390px)}.search-actions button{flex:1;padding:10px;border:1px solid #dfe0e4;border-radius:9px;background:white;font-weight:650}.search-actions button.on{background:#17181b;color:white}.notice{margin-top:18px;padding:12px 14px;border-radius:10px;background:#fff8db;color:#765f00;font-size:12px;line-height:1.55}@media(max-width:850px){.grid{grid-template-columns:1fr}.page{padding:28px 14px}.phone{height:650px}}
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="eyebrow">ORIGIN/MAIN · 실제 구현 구조</div>
+    <h1>dev에만 있던 화면 두 가지</h1>
+    <p class="lead">원래 앱 전체를 복제한 것이 아니라, 해당 커밋의 JSX와 CSS가 만드는 조작 위치를 독립 화면으로 재현했습니다.</p>
+    <section class="grid">
+      <article class="card">
+        <h2>1. 통화 음소거 · 다시 듣기</h2>
+        <p class="desc">아래 볼륨 버튼은 현재 통화의 상대 음성을 끕니다. 대사 오른쪽의 다시 듣기 버튼은 해당 캐릭터 답변 음성을 한 번 더 재생합니다.</p>
+        <div class="phone call">
+          <video src="/media/login-bg.mp4" autoplay muted loop playsinline></video>
+          <div class="status"><span>9:41</span><span>5G · 78%</span></div>
+          <div class="call-head"><button class="round"><span class="ms">chevron_left</span></button><div class="call-name"><b>이서연</b><small>음성 연결됨</small></div><button class="round"><span class="ms">call_end</span></button></div>
+          <div class="call-bottom">
+            <div class="bubble-row"><div class="bubble"><b>이서연</b><span>오늘 전시에서 어떤 그림이 제일 좋았어요?</span></div><button id="replay" class="round replay" aria-label="다시 듣기"><span class="ms">replay</span></button></div>
+            <div class="controls"><button class="round"><span class="ms">closed_caption</span></button><button id="speaker" class="round" aria-label="스피커 끄기"><span class="ms">volume_up</span></button><button class="round"><span class="ms">auto_fix_high</span></button><input placeholder="하고 싶은 말을 입력해보세요" /></div>
+          </div>
+          <span class="tag tag-replay">대사 다시 듣기</span><span class="tag tag-speaker">상대 음성 켜기/끄기</span>
+        </div>
+      </article>
+      <article class="card">
+        <h2>4. 검색 화면</h2>
+        <p class="desc">검색창과 최근검색어 저장 UI만 있습니다. 서버 검색 API가 없어서 검색 결과는 항상 준비 중 안내만 표시합니다.</p>
+        <div class="phone search-phone">
+          <div class="status"><span>9:41</span><span>5G · 78%</span></div>
+          <div class="searchbar"><button class="back"><span class="ms">chevron_left</span></button><div class="field"><span class="ms">search</span><span id="queryLabel">캐릭터 이름, 세계관, 키워드</span></div></div>
+          <div id="recentPanel" class="recents"><h3>최근검색어</h3><div class="recent"><span>Vivian</span><span class="ms">close</span></div><div class="recent"><span>Iris</span><span class="ms">close</span></div><div class="recent"><span>Noir</span><span class="ms">close</span></div></div>
+          <div id="resultPanel" class="result">검색은 아직 준비 중이에요<br />탐색 탭에서 캐릭터를 둘러보세요</div>
+        </div>
+        <div class="search-actions"><button id="searchStart" class="on">검색 시작 화면</button><button id="searchResult">검색 결과 화면</button></div>
+        <p class="notice">즉, 4번은 완성된 검색 기능이 아니라 라우트와 화면만 남아 있는 미완성 기능입니다.</p>
+      </article>
+    </section>
+  </main>
+  <script>
+    const speaker=document.querySelector('#speaker');speaker.onclick=()=>{const off=speaker.classList.toggle('off');speaker.querySelector('.ms').textContent=off?'volume_off':'volume_up';speaker.ariaLabel=off?'스피커 켜기':'스피커 끄기'};
+    const replay=document.querySelector('#replay');replay.onclick=()=>{const active=replay.classList.toggle('active');replay.style.background=active?'#44c879':'rgba(0,0,0,.38)';replay.querySelector('.ms').textContent=active?'stop_circle':'replay';setTimeout(()=>{replay.classList.remove('active');replay.style.background='rgba(0,0,0,.38)';replay.querySelector('.ms').textContent='replay'},1600)};
+    const start=document.querySelector('#searchStart'),result=document.querySelector('#searchResult'),recents=document.querySelector('#recentPanel'),resultPanel=document.querySelector('#resultPanel'),query=document.querySelector('#queryLabel');
+    start.onclick=()=>{start.classList.add('on');result.classList.remove('on');recents.style.display='block';resultPanel.style.display='none';query.textContent='캐릭터 이름, 세계관, 키워드'};
+    result.onclick=()=>{result.classList.add('on');start.classList.remove('on');recents.style.display='none';resultPanel.style.display='block';query.textContent='이서연'};
+  </script>
+</body>
+</html>
