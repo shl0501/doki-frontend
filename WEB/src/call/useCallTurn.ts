@@ -362,8 +362,8 @@ export function useCallTurn({
   /* ------------------------------ 음성 ------------------------------ */
 
   /**
-   * 회선 밖에서 파일로 소리를 낸다 — 회선이 없을 때의 폴백, 그리고 저작된 첫 마디(turn 0)의
-   * 미리 만든 소리(`output_ready.audioUrl`). 파일이라 회선이 없어도 들린다.
+   * 회선 밖에서 파일로 소리를 낸다 — 회선이 없을 때 비스트리밍 턴이 주는 mp3 폴백.
+   * (저작 첫 마디의 파일 재생은 2026-09-17 에 없앴다 — 첫 마디도 회선으로 온다.)
    * 스피커가 꺼져 있어도 **틀기는 튼다** — `muted` 로만 재생한다. 재생을 건너뛰면 립싱크
    * 타이밍(`expectSoon`)까지 달라져 화면이 다르게 움직인다.
    */
@@ -479,13 +479,6 @@ export function useCallTurn({
             .map((segment) => segment.trim())
             .filter((segment) => segment.length > 0)
             .join(' ')
-          // 저작된 첫 마디는 서버가 회선으로 소리를 보내지 않는다 — 콘텐츠의 미리 만든 소리를
-          // 여기서 튼다. 일반 턴에는 이 주소가 없으므로 회선 소리와 겹칠 일이 없다.
-          if (effect.audioUrl) {
-            speak(callMediaCache.playbackUrl(effect.audioUrl))
-            // 다시 듣기는 원격 주소로 잡는다 — 캐시가 비워져도 그때 다시 받으면 된다.
-            recordTurnVoice(key, { fileUrl: effect.audioUrl, voiced: true })
-          }
           const pacer = activePacer.current
           if (!streamedThisTurn.current || pacer === null) {
             if (whole.length === 0) {
@@ -549,7 +542,6 @@ export function useCallTurn({
       removeMessages,
       revealSubtitle,
       setPresenting,
-      speak,
       speech,
       voice,
     ],
@@ -594,8 +586,7 @@ export function useCallTurn({
       )
       if (import.meta.env.DEV) console.info('[call:tts-request]', { kind: 'message', accepted: true, turnId })
       // 소리를 회선으로 보냈다면 그 턴의 조각이 원장에 남는다 — 다시 듣기의 열쇠.
-      // 파일로 이미 소리가 있었던 턴(저작 첫 마디)의 `voiced` 를 도로 내리지 않는다.
-      recordTurnVoice(key, { turnId, voiced: sentTts || (voiceTurnsRef.current[key]?.voiced ?? false) })
+      recordTurnVoice(key, { turnId, voiced: sentTts })
       if (!streamedThisTurn.current) throw new StreamError(200, 'EMPTY_STREAM')
     },
     [applyTurnEffect, characterId, recordTurnVoice, resetTurnSubtitle, voiceChannel],
@@ -723,9 +714,9 @@ export function useCallTurn({
   /**
    * 캐릭터가 먼저 말을 건다(turn 0) — iOS `loadGreetingIfNeeded`.
    *
-   * 첫 마디는 다른 턴과 같은 스트림으로 온다. 저작된 첫 마디는 `output_ready` 한 프레임에
-   * 소리 주소까지 실려 와서 `commit` 효과가 파일로 튼다. 생성 첫 마디는 일반 턴처럼 회선으로
-   * 소리가 오므로, 회선이 붙기를 최대 2초 기다려 `ttsClientId` 를 싣는다(못 붙어도 글자는 받는다).
+   * 첫 마디는 다른 턴과 같은 스트림으로 오고, 소리도 다른 턴처럼 **회선**으로 온다(저작 첫 마디는
+   * 서버가 발행해 둔 소리를 흘린다 — 2026-09-17 부터 파일 주소는 오지 않는다). 그래서 회선이 붙기를
+   * 최대 2초 기다려 `ttsClientId` 를 싣는다(못 붙으면 글자만 온다 — 다른 턴과 같은 폴백).
    * 서버가 이 기능을 꺼 뒀거나 이미 대화가 시작된 run 이면 조용히 넘어간다.
    */
   const startOpening = useCallback(
@@ -770,8 +761,7 @@ export function useCallTurn({
           },
         )
         if (import.meta.env.DEV) console.info('[call:tts-request]', { kind: 'opening', accepted: true, turnId })
-        // 저작 첫 마디는 commit 이 이미 파일 주소를 적어 뒀다 — `voiced` 를 도로 내리지 않는다.
-        recordTurnVoice(key, { turnId, voiced: sentTts || (voiceTurnsRef.current[key]?.voiced ?? false) })
+        recordTurnVoice(key, { turnId, voiced: sentTts })
       } catch {
         // 첫 마디는 없어도 통화는 된다. 화면에 오류를 띄우지 않는다.
       } finally {

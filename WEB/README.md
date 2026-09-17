@@ -287,7 +287,7 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
 첫 마디 POST /conversations/{id}/calls 성공 → 회선 최대 2s 대기
       → POST /conversations/{ref}/opening:stream
         (tts_client_id 는 회선이 붙었으면 항상 실음)
-      → 저작 첫 마디: output_ready 한 프레임(accepted 없음) + audioUrl → 파일 재생(speak)
+      → 저작 첫 마디: output_ready 한 프레임(accepted 없음), 소리는 회선으로(서버가 발행본을 흘린다)
       → 생성 첫 마디: 일반 턴과 같은 accepted → draft → output_ready, 소리는 회선으로
 
 턴    send() → stopSpeech()(끼어들기: setMuted(true) + POST /gateway/api/session/{sid}/flush + noteRemaining(0))
@@ -519,7 +519,7 @@ Bearer 로 받아(`apiFetchBlob`) Blob → objectURL → 파트마다 `<audio>` 
 - 채팅 "안녕" 전송 → 7~12초 후 분할 버블(60초 타임아웃 미발동), 잠금 사진 블러
 - 통화 진입: Network 에 `characters/{id}`(no-cache) → `call-clips` → `special-clips` 직렬, 연결 화면에서
   `gateway/api/config` → `session` 200, `chrome://webrtc-internals` 에서 connected + inbound audio
-- 첫 마디가 `opening:stream` 으로 오고(저작본은 `output_ready` 한 프레임), 그 `audioUrl` 을 파일로 재생
+- 첫 마디가 `opening:stream` 으로 오고(저작본은 `output_ready` 한 프레임), 소리는 회선으로 온다(2026-09-17 부터 `audioUrl` 없음)
 - 자막이 **글자 단위·문장별 버블**로 흐르고, 응답 중 전송하면 즉시 소리가 끊기며 `session/{id}/flush` 200
 - `/bridge` 요청 0건, 200ms 마다 `gateway/api/sessions` 폴링, OFF 엣지에 speaking 클립 컷
 - `docker compose stop` 으로 gateway 중단 → 다음 턴이 `audio_url` mp3 폴백으로; 다시 올리면 8초 안에
