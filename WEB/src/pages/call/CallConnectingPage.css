@@ -4,7 +4,7 @@
 .connecting__portrait { display: grid; place-items: center; justify-self: end; width: min(100%, 370px); max-height: calc(100dvh - 170px); aspect-ratio: 4 / 5; overflow: hidden; background: var(--surface); color: var(--secondary-text); }
 .connecting__portrait img { width: 100%; height: 100%; object-fit: cover; }
 .connecting__details { min-width: 0; }
-.connecting__eyebrow { margin-bottom: 18px; color: var(--romance-soft); font-size: 10px; font-weight: 800; letter-spacing: .16em; }
+.connecting__eyebrow { margin-bottom: 18px; color: var(--romance-soft); font-size: 12px; font-weight: 800; letter-spacing: .16em; }
 .connecting__name { font-size: clamp(32px, 5vw, 52px); line-height: 1.2; font-weight: 550; letter-spacing: -.055em; }
 .connecting__stage { display: block; margin-top: 14px; font-size: 13px; color: var(--secondary-text); }
 .connecting__progress { width: min(260px, 100%); height: 2px; margin-block: 34px 20px; overflow: hidden; background: var(--border); }

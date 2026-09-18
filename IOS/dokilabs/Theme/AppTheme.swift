@@ -8,25 +8,26 @@ enum AppTheme {
     static let border = Color(red: 0.910, green: 0.929, blue: 0.941) // #e8edf0
     static let mutedFill = Color(red: 0.969, green: 0.973, blue: 0.980) // #f7f8fa
     static let accentBlue = Color(red: 0.141, green: 0.471, blue: 1.0) // #2478FF
-    // 통화 CTA — 쿨 그레이·블루 팔레트와 맞는 청록-에메랄드 톤
+    // 성공·권한 허용처럼 상태 자체가 긍정임을 알릴 때만 쓰는 초록.
+    // 통화·채팅의 일반 CTA에는 관계 프라이머리(romancePink)를 쓴다.
     static let callGreen = Color(red: 0.20, green: 0.66, blue: 0.52) // #33A885
     static let callGreenDark = Color(red: 0.15, green: 0.54, blue: 0.43) // #268A6E
     static let callViolet = Color(red: 0.52, green: 0.40, blue: 0.94) // #8566F0
     static let callVioletDark = Color(red: 0.42, green: 0.32, blue: 0.82) // #6B52D1
     /// 관계를 나타내는 분홍. 여자친구 뱃지와 프로필 버튼이 같이 쓴다.
     static let romancePink = Color(red: 1.0, green: 0.34, blue: 0.54) // #FF578A
-    /// 사람에게 가는 버튼의 색. 뱃지의 분홍을 한 톤 눕힌 장미빛이다.
-    ///
-    /// 뱃지처럼 쨍한 분홍을 넓은 면에 그대로 칠하면 영상보다 버튼이 먼저 눈에
-    /// 들어온다. 작은 뱃지에서 괜찮던 채도가 버튼 크기에서는 과하다.
-    static let romanceRose = Color(red: 0.76, green: 0.38, blue: 0.50) // #C26180
-    static let romancePinkDark = Color(red: 0.84, green: 0.19, blue: 0.42) // #D6306B
+    /// 기존 이름을 쓰는 화면도 한 프라이머리를 보도록 둔 호환 별칭.
+    static let romanceRose = romancePink
+    static let romancePinkDark = Color(red: 0.91, green: 0.22, blue: 0.44) // #E83870
+    static let romancePinkSoft = Color(red: 1.0, green: 0.90, blue: 0.93) // #FFE6EE
     static let urgentRed = Color(red: 0.420, green: 0.071, blue: 0.075) // #6b1213
     static let hangUpRed = Color(red: 1.0, green: 0.231, blue: 0.188) // #FF3B30
 
     static var callButtonGradient: LinearGradient {
         LinearGradient(
-            colors: [callGreen, callGreenDark],
+            // 일반 버튼은 그라데이션을 쓰지 않는다. 기존 호출부를 깨지 않으면서
+            // 단색 프라이머리로 보이도록 같은 색을 양 끝에 둔다.
+            colors: [romancePink, romancePink],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )

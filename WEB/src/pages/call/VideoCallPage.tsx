@@ -773,6 +773,12 @@ export default function VideoCallPage() {
           <span className={'videocall__connection' + (callState === 'ready' && isConnected ? ' is-connected' : '')} role="status">
             <i aria-hidden="true" />{connectionLabel}
           </span>
+          {isConnected && (
+            <span className={'videocall__mic-status' + (micMuted || !voice.hasMicrophone ? ' is-muted' : '')} aria-live="polite">
+              <Icon name={micMuted || !voice.hasMicrophone ? 'mic_off' : isDictating ? 'graphic_eq' : 'mic'} size={13} filled />
+              {micMuted || !voice.hasMicrophone ? '마이크 꺼짐' : isDictating ? '음성 인식 중' : '마이크 켜짐 · 자동 감지'}
+            </span>
+          )}
         </div>
         {!isGirlfriend && (
           <div className="videocall__mission">
@@ -946,12 +952,12 @@ export default function VideoCallPage() {
 
         <div className="videocall__toolbar">
           <div className="videocall__tools" role="group" aria-label="통화 도구">
-            <button type="button" className="videocall__tool" aria-label={showSubtitle ? '자막 끄기' : '자막 켜기'} aria-pressed={showSubtitle} onClick={() => setShowSubtitle((value) => !value)}>
+            <button type="button" className="videocall__tool pressable" aria-label={showSubtitle ? '자막 끄기' : '자막 켜기'} aria-pressed={showSubtitle} onClick={() => setShowSubtitle((value) => !value)}>
               <Icon name="closed_caption" size={21} filled={showSubtitle} /><span>자막</span>
             </button>
             <button
               type="button"
-              className={'videocall__tool videocall__tool--mic' + (!micMuted && voice.hasMicrophone ? ' is-on' : '') + (isDictating ? ' is-dictating' : '')}
+              className={'videocall__tool videocall__tool--mic pressable' + (!micMuted && voice.hasMicrophone ? ' is-on' : '') + (isDictating ? ' is-dictating' : '')}
               aria-label={micMuted ? '마이크 켜기' : '마이크 끄기'}
               disabled={!isConnected || !voice.hasMicrophone || turnsExhausted}
               onClick={() => {
@@ -964,7 +970,7 @@ export default function VideoCallPage() {
             </button>
             <button
               type="button"
-              className={'videocall__tool' + (speakerOn ? '' : ' is-off')}
+              className={'videocall__tool pressable' + (speakerOn ? '' : ' is-off')}
               aria-label={speakerOn ? '스피커 끄기' : '스피커 켜기'}
               onClick={() => setSpeakerOn((value) => !value)}
             >

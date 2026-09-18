@@ -98,7 +98,7 @@
     display: block;
     margin-bottom: 6px;
     color: var(--romance-soft);
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 900;
     letter-spacing: 0.14em;
   }
@@ -151,7 +151,7 @@
 
   .shorts-grid__header span {
     color: var(--romance-soft);
-    font-size: 9px;
+    font-size: 12px;
     font-weight: 900;
     letter-spacing: 0.14em;
   }
@@ -162,7 +162,7 @@
 
   .shorts-grid__header p {
     color: var(--secondary-text);
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .shorts-grid__columns {

@@ -120,7 +120,7 @@
   padding: 0 8px;
   border-radius: var(--r-pill);
   background: var(--romance);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   flex: none;
 }
@@ -273,7 +273,7 @@
   height: 30px;
   margin-top: 5px;
   color: rgba(255, 255, 255, 0.78);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
   text-shadow: 0 1px 5px rgba(0, 0, 0, 0.7);
@@ -319,36 +319,58 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
 
 .stage-ladder__line {
   position: absolute;
-  top: 7px;
-  left: calc(50% + 12px);
-  right: calc(-50% + 12px);
-  height: 2px;
+  top: 13px;
+  left: calc(50% + 18px);
+  right: calc(-50% + 18px);
+  height: 3px;
+  background: repeating-linear-gradient(90deg, rgba(255,255,255,.18) 0 3px, transparent 3px 9px);
+}
+
+.stage-ladder__line.is-on {
+  background: repeating-linear-gradient(90deg, var(--romance) 0 3px, transparent 3px 9px);
 }
 
 .stage-ladder__dot {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.18);
   z-index: 1;
 }
 
 .stage-ladder__dot.is-on {
-  background: var(--call-green);
+  background: var(--romance);
+  border-color: var(--romance);
+}
+
+.stage-ladder__dot.is-current {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  box-shadow: 0 0 12px rgba(255, 87, 137, 0.45);
+}
+
+.stage-ladder__dot strong {
+  color: rgba(255,255,255,.62);
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.stage-ladder__dot.is-on strong {
+  color: #fff;
 }
 
 .stage-ladder__label {
-  font-size: 10px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.55);
+  font-size: 12px;
+  font-weight: 650;
+  color: rgba(255, 255, 255, 0.62);
 }
 
 .stage-ladder__label.is-on {
@@ -400,7 +422,7 @@
   line-height: 19px;
   border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.1);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -612,7 +634,7 @@
   gap: 8px;
   font-size: 13px;
   font-weight: 700;
-  color: var(--call-green);
+  color: var(--romance);
 }
 
 .flipcard__intro-body {
@@ -634,7 +656,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.5);
 }
 
@@ -776,10 +798,10 @@
   padding: 0 11px;
   border: 1px solid rgba(255, 255, 255, 0.24);
   border-radius: var(--r-pill);
-  background: rgba(204, 54, 107, 0.82);
+  background: var(--romance);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 750;
   backdrop-filter: blur(10px);
 }
@@ -804,7 +826,7 @@
 .profile__eyebrow {
   margin-bottom: 5px;
   color: rgba(255, 255, 255, 0.38);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.17em;
 }
@@ -943,7 +965,7 @@
 .profile__call-copy small {
   overflow: hidden;
   color: rgba(255, 255, 255, 0.43);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 550;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -969,7 +991,7 @@
 }
 
 .profile__call-card .stage-ladder__label {
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .profile__call-cta,
@@ -1007,7 +1029,7 @@
   height: 27px;
   padding: 0 9px;
   background: rgba(0, 0, 0, 0.18);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .profile__recommended {
@@ -1216,13 +1238,13 @@
 .profile__page-subtitle {
   margin-top: 7px;
   color: var(--secondary-text);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .profile__eyebrow {
   margin: 0;
   color: var(--romance-soft);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 900;
   letter-spacing: 0.16em;
 }
@@ -1362,7 +1384,7 @@
   border-radius: 5px;
   background: var(--surface);
   color: var(--primary-text);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 750;
   white-space: nowrap;
 }
@@ -1411,7 +1433,8 @@
 }
 
 .stage-ladder__dot.is-on {
-  border-color: var(--call-green);
+  border-color: var(--romance);
+  background: var(--romance);
 }
 
 .stage-ladder__label {
@@ -1422,6 +1445,14 @@
   color: var(--primary-text);
 }
 
+.stage-ladder__dot strong {
+  color: var(--secondary-text);
+}
+
+.stage-ladder__dot.is-on strong {
+  color: #fff;
+}
+
 .profile__call-cta,
 .profile__call-card:not(.is-gf) .profile__call-cta {
   height: 58px;
@@ -1429,7 +1460,7 @@
   padding: 0 14px;
   border: 0;
   border-radius: 5px;
-  background: linear-gradient(110deg, #d94475, #a653bf);
+  background: var(--romance);
   box-shadow: none;
   color: #fff;
 }

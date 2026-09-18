@@ -274,7 +274,7 @@ export default function ProfilePage() {
               {!isGirlfriend && <StageLadder stage={stage} />}
               <button
                 type="button"
-                className="profile__call-cta"
+                className="profile__call-cta pressable"
                 disabled={!callEnabled}
                 onClick={() => void openVideoCall(navigate, characterId)}
               >
@@ -492,28 +492,16 @@ function StageLadder({ stage }: { stage: number | null }) {
         const step = offset + 1
         const reached = step <= current
         const completed = step < current
+        const isCurrent = step === current
         return (
           <div key={label} className="stage-ladder__step">
             {step < STAGE_NAMES.length && (
               <span
-                className="stage-ladder__line"
-                style={{
-                  background: step < current ? 'var(--call-green)' : 'var(--border)',
-                }}
+                className={`stage-ladder__line${step < current ? ' is-on' : ''}`}
               />
             )}
-            <span className={`stage-ladder__dot${reached ? ' is-on' : ''}`}>
-              {step === 3 ? (
-                <Icon
-                  name="chat_bubble"
-                  size={8}
-                  filled
-                  bold
-                  color={reached ? '#fff' : 'var(--secondary-text)'}
-                />
-              ) : completed ? (
-                <Icon name="check" size={9} bold color="#fff" />
-              ) : null}
+            <span className={`stage-ladder__dot${reached ? ' is-on' : ''}${isCurrent ? ' is-current' : ''}`}>
+              {completed ? <Icon name="check" size={11} bold color="#fff" /> : <strong>{step}</strong>}
             </span>
             <span className={`stage-ladder__label${reached ? ' is-on' : ''}`}>{label}</span>
           </div>

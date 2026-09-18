@@ -47,7 +47,7 @@ struct SwipeView: View {
                 .overlay { Circle().stroke(.white.opacity(0.35), lineWidth: 1.5) }
                 .shadow(color: isLiked ? Self.romance.opacity(0.5) : .clear, radius: 8)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SpringPressButtonStyle(pressedScale: 0.92))
     }
 
     /// 더블탭은 '좋아요 켜기'만 한다. 실수로 두 번 눌러 취소되면 억울하다.
@@ -325,16 +325,7 @@ struct SwipeView: View {
         VStack(alignment: .leading, spacing: 10) {
             // 관계는 이름보다 먼저 읽혀야 한다.
             if isGirlfriend {
-                HStack(spacing: 4) {
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 9, weight: .bold))
-                    Text("여자친구")
-                        .font(.app(11, weight: .bold))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 9)
-                .frame(height: 22)
-                .background(AppTheme.romanceRose, in: Capsule())
+                AppTagChip(text: "여자친구", systemImage: "heart.fill", style: .accent)
             }
 
             // 좋아요를 이름 줄 오른쪽 끝에 앉힌다. 예전에는 판 위에 따로 띄워 두어
@@ -362,12 +353,7 @@ struct SwipeView: View {
             if let card = currentRemote, !card.displayTags.isEmpty {
                 HStack(spacing: 6) {
                     ForEach(card.displayTags.prefix(4), id: \.self) { tag in
-                        Text("#\(tag)")
-                            .font(.app(11, weight: .medium))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4)
-                            .background(.white.opacity(0.16), in: Capsule())
+                        AppTagChip(text: "#\(tag)")
                     }
                 }
             }
@@ -407,9 +393,14 @@ struct SwipeView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 46)
                 // 준비 안 된 캐릭터는 눌리지 않게 눕힌다.
-                .background(callEnabled ? AppTheme.romanceRose : .white.opacity(0.1), in: Capsule())
+                .background(callEnabled ? AppTheme.romancePink : .white.opacity(0.1), in: Capsule())
+                .shadow(
+                    color: callEnabled ? AppTheme.romancePink.opacity(0.28) : .clear,
+                    radius: 10,
+                    y: 4
+                )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SpringPressButtonStyle())
             .disabled(!callEnabled)
 
             // 프로필은 통화로 가기 전에 들르는 곳이라 속을 비우고 테두리만 남긴다.
@@ -428,7 +419,7 @@ struct SwipeView: View {
                     // 속이 투명한 버튼은 글자에만 탭이 먹는다 — 캡슐 전체를 히트 영역으로.
                     .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SpringPressButtonStyle())
         }
     }
 

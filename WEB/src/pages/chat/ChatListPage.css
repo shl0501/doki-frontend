@@ -1,14 +1,14 @@
 /* 통화 라이브러리 — 카드 외곽 대신 인물 사진, 타이포, 구분선으로 구성한다. */
 .chat-list { min-height: 100%; padding: 42px clamp(28px, 5vw, 64px) 64px; background: var(--background); color: var(--primary-text); }
 .call-hub__header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-bottom: 36px; }
-.call-hub__eyebrow { margin-bottom: 12px; color: var(--romance-soft); font-size: 10px; font-weight: 800; letter-spacing: .16em; }
+.call-hub__eyebrow { margin-bottom: 12px; color: var(--romance-soft); font-size: 12px; font-weight: 800; letter-spacing: .16em; }
 .call-hub__header h1 { font-size: clamp(36px, 4vw, 52px); line-height: 1.1; font-weight: 550; letter-spacing: -.055em; }
 .call-hub__description { margin-top: 16px; color: var(--secondary-text); font-size: 14px; line-height: 1.7; }
 .call-hub__explore { display: inline-flex; flex: none; align-items: center; gap: 12px; min-height: 44px; font-size: 13px; font-weight: 650; }
 .call-hub__toolbar { display: flex; align-items: stretch; justify-content: space-between; gap: 16px; border-block: 1px solid var(--border); }
 .call-hub__filters { display: flex; gap: 28px; }
 .call-hub__filter { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 58px; color: var(--secondary-text); font-size: 14px; white-space: nowrap; }
-.call-hub__filter span { font-size: 11px; font-variant-numeric: tabular-nums; }
+.call-hub__filter span { font-size: 12px; font-variant-numeric: tabular-nums; }
 .call-hub__filter.is-active { color: var(--primary-text); font-weight: 650; }
 .call-hub__filter.is-active::after { position: absolute; content: ''; right: 0; bottom: -1px; left: 0; height: 2px; background: var(--primary-text); }
 .call-hub__refresh { display: inline-flex; align-items: center; gap: 8px; min-width: 40px; justify-content: center; color: var(--secondary-text); font-size: 12px; }
@@ -20,10 +20,15 @@
 .call-contact__portrait { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 2px; background: var(--muted-fill); color: var(--secondary-text); }
 .call-contact__portrait > img { width: 100%; height: 100%; object-fit: cover; transition: transform .35s ease; }
 .call-contact__portrait:hover > img { transform: scale(1.025); }
-.call-contact__portrait-hint { position: absolute; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: space-between; padding: 30px 16px 16px; background: linear-gradient(transparent, rgba(0,0,0,.6)); color: #fff; font-size: 11px; }
-.call-contact__meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 18px; color: var(--secondary-text); font-size: 11px; }
-.call-contact__meta .is-girlfriend { color: var(--romance-soft); }
-.call-contact__meta time { font-size: 10px; }
+.call-contact__portrait-hint { position: absolute; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: space-between; padding: 30px 16px 16px; background: linear-gradient(transparent, rgba(0,0,0,.6)); color: #fff; font-size: 12px; }
+.call-contact__meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 18px; color: var(--secondary-text); font-size: 12px; }
+.call-contact__relationship { display: inline-flex; align-items: center; gap: 7px; min-height: 26px; padding: 0 9px; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--muted-fill); color: var(--primary-text); font-size: 12px; }
+.call-contact__relationship strong { font-weight: 700; }
+.call-contact__relationship.is-girlfriend { border-color: color-mix(in srgb, var(--romance) 30%, var(--border)); color: var(--romance-pink-dark); }
+.call-contact__relationship-dots { display: inline-flex; align-items: center; gap: 4px; }
+.call-contact__relationship-dots i { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--secondary-text) 30%, transparent); }
+.call-contact__relationship-dots i.is-on { background: var(--romance); }
+.call-contact__meta time { font-size: 12px; }
 .call-contact__name { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; text-align: left; }
 .call-contact__name h2 { overflow: hidden; text-overflow: ellipsis; font-size: 26px; font-weight: 550; letter-spacing: -.045em; white-space: nowrap; }
 .call-contact__name > .ms { flex: none; color: var(--secondary-text); }

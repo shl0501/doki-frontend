@@ -23,7 +23,7 @@ export function BottomTabBar({ floating = false }: { floating?: boolean } = {}) 
             <button
               key={tab.id}
               type="button"
-              className="tabbar__item"
+              className="tabbar__item pressable"
               aria-current={active ? 'page' : undefined}
               onClick={() => navigate(tab.path)}
             >
@@ -33,7 +33,7 @@ export function BottomTabBar({ floating = false }: { floating?: boolean } = {}) 
               >
                 <Icon
                   name={tab.icon}
-                  size={17}
+                  size={22}
                   filled={active}
                   color={active ? '#fff' : 'var(--secondary-text)'}
                 />

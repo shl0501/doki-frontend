@@ -1,0 +1,1594 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DOKI iOS UI Refresh · Before / After</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --page: #f3f1f3;
+      --ink: #211a1e;
+      --muted: #776e73;
+      --line: #ded9dc;
+      --pink: #ff578a;
+      --pink-dark: #e83870;
+      --pink-soft: #ffe6ee;
+      --old-rose: #c26180;
+      --old-green: #33a885;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Pretendard", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 14% 0%, rgba(255, 87, 138, .09), transparent 31rem),
+        radial-gradient(circle at 94% 18%, rgba(153, 105, 255, .06), transparent 28rem),
+        var(--page);
+    }
+
+    button { font: inherit; }
+
+    .page {
+      width: min(1320px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 28px 0 54px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    .eyebrow {
+      margin: 0 0 7px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: .14em;
+      color: var(--pink-dark);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(26px, 3vw, 42px);
+      line-height: 1.04;
+      letter-spacing: -.045em;
+    }
+
+    .lede {
+      max-width: 660px;
+      margin: 10px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .screen-tabs {
+      flex: 0 0 auto;
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      border: 1px solid rgba(35, 25, 30, .09);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, .76);
+      box-shadow: 0 8px 24px rgba(36, 20, 28, .06);
+      overflow-x: auto;
+    }
+
+    .screen-tab {
+      border: 0;
+      border-radius: 10px;
+      padding: 9px 13px;
+      color: #766a70;
+      background: transparent;
+      font-size: 13px;
+      font-weight: 750;
+      cursor: pointer;
+    }
+
+    .screen-tab.active {
+      color: #fff;
+      background: #221b1f;
+      box-shadow: 0 5px 12px rgba(30, 21, 26, .16);
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 250px;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .compare {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(310px, 390px));
+      justify-content: center;
+      gap: clamp(18px, 3vw, 38px);
+      padding: 22px;
+      border: 1px solid rgba(35, 25, 30, .08);
+      border-radius: 28px;
+      background: rgba(255, 255, 255, .62);
+      box-shadow: 0 22px 60px rgba(42, 27, 35, .07);
+      backdrop-filter: blur(18px);
+    }
+
+    .variant-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0 2px 10px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .variant-label .state {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .variant-label .state::before {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #aaa1a6;
+      content: "";
+    }
+
+    .after-wrap .variant-label .state::before {
+      background: var(--pink);
+      box-shadow: 0 0 0 4px rgba(255, 87, 138, .12);
+    }
+
+    .variant-label small {
+      color: #958b90;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .phone {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 390 / 844;
+      overflow: hidden;
+      border: 7px solid #161316;
+      border-radius: 46px;
+      background: #070708;
+      box-shadow:
+        0 28px 55px rgba(27, 17, 22, .23),
+        inset 0 0 0 1px rgba(255, 255, 255, .12);
+      isolation: isolate;
+    }
+
+    .dynamic-island {
+      position: absolute;
+      z-index: 20;
+      top: 9px;
+      left: 50%;
+      width: 92px;
+      height: 25px;
+      transform: translateX(-50%);
+      border-radius: 20px;
+      background: #060506;
+    }
+
+    .statusbar {
+      position: absolute;
+      z-index: 19;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 45px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 22px;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 780;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, .55);
+    }
+
+    .status-icons {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+    }
+
+    .screen {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+
+    .screen[hidden] { display: none; }
+
+    .hero-photo {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 57% center;
+      transform: scale(1.025);
+    }
+
+    .photo-shade {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to top, rgba(6, 4, 5, .96) 0%, rgba(7, 5, 6, .58) 25%, rgba(0, 0, 0, .06) 58%);
+      pointer-events: none;
+    }
+
+    .explore-copy {
+      position: absolute;
+      z-index: 4;
+      left: 17px;
+      right: 17px;
+      bottom: 83px;
+      color: #fff;
+    }
+
+    .relation-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 23px;
+      margin-bottom: 8px;
+      padding: 0 9px;
+      border-radius: 99px;
+      background: var(--old-rose);
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .after .relation-pill {
+      background: var(--pink);
+      box-shadow: 0 6px 18px rgba(255, 61, 124, .28);
+      font-size: 12px;
+    }
+
+    .name-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .name-row h2 {
+      margin: 0;
+      font-size: 25px;
+      letter-spacing: -.035em;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, .5);
+    }
+
+    .meta {
+      overflow: hidden;
+      color: rgba(255, 255, 255, .74);
+      font-size: 11px;
+      font-weight: 650;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .like {
+      flex: 0 0 auto;
+      width: 42px;
+      height: 42px;
+      margin-left: auto;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(255, 255, 255, .38);
+      border-radius: 50%;
+      color: #fff;
+      background: rgba(0, 0, 0, .3);
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: transform .18s ease;
+    }
+
+    .like svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; }
+    .like.liked { color: var(--pink); }
+    .like.liked svg { fill: currentColor; }
+
+    .after .like {
+      width: 44px;
+      height: 44px;
+      border-color: rgba(255, 255, 255, .5);
+      background: rgba(24, 15, 20, .48);
+    }
+
+    .after .meta { font-size: 12px; }
+
+    .like.pop { animation: heart-pop .46s cubic-bezier(.2, .95, .25, 1.4); }
+
+    .heart-particle {
+      position: absolute;
+      z-index: 18;
+      right: 23px;
+      bottom: 215px;
+      color: var(--pink);
+      font-size: 18px;
+      pointer-events: none;
+      animation: float-heart .75s ease-out forwards;
+    }
+
+    .tags {
+      display: flex;
+      gap: 5px;
+      margin: 9px 0 10px;
+      overflow: hidden;
+    }
+
+    .tag {
+      flex: 0 0 auto;
+      padding: 4px 8px;
+      border-radius: 99px;
+      color: #fff;
+      background: rgba(255, 255, 255, .16);
+      font-size: 10px;
+      font-weight: 650;
+      white-space: nowrap;
+    }
+
+    .after .tag {
+      padding: 5px 9px;
+      border: 1px solid rgba(255, 255, 255, .22);
+      color: #fff;
+      background: rgba(29, 19, 24, .68);
+      font-size: 12px;
+      font-weight: 720;
+      backdrop-filter: blur(11px);
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 80px;
+      gap: 7px;
+    }
+
+    .primary-action,
+    .secondary-action {
+      height: 45px;
+      border: 0;
+      border-radius: 99px;
+      color: #fff;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .primary-action {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      background: var(--old-rose);
+      font-size: 14px;
+    }
+
+    .primary-action svg { width: 15px; height: 15px; fill: currentColor; }
+
+    .secondary-action {
+      border: 1px solid rgba(255, 255, 255, .46);
+      background: rgba(0, 0, 0, .08);
+      font-size: 12px;
+    }
+
+    .after .primary-action {
+      height: 48px;
+      background: var(--pink);
+      box-shadow: 0 9px 24px rgba(255, 52, 119, .32), inset 0 1px 0 rgba(255, 255, 255, .25);
+      font-size: 15px;
+      transition: transform .18s cubic-bezier(.2, .9, .25, 1.4), filter .18s;
+    }
+
+    .after .primary-action:active,
+    .after .secondary-action:active,
+    .after .nav-item:active { transform: scale(.96); }
+
+    .after .secondary-action { height: 48px; font-size: 13px; backdrop-filter: blur(8px); }
+
+    .bottom-nav {
+      position: absolute;
+      z-index: 10;
+      left: 14px;
+      right: 14px;
+      bottom: 7px;
+      height: 65px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 5px 8px 3px;
+      border: 1px solid #e8edf0;
+      border-radius: 18px;
+      background: #fff;
+      box-shadow: 0 5px 16px rgba(0, 0, 0, .1);
+    }
+
+    .nav-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      border: 0;
+      color: #7c8590;
+      background: transparent;
+      font-size: 7px;
+      font-weight: 750;
+      cursor: pointer;
+    }
+
+    .nav-item svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+    .nav-item.active { color: #07080a; }
+    .nav-item.chat.active { color: var(--old-green); }
+
+    .nav-icon-box {
+      width: 33px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+      border-radius: 9px;
+    }
+
+    .nav-item.active .nav-icon-box { color: #fff; background: #07080a; }
+    .nav-item.chat.active .nav-icon-box { background: var(--old-green); }
+
+    .after .bottom-nav {
+      left: 12px;
+      right: 12px;
+      bottom: 8px;
+      height: 73px;
+      padding: 6px 9px 5px;
+      border-color: rgba(255, 255, 255, .72);
+      border-radius: 23px;
+      background: rgba(255, 250, 252, .94);
+      box-shadow: 0 12px 30px rgba(39, 21, 30, .18);
+      backdrop-filter: blur(18px);
+    }
+
+    .after .nav-item {
+      gap: 3px;
+      color: #93878d;
+      font-size: 11px;
+      font-weight: 720;
+      transition: transform .18s ease, color .18s ease;
+    }
+
+    .after .nav-item svg { width: 22px; height: 22px; stroke-width: 1.9; }
+    .after .nav-icon-box { width: 38px; height: 29px; border-radius: 11px; }
+    .after .nav-item.active,
+    .after .nav-item.chat.active { color: var(--pink-dark); }
+    .after .nav-item.active .nav-icon-box,
+    .after .nav-item.chat.active .nav-icon-box { color: #fff; background: var(--pink); }
+
+    /* Chat / tab hierarchy comparison */
+    .inbox-screen {
+      padding: 56px 16px 84px;
+      color: #242024;
+      background: #f8f9fb;
+    }
+
+    .inbox-screen::before {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 45px;
+      background: #211b1f;
+      content: "";
+    }
+
+    .inbox-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+
+    .inbox-header h2 {
+      margin: 2px 0 0;
+      font-size: 25px;
+      letter-spacing: -.04em;
+    }
+
+    .inbox-kicker {
+      margin: 0;
+      color: #7c8590;
+      font-size: 9px;
+      font-weight: 750;
+    }
+
+    .inbox-setting {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border: 1px solid #e2e4e7;
+      border-radius: 50%;
+      color: #6e747c;
+      background: #fff;
+      font-size: 14px;
+    }
+
+    .call-sheet {
+      overflow: hidden;
+      margin-bottom: 17px;
+      border: 1px solid #e8e9ec;
+      border-radius: 21px;
+      background: #fff;
+      box-shadow: 0 10px 26px rgba(31, 34, 40, .07);
+    }
+
+    .call-cover {
+      position: relative;
+      height: 160px;
+      overflow: hidden;
+    }
+
+    .call-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 55% 45%;
+    }
+
+    .call-cover::after {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to top, rgba(20, 15, 18, .72), transparent 68%);
+      content: "";
+    }
+
+    .online-pill {
+      position: absolute;
+      z-index: 1;
+      left: 12px;
+      bottom: 11px;
+      padding: 4px 8px;
+      border-radius: 99px;
+      color: #fff;
+      background: var(--old-green);
+      font-size: 9px;
+      font-weight: 800;
+    }
+
+    .call-body { padding: 13px; }
+
+    .call-title-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .call-title-row h3 { margin: 0; font-size: 16px; }
+    .call-title-row span { color: #8a929b; font-size: 9px; font-weight: 700; }
+    .call-body p { margin: 5px 0 11px; color: #747b84; font-size: 10px; line-height: 1.45; }
+
+    .call-button {
+      width: 100%;
+      height: 42px;
+      border: 0;
+      border-radius: 13px;
+      color: #fff;
+      background: var(--old-green);
+      font-size: 13px;
+      font-weight: 820;
+      cursor: pointer;
+    }
+
+    .section-label {
+      display: flex;
+      justify-content: space-between;
+      margin: 0 2px 8px;
+      color: #858b93;
+      font-size: 9px;
+      font-weight: 750;
+    }
+
+    .message-row {
+      display: grid;
+      grid-template-columns: 42px 1fr auto;
+      align-items: center;
+      gap: 9px;
+      padding: 10px;
+      border: 1px solid #ececef;
+      border-radius: 15px;
+      background: #fff;
+    }
+
+    .message-row img { width: 42px; height: 42px; border-radius: 14px; object-fit: cover; }
+    .message-row strong { display: block; margin-bottom: 3px; font-size: 12px; }
+    .message-row p { overflow: hidden; margin: 0; color: #7c8590; font-size: 9px; white-space: nowrap; text-overflow: ellipsis; }
+    .message-row time { color: #a4a9af; font-size: 8px; }
+
+    .after .inbox-screen { background: #fff7fa; }
+    .after .inbox-screen::before { background: #291d23; }
+    .after .inbox-kicker { color: var(--pink-dark); font-size: 12px; }
+    .after .inbox-setting { width: 40px; height: 40px; border-color: #ffd5e2; color: var(--pink-dark); background: var(--pink-soft); font-size: 17px; }
+    .after .call-sheet { border-color: #ffdce7; box-shadow: 0 13px 30px rgba(132, 38, 72, .11); }
+    .after .online-pill { padding: 5px 9px; background: var(--pink); font-size: 12px; }
+    .after .call-title-row h3 { font-size: 18px; }
+    .after .call-title-row span { color: var(--pink-dark); font-size: 12px; }
+    .after .call-body p { color: #71666b; font-size: 12px; }
+    .after .call-button {
+      height: 47px;
+      border-radius: 15px;
+      background: var(--pink);
+      box-shadow: 0 8px 20px rgba(255, 61, 124, .24);
+      font-size: 15px;
+      transition: transform .18s cubic-bezier(.2, .9, .25, 1.4), background .18s;
+    }
+    .after .call-button:active { transform: scale(.97); background: var(--pink-dark); }
+    .after .section-label { color: #8a767f; font-size: 12px; }
+    .after .message-row { padding: 11px; border-color: #f3dce5; }
+    .after .message-row strong { font-size: 14px; }
+    .after .message-row p { color: #776a70; font-size: 12px; }
+    .after .message-row time { font-size: 12px; }
+
+    /* Video call controls / voice state */
+    .video-call-screen { background: #080708; }
+    .video-call-screen .hero-photo { object-position: 54% center; }
+
+    .call-video-shade {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to bottom, rgba(0, 0, 0, .5), transparent 26%, transparent 58%, rgba(0, 0, 0, .8));
+    }
+
+    .call-topbar {
+      position: absolute;
+      z-index: 4;
+      top: 48px;
+      left: 12px;
+      right: 12px;
+      display: grid;
+      grid-template-columns: 74px 1fr 74px;
+      align-items: start;
+      color: #fff;
+    }
+
+    .call-back {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(255, 255, 255, .16);
+      border-radius: 50%;
+      color: #fff;
+      background: rgba(255, 255, 255, .17);
+      font-size: 20px;
+    }
+
+    .call-stage {
+      justify-self: center;
+      padding: 7px 11px;
+      border: 1px solid rgba(255, 255, 255, .15);
+      border-radius: 13px;
+      background: rgba(0, 0, 0, .42);
+      font-size: 10px;
+      font-weight: 820;
+      text-align: center;
+      line-height: 1.35;
+    }
+
+    .call-stage span { display: block; color: rgba(255, 255, 255, .7); font-size: 9px; }
+
+    .confess-button {
+      justify-self: end;
+      min-width: 72px;
+      height: 34px;
+      border: 0;
+      border-radius: 99px;
+      color: #fff;
+      background: linear-gradient(90deg, #ff668f, #ff736b);
+      box-shadow: 0 5px 14px rgba(255, 70, 115, .28);
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .call-lower {
+      position: absolute;
+      z-index: 4;
+      left: 14px;
+      right: 14px;
+      bottom: 18px;
+      color: #fff;
+    }
+
+    .voice-state {
+      width: max-content;
+      margin: 0 0 8px 52px;
+      padding: 5px 9px;
+      border-radius: 99px;
+      color: rgba(255, 255, 255, .82);
+      background: rgba(0, 0, 0, .48);
+      font-size: 9px;
+      font-weight: 740;
+      opacity: 0;
+    }
+
+    .call-caption {
+      margin: 0 2px 10px;
+      padding: 11px 13px;
+      border: 1px solid rgba(255, 255, 255, .13);
+      border-radius: 14px;
+      background: rgba(0, 0, 0, .57);
+      backdrop-filter: blur(9px);
+    }
+
+    .call-caption strong { display: block; margin-bottom: 3px; color: rgba(255, 255, 255, .7); font-size: 10px; }
+    .call-caption p { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.42; }
+
+    .call-control-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .call-control,
+    .call-send {
+      flex: 0 0 auto;
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(255, 255, 255, .17);
+      border-radius: 50%;
+      color: #fff;
+      background: rgba(255, 255, 255, .15);
+      font-size: 15px;
+      cursor: pointer;
+    }
+
+    .call-control.active,
+    .call-send { border-color: transparent; background: var(--old-green); }
+
+    .call-entry {
+      min-width: 0;
+      flex: 1;
+      height: 42px;
+      display: flex;
+      align-items: center;
+      padding: 0 13px;
+      border: 1px solid rgba(255, 255, 255, .21);
+      border-radius: 99px;
+      color: rgba(255, 255, 255, .6);
+      background: rgba(0, 0, 0, .6);
+      font-size: 11px;
+    }
+
+    .after .call-stage { padding: 8px 12px; font-size: 12px; }
+    .after .call-stage span { font-size: 12px; }
+    .after .confess-button { height: 38px; font-size: 12px; transition: transform .18s cubic-bezier(.2, .9, .25, 1.4); }
+    .after .confess-button:active { transform: scale(.95); }
+    .after .voice-state {
+      color: #fff;
+      background: rgba(232, 56, 112, .82);
+      font-size: 12px;
+      opacity: 1;
+      box-shadow: 0 5px 16px rgba(255, 53, 119, .2);
+    }
+    .after .call-caption { border-color: rgba(255, 151, 183, .28); background: rgba(30, 16, 23, .72); }
+    .after .call-caption strong { color: #ffb3ca; font-size: 12px; }
+    .after .call-caption p { font-size: 16px; }
+    .after .call-control,
+    .after .call-send { width: 46px; height: 46px; font-size: 17px; transition: transform .16s ease; }
+    .after .call-control:active,
+    .after .call-send:active { transform: scale(.92); }
+    .after .call-control.active,
+    .after .call-send { background: var(--pink); box-shadow: 0 5px 15px rgba(255, 52, 119, .25); }
+    .after .call-entry { height: 46px; border-color: rgba(255, 255, 255, .28); font-size: 12px; }
+
+    /* Button states / modal sheet */
+    .state-screen { background: #111; }
+
+    .state-backdrop {
+      position: absolute;
+      inset: 0 0 auto;
+      height: 230px;
+      overflow: hidden;
+    }
+
+    .state-backdrop img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 55% 45%;
+      filter: brightness(.56) blur(1px);
+      transform: scale(1.03);
+    }
+
+    .component-sheet {
+      position: absolute;
+      z-index: 3;
+      top: 120px;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 10px 20px 24px;
+      border: 1px solid rgba(255, 255, 255, .08);
+      border-bottom: 0;
+      border-radius: 30px 30px 0 0;
+      color: #fff;
+      background: #191919;
+      box-shadow: 0 -18px 40px rgba(0, 0, 0, .3);
+    }
+
+    .sheet-handle {
+      width: 38px;
+      height: 4px;
+      margin: 0 auto 17px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, .23);
+    }
+
+    .sheet-heading { margin-bottom: 13px; }
+    .sheet-heading span { color: rgba(255, 255, 255, .52); font-size: 9px; font-weight: 800; }
+    .sheet-heading h2 { margin: 4px 0 0; font-size: 22px; letter-spacing: -.035em; }
+
+    .success-event {
+      position: relative;
+      overflow: hidden;
+      margin-bottom: 13px;
+      padding: 13px;
+      border: 1px solid rgba(255, 255, 255, .11);
+      border-radius: 17px;
+      background: rgba(255, 255, 255, .06);
+    }
+
+    .success-event::after {
+      position: absolute;
+      top: -38px;
+      right: -26px;
+      width: 92px;
+      height: 92px;
+      border: 12px solid rgba(255, 255, 255, .05);
+      border-radius: 50%;
+      content: "";
+    }
+
+    .success-event small { display: block; margin-bottom: 3px; color: rgba(255, 255, 255, .5); font-size: 9px; font-weight: 800; }
+    .success-event strong { display: block; font-size: 14px; }
+    .success-event p { margin: 4px 0 0; color: rgba(255, 255, 255, .58); font-size: 10px; }
+
+    .state-section-title {
+      display: flex;
+      justify-content: space-between;
+      margin: 0 2px 8px;
+      color: rgba(255, 255, 255, .5);
+      font-size: 9px;
+      font-weight: 780;
+    }
+
+    .button-state-list { display: grid; gap: 8px; }
+
+    .demo-button {
+      position: relative;
+      width: 100%;
+      height: 47px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      border-radius: 99px;
+      color: #fff;
+      background: var(--old-rose);
+      font-size: 13px;
+      font-weight: 820;
+      cursor: pointer;
+    }
+
+    .demo-button::before {
+      position: absolute;
+      left: 13px;
+      color: rgba(255, 255, 255, .67);
+      font-size: 8px;
+      font-weight: 700;
+      content: attr(data-state);
+    }
+
+    .demo-button.disabled {
+      color: rgba(255, 255, 255, .4);
+      background: rgba(255, 255, 255, .08);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+      cursor: default;
+    }
+
+    .demo-button.loading { gap: 7px; }
+
+    .loading-ring {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255, 255, 255, .35);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+
+    .danger-button {
+      width: 100%;
+      height: 42px;
+      margin-top: 9px;
+      border: 1px solid rgba(255, 92, 100, .35);
+      border-radius: 13px;
+      color: #ff777e;
+      background: rgba(255, 74, 85, .08);
+      font-size: 12px;
+      font-weight: 780;
+    }
+
+    .after .component-sheet { border-color: rgba(255, 116, 158, .2); background: #21171c; }
+    .after .sheet-heading span { color: #ff9fbd; font-size: 12px; }
+    .after .sheet-heading h2 { font-size: 26px; }
+    .after .success-event {
+      border-color: rgba(255, 155, 191, .36);
+      background: linear-gradient(125deg, rgba(255, 87, 138, .28), rgba(142, 82, 255, .2));
+      box-shadow: 0 10px 26px rgba(82, 30, 65, .22);
+    }
+    .after .success-event::after { border-color: rgba(255, 255, 255, .12); }
+    .after .success-event small { color: #ffc2d5; font-size: 12px; }
+    .after .success-event strong { font-size: 16px; }
+    .after .success-event p { color: rgba(255, 255, 255, .72); font-size: 12px; }
+    .after .state-section-title { color: rgba(255, 255, 255, .65); font-size: 12px; }
+    .after .demo-button {
+      height: 50px;
+      background: var(--pink);
+      box-shadow: 0 8px 20px rgba(255, 52, 119, .2);
+      font-size: 15px;
+      transition: transform .18s cubic-bezier(.2, .9, .25, 1.4), background .18s;
+    }
+    .after .demo-button:active { transform: scale(.97); background: var(--pink-dark); }
+    .after .demo-button::before { font-size: 10px; }
+    .after .demo-button.disabled { color: rgba(255, 255, 255, .42); background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+    .after .demo-button.loading { background: var(--pink-dark); }
+    .after .danger-button { height: 46px; font-size: 13px; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Profile comparison */
+    .profile-screen { background: #080708; }
+    .profile-photo { object-position: 55% center; }
+
+    .profile-top {
+      position: absolute;
+      z-index: 5;
+      top: 47px;
+      left: 15px;
+      right: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #fff;
+    }
+
+    .round-icon {
+      width: 39px;
+      height: 39px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(255, 255, 255, .22);
+      border-radius: 50%;
+      background: rgba(0, 0, 0, .32);
+      backdrop-filter: blur(9px);
+      font-size: 19px;
+    }
+
+    .profile-copy {
+      position: absolute;
+      z-index: 6;
+      left: 17px;
+      right: 17px;
+      bottom: 86px;
+      color: #fff;
+    }
+
+    .profile-title {
+      display: flex;
+      align-items: baseline;
+      gap: 7px;
+      margin-bottom: 5px;
+    }
+
+    .profile-title h2 { margin: 0; font-size: 25px; letter-spacing: -.04em; }
+    .profile-title span { color: rgba(255, 255, 255, .72); font-size: 11px; font-weight: 650; }
+
+    .bio {
+      margin: 0 0 10px;
+      color: rgba(255, 255, 255, .78);
+      font-size: 11px;
+      line-height: 1.45;
+    }
+
+    .relationship-card {
+      padding: 10px 12px;
+      border: 1px solid rgba(255, 255, 255, .14);
+      border-radius: 20px;
+      background: rgba(0, 0, 0, .38);
+      box-shadow: 0 10px 25px rgba(0, 0, 0, .18);
+      backdrop-filter: blur(9px);
+    }
+
+    .old-ladder {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      margin-bottom: 9px;
+    }
+
+    .old-stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      color: rgba(255, 255, 255, .55);
+      font-size: 9px;
+      font-weight: 650;
+    }
+
+    .old-stage:not(:last-child)::after {
+      position: absolute;
+      z-index: -1;
+      top: 7px;
+      left: 50%;
+      width: 100%;
+      height: 2px;
+      background: rgba(255, 255, 255, .18);
+      content: "";
+    }
+
+    .old-stage.done:not(:last-child)::after { background: var(--old-green); }
+    .old-node { width: 16px; height: 16px; border-radius: 50%; background: rgba(255, 255, 255, .18); }
+    .old-stage.done { color: #fff; font-weight: 800; }
+    .old-stage.done .old-node { background: var(--old-green); box-shadow: inset 0 0 0 4px var(--old-green); }
+
+    .profile-cta {
+      width: 100%;
+      height: 43px;
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 99px;
+      color: #fff;
+      background: var(--old-rose);
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .profile-cta .price {
+      margin-left: auto;
+      padding: 4px 8px;
+      border-radius: 99px;
+      background: rgba(0, 0, 0, .22);
+      font-size: 11px;
+    }
+
+    .after .profile-copy { bottom: 94px; }
+    .after .profile-title h2 { font-size: 27px; }
+    .after .profile-title span { font-size: 12px; }
+    .after .bio { margin-bottom: 11px; font-size: 13px; line-height: 1.45; }
+
+    .after .relationship-card {
+      padding: 12px 13px 11px;
+      border-color: rgba(255, 126, 166, .38);
+      border-radius: 22px;
+      background: linear-gradient(145deg, rgba(43, 22, 32, .82), rgba(12, 9, 11, .7));
+      box-shadow: 0 12px 30px rgba(0, 0, 0, .24), inset 0 1px 0 rgba(255, 255, 255, .08);
+    }
+
+    .progress-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
+
+    .progress-head strong { display: flex; align-items: center; gap: 5px; font-size: 13px; }
+    .progress-head span { color: #ff9cba; font-size: 12px; font-weight: 750; }
+
+    .three-stage-progress {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      margin: 2px 0 11px;
+    }
+
+    .stage-step {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      color: rgba(255, 255, 255, .48);
+      font-size: 12px;
+      font-weight: 720;
+      text-align: center;
+    }
+
+    .stage-step:not(:last-child)::after {
+      position: absolute;
+      top: 13px;
+      left: calc(50% + 18px);
+      width: calc(100% - 36px);
+      height: 3px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, .18);
+      content: "";
+    }
+
+    .stage-step.done::after {
+      background: repeating-linear-gradient(90deg, var(--pink) 0 5px, transparent 5px 9px);
+    }
+
+    .stage-node {
+      position: relative;
+      z-index: 1;
+      width: 27px;
+      height: 27px;
+      display: grid;
+      place-items: center;
+      border: 2px solid rgba(255, 255, 255, .24);
+      border-radius: 50%;
+      background: #2f282c;
+      color: rgba(255, 255, 255, .55);
+      font-size: 11px;
+      font-style: normal;
+      font-weight: 850;
+    }
+
+    .stage-step.done,
+    .stage-step.current { color: #fff; }
+
+    .stage-step.done .stage-node {
+      border-color: var(--pink);
+      background: var(--pink);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(255, 87, 138, .34);
+    }
+
+    .stage-step.current .stage-node {
+      border-color: #fff;
+      background: var(--pink);
+      color: #fff;
+      box-shadow: 0 0 0 4px rgba(255, 87, 138, .2), 0 0 14px rgba(255, 87, 138, .32);
+      animation: pulse-dot 1.8s ease-in-out infinite;
+    }
+
+    .after .profile-cta {
+      height: 48px;
+      background: var(--pink);
+      font-size: 15px;
+      box-shadow: 0 9px 22px rgba(255, 52, 119, .3);
+      transition: transform .18s cubic-bezier(.2, .9, .25, 1.4);
+    }
+
+    .after .profile-cta .price { font-size: 12px; }
+
+    .after .profile-cta:active { transform: scale(.97); }
+
+    /* Notes */
+    .notes {
+      position: sticky;
+      top: 18px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .note-card {
+      padding: 16px;
+      border: 1px solid rgba(35, 25, 30, .08);
+      border-radius: 19px;
+      background: rgba(255, 255, 255, .8);
+      box-shadow: 0 12px 28px rgba(42, 27, 35, .05);
+    }
+
+    .note-card h3 {
+      margin: 0 0 11px;
+      font-size: 14px;
+      letter-spacing: -.02em;
+    }
+
+    .change-list {
+      display: grid;
+      gap: 10px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .change-list li {
+      display: grid;
+      grid-template-columns: 26px 1fr;
+      gap: 8px;
+      color: #665c61;
+      font-size: 12px;
+      line-height: 1.42;
+    }
+
+    .change-list b {
+      width: 25px;
+      height: 25px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      color: var(--pink-dark);
+      background: var(--pink-soft);
+      font-size: 10px;
+    }
+
+    .swatches { display: grid; gap: 8px; }
+
+    .swatch {
+      display: grid;
+      grid-template-columns: 30px 1fr auto;
+      align-items: center;
+      gap: 9px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .swatch i { width: 30px; height: 30px; border-radius: 9px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
+    .swatch code { color: #998e93; font-size: 10px; }
+
+    .hint {
+      margin: 10px 0 0;
+      color: #94898f;
+      font-size: 10px;
+      line-height: 1.45;
+    }
+
+    @keyframes heart-pop {
+      0% { transform: scale(1); }
+      42% { transform: scale(.84); }
+      72% { transform: scale(1.24); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes float-heart {
+      0% { opacity: 0; transform: translateY(0) scale(.5) rotate(-10deg); }
+      20% { opacity: 1; }
+      100% { opacity: 0; transform: translateY(-72px) translateX(-16px) scale(1.45) rotate(10deg); }
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255, 87, 138, .42), 0 0 10px rgba(255, 87, 138, .55); }
+      50% { box-shadow: 0 0 0 5px rgba(255, 87, 138, 0), 0 0 13px rgba(255, 87, 138, .7); }
+    }
+
+    @media (max-width: 1040px) {
+      .workspace { grid-template-columns: 1fr; }
+      .notes { position: static; grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 760px) {
+      .page { width: min(100% - 22px, 430px); padding-top: 18px; }
+      .topbar { align-items: stretch; flex-direction: column; }
+      .screen-tabs { align-self: flex-start; }
+      .compare { grid-template-columns: 1fr; padding: 14px; }
+      .notes { grid-template-columns: 1fr; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">DOKI · IOS DESIGN STUDY</p>
+        <h1>같은 화면, 다른 감정 온도</h1>
+        <p class="lede">현재 iOS의 값과 구조를 참고한 화면 옆에 핑크 프라이머리·확대된 탭바·3단계 관계도·명확한 음성 상태를 적용한 방향 예시를 놓았습니다. 앱 코드는 아직 변경하지 않았습니다.</p>
+      </div>
+      <div class="screen-tabs" role="tablist" aria-label="비교할 화면">
+        <button class="screen-tab active" data-screen="explore" role="tab" aria-selected="true">탐색 화면</button>
+        <button class="screen-tab" data-screen="profile" role="tab" aria-selected="false">프로필 · 관계도</button>
+        <button class="screen-tab" data-screen="inbox" role="tab" aria-selected="false">채팅 · 색 위계</button>
+        <button class="screen-tab" data-screen="call" role="tab" aria-selected="false">통화 · 음성 상태</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <section class="compare" aria-label="현재 디자인과 제안 디자인 비교">
+        <div class="before-wrap">
+          <div class="variant-label"><span class="state">현재 iOS</span><small>AS-IS</small></div>
+          <article class="phone before" aria-label="현재 iOS 디자인">
+            <div class="dynamic-island"></div>
+            <div class="statusbar"><span>9:41</span><span class="status-icons">● ◒ ▰</span></div>
+            <div class="screen explore-screen" data-screen-panel="explore">
+              <img class="hero-photo" src="../../../IOS/dokilabs/Assets.xcassets/profile.imageset/profile.png" alt="이서연 프로필" />
+              <div class="photo-shade"></div>
+              <div class="explore-copy">
+                <div class="relation-pill">♥ 여자친구</div>
+                <div class="name-row">
+                  <h2>이서연</h2>
+                  <span class="meta">21세 · 사진학과</span>
+                  <button class="like" aria-label="좋아요">
+                    <svg viewBox="0 0 24 24"><path d="M20.8 4.7a5.6 5.6 0 0 0-7.9 0L12 5.6l-.9-.9a5.6 5.6 0 0 0-7.9 7.9l.9.9L12 21.3l7.9-7.8.9-.9a5.6 5.6 0 0 0 0-7.9Z"/></svg>
+                  </button>
+                </div>
+                <div class="tags"><span class="tag">#필름카메라</span><span class="tag">#산책</span><span class="tag">#뮤지컬</span></div>
+                <div class="actions">
+                  <button class="primary-action"><svg viewBox="0 0 24 24"><path d="M12 21.3 4.1 13.5l-.9-.9a5.6 5.6 0 0 1 7.9-7.9l.9.9.9-.9a5.6 5.6 0 0 1 7.9 7.9l-.9.9Z"/></svg>여자친구 만들기</button>
+                  <button class="secondary-action">프로필</button>
+                </div>
+              </div>
+              <nav class="bottom-nav" aria-label="현재 하단 탭바"></nav>
+            </div>
+
+            <div class="screen profile-screen" data-screen-panel="profile" hidden>
+              <img class="hero-photo profile-photo" src="../../../IOS/dokilabs/Assets.xcassets/profile.imageset/profile.png" alt="이서연 프로필" />
+              <div class="photo-shade"></div>
+              <div class="profile-top"><span class="round-icon">‹</span><span class="round-icon">•••</span></div>
+              <div class="profile-copy">
+                <div class="profile-title"><h2>이서연</h2><span>21세 · 사진학과</span></div>
+                <p class="bio">말수는 적지만 다정해요. 렌즈 너머로 세상을 보는 편이에요.</p>
+                <div class="relationship-card">
+                  <div class="old-ladder">
+                    <div class="old-stage done"><span class="old-node"></span><span>알아가는 중</span></div>
+                    <div class="old-stage done"><span class="old-node"></span><span>썸타는 중</span></div>
+                    <div class="old-stage"><span class="old-node"></span><span>여자친구</span></div>
+                  </div>
+                  <button class="profile-cta">♥ 여자친구 만들기 <span class="price">◆ 30</span></button>
+                </div>
+              </div>
+              <nav class="bottom-nav" aria-label="현재 하단 탭바"></nav>
+            </div>
+
+            <div class="screen inbox-screen" data-screen-panel="inbox" hidden>
+              <header class="inbox-header">
+                <div><p class="inbox-kicker">최근 대화</p><h2>채팅</h2></div>
+                <button class="inbox-setting" aria-label="채팅 설정">•••</button>
+              </header>
+              <section class="call-sheet">
+                <div class="call-cover">
+                  <img src="../../../IOS/dokilabs/Assets.xcassets/profile.imageset/profile.png" alt="이서연" />
+                  <span class="online-pill">통화 가능</span>
+                </div>
+                <div class="call-body">
+                  <div class="call-title-row"><h3>이서연</h3><span>썸타는 중</span></div>
+                  <p>지금 서연과 자유롭게 이야기해 보세요.</p>
+                  <button class="call-button">통화 시작하기</button>
+                </div>
+              </section>
+              <div class="section-label"><span>지난 대화</span><span>전체 보기</span></div>
+              <article class="message-row">
+                <img src="../../../IOS/dokilabs/Assets.xcassets/profile.imageset/profile.png" alt="이서연" />
+                <div><strong>이서연</strong><p>오늘 통화 재밌었어요</p></div>
+                <time>어제</time>
+              </article>
+              <nav class="bottom-nav" aria-label="현재 채팅 하단 탭바"></nav>
+            </div>
+
+            <div class="screen video-call-screen" data-screen-panel="call" hidden>
+              <img class="hero-photo" src="../../../IOS/dokilabs/Assets.xcassets/profile.imageset/profile.png" alt="이서연 영상통화" />
+              <div class="call-video-shade"></div>
+              <div class="call-topbar">
+                <button class="call-back" aria-label="통화 나가기">‹</button>
+                <div class="call-stage">2단계<span>3 / 10</span></div>
+                <button class="confess-button">♥ 고백하기</button>
+              </div>
+              <div class="call-lower">
+                <div class="voice-state">마이크 켜짐 · 자동 인식 중</div>
+                <div class="call-caption"><strong>이서연</strong><p>오늘은 전시가 생각보다 더 재미있네요.</p></div>
+                <div class="call-control-row">
+                  <button class="call-control" aria-label="자막">▤</button>
+                  <button class="call-control active" aria-label="마이크 켜짐">●</button>
+                  <button class="call-control" aria-label="행동">✦</button>
+                  <div class="call-entry">메시지 입력...</div>
+                  <button class="call-send" aria-label="보내기">↑</button>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="after-wrap">
+          <div class="variant-label"><span class="state">제안 디자인</span><small>TO-BE</small></div>
+          <article class="phone after" aria-label="제안 iOS 디자인">
+            <div class="dynamic-island"></div>
+            <div class="statusbar"><span>9:41</span><span class="status-icons">● ◒ ▰</span></div>
+            <div class="screen explore-screen" data-screen-panel="explore">
+              <img class="hero-photo" src="../../../IOS/dokilabs/Assets.xcassets/profile.imageset/profile.png" alt="이서연 프로필" />
+              <div class="photo-shade"></div>
+              <div class="explore-copy">
+                <div class="relation-pill">♥ 여자친구</div>
+                <div class="name-row">
+                  <h2>이서연</h2>
+                  <span class="meta">21세 · 사진학과</span>
+                  <button class="like" aria-label="좋아요 모션 보기">
+                    <svg viewBox="0 0 24 24"><path d="M20.8 4.7a5.6 5.6 0 0 0-7.9 0L12 5.6l-.9-.9a5.6 5.6 0 0 0-7.9 7.9l.9.9L12 21.3l7.9-7.8.9-.9a5.6 5.6 0 0 0 0-7.9Z"/></svg>
+                  </button>
+                </div>
+                <div class="tags"><span class="tag">#필름카메라</span><span class="tag">#산책</span><span class="tag">#뮤지컬</span></div>
+                <div class="actions">
+                  <button class="primary-action"><svg viewBox="0 0 24 24"><path d="M12 21.3 4.1 13.5l-.9-.9a5.6 5.6 0 0 1 7.9-7.9l.9.9.9-.9a5.6 5.6 0 0 1 7.9 7.9l-.9.9Z"/></svg>여자친구 만들기</button>
+                  <button class="secondary-action">프로필</button>
+                </div>
+              </div>
+              <nav class="bottom-nav" aria-label="제안 하단 탭바"></nav>
+            </div>
+
+            <div class="screen profile-screen" data-screen-panel="profile" hidden>
+              <img class="hero-photo profile-photo" src="../../../IOS/dokilabs/Assets.xcassets/profile.imageset/profile.png" alt="이서연 프로필" />
+              <div class="photo-shade"></div>
+              <div class="profile-top"><span class="round-icon">‹</span><span class="round-icon">•••</span></div>
+              <div class="profile-copy">
+                <div class="profile-title"><h2>이서연</h2><span>21세 · 사진학과</span></div>
+                <p class="bio">말수는 적지만 다정해요. 렌즈 너머로 세상을 보는 편이에요.</p>
+                <div class="relationship-card">
+                  <div class="progress-head"><strong>♥ 썸타는 중</strong><span>2 / 3 단계</span></div>
+                  <div class="three-stage-progress" aria-label="3단계 중 2단계, 썸타는 중">
+                    <div class="stage-step done"><i class="stage-node">✓</i><span>알아가는 중</span></div>
+                    <div class="stage-step current"><i class="stage-node">2</i><span>썸타는 중</span></div>
+                    <div class="stage-step"><i class="stage-node">3</i><span>여자친구</span></div>
+                  </div>
+                  <button class="profile-cta">♥ 여자친구 만들기 <span class="price">◆ 30</span></button>
+                </div>
+              </div>
+              <nav class="bottom-nav" aria-label="제안 하단 탭바"></nav>
+            </div>
+
+            <div class="screen inbox-screen" data-screen-panel="inbox" hidden>
+              <header class="inbox-header">
+                <div><p class="inbox-kicker">최근 대화</p><h2>채팅</h2></div>
+                <button class="inbox-setting" aria-label="채팅 설정">•••</button>
+              </header>
+              <section class="call-sheet">
+                <div class="call-cover">
+                  <img src="../../../IOS/dokilabs/Assets.xcassets/profile.imageset/profile.png" alt="이서연" />
+                  <span class="online-pill">통화 가능</span>
+                </div>
+                <div class="call-body">
+                  <div class="call-title-row"><h3>이서연</h3><span>썸타는 중</span></div>
+                  <p>지금 서연과 자유롭게 이야기해 보세요.</p>
+                  <button class="call-button">♥ 통화 시작하기</button>
+                </div>
+              </section>
+              <div class="section-label"><span>지난 대화</span><span>전체 보기</span></div>
+              <article class="message-row">
+                <img src="../../../IOS/dokilabs/Assets.xcassets/profile.imageset/profile.png" alt="이서연" />
+                <div><strong>이서연</strong><p>오늘 통화 재밌었어요</p></div>
+                <time>어제</time>
+              </article>
+              <nav class="bottom-nav" aria-label="제안 채팅 하단 탭바"></nav>
+            </div>
+
+            <div class="screen video-call-screen" data-screen-panel="call" hidden>
+              <img class="hero-photo" src="../../../IOS/dokilabs/Assets.xcassets/profile.imageset/profile.png" alt="이서연 영상통화" />
+              <div class="call-video-shade"></div>
+              <div class="call-topbar">
+                <button class="call-back" aria-label="통화 나가기">‹</button>
+                <div class="call-stage">2단계<span>3 / 10</span></div>
+                <button class="confess-button">♥ 고백하기</button>
+              </div>
+              <div class="call-lower">
+                <div class="voice-state">● 마이크 켜짐 · 자동 인식 중</div>
+                <div class="call-caption"><strong>이서연</strong><p>오늘은 전시가 생각보다 더 재미있네요.</p></div>
+                <div class="call-control-row">
+                  <button class="call-control" aria-label="자막">▤</button>
+                  <button class="call-control active" aria-label="마이크 켜짐">●</button>
+                  <button class="call-control" aria-label="행동">✦</button>
+                  <div class="call-entry">메시지 입력...</div>
+                  <button class="call-send" aria-label="보내기">↑</button>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <aside class="notes">
+        <section class="note-card">
+          <h3>이번 시안에서 바꾼 것</h3>
+          <ol class="change-list">
+            <li><b>01</b><span>CTA와 활성 상태를 <strong>하나의 핑크</strong>로 통일</span></li>
+            <li><b>02</b><span>탭 아이콘 <strong>14 → 22pt</strong>, 라벨 <strong>8 → 11pt</strong></span></li>
+            <li><b>03</b><span>보조 정보와 태그를 포함해 주요 작은 글자를 <strong>최소 12pt</strong>로 상향</span></li>
+            <li><b>04</b><span>태그를 흐린 흰색에서 <strong>고대비 단색 글래스</strong>로 변경</span></li>
+            <li><b>05</b><span>관계도를 실제 구조에 맞는 <strong>3단계 상태</strong>로 표시</span></li>
+            <li><b>06</b><span>채팅·통화의 초록색까지 <strong>핑크 색 위계</strong>로 통일</span></li>
+            <li><b>07</b><span>버튼·하트·탭에 짧은 스프링 반응 추가</span></li>
+            <li><b>08</b><span>통화 화면에 <strong>마이크·자동 인식 상태</strong>를 텍스트로 표시</span></li>
+          </ol>
+          <p class="hint">눌림 피드백은 버튼이 터치 중 3–8% 작아졌다가 즉시 돌아오는 정도입니다. 기능이나 화면 전환을 추가하는 것은 아닙니다.</p>
+        </section>
+
+        <section class="note-card">
+          <h3>컬러 토큰 후보</h3>
+          <div class="swatches">
+            <div class="swatch"><i style="background:#FF578A"></i><span>Primary</span><code>#FF578A</code></div>
+            <div class="swatch"><i style="background:#E83870"></i><span>Pressed</span><code>#E83870</code></div>
+            <div class="swatch"><i style="background:#FFE6EE"></i><span>Soft</span><code>#FFE6EE</code></div>
+            <div class="swatch"><i style="background:#211A1E"></i><span>Text</span><code>#211A1E</code></div>
+          </div>
+          <p class="hint">그라데이션은 관계 상승·성공처럼 특별한 순간에만 쓰고, 일반 CTA는 단색을 유지했습니다.</p>
+        </section>
+
+        <section class="note-card">
+          <h3>운영·검증으로 남는 것</h3>
+          <ol class="change-list">
+            <li><b>A</b><span><strong>이미지 수위</strong>는 에셋 운영 기준을 정한 뒤 전체 콘텐츠를 다시 검수</span></li>
+            <li><b>B</b><span><strong>사용자 음성 입력</strong>은 이미 구현되어 있으므로 권한·인식 실패·음소거 상태를 실기기에서 검증</span></li>
+          </ol>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <template id="nav-template">
+    <button class="nav-item active" aria-label="탐색">
+      <span class="nav-icon-box"><svg viewBox="0 0 24 24"><path d="m12 3-2.3 6.7L3 12l6.7 2.3L12 21l2.3-6.7L21 12l-6.7-2.3Z"/></svg></span><span>탐색</span>
+    </button>
+    <button class="nav-item chat" aria-label="채팅">
+      <span class="nav-icon-box"><svg viewBox="0 0 24 24"><path d="M5 18.5 3.5 21v-4.3A8 8 0 1 1 7 19.3Z"/></svg></span><span>채팅</span>
+    </button>
+    <button class="nav-item" aria-label="숏츠">
+      <span class="nav-icon-box"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="4"/><path d="m10 9 5 3-5 3Z"/></svg></span><span>숏츠</span>
+    </button>
+    <button class="nav-item" aria-label="마이">
+      <span class="nav-icon-box"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0"/></svg></span><span>MY</span>
+    </button>
+  </template>
+
+  <script>
+    const navMarkup = document.querySelector('#nav-template').innerHTML;
+    document.querySelectorAll('.bottom-nav').forEach((nav) => {
+      nav.innerHTML = navMarkup;
+      const panel = nav.closest('[data-screen-panel]');
+      const activeIndex = panel?.dataset.screenPanel === 'inbox' ? 1 : 0;
+      nav.querySelectorAll('.nav-item').forEach((item, index) => {
+        item.classList.toggle('active', index === activeIndex);
+      });
+    });
+
+    document.querySelectorAll('.screen-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const selected = tab.dataset.screen;
+        document.querySelectorAll('.screen-tab').forEach((item) => {
+          const active = item === tab;
+          item.classList.toggle('active', active);
+          item.setAttribute('aria-selected', String(active));
+        });
+        document.querySelectorAll('[data-screen-panel]').forEach((panel) => {
+          panel.hidden = panel.dataset.screenPanel !== selected;
+        });
+      });
+    });
+
+    document.querySelectorAll('.after .like').forEach((button) => {
+      button.addEventListener('click', () => {
+        button.classList.toggle('liked');
+        button.classList.remove('pop');
+        void button.offsetWidth;
+        button.classList.add('pop');
+        const particle = document.createElement('span');
+        particle.className = 'heart-particle';
+        particle.textContent = '♥';
+        button.closest('.phone').appendChild(particle);
+        setTimeout(() => particle.remove(), 780);
+      });
+    });
+
+    document.querySelectorAll('.after .primary-action, .after .profile-cta').forEach((button) => {
+      button.addEventListener('click', () => {
+        button.animate(
+          [{ transform: 'scale(1)' }, { transform: 'scale(.96)' }, { transform: 'scale(1.035)' }, { transform: 'scale(1)' }],
+          { duration: 360, easing: 'cubic-bezier(.2,.9,.25,1.25)' }
+        );
+      });
+    });
+  </script>
+</body>
+</html>

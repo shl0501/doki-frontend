@@ -91,7 +91,7 @@
 }
 
 .mobile-nav__brand span {
-  color: var(--call-green);
+  color: var(--romance);
 }
 
 .mobile-nav__close {
@@ -124,8 +124,8 @@
 }
 
 .mobile-nav__item[aria-current='page'] {
-  color: var(--primary-text);
-  background: color-mix(in srgb, var(--call-green) 12%, var(--background));
+  color: var(--romance-pink-dark);
+  background: color-mix(in srgb, var(--romance) 12%, var(--background));
 }
 
 .mobile-nav__utility {

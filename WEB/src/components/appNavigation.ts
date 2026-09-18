@@ -22,7 +22,7 @@ export const APP_NAVIGATION_ITEMS: AppNavigationItem[] = [
      * 루트(`/`)는 주소 정규화를 위해 `/home`으로 곧바로 보낸다.
      */
     match: ['/home'],
-    accent: 'var(--primary-text)',
+    accent: 'var(--romance)',
   },
   {
     id: 'explore',
@@ -30,7 +30,7 @@ export const APP_NAVIGATION_ITEMS: AppNavigationItem[] = [
     icon: 'explore',
     path: '/explore',
     match: ['/explore'],
-    accent: 'var(--primary-text)',
+    accent: 'var(--romance)',
   },
   {
     id: 'shorts',
@@ -38,7 +38,7 @@ export const APP_NAVIGATION_ITEMS: AppNavigationItem[] = [
     icon: 'smart_display',
     path: '/shorts',
     match: ['/shorts'],
-    accent: 'var(--primary-text)',
+    accent: 'var(--romance)',
   },
   {
     id: 'chat',
@@ -46,7 +46,7 @@ export const APP_NAVIGATION_ITEMS: AppNavigationItem[] = [
     icon: 'videocam',
     path: '/chat',
     match: ['/chat', '/following', '/call'],
-    accent: 'var(--call-green)',
+    accent: 'var(--romance)',
   },
   {
     id: 'my',
@@ -54,7 +54,7 @@ export const APP_NAVIGATION_ITEMS: AppNavigationItem[] = [
     icon: 'person',
     path: '/my',
     match: ['/my'],
-    accent: 'var(--primary-text)',
+    accent: 'var(--romance)',
   },
 ]
 

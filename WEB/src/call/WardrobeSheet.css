@@ -26,7 +26,7 @@
 }
 
 .wardrobe__card.is-current {
-  border: 2px solid var(--call-green);
+  border: 2px solid var(--romance);
 }
 
 .wardrobe__card img {

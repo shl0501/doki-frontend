@@ -159,7 +159,7 @@ struct SearchResultsView: View {
                                     .font(.app(13, weight: .semibold))
                                     .foregroundStyle(AppTheme.primaryText)
                                 Text(character.desc)
-                                    .font(.app(11))
+                                    .font(.app(12))
                                     .foregroundStyle(AppTheme.secondaryText)
                                     .lineLimit(1)
                             }
@@ -167,7 +167,7 @@ struct SearchResultsView: View {
                             Spacer()
 
                             Text("캐릭터 정보")
-                                .font(.app(11, weight: .semibold))
+                                .font(.app(12, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 12)
                                 .frame(height: 30)
