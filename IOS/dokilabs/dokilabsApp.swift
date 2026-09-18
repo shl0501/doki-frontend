@@ -51,32 +51,39 @@ private struct AppRootView: View {
     /// 실제 메인 앱까지 모든 게이트를 통과한 뒤에만 OS 푸시 권한을 묻는다.
     /// 마케팅 동의와 OS 알림 권한은 서로 다른 선택이므로 로그인 직후에는 요청하지 않는다.
     private var mayRequestPushPermission: Bool {
-        !updateRequired
+        #if DEBUG
+        if debugScreen != nil { return false }
+        #endif
+        return !updateRequired
             && authManager.canAccessApp
             && !authManager.isConsentLoading
             && !authManager.needsTermsConsent
             && !authManager.needsProfileSetup
     }
 
+    #if DEBUG
+    /// 디자인 검수 때 로그인·통화를 전부 거치지 않고 실제 화면을 여는 입구.
+    /// `simctl launch` 환경변수로만 켜지므로 Release 사용자에게는 존재하지 않는다.
+    private var debugScreen: String? {
+        ProcessInfo.processInfo.environment["DOKILABS_DEBUG_SCREEN"]
+    }
+    #endif
+
     var body: some View {
         Group {
-            if updateRequired {
-                ForceUpdateView()
-            } else if authManager.isConsentLoading {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(AppTheme.background)
-            } else if authManager.needsTermsConsent {
-                // 로그인은 됐지만 필수 약관 동의 전 — 앱 진입을 막고 동의부터 받는다.
-                TermsConsentView()
-            } else if authManager.needsProfileSetup {
-                // 동의는 끝났지만 닉네임이 없다 — 프로필을 받고서 들여보낸다.
-                ProfileSetupView()
-            } else if authManager.canAccessApp {
-                ContentView()
+            #if DEBUG
+            if debugScreen == "call-stage-success" {
+                DebugCallStageSuccessScreen()
+            } else if debugScreen == "stage-unlock-concepts" {
+                DebugStageUnlockConceptsScreen()
+            } else if debugScreen == "relationship-stage" {
+                DebugRelationshipStageScreen()
             } else {
-                LoginView()
+                normalRoot
             }
+            #else
+            normalRoot
+            #endif
         }
         .environment(authManager)
         .animation(.easeInOut(duration: 0.2), value: authManager.canAccessApp)
@@ -89,6 +96,9 @@ private struct AppRootView: View {
             if mayRequest { PushService.shared.requestPermissionIfNeeded() }
         }
         .task {
+            #if DEBUG
+            guard debugScreen == nil else { return }
+            #endif
             // 부트스트랩과 서버 동의 조회 순서를 고정한다. 서로 다른 .task 에 두면
             // 조회가 먼저 끝나 기존 로그인 세션이 영원히 로딩 상태로 남을 수 있다.
             authManager.bootstrap()
@@ -101,4 +111,51 @@ private struct AppRootView: View {
             await authManager.refreshTermsConsentGate()
         }
     }
+
+    @ViewBuilder
+    private var normalRoot: some View {
+        if updateRequired {
+            ForceUpdateView()
+        } else if authManager.isConsentLoading {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(AppTheme.background)
+        } else if authManager.needsTermsConsent {
+            // 로그인은 됐지만 필수 약관 동의 전 — 앱 진입을 막고 동의부터 받는다.
+            TermsConsentView()
+        } else if authManager.needsProfileSetup {
+            // 동의는 끝났지만 닉네임이 없다 — 프로필을 받고서 들여보낸다.
+            ProfileSetupView()
+        } else if authManager.canAccessApp {
+            ContentView()
+        } else {
+            LoginView()
+        }
+    }
 }
+
+#if DEBUG
+/// 성공 뒤 프로필에 반영되는 실제 3단계 관계도 화면.
+private struct DebugRelationshipStageScreen: View {
+    private let character = Character(
+        id: "2",
+        name: "이서연",
+        handle: "seoyeon",
+        desc: "필름 카메라로 순간을 기록해요.",
+        followers: "",
+        posts: 0,
+        online: true,
+        hue: 0.94
+    )
+
+    var body: some View {
+        ProfileView(
+            character: character,
+            onBack: {},
+            onChat: {},
+            onVideoCall: {},
+            onProfile: { _ in }
+        )
+    }
+}
+#endif

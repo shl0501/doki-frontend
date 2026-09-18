@@ -125,7 +125,7 @@ struct ChatListView: View {
         .task { await loadConversations() }
     }
 
-    private static let romance = Color(red: 1.0, green: 0.34, blue: 0.54)
+    private static let romance = AppTheme.romancePink
     private static let challenge = Color(red: 1.0, green: 0.52, blue: 0.18)
 
     private func count(for tab: RelationTab) -> Int {
@@ -218,13 +218,14 @@ struct ChatListView: View {
                         HStack(spacing: 4) {
                             ForEach(1...RelationshipStage.names.count, id: \.self) { i in
                                 Circle()
-                                    .fill(i <= step ? AppTheme.callGreen : AppTheme.secondaryText.opacity(0.3))
-                                    .frame(width: 6, height: 6)
+                                    .fill(i <= step ? AppTheme.romancePink : AppTheme.secondaryText.opacity(0.3))
+                                    .frame(width: 8, height: 8)
                             }
                         }
-                        Text(RelationshipStage.shortLabel(for: cid))
-                            .font(.app(12, weight: .semibold))
-                            .foregroundStyle(AppTheme.secondaryText)
+                        AppTagChip(
+                            text: RelationshipStage.shortLabel(for: cid),
+                            style: .light
+                        )
                     }
                 }
 
@@ -241,7 +242,7 @@ struct ChatListView: View {
                         .background(AppTheme.surface, in: Capsule())
                         .overlay { Capsule().stroke(AppTheme.border, lineWidth: 1) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SpringPressButtonStyle())
 
                 Button { onVideoCall(row.asCharacter) } label: {
                     HStack(spacing: 6) {
@@ -255,7 +256,7 @@ struct ChatListView: View {
                     .frame(height: 40)
                     .background(AppTheme.callButtonGradient, in: Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SpringPressButtonStyle())
             }
         }
         .padding(14)
@@ -298,7 +299,7 @@ struct ChatListView: View {
                                 .foregroundStyle(AppTheme.primaryText)
 
                             Text(row.displayTime)
-                                .font(.app(11))
+                                .font(.app(12))
                                 .foregroundStyle(AppTheme.secondaryText)
                         }
 
@@ -327,7 +328,7 @@ struct ChatListView: View {
                     .background(AppTheme.surface, in: Capsule())
                     .overlay { Capsule().stroke(AppTheme.border, lineWidth: 1) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SpringPressButtonStyle())
 
                 Button { onVideoCall(character) } label: {
                     HStack(spacing: 6) {
@@ -341,7 +342,7 @@ struct ChatListView: View {
                     .frame(height: 40)
                     .background(AppTheme.callButtonGradient, in: Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SpringPressButtonStyle())
             }
         }
         .padding(14)
@@ -367,9 +368,9 @@ struct ChatListView: View {
                 Capsule()
                     .stroke(.white.opacity(0.28), lineWidth: 1)
             }
-            .shadow(color: AppTheme.callGreen.opacity(0.30), radius: 12, y: 5)
+            .shadow(color: AppTheme.romancePink.opacity(0.30), radius: 12, y: 5)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SpringPressButtonStyle())
     }
 }
 
@@ -427,14 +428,14 @@ struct FollowingListView: View {
                                     .font(.app(13, weight: .semibold))
                                     .foregroundStyle(AppTheme.primaryText)
                                 Text(row.description ?? "")
-                                    .font(.app(11))
+                                    .font(.app(12))
                                     .foregroundStyle(AppTheme.secondaryText)
                                     .lineLimit(1)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
 
                             Text("캐릭터 정보")
-                                .font(.app(11, weight: .semibold))
+                                .font(.app(12, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 12)
                                 .frame(height: 30)
@@ -626,9 +627,9 @@ struct ChatRoomView: View {
                 .padding(.horizontal, 14)
                 .frame(height: 36)
                 .background(AppTheme.callButtonGradient, in: Capsule())
-                .shadow(color: AppTheme.callGreen.opacity(0.28), radius: 8, y: 3)
+                .shadow(color: AppTheme.romancePink.opacity(0.28), radius: 8, y: 3)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SpringPressButtonStyle())
 
             Button { showMenu.toggle() } label: {
                 Image(systemName: "ellipsis")
@@ -790,7 +791,7 @@ struct ChatRoomView: View {
 
                 if let title = message.photo?.title, !title.isEmpty, !locked {
                     Text(title)
-                        .font(.app(11))
+                        .font(.app(12))
                         .foregroundStyle(AppTheme.secondaryText)
                 }
             }
@@ -806,9 +807,9 @@ struct ChatRoomView: View {
 
             HStack(spacing: 5) {
                 Image(systemName: "phone.fill")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                 Text(text)
-                    .font(.app(11, weight: .semibold))
+                    .font(.app(12, weight: .semibold))
             }
             .foregroundStyle(AppTheme.secondaryText)
             .fixedSize()
@@ -833,11 +834,11 @@ struct ChatRoomView: View {
                 if isCall {
                     HStack(spacing: 4) {
                         Image(systemName: "video.fill")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 11, weight: .bold))
                         Text("영상통화")
-                            .font(.app(9, weight: .bold))
+                            .font(.app(12, weight: .bold))
                     }
-                    .foregroundStyle(AppTheme.callGreen)
+                    .foregroundStyle(AppTheme.romancePink)
                 }
 
                 Text(message.text)
@@ -849,7 +850,7 @@ struct ChatRoomView: View {
                     .overlay {
                         if !message.fromMe {
                             RoundedRectangle(cornerRadius: 18)
-                                .stroke(isCall ? AppTheme.callGreen.opacity(0.35) : AppTheme.border, lineWidth: 1)
+                                .stroke(isCall ? AppTheme.romancePink.opacity(0.35) : AppTheme.border, lineWidth: 1)
                         }
                     }
                     // AI 발화 신고 — App Store 1.2. 길게 누르면 신고 메뉴가 뜬다.
@@ -873,9 +874,9 @@ struct ChatRoomView: View {
 
     private func bubbleBackground(_ message: ChatMessage, isCall: Bool) -> Color {
         if message.fromMe {
-            return isCall ? AppTheme.callGreen : AppTheme.accentBlue
+            return isCall ? AppTheme.romancePink : AppTheme.accentBlue
         }
-        return isCall ? AppTheme.callGreen.opacity(0.14) : AppTheme.surface
+        return isCall ? AppTheme.romancePink.opacity(0.14) : AppTheme.surface
     }
 
     private func bubbleTextColor(_ message: ChatMessage, isCall: Bool) -> Color {

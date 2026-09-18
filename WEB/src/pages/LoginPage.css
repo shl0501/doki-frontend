@@ -133,7 +133,7 @@
   align-items: center;
   padding: 0 44px;
   margin-top: 14px;
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
   color: rgba(255, 255, 255, 0.55);
 }
@@ -145,7 +145,7 @@
 }
 
 .login__terms-links span {
-  font-size: 11px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.4);
 }
 
@@ -153,7 +153,7 @@
 .login__terms-links button {
   min-height: 44px;
   padding: 0 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.8);
   text-decoration: underline;
@@ -280,7 +280,7 @@
     display: block;
     margin-bottom: 16px;
     color: rgba(255, 255, 255, 0.58);
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 900;
     letter-spacing: 0.16em;
   }

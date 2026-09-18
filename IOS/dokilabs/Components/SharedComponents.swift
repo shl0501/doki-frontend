@@ -1,5 +1,85 @@
 import SwiftUI
 
+/// 중요한 버튼이 눌렸다는 것을 짧게 보여 주는 공통 반응.
+/// 레이아웃이나 기능은 바꾸지 않고, 누르는 동안만 살짝 작아졌다가 돌아온다.
+struct SpringPressButtonStyle: ButtonStyle {
+    var pressedScale: CGFloat = 0.97
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? pressedScale : 1)
+            .animation(
+                .spring(response: 0.22, dampingFraction: 0.72),
+                value: configuration.isPressed
+            )
+    }
+}
+
+/// 사진 위 해시태그와 관계·스테이지 같은 짧은 정보 라벨의 공통 모양.
+/// 버튼용 캡슐과 섞지 않는다 — 이 뷰는 누르지 않고 읽기만 하는 정보에만 쓴다.
+struct AppTagChip: View {
+    enum Style {
+        /// 사진·영상 위: 충분히 어두운 유리판과 흰 테두리로 어떤 장면에서도 읽힌다.
+        case glass
+        /// 관계 달성처럼 특별한 상태: 서비스 프라이머리로 채운다.
+        case accent
+        /// 밝은 목록 위: 배경과 경계를 분리한 단색 칩.
+        case light
+    }
+
+    let text: String
+    var systemImage: String? = nil
+    var style: Style = .glass
+    var height: CGFloat = 24
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(.system(size: 10, weight: .bold))
+            }
+            Text(text)
+                .font(.app(12, weight: style == .accent ? .bold : .semibold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(foreground)
+        .padding(.horizontal, 9)
+        .frame(height: height)
+        .background(background, in: Capsule())
+        .overlay { Capsule().stroke(stroke, lineWidth: 1) }
+        .shadow(color: shadow, radius: style == .accent ? 8 : 3, y: 2)
+        .fixedSize()
+    }
+
+    private var foreground: Color {
+        style == .light ? AppTheme.primaryText : .white
+    }
+
+    private var background: Color {
+        switch style {
+        case .glass: .black.opacity(0.58)
+        case .accent: AppTheme.romancePink
+        case .light: AppTheme.mutedFill
+        }
+    }
+
+    private var stroke: Color {
+        switch style {
+        case .glass: .white.opacity(0.24)
+        case .accent: .white.opacity(0.24)
+        case .light: AppTheme.border
+        }
+    }
+
+    private var shadow: Color {
+        switch style {
+        case .glass: .black.opacity(0.30)
+        case .accent: AppTheme.romancePink.opacity(0.35)
+        case .light: .clear
+        }
+    }
+}
+
 struct CharacterArtwork: View {
     let character: Character
     var cornerRadius: CGFloat = 0
@@ -153,7 +233,7 @@ struct PostCardView: View {
                             .font(.app(13, weight: .semibold))
                             .foregroundStyle(AppTheme.primaryText)
                         Text("조용한 업데이트 · \(post.time)")
-                            .font(.app(11))
+                            .font(.app(12))
                             .foregroundStyle(AppTheme.secondaryText)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -242,8 +322,8 @@ struct CustomBottomBar: View {
     let isVisible: Bool
 
     /// 사진 위에 띄워 쓸 때 콘텐츠가 비워 둬야 하는 높이.
-    /// 아이콘(26) + 라벨 + 안쪽 여백 + 바깥 아래 여백을 더한 값이다.
-    static let overlayHeight: CGFloat = 74
+    /// 아이콘(29) + 라벨 + 안쪽 여백 + 바깥 아래 여백을 더한 값이다.
+    static let overlayHeight: CGFloat = 82
     let onSelect: (NavTab) -> Void
     /// 사진 위에 띄울 때는 바깥 배경판을 깐다. 캡슐 뒤에 불투명한 판이 같이
     /// 따라오면 전면 사진이 그만큼 잘려 보이므로, 띄울 때는 캡슐만 남긴다.
@@ -258,25 +338,25 @@ struct CustomBottomBar: View {
                     } label: {
                         VStack(spacing: 3) {
                             Image(systemName: tab.icon)
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.system(size: 22, weight: .semibold))
                                 .foregroundStyle(activeTab == tab ? .white : AppTheme.secondaryText)
-                                .frame(width: 34, height: 26)
+                                .frame(width: 38, height: 29)
                                 .background(
                                     activeTab == tab ? tabAccent(for: tab) : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 10)
+                                    in: RoundedRectangle(cornerRadius: 11)
                                 )
 
                             Text(tab.title)
-                                .font(.app(8, weight: .semibold))
+                                .font(.app(11, weight: .semibold))
                                 .multilineTextAlignment(.center)
                                 .foregroundStyle(activeTab == tab ? tabAccent(for: tab) : AppTheme.secondaryText)
-                                .lineLimit(2)
-                                .minimumScaleFactor(0.8)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.9)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 2)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SpringPressButtonStyle(pressedScale: 0.94))
                 }
             }
             .padding(.horizontal, 8)
@@ -296,7 +376,7 @@ struct CustomBottomBar: View {
     }
 
     private func tabAccent(for tab: NavTab) -> Color {
-        tab == .chat ? AppTheme.callGreen : AppTheme.primaryText
+        AppTheme.romancePink
     }
 }
 

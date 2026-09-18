@@ -988,7 +988,7 @@ private fun LoginScreen(
             Text(
                 "계속 진행하면 아래 약관에 동의하게 됩니다",
                 color = Color.White.copy(alpha = 0.55f),
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 lineHeight = 16.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 20.dp).padding(top = 14.dp),
@@ -998,7 +998,7 @@ private fun LoginScreen(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 LoginTermsLink("이용약관") { onPolicies("terms_of_service") }
-                Text("·", color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp)
+                Text("·", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp)
                 LoginTermsLink("개인정보처리방침") { onPolicies("privacy_policy") }
             }
             Spacer(Modifier.height(20.dp))
@@ -1015,7 +1015,7 @@ private fun LoginTermsLink(title: String, onClick: () -> Unit) {
         Text(
             title,
             color = Color.White.copy(alpha = 0.8f),
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             textDecoration = TextDecoration.Underline,
         )
@@ -1266,12 +1266,12 @@ private fun ExploreScreen(
                 Text(
                     "여자친구",
                     color = Color.White,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .padding(bottom = 6.dp)
                         .clip(CircleShape)
-                        .background(DokiColors.RomanceRose)
+                        .background(DokiColors.RomancePink)
                         .padding(horizontal = 9.dp, vertical = 4.dp),
                 )
             }
@@ -1324,7 +1324,17 @@ private fun ExploreScreen(
             if (character.tags.isNotEmpty()) {
                 LazyRow(Modifier.padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(character.tags.take(4)) { tag ->
-                        Text("#$tag", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 9.dp, vertical = 4.dp))
+                        Text(
+                            "#$tag",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.58f))
+                                .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                        )
                     }
                 }
             }
@@ -1339,13 +1349,25 @@ private fun ExploreScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val callEnabled = character.callEnabled
+                val callInteraction = remember { MutableInteractionSource() }
+                val callPressed by callInteraction.collectIsPressedAsState()
+                val callScale by animateFloatAsState(
+                    targetValue = if (callPressed) 0.97f else 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    label = "exploreCallPress",
+                )
                 Box(
                     Modifier
                         .weight(1f)
                         .height(46.dp)
+                        .graphicsLayer { scaleX = callScale; scaleY = callScale }
                         .clip(CircleShape)
-                        .background(if (callEnabled) DokiColors.RomanceRose else Color.White.copy(alpha = 0.1f))
-                        .clickable(enabled = callEnabled) { onVideoCall(character) },
+                        .background(if (callEnabled) DokiColors.RomancePink else Color.White.copy(alpha = 0.1f))
+                        .clickable(
+                            interactionSource = callInteraction,
+                            indication = null,
+                            enabled = callEnabled,
+                        ) { onVideoCall(character) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2205,7 +2227,7 @@ private fun GirlfriendConversationCard(row: ChatRow, onRoom: () -> Unit, onVideo
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(row.character.name, color = DokiColors.PrimaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(7.dp))
-                    Text(row.time, color = DokiColors.SecondaryText, fontSize = 11.sp)
+                    Text(row.time, color = DokiColors.SecondaryText, fontSize = 12.sp)
                 }
                 Text(row.preview, color = DokiColors.SecondaryText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -2234,10 +2256,20 @@ private fun ChallengeConversationCard(row: ChatRow, onProfile: () -> Unit, onVid
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(row.character.name, color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(
+                    Modifier
+                        .padding(top = 4.dp)
+                        .height(26.dp)
+                        .clip(CircleShape)
+                        .background(DokiColors.MutedFill)
+                        .border(1.dp, DokiColors.Border, CircleShape)
+                        .padding(horizontal = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         repeat(3) { i ->
-                            Box(Modifier.size(6.dp).clip(CircleShape).background(if (i < step) DokiColors.CallGreen else DokiColors.SecondaryText.copy(alpha = 0.3f)))
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(if (i < step) DokiColors.RomancePink else DokiColors.SecondaryText.copy(alpha = 0.3f)))
                         }
                     }
                     Text(if (step == 0) "첫 만남 전" else "${step}단계 진행 중", color = DokiColors.SecondaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -2253,12 +2285,20 @@ private fun ChallengeConversationCard(row: ChatRow, onProfile: () -> Unit, onVid
 
 @Composable
 private fun CapsuleAction(label: String, icon: ImageVector, light: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "capsuleActionPress",
+    )
     Row(
         modifier
             .height(40.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .background(if (light) DokiColors.Surface else DokiColors.CallGreen)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .background(if (light) DokiColors.Surface else DokiColors.RomancePink)
             .border(if (light) 1.dp else 0.dp, if (light) DokiColors.Border else Color.Transparent, CircleShape)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center,
@@ -2601,7 +2641,7 @@ private fun ProfileScreen(
                                         ) {
                                             Icon(Icons.Default.Favorite, null, tint = Color.White, modifier = Modifier.size(9.dp))
                                             Spacer(Modifier.width(3.dp))
-                                            Text("여자친구", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text("여자친구", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -3166,9 +3206,9 @@ private fun ProfileIntroCard(character: DokiCharacter, modifier: Modifier = Modi
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Star, null, tint = DokiColors.CallGreen, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Star, null, tint = DokiColors.RomancePink, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text("프로필 소개", color = DokiColors.CallGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("프로필 소개", color = DokiColors.RomancePink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
                 Text(
                     character.description,
@@ -3180,7 +3220,7 @@ private fun ProfileIntroCard(character: DokiCharacter, modifier: Modifier = Modi
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Sync, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("탭하면 카드가 뒤집혀요", color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp)
+                    Text("탭하면 카드가 뒤집혀요", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
                 }
             }
         }
@@ -3303,6 +3343,13 @@ private fun ProfileCallCard(
         !callEnabled -> "통화 준비 중"
         else -> "여자친구 만들기"
     }
+    val callInteraction = remember { MutableInteractionSource() }
+    val callPressed by callInteraction.collectIsPressedAsState()
+    val callScale by animateFloatAsState(
+        targetValue = if (callPressed) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "profileCallPress",
+    )
     Column(
         Modifier
             .fillMaxWidth()
@@ -3327,18 +3374,24 @@ private fun ProfileCallCard(
                 Spacer(Modifier.width(8.dp))
                 Text("여자친구", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(8.dp))
-                Text("특별한 사이", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Text("특별한 사이", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(44.dp)
+                .graphicsLayer { scaleX = callScale; scaleY = callScale }
                 .clip(CircleShape)
-                .clickable(enabled = callEnabled, onClick = onVideoCall)
+                .clickable(
+                    interactionSource = callInteraction,
+                    indication = null,
+                    enabled = callEnabled,
+                    onClick = onVideoCall,
+                )
                 // 관계를 한 칸 올리려는 시도라 탐색 카드와 같은 장미빛을 쓴다.
                 // 초록은 통화라는 기능의 색이고, 여기서 누르는 건 기능이 아니라 관계다.
-                .background(if (callEnabled) DokiColors.RomanceRose else Color.White.copy(alpha = 0.08f))
+                .background(if (callEnabled) DokiColors.RomancePink else Color.White.copy(alpha = 0.08f))
                 .border(1.dp, Color.White.copy(alpha = if (callEnabled) 0.25f else 0.12f), CircleShape)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -3378,20 +3431,29 @@ private fun ProfileCallCard(
 @Composable
 private fun ProfileStageLadder(current: Int) {
     val names = listOf("알아가는 중", "썸타는 중", "여자친구")
-    Box(Modifier.fillMaxWidth().height(40.dp)) {
+    Box(Modifier.fillMaxWidth().height(52.dp)) {
         Row(
             Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 42.dp, vertical = 7.dp),
+                .padding(horizontal = 48.dp)
+                .padding(top = 13.dp),
         ) {
-            repeat(2) { index ->
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(2.dp)
-                        .background(if (index + 1 < current) DokiColors.CallGreen else Color.White.copy(alpha = 0.18f)),
-                )
+            repeat(2) { segment ->
+                Row(
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    repeat(5) {
+                        Box(
+                            Modifier
+                                .size(3.dp)
+                                .clip(CircleShape)
+                                .background(if (segment + 1 < current) DokiColors.RomancePink else Color.White.copy(alpha = 0.18f)),
+                        )
+                    }
+                }
             }
         }
         Row(Modifier.fillMaxWidth()) {
@@ -3399,20 +3461,26 @@ private fun ProfileStageLadder(current: Int) {
                 val step = index + 1
                 val reached = step <= current
                 val completed = step < current
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                val isCurrent = step == current
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(
                         Modifier
-                            .size(16.dp)
+                            .size(28.dp)
                             .clip(CircleShape)
-                            .background(if (reached) DokiColors.CallGreen else Color.White.copy(alpha = 0.18f)),
+                            .background(if (reached) DokiColors.RomancePink else Color.White.copy(alpha = 0.16f))
+                            .then(
+                                if (isCurrent) Modifier.border(2.dp, Color.White, CircleShape)
+                                else Modifier,
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        when {
-                            step == 3 -> Icon(Icons.Default.ChatBubble, null, tint = Color.White.copy(alpha = if (reached) 1f else 0.45f), modifier = Modifier.size(8.dp))
-                            completed -> Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(9.dp))
+                        if (completed) {
+                            Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(11.dp))
+                        } else {
+                            Text("$step", color = Color.White.copy(alpha = if (reached) 1f else 0.62f), fontSize = 12.sp, fontWeight = FontWeight.Black)
                         }
                     }
-                    Text(name, color = Color.White.copy(alpha = if (reached) 1f else 0.55f), fontSize = 10.sp, fontWeight = if (reached) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                    Text(name, color = Color.White.copy(alpha = if (reached) 1f else 0.62f), fontSize = 12.sp, fontWeight = if (reached) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
                 }
             }
         }
@@ -3471,7 +3539,7 @@ private fun RowScope.ProfileFeedTabButton(
                 Text(
                     "$count",
                     color = Color.White.copy(alpha = if (selected) 1f else 0.6f),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.height(19.dp).clip(CircleShape).background(Color.White.copy(alpha = if (selected) 0.18f else 0.1f)).padding(horizontal = 7.dp),
                 )
@@ -5161,7 +5229,7 @@ private fun CallStagePickerScreen(
                 }
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    CircularProgressIndicator(color = DokiColors.RomanceRose)
+                    CircularProgressIndicator(color = DokiColors.RomancePink)
                     Text("스테이지를 불러오는 중이에요", color = DokiColors.SecondaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -5214,7 +5282,7 @@ private fun CallStagePickerScreen(
                         .background(Color.Black)
                         .border(
                             if (selected) 2.dp else 1.dp,
-                            if (selected && stage.playable) DokiColors.RomanceRose else Color.White.copy(alpha = 0.25f),
+                            if (selected && stage.playable) DokiColors.RomancePink else Color.White.copy(alpha = 0.25f),
                             RoundedCornerShape(26.dp),
                         ),
                 ) {
@@ -5234,7 +5302,7 @@ private fun CallStagePickerScreen(
                     // 모두 같은 자리에 같은 모양 — 눈이 한 군데만 보면 된다.
                     if (!stage.playable) {
                         val stampIcon = if (stage.cleared) Icons.Default.Check else Icons.Default.Lock
-                        val stampTint = if (stage.cleared) DokiColors.RomanceRose else Color.Black.copy(alpha = 0.55f)
+                        val stampTint = if (stage.cleared) DokiColors.RomancePink else Color.Black.copy(alpha = 0.55f)
                         val stampTitle = if (stage.cleared) "클리어" else "잠김"
                         val stampDetail = when {
                             stage.cleared -> "이미 넘긴 이야기예요"
@@ -5247,7 +5315,7 @@ private fun CallStagePickerScreen(
                                 contentAlignment = Alignment.Center,
                             ) { Icon(stampIcon, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
                             Text(stampTitle, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
-                            Text(stampDetail, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 18.dp))
+                            Text(stampDetail, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 18.dp))
                         }
                     }
 
@@ -5255,7 +5323,7 @@ private fun CallStagePickerScreen(
                     if (!girlfriend) {
                         Text(
                             "STAGE ${stage.index}",
-                            color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(18.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)).border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape).padding(horizontal = 10.dp, vertical = 7.dp),
                         )
                     }
@@ -5273,7 +5341,7 @@ private fun CallStagePickerScreen(
                             Row(Modifier.padding(top = 7.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)).border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape).padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Policy, null, tint = Color.White, modifier = Modifier.size(13.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("어떤 이야기인지 보기", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("어떤 이야기인지 보기", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -5293,7 +5361,7 @@ private fun CallStagePickerScreen(
                             .background(
                                 when {
                                     pagerState.currentPage != index -> DokiColors.Border
-                                    stage.playable -> DokiColors.RomanceRose
+                                    stage.playable -> DokiColors.RomancePink
                                     else -> DokiColors.SecondaryText
                                 },
                             ),
@@ -5311,7 +5379,7 @@ private fun CallStagePickerScreen(
                 enabled = current.playable,
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 12.dp).height(54.dp),
                 shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = DokiColors.RomanceRose, disabledContainerColor = DokiColors.MutedFill, disabledContentColor = DokiColors.SecondaryText),
+                colors = ButtonDefaults.buttonColors(containerColor = DokiColors.RomancePink, disabledContainerColor = DokiColors.MutedFill, disabledContentColor = DokiColors.SecondaryText),
             ) {
                 Icon(
                     when {
@@ -5471,7 +5539,7 @@ private fun StageStorySheet(
                 Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 20.dp, bottom = 16.dp)) {
                     Text(
                         "STAGE ${stage.index}",
-                        color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                     Text(stage.title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
@@ -5570,7 +5638,7 @@ private fun StageStorySheet(
             Row(
                 Modifier.padding(horizontal = 22.dp).padding(top = 10.dp, bottom = 12.dp)
                     .fillMaxWidth().height(54.dp).clip(CircleShape)
-                    .background(if (playable) DokiColors.RomanceRose else Color.White.copy(alpha = 0.08f))
+                    .background(if (playable) DokiColors.RomancePink else Color.White.copy(alpha = 0.08f))
                     .then(if (playable) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape))
                     .clickable(enabled = playable) {
                         if (isLastPage) onStart()
@@ -5608,7 +5676,7 @@ private fun StageRulesPage(character: DokiCharacter, story: StageStoryline) {
                 Icon(Icons.Default.GpsFixed, null, tint = DokiColors.RomancePink, modifier = Modifier.size(18.dp))
             }
             Column(Modifier.padding(start = 12.dp)) {
-                Text("이번 도전의 목표", color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("이번 도전의 목표", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text(story.objective, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
             }
         }
@@ -5745,7 +5813,7 @@ private fun CallConnectingScreen(
                             scaleY = 1f + pulse.value * 0.6f
                             alpha = 0.85f * (1f - pulse.value)
                         }
-                        .border(2.dp, DokiColors.CallGreen.copy(alpha = 0.55f), CircleShape),
+                        .border(2.dp, DokiColors.RomancePink.copy(alpha = 0.55f), CircleShape),
                 )
                 Box(Modifier.shadow(24.dp, CircleShape).border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)) {
                     Avatar(character, 136)
@@ -5753,7 +5821,7 @@ private fun CallConnectingScreen(
             }
             Text(character.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
             Text("연결 중${".".repeat(dots)}", color = Color.White.copy(alpha = 0.65f), fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
-            Text(stage.title, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape).padding(horizontal = 11.dp, vertical = 7.dp))
+            Text(stage.title, color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.58f)).border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape).padding(horizontal = 11.dp, vertical = 7.dp))
         }
         IconButton(
             onClick = onCancel,
@@ -6223,7 +6291,7 @@ private fun VideoCallScreen(
                 ) {
                     Icon(Icons.Default.Equalizer, null, tint = Color.White, modifier = Modifier.size(11.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("말하는 중", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("말하는 중", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Row(
@@ -6291,7 +6359,7 @@ private fun VideoCallScreen(
                     Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(if (canSend) DokiColors.CallGreen else Color.White.copy(alpha = 0.2f))
+                        .background(if (canSend) DokiColors.RomancePink else Color.White.copy(alpha = 0.2f))
                         .clickable(enabled = canSend) { send() },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -6359,7 +6427,7 @@ private fun WardrobeSheet(
                         .clip(RoundedCornerShape(18.dp))
                         .border(
                             if (isCurrent) 2.dp else 1.dp,
-                            if (isCurrent) DokiColors.CallGreen else Color.White.copy(alpha = 0.18f),
+                            if (isCurrent) DokiColors.RomancePink else Color.White.copy(alpha = 0.18f),
                             RoundedCornerShape(18.dp),
                         )
                         // 지금 입고 있는 걸 다시 고르면 아무 일도 없다. 잠긴 카드는 눕힌다 —
@@ -6453,7 +6521,7 @@ private fun CallActionSheet(
                             Text(
                                 action.description,
                                 color = Color.White.copy(alpha = 0.6f),
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -6549,17 +6617,25 @@ private fun CallResultOverlay(
             // 성공은 다음 단계를 연다. 여기서 바로 이어 걸 수 있게 한다 — 나갔다가 단계
             // 선택 화면을 다시 거치게 하면 방금 딴 것이 무엇인지 흐려진다.
             if (success && !unsettled && nextStage != null) {
+                val nextInteraction = remember { MutableInteractionSource() }
+                val nextPressed by nextInteraction.collectIsPressedAsState()
+                val nextScale by animateFloatAsState(
+                    targetValue = if (nextPressed) 0.97f else 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    label = "nextStagePress",
+                )
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .height(58.dp)
+                        .graphicsLayer { scaleX = nextScale; scaleY = nextScale }
                         .clip(CircleShape)
                         .background(
                             Brush.horizontalGradient(
-                                listOf(DokiColors.Romance, Color(0xFFFF736B)),
+                                listOf(DokiColors.RomancePink, DokiColors.CallViolet),
                             ),
                         )
-                        .clickable { onNextStage(nextStage) }
+                        .clickable(interactionSource = nextInteraction, indication = null) { onNextStage(nextStage) }
                         .padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -6570,7 +6646,7 @@ private fun CallResultOverlay(
                         Text(
                             nextStage.title,
                             color = Color.White.copy(alpha = 0.75f),
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -6580,14 +6656,22 @@ private fun CallResultOverlay(
 
             // 실패는 끝이 아니라 다시 시도할 수 있는 지점이다.
             if ((!success || unsettled) && canRetry) {
+                val retryInteraction = remember { MutableInteractionSource() }
+                val retryPressed by retryInteraction.collectIsPressedAsState()
+                val retryScale by animateFloatAsState(
+                    targetValue = if (retryPressed) 0.97f else 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    label = "retryCallPress",
+                )
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .height(54.dp)
+                        .graphicsLayer { scaleX = retryScale; scaleY = retryScale }
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.14f))
                         .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                        .clickable { onRetry() }
+                        .clickable(interactionSource = retryInteraction, indication = null) { onRetry() }
                         .padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -6634,7 +6718,7 @@ private fun CallSubtitleBubble(line: CallLine, characterName: String) {
     ) {
         Text(
             if (line.fromMe) "나" else characterName,
-            color = if (line.fromMe) DokiColors.CallGreen else Color.White.copy(alpha = 0.75f),
+            color = if (line.fromMe) DokiColors.RomancePink else Color.White.copy(alpha = 0.75f),
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
@@ -6660,9 +6744,17 @@ private fun CallRoundButton(
     idleBackground: Color,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "callToolPress",
+    )
     Box(
         Modifier
             .size(44.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
             .background(if (active) activeBackground else idleBackground)
             .border(
@@ -6670,7 +6762,7 @@ private fun CallRoundButton(
                 if (active) Color.Transparent else Color.White.copy(alpha = 0.2f),
                 CircleShape,
             )
-            .clickable(onClick = onClick),
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -6706,29 +6798,36 @@ private fun CustomBottomBar(
             ) {
                 NavTab.entries.forEach { tab ->
                     val active = tab == activeTab
+                    val interaction = remember { MutableInteractionSource() }
+                    val pressed by interaction.collectIsPressedAsState()
+                    val scale by animateFloatAsState(
+                        targetValue = if (pressed) 0.94f else 1f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                        label = "bottomTabPress",
+                    )
                     val color = if (active) Color.White else DokiColors.SecondaryText
-                    val bg = when {
-                        !active -> Color.Transparent
-                        tab == NavTab.Chat -> DokiColors.CallGreen
-                        else -> DokiColors.PrimaryText
-                    }
+                    val bg = if (active) DokiColors.RomancePink else Color.Transparent
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { onSelect(tab) }
+                            .graphicsLayer { scaleX = scale; scaleY = scale }
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = null,
+                            ) { onSelect(tab) }
                             .padding(vertical = 2.dp),
                     ) {
                         Box(
                             Modifier
-                                .size(width = 34.dp, height = 26.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .size(width = 38.dp, height = 29.dp)
+                                .clip(RoundedCornerShape(11.dp))
                                 .background(bg),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(tab.icon, contentDescription = tab.title, tint = color, modifier = Modifier.size(18.dp))
+                            Icon(tab.icon, contentDescription = tab.title, tint = color, modifier = Modifier.size(22.dp))
                         }
-                        Text(tab.title, color = if (active) DokiColors.PrimaryText else DokiColors.SecondaryText, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tab.title, color = if (active) DokiColors.RomancePink else DokiColors.SecondaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
             }
@@ -6860,7 +6959,7 @@ private fun OverlayButton(label: String, icon: ImageVector, onClick: () -> Unit)
     ) {
         Icon(icon, null, tint = Color.White, modifier = Modifier.size(13.dp))
         Spacer(Modifier.width(5.dp))
-        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -6919,12 +7018,12 @@ private fun ChatRowCard(row: ChatRow, onClick: () -> Unit, onProfile: () -> Unit
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(row.character.name, color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     if (row.urgent) {
-                        Text(" LIVE", color = DokiColors.CallGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(" LIVE", color = DokiColors.CallGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Text(row.preview, color = DokiColors.SecondaryText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(row.time, color = DokiColors.SecondaryText, fontSize = 11.sp)
+            Text(row.time, color = DokiColors.SecondaryText, fontSize = 12.sp)
         }
     }
 }
@@ -6950,9 +7049,9 @@ private fun RoomHeader(
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(character.name, color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(if (character.online) "온라인" else "오프라인", color = DokiColors.SecondaryText, fontSize = 11.sp)
+            Text(if (character.online) "온라인" else "오프라인", color = DokiColors.SecondaryText, fontSize = 12.sp)
         }
-        Button(onClick = onVideoCall, shape = CircleShape, colors = ButtonDefaults.buttonColors(containerColor = DokiColors.CallGreen), modifier = Modifier.height(34.dp)) {
+        Button(onClick = onVideoCall, shape = CircleShape, colors = ButtonDefaults.buttonColors(containerColor = DokiColors.RomancePink), modifier = Modifier.height(34.dp)) {
             Icon(Icons.Default.Videocam, null, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(5.dp))
             Text("통화", fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -6983,7 +7082,7 @@ private fun MessageBubble(
     if (message.kind == MessageKind.Divider) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).height(1.dp).background(DokiColors.Border))
-            Text("  ${message.text}  ", color = DokiColors.SecondaryText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text("  ${message.text}  ", color = DokiColors.SecondaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Box(Modifier.weight(1f).height(1.dp).background(DokiColors.Border))
         }
         return
@@ -7023,7 +7122,7 @@ private fun MessageBubble(
                 }
                 val title = message.photo?.title
                 if (!title.isNullOrEmpty() && !locked) {
-                    Text(title, color = DokiColors.SecondaryText, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text(title, color = DokiColors.SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             }
             Spacer(Modifier.width(48.dp))
@@ -7057,8 +7156,8 @@ private fun MessageBubble(
                 )
                 .background(
                     when {
-                        message.kind == MessageKind.Call && message.fromMe -> DokiColors.CallGreen
-                        message.kind == MessageKind.Call -> DokiColors.CallGreen.copy(alpha = 0.14f)
+                        message.kind == MessageKind.Call && message.fromMe -> DokiColors.RomancePink
+                        message.kind == MessageKind.Call -> DokiColors.RomancePink.copy(alpha = 0.14f)
                         message.fromMe -> DokiColors.AccentBlue
                         else -> DokiColors.Surface
                     },
@@ -7066,7 +7165,7 @@ private fun MessageBubble(
                 .border(
                     1.dp,
                     if (!message.fromMe) {
-                        if (message.kind == MessageKind.Call) DokiColors.CallGreen.copy(alpha = 0.35f) else DokiColors.Border
+                        if (message.kind == MessageKind.Call) DokiColors.RomancePink.copy(alpha = 0.35f) else DokiColors.Border
                     } else {
                         Color.Transparent
                     },
@@ -7076,9 +7175,9 @@ private fun MessageBubble(
         ) {
             if (message.kind == MessageKind.Call) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Videocam, null, tint = if (message.fromMe) Color.White else DokiColors.CallGreen, modifier = Modifier.size(11.dp))
+                    Icon(Icons.Default.Videocam, null, tint = if (message.fromMe) Color.White else DokiColors.RomancePink, modifier = Modifier.size(12.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("영상통화", color = if (message.fromMe) Color.White else DokiColors.CallGreen, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("영상통화", color = if (message.fromMe) Color.White else DokiColors.RomancePink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(4.dp))
             }
@@ -7159,7 +7258,7 @@ private fun CharacterMiniCard(character: DokiCharacter, onClick: () -> Unit) {
     ) {
         Avatar(character, 58)
         Text(character.name, color = DokiColors.PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-        Text(character.followers, color = DokiColors.SecondaryText, fontSize = 11.sp)
+        Text(character.followers, color = DokiColors.SecondaryText, fontSize = 12.sp)
     }
 }
 
@@ -7342,7 +7441,7 @@ private fun PlanCard(plan: SubscriptionPlan, selected: Boolean, onClick: () -> U
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(plan.name, color = DokiColors.PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         plan.badge?.let {
-                            Text(it, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp).clip(CircleShape).background(DokiColors.CallGreen).padding(horizontal = 8.dp, vertical = 4.dp))
+                            Text(it, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp).clip(CircleShape).background(DokiColors.CallGreen).padding(horizontal = 8.dp, vertical = 4.dp))
                         }
                     }
                     Text(plan.tagline, color = DokiColors.SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
@@ -7379,8 +7478,8 @@ private fun StageCard(stage: CallStage, onClick: () -> Unit) {
         modifier = Modifier.padding(bottom = 12.dp).alpha(alpha),
     ) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(if (stage.locked) DokiColors.MutedFill else DokiColors.CallGreen.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                Icon(if (stage.locked) Icons.Default.Lock else Icons.Default.Videocam, null, tint = if (stage.locked) DokiColors.SecondaryText else DokiColors.CallGreen)
+            Box(Modifier.size(44.dp).clip(CircleShape).background(if (stage.locked) DokiColors.MutedFill else DokiColors.RomancePink.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                Icon(if (stage.locked) Icons.Default.Lock else Icons.Default.Videocam, null, tint = if (stage.locked) DokiColors.SecondaryText else DokiColors.RomancePink)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

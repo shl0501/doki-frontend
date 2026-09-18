@@ -38,8 +38,10 @@ object DokiColors {
      * iOS `AppTheme.romancePink`.
      */
     val RomancePink = Color(0xFFFF578A)
-    /** 관계(여자친구 만들기)에 쓰는 색. 통화 초록과 구분한다 — iOS `romanceRose`. */
-    val RomanceRose = Color(0xFFC26180)
+    /** 이전 이름을 참조하는 화면도 같은 프라이머리를 보게 하는 호환 별칭. */
+    val RomanceRose = RomancePink
+    val RomancePinkDark = Color(0xFFE83870)
+    val RomancePinkSoft = Color(0xFFFFE6EE)
     /** 하트 버스트 중앙 하트 (웹 --romance). */
     val Romance = Color(0xFFFF5789)
     /** 흩날리는 작은 하트 (웹 --romance-soft). */
@@ -64,7 +66,8 @@ object DokiColors {
     val MembershipStart = Color(0xFF9346B8)
     val MembershipEnd = Color(0xFF2F4E9E)
 
-    val CallButtonGradient = Brush.linearGradient(listOf(CallGreen, CallGreenDark))
+    /** 일반 통화·관계 CTA는 그라데이션 없이 서비스 프라이머리 한 색을 쓴다. */
+    val CallButtonGradient = Brush.linearGradient(listOf(RomancePink, RomancePink))
     val MorningCallGradient = Brush.linearGradient(listOf(MorningCallStart, MorningCallEnd))
     val MembershipGradient = Brush.linearGradient(listOf(MembershipStart, MembershipEnd))
     val CallBannerGradient = Brush.linearGradient(listOf(CallViolet, CallVioletDark))
@@ -107,7 +110,7 @@ object DokiMetrics {
      * 하단 바가 없는 화면(숏츠 플레이어)에서도 이만큼을 비워 둬야 다른 화면과 눈높이가
      * 맞는다. iOS `CustomBottomBar.overlayHeight` 와 같은 값이다.
      */
-    val BottomBarOverlayHeight = 74.dp
+    val BottomBarOverlayHeight = 82.dp
 }
 
 data class DokiTextStyle(val size: TextUnit, val weight: FontWeight = FontWeight.Normal)
@@ -120,11 +123,11 @@ object DokiType {
     val Body = DokiTextStyle(14.sp)
     val Button = DokiTextStyle(15.sp, FontWeight.SemiBold)
     val Caption = DokiTextStyle(12.sp, FontWeight.Medium)
-    val Tab = DokiTextStyle(8.sp, FontWeight.SemiBold)
+    val Tab = DokiTextStyle(11.sp, FontWeight.SemiBold)
 }
 
 private val DokiLightScheme = lightColorScheme(
-    primary = DokiColors.CallGreen,
+    primary = DokiColors.RomancePink,
     secondary = DokiColors.AccentBlue,
     background = DokiColors.Background,
     surface = DokiColors.Surface,

@@ -262,17 +262,12 @@ struct ProfileView: View {
                                 .lineLimit(1)
 
                             if isGirlfriend {
-                                HStack(spacing: 3) {
-                                    Image(systemName: "heart.fill")
-                                        .font(.system(size: 8, weight: .bold))
-                                    Text("여자친구")
-                                        .font(.app(10, weight: .bold))
-                                }
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
-                                .frame(height: 20)
-                                .background(Self.romance, in: Capsule())
-                                .shadow(color: Self.romance.opacity(0.5), radius: 5, y: 1)
+                                AppTagChip(
+                                    text: "여자친구",
+                                    systemImage: "heart.fill",
+                                    style: .accent,
+                                    height: 23
+                                )
                             }
                         }
 
@@ -314,7 +309,15 @@ struct ProfileView: View {
 
     /// 현재 스테이지(1~3). 서버가 아직 안 내려주므로 nil = 아직 도전 전.
     /// GET /characters/{id}에 stage가 생기면 이 한 줄만 바꾸면 된다.
-    private var stageIndex: Int? { RelationshipStage.index(for: character.id) }
+    private var stageIndex: Int? {
+        #if DEBUG
+        if let raw = ProcessInfo.processInfo.environment["DOKILABS_DEBUG_RELATIONSHIP_STAGE"],
+           let stage = Int(raw) {
+            return min(max(stage, 1), RelationshipStage.girlfriend)
+        }
+        #endif
+        return RelationshipStage.index(for: character.id)
+    }
 
     private var isGirlfriend: Bool { stageIndex == 3 }
 
@@ -359,7 +362,7 @@ struct ProfileView: View {
                     // 초록은 이 앱에서 '기능으로서의 통화' 색이다. 여기서 거는 건
                     // 관계를 한 칸 올리려는 시도라, 탐색 카드와 같은 장미빛을 쓴다.
                     if callEnabled {
-                        Capsule().fill(AppTheme.romanceRose)
+                        Capsule().fill(AppTheme.romancePink)
                     } else {
                         Capsule().fill(.white.opacity(0.08))
                     }
@@ -367,7 +370,7 @@ struct ProfileView: View {
                 .overlay { Capsule().stroke(.white.opacity(callEnabled ? 0.25 : 0.12), lineWidth: 1) }
                 .shadow(color: .black.opacity(callEnabled ? 0.3 : 0), radius: 12, y: 4)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SpringPressButtonStyle())
             .disabled(!callEnabled)
 
         }
@@ -403,7 +406,7 @@ struct ProfileView: View {
         )
     }
 
-    private static let romance = Color(red: 1.0, green: 0.38, blue: 0.56)
+    private static let romance = AppTheme.romancePink
 
     /// 서버가 준비됐다고 한 캐릭터만 통화를 연다. 응답이 오기 전에는 열어 둔다 —
     /// 잠깐 눌러도 서버가 다시 막으므로, 깜빡였다 열리는 쪽이 거슬린다.
@@ -438,7 +441,7 @@ struct ProfileView: View {
                 .foregroundStyle(.white)
 
             Text("특별한 사이")
-                .font(.app(11, weight: .medium))
+                .font(.app(12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.6))
         }
         .padding(.horizontal, 14)
@@ -450,54 +453,60 @@ struct ProfileView: View {
         .overlay { Capsule().stroke(Self.romance.opacity(0.5), lineWidth: 1) }
     }
 
-    /// 3단계를 이름까지 늘어놓은 사다리. 지나온 단계는 채워지고 마지막엔 잠금이 붙는다.
+    /// 실제 관계 구조인 세 단계만 보여 준다. 완료·현재·다음은 모양과 색을 함께
+    /// 바꿔 구분하고, 존재하지 않는 세부 퍼센트는 만들지 않는다.
     private var stageLadder: some View {
         HStack(spacing: 0) {
             ForEach(Array(Self.stageNames.enumerated()), id: \.offset) { offset, name in
                 let step = offset + 1
                 let current = stageIndex ?? 0
-                // 진행 중인 단계까지 색이 차되, 체크는 '끝낸' 단계에만 붙는다.
                 let reached = step <= current
                 let completed = step < current
+                let isCurrent = step == current
 
-                VStack(spacing: 5) {
+                VStack(spacing: 6) {
                     ZStack {
                         Circle()
-                            .fill(reached ? AppTheme.callGreen : .white.opacity(0.18))
-                            .frame(width: 16, height: 16)
+                            .fill(reached ? AppTheme.romancePink : .white.opacity(0.16))
+                            .frame(width: 28, height: 28)
 
-                        if step == 3, reached {
-                            // 여자친구 도달 — 채팅이 열린 상태
-                            Image(systemName: "message.fill")
-                                .font(.system(size: 8, weight: .black))
-                                .foregroundStyle(.white)
-                        } else if completed {
+                        if isCurrent {
+                            Circle()
+                                .stroke(.white, lineWidth: 2)
+                                .frame(width: 32, height: 32)
+                                .shadow(color: AppTheme.romancePink.opacity(0.45), radius: 8)
+                        }
+
+                        if completed {
                             Image(systemName: "checkmark")
-                                .font(.system(size: 9, weight: .black))
+                                .font(.system(size: 11, weight: .black))
                                 .foregroundStyle(.white)
-                        } else if step == 3 {
-                            // 마지막 칸이 곧 채팅 해금 지점 — 자물쇠 대신 '잠긴 말풍선'
-                            Image(systemName: "message.fill")
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.45))
+                        } else {
+                            Text("\(step)")
+                                .font(.app(12, weight: .black))
+                                .foregroundStyle(reached ? .white : .white.opacity(0.62))
                         }
                     }
 
                     Text(name)
-                        .font(.app(10, weight: reached ? .bold : .medium))
-                        .foregroundStyle(reached ? .white : .white.opacity(0.55))
+                        .font(.app(12, weight: reached ? .bold : .semibold))
+                        .foregroundStyle(reached ? .white : .white.opacity(0.62))
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .top) {
-                    // 노드 사이를 잇는 선 — 사다리처럼 보여 '단계'임이 드러난다
+                    // 연결은 작은 점으로만 표현하되, 세 단계보다 더 많은 단위가
+                    // 있는 것처럼 보이지 않도록 노드는 정확히 세 개만 둔다.
                     if step < Self.stageNames.count {
-                        Rectangle()
-                            .fill(step < (stageIndex ?? 0) ? AppTheme.callGreen : .white.opacity(0.18))
-                            .frame(height: 2)
-                            .padding(.leading, 58)
-                            .padding(.trailing, -58)
-                            .offset(y: 7)
+                        Capsule()
+                            .stroke(
+                                step < current ? AppTheme.romancePink : .white.opacity(0.18),
+                                style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [1, 6])
+                            )
+                            .frame(height: 3)
+                            .padding(.leading, 64)
+                            .padding(.trailing, -64)
+                            .offset(y: 13)
                     }
                 }
             }
@@ -606,7 +615,7 @@ struct ProfileView: View {
                     // 0은 적지 않는다. 빈 자리에 '0'을 달아 두면 고장처럼 읽힌다.
                     if count > 0 {
                         Text("\(count)")
-                            .font(.app(11, weight: .bold))
+                            .font(.app(12, weight: .bold))
                             .padding(.horizontal, 7)
                             .frame(height: 19)
                             .background(.white.opacity(selected ? 0.18 : 0.10), in: Capsule())
@@ -956,7 +965,7 @@ private struct ProfileFlipCard: View {
         VStack(alignment: .leading, spacing: 20) {
             Label("프로필 소개", systemImage: "sparkles")
                 .font(.app(13, weight: .bold))
-                .foregroundStyle(AppTheme.callGreen)
+                .foregroundStyle(AppTheme.romancePink)
 
             ScrollView(showsIndicators: false) {
                 Text(character.desc)
@@ -970,7 +979,7 @@ private struct ProfileFlipCard: View {
                 Image(systemName: "arrow.trianglehead.2.clockwise.rotate.90")
                 Text("탭하면 카드가 뒤집혀요")
             }
-            .font(.app(11))
+            .font(.app(12))
             .foregroundStyle(.white.opacity(0.5))
             .frame(maxWidth: .infinity, alignment: .center)
         }

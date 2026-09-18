@@ -149,12 +149,7 @@ struct CallStorylineSheet: View {
     /// 어느 단계의 도전인지. 넘겨도 자리를 지킨다.
     private var stageHeader: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(stage.badge)
-                .font(.app(11, weight: .bold))
-                .foregroundStyle(.white.opacity(0.75))
-                .padding(.horizontal, 10)
-                .frame(height: 24)
-                .background(.white.opacity(0.1), in: Capsule())
+            AppTagChip(text: stage.badge)
 
             Text(stage.name)
                 .font(.app(28, weight: .bold))
@@ -208,7 +203,7 @@ struct CallStorylineSheet: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("이번 도전의 목표")
-                    .font(.app(11, weight: .bold))
+                    .font(.app(12, weight: .bold))
                     .foregroundStyle(.white.opacity(0.5))
                 Text(story.objective)
                     .font(.app(16, weight: .bold))
@@ -344,14 +339,14 @@ struct CallStorylineSheet: View {
             .frame(height: 54)
             .background {
                 if stage.isPlayable {
-                    Capsule().fill(AppTheme.romanceRose)
+                    Capsule().fill(AppTheme.romancePink)
                 } else {
                     Capsule().fill(.white.opacity(0.08))
                         .overlay { Capsule().stroke(.white.opacity(0.15), lineWidth: 1) }
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SpringPressButtonStyle())
         .disabled(!stage.isPlayable)
         .padding(.horizontal, 22)
         .padding(.top, 10)

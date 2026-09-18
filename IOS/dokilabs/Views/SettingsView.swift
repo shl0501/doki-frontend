@@ -393,7 +393,7 @@ struct SettingsView: View {
         }
     }
 
-    private static let romance = Color(red: 1.0, green: 0.34, blue: 0.54)
+    private static let romance = AppTheme.romancePink
 
     private func characterRow(_ items: [InterestedCharacter], tint: Color) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -742,7 +742,7 @@ struct SettingsView: View {
 
                 if let badge = package.badge {
                     Text(badge)
-                        .font(.app(10, weight: .bold))
+                        .font(.app(12, weight: .bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)

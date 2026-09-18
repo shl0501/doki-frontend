@@ -321,6 +321,7 @@ struct VideoCallView: View {
 
                 HStack(spacing: 8) {
                     stageHint
+                    microphoneStatus
                     Spacer(minLength: 8)
                 }
                 .padding(.horizontal, 16)
@@ -646,7 +647,7 @@ struct VideoCallView: View {
                     .frame(width: 34, height: 34)
                     .background(.white.opacity(0.18), in: Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SpringPressButtonStyle(pressedScale: 0.94))
 
             Spacer(minLength: 4)
 
@@ -691,7 +692,7 @@ struct VideoCallView: View {
                     )
                     .scaleEffect(canConfess && turnsExhausted ? 1.06 : 1)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SpringPressButtonStyle())
                 // 몇 마디는 나눠 봐야 고백이 성립한다. 눌러도 아무 일이 없으면 고장으로
                 // 읽히므로, 그 전에는 눌리지 않는다는 걸 흐린 색으로 보여 준다.
                 .disabled(!canConfess)
@@ -775,7 +776,7 @@ struct VideoCallView: View {
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(tint)
                 Text(text)
-                    .font(.app(11, weight: .semibold))
+                    .font(.app(12, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.9))
                     .lineLimit(1)
             }
@@ -791,7 +792,41 @@ struct VideoCallView: View {
         return nil
     }
 
-    private static let romancePink = Color(red: 1, green: 0.4, blue: 0.58)
+    /// 마이크 버튼의 색만으로는 음소거인지, 자동 감지가 켜져 있는지 알기 어렵다.
+    /// 통화 회선이 선 뒤에는 현재 상태를 한 줄로 함께 보여 준다.
+    @ViewBuilder
+    private var microphoneStatus: some View {
+        if callID != nil {
+            HStack(spacing: 6) {
+                Image(systemName: gate.muted
+                      ? "mic.slash.fill"
+                      : (isDictating ? "waveform" : "mic.fill"))
+                    .font(.system(size: 11, weight: .bold))
+
+                Text(gate.muted
+                     ? "마이크 꺼짐"
+                     : (isDictating ? "음성 인식 중" : "마이크 켜짐 · 자동 감지"))
+                    .font(.app(12, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(
+                gate.muted ? Color.white.opacity(0.62) : AppTheme.romancePink
+            )
+            .padding(.horizontal, 11)
+            .frame(height: 30)
+            .background(.black.opacity(0.5), in: Capsule())
+            .overlay {
+                Capsule().stroke(
+                    gate.muted ? .white.opacity(0.14) : AppTheme.romancePink.opacity(0.45),
+                    lineWidth: 1
+                )
+            }
+            .animation(.easeOut(duration: 0.16), value: gate.muted)
+            .animation(.easeOut(duration: 0.16), value: isDictating)
+        }
+    }
+
+    private static let romancePink = AppTheme.romancePink
 
     /// 현재 대화 턴의 사용자 발화와 이어지는 캐릭터 문장들. 지난 턴은 넣지 않는다.
     private var currentTurnSubtitleMessages: [ChatMessage] {
@@ -966,7 +1001,7 @@ struct VideoCallView: View {
         HStack(spacing: 8) {
             Rectangle().fill(.white.opacity(0.22)).frame(height: 1)
             Text(text)
-                .font(.app(11, weight: .semibold))
+                .font(.app(12, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.7))
                 .lineLimit(1)
                 .fixedSize()
@@ -982,7 +1017,7 @@ struct VideoCallView: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(message.fromMe ? "나" : character.name)
                 .font(.app(12, weight: .bold))
-                .foregroundStyle(message.fromMe ? AppTheme.callGreen : .white.opacity(0.75))
+                .foregroundStyle(message.fromMe ? AppTheme.romancePink : .white.opacity(0.75))
                 .lineLimit(1)
 
             // 길어지면 자란다. 넉 줄이 한계이고, 그 뒤로는 넘치는 만큼 앞이 밀려
@@ -1038,7 +1073,7 @@ struct VideoCallView: View {
                                     .font(.app(12, weight: .bold))
                                     .foregroundStyle(
                                         message.fromMe
-                                            ? AppTheme.callGreen : .white.opacity(0.7)
+                                            ? AppTheme.romancePink : .white.opacity(0.7)
                                     )
                                 Text(message.text)
                                     .font(.app(15))
@@ -1415,7 +1450,7 @@ struct VideoCallView: View {
                     .font(.system(size: 11, weight: .bold))
                     .symbolEffect(.variableColor.iterative, isActive: isDictating)
                 Text(isDictating ? "듣는 중" : "이렇게 들었어요")
-                    .font(.app(11, weight: .bold))
+                    .font(.app(12, weight: .bold))
                 Spacer(minLength: 0)
                 if !isDictating {
                     Button {
@@ -1429,7 +1464,7 @@ struct VideoCallView: View {
                     .accessibilityLabel("받아쓴 글 지우기")
                 }
             }
-            .foregroundStyle(isDictating ? AppTheme.callGreen : .white.opacity(0.6))
+            .foregroundStyle(isDictating ? AppTheme.romancePink : .white.opacity(0.6))
 
             Text(dictated.isEmpty ? (isDictating ? "말씀하세요" : "못 알아들었어요") : dictated)
                 .font(.app(15))
@@ -1466,7 +1501,7 @@ struct VideoCallView: View {
                             .frame(height: 38)
                             .background(
                                 dictated.isEmpty ? AnyShapeStyle(.white.opacity(0.12))
-                                                 : AnyShapeStyle(AppTheme.callGreen),
+                                                 : AnyShapeStyle(AppTheme.romancePink),
                                 in: RoundedRectangle(cornerRadius: 10)
                             )
                     }
@@ -1478,7 +1513,7 @@ struct VideoCallView: View {
         .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
         .overlay {
             RoundedRectangle(cornerRadius: 14)
-                .stroke(isDictating ? AppTheme.callGreen.opacity(0.5) : .white.opacity(0.12), lineWidth: 1)
+                .stroke(isDictating ? AppTheme.romancePink.opacity(0.5) : .white.opacity(0.12), lineWidth: 1)
         }
         .animation(.easeOut(duration: 0.15), value: isDictating)
         .animation(.easeOut(duration: 0.12), value: dictated)
@@ -1655,14 +1690,14 @@ struct VideoCallView: View {
                             Circle().stroke(.white.opacity(showChatLog ? 0.2 : 0.12), lineWidth: 1)
                         }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SpringPressButtonStyle(pressedScale: 0.92))
 
                 // 누르면 듣고, 다시 누르면 멈춰 입력창에 채운다. 바로 보내지
                 // 않는 이유는 잘못 들은 문장이 열 턴 중 하나를 먹기 때문이다 —
                 // 사람이 눈으로 확인하고 보낸다.
                 // 마이크 음소거. **받아쓰기 시작 버튼이 아니다** — 구간을 여닫는 것은
                 // 판정기(VoiceGate)가 하고, 이 버튼은 그 판정기를 통째로 껐다 켠다.
-                // 초록이면 듣는 중, 회색 빗금이면 꺼둔 것이다.
+                // 분홍이면 듣는 중, 회색 빗금이면 꺼둔 것이다.
                 Button {
                     withAnimation(.easeOut(duration: 0.15)) { gate.setMuted(!gate.muted) }
                 } label: {
@@ -1670,11 +1705,11 @@ struct VideoCallView: View {
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
-                        .background(gate.muted ? .white.opacity(0.15) : AppTheme.callGreen, in: Circle())
+                        .background(gate.muted ? .white.opacity(0.15) : AppTheme.romancePink, in: Circle())
                         .overlay { Circle().stroke(gate.muted ? .white.opacity(0.2) : .clear, lineWidth: 1) }
                         .scaleEffect(isDictating ? 1.06 : 1)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SpringPressButtonStyle(pressedScale: 0.92))
                 .disabled(turnsExhausted)
                 .accessibilityLabel(gate.muted ? "마이크 켜기" : "마이크 끄기")
 
@@ -1690,7 +1725,7 @@ struct VideoCallView: View {
                         .background(.white.opacity(0.15), in: Circle())
                         .overlay { Circle().stroke(.white.opacity(0.2), lineWidth: 1) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SpringPressButtonStyle(pressedScale: 0.92))
 
                 // 갈아입기 — **여자친구일 때만.**
                 //
@@ -1713,7 +1748,7 @@ struct VideoCallView: View {
                             .background(.white.opacity(0.15), in: Circle())
                             .overlay { Circle().stroke(.white.opacity(0.2), lineWidth: 1) }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SpringPressButtonStyle(pressedScale: 0.92))
                 }
             }
 
@@ -1756,9 +1791,9 @@ struct VideoCallView: View {
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .background(canSend ? AppTheme.callGreen : .white.opacity(0.2), in: Circle())
+                    .background(canSend ? AppTheme.romancePink : .white.opacity(0.2), in: Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SpringPressButtonStyle(pressedScale: 0.92))
             .disabled(!canSend)
         }
     }
@@ -2890,7 +2925,7 @@ private struct CallResultView: View {
     let nextStageName: String?
     let retryCost: Int
     let onRetry: () -> Void
-    /// 성공했을 때 다음 단계로 통화를 새로 건다.
+    /// 성공했을 때 새로 열린 단계를 확인하러 단계 선택 화면으로 돌아간다.
     let onNextStage: () -> Void
     /// 실패했을 때 프로필로 보낸다 — 뭘 좋아하는지 읽고 오라는 안내와 짝이다.
     let onProfile: () -> Void
@@ -3013,19 +3048,18 @@ private struct CallResultView: View {
             Spacer()
 
             VStack(spacing: 10) {
-                // 성공은 다음 단계를 연다. 여기서 바로 이어 걸 수 있게 한다 —
-                // 나갔다가 단계 선택 화면을 다시 거치게 하면 방금 딴 것이 무엇인지
-                // 흐려진다.
+                // 성공은 다음 단계를 연다. 바로 통화를 걸지 않고 단계 선택 화면으로
+                // 돌려보내 새로 열린 카드와 기존 단계를 함께 확인하게 한다.
                 if outcome == .success, let nextStageName {
                     Button(action: onNextStage) {
                         HStack(spacing: 8) {
-                            Image(systemName: "arrow.up.forward.circle.fill")
+                            Image(systemName: "rectangle.stack.fill")
                                 .font(.system(size: 16, weight: .bold))
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("다음 스테이지로 넘어가기")
+                                Text("해금된 스테이지 확인하기")
                                     .font(.app(16, weight: .bold))
                                 Text(nextStageName)
-                                    .font(.app(11, weight: .bold))
+                                    .font(.app(12, weight: .bold))
                                     .foregroundStyle(.white.opacity(0.75))
                             }
 
@@ -3037,14 +3071,15 @@ private struct CallResultView: View {
                         .frame(height: 58)
                         .background(
                             LinearGradient(
-                                colors: [Self.romance, Color(red: 1, green: 0.45, blue: 0.42)],
+                                // 핑크-보라 그라데이션은 관계 상승처럼 특별한 순간에만 쓴다.
+                                colors: [Self.romance, AppTheme.callViolet],
                                 startPoint: .leading, endPoint: .trailing
                             ),
                             in: Capsule()
                         )
                         .shadow(color: Self.romance.opacity(0.4), radius: 12, y: 4)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SpringPressButtonStyle())
                 }
 
                 // 실패는 끝이 아니라 다시 시도할 수 있는 지점이다.
@@ -3074,9 +3109,9 @@ private struct CallResultView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
                         .background(AppTheme.callButtonGradient, in: Capsule())
-                        .shadow(color: AppTheme.callGreen.opacity(0.3), radius: 10, y: 3)
+                        .shadow(color: AppTheme.romancePink.opacity(0.3), radius: 10, y: 3)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SpringPressButtonStyle())
                 }
 
                 // 실패하면 그냥 내보내지 않고 위 안내대로 프로필로 보낸다.
@@ -3093,7 +3128,7 @@ private struct CallResultView: View {
                         .frame(height: 52)
                         .background(Color.white.opacity(0.2), in: Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SpringPressButtonStyle())
                 } else {
                     Button(action: onClose) {
                         Text("나중에")
@@ -3103,7 +3138,7 @@ private struct CallResultView: View {
                             .frame(height: 52)
                             .background(Color.white.opacity(0.2), in: Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SpringPressButtonStyle())
                 }
             }
             .padding(.horizontal, 24)
@@ -3113,3 +3148,24 @@ private struct CallResultView: View {
 
     private static let romance = AppTheme.romancePink
 }
+
+#if DEBUG
+/// 통화를 끝까지 진행하지 않고도 실제 성공 결과 화면을 확인하는 디자인 검수용 입구.
+/// 앱 루트가 `DOKILABS_DEBUG_SCREEN=call-stage-success`일 때만 이 화면을 연다.
+struct DebugCallStageSuccessScreen: View {
+    var body: some View {
+        CallResultView(
+            outcome: .success,
+            videoURL: nil,
+            characterName: "이서연",
+            stage: 2,
+            nextStageName: "여자친구",
+            retryCost: 0,
+            onRetry: {},
+            onNextStage: {},
+            onProfile: {},
+            onClose: {}
+        )
+    }
+}
+#endif

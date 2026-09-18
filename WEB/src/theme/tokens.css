@@ -23,19 +23,20 @@
   --like-pink: #ff2d55;
 
   /* 화면 여러 곳이 쓰는 로맨스 핑크(SwipeView/ProfileView/VideoCallView 의 리터럴) */
-  --romance: #ff5789;
+  --romance: #ff578a;
   --romance-soft: #ff6194;
-  --romance-rose: #c26180; /* iOS AppTheme.romanceRose — 영상 위 대형 관계 CTA */
-  --romance-pink-dark: #d6306b; /* iOS AppTheme.romancePinkDark */
+  --romance-rose: var(--romance); /* 이전 이름을 쓰는 화면도 같은 프라이머리를 본다. */
+  --romance-pink-dark: #e83870;
+  --romance-pink-soft: #ffe6ee;
   --challenge: #ff852e;
   --warm-orange: #ff8c52;
 
   /* ---- 그라데이션 (DESIGN.md 1.6) ---- */
-  --call-button-gradient: linear-gradient(135deg, var(--call-green), var(--call-green-dark));
+  --call-button-gradient: linear-gradient(135deg, var(--romance), var(--romance));
   --call-banner-gradient: linear-gradient(135deg, var(--call-violet), var(--call-violet-dark));
   --membership-gradient: linear-gradient(135deg, #8d5ec4, #5c58c9);
   --morning-gradient: linear-gradient(135deg, #fab13e, #e0705a);
-  --confess-gradient: linear-gradient(90deg, var(--romance), #ff7369);
+  --confess-gradient: linear-gradient(90deg, var(--romance), var(--call-violet));
   --scrim-bottom: linear-gradient(to top, rgba(0, 0, 0, 0.94), rgba(0, 0, 0, 0.25) 45%, transparent);
 
   /* ---- 모서리 반경 (DESIGN.md 1.4) ---- */
@@ -52,12 +53,12 @@
   --pad-card: 16px;
 
   /* ---- 그림자 (테마 무관분) ---- */
-  --shadow-call: 0 4px 12px rgba(51, 168, 133, 0.28);
+  --shadow-call: 0 4px 12px rgba(255, 87, 137, 0.28);
   --shadow-onimage: 0 2px 8px rgba(0, 0, 0, 0.45);
 
   /* ---- 레이아웃 ---- */
   --canvas-width: 430px;
-  --tabbar-height: 62px;
+  --tabbar-height: 82px;
   /* 데스크톱 왼쪽 네비. 좁은 화면에서는 셸이 아예 안 그린다. */
   --sidebar-width: 280px;
   /* 넓은 화면에서 본문이 퍼지는 한계. 세로 미디어 화면은 canvas-width 를 그대로 쓴다. */

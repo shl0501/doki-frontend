@@ -44,7 +44,7 @@ struct ContentView: View {
         case .searchResults: .search
         case .settingsDetail, .plans, .morningCall: .settings
         case .shortsPlayer: .settings
-        case .profile: previousScreen
+        case .profile: profileBackTarget
         case .following: followingReturnScreen
         case .chatRoom: chatRoomReturnScreen
         case .callStagePicker: callStageReturnScreen
@@ -179,7 +179,7 @@ struct ContentView: View {
         case .profile:
             ProfileView(
                 character: profileCharacter,
-                onBack: { screen = previousScreen },
+                onBack: { screen = profileBackTarget },
                 onChat: { openChat(profileCharacter) },
                 onVideoCall: { openVideoCall(profileCharacter) },
                 onProfile: openProfile
@@ -213,7 +213,7 @@ struct ContentView: View {
         case .callStagePicker:
             CallStagePickerView(
                 character: chatRoomCharacter,
-                onBack: { screen = callStageReturnScreen },
+                onBack: leaveCallStagePicker,
                 onStart: { stage in beginConnecting(chatRoomCharacter, stage: stage) }
             )
 
@@ -226,7 +226,7 @@ struct ContentView: View {
                     onConnected: { screen = .videoCall },
                     // 연결을 취소하면 통화를 나온 것과 같은 자리로 간다. 예전에는
                     // 무조건 단계 선택으로 보냈는데, 그 화면을 거치지 않고 들어온
-                    // 경우(여자친구 바로 걸기·결과 화면의 다음 단계)에는 고른 적 없는
+                    // 경우(여자친구 바로 걸기)에는 고른 적 없는
                     // 목록이 서 있었다.
                     onCancel: { screen = videoCallReturnScreen }
                 )
@@ -234,7 +234,7 @@ struct ContentView: View {
             } else {
                 CallStagePickerView(
                     character: chatRoomCharacter,
-                    onBack: { screen = callStageReturnScreen },
+                    onBack: leaveCallStagePicker,
                     onStart: { stage in beginConnecting(chatRoomCharacter, stage: stage) }
                 )
             }
@@ -246,14 +246,14 @@ struct ContentView: View {
                 sharedVoice: callVoice,
                 onBack: { screen = videoCallReturnScreen },
                 // 통화를 끝내고 가는 길이라, 프로필에서 뒤로 가면 통화가 아니라 원래 화면으로 돌아간다.
-                onProfile: {
-                    profileCharacter = chatRoomCharacter
-                    previousScreen = videoCallReturnScreen
-                    screen = .profile
-                },
-                // 방금 깬 단계의 다음으로 바로 이어 건다. 단계 선택 화면을 다시
-                // 거치지 않는 건, 결과 화면이 이미 어디로 가는지 말했기 때문이다.
-                onNextStage: { stage in beginConnecting(chatRoomCharacter, stage: stage) }
+                onProfile: openProfileAfterCall,
+                // 성공 결과에서 다음 통화를 바로 걸지 않는다. 새로 열린 단계와 기존
+                // 단계를 한눈에 확인한 뒤 사용자가 직접 고르도록 단계 선택으로 돌려보낸다.
+                onNextStage: { _ in
+                    callStage = nil
+                    callVoice = nil
+                    screen = .callStagePicker
+                }
             )
             // 캐릭터나 단계가 바뀌면 통화 화면을 새로 만든다.
             //
@@ -269,6 +269,64 @@ struct ContentView: View {
         profileCharacter = character
         previousScreen = screen
         screen = .profile
+    }
+
+    /// 통화 결과에서 프로필을 열 때 `프로필 ↔ 단계 선택`이 서로를 이전 화면으로
+    /// 가리키지 않게 복귀 경로를 한 번 펴 준다.
+    ///
+    /// 프로필 → 단계 선택 → 통화 → 프로필 순서로 들어오면 원래 값은
+    /// `callStageReturnScreen = .profile`, `previousScreen = .callStagePicker`가 되어
+    /// 두 뒤로가기 버튼이 영원히 서로를 오갔다. 프로필의 뒤는 단계 선택으로 두되,
+    /// 그 단계 선택의 뒤는 최초에 프로필을 열었던 탭 화면으로 넘긴다.
+    private func openProfileAfterCall() {
+        let returnScreen: AppScreen
+        if videoCallReturnScreen == .profile {
+            // 여자친구 통화처럼 프로필에서 단계를 거치지 않고 바로 들어온 경우.
+            // 프로필을 자기 자신의 뒤로 지정하면 뒤로가기가 멈추므로 원래 부모를 쓴다.
+            returnScreen = safeScreenBeforeProfile
+        } else {
+            returnScreen = videoCallReturnScreen
+        }
+
+        if videoCallReturnScreen == .callStagePicker,
+           callStageReturnScreen == .profile {
+            callStageReturnScreen = safeScreenBeforeProfile
+        }
+
+        profileCharacter = chatRoomCharacter
+        previousScreen = returnScreen
+        screen = .profile
+    }
+
+    /// 이미 잘못 엮인 상태가 남아 있어도 뒤로가기 한 번으로 순환을 끊는 안전망.
+    private func leaveCallStagePicker() {
+        if callStageReturnScreen == .profile,
+           previousScreen == .callStagePicker {
+            previousScreen = activeTabRoot
+        }
+        screen = callStageReturnScreen
+    }
+
+    private var safeScreenBeforeProfile: AppScreen {
+        profileBackTarget
+    }
+
+    private var profileBackTarget: AppScreen {
+        if previousScreen == .profile { return activeTabRoot }
+        if previousScreen == .callStagePicker,
+           callStageReturnScreen == .profile {
+            return activeTabRoot
+        }
+        return previousScreen
+    }
+
+    private var activeTabRoot: AppScreen {
+        switch activeTab {
+        case .explore: .explore
+        case .shorts: .shorts
+        case .chat: .chat
+        case .profile: .settings
+        }
     }
 
     private func openChat(_ character: Character) {

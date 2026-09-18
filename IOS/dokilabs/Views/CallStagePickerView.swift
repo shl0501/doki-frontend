@@ -243,7 +243,7 @@ struct CallStagePickerView: View {
                         .foregroundStyle(.white)
 
                     Text(stamp.detail)
-                        .font(.app(11, weight: .semibold))
+                        .font(.app(12, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.8))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 18)
@@ -255,13 +255,7 @@ struct CallStagePickerView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
                     if !isGirlfriend {
-                        Text(stage.badge)
-                            .font(.app(11, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 10)
-                            .frame(height: 26)
-                            .background(.black.opacity(0.4), in: Capsule())
-                            .overlay { Capsule().stroke(.white.opacity(0.28), lineWidth: 1) }
+                        AppTagChip(text: stage.badge, height: 26)
                     }
 
                     Spacer()
@@ -289,7 +283,7 @@ struct CallStagePickerView: View {
                             Image(systemName: "text.book.closed.fill")
                                 .font(.system(size: 10, weight: .bold))
                             Text("어떤 이야기인지 보기")
-                                .font(.app(11, weight: .bold))
+                                .font(.app(12, weight: .bold))
                         }
                         .foregroundStyle(.white)
                         .padding(.horizontal, 11)
@@ -307,7 +301,7 @@ struct CallStagePickerView: View {
         .overlay {
             RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                 .stroke(
-                    isCentered && stage.isPlayable ? AppTheme.romanceRose : .white.opacity(0.25),
+                    isCentered && stage.isPlayable ? AppTheme.romancePink : .white.opacity(0.25),
                     lineWidth: isCentered ? 2 : 1
                 )
         }
@@ -358,7 +352,7 @@ struct CallStagePickerView: View {
                 icon: "checkmark",
                 title: "클리어",
                 detail: "이미 넘긴 이야기예요",
-                tint: AppTheme.romanceRose
+                tint: AppTheme.romancePink
             )
         }
         guard !stage.isUnlocked else { return nil }
@@ -399,7 +393,7 @@ struct CallStagePickerView: View {
 
     private func dotStyle(_ stage: CallStage) -> Color {
         if stage.id == centeredID {
-            return stage.isPlayable ? AppTheme.romanceRose : AppTheme.secondaryText
+            return stage.isPlayable ? AppTheme.romancePink : AppTheme.secondaryText
         }
         return AppTheme.border
     }
@@ -431,19 +425,19 @@ struct CallStagePickerView: View {
             .frame(height: 54)
             .background {
                 if playable {
-                    Capsule().fill(AppTheme.romanceRose)
+                    Capsule().fill(AppTheme.romancePink)
                 } else {
                     Capsule().fill(AppTheme.mutedFill)
                         .overlay { Capsule().stroke(AppTheme.border, lineWidth: 1) }
                 }
             }
             .shadow(
-                color: playable ? AppTheme.romanceRose.opacity(0.35) : .clear,
+                color: playable ? AppTheme.romancePink.opacity(0.35) : .clear,
                 radius: 12,
                 y: 5
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SpringPressButtonStyle())
         .disabled(!playable)
         .animation(.easeOut(duration: 0.2), value: playable)
         .padding(.horizontal, 20)

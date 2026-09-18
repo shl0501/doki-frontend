@@ -162,7 +162,7 @@ export default function ExplorePage() {
           <div className="explore__like-row">
             <button
               type="button"
-              className={`explore__like${isLiked ? ' is-liked' : ''}`}
+              className={`explore__like pressable${isLiked ? ' is-liked' : ''}`}
               aria-label={isLiked ? '좋아요 취소' : '좋아요'}
               onClick={() => toggleLike()}
             >
@@ -200,7 +200,7 @@ export default function ExplorePage() {
           <div className="explore__row">
             <button
               type="button"
-              className="explore__cta"
+              className="explore__cta pressable"
               disabled={!callEnabled}
               onClick={() => void openVideoCall(navigate, current.id)}
             >
@@ -210,7 +210,7 @@ export default function ExplorePage() {
             {/* 프로필은 통화로 가기 전에 들르는 곳이라 속을 비우고 테두리만 남긴다. */}
             <button
               type="button"
-              className="explore__profile-btn"
+              className="explore__profile-btn pressable"
               onClick={() => navigate(`/characters/${current.id}`)}
             >
               프로필

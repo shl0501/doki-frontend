@@ -172,13 +172,13 @@ struct LoginView: View {
         // HIG 최소 터치 크기(44pt)에 못 미쳤다. 문장과 링크 버튼을 분리한다.
         VStack(spacing: 0) {
             Text("계속 진행하면 아래 약관에 동의하게 됩니다")
-                .font(.app(11))
+                .font(.app(12))
                 .foregroundStyle(.white.opacity(0.55))
 
             HStack(spacing: 2) {
                 termsLink("이용약관", document: .termsOfService)
                 Text("·")
-                    .font(.app(11))
+                    .font(.app(12))
                     .foregroundStyle(.white.opacity(0.4))
                 termsLink("개인정보처리방침", document: .privacyPolicy)
             }
@@ -191,7 +191,7 @@ struct LoginView: View {
             presentedDocument = document
         } label: {
             Text(title)
-                .font(.app(11, weight: .semibold))
+                .font(.app(12, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.8))
                 .underline()
                 .padding(.horizontal, 6)

@@ -134,7 +134,12 @@ function CallContact({ row, stage, onProfile, onHistory, onCall }: {
         <span className="call-contact__portrait-hint">프로필 보기 <Icon name="arrow_outward" size={17} /></span>
       </button>
       <div className="call-contact__meta">
-        <span className={girlfriend ? 'is-girlfriend' : undefined}>{girlfriend ? '여자친구' : stageShortLabel(stage > 0 ? stage : null)}</span>
+        <span className={`call-contact__relationship${girlfriend ? ' is-girlfriend' : ''}`}>
+          <span className="call-contact__relationship-dots" aria-hidden="true">
+            {[1, 2, 3].map((step) => <i key={step} className={step <= stage ? 'is-on' : undefined} />)}
+          </span>
+          <strong>{girlfriend ? '여자친구' : stageShortLabel(stage > 0 ? stage : null)}</strong>
+        </span>
         {row.last_message_at && <time dateTime={row.last_message_at}>{conversationTimeLabel(row.last_message_at)}</time>}
       </div>
       <button type="button" className="call-contact__name" onClick={onProfile}><h2>{name}</h2><Icon name="arrow_outward" size={18} /></button>

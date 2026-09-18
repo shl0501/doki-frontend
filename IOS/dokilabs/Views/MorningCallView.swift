@@ -300,7 +300,7 @@ private struct MorningCallSheet: View {
             .buttonStyle(.plain)
 
             Text("언제든 해지할 수 있어요.")
-                .font(.app(11))
+                .font(.app(12))
                 .foregroundStyle(AppTheme.secondaryText.opacity(0.8))
                 .frame(maxWidth: .infinity, alignment: .center)
         }

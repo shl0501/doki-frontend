@@ -198,7 +198,7 @@
 
 .lp-promo__eyebrow {
   margin-bottom: 7px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.12em;
   opacity: 0.78;
@@ -447,7 +447,7 @@
   gap: 3px;
   padding: 4px 8px 4px 6px;
   border-radius: var(--r-pill);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: #fff;
   background: var(--on-image-fill);
@@ -481,7 +481,7 @@
 }
 
 .lp-card__meta {
-  font-size: 11px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.78);
   text-shadow: var(--shadow-onimage);
   /* "24 · 패션 스타일리스트 (프리랜서)" 처럼 긴 직업은 2줄로 접히면서 옆 카드와
@@ -499,7 +499,7 @@
   z-index: 3;
   padding: 5px 10px;
   border-radius: var(--r-pill);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: #fff;
   background: var(--romance);
@@ -529,7 +529,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: color-mix(in srgb, var(--romance) 78%, var(--secondary-text));
   max-height: 18px;
@@ -638,7 +638,7 @@
 }
 
 .lp-step b {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.08em;
   color: var(--romance);
@@ -696,7 +696,7 @@
   flex: none;
   padding: 5px 10px;
   border-radius: var(--r-pill);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--secondary-text);
   border: 1px solid var(--border);

@@ -25,7 +25,7 @@ struct PlansView: View {
                     }
 
                     Text("구독은 언제든 해지할 수 있어요. 결제는 App Store 계정으로 청구됩니다.")
-                        .font(.app(11))
+                        .font(.app(12))
                         .foregroundStyle(AppTheme.secondaryText)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.top, 4)
@@ -92,7 +92,7 @@ struct PlansView: View {
 
                     if let badge = plan.badge {
                         Text(badge)
-                            .font(.app(10, weight: .bold))
+                            .font(.app(12, weight: .bold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
@@ -142,7 +142,7 @@ struct PlansView: View {
 
                 if isCurrent {
                     Text("현재 이용 중")
-                        .font(.app(11, weight: .bold))
+                        .font(.app(12, weight: .bold))
                         .foregroundStyle(AppTheme.secondaryText)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)

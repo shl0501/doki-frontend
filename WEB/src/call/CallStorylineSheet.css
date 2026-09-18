@@ -20,16 +20,16 @@
 .storyline__visual > img, .storyline__visual > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .storyline__visual-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(transparent 35%, rgba(0, 0, 0, 0.8)); }
 .storyline__visual-caption { position: absolute; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; gap: 12px; padding: clamp(24px, 4vw, 40px); color: #fff; }
-.storyline__visual-caption > span { font-size: 11px; font-weight: 750; letter-spacing: 0.15em; }
+.storyline__visual-caption > span { font-size: 12px; font-weight: 750; letter-spacing: 0.15em; }
 .storyline__visual-caption strong { font-size: clamp(32px, 4vw, 48px); font-weight: 550; line-height: 1.1; letter-spacing: -0.05em; }
 .storyline__visual-caption p { font-size: 14px; color: rgba(255, 255, 255, 0.72); }
 .storyline__content { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .storyline__header { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 0 32px; padding: 32px 0 24px; border-bottom: 1px solid var(--border); }
-.storyline__badge { margin-bottom: 10px; color: var(--romance-soft); font-size: 11px; font-weight: 750; }
+.storyline__badge { margin-bottom: 10px; color: var(--romance-soft); font-size: 12px; font-weight: 750; }
 .storyline__header h2 { font-size: clamp(24px, 3vw, 32px); font-weight: 550; letter-spacing: -0.04em; }
 .storyline__close, .storyline__previous { display: grid; flex: none; place-items: center; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--primary-text); }
 .storyline__close { width: 40px; height: 40px; }
-.storyline__reading-head { display: flex; flex: none; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 32px; color: var(--secondary-text); font-size: 11px; }
+.storyline__reading-head { display: flex; flex: none; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 32px; color: var(--secondary-text); font-size: 12px; }
 .storyline__skip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; font-size: 12px; color: var(--secondary-text); }
 .storyline__skip:hover { color: var(--primary-text); }
 .storyline__pager-wrap { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }

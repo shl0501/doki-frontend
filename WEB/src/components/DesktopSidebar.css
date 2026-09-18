@@ -39,7 +39,7 @@
     cursor: pointer;
   }
   .sidebar__brand span {
-    color: var(--call-green);
+    color: var(--romance);
   }
   .sidebar__web-badge {
     display: inline-flex;
@@ -47,23 +47,23 @@
     height: 20px;
     padding: 0 7px;
     border-radius: 6px;
-    background: color-mix(in srgb, var(--call-green) 13%, transparent);
-    color: var(--call-green-dark);
-    font-size: 9px;
+    background: color-mix(in srgb, var(--romance) 13%, transparent);
+    color: var(--romance-pink-dark);
+    font-size: 12px;
     font-weight: 900;
     letter-spacing: 0.12em;
   }
   .sidebar__head p {
     margin-top: 7px;
     color: var(--secondary-text);
-    font-size: 11.5px;
+    font-size: 12px;
     letter-spacing: -0.01em;
   }
 
   .sidebar__section-title {
     padding: 0 12px 8px;
     color: color-mix(in srgb, var(--secondary-text) 72%, transparent);
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 800;
     letter-spacing: 0.08em;
   }
@@ -122,7 +122,7 @@
     font-weight: 700;
   }
   .sidebar__utility button:hover {
-    border-color: color-mix(in srgb, var(--call-green) 35%, var(--border));
+    border-color: color-mix(in srgb, var(--romance) 35%, var(--border));
     color: var(--primary-text);
   }
   .sidebar__utility .sidebar__theme {
@@ -152,7 +152,7 @@
     flex: 0 0 38px;
     border-radius: 13px;
     background: linear-gradient(145deg, #e0eee9, #c8ddd5);
-    color: var(--call-green-dark);
+    color: var(--romance-pink-dark);
     font-size: 13px;
     font-weight: 900;
   }
@@ -177,7 +177,7 @@
     gap: 5px;
     overflow: hidden;
     color: var(--secondary-text);
-    font-size: 10.5px;
+    font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

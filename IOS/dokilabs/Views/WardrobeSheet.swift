@@ -92,7 +92,7 @@ struct WardrobeSheet: View {
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(isCurrent ? AppTheme.callGreen : .white.opacity(0.18),
+                    .stroke(isCurrent ? AppTheme.romancePink : .white.opacity(0.18),
                             lineWidth: isCurrent ? 2 : 1)
             }
         }

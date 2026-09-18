@@ -53,7 +53,7 @@ struct CallConnectingView: View {
                     .animation(nil, value: dots)   // 점만 바뀌는데 글자가 흔들리면 산만하다
 
                 Text(stage.name)
-                    .font(.app(11, weight: .bold))
+                    .font(.app(12, weight: .bold))
                     .foregroundStyle(.white.opacity(0.85))
                     .padding(.horizontal, 11)
                     .frame(height: 26)
@@ -102,7 +102,7 @@ struct CallConnectingView: View {
     private var avatar: some View {
         ZStack {
             Circle()
-                .stroke(AppTheme.callGreen.opacity(0.5), lineWidth: 2)
+                .stroke(AppTheme.romancePink.opacity(0.55), lineWidth: 2)
                 .frame(width: 136, height: 136)
                 .scaleEffect(pulse ? 1.6 : 1)
                 .opacity(pulse ? 0 : 0.85)
@@ -134,7 +134,7 @@ struct CallConnectingView: View {
                 .background(AppTheme.hangUpRed, in: Circle())
                 .shadow(color: .black.opacity(0.4), radius: 12, y: 5)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SpringPressButtonStyle(pressedScale: 0.92))
         .accessibilityLabel("통화 취소")
     }
 

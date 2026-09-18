@@ -237,10 +237,11 @@
   height: 26px;
   padding: 0 10px;
   border-radius: var(--r-pill);
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(0, 0, 0, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -280,7 +281,7 @@
 }
 
 .stage-card__stamp p {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.8);
 }
@@ -318,7 +319,7 @@
   border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.18);
   border: 1px solid rgba(255, 255, 255, 0.35);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -404,11 +405,16 @@
   height: 54px;
   border-radius: var(--r-pill);
   background: var(--romance-rose);
-  box-shadow: 0 5px 12px rgba(194, 97, 128, 0.35);
+  box-shadow: 0 5px 12px rgba(255, 87, 137, 0.35);
   color: #fff;
   font-size: 16px;
   font-weight: 700;
   transition: background 0.2s ease-out, color 0.2s ease-out;
+}
+
+.stage-picker__cta:not(:disabled):active {
+  transform: scale(0.97);
+  transition: transform 0.12s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 
 .stage-picker__cta.is-locked {
@@ -522,7 +528,7 @@
   justify-content: space-between;
   height: 36px;
   color: var(--secondary-text);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 750;
 }
 
@@ -562,7 +568,7 @@
 .stage-card__content p {
   margin-top: 4px;
   color: var(--secondary-text);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .stage-card__story-hint {
@@ -573,7 +579,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--secondary-text);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .stage-card__top {
