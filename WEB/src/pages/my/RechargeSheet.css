@@ -61,6 +61,13 @@
 .recharge__order div { display: flex; justify-content: space-between; gap: 16px; padding: 13px 0; }
 .recharge__order div + div { border-top: 1px solid var(--border); }
 .recharge__order span { color: var(--secondary-text); }
+.recharge__customer { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; padding: 16px; border: 1px solid var(--border); border-radius: var(--r-row); }
+.recharge__customer legend { padding: 0 5px; font-size: 13px; font-weight: 700; }
+.recharge__customer label { display: grid; grid-template-columns: 82px 1fr; align-items: center; gap: 10px; font-size: 12px; }
+.recharge__customer label > span { color: var(--secondary-text); }
+.recharge__customer input { min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--background); color: var(--primary-text); font: inherit; }
+.recharge__customer input:focus { border-color: var(--primary-text); outline: 2px solid color-mix(in srgb, var(--primary-text) 12%, transparent); }
+.recharge__customer > p { color: var(--secondary-text); font-size: 10px; line-height: 1.5; }
 .recharge__policy { margin-top: 14px; padding: 16px; border-radius: var(--r-row); background: var(--muted-fill); }
 .recharge__policy h3 { font-size: 13px; }
 .recharge__policy ul { margin-top: 10px; display: flex; flex-direction: column; gap: 7px; }

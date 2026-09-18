@@ -107,11 +107,12 @@ export const paymentApi = {
   },
 
   /** 패키지 ID만 보낸다. 금액·주문명·PortOne 공개 설정은 서버가 만든다. */
-  createOrder: (creditPackageId: number, signal?: AbortSignal) =>
+  createOrder: (creditPackageId: number, idempotencyKey: string, signal?: AbortSignal) =>
     apiFetch<PaymentOrder>('/api/v1/payments/prepare', {
       method: 'POST',
       body: { credit_package_id: creditPackageId },
       auth: 'required',
+      headers: { 'Idempotency-Key': idempotencyKey },
       signal,
     }),
 
