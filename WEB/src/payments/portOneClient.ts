@@ -57,7 +57,10 @@ function sameOriginRedirect(candidate: string | null | undefined, fallbackPath: 
 }
 
 /** undefined는 PG가 현재 페이지를 리디렉션해 Promise 결과가 돌아오지 않는 정상 케이스다. */
-export async function requestCreditPayment(order: PaymentOrder): Promise<'completed' | 'redirected'> {
+export async function requestCreditPayment(
+  order: PaymentOrder,
+  customer: PaymentCustomer,
+): Promise<'completed' | 'redirected'> {
   const response = await PortOne.requestPayment({
     storeId: order.store_id,
     channelKey: order.channel_key,
@@ -66,7 +69,7 @@ export async function requestCreditPayment(order: PaymentOrder): Promise<'comple
     totalAmount: order.total_amount,
     currency: 'KRW',
     payMethod: 'CARD',
-    customer: portOneCustomer({ name: order.customer_name, email: order.customer_email }),
+    customer: portOneCustomer(customer),
     redirectUrl: sameOriginRedirect(order.redirect_url, '/payments/return'),
   })
   if (!response) return 'redirected'
