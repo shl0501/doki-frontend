@@ -123,6 +123,16 @@ data class MemberProfile(
     val gender: String?,
 )
 
+data class CreditHistoryItem(
+    val id: Int,
+    val transactionType: String?,
+    val changeAmount: Int?,
+    val paidAmount: Int?,
+    val freeAmount: Int?,
+    val createdAt: String,
+    val expiresAt: String?,
+)
+
 data class NoticeItem(
     val id: Int,
     val title: String,

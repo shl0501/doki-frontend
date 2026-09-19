@@ -121,6 +121,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -235,6 +237,7 @@ import androidx.media3.ui.PlayerView
 import androidx.media3.ui.AspectRatioFrameLayout
 import coil.compose.AsyncImage
 import com.dokilabs.android.data.CallStage
+import com.dokilabs.android.data.CreditHistoryItem
 import com.dokilabs.android.data.BlockedCharacter
 import com.dokilabs.android.data.ChatMessage
 import com.dokilabs.android.data.ChatRow
@@ -288,6 +291,7 @@ private sealed interface AppScreen {
     data object Shorts : AppScreen
     data object Chat : AppScreen
     data object Settings : AppScreen
+    data object PaymentHistory : AppScreen
     data object Following : AppScreen
     data class ShortsPlayer(val startId: Int?) : AppScreen
     data object SettingsDetail : AppScreen
@@ -363,7 +367,8 @@ private fun DokiApp() {
         AppScreen.TermsConsent, AppScreen.ProfileSetup -> null
         AppScreen.Login, AppScreen.Explore, AppScreen.Shorts, AppScreen.Chat, AppScreen.Settings -> null
         is AppScreen.LoginPolicies -> AppScreen.Login
-        AppScreen.Following, AppScreen.Plans, AppScreen.MorningCall, AppScreen.SettingsDetail -> AppScreen.Settings
+        AppScreen.Following, AppScreen.Plans, AppScreen.MorningCall, AppScreen.SettingsDetail,
+        AppScreen.PaymentHistory -> AppScreen.Settings
         AppScreen.AccountSettings, AppScreen.NotificationSettings, AppScreen.BlockedList,
         AppScreen.Notices, AppScreen.AppInfo, AppScreen.TermsPolicies, AppScreen.Support,
         -> AppScreen.SettingsDetail
@@ -692,12 +697,18 @@ private fun DokiApp() {
                     onOpenMorningCall = { screen = AppScreen.MorningCall },
                     onOpenSupport = { screen = AppScreen.Support },
                     onOpenSettings = { screen = AppScreen.SettingsDetail },
+                    onOpenPaymentHistory = { screen = AppScreen.PaymentHistory },
                     isGuest = sessionPreferences.getBoolean("guest", false),
                     onLogin = {
                         sessionPreferences.edit().clear().apply()
                         appScope.launch { KakaoLogin.clearSession() }
                         screen = AppScreen.Login
                     },
+                )
+
+                AppScreen.PaymentHistory -> PaymentHistoryScreen(
+                    repository = repository,
+                    onBack = { screen = AppScreen.Settings },
                 )
 
                 AppScreen.Following -> FollowingScreen(
@@ -3564,6 +3575,7 @@ private fun SettingsScreen(
     onOpenMorningCall: () -> Unit,
     onOpenSupport: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenPaymentHistory: () -> Unit,
     isGuest: Boolean,
     onLogin: () -> Unit,
 ) {
@@ -3668,7 +3680,7 @@ private fun SettingsScreen(
                 // 자리이고, 반응 없는 메뉴는 동작하지 않는 기능으로 읽힌다.
                 if (DokiConfig.PAYMENTS_ENABLED) {
                     SettingsRow(Icons.Default.Bolt, "무료 크레딧 받기", "출석 체크, 이벤트 참여", onClick = {})
-                    SettingsRow(Icons.Default.Star, "결제 내역", "크레딧 충전 및 사용 내역", onClick = {})
+                    SettingsRow(Icons.Default.Star, "결제 내역", "크레딧 충전 및 사용 내역", onClick = onOpenPaymentHistory)
                 }
                 // 설정 상세의 「고객센터」와 같은 화면. 두 자리가 같은 일을 하는데
                 // 한쪽만 열리면 눌러 본 사람은 고장으로 읽는다 (iOS 와 같다).
@@ -3889,6 +3901,53 @@ private fun PlansScreen(onBack: () -> Unit) {
             colors = ButtonDefaults.buttonColors(containerColor = DokiColors.PrimaryText),
         ) {
             Text("선택한 플랜으로 계속하기", color = Color.White, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun PaymentHistoryScreen(repository: DokiRepository, onBack: () -> Unit) {
+    var items by remember { mutableStateOf<List<CreditHistoryItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        runCatching { repository.loadCreditHistory() }
+            .onSuccess { items = it }
+            .onFailure { failed = true }
+        loading = false
+    }
+    Column(Modifier.fillMaxSize().statusBarsPadding().background(DokiColors.Background)) {
+        TopBar("결제 내역", onBack)
+        when {
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            failed -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text("내역을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", color = DokiColors.SecondaryText, textAlign = TextAlign.Center)
+            }
+            items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("결제 내역이 없어요", color = DokiColors.SecondaryText)
+            }
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                items(items, key = { it.id }) { item ->
+                    val amount = item.changeAmount ?: 0
+                    val label = item.transactionType ?: if (amount >= 0) "크레딧 충전" else "크레딧 사용"
+                    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (amount >= 0) Icons.Default.AddCircle else Icons.Default.RemoveCircle, null,
+                            tint = if (amount >= 0) Color(0xFF2CB990) else DokiColors.SecondaryText,
+                            modifier = Modifier.size(26.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(label, color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${item.createdAt} · ${item.expiresAt?.let { "유효기간 $it" } ?: "유효기간 없음"}", color = DokiColors.SecondaryText, fontSize = 12.sp)
+                        }
+                        Text("${if (amount >= 0) "+" else ""}$amount", color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                    HorizontalDivider(color = DokiColors.Border)
+                }
+            }
         }
     }
 }
