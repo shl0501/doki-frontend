@@ -71,6 +71,9 @@ export async function requestCreditPayment(
     payMethod: 'CARD',
     customer: portOneCustomer(customer),
     redirectUrl: sameOriginRedirect(order.redirect_url, '/payments/return'),
+    // 콘솔의 테스트/실연동 웹훅 설정과 무관하게 이 거래의 결과는 현재 환경 API로 보낸다.
+    // PortOne은 requestPayment의 noticeUrls가 있으면 콘솔의 공통 URL보다 우선 사용한다.
+    noticeUrls: [new URL('/api/v1/payments/portone/webhook', window.location.origin).toString()],
   })
   if (!response) return 'redirected'
   if (response.code) throw new PortOneFlowError(response.message ?? '결제가 완료되지 않았습니다.', response.code)
