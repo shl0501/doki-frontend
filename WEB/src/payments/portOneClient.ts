@@ -67,8 +67,9 @@ export async function requestCreditPayment(
     paymentId: order.payment_id,
     orderName: order.order_name,
     totalAmount: order.total_amount,
-    // KG이니시스 V2 채널은 통화 코드를 CURRENCY_* 형식으로 받는다.
-    currency: 'CURRENCY_KRW',
+    // PortOne V2 결제 통화 코드는 ISO 4217 값으로 전달한다.
+    // KG이니시스 원화 결제는 `KRW`이며 `CURRENCY_KRW`는 유효한 값이 아니다.
+    currency: 'KRW',
     payMethod: 'CARD',
     customer: portOneCustomer(customer),
     redirectUrl: sameOriginRedirect(order.redirect_url, '/payments/return'),
