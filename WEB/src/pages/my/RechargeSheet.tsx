@@ -237,7 +237,7 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
                   maxLength={15}
                   value={customerPhone}
                   onChange={(event) => setCustomerPhone(formatPhoneNumber(event.target.value))}
-                  placeholder="숫자만 입력 (010-1234-5678)"
+                  placeholder="숫자만 입력"
                 />
               </label>
               <p>KG이니시스 결제창을 여는 데 사용하며 도키랩스에는 별도로 저장하지 않습니다.</p>
