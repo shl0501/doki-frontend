@@ -14,6 +14,7 @@ import type { TurnVoice } from '../domain/callTurnVoice'
 import type { ConversationTurnEffect, StreamAssessmentReady } from '../domain/conversationTurnState'
 import { DialogueGeneration, DialogueTurnHistory, sentencesIn } from '../domain/dialogueSentenceBuffer'
 import { DialogueSubtitleTurn } from '../domain/dialogueSubtitleTurn'
+import { useReplySuggestions } from '../hooks/useReplySuggestions'
 import { callMediaCache } from './media/callMediaCache'
 import { ensureAudioContext } from './rtc/audioContext'
 import type { RtcVoiceSession } from './rtc/rtcVoiceSession'
@@ -129,6 +130,13 @@ export function useCallTurn({
   /** 턴 키별 소리 출처. 다시 듣기 버튼이 이것만 본다. */
   const [voiceTurns, setVoiceTurns] = useState<Record<number, TurnVoice>>({})
   const [affinity, setAffinity] = useState<StreamAssessmentReady['affinity'] | null>(null)
+
+  /**
+   * 확정 응답 뒤의 추천 답변 — 다른 메시지 상태와 마찬가지로 **턴 키**에 묶는다.
+   * 자막이 다 흐르거나 음성이 끝나기를 기다리지 않는다(러너가 확정을 돌려주는 즉시 청한다).
+   */
+  const { items: suggestionItems, begin: beginReplySuggestions, hide: hideReplySuggestions } =
+    useReplySuggestions(String(characterId))
 
   const messagesRef = useRef<CallMessage[]>([])
   const nextId = useRef(1)
@@ -596,8 +604,17 @@ export function useCallTurn({
       // 소리를 회선으로 보냈다면 그 턴의 조각이 원장에 남는다 — 다시 듣기의 열쇠.
       recordTurnVoice(key, { turnId, voiced: sentTts })
       if (!streamedThisTurn.current) throw new StreamError(200, 'EMPTY_STREAM')
+      if (!signal.aborted && key === turnKey.current) beginReplySuggestions(turnId)
     },
-    [applyTurnEffect, awaitAffinity, characterId, recordTurnVoice, resetTurnSubtitle, voiceChannel],
+    [
+      applyTurnEffect,
+      awaitAffinity,
+      beginReplySuggestions,
+      characterId,
+      recordTurnVoice,
+      resetTurnSubtitle,
+      voiceChannel,
+    ],
   )
 
   /* --------------------------- 비스트리밍 턴 -------------------------- */
@@ -681,6 +698,8 @@ export function useCallTurn({
       ensureAudioContext()
       stopSpeech()
       invalidateOpening()
+      // 보내는 순간 추천은 무효다 — 답변이 오기를 기다렸다 감추지 않는다.
+      hideReplySuggestions()
       beginSubtitleTurn()
       appendMessage(true, trimmed)
       lastUserMessage.current = trimmed
@@ -714,7 +733,16 @@ export function useCallTurn({
         setIsSending(false)
       }
     },
-    [appendMessage, beginSubtitleTurn, invalidateOpening, isSending, legacyTurn, stopSpeech, streamTurn],
+    [
+      appendMessage,
+      beginSubtitleTurn,
+      hideReplySuggestions,
+      invalidateOpening,
+      isSending,
+      legacyTurn,
+      stopSpeech,
+      streamTurn,
+    ],
   )
 
   /* ------------------------------ 오프닝 ------------------------------ */
@@ -770,6 +798,10 @@ export function useCallTurn({
         )
         if (import.meta.env.DEV) console.info('[call:tts-request]', { kind: 'opening', accepted: true, turnId })
         recordTurnVoice(key, { turnId, voiced: sentTts })
+        // 첫 마디도 하나의 확정 턴이다 — 일반 턴과 같은 계약으로 청한다.
+        if (!controller.signal.aborted && openingGeneration.current.accepts(generation)) {
+          beginReplySuggestions(turnId)
+        }
       } catch {
         // 첫 마디는 없어도 통화는 된다. 화면에 오류를 띄우지 않는다.
       } finally {
@@ -779,6 +811,7 @@ export function useCallTurn({
     },
     [
       applyTurnEffect,
+      beginReplySuggestions,
       beginSubtitleTurn,
       characterId,
       isSending,
@@ -806,6 +839,7 @@ export function useCallTurn({
   /** 재도전 — 턴과 자막·오프닝 상태를 비운다(iOS restartConversation 의 이 훅 몫). */
   const reset = useCallback(() => {
     invalidateOpening()
+    hideReplySuggestions()
     abort.current?.abort()
     activePacer.current?.reset()
     activePacer.current = null
@@ -826,7 +860,7 @@ export function useCallTurn({
     lastUserMessage.current = ''
     audio.current?.pause()
     audio.current = null
-  }, [commitMessages, invalidateOpening, setPresenting])
+  }, [commitMessages, hideReplySuggestions, invalidateOpening, setPresenting])
 
   useEffect(
     () => () => {
@@ -861,6 +895,10 @@ export function useCallTurn({
     send,
     startOpening,
     invalidateOpening,
+    /** 확정 턴 뒤의 추천(최대 3). 비어 있으면 영역을 그리지 않는다. */
+    suggestions: suggestionItems,
+    /** 통화 종료처럼 훅 밖에서 추천만 먼저 걷어야 할 때. */
+    hideSuggestions: hideReplySuggestions,
     presentFinalDialogue,
     stopSpeech,
     reset,

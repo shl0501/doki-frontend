@@ -38,7 +38,7 @@
 .videocall__bubble-who.is-mine { color: var(--romance); }
 .videocall__bubble-text { display: flex; flex-direction: column-reverse; max-height: calc(16px * 1.6 * 4); overflow: hidden; font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
 .videocall__dock { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 12px 24px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--background); }
-.videocall__toolbar, .videocall__input-row, .videocall__input-hint, .videocall__error, .videocall__dictation, .videocall__mic-note { width: min(980px, 100%); margin-inline: auto; }
+.videocall__toolbar, .videocall__suggestions, .videocall__input-row, .videocall__input-hint, .videocall__error, .videocall__dictation, .videocall__mic-note { width: min(980px, 100%); margin-inline: auto; }
 .videocall__toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .videocall__tools { display: flex; flex: 1 1 auto; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .videocall__tools::-webkit-scrollbar { display: none; }
@@ -58,6 +58,9 @@
 .videocall__confess { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 1px solid var(--border); border-radius: 4px; color: var(--secondary-text); font-size: 12px; font-weight: 650; }
 .videocall__confess.is-on { border-color: transparent; background: var(--romance-rose); color: #fff; }
 .videocall__confess:disabled { opacity: .5; cursor: not-allowed; }
+/* 추천 답변 — 입력창 바로 위 한 줄. 확정 턴마다 0~3개라 높이가 들쭉날쭉하지 않게 버튼이 같은 폭을 나눠 갖고(3열), 긴 문구는 두 줄까지만 보여 준다. */
+.videocall__suggestions { display: flex; gap: 6px; }
+.videocall__suggestions button { flex: 1 1 0; min-width: 0; padding: 8px 12px; border: 1px solid var(--call-green); border-radius: 5px; background: var(--surface); color: var(--primary-text); font-size: 12px; font-weight: 600; line-height: 1.35; text-align: left; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; animation: fade-in 0.15s ease-out; }
 .videocall__input-row { display: flex; align-items: flex-end; gap: 10px; }
 .videocall__input { flex: 1 1 auto; min-width: 0; min-height: 48px; max-height: 120px; padding: 13px 16px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--primary-text); font-size: 15px; line-height: 1.5; resize: none; field-sizing: content; }
 .videocall__input::placeholder { color: var(--secondary-text); }

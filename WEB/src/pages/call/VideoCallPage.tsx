@@ -528,6 +528,8 @@ export default function VideoCallPage() {
   const finishConversation = useCallback(
     (guess: boolean) => {
       if (resultRef.current !== null || finishing.current || turn.isSending || turn.subtitlePresenting) return
+      // 통화가 끝나면 추천도 끝이다 — 정산·결말 대사가 도는 동안 버튼을 남기지 않는다.
+      turn.hideSuggestions()
       finishing.current = true
       setIsFinishing(true)
       setCallError(null)
@@ -577,6 +579,7 @@ export default function VideoCallPage() {
     if (result === null) return
     setWrappingUp(false)
     wrappingUpRef.current = false
+    turn.hideSuggestions()
     turn.stopSpeech()
     replay.stop()
     voice.close()
@@ -1040,6 +1043,17 @@ export default function VideoCallPage() {
             </button>
           )}
         </div>
+        {/* 추천 답변(최대 3). 누르면 입력창만 채운다 — 자동 전송도, 점수·메시지 API 호출도 없다. */}
+        {turn.suggestions.length > 0 && (
+          <div className="videocall__suggestions">
+            {turn.suggestions.map((suggestion) => (
+              <button key={suggestion.id} type="button" onClick={() => setInput(suggestion.text)}>
+                {suggestion.text}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="videocall__input-row">
           <textarea
             className="videocall__input"
