@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { paymentApi, type PaymentCompletion, type PaymentOrder } from '../../api/paymentApi'
+import { Icon } from '../../components/Icon'
 import { Sheet } from '../../components/Sheet'
+import { TermsDocumentSheet } from '../../components/TermsDocumentSheet'
 import { buildCreditPackages, type CreditPackage } from '../../config/sampleData'
 import { formatNumber } from '../../domain/korean'
+import type { TermsDocumentId } from '../../domain/termsDocuments'
 import { pendingFlow } from '../../payments/pendingFlow'
 import { requestCreditPayment } from '../../payments/portOneClient'
 import { useAuthStore } from '../../stores/authStore'
@@ -37,6 +40,8 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
   const [selected, setSelected] = useState<CreditPackage | null>(null)
   const [order, setOrder] = useState<PaymentOrder | null>(null)
   const [agreed, setAgreed] = useState(false)
+  const [showConsentSheet, setShowConsentSheet] = useState(false)
+  const [presentedDocument, setPresentedDocument] = useState<TermsDocumentId | null>(null)
   const [checkoutState, setCheckoutState] = useState<CheckoutState>('selecting')
   const [error, setError] = useState<string | null>(null)
   const [requiresIdentity, setRequiresIdentity] = useState(false)
@@ -68,6 +73,8 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
     setSelected(null)
     setOrder(null)
     setAgreed(false)
+    setShowConsentSheet(false)
+    setPresentedDocument(null)
     setCheckoutState('selecting')
     setError(null)
     setRequiresIdentity(false)
@@ -84,6 +91,7 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
     setIdempotencyKey(crypto.randomUUID())
     setCustomerEmail((current) => current || memberEmail)
     setAgreed(false)
+    setShowConsentSheet(false)
     setError(null)
     setRequiresIdentity(false)
     setCheckoutState('confirming')
@@ -263,10 +271,18 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
               </details>
             </div>
 
-            <label className="recharge__agree">
-              <input type="checkbox" checked={agreed} disabled={checkoutState === 'paying'} onChange={(event) => setAgreed(event.target.checked)} />
-              <span><b>(필수)</b> 상품 내용과 결제·환불 조건을 확인했습니다.</span>
-            </label>
+            <button
+              type="button"
+              className="recharge__consent-entry"
+              disabled={checkoutState === 'paying'}
+              onClick={() => setShowConsentSheet(true)}
+            >
+              <label className="recharge__agree" onClick={(event) => event.stopPropagation()}>
+                <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
+                <span><b>[필수]</b> 결제 서비스 이용 약관, 개인정보 처리 동의</span>
+              </label>
+              <Icon name="chevron_right" size={14} bold color="var(--secondary-text)" />
+            </button>
 
             {error && <p className="recharge__error" role="alert">{error}</p>}
             {requiresIdentity && (
@@ -288,6 +304,22 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
           </div>
         ) : null}
       </div>
+      <Sheet open={showConsentSheet} onClose={() => setShowConsentSheet(false)} detent="large">
+        <div className="recharge__consent-sheet">
+          <h2>약관 동의</h2>
+          {([
+            ['서비스 이용약관', 'termsOfService'],
+            ['개인(신용)정보 수집 및 이용 동의', 'privacyConsent'],
+            ['개인(신용)정보 제3자 제공 동의', 'privacyPolicy'],
+          ] as const).map(([label, document]) => (
+            <button key={label} type="button" className="recharge__consent-doc" onClick={() => setPresentedDocument(document)}>
+              <span>{label}</span>
+              <Icon name="chevron_right" size={14} bold color="var(--secondary-text)" />
+            </button>
+          ))}
+        </div>
+      </Sheet>
+      <TermsDocumentSheet document={presentedDocument} onClose={() => setPresentedDocument(null)} />
     </Sheet>
   )
 }
