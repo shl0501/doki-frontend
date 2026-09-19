@@ -76,6 +76,8 @@ private struct AppRootView: View {
                 DebugCallConfessionSuccessScreen()
             } else if debugScreen == "call-stage-success" {
                 DebugCallStageSuccessScreen()
+            } else if debugScreen == "call-final-stage-success" {
+                DebugFinalStageSuccessScreen()
             } else if debugScreen == "stage-unlock-concepts" {
                 DebugStageUnlockConceptsScreen()
             } else if debugScreen == "relationship-stage" {

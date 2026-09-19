@@ -39,17 +39,18 @@ final class VoiceGate: ObservableObject {
     // 크기 단위는 int16 RMS 다. 무음 바닥은 컴포트 노이즈를 넣어도 100 밑이고
     // 말소리는 2000~8000 언저리라, 그 사이 넉넉한 곳에 둔다.
 
-    /// 문을 여는 크기.
-    private let openLevel: Double = 500
+    /// 조용한 환경에서 문을 여는 최소 크기. 실제 문턱은 주변 소음에 맞춰 올라간다.
+    private let openLevel: Double = 380
     /// **캐릭터가 말하는 동안** 문을 여는 크기. 스피커 잔향이 마이크로 돌아와 문을
     /// 열면 캐릭터의 말이 사용자 발화로 둔갑한다. 에코 제거(AEC)가 걸러 주지만
     /// 완전하지 않아 한 겹 더 둔다. **이미 열려 있으면 올리지 않는다** — 끼어들기는
     /// 살아 있어야 한다.
     private let openLevelWhileCharacterSpeaks: Double = 1800
     /// 이만큼 조용하면 말이 끝난 것으로 본다.
-    private let silenceToClose: TimeInterval = 1.8
+    private let silenceToClose: TimeInterval = 1.0
     /// 이보다 짧게 끝난 구간은 열렸던 적이 없던 것으로 친다 — 기침·부딪힘.
-    private let minSpeech: TimeInterval = 0.35
+    /// "응", "네"처럼 짧지만 유효한 발화를 버리지 않는다.
+    private let minSpeech: TimeInterval = 0.20
     /// 한 구간의 상한. 받아쓰기가 끝없이 도는 것을 막는다.
     private let maxSpeech: TimeInterval = 45
     /// 판정 주기.
@@ -58,6 +59,10 @@ final class VoiceGate: ObservableObject {
     private var timer: Timer?
     private var openedAt: TimeInterval = 0
     private var lastLoudAt: TimeInterval = 0
+    /// 닫혀 있을 때만 갱신하는 입력 소음 바닥(int16 RMS).
+    /// 고정 RMS 하나만 쓰면 조용한 방에서는 작은 목소리를 놓치고,
+    /// 시끄러운 방에서는 잡음을 발화로 오인한다.
+    private var noiseFloor: Double = 180
 
     // MARK: - 수명
 
@@ -93,8 +98,25 @@ final class VoiceGate: ObservableObject {
         guard !muted else { return }
 
         let now = ProcessInfo.processInfo.systemUptime
-        let threshold = open ? openLevel
-            : (SpeechActivity.shared.isSpeaking ? openLevelWhileCharacterSpeaks : openLevel)
+
+        // 발화가 닫혀 있을 때만 소음 바닥을 천천히 따라간다. 말소리 봉우리를
+        // 바닥으로 학습하지 않도록 큰 입력은 업데이트에서 제외한다.
+        if !open, peak > 0, peak < max(openLevel, noiseFloor * 2.4) {
+            noiseFloor = noiseFloor * 0.92 + peak * 0.08
+        }
+
+        // 시작 문턱과 종료 문턱을 다르게 두는 hysteresis. 캐릭터 음성이 재생
+        // 중일 때는 에코가 사용자 발화로 열리지 않도록 시작 문턱만 높인다.
+        let adaptiveOpen = min(1800, max(openLevel, noiseFloor * 2.0))
+        let adaptiveClose = min(1400, max(openLevel * 0.75, noiseFloor * 1.25))
+        let threshold: Double
+        if open {
+            threshold = adaptiveClose
+        } else if SpeechActivity.shared.isSpeaking {
+            threshold = max(openLevelWhileCharacterSpeaks, adaptiveOpen)
+        } else {
+            threshold = adaptiveOpen
+        }
 
         if peak >= threshold { lastLoudAt = now }
 
@@ -109,7 +131,7 @@ final class VoiceGate: ObservableObject {
 
         if now - openedAt >= maxSpeech {
             close()
-        } else if now - lastLoudAt >= silenceToClose {
+        } else if peak < threshold && now - lastLoudAt >= silenceToClose {
             // 짧은 잡음이었으면 조용히 닫는다. 서버는 빈 자막을 줄 것이고,
             // 빈 자막은 전송되지 않는다 — 소음이 한 턴을 먹지 않는 자리다.
             close()

@@ -32,6 +32,10 @@ private struct StageClearCelebration: View {
             StageBurstParticles(expanded: active, faded: particlesFaded)
 
             VStack(spacing: 3) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 12, weight: .black))
+                    .foregroundStyle(.white.opacity(0.82))
+
                 Image(systemName: "checkmark")
                     .font(.system(size: 22, weight: .black))
                     .foregroundStyle(AppTheme.romancePink)
@@ -46,17 +50,18 @@ private struct StageClearCelebration: View {
                     .font(.app(28, weight: .black))
             }
             .foregroundStyle(.white)
-            .frame(width: 144, height: 144)
+            .frame(width: 154, height: 154)
             .background(
                 LinearGradient(
-                    colors: [AppTheme.romancePink, Color(red: 0.85, green: 0.2, blue: 0.48)],
+                    colors: [Color(red: 1, green: 0.42, blue: 0.67), AppTheme.romancePink, Color(red: 0.78, green: 0.12, blue: 0.37)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 ),
                 in: Circle()
             )
-            .overlay { Circle().stroke(.white.opacity(0.72), lineWidth: 2) }
-            .shadow(color: AppTheme.romancePink.opacity(0.65), radius: 28, y: 8)
+            .overlay { Circle().stroke(.white.opacity(0.82), lineWidth: 2) }
+            .overlay { Circle().stroke(.white.opacity(0.28), lineWidth: 7).padding(7) }
+            .shadow(color: AppTheme.romancePink.opacity(0.72), radius: 30, y: 8)
             .scaleEffect(active ? 1 : 0.3)
             .rotationEffect(.degrees(active ? 0 : -12))
             .opacity(active ? 1 : 0)
@@ -168,6 +173,105 @@ private struct StageBurstParticles: View {
         case 1: AppTheme.romancePink
         default: Color(red: 1, green: 0.83, blue: 0.3)
         }
+    }
+}
+
+/// 웹 콘셉트 3의 '잠긴 문이 양옆으로 열리는' 모션을 실제 단계 전환에 사용한다.
+/// 클리어 때도 같은 문법을 쓰되, 완료 체크를 남겨 두어 한 흐름처럼 느껴지게 한다.
+private struct StageDoorCelebration: View {
+    enum Mode: Equatable { case clear, unlock }
+
+    let stageIndex: Int
+    let mode: Mode
+
+    @State private var glow = false
+    @State private var open = false
+    @State private var copyVisible = false
+
+    private var isUnlock: Bool { mode == .unlock }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let height = proxy.size.height
+            let radius = min(width * 0.09, 28)
+
+            ZStack {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(AppTheme.romancePink.opacity(glow ? 0.34 : 0.10))
+                    .blur(radius: glow ? 25 : 10)
+                    .padding(-8)
+
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(red: 0.16, green: 0.05, blue: 0.15), Color.black.opacity(0.92)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+
+                StageBurstParticles(expanded: open, faded: copyVisible)
+
+                VStack(spacing: 7) {
+                    Image(systemName: isUnlock ? "lock.open.fill" : "checkmark")
+                        .font(.system(size: min(width * 0.09, 27), weight: .black))
+                        .foregroundStyle(.white)
+                        .frame(width: min(width * 0.18, 58), height: min(width * 0.18, 58))
+                        .background(AppTheme.romancePink, in: Circle())
+                        .shadow(color: AppTheme.romancePink.opacity(0.65), radius: glow ? 24 : 8)
+                        .scaleEffect(open ? 0.78 : 1)
+                        .opacity(open ? 0 : 1)
+
+                    Text("STAGE \(stageIndex)")
+                        .font(.app(11, weight: .black))
+                        .tracking(1.7)
+                        .foregroundStyle(AppTheme.romancePink)
+                    Text(isUnlock ? "UNLOCKED" : "CLEAR!")
+                        .font(.app(min(width * 0.075, 25), weight: .black))
+                        .foregroundStyle(.white)
+                }
+                .opacity(copyVisible ? 1 : 0)
+                .scaleEffect(copyVisible ? 1 : 0.9)
+
+                HStack(spacing: 2) {
+                    doorPanel(side: -1)
+                    doorPanel(side: 1)
+                }
+                .frame(width: width, height: height)
+                .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+
+                Image(systemName: isUnlock ? "lock.fill" : "checkmark.circle.fill")
+                    .font(.system(size: min(width * 0.085, 25), weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: min(width * 0.18, 62), height: min(width * 0.18, 62))
+                    .background(AppTheme.romancePink, in: Circle())
+                    .shadow(color: AppTheme.romancePink.opacity(0.7), radius: glow ? 24 : 8)
+                    .scaleEffect(open ? 0.7 : 1)
+                    .opacity(open ? 0 : 1)
+            }
+            .frame(width: width, height: height)
+        }
+        .onAppear {
+            withAnimation(.easeInOut(duration: 0.58).repeatCount(2, autoreverses: true)) {
+                glow = true
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(700))
+                withAnimation(.spring(response: 0.7, dampingFraction: 0.82)) { open = true }
+                try? await Task.sleep(for: .milliseconds(230))
+                withAnimation(.easeOut(duration: 0.36)) { copyVisible = true }
+            }
+        }
+        .sensoryFeedback(.success, trigger: open)
+    }
+
+    private func doorPanel(side: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 27, style: .continuous)
+            .fill(.ultraThinMaterial)
+            .overlay { Rectangle().fill(.white.opacity(0.15)).frame(width: 1) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .offset(x: open ? side * (isUnlock ? 160 : 92) : 0)
     }
 }
 
