@@ -67,7 +67,8 @@ export async function requestCreditPayment(
     paymentId: order.payment_id,
     orderName: order.order_name,
     totalAmount: order.total_amount,
-    currency: 'KRW',
+    // KG이니시스 V2 채널은 통화 코드를 CURRENCY_* 형식으로 받는다.
+    currency: 'CURRENCY_KRW',
     payMethod: 'CARD',
     customer: portOneCustomer(customer),
     redirectUrl: sameOriginRedirect(order.redirect_url, '/payments/return'),
