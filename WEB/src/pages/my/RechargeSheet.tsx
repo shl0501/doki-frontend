@@ -20,6 +20,13 @@ interface RechargeSheetProps {
 
 type CheckoutState = 'selecting' | 'confirming' | 'paying' | 'success'
 
+function formatPhoneNumber(value: string): string {
+  const digits = value.replace(/\D/g, '').slice(0, 11)
+  if (digits.length <= 3) return digits
+  if (digits.length <= 7) return `${digits.slice(0, 3)}-${digits.slice(3)}`
+  return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`
+}
+
 export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeSheetProps) {
   const navigate = useNavigate()
   const memberEmail = useAuthStore((state) => state.member?.email ?? '')
@@ -189,7 +196,11 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
               <div><span>상품</span><strong>{formatNumber(selected.credits)} 크레딧</strong></div>
               <div>
                 <span>결제 금액</span>
-                <strong>{order ? `${order.total_amount.toLocaleString('ko-KR')}원` : '확인 중…'}</strong>
+                <strong>
+                  {order
+                    ? `${order.total_amount.toLocaleString('ko-KR')}원`
+                    : `${selected.priceWon.toLocaleString('ko-KR')}원`}
+                </strong>
               </div>
             </div>
 
@@ -225,8 +236,8 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
                   autoComplete="tel"
                   maxLength={15}
                   value={customerPhone}
-                  onChange={(event) => setCustomerPhone(event.target.value)}
-                  placeholder="010-1234-5678"
+                  onChange={(event) => setCustomerPhone(formatPhoneNumber(event.target.value))}
+                  placeholder="숫자만 입력 (010-1234-5678)"
                 />
               </label>
               <p>KG이니시스 결제창을 여는 데 사용하며 도키랩스에는 별도로 저장하지 않습니다.</p>
