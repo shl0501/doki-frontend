@@ -52,6 +52,9 @@ struct VideoCallView: View {
     @State private var isTurnHistoryExpanded = false
     /// 펼친 자막이 맨 아래에 붙어 있는지. 위로 올려 읽는 중이면 false 다.
     @State private var subtitleAtBottom = true
+    /// 전체 대화 시트가 맨 아래에 붙어 있는지. 새 자막이 들어올 때 마지막 대사를
+    /// 보고 있던 경우에만 자동으로 따라간다.
+    @State private var transcriptAtBottom = true
     /// 서버 응답이 끝났더라도 화면에 남은 문장을 아직 순서대로 보여 주는 중일 수 있다.
     @State private var subtitlePresenting = false
     @State private var input = ""
@@ -73,6 +76,8 @@ struct VideoCallView: View {
     /// 안 된다 — 다시 누르면 틀린 글 뒤에 또 붙어서, 지우고 시작해야 했다.
     /// 따로 두면 몇 번을 다시 하든 이 값만 갈리고 입력창은 그대로다.
     @State private var dictated = ""
+    @State private var dictationCountdown: Int?
+    @State private var dictationSendTask: Task<Void, Never>?
     @State private var queuedResponses: [CallSessionQueueItem] = []
     @State private var pendingResponses: [UUID: PendingCallResponse] = [:]
     // 서버 통화 클립(ADR-0014). idle 은 현재 무드 풀만 플레이어에 넘긴다.
@@ -142,6 +147,9 @@ struct VideoCallView: View {
     /// 첫 오프닝을 기다리는 사이 사용자가 먼저 보내면 이전 오프닝 효과를 버린다.
     @State private var openingGeneration = DialogueGeneration()
     @State private var openingTask: Task<Void, Never>?
+    /// 첫 인사 스트림은 화면 task 재생성·재연결에도 통화당 한 번만 요청한다.
+    /// `messages.isEmpty`만 보면 첫 응답이 화면에 반영되기 전 중복 요청이 통과한다.
+    @State private var openingStarted = false
     /// 이번 턴에 이미 행동을 고른 발화. 한 대화에 하나만 고른다.
     ///
     /// applyPlayback 이 한 턴에 두 번 불리는 경우가 있어(재시도·화면 갱신) 같은
@@ -313,12 +321,8 @@ struct VideoCallView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
-                if isDictating || !dictated.isEmpty {
-                    dictationPanel
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 8)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+                // 받아쓰기 중간 결과는 통화 화면을 가리지 않는다.
+                // STT는 최종 문장만 기존 전송 경로로 넘기고, 디버그 로그에서만 상태를 확인한다.
 
                 #if DEBUG
                 // 개발 빌드에서만 마이크 입력 경로를 화면으로 확인한다.
@@ -349,6 +353,18 @@ struct VideoCallView: View {
         .background(.black)
         .animation(.easeInOut(duration: 0.2), value: showChatLog)
         .animation(.easeOut(duration: 0.18), value: inputFocused)
+        .overlay {
+            if showWrapUpConfirm {
+                WrapUpConfirmOverlay(
+                    onConfirm: {
+                        showWrapUpConfirm = false
+                        wrappingUp = true
+                        finishConversation()
+                    }
+                )
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+        }
         .onChange(of: muted) { _, isMuted in
             speechPlayer?.isMuted = isMuted
         }
@@ -362,6 +378,8 @@ struct VideoCallView: View {
                 if !said.isEmpty { dictated = said }
                 guard isFinal else { return }
                 isDictating = false
+                // 최종 자막이 도착하면 즉시 기존 메시지 전송 경로로 넘긴다.
+                // 예전에는 여기서 2초 카운트다운을 한 번 더 기다려 체감 지연이 컸다.
                 autoSendDictation()
             }
             voice.onTranscriptError = { message in
@@ -374,6 +392,9 @@ struct VideoCallView: View {
             }
         }
         .onDisappear {
+            dictationSendTask?.cancel()
+            dictationSendTask = nil
+            dictationCountdown = nil
             speechPlayer?.pause()
             speechPlayer = nil
             openingTask?.cancel()
@@ -480,6 +501,7 @@ struct VideoCallView: View {
             CallResultView(
                 outcome: outcome,
                 videoURL: resultVideoURL,
+                characterID: character.id,
                 characterName: character.name,
                 // 관계 캐시는 정산 직후 이미 다음 값일 수 있다. 결과 문구와 CLEAR는
                 // 이번에 실제로 통과한 통화 단계를 기준으로 해야 한다.
@@ -532,15 +554,6 @@ struct VideoCallView: View {
             Button("고백하기") { confess() }
         } message: {
             Text("이번 통화에서 한 번만 시도할 수 있어요.")
-        }
-        .alert("10번의 대화를 모두 썼어요", isPresented: $showWrapUpConfirm) {
-            Button("잠깐만요", role: .cancel) {}
-            Button("결과 보기") {
-                wrappingUp = true
-                finishConversation()
-            }
-        } message: {
-            Text("이번 통화는 여기까지예요.\n결과를 보기 전에, 마지막으로 고백할 수도 있어요.")
         }
         .alert("로그인하고 고백할까요?", isPresented: $showGuestConfessPrompt) {
             Button("나중에", role: .cancel) {}
@@ -987,6 +1000,16 @@ struct VideoCallView: View {
                             guard subtitleAtBottom, value != nil else { return }
                             proxy.scrollTo(-2, anchor: .bottom)
                         }
+                        // 스트리밍 중에는 같은 임시 행의 글자만 바뀌므로 count가
+                        // 변하지 않는다. 마지막 행의 텍스트도 감시해야 새로 생성되는
+                        // 자막을 계속 따라간다.
+                        .onChange(of: expandedSubtitleMessages.last?.text) { _, _ in
+                            guard subtitleAtBottom,
+                                  let latestID = expandedSubtitleMessages.last?.id else { return }
+                            DispatchQueue.main.async {
+                                proxy.scrollTo(latestID, anchor: .bottom)
+                            }
+                        }
                         // 따라가기를 멈춘 동안에는 돌아갈 길을 준다.
                         .overlay(alignment: .bottomTrailing) {
                             if !subtitleAtBottom {
@@ -1121,7 +1144,20 @@ struct VideoCallView: View {
                 }
                 .onAppear {
                     // 열면 마지막 말부터 보인다. 방금 놓친 걸 보려고 여는 자리다.
+                    transcriptAtBottom = true
                     if let last = messages.last { proxy.scrollTo(last.id, anchor: .bottom) }
+                }
+                .onScrollGeometryChange(for: Bool.self) { geo in
+                    geo.contentOffset.y + geo.containerSize.height
+                        >= geo.contentSize.height - 24
+                } action: { _, atBottom in
+                    transcriptAtBottom = atBottom
+                }
+                .onChange(of: messages.last?.text) { _, _ in
+                    guard transcriptAtBottom, let last = messages.last else { return }
+                    DispatchQueue.main.async {
+                        proxy.scrollTo(last.id, anchor: .bottom)
+                    }
                 }
             }
         }
@@ -1485,9 +1521,18 @@ struct VideoCallView: View {
 
     /// 재도전 — 턴과 고백 기록을 비우고 새 통화 세션으로 처음부터 다시 한다.
     private func restartConversation() {
+        dictationSendTask?.cancel()
+        dictationSendTask = nil
+        dictationCountdown = nil
+        gate.stop()
+        voice.endListening()
+        voice.close()
+        voice.setDictating(false)
+        isDictating = false
         nextStageRefreshGeneration += 1
         nextStageAfterSuccess = nil
         invalidateOpening()
+        openingStarted = false
         activePacer?.reset()
         activePacer = nil
         subtitleTurn.complete()
@@ -1550,6 +1595,7 @@ struct VideoCallView: View {
         case .start:
             let generation = openingGeneration.token
             openingTask?.cancel()
+            openingStarted = false
             openingTask = Task { @MainActor in
                 await startCallSession()
                 guard callID != nil, openingGeneration.accepts(generation) else { return }
@@ -1601,8 +1647,16 @@ struct VideoCallView: View {
                 Text(isDictating ? "듣는 중" : "이렇게 들었어요")
                     .font(.app(12, weight: .bold))
                 Spacer(minLength: 0)
+                if let dictationCountdown {
+                    Text("\(dictationCountdown)초 뒤 자동 전송")
+                        .font(.app(11, weight: .semibold))
+                        .foregroundStyle(AppTheme.romancePink)
+                }
                 if !isDictating {
                     Button {
+                        dictationSendTask?.cancel()
+                        dictationSendTask = nil
+                        dictationCountdown = nil
                         dictated = ""
                     } label: {
                         Image(systemName: "xmark")
@@ -1641,6 +1695,9 @@ struct VideoCallView: View {
                     }
 
                     Button {
+                        dictationSendTask?.cancel()
+                        dictationSendTask = nil
+                        dictationCountdown = nil
                         appendDictation()
                     } label: {
                         Label("넣기", systemImage: "arrow.down.doc")
@@ -1702,6 +1759,21 @@ struct VideoCallView: View {
         }
     }
 
+    private func scheduleAutoSendDictation() {
+        dictationSendTask?.cancel()
+        dictationCountdown = 2
+        dictationSendTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            dictationCountdown = 1
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            dictationCountdown = nil
+            dictationSendTask = nil
+            autoSendDictation()
+        }
+    }
+
     /// 확정된 받아쓰기를 자동으로 보낸다.
     ///
     /// 보내지 않는 경우가 셋이다.
@@ -1714,8 +1786,15 @@ struct VideoCallView: View {
     /// 칠 때와 똑같이 걸려야 한다.
     private func autoSendDictation() {
         let said = dictated.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !said.isEmpty, gate.lastSpeechWasLongEnough() else {
-            dictated = ""
+        guard !said.isEmpty else {
+            return
+        }
+        // 짧은 발화는 전송하지 않더라도 인식 결과를 지우지 않는다.
+        // 바로 비워 버리면 사용자는 "이렇게 들었어요" 패널이 뜨지 않았다고 느낀다.
+        // 결과를 남겨 다시 듣기/넣기를 선택할 수 있게 한다.
+        guard gate.lastSpeechWasLongEnough() else {
+            dictationCountdown = nil
+            dictationSendTask = nil
             return
         }
         guard input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -2449,10 +2528,26 @@ struct VideoCallView: View {
     /// 서버가 이 기능을 꺼 뒀거나(404) 이미 대화가 시작된 run 이면(409) 조용히 넘어가고
     /// 예전처럼 빈 화면으로 시작한다. 대기 영상이 돌고 있어 비어 보이지 않는다.
     private func loadGreetingIfNeeded(generation: Int) async {
-        guard openingGeneration.accepts(generation), messages.isEmpty, !isSending else { return }
+        guard openingGeneration.accepts(generation), messages.isEmpty,
+              !isSending, !openingStarted else { return }
+        // 화면의 다른 상태 변화나 SwiftUI task 재실행이 이 아래의 네트워크 요청과
+        // 겹치지 않도록, 첫 대기 전에 먼저 잠근다.
+        openingStarted = true
+        // 통화 생성 task와 인사 task는 별도로 시작될 수 있다. 통화 id가 생길 때까지
+        // 잠깐 기다린 뒤에만 opening 스트림을 연다.
+        for _ in 0..<20 where callID == nil {
+            guard openingGeneration.accepts(generation), messages.isEmpty, !isSending else { return }
+            do {
+                try await Task.sleep(nanoseconds: 100_000_000)
+            } catch {
+                return
+            }
+        }
+        guard callID != nil else { return }
         // 회선이 붙기를 잠깐 기다린다. 못 붙어도 글자는 받는다 — 소리만 없다.
         for _ in 0..<20 where !voice.isConnected {
-            guard openingGeneration.accepts(generation), messages.isEmpty, !isSending else { return }
+            guard openingGeneration.accepts(generation), callID != nil,
+                  messages.isEmpty, !isSending else { return }
             do {
                 try await Task.sleep(nanoseconds: 100_000_000)
             } catch {
@@ -2461,7 +2556,8 @@ struct VideoCallView: View {
         }
         // 기다리는 동안 사용자가 먼저 전송했을 수 있다. 이 검사가 없으면 오프닝이
         // 새 사용자 턴의 자막·히스토리를 뒤늦게 초기화한다.
-        guard openingGeneration.accepts(generation), messages.isEmpty, !isSending else { return }
+        guard openingGeneration.accepts(generation), callID != nil,
+              messages.isEmpty, !isSending else { return }
         // 첫 마디는 다른 턴과 같은 스트림으로 온다. 저작된 첫 마디는 `output_ready` 한 프레임에
         // 소리 주소(`audioUrl`)까지 실려 오고 `.commit` 이 그 파일을 튼다 — 미리 받아 둘 것이
         // 없다. 생성 첫 마디는 일반 턴처럼 회선으로 소리가 온다.
@@ -3120,11 +3216,66 @@ enum CallResult: String, Identifiable {
     }
 }
 
+private struct WrapUpConfirmOverlay: View {
+    let onConfirm: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.58)
+                .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                ZStack {
+                    Circle()
+                        .fill(AppTheme.romancePink.opacity(0.18))
+                        .frame(width: 74, height: 74)
+                    Image(systemName: "flag.checkered")
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundStyle(AppTheme.romancePink)
+                }
+                .padding(.top, 26)
+
+                Text("이번 통화를 마무리할까요?")
+                    .font(.app(22, weight: .black))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .padding(.top, 16)
+
+                Text("10번의 대화를 모두 사용했어요.\n결과를 확인하고 다음 이야기를 준비할 수 있어요.")
+                    .font(.app(14, weight: .medium))
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+                    .padding(.top, 9)
+
+                Button("결과 보기", action: onConfirm)
+                    .font(.app(14, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(AppTheme.romancePink, in: Capsule())
+                .padding(.horizontal, 18)
+                .padding(.top, 22)
+                .padding(.bottom, 18)
+            }
+            .frame(maxWidth: 350)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .stroke(AppTheme.romancePink.opacity(0.2), lineWidth: 1)
+            }
+            .shadow(color: .black.opacity(0.3), radius: 30, y: 16)
+            .padding(.horizontal, 28)
+        }
+        .zIndex(50)
+    }
+}
+
 /// 결과 영상을 끝까지 보여준 뒤 축포와 함께 결과 문구를 띄운다.
 private struct CallResultView: View {
     let outcome: CallResult
     /// 서버가 준 결말 영상. nil 이면 번들의 기본 영상으로 떨어진다.
     let videoURL: URL?
+    let characterID: String
     let characterName: String
     /// 이번 통화로 통과한 단계. 보상 문구와 다음 미션을 여기서 뽑는다.
     let stage: Int
@@ -3140,6 +3291,8 @@ private struct CallResultView: View {
 
     @State private var finished = false
     @State private var burst = 0
+    @State private var showFinalRelationshipReveal = false
+    @State private var revealProfileURL: URL?
 
     var body: some View {
         ZStack {
@@ -3167,6 +3320,12 @@ private struct CallResultView: View {
                 resultCard
                     .transition(.scale(scale: 0.86).combined(with: .opacity))
             }
+
+            if showFinalRelationshipReveal {
+                GirlfriendRevealView(profileURL: revealProfileURL, onDone: onClose)
+                    .transition(.opacity.combined(with: .scale(scale: 1.04)))
+                    .zIndex(10)
+            }
         }
         .overlay(alignment: .topLeading) { backButton }
         .overlay(alignment: .bottomTrailing) {
@@ -3179,10 +3338,25 @@ private struct CallResultView: View {
         // 성공 결과는 선택지를 묻지 않는다. 하트 연출을 충분히 보여 준 뒤
         // 자동으로 단계 선택 화면의 CLEAR → UNLOCK 연출로 이어 간다.
         .task(id: autoAdvanceKey) {
-            guard finished, outcome == .success, hasNextStage else { return }
+            guard finished, outcome == .success else { return }
+
+            if !hasNextStage {
+                // 마지막 스테이지는 다음 카드로 보내지 않고 별도의 관계 확정 화면으로 전환한다.
+                try? await Task.sleep(for: .milliseconds(1_250))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 0.5)) {
+                    showFinalRelationshipReveal = true
+                }
+                return
+            }
+
             try? await Task.sleep(for: .milliseconds(1_550))
             guard !Task.isCancelled else { return }
             onNextStage()
+        }
+        .task {
+            guard let id = Int(characterID) else { return }
+            revealProfileURL = try? await CharacterProfileAPI.fetch(characterID: id).photoURL
         }
     }
 
@@ -3324,7 +3498,320 @@ private struct CallResultView: View {
     private static let romance = AppTheme.romancePink
 }
 
+/// 마지막 스테이지 성공 뒤에만 나타나는 관계 확정 화면.
+/// 결과 영상 위에 배지를 덧씌우지 않고, 별도 화면에서 혜택을 순차 공개한다.
+private struct GirlfriendRevealView: View {
+    let profileURL: URL?
+    let onDone: () -> Void
+
+    @State private var appeared = false
+    @State private var showBenefits = false
+    @State private var visibleBenefits = 0
+    @State private var revealDoorOpen = false
+    @State private var revealCopyVisible = false
+
+    private let benefits: [(icon: String, title: String, detail: String)] = [
+        ("video.fill", "자유로운 영상 통화 및 음성 통화", "원할 때 언제든 편하게 통화해요."),
+        ("sparkles", "통화 속 특별 행동", "통화 중에만 볼 수 있는 상호작용을 즐겨요."),
+        ("sun.max.fill", "모닝콜 신청", "매일 아침 특별한 목소리로 깨워줄게요."),
+        ("heart.fill", "여자친구 전용 특별 영상", "우리 사이에서만 볼 수 있는 영상을 만나요.")
+    ]
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.30, green: 0.06, blue: 0.25),
+                    Color(red: 0.62, green: 0.10, blue: 0.39),
+                    Color(red: 0.98, green: 0.30, blue: 0.49)
+                ],
+                startPoint: .bottomLeading,
+                endPoint: .topTrailing
+            )
+            .ignoresSafeArea()
+
+            Circle()
+                .fill(.white.opacity(0.10))
+                .frame(width: 280, height: 280)
+                .blur(radius: 18)
+                .offset(x: -150, y: -300)
+            Circle()
+                .fill(Color.purple.opacity(0.24))
+                .frame(width: 240, height: 240)
+                .blur(radius: 24)
+                .offset(x: 150, y: 330)
+
+            HeartBurstEffect(trigger: appeared ? 1 : 0)
+
+            if !showBenefits {
+                celebrationView
+                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+            }
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 28)
+
+                    HStack {
+                        Label("STAGE 03 COMPLETE", systemImage: "checkmark.seal.fill")
+                            .font(.app(11, weight: .black))
+                            .tracking(1.1)
+                            .foregroundStyle(.white.opacity(0.92))
+                        Spacer()
+                        Text("새로운 관계")
+                            .font(.app(11, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.7))
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(height: 38)
+                    .background(.white.opacity(0.13), in: Capsule())
+
+                    if showBenefits {
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text("여자친구가 되었을 때의 혜택")
+                                .font(.app(29, weight: .black))
+                                .tracking(-1)
+                                .foregroundStyle(.white)
+                            Text("이제 이런 기능을 사용할 수 있어요")
+                                .font(.app(14, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.78))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 26)
+
+                        HStack(spacing: 8) {
+                            Capsule().fill(.white).frame(height: 4)
+                            Capsule().fill(.white.opacity(0.32)).frame(height: 4)
+                            Capsule().fill(.white.opacity(0.32)).frame(height: 4)
+                            Capsule().fill(.white.opacity(0.32)).frame(height: 4)
+                        }
+                        .padding(.top, 9)
+
+                        VStack(spacing: 10) {
+                            ForEach(Array(benefits.enumerated()), id: \.offset) { index, benefit in
+                                benefitCard(benefit, index: index)
+                            }
+                        }
+                        .padding(.top, 22)
+                    }
+
+                    Button(action: onDone) {
+                        Text(showBenefits ? "우리 이야기 시작하기" : "잠시만요")
+                            .font(.app(16, weight: .bold))
+                            .foregroundStyle(AppTheme.romancePinkDark)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 54)
+                            .background(.white, in: Capsule())
+                    }
+                    .buttonStyle(SpringPressButtonStyle())
+                    .padding(.top, showBenefits ? 22 : 0)
+                    .padding(.bottom, 30)
+                }
+                .padding(.horizontal, 22)
+            }
+            .opacity(showBenefits ? 1 : 0)
+            .offset(y: showBenefits ? 0 : 34)
+            .scaleEffect(showBenefits ? 1 : 0.98)
+            .animation(.easeInOut(duration: 0.72), value: showBenefits)
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.6, dampingFraction: 0.78)) {
+                appeared = true
+            }
+
+            // 최종 배지를 충분히 보여준 뒤, 같은 화면이 아래에서 올라오며 혜택으로 정리된다.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(720))
+                withAnimation(.spring(response: 0.72, dampingFraction: 0.82)) {
+                    revealDoorOpen = true
+                }
+                try? await Task.sleep(for: .milliseconds(220))
+                withAnimation(.easeOut(duration: 0.38)) {
+                    revealCopyVisible = true
+                }
+            }
+
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(1_850))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 0.72)) {
+                    showBenefits = true
+                }
+            }
+
+            for index in benefits.indices {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(2_050 + index * 125))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.spring(response: 0.44, dampingFraction: 0.82)) {
+                        visibleBenefits = max(visibleBenefits, index + 1)
+                    }
+                }
+            }
+        }
+    }
+
+    private var celebrationView: some View {
+        GeometryReader { proxy in
+            let cardWidth = proxy.size.width
+            let cardHeight = proxy.size.height
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 32, style: .continuous)
+                    .fill(AppTheme.romancePink.opacity(revealDoorOpen ? 0.36 : 0.10))
+                    .frame(width: cardWidth + 24, height: cardHeight + 24)
+                    .blur(radius: revealDoorOpen ? 28 : 14)
+
+                RoundedRectangle(cornerRadius: 30, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(red: 0.18, green: 0.04, blue: 0.15), Color.black.opacity(0.88)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: cardWidth, height: cardHeight)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 30, style: .continuous)
+                            .stroke(.white.opacity(0.18), lineWidth: 1)
+                    }
+
+                AsyncImage(url: profileURL) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: {
+                    Image("profile").resizable().scaledToFill()
+                }
+                    .frame(width: cardWidth, height: cardHeight)
+                    .scaleEffect(revealDoorOpen ? 1.04 : 1.0)
+                    .opacity(revealDoorOpen ? 0.88 : 0.42)
+                    .overlay {
+                        LinearGradient(
+                            colors: [
+                                .black.opacity(revealDoorOpen ? 0.08 : 0.56),
+                                .clear,
+                                .black.opacity(0.78)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+                    }
+
+                VStack(spacing: 8) {
+                    Text("STAGE 03 UNLOCKED")
+                        .font(.app(11, weight: .black))
+                        .tracking(1.4)
+                        .foregroundStyle(AppTheme.romancePink)
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 40, weight: .black))
+                        .foregroundStyle(.white)
+                        .shadow(color: AppTheme.romancePink.opacity(0.8), radius: 18)
+                    Text("여자친구가 되었어요")
+                        .font(.app(24, weight: .black))
+                        .tracking(-0.7)
+                        .multilineTextAlignment(.center)
+                }
+                .foregroundStyle(.white)
+                .opacity(revealCopyVisible ? 1 : 0)
+                .scaleEffect(revealCopyVisible ? 1 : 0.88)
+
+                HStack(spacing: 2) {
+                    girlfriendDoorPanel(side: -1)
+                    girlfriendDoorPanel(side: 1)
+                }
+                .frame(width: cardWidth, height: cardHeight)
+                .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 62, height: 62)
+                    .background(AppTheme.romancePink, in: Circle())
+                    .shadow(color: AppTheme.romancePink.opacity(0.72), radius: 18)
+                    .scaleEffect(revealDoorOpen ? 0.72 : 1)
+                    .opacity(revealDoorOpen ? 0 : 1)
+
+                VStack(spacing: 6) {
+                    Text("이제 새로운 이야기가 시작돼요")
+                        .font(.app(16, weight: .bold))
+                        .tracking(-0.3)
+                    Text("여자친구 전용 혜택이 열렸어요")
+                        .font(.app(13, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.82))
+                }
+                .foregroundStyle(.white)
+                .offset(y: proxy.size.height * 0.34)
+                .opacity(revealCopyVisible ? 1 : 0)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .ignoresSafeArea()
+    }
+
+    private func girlfriendDoorPanel(side: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 28, style: .continuous)
+            .fill(.ultraThinMaterial)
+            .overlay { Rectangle().fill(.white.opacity(0.14)).frame(width: 1) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .offset(x: revealDoorOpen ? side * 170 : 0)
+    }
+
+    private func benefitCard(
+        _ benefit: (icon: String, title: String, detail: String),
+        index: Int
+    ) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: benefit.icon)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 35, height: 35)
+                    .background(
+                        LinearGradient(colors: [Color.white.opacity(0.32), Color.white.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    )
+            Text("0\(index + 1)")
+                .font(.app(11, weight: .black))
+                .foregroundStyle(.white.opacity(0.56))
+            Text(benefit.title)
+                .font(.app(14, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
+        .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(.white.opacity(0.18), lineWidth: 1)
+        }
+        .opacity(visibleBenefits > index ? 1 : 0)
+        .offset(y: visibleBenefits > index ? 0 : 12)
+    }
+}
+
 #if DEBUG
+/// 마지막 스테이지의 관계 확정 화면만 빠르게 검수하는 전용 입구.
+struct DebugFinalStageSuccessScreen: View {
+    private let characterName = "이서연"
+
+    var body: some View {
+        CallResultView(
+            outcome: .success,
+            videoURL: nil,
+            characterID: "2",
+            characterName: characterName,
+            stage: 3,
+            hasNextStage: false,
+            retryCost: 0,
+            onRetry: {},
+            onNextStage: {},
+            onProfile: {},
+            onClose: {}
+        )
+    }
+}
+
 /// 실제 통화의 고백 확인부터 성공 결과, 다음 스테이지 해금까지 녹화하는 시연 루트.
 struct DebugCallConfessionSuccessScreen: View {
     private enum Phase {
@@ -3413,6 +3900,7 @@ struct DebugCallStageSuccessScreen: View {
                 CallResultView(
                     outcome: .success,
                     videoURL: nil,
+                    characterID: character.id,
                     characterName: character.name,
                     stage: 2,
                     hasNextStage: true,
