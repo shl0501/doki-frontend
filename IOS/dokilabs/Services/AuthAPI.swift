@@ -131,14 +131,18 @@ enum AuthAPI {
             throw AuthAPIError.invalidResponse
         }
 
-        let bodyPreview = String(data: data.prefix(500), encoding: .utf8) ?? "<binary>"
-        AuthLog.info("\(provider) response | status=\(httpResponse.statusCode) body=\(bodyPreview)")
-
         guard (200..<300).contains(httpResponse.statusCode) else {
+            // 성공 응답에는 access/refresh token이 들어 있다. 응답 본문을 공통 로그로
+            // 남기면 디버그 로그만으로 회원 세션을 탈취할 수 있으므로, 오류일 때만
+            // 서버 메시지를 제한적으로 기록한다.
+            let bodyPreview = String(data: data.prefix(500), encoding: .utf8) ?? "<binary>"
+            AuthLog.error("\(provider) response | status=\(httpResponse.statusCode) body=\(bodyPreview)")
             throw AuthAPIError.server(
                 message: serverErrorMessage(from: data, statusCode: httpResponse.statusCode, provider: provider)
             )
         }
+
+        AuthLog.info("\(provider) response | status=\(httpResponse.statusCode) bytes=\(data.count)")
 
         do {
             let decoded = try JSONDecoder().decode(GoogleAuthResponse.self, from: data)
