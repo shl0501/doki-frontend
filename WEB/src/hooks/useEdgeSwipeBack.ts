@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import {
   EDGE_BACK_ANIM_MS,
   EDGE_BACK_MAX_DY,
@@ -8,6 +8,7 @@ import {
   EDGE_BACK_START_X,
 } from '../config/constants'
 import { edgeBackTarget } from '../domain/edgeBack'
+import { useSafeBack } from './useSafeBack'
 
 /**
  * 왼쪽 가장자리 스와이프 → 뒤로 — iOS `ContentView` 의 `simultaneousGesture(DragGesture)` 대응.
@@ -19,8 +20,9 @@ import { edgeBackTarget } from '../domain/edgeBack'
  * 발동 시 셸에 `is-edge-back` 을 잠깐 붙여 들어오는 화면이 왼쪽에서 밀려 들어오게 한다.
  */
 export function useEdgeSwipeBack(canvasRef: RefObject<HTMLElement | null>) {
-  const navigate = useNavigate()
   const { pathname } = useLocation()
+  const target = edgeBackTarget(pathname)
+  const safeBack = useSafeBack(target !== null && target !== 'back' ? target : undefined)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -44,13 +46,11 @@ export function useEdgeSwipeBack(canvasRef: RefObject<HTMLElement | null>) {
       start = null
       if (Math.hypot(dx, dy) < EDGE_BACK_MIN_DISTANCE) return
       if (dx <= EDGE_BACK_MIN_DX || Math.abs(dy) >= EDGE_BACK_MAX_DY) return
-      const target = edgeBackTarget(pathname)
       if (target === null) return
 
       canvas.classList.add('is-edge-back')
       window.setTimeout(() => canvas.classList.remove('is-edge-back'), EDGE_BACK_ANIM_MS)
-      if (target === 'back') navigate(-1)
-      else navigate(target)
+      safeBack()
     }
 
     const onCancel = () => {
@@ -65,5 +65,5 @@ export function useEdgeSwipeBack(canvasRef: RefObject<HTMLElement | null>) {
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('pointercancel', onCancel)
     }
-  }, [canvasRef, navigate, pathname])
+  }, [canvasRef, safeBack, target])
 }

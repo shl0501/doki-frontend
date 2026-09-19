@@ -18,6 +18,7 @@ import { CHAT_LOCKED_TOAST, STAGE_NAMES } from '../../config/constants'
 import { compareByRecency, parseDate } from '../../domain/dates'
 import { galleryThumbnail, isGirlfriendOnly } from '../../domain/galleryPost'
 import { useDragScroll } from '../../hooks/useDragScroll'
+import { useSafeBack } from '../../hooks/useSafeBack'
 import { usePrice } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { showToast } from '../../stores/toastStore'
@@ -55,6 +56,7 @@ const toTile = (post: GalleryPost): Tile => ({
 export default function ProfilePage() {
   const { characterId = '' } = useParams()
   const navigate = useNavigate()
+  const safeBack = useSafeBack('/explore')
   const numericId = Number.parseInt(characterId, 10)
 
   const applyStage = useStageStore((state) => state.applyOne)
@@ -181,7 +183,7 @@ export default function ProfilePage() {
   const block = async () => {
     setShowBlockConfirm(false)
     if (!Number.isFinite(numericId)) return
-    if (await moderationApi.block(numericId)) navigate(-1)
+    if (await moderationApi.block(numericId)) safeBack()
   }
 
   const tiles = tab === 'all' ? openTiles : lockedTiles

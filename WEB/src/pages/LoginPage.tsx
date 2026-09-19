@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { TermsDocumentSheet } from '../components/TermsDocumentSheet'
 import { googleProvider, kakaoProvider } from '../api/socialLogin'
+import { loginReturnPath } from '../domain/navigation'
 import type { TermsDocumentId } from '../domain/termsDocuments'
 import { useAuthStore } from '../stores/authStore'
 import { useRemoteString } from '../stores/remoteConfigStore'
@@ -19,6 +20,7 @@ import './LoginPage.css'
  */
 export default function LoginPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const status = useAuthStore((state) => state.status)
@@ -34,10 +36,29 @@ export default function LoginPage() {
   /** 약관 링크가 여는 문서 — iOS `doc://` OpenURLAction 대응. */
   const [presentedDocument, setPresentedDocument] = useState<TermsDocumentId | null>(null)
 
-  // 이미 들어와 있으면 로그인 화면에 머물 이유가 없다.
+  const stateReturnPath = loginReturnPath((location.state as { from?: unknown } | null)?.from)
+  const returnTo = useMemo(() => {
+    if (stateReturnPath) return stateReturnPath
+    try {
+      return loginReturnPath(window.sessionStorage.getItem('dokilabs.loginReturnTo')) ?? '/explore'
+    } catch {
+      return '/explore'
+    }
+  }, [stateReturnPath])
+
+  const finishLogin = useCallback(() => {
+    try {
+      window.sessionStorage.removeItem('dokilabs.loginReturnTo')
+    } catch {
+      /* 저장소를 막은 브라우저에서도 로그인 자체는 계속한다. */
+    }
+    navigate(returnTo, { replace: true })
+  }, [navigate, returnTo])
+
+  // 로그인 성공과 이미 로그인된 상태의 직접 진입을 한 경로로 처리한다.
   useEffect(() => {
-    if (status === 'guest' || status === 'member') navigate('/explore', { replace: true })
-  }, [status, navigate])
+    if (status === 'guest' || status === 'member') finishLogin()
+  }, [finishLogin, status])
 
   /* -------- 구글: GIS 공식 버튼을 슬롯에 그린다 -------- */
   useEffect(() => {
@@ -49,9 +70,7 @@ export default function LoginPage() {
 
     void googleProvider
       .renderButton(slot, (idToken) => {
-        void loginWithGoogle(idToken).then((ok) => {
-          if (ok) navigate('/explore', { replace: true })
-        })
+        void loginWithGoogle(idToken)
       })
       .then((cleanup) => {
         if (cancelled) cleanup()
@@ -65,7 +84,7 @@ export default function LoginPage() {
       cancelled = true
       dispose?.()
     }
-  }, [loginWithGoogle, navigate])
+  }, [loginWithGoogle])
 
   /* -------- 카카오: 돌아온 ?code= 를 검증한 뒤 서버 교환 엔드포인트로 보낸다 -------- */
   useEffect(() => {
@@ -79,21 +98,24 @@ export default function LoginPage() {
     setKakaoBusy(true)
 
     void loginWithKakaoCode(verifiedCode, kakaoProvider.redirectUri())
-      .then((ok) => {
-        if (ok) navigate('/explore', { replace: true })
-      })
       .finally(() => setKakaoBusy(false))
-  }, [searchParams, setSearchParams, loginWithKakaoCode, navigate])
+  }, [searchParams, setSearchParams, loginWithKakaoCode])
 
   const onGuest = useCallback(() => {
     clearError()
-    void continueAsGuest().then(() => navigate('/explore', { replace: true }))
-  }, [clearError, continueAsGuest, navigate])
+    void continueAsGuest()
+  }, [clearError, continueAsGuest])
 
   const onKakao = useCallback(() => {
     clearError()
+    try {
+      // 카카오 페이지를 다녀오면 React location.state가 사라질 수 있어 탭 저장소에도 남긴다.
+      window.sessionStorage.setItem('dokilabs.loginReturnTo', returnTo)
+    } catch {
+      /* 저장 불가 환경에서는 기본 탐색 화면으로 복귀한다. */
+    }
     void kakaoProvider.authorize()
-  }, [clearError])
+  }, [clearError, returnTo])
 
   const busy = isLoading || kakaoBusy
   // 태그라인은 서버 설정(copy.login_tagline)이 원본이다.
@@ -120,7 +142,7 @@ export default function LoginPage() {
       </div>
 
       <div className="login__content">
-        <button type="button" className="login__home" onClick={() => navigate('/')}>
+        <button type="button" className="login__home" onClick={() => navigate('/home')}>
           <Icon name="arrow_back" size={17} />
           홈으로
         </button>

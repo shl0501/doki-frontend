@@ -210,7 +210,7 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
             label: '목록으로',
             onClick: () => {
               setGuestWall(false)
-              navigate(-1)
+              navigate('/shorts', { replace: true })
             },
           }}
         />

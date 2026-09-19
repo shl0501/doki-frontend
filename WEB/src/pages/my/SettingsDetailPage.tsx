@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Icon } from '../../components/Icon'
 import { ScreenHeader } from '../../components/ScreenHeader'
@@ -14,6 +14,7 @@ import { SupportSheet } from './SupportSheet'
 import { TermsPolicyListSheet } from './TermsPolicyListSheet'
 import { settingsDetailSections } from '../../config/sampleData'
 import { useAuthStore } from '../../stores/authStore'
+import { locationPath } from '../../domain/navigation'
 import './SettingsDetailPage.css'
 
 /**
@@ -24,6 +25,7 @@ import './SettingsDetailPage.css'
  */
 export default function SettingsDetailPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const status = useAuthStore((state) => state.status)
   const signOut = useAuthStore((state) => state.signOut)
   const isGuest = status === 'guest'
@@ -40,7 +42,10 @@ export default function SettingsDetailPage() {
 
   const leave = () => {
     signOut()
-    navigate('/login', { replace: true })
+    navigate('/login', {
+      replace: true,
+      state: isGuest ? { from: locationPath(location) } : undefined,
+    })
   }
 
   const openByTitle = (title: string) => {

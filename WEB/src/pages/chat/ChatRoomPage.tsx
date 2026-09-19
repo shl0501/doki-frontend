@@ -5,6 +5,7 @@ import { Icon } from '../../components/Icon'
 import { ReportSheet } from '../../components/ReportSheet'
 import { useLongPress } from '../../hooks/useLongPress'
 import { useDragScroll } from '../../hooks/useDragScroll'
+import { useSafeBack } from '../../hooks/useSafeBack'
 import { characterApi } from '../../api/characterApi'
 import { conversationApi } from '../../api/conversationApi'
 import { StreamError } from '../../api/conversationStreamApi'
@@ -38,6 +39,7 @@ interface Bubble {
 export default function ChatRoomPage() {
   const { characterId = '' } = useParams()
   const navigate = useNavigate()
+  const safeBack = useSafeBack('/chat')
   const numericId = Number.parseInt(characterId, 10)
 
   const [messages, setMessages] = useState<Bubble[]>([])
@@ -332,7 +334,7 @@ export default function ChatRoomPage() {
   return (
     <div className="chat-room" onClick={() => setShowMenu(false)}>
       <header className="chat-room__header">
-        <button type="button" className="chat-room__back" aria-label="뒤로" onClick={() => navigate(-1)}>
+        <button type="button" className="chat-room__back" aria-label="뒤로" onClick={safeBack}>
           <Icon name="chevron_left" size={20} bold />
         </button>
         <Avatar url={photoUrl} name={name} size={36} />

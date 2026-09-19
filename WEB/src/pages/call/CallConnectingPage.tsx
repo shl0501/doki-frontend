@@ -16,6 +16,7 @@ import {
 } from '../../config/constants'
 import { buildCallStageCatalog } from '../../domain/callStageCatalog'
 import { useStageStore } from '../../stores/stageStore'
+import { useSafeBack } from '../../hooks/useSafeBack'
 import './CallConnectingPage.css'
 
 /**
@@ -42,6 +43,7 @@ export default function CallConnectingPage() {
   const numericId = Number.parseInt(characterId, 10)
   const stageIndex = Number.parseInt(searchParams.get('stage') ?? '1', 10) || 1
   const directSuffix = searchParams.get('direct') === '1' ? '&direct=1' : ''
+  const safeBack = useSafeBack(directSuffix ? '/chat' : `/call/${characterId}/stage`)
 
   const isGirlfriend = useStageStore((state) => state.stages[characterId] === GIRLFRIEND_STAGE)
 
@@ -213,7 +215,7 @@ export default function CallConnectingPage() {
             aria-label="통화 취소"
             onClick={() => {
               cancelled.current = true
-              navigate(-1)
+              safeBack()
             }}
           >
             <Icon name="call_end" size={19} filled />연결 취소

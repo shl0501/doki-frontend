@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../stores/authStore'
+import { locationPath } from '../domain/navigation'
 import { Icon } from './Icon'
 import { ThemeToggle } from './ThemeToggle'
 import { APP_NAVIGATION_ITEMS, isNavigationItemActive } from './appNavigation'
@@ -20,7 +21,8 @@ export function MobileNavigationDrawer({
   disabled = false,
 }: MobileNavigationDrawerProps) {
   const routerNavigate = useNavigate()
-  const { pathname } = useLocation()
+  const location = useLocation()
+  const { pathname } = location
   const panelId = useId()
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -46,6 +48,8 @@ export function MobileNavigationDrawer({
 
   const go = (path: string) => {
     setOpen(false)
+    const item = APP_NAVIGATION_ITEMS.find((candidate) => candidate.path === path)
+    if (item && isNavigationItemActive(item, pathname) && !onNavigate) return
     navigate(path)
   }
 
@@ -129,7 +133,10 @@ export function MobileNavigationDrawer({
                   onClick={() => {
                     setOpen(false)
                     signOut()
-                    routerNavigate('/login', { replace: true })
+                    routerNavigate('/login', {
+                      replace: true,
+                      state: { from: locationPath(location) },
+                    })
                   }}
                 >
                   게스트로 둘러보는 중 · 로그인

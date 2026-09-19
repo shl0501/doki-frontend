@@ -17,7 +17,7 @@ struct VideoCallView: View {
     let onBack: () -> Void
     /// 결과 화면에서 프로필로 건너뛸 때 쓴다.
     var onProfile: () -> Void = {}
-    /// 미션에 성공해 다음 단계로 이어 갈 때. 그 단계로 통화를 새로 건다.
+    /// 미션 성공 연출 뒤 새로 열린 단계를 보여 주러 선택 화면으로 돌아갈 때 쓴다.
     var onNextStage: (CallStage) -> Void = { _ in }
 
     /// 통화 중에 갈아입은 단계. nil 이면 아직 시작값 그대로다.
@@ -246,8 +246,18 @@ struct VideoCallView: View {
     // 캐릭터 고유 행동(버튼으로 즉시 발동). 채팅/TTS 없이 영상만 재생.
     @State private var actions: [CallAction] = []
     @State private var showActions = false
+    @State private var selectedActionCategory: CallActionCategory = .aegyo
     /// 입력창 포커스. 대화 로그를 누르면 여기로 옮겨 키보드를 올린다.
     @FocusState private var inputFocused: Bool
+
+    /// 실서비스 API를 정산하지 않고 고백부터 해금까지 한 호흡으로 녹화하는 DEBUG 전용 경로.
+    private var isConfessionSuccessDemo: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["DOKILABS_DEBUG_SCREEN"] == "call-confession-success"
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         ZStack {
@@ -386,6 +396,7 @@ struct VideoCallView: View {
         .task {
             // 첫 마디는 클립 준비를 기다리지 않는다. 같은 `task` 에 두면 클립을 다 받은
             // 뒤에야 말이 시작돼 통화 앞머리가 그만큼 조용하다.
+            guard !isConfessionSuccessDemo else { return }
             let generation = openingGeneration.token
             let task = Task { @MainActor in
                 await loadGreetingIfNeeded(generation: generation)
@@ -405,6 +416,7 @@ struct VideoCallView: View {
         }
         .task {
             // 회선을 미리 열어 둔다. 첫 답변이 올 때 열기 시작하면 그만큼 늦다.
+            guard !isConfessionSuccessDemo else { return }
             await voice.connect()
         }
         .onDisappear {
@@ -417,7 +429,11 @@ struct VideoCallView: View {
         .task {
             // 통화가 곧 미션이다. 시작을 서버에 남겨야 이번 판이 몇 단계에 도전하는지가
             // 정해지고, 끝날 때 그 단계까지 올릴 수 있다.
-            await startCallSession()
+            if isConfessionSuccessDemo {
+                await prepareConfessionSuccessDemo()
+            } else {
+                await startCallSession()
+            }
         }
         .sheet(isPresented: $showWardrobe) {
             WardrobeSheet(
@@ -436,7 +452,7 @@ struct VideoCallView: View {
         }
         .sheet(isPresented: $showActions) {
             actionSheet
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.fraction(0.72), .large])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(.ultraThinMaterial)
                 // 통화 UI는 다크 테마(흰 글씨) — 라이트 모드에서도 시트를 어둡게 고정해 가독성 확보
@@ -465,15 +481,31 @@ struct VideoCallView: View {
                 outcome: outcome,
                 videoURL: resultVideoURL,
                 characterName: character.name,
-                stage: RelationshipStage.index(for: character.id) ?? 0,
-                nextStageName: nextStageAfterSuccess?.name,
+                // 관계 캐시는 정산 직후 이미 다음 값일 수 있다. 결과 문구와 CLEAR는
+                // 이번에 실제로 통과한 통화 단계를 기준으로 해야 한다.
+                stage: activeStage?.index ?? RelationshipStage.index(for: character.id) ?? 0,
+                hasNextStage: CallMission.reward(
+                    afterStage: activeStage?.index ?? RelationshipStage.index(for: character.id) ?? 0
+                ).next != nil,
                 retryCost: Self.retryCreditCost,
                 onRetry: {
                     result = nil
                     restartConversation()
                 },
                 onNextStage: {
-                    guard let next = nextStageAfterSuccess else { return }
+                    let completed = activeStage?.index
+                        ?? RelationshipStage.index(for: character.id)
+                        ?? 1
+                    // 결과 화면은 카탈로그 재조회가 늦어져도 멈추지 않는다. 실제 카드
+                    // 정보는 곧 열릴 선택 화면이 다시 받으며, 여기서는 이동에 필요한
+                    // 다음 번호만 보존한다.
+                    let next = nextStageAfterSuccess ?? CallStage(
+                        index: completed + 1,
+                        name: RelationshipStage.names[min(completed, RelationshipStage.names.count - 1)],
+                        isUnlocked: true,
+                        isCleared: false,
+                        previousName: activeStage?.name
+                    )
                     result = nil
                     onNextStage(next)
                 },
@@ -1205,47 +1237,161 @@ struct VideoCallView: View {
         .preferredColorScheme(.dark)
     }
 
-    // 행동 바텀시트 — 영상이 많아져도 그리드 스크롤로 수용. 잠금/해금은 여기에 얹는다(후속).
+    // 행동 바텀시트 — 탭 터치와 좌우 스와이프가 같은 선택 상태를 공유한다.
     private var actionSheet: some View {
         VStack(spacing: 0) {
-            Text("행동")
-                .font(.app(16, weight: .bold))
-                .foregroundStyle(.white)
-                .padding(.top, 18)
-                .padding(.bottom, 14)
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("특별 행동")
+                        .font(.app(20, weight: .bold))
+                        .foregroundStyle(.white)
+                    Text("보고 싶은 순간을 골라보세요")
+                        .font(.app(11))
+                        .foregroundStyle(.white.opacity(0.45))
+                }
+                Spacer()
+                Button {
+                    showActions = false
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .frame(width: 36, height: 36)
+                        .background(.white.opacity(0.07), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("특별 행동 닫기")
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
+            .padding(.bottom, 5)
 
             if actions.isEmpty {
                 actionEmptyState
             } else {
+                actionCategoryTabs
+
+                TabView(selection: $selectedActionCategory) {
+                    ForEach(CallActionCategory.allCases) { category in
+                        actionCategoryPage(category)
+                            .tag(category)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.opacity(0.76))
+    }
+
+    private var actionCategoryTabs: some View {
+        HStack(spacing: 0) {
+            ForEach(CallActionCategory.allCases) { category in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.22)) {
+                        selectedActionCategory = category
+                    }
+                } label: {
+                    VStack(spacing: 0) {
+                        Text(category.title)
+                            .font(.app(13, weight: .bold))
+                            .foregroundStyle(
+                                selectedActionCategory == category
+                                    ? .white
+                                    : .white.opacity(0.4)
+                            )
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                        Capsule()
+                            .fill(
+                                selectedActionCategory == category
+                                    ? Color(red: 0.66, green: 0.55, blue: 1)
+                                    : .clear
+                            )
+                            .frame(width: 28, height: 2)
+                    }
+                    .frame(height: 49)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selectedActionCategory == category ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 14)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(.white.opacity(0.06))
+                .frame(height: 1)
+        }
+    }
+
+    private func actionCategoryPage(_ category: CallActionCategory) -> some View {
+        let categoryActions = actions.filter { $0.actionCategory == category }
+
+        return Group {
+            if categoryActions.isEmpty {
+                actionCategoryEmptyState(category)
+            } else {
                 ScrollView {
-                    LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 100), spacing: 14)],
-                        spacing: 16
-                    ) {
-                        ForEach(actions) { action in
-                            Button {
-                                // 시트부터 내리고, 다 내려간 뒤에 튼다.
-                                //
-                                // 같은 프레임에서 재생을 시작하면 카드들이 이미 물고 있는
-                                // 플레이어(캐릭터당 특별 영상이 17개다) 위에 새 플레이어와
-                                // 내려받기가 겹쳐, 내려가는 애니메이션이 밀려 시트가 그대로
-                                // 떠 있는 것처럼 보였다.
-                                showActions = false
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                                    triggerAction(action)
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(category.description)
+                            .font(.app(12))
+                            .foregroundStyle(.white.opacity(0.46))
+                            .padding(.horizontal, 2)
+
+                        LazyVGrid(
+                            columns: [
+                                GridItem(.flexible(), spacing: 12),
+                                GridItem(.flexible(), spacing: 12),
+                            ],
+                            spacing: 15
+                        ) {
+                            ForEach(categoryActions) { action in
+                                Button {
+                                    playActionAfterClosingSheet(action)
+                                } label: {
+                                    actionCard(action)
                                 }
-                            } label: {
-                                actionCard(action)
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 18)
                     .padding(.bottom, 30)
                 }
             }
         }
+    }
+
+    private func actionCategoryEmptyState(_ category: CallActionCategory) -> some View {
+        VStack(spacing: 8) {
+            Spacer()
+            Image(systemName: category == .privateContent ? "heart.fill" : "hand.tap.fill")
+                .font(.system(size: 24, weight: .regular))
+                .foregroundStyle(Color(red: 0.71, green: 0.61, blue: 1))
+                .frame(width: 58, height: 58)
+                .background(.white.opacity(0.045), in: Circle())
+                .padding(.bottom, 4)
+            Text("아직 준비 중이에요")
+                .font(.app(14, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.78))
+            Text(category.description)
+                .font(.app(12))
+                .foregroundStyle(.white.opacity(0.42))
+                .multilineTextAlignment(.center)
+            Spacer()
+        }
+        .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func playActionAfterClosingSheet(_ action: CallAction) {
+        // 카드 미리보기와 실제 플레이어가 동시에 디코더를 잡지 않도록 시트를 먼저 내린다.
+        showActions = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            triggerAction(action)
+        }
     }
 
     // 행동이 등록되지 않은 캐릭터 — 버튼은 항상 있으므로 시트 안에서 안내한다.
@@ -1268,7 +1414,7 @@ struct VideoCallView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    // 행동 카드: 모자이크(블러) 처리된 네모 + 상단 가격 + 하단 이름 (해금 UI)
+    // 행동 카드: 시안처럼 가로가 조금 더 긴 미리보기와 우하단 가격을 쓴다.
     private func actionCard(_ action: CallAction) -> some View {
         VStack(spacing: 8) {
             ZStack {
@@ -1296,8 +1442,9 @@ struct VideoCallView: View {
                 // 살짝 어둡게 + 픽셀 느낌 오버레이
                 Color.black.opacity(0.18)
 
-                // 상단 가격 뱃지
-                VStack {
+                // 우하단 가격 뱃지
+                VStack(spacing: 0) {
+                    Spacer()
                     HStack(spacing: 3) {
                         Image(systemName: "diamond.fill")
                             .font(.system(size: 9, weight: .bold))
@@ -1309,22 +1456,24 @@ struct VideoCallView: View {
                     .padding(.vertical, 4)
                     .background(.black.opacity(0.5), in: Capsule())
                     .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
-                    .padding(.top, 8)
-                    Spacer()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(8)
                 }
             }
-            .frame(height: 108)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .aspectRatio(1.35, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 17))
             .overlay {
-                RoundedRectangle(cornerRadius: 14)
-                    .stroke(.white.opacity(0.18), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 17)
+                    .stroke(.white.opacity(0.1), lineWidth: 1)
             }
 
             // 하단: 행동 이름
             Text(action.label)
-                .font(.app(12, weight: .semibold))
+                .font(.app(13, weight: .semibold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
         }
         .frame(maxWidth: .infinity)
     }
@@ -1591,6 +1740,13 @@ struct VideoCallView: View {
         guard result == nil, !finishing, !isSending, !subtitlePresenting else { return }
         finishing = true
 
+        #if DEBUG
+        if isConfessionSuccessDemo {
+            finishConfessionSuccessDemo()
+            return
+        }
+        #endif
+
         // 앱이 아는 건 고백했는지뿐이다. 판정은 서버가 한다 — chat-svc 가 run 을
         // finalize 하면서 4축을 평가해 챕터를 PASSED/FAILED 로 확정하고, 그 값이
         // 종료 응답의 mission_cleared 로 돌아온다. 앱의 추측은 서버가 아무 말도
@@ -1643,6 +1799,49 @@ struct VideoCallView: View {
             }
         }
     }
+
+    #if DEBUG
+    /// 고백 직전의 실제 통화 UI를 만든 뒤 확인창을 잠깐 보여 주고 같은 성공 경로를 탄다.
+    @MainActor
+    private func prepareConfessionSuccessDemo() async {
+        callID = -1
+        messages = [
+            ChatMessage(id: 1, fromMe: true, text: "오늘 같이 있어서 정말 좋았어요.", kind: .call),
+            ChatMessage(id: 2, fromMe: false, text: "저도요. 오늘 시간이 너무 빨리 간 것 같아요.", kind: .call)
+        ]
+        nextMessageID = 3
+
+        try? await Task.sleep(for: .milliseconds(1_200))
+        guard !Task.isCancelled else { return }
+        showConfessConfirm = true
+
+        // 녹화에서는 실제 버튼을 누른 것처럼 확인창을 충분히 보여 준 뒤 진행한다.
+        try? await Task.sleep(for: .milliseconds(1_850))
+        guard !Task.isCancelled else { return }
+        showConfessConfirm = false
+        try? await Task.sleep(for: .milliseconds(220))
+        guard !Task.isCancelled else { return }
+        confess()
+    }
+
+    /// 서버가 돌려주는 마지막 수락 대사를 재현하고, 이후에는 운영 성공 화면을 그대로 쓴다.
+    private func finishConfessionSuccessDemo() {
+        Task { @MainActor in
+            beginSubtitleTurn()
+            turnSeq += 1
+            let finalTurn = turnSeq
+            subtitlePresenting = true
+            _ = await presentCanonicalSubtitle(
+                "저도 같은 마음이었어요. 우리, 오늘부터 진짜 만나 볼래요?",
+                turn: finalTurn
+            )
+            try? await Task.sleep(for: .milliseconds(850))
+            guard !Task.isCancelled else { return }
+            finishing = false
+            result = .success
+        }
+    }
+    #endif
 
     private func refreshNextStage(after completedStage: Int, generation: Int) async {
         do {
@@ -1716,6 +1915,7 @@ struct VideoCallView: View {
                 // 고유 행동 바텀시트 열기 — 통화 화면 공통 컴포넌트라 등록된 행동 유무와 무관하게 항상 있다.
                 // (행동이 없는 캐릭터는 시트 안에서 빈 상태로 안내한다)
                 Button {
+                    selectedActionCategory = actions.first?.actionCategory ?? .aegyo
                     showActions = true
                 } label: {
                     Image(systemName: "wand.and.stars")
@@ -2671,11 +2871,18 @@ struct VideoCallView: View {
                     followupKind = "speaking"
                     startFollowup(playable)
                 } else {
-                    // 감정 클립 — 말이 끝나는 순간 준비돼 있으면 바로 튼다. 배속.
+                    // 감정 클립은 선택 결과를 받은 즉시 실제 재생 상태로 넘긴다.
+                    //
+                    // 예전에는 `followupURL` 에만 넣고 opacity 0 인 플레이어가
+                    // readyToPlay 를 알리면 그제야 `playingFollowup` 으로 옮겼다. 그런데
+                    // SwiftUI 가 완전히 투명한 UIViewRepresentable 을 만들지 않는 경우
+                    // AVPlayerItem 자체가 생기지 않아 콜백도 영원히 오지 않았다. 바탕
+                    // 영상은 아래에 계속 있으므로 바로 재생을 시작해도 첫 프레임 전까지
+                    // 검은 화면은 생기지 않는다.
                     followupRange = nil
                     followupRate = Self.clipRate
                     followupKind = "emotion"
-                    followupURL = playable
+                    startFollowup(playable)
                 }
             }
         }
@@ -2921,8 +3128,8 @@ private struct CallResultView: View {
     let characterName: String
     /// 이번 통화로 통과한 단계. 보상 문구와 다음 미션을 여기서 뽑는다.
     let stage: Int
-    /// 이어서 갈 단계 이름. 마지막 단계였으면 nil 이고, 그러면 넘어가기 버튼도 없다.
-    let nextStageName: String?
+    /// 마지막 단계면 false. 다음 단계가 있을 때만 성공 연출 뒤 자동으로 넘어간다.
+    let hasNextStage: Bool
     let retryCost: Int
     let onRetry: () -> Void
     /// 성공했을 때 새로 열린 단계를 확인하러 단계 선택 화면으로 돌아간다.
@@ -2969,6 +3176,18 @@ private struct CallResultView: View {
                     .transition(.opacity)
             }
         }
+        // 성공 결과는 선택지를 묻지 않는다. 하트 연출을 충분히 보여 준 뒤
+        // 자동으로 단계 선택 화면의 CLEAR → UNLOCK 연출로 이어 간다.
+        .task(id: autoAdvanceKey) {
+            guard finished, outcome == .success, hasNextStage else { return }
+            try? await Task.sleep(for: .milliseconds(1_550))
+            guard !Task.isCancelled else { return }
+            onNextStage()
+        }
+    }
+
+    private var autoAdvanceKey: String {
+        "\(outcome.rawValue)-\(finished)-\(hasNextStage)"
     }
 
     /// 결과 공개. 영상이 끝났을 때와 건너뛰기 버튼이 같은 길로 들어온다 —
@@ -3048,40 +3267,6 @@ private struct CallResultView: View {
             Spacer()
 
             VStack(spacing: 10) {
-                // 성공은 다음 단계를 연다. 바로 통화를 걸지 않고 단계 선택 화면으로
-                // 돌려보내 새로 열린 카드와 기존 단계를 함께 확인하게 한다.
-                if outcome == .success, let nextStageName {
-                    Button(action: onNextStage) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "rectangle.stack.fill")
-                                .font(.system(size: 16, weight: .bold))
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("해금된 스테이지 확인하기")
-                                    .font(.app(16, weight: .bold))
-                                Text(nextStageName)
-                                    .font(.app(12, weight: .bold))
-                                    .foregroundStyle(.white.opacity(0.75))
-                            }
-
-                            Spacer()
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 18)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 58)
-                        .background(
-                            LinearGradient(
-                                // 핑크-보라 그라데이션은 관계 상승처럼 특별한 순간에만 쓴다.
-                                colors: [Self.romance, AppTheme.callViolet],
-                                startPoint: .leading, endPoint: .trailing
-                            ),
-                            in: Capsule()
-                        )
-                        .shadow(color: Self.romance.opacity(0.4), radius: 12, y: 4)
-                    }
-                    .buttonStyle(SpringPressButtonStyle())
-                }
-
                 // 실패는 끝이 아니라 다시 시도할 수 있는 지점이다.
                 if outcome == .fail {
                     Button(action: onRetry) {
@@ -3129,16 +3314,6 @@ private struct CallResultView: View {
                         .background(Color.white.opacity(0.2), in: Capsule())
                     }
                     .buttonStyle(SpringPressButtonStyle())
-                } else {
-                    Button(action: onClose) {
-                        Text("나중에")
-                            .font(.app(16, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 52)
-                            .background(Color.white.opacity(0.2), in: Capsule())
-                    }
-                    .buttonStyle(SpringPressButtonStyle())
                 }
             }
             .padding(.horizontal, 24)
@@ -3150,22 +3325,114 @@ private struct CallResultView: View {
 }
 
 #if DEBUG
+/// 실제 통화의 고백 확인부터 성공 결과, 다음 스테이지 해금까지 녹화하는 시연 루트.
+struct DebugCallConfessionSuccessScreen: View {
+    private enum Phase {
+        case call
+        case stages
+    }
+
+    private let character = Character(
+        id: "2",
+        name: "이서연",
+        handle: "seoyeon",
+        desc: "필름 카메라로 순간을 기록해요.",
+        followers: "",
+        posts: 0,
+        online: true,
+        hue: 0.94
+    )
+
+    private let stage = CallStage(
+        index: 2,
+        name: "썸타는 중",
+        isUnlocked: true,
+        isCleared: false,
+        previousName: "알아가는 중"
+    )
+
+    @State private var phase: Phase = .call
+    @State private var unlockTransition = StageUnlockTransition(
+        completedStageIndex: 2,
+        unlockedStageIndex: 3
+    )
+
+    var body: some View {
+        Group {
+            switch phase {
+            case .call:
+                VideoCallView(
+                    character: character,
+                    stage: stage,
+                    onBack: {},
+                    onNextStage: { _ in phase = .stages }
+                )
+            case .stages:
+                CallStagePickerView(
+                    character: character,
+                    unlockTransition: unlockTransition,
+                    // 시연은 서버 진행도를 바꾸지 않으므로 열린 카드 상태를 유지한다.
+                    onUnlockAnimationFinished: {},
+                    onBack: {},
+                    onStart: { _ in }
+                )
+            }
+        }
+    }
+}
+
 /// 통화를 끝까지 진행하지 않고도 실제 성공 결과 화면을 확인하는 디자인 검수용 입구.
 /// 앱 루트가 `DOKILABS_DEBUG_SCREEN=call-stage-success`일 때만 이 화면을 연다.
 struct DebugCallStageSuccessScreen: View {
+    private enum Phase {
+        case result
+        case stages
+    }
+
+    private let character = Character(
+        id: "2",
+        name: "이서연",
+        handle: "seoyeon",
+        desc: "필름 카메라로 순간을 기록해요.",
+        followers: "",
+        posts: 0,
+        online: true,
+        hue: 0.94
+    )
+
+    @State private var phase: Phase = .result
+    @State private var unlockTransition: StageUnlockTransition? = StageUnlockTransition(
+        completedStageIndex: 2,
+        unlockedStageIndex: 3
+    )
+
     var body: some View {
-        CallResultView(
-            outcome: .success,
-            videoURL: nil,
-            characterName: "이서연",
-            stage: 2,
-            nextStageName: "여자친구",
-            retryCost: 0,
-            onRetry: {},
-            onNextStage: {},
-            onProfile: {},
-            onClose: {}
-        )
+        Group {
+            switch phase {
+            case .result:
+                CallResultView(
+                    outcome: .success,
+                    videoURL: nil,
+                    characterName: character.name,
+                    stage: 2,
+                    hasNextStage: true,
+                    retryCost: 0,
+                    onRetry: {},
+                    onNextStage: { phase = .stages },
+                    onProfile: {},
+                    onClose: {}
+                )
+            case .stages:
+                CallStagePickerView(
+                    character: character,
+                    unlockTransition: unlockTransition,
+                    // 검수 화면은 서버 진행도를 쓰지 않으므로 방금 열린 상태를 유지한다.
+                    onUnlockAnimationFinished: {},
+                    onBack: {},
+                    onStart: { _ in }
+                )
+            }
+        }
     }
 }
 #endif

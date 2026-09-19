@@ -143,7 +143,7 @@ final class AuthManager {
 
         do {
             let session = try await AuthAPI.exchangeAppleIDToken(idToken)
-            TokenStore.save(session: session)
+            await GuestSession.saveMemberSession(session)
             currentMember = session.member
             isNewUser = session.isNewUser
             isAuthenticated = true
@@ -191,7 +191,7 @@ final class AuthManager {
             let idToken = try await GoogleAuthService.signIn(presenting: presenter)
             AuthLog.info("Google sign-in: SDK returned token | \(AuthLog.tokenFingerprint(idToken))")
             let session = try await AuthAPI.exchangeGoogleIDToken(idToken)
-            TokenStore.save(session: session)
+            await GuestSession.saveMemberSession(session)
             currentMember = session.member
             isNewUser = session.isNewUser
             isAuthenticated = true
@@ -230,7 +230,7 @@ final class AuthManager {
             let accessToken = try await KakaoAuthService.signIn()
             AuthLog.info("Kakao sign-in: SDK returned token | \(AuthLog.tokenFingerprint(accessToken))")
             let session = try await AuthAPI.exchangeKakaoToken(accessToken)
-            TokenStore.save(session: session)
+            await GuestSession.saveMemberSession(session)
             currentMember = session.member
             isNewUser = session.isNewUser
             isAuthenticated = true

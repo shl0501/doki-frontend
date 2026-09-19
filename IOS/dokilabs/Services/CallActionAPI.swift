@@ -8,8 +8,85 @@ struct CallAction: Decodable, Identifiable, Equatable {
     let icon: String?
     let description: String?
     let url: String
+    /// 서버가 분류를 내려주기 시작하면 이 값을 우선한다. 지금 운영 응답에는 없어서
+    /// 아래 `resolvedClipKey` 기반 분류가 폴백으로 동작한다.
+    let serverCategory: String?
+    let clipKey: String?
 
     var videoURL: URL? { URL(string: url) }
+
+    private var resolvedClipKey: String {
+        if let clipKey, !clipKey.isEmpty { return clipKey.lowercased() }
+        guard let components = URL(string: url)?.pathComponents,
+              let callsIndex = components.firstIndex(of: "calls"),
+              components.indices.contains(callsIndex + 1) else {
+            return ""
+        }
+        return components[callsIndex + 1].lowercased()
+    }
+
+    var actionCategory: CallActionCategory {
+        CallActionCategory.resolve(serverValue: serverCategory, clipKey: resolvedClipKey)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, label, icon, description, url
+        case serverCategory = "category"
+        case clipKey = "clip_key"
+    }
+}
+
+/// 특별 행동 선택창의 네 구역. 클라이언트 폴백은 현재 등록된 clip key 만 명시적으로
+/// 분류한다. 새 행동은 서버가 `category` 를 주기 전까지 애교에 들어가므로 영상 이름을
+/// 보고 임의로 수위를 추측하지 않는다.
+enum CallActionCategory: String, CaseIterable, Identifiable {
+    case aegyo
+    case touch
+    case allure
+    case privateContent = "private"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .aegyo: "애교"
+        case .touch: "터치"
+        case .allure: "유혹"
+        case .privateContent: "프라이빗"
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .aegyo: "가볍고 귀여운 반응을 볼 수 있어요."
+        case .touch: "화면 가까이 다가오는 상호작용이에요."
+        case .allure: "분위기가 조금 더 가까워지는 순간이에요."
+        case .privateContent: "관계가 깊어지면 새로운 행동이 열려요."
+        }
+    }
+
+    static func resolve(serverValue: String?, clipKey: String) -> Self {
+        if let serverValue {
+            switch serverValue.lowercased() {
+            case "aegyo", "cute": return .aegyo
+            case "touch", "interaction", "interactive": return .touch
+            case "allure", "flirt", "seductive": return .allure
+            case "private", "mature": return .privateContent
+            default: break
+            }
+        }
+
+        let touchKeys: Set<String> = [
+            "cheek_cup", "cheek_poke", "cheek_squish", "double_cheek_poke",
+        ]
+        let allureKeys: Set<String> = [
+            "groove_sway", "hair_flip", "hip_pop_pose", "hip_sway",
+            "lip_touch_gaze", "over_shoulder_look", "shoulder_tease",
+        ]
+        if touchKeys.contains(clipKey) { return .touch }
+        if allureKeys.contains(clipKey) { return .allure }
+        return .aegyo
+    }
 }
 
 struct CallActionsResponse: Decodable {

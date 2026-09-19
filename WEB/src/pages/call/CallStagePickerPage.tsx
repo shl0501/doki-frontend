@@ -12,6 +12,7 @@ import { callStoryline } from '../../domain/callStoryline'
 import { withParticle } from '../../domain/korean'
 import { GIRLFRIEND_STAGE } from '../../config/constants'
 import { useDragScroll } from '../../hooks/useDragScroll'
+import { useSafeBack } from '../../hooks/useSafeBack'
 import { useStageStore } from '../../stores/stageStore'
 import './CallStagePickerPage.css'
 
@@ -34,6 +35,7 @@ type LoadState = 'loading' | 'failed' | 'loaded'
 export default function CallStagePickerPage() {
   const { characterId = '' } = useParams()
   const navigate = useNavigate()
+  const safeBack = useSafeBack(`/characters/${characterId}`)
   const numericId = Number.parseInt(characterId, 10)
 
   const applyStage = useStageStore((state) => state.applyOne)
@@ -192,7 +194,7 @@ export default function CallStagePickerPage() {
   return (
     <div className="stage-picker">
       <header className="stage-picker__header">
-        <button type="button" className="stage-picker__back" aria-label="뒤로" onClick={() => navigate(-1)}>
+        <button type="button" className="stage-picker__back" aria-label="뒤로" onClick={safeBack}>
           <Icon name="chevron_left" size={22} bold />
         </button>
         <div className="stage-picker__heading">

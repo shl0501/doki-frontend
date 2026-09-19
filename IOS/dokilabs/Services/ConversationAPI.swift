@@ -253,13 +253,13 @@ enum ConversationAPI {
     private static func get(path: String, query: [URLQueryItem] = []) async throws -> Data {
         await GuestSession.ensure()
 
-        let (data, status) = try await rawGet(path: path, query: query)
+        let (data, status, requestToken) = try await rawGet(path: path, query: query)
         if (200..<300).contains(status) { return data }
 
         if status == 401 {
             // 토큰이 만료됐거나 저장이 유실된 경우 — 새로 받고 한 번만 다시 시도한다.
-            await GuestSession.refresh()
-            let (retryData, retryStatus) = try await rawGet(path: path, query: query)
+            await GuestSession.refresh(ifCurrentTokenIs: requestToken)
+            let (retryData, retryStatus, _) = try await rawGet(path: path, query: query)
             if (200..<300).contains(retryStatus) { return retryData }
             throw ConversationAPIError.server(
                 message: serverMessage(from: retryData, statusCode: retryStatus)
@@ -270,7 +270,7 @@ enum ConversationAPI {
 
     private static func rawGet(
         path: String, query: [URLQueryItem]
-    ) async throws -> (Data, Int) {
+    ) async throws -> (Data, Int, String?) {
         var url = AppConfig.apiBaseURL.appending(path: path)
         if !query.isEmpty {
             url.append(queryItems: query)
@@ -278,13 +278,14 @@ enum ConversationAPI {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.timeoutInterval = 15
-        if let token = TokenStore.accessToken {
+        let requestToken = TokenStore.accessToken
+        if let token = requestToken {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
-            return (data, (response as? HTTPURLResponse)?.statusCode ?? -1)
+            return (data, (response as? HTTPURLResponse)?.statusCode ?? -1, requestToken)
         } catch let error as URLError {
             throw ConversationAPIError.server(message: networkMessage(for: error))
         }

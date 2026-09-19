@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>통화 특별 행동 카테고리 시안</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root {
+      color-scheme: dark;
+      font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+      background: #111;
+      color: #fff;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at 30% 12%, rgba(123, 87, 236, .18), transparent 32%),
+        #101012;
+      overflow: hidden;
+    }
+    button { font: inherit; }
+    .phone {
+      position: relative;
+      width: min(100vw, 430px);
+      height: min(100vh, 932px);
+      overflow: hidden;
+      background: #171519;
+      isolation: isolate;
+    }
+    .call-video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 51% center;
+      filter: saturate(.86) brightness(.86);
+    }
+    .call-shade {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(#0008, transparent 24%, transparent 50%, #0008);
+    }
+    .call-head {
+      position: absolute;
+      top: max(22px, env(safe-area-inset-top));
+      left: 18px;
+      right: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 1;
+    }
+    .call-person { display: flex; align-items: center; gap: 10px; }
+    .avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1px solid #fff7;
+    }
+    .call-name { font-size: 15px; font-weight: 700; text-shadow: 0 1px 8px #000; }
+    .call-stage { margin-top: 2px; font-size: 11px; color: #ffffffb5; }
+    .round-icon {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border: 1px solid #fff3;
+      border-radius: 50%;
+      color: white;
+      background: #09090b78;
+      backdrop-filter: blur(16px);
+    }
+    .dim {
+      position: absolute;
+      inset: 0;
+      background: #0008;
+      backdrop-filter: blur(1px);
+    }
+    .sheet {
+      --sheet-top: 28%;
+      position: absolute;
+      z-index: 3;
+      top: var(--sheet-top);
+      left: 0;
+      right: 0;
+      bottom: 0;
+      overflow: hidden;
+      border-radius: 28px 28px 0 0;
+      background: rgba(18, 18, 21, .97);
+      box-shadow: 0 -16px 50px #0007;
+      display: flex;
+      flex-direction: column;
+    }
+    .grabber {
+      width: 36px;
+      height: 4px;
+      margin: 10px auto 5px;
+      border-radius: 99px;
+      background: #ffffff42;
+      flex: 0 0 auto;
+    }
+    .sheet-title {
+      min-height: 51px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 3px 18px 5px 22px;
+      flex: 0 0 auto;
+    }
+    .sheet-title h1 { margin: 0; font-size: 20px; letter-spacing: -.35px; }
+    .sheet-title p { margin: 4px 0 0; font-size: 11px; color: #ffffff78; }
+    .sheet-close {
+      border: 0;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      color: #fff;
+      font-size: 22px;
+      line-height: 1;
+      background: #ffffff12;
+    }
+    .tabs {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 0 14px;
+      border-bottom: 1px solid #ffffff10;
+      flex: 0 0 49px;
+    }
+    .tab {
+      position: relative;
+      border: 0;
+      color: #ffffff70;
+      background: transparent;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: -.2px;
+      cursor: pointer;
+    }
+    .tab[aria-selected="true"] { color: #fff; }
+    .tab[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      left: 22%;
+      right: 22%;
+      bottom: -1px;
+      height: 2px;
+      border-radius: 9px;
+      background: #a98bff;
+      box-shadow: 0 0 12px #a98bff99;
+    }
+    .pager {
+      display: flex;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scroll-snap-type: x mandatory;
+      scroll-behavior: smooth;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+      touch-action: pan-x pan-y;
+    }
+    .pager::-webkit-scrollbar { display: none; }
+    .page {
+      flex: 0 0 100%;
+      height: 100%;
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
+      scroll-snap-align: start;
+      padding: 18px 18px calc(24px + env(safe-area-inset-bottom));
+    }
+    .page-copy {
+      margin: 0 2px 14px;
+      color: #ffffff7d;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 15px 12px;
+    }
+    .action {
+      min-width: 0;
+      padding: 0;
+      border: 0;
+      color: #fff;
+      text-align: left;
+      background: transparent;
+      cursor: pointer;
+    }
+    .thumb {
+      position: relative;
+      display: block;
+      aspect-ratio: 1.35 / 1;
+      overflow: hidden;
+      border-radius: 17px;
+      background: #28262c;
+      border: 1px solid #ffffff14;
+    }
+    .thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 30%;
+      filter: blur(11px) saturate(.75) brightness(.82);
+      transform: scale(1.16);
+    }
+    .action:nth-child(2n) .thumb img { object-position: 65% 32%; filter: blur(11px) hue-rotate(12deg) saturate(.75) brightness(.8); }
+    .thumb::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 42%, #0008); }
+    .cost {
+      position: absolute;
+      z-index: 1;
+      right: 9px;
+      bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 7px;
+      border: 1px solid #ffffff29;
+      border-radius: 99px;
+      background: #09090bb8;
+      color: #f2ecff;
+      font-size: 11px;
+      font-weight: 750;
+      backdrop-filter: blur(10px);
+    }
+    .diamond { color: #bfaaff; font-size: 9px; }
+    .label { display: block; margin: 8px 4px 0; font-size: 13px; font-weight: 650; }
+    .empty {
+      height: 100%;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      text-align: center;
+      color: #ffffff72;
+      padding-bottom: 40px;
+    }
+    .empty-heart {
+      width: 58px;
+      height: 58px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 12px;
+      border-radius: 50%;
+      background: #ffffff0b;
+      font-size: 25px;
+      color: #b69cff;
+    }
+    .empty strong { color: #ffffffc8; font-size: 14px; }
+    .empty span { margin-top: 6px; font-size: 12px; }
+    .hint {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 8;
+      display: none;
+      color: #ffffff80;
+      font-size: 12px;
+    }
+    @media (min-width: 700px) {
+      body { padding: 22px; overflow: auto; }
+      .phone { height: min(890px, calc(100vh - 44px)); border-radius: 42px; box-shadow: 0 28px 90px #000b; }
+      .hint { display: block; }
+    }
+  </style>
+</head>
+<body>
+  <div class="hint">탭을 누르거나 카드 영역을 좌우로 스와이프해 보세요.</div>
+  <main class="phone">
+    <img class="call-video" src="../../WEB/design/affinity/mobile/ios-call-poster.jpg" alt="통화 중인 캐릭터" />
+    <div class="call-shade"></div>
+    <header class="call-head">
+      <div class="call-person">
+        <img class="avatar" src="../../WEB/design/affinity/portrait.jpg" alt="" />
+        <div><div class="call-name">이서연</div><div class="call-stage">스테이지 2 · 3/10</div></div>
+      </div>
+      <div class="round-icon">⋯</div>
+    </header>
+
+    <div class="dim"></div>
+    <section class="sheet" aria-label="특별 행동">
+      <div class="grabber"></div>
+      <div class="sheet-title">
+        <div><h1>특별 행동</h1><p>보고 싶은 순간을 골라보세요</p></div>
+        <button class="sheet-close" aria-label="닫기">×</button>
+      </div>
+
+      <nav class="tabs" role="tablist" aria-label="행동 카테고리">
+        <button class="tab" role="tab" aria-selected="true" data-page="0">애교</button>
+        <button class="tab" role="tab" aria-selected="false" data-page="1">터치</button>
+        <button class="tab" role="tab" aria-selected="false" data-page="2">유혹</button>
+        <button class="tab" role="tab" aria-selected="false" data-page="3">프라이빗</button>
+      </nav>
+
+      <div class="pager" id="pager">
+        <article class="page" aria-label="애교">
+          <p class="page-copy">가볍고 귀여운 반응을 볼 수 있어요.</p>
+          <div class="grid">
+            <button class="action"><span class="thumb"><img src="../../WEB/design/affinity/portrait.jpg" alt=""><span class="cost"><span class="diamond">◆</span>10</span></span><span class="label">뿅뿅 애교</span></button>
+            <button class="action"><span class="thumb"><img src="../../WEB/design/affinity/portrait.jpg" alt=""><span class="cost"><span class="diamond">◆</span>10</span></span><span class="label">고양이 손</span></button>
+            <button class="action"><span class="thumb"><img src="../../WEB/design/affinity/portrait.jpg" alt=""><span class="cost"><span class="diamond">◆</span>10</span></span><span class="label">볼하트 애교</span></button>
+            <button class="action"><span class="thumb"><img src="../../WEB/design/affinity/portrait.jpg" alt=""><span class="cost"><span class="diamond">◆</span>10</span></span><span class="label">코 찡긋</span></button>
+          </div>
+        </article>
+        <article class="page" aria-label="터치">
+          <p class="page-copy">화면 가까이 다가오는 상호작용이에요.</p>
+          <div class="grid">
+            <button class="action"><span class="thumb"><img src="../../WEB/design/affinity/portrait.jpg" alt=""><span class="cost"><span class="diamond">◆</span>10</span></span><span class="label">볼 찌르기</span></button>
+            <button class="action"><span class="thumb"><img src="../../WEB/design/affinity/portrait.jpg" alt=""><span class="cost"><span class="diamond">◆</span>10</span></span><span class="label">양볼 찌르기</span></button>
+            <button class="action"><span class="thumb"><img src="../../WEB/design/affinity/portrait.jpg" alt=""><span class="cost"><span class="diamond">◆</span>10</span></span><span class="label">볼 누르기</span></button>
+            <button class="action"><span class="thumb"><img src="../../WEB/design/affinity/portrait.jpg" alt=""><span class="cost"><span class="diamond">◆</span>10</span></span><span class="label">턱 괴기</span></button>
+          </div>
+        </article>
+        <article class="page" aria-label="유혹">
+          <p class="page-copy">분위기가 조금 더 가까워지는 순간이에요.</p>
+          <div class="grid">
+            <button class="action"><span class="thumb"><img src="../../WEB/design/affinity/portrait.jpg" alt=""><span class="cost"><span class="diamond">◆</span>10</span></span><span class="label">입술 터치</span></button>
+            <button class="action"><span class="thumb"><img src="../../WEB/design/affinity/portrait.jpg" alt=""><span class="cost"><span class="diamond">◆</span>10</span></span><span class="label">어깨너머 시선</span></button>
+            <button class="action"><span class="thumb"><img src="../../WEB/design/affinity/portrait.jpg" alt=""><span class="cost"><span class="diamond">◆</span>10</span></span><span class="label">머리 넘기기</span></button>
+            <button class="action"><span class="thumb"><img src="../../WEB/design/affinity/portrait.jpg" alt=""><span class="cost"><span class="diamond">◆</span>10</span></span><span class="label">리듬 타기</span></button>
+          </div>
+        </article>
+        <article class="page" aria-label="프라이빗">
+          <div class="empty"><div class="empty-heart">♥</div><strong>아직 준비 중이에요</strong><span>관계가 깊어지면 새로운 행동이 열려요.</span></div>
+        </article>
+      </div>
+    </section>
+  </main>
+  <script>
+    const pager = document.querySelector('#pager');
+    const tabs = [...document.querySelectorAll('.tab')];
+    let settle;
+
+    function select(index, shouldScroll = true) {
+      tabs.forEach((tab, i) => tab.setAttribute('aria-selected', String(i === index)));
+      if (shouldScroll) pager.scrollTo({ left: pager.clientWidth * index, behavior: 'smooth' });
+    }
+
+    tabs.forEach((tab, index) => tab.addEventListener('click', () => select(index)));
+    pager.addEventListener('scroll', () => {
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        const index = Math.max(0, Math.min(3, Math.round(pager.scrollLeft / pager.clientWidth)));
+        select(index, false);
+      }, 60);
+    }, { passive: true });
+    window.addEventListener('resize', () => {
+      const index = tabs.findIndex(tab => tab.getAttribute('aria-selected') === 'true');
+      pager.scrollLeft = pager.clientWidth * Math.max(index, 0);
+    });
+  </script>
+</body>
+</html>

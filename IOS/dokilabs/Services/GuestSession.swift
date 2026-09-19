@@ -4,23 +4,44 @@ import Foundation
 ///
 /// 대화 목록·이력 API 는 인증이 필수라(`get_required_member_id`) 게스트도 토큰이 있어야 한다.
 /// 화면 여러 곳이 동시에 요청하면 발급이 중복되므로 진행 중인 작업을 공유한다.
-actor GuestSession {
+@MainActor
+final class GuestSession {
     private static let shared = GuestSession()
 
     private var issuing: Task<Void, Never>?
+    private var issueGeneration = 0
 
     /// 토큰이 없으면 발급받아 저장한다. 이미 있으면 아무것도 하지 않는다.
     static func ensure() async {
-        await shared.run(force: false)
+        await shared.run(force: false, replacing: nil)
     }
 
-    /// 401 을 받은 뒤처럼 기존 토큰이 무효일 때 강제로 다시 받는다.
-    static func refresh() async {
-        await shared.run(force: true)
+    /// 401 을 받은 요청이 실제로 사용한 토큰이 아직 현재 토큰일 때만 갱신한다.
+    /// 로그인과 겹친 오래된 요청의 401 이 새 회원 세션을 지우는 경쟁 조건을 막는다.
+    static func refresh(ifCurrentTokenIs observedToken: String?) async {
+        await shared.run(force: true, replacing: observedToken)
     }
 
-    private func run(force: Bool) async {
+    /// 회원 로그인을 게스트 발급과 같은 MainActor 직렬 구간에서 처리한다.
+    /// 로그인 전에 시작된 게스트 요청이 아직 네트워크를 기다리는 중이라면 취소하고,
+    /// 그 뒤 회원 세션을 저장해 늦은 게스트 응답이 회원 토큰 뒤에 올 수 없게 한다.
+    static func saveMemberSession(_ session: GoogleAuthResponse) async {
+        await shared.saveMemberSession(session)
+    }
+
+    private func saveMemberSession(_ session: GoogleAuthResponse) {
+        issueGeneration &+= 1
+        issuing?.cancel()
+        issuing = nil
+        TokenStore.save(session: session)
+    }
+
+    private func run(force: Bool, replacing observedToken: String?) async {
         if !force, let token = TokenStore.accessToken, !token.isEmpty { return }
+        if force, TokenStore.accessToken != observedToken {
+            AuthLog.info("session refresh skipped — request used an older token")
+            return
+        }
 
         // 이미 발급 중이면 그 작업을 기다린다(중복 발급 방지).
         if let issuing {
@@ -28,7 +49,16 @@ actor GuestSession {
             return
         }
 
+        issueGeneration &+= 1
+        let generation = issueGeneration
         let task = Task<Void, Never> {
+            // actor 대기 중 로그인이 끝났을 수도 있다. 401 을 본 토큰과 지금 토큰이
+            // 달라졌으면 새 토큰을 건드리지 않고 호출부의 재시도에 맡긴다.
+            if force, TokenStore.accessToken != observedToken {
+                AuthLog.info("session refresh skipped after wait — token already changed")
+                return
+            }
+
             // 401 로 들어온 갱신 요청은 먼저 리프레시 토큰으로 세션을 살린다.
             //
             // **예전에는 여기서 무조건 새 게스트를 받아 저장했다.** 로그인한 회원의
@@ -46,7 +76,14 @@ actor GuestSession {
 
             do {
                 let session = try await AuthAPI.signInAsGuest()
-                TokenStore.save(session: session, asGuest: true)
+                guard !Task.isCancelled else {
+                    AuthLog.info("cancelled guest response discarded after member sign-in")
+                    return
+                }
+                guard TokenStore.save(session: session, asGuest: true) else {
+                    AuthLog.info("stale guest response discarded")
+                    return
+                }
                 AuthLog.info("Guest session issued | memberId=\(session.member.id)")
                 // 이제 토큰을 붙일 주인이 생겼다. 푸시 토큰이 로그인보다 먼저
                 // 도착했다면 그때는 못 올렸으므로 여기서 다시 올린다.
@@ -57,7 +94,11 @@ actor GuestSession {
         }
         issuing = task
         await task.value
-        issuing = nil
+        // 로그인 취소 뒤 새 작업이 생겼다면, 이전 작업의 종료가 새 작업 포인터를
+        // 지워 버리면 안 된다.
+        if issueGeneration == generation {
+            issuing = nil
+        }
     }
 
     /// 리프레시 토큰으로 세션을 회전시킨다. 성공하면 true — 회원이든 게스트든 그대로 이어진다.

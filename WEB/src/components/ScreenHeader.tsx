@@ -1,5 +1,5 @@
-import { useNavigate } from 'react-router-dom'
 import { Icon } from './Icon'
+import { useSafeBack } from '../hooks/useSafeBack'
 import './ScreenHeader.css'
 
 /**
@@ -9,7 +9,7 @@ import './ScreenHeader.css'
 interface ScreenHeaderProps {
   title: string
   subtitle?: string
-  /** 안 넘기면 `navigate(-1)`. 복귀 화면을 직접 정해야 할 때만 넘긴다. */
+  /** 안 넘기면 앱 히스토리로 돌아가고, 직접 링크에서는 화면별 부모로 안전 복귀한다. */
   onBack?: () => void
   right?: React.ReactNode
   /** 온-이미지 헤더(어두운 배경 위) */
@@ -23,7 +23,7 @@ export function ScreenHeader({
   right,
   tone = 'default',
 }: ScreenHeaderProps) {
-  const navigate = useNavigate()
+  const safeBack = useSafeBack()
 
   return (
     <header className={`screen-header screen-header--${tone}`}>
@@ -32,7 +32,7 @@ export function ScreenHeader({
           type="button"
           className="screen-header__back"
           aria-label="뒤로"
-          onClick={() => (onBack ? onBack() : navigate(-1))}
+          onClick={() => (onBack ? onBack() : safeBack())}
         >
           <Icon name="chevron_left" size={22} bold />
         </button>
@@ -47,13 +47,13 @@ export function ScreenHeader({
 
 /** 온-이미지 원형 뒤로가기(탐색·프로필·숏츠 플레이어). iOS BackCircleButton 의 온이미지판. */
 export function BackCircleButton({ onBack }: { onBack?: () => void }) {
-  const navigate = useNavigate()
+  const safeBack = useSafeBack()
   return (
     <button
       type="button"
       className="icon-btn"
       aria-label="뒤로"
-      onClick={() => (onBack ? onBack() : navigate(-1))}
+      onClick={() => (onBack ? onBack() : safeBack())}
     >
       <Icon name="chevron_left" size={20} bold />
     </button>

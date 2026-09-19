@@ -415,9 +415,9 @@ export default function LandingPage() {
       try {
         // 기존 회원·게스트 세션은 그대로 유지한다. 세션이 없는 방문자만 게스트로 시작한다.
         if (authStatus === 'signedOut') await continueAsGuest()
-        navigate(to, { replace: true })
+        navigate(to)
       } catch {
-        navigate('/login', { replace: true })
+        navigate('/login', { state: { from: to } })
       } finally {
         setEnteringPath(null)
       }

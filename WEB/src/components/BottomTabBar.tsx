@@ -25,7 +25,10 @@ export function BottomTabBar({ floating = false }: { floating?: boolean } = {}) 
               type="button"
               className="tabbar__item pressable"
               aria-current={active ? 'page' : undefined}
-              onClick={() => navigate(tab.path)}
+              onClick={() => {
+                // 현재 탭을 다시 눌러 같은 주소를 히스토리에 중복으로 쌓지 않는다.
+                if (!active) navigate(tab.path)
+              }}
             >
               <span
                 className="tabbar__icon"
