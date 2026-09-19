@@ -14,6 +14,22 @@ export const GENDER_OPTIONS: { id: string; title: string }[] = [
 
 export const DEFAULT_BIRTH_DATE = '2000-01-01'
 
+export function latestAllowedBirthDate(): string {
+  const now = new Date()
+  const year = now.getFullYear() - 16
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+/** 가입 가능한 생년월일을 화면에서 먼저 알려 주되, 최종 검증은 서버가 담당한다. */
+export function validateBirthDate(value: string): string | null {
+  if (!value) return '생년월일을 입력해 주세요.'
+  if (value < '1900-01-01') return '1900년생 이후부터 가입할 수 있습니다.'
+  if (value > latestAllowedBirthDate()) return '만 16세 이상만 가입할 수 있습니다.'
+  return null
+}
+
 export interface ProfileFormValue {
   nickname: string
   birthDate: string
@@ -25,14 +41,6 @@ interface ProfileFormProps {
   onChange: (value: ProfileFormValue) => void
   disabled?: boolean
   autoFocusNickname?: boolean
-}
-
-function todayIso(): string {
-  const now = new Date()
-  const y = now.getFullYear()
-  const m = String(now.getMonth() + 1).padStart(2, '0')
-  const d = String(now.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
 }
 
 export function ProfileForm({ value, onChange, disabled = false, autoFocusNickname = false }: ProfileFormProps) {
@@ -60,7 +68,8 @@ export function ProfileForm({ value, onChange, disabled = false, autoFocusNickna
           className="profile-form__input profile-form__date"
           type="date"
           value={value.birthDate}
-          max={todayIso()}
+          min="1900-01-01"
+          max={latestAllowedBirthDate()}
           disabled={disabled}
           onChange={(event) => onChange({ ...value, birthDate: event.target.value })}
         />

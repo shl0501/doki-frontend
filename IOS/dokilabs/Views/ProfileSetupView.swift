@@ -15,6 +15,14 @@ struct ProfileSetupView: View {
         ("female", "여성"), ("male", "남성"), ("none", "선택 안 함"),
     ]
 
+    private static let earliestBirthDate = Calendar.current.date(
+        from: DateComponents(year: 1900, month: 1, day: 1)
+    ) ?? Date()
+
+    private var latestBirthDate: Date {
+        Calendar.current.date(byAdding: .year, value: -16, to: Date()) ?? Date()
+    }
+
     private var canSubmit: Bool {
         !nickname.trimmingCharacters(in: .whitespaces).isEmpty && !isSubmitting
     }
@@ -50,7 +58,11 @@ struct ProfileSetupView: View {
                 }
 
                 field("생년월일") {
-                    DatePicker("", selection: $birthDate, in: ...Date(), displayedComponents: .date)
+                    DatePicker(
+                        "", selection: $birthDate,
+                        in: Self.earliestBirthDate...latestBirthDate,
+                        displayedComponents: .date
+                    )
                         .datePickerStyle(.compact)
                         .labelsHidden()
                         .environment(\.locale, Locale(identifier: "ko_KR"))
@@ -127,6 +139,14 @@ struct ProfileSetupView: View {
     private func submit() async {
         let name = nickname.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
+        if birthDate < Self.earliestBirthDate {
+            errorMessage = "1900년생 이후부터 가입할 수 있습니다."
+            return
+        }
+        if birthDate > latestBirthDate {
+            errorMessage = "만 16세 이상만 가입할 수 있습니다."
+            return
+        }
         isSubmitting = true
         defer { isSubmitting = false }
 

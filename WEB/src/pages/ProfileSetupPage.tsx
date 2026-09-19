@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { memberApi } from '../api/memberApi'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { DEFAULT_BIRTH_DATE, ProfileForm, type ProfileFormValue } from './my/ProfileForm'
+import { DEFAULT_BIRTH_DATE, ProfileForm, validateBirthDate, type ProfileFormValue } from './my/ProfileForm'
 import { useAuthStore } from '../stores/authStore'
 import './ProfileSetupPage.css'
 
@@ -25,6 +25,11 @@ export default function ProfileSetupPage() {
 
   const submit = async () => {
     if (!canSubmit) return
+    const birthDateError = validateBirthDate(value.birthDate)
+    if (birthDateError) {
+      setErrorMessage(birthDateError)
+      return
+    }
     setIsSubmitting(true)
     try {
       const me = await memberApi.updateProfile({
@@ -34,7 +39,7 @@ export default function ProfileSetupPage() {
       })
       applyProfile(me.nickname ?? name)
     } catch (error) {
-      // 서버 검증(만 14세 등) 메시지를 그대로 띄운다.
+      // 서버 검증 메시지를 그대로 띄운다.
       setErrorMessage(error instanceof Error && error.message ? error.message : '잠시 후 다시 시도해 주세요.')
     } finally {
       setIsSubmitting(false)

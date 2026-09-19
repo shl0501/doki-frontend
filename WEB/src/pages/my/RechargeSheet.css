@@ -70,6 +70,10 @@
 .recharge__customer > p { color: var(--secondary-text); font-size: 10px; line-height: 1.5; }
 .recharge__policy { margin-top: 14px; padding: 16px; border-radius: var(--r-row); background: var(--muted-fill); }
 .recharge__policy h3 { font-size: 13px; }
+.recharge__policy details { border-top: 1px solid var(--separator); padding: 9px 0; }
+.recharge__policy details:first-of-type { margin-top: 8px; }
+.recharge__policy summary { cursor: pointer; color: var(--primary-text); font-size: 12px; font-weight: 600; }
+.recharge__policy details p { margin: 7px 0 2px; color: var(--secondary-text); font-size: 12px; line-height: 1.5; }
 .recharge__policy ul { margin-top: 10px; display: flex; flex-direction: column; gap: 7px; }
 .recharge__policy li { position: relative; padding-left: 12px; color: var(--secondary-text); font-size: 12px; line-height: 1.45; }
 .recharge__policy li::before { content: '·'; position: absolute; left: 2px; }

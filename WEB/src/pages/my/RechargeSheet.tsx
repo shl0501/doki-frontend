@@ -245,11 +245,22 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
 
             <div className="recharge__policy">
               <h3>구매 전 확인해 주세요</h3>
-              <ul>
-                <li>크레딧은 디지털 콘텐츠 이용 시 차감됩니다.</li>
-                <li>미사용 크레딧은 결제 내역에서 환불을 신청할 수 있습니다.</li>
-                <li>일부 사용한 경우 사용분을 제외하고 환불될 수 있습니다.</li>
-              </ul>
+              <details open>
+                <summary>상품·제공 안내</summary>
+                <p>크레딧은 도키랩스의 디지털 콘텐츠와 캐릭터 대화 이용에 사용됩니다. 결제 승인 후 계정에 즉시 충전됩니다.</p>
+              </details>
+              <details>
+                <summary>결제 안내</summary>
+                <p>결제 금액은 서버가 정한 상품 가격으로 확정됩니다. 카드 정보는 포트원·KG이니시스 보안창에서 처리하며 도키랩스에 저장하지 않습니다.</p>
+              </details>
+              <details>
+                <summary>취소·환불 안내</summary>
+                <p>사용하지 않은 크레딧은 결제 내역에서 전액 환불을 신청할 수 있습니다. 일부 사용한 경우 사용분을 제외한 잔액 기준으로 환불되며, 이미 제공·사용된 디지털 콘텐츠는 청약철회가 제한될 수 있습니다. 결제 오류나 서비스 장애는 고객문의로 접수해 주세요.</p>
+              </details>
+              <details>
+                <summary>문의·영수증</summary>
+                <p>결제 결과와 영수증은 결제 내역에서 확인할 수 있습니다. 환불·이용 문의는 설정의 고객문의로 접수해 주세요.</p>
+              </details>
             </div>
 
             <label className="recharge__agree">
