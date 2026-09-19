@@ -35,3 +35,16 @@ iOS와 정기결제, 본인인증 흐름은 건드리지 않았다.
 - `npm test`: 저장소 스크립트가 따옴표로 감싼 `src/**/*.test.js`를 Node에 넘겨 테스트 파일을 찾지 못하는 기존 문제로 실행되지 않는다.
 
 실결제 검증은 백엔드 결제 브랜치 배포, DB 마이그레이션, PortOne V2 웹훅 설정 후 소액 결제와 즉시 취소로 진행해야 한다.
+
+## 2026-09-19 · 거래별 웹훅 URL 고정
+
+PortOne 콘솔의 테스트/실연동 웹훅 URL이 서로 다르거나 잘못 저장된 경우에도 결제 결과가
+현재 웹 환경의 API로 오도록 `requestPayment`에 `noticeUrls`를 명시했다.
+
+```text
+{현재 origin}/api/v1/payments/portone/webhook
+```
+
+`noticeUrls`는 해당 거래에서 콘솔 공통 웹훅 URL보다 우선한다. 채널이 테스트인지
+실연동인지는 여전히 `PORTONE_CHANNEL_KEY`가 가리키는 PortOne 채널 설정이 결정한다.
+실연동 전환에는 KG이니시스 계약 후 PortOne에서 만든 실연동 채널 키가 필요하다.
