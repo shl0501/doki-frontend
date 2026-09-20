@@ -2,6 +2,7 @@ package com.dokilabs.android.network
 
 import android.util.Log
 import com.dokilabs.android.data.CallActionItem
+import com.dokilabs.android.data.CallActionCategory
 import com.dokilabs.android.data.CallOutcome
 import com.dokilabs.android.data.ChatMessage
 import com.dokilabs.android.data.CallStage
@@ -746,11 +747,18 @@ class DokiRepository(
                     val row = rows.optJSONObject(index) ?: return@mapNotNull null
                     if (!row.optBoolean("is_active", true)) return@mapNotNull null
                     val url = row.optStringOrNull("url") ?: return@mapNotNull null
+                    val clipKey = row.optStringOrNull("clip_key")
                     CallActionItem(
                         id = row.optInt("id", index),
                         label = row.optString("label").ifBlank { "행동" },
                         description = row.optStringOrNull("description").orEmpty(),
                         videoUrl = url,
+                        clipKey = clipKey,
+                        category = CallActionCategory.resolve(
+                            serverValue = row.optStringOrNull("category"),
+                            clipKey = clipKey,
+                            videoUrl = url,
+                        ),
                     )
                 }
             }.orEmpty()

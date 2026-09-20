@@ -58,6 +58,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.wrapContentWidth
 import com.dokilabs.android.data.CallActionItem
+import com.dokilabs.android.data.CallActionCategory
 import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.HeartBroken
 import com.dokilabs.android.data.CallOutcome
@@ -6506,7 +6507,8 @@ private fun WardrobeSheet(
 }
 
 /**
- * 통화 중 행동 고르기. iOS `actionSheet` 이식.
+ * 통화 중 행동 고르기. iOS `actionSheet` 이식 — 네 구역 탭과 좌우 스와이프가
+ * 같은 pager 상태를 공유한다.
  *
  * 카드에 **영상을 틀지 않는다.** 행동이 캐릭터당 17개고 칸마다 플레이어를 붙이면
  * 통화 화면이 이미 물고 있는 것까지 스무 개가 넘는 디코더가 동시에 열린다. 어차피
@@ -6521,17 +6523,25 @@ private fun CallActionSheet(
     onDismiss: () -> Unit,
     onPick: (CallActionItem) -> Unit,
 ) {
+    val categories = CallActionCategory.entries
+    val initialPage = categories.indexOf(actions.firstOrNull()?.category ?: CallActionCategory.Aegyo)
+        .coerceAtLeast(0)
+    val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { categories.size })
+    val scope = rememberCoroutineScope()
+
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF16181D)) {
-        Text(
-            "행동",
-            color = Color.White,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 14.dp)
-                .wrapContentWidth(Alignment.CenterHorizontally),
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("특별 행동", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("보고 싶은 순간을 골라보세요", color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp)
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(Icons.Default.Close, "특별 행동 닫기", tint = Color.White.copy(alpha = 0.8f))
+            }
+        }
         if (actions.isEmpty()) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 40.dp),
@@ -6552,38 +6562,120 @@ private fun CallActionSheet(
                 )
             }
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 100.dp),
-                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 30.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+            Row(
+                Modifier.fillMaxWidth().height(49.dp)
+                    .border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.06f),
+                        shape = RoundedCornerShape(0.dp),
+                    )
             ) {
-                items(actions) { action ->
+                categories.forEachIndexed { index, category ->
                     Column(
-                        Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .clickable { onPick(action) }
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        Modifier.weight(1f).fillMaxHeight()
+                            .clickable { scope.launch { pagerState.animateScrollToPage(index) } },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom,
                     ) {
                         Text(
-                            action.label,
-                            color = Color.White,
-                            fontSize = 14.sp,
+                            category.title,
+                            color = Color.White.copy(alpha = if (pagerState.currentPage == index) 1f else 0.4f),
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).wrapContentSize(Alignment.Center),
                         )
-                        if (action.description.isNotBlank()) {
-                            Text(
-                                action.description,
-                                color = Color.White.copy(alpha = 0.6f),
-                                fontSize = 12.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                        Box(
+                            Modifier.width(28.dp).height(2.dp).clip(CircleShape)
+                                .background(
+                                    if (pagerState.currentPage == index) Color(0xFFA88CFF)
+                                    else Color.Transparent,
+                                ),
+                        )
+                    }
+                }
+            }
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth().height(390.dp),
+            ) { page ->
+                val category = categories[page]
+                val categoryActions = actions.filter { it.category == category }
+                if (categoryActions.isEmpty()) {
+                    Column(
+                        Modifier.fillMaxSize().padding(horizontal = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Box(
+                            Modifier.size(58.dp).clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.045f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                if (category == CallActionCategory.Private) Icons.Default.Favorite else Icons.Default.GpsFixed,
+                                null,
+                                tint = Color(0xFFB59CFF),
+                                modifier = Modifier.size(24.dp),
                             )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "아직 준비 중이에요",
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            category.description,
+                            color = Color.White.copy(alpha = 0.42f),
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 18.dp, top = 18.dp, end = 18.dp, bottom = 30.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(15.dp),
+                    ) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                category.description,
+                                color = Color.White.copy(alpha = 0.46f),
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+                            )
+                        }
+                        items(categoryActions, key = { it.id }) { action ->
+                            Column(
+                                Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .clickable { onPick(action) }
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    action.label,
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (action.description.isNotBlank()) {
+                                    Text(
+                                        action.description,
+                                        color = Color.White.copy(alpha = 0.6f),
+                                        fontSize = 12.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
