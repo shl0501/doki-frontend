@@ -1225,10 +1225,14 @@ function AffinityMeter({ affinity }: { affinity: import('../../domain/conversati
       <div className="videocall__affinity-value">
         <Icon name="favorite" size={13} filled />
         <span>호감도</span>
-        {affinity ? <><strong>{affinity.score}</strong><small>/ {affinity.target}</small></> : <small>대화 후 반영</small>}
+        {affinity ? <><strong>{affinity.score}</strong><small>/ {affinity.target}점</small></> : <small>대화 후 반영</small>}
       </div>
       <div className="videocall__affinity-track" aria-hidden="true">
         <i style={{ width: `${progress}%` }} />
+        <span className="videocall__affinity-pointer" style={{ left: `clamp(9px, ${progress}%, calc(100% - 9px))` }}>
+          <Icon name="favorite" size={10} filled />
+        </span>
+        <span className="videocall__affinity-goal"><Icon name="favorite" size={11} filled /></span>
       </div>
       {affinity?.lastTurn && (
         <span key={affinity.lastTurn.turnNo} className={`videocall__affinity-delta${delta < 0 ? ' is-negative' : ''}`}>

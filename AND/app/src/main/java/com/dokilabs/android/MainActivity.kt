@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -6301,21 +6302,47 @@ private fun VideoCallScreen(
                             Spacer(Modifier.weight(1f))
                             if (current != null) {
                                 Text("${current.score}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
-                                Text(" / ${current.target}", color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
+                                Text(" / ${current.target}점", color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
                             } else {
                                 Text("대화 후 반영", color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
                             }
                         }
                         Box(
-                            Modifier.fillMaxWidth().height(3.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.2f)),
+                            Modifier.fillMaxWidth().height(18.dp),
+                            contentAlignment = Alignment.CenterStart,
                         ) {
                             Box(
-                                Modifier.fillMaxWidth(progress).height(3.dp)
+                                Modifier.fillMaxWidth().height(2.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.25f)),
+                            )
+                            Box(
+                                Modifier.fillMaxWidth(progress).height(2.dp)
                                     .clip(CircleShape)
                                     .background(DokiColors.RomancePink),
                             )
+                            Icon(
+                                Icons.Default.Favorite,
+                                null,
+                                tint = Color.White,
+                                modifier = Modifier.align(Alignment.CenterEnd).offset(x = 4.dp).size(11.dp),
+                            )
+                            Box(
+                                Modifier
+                                    .offset(x = 114.dp * progress)
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.9f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Default.Favorite,
+                                    null,
+                                    tint = DokiColors.RomancePink,
+                                    modifier = Modifier.size(8.dp),
+                                )
+                            }
                         }
                         affinityDelta?.let { delta ->
                             Text(

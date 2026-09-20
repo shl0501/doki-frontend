@@ -24,8 +24,10 @@
 .videocall__affinity-value span { margin-right: auto; color: rgba(255,255,255,.72); font-weight: 650; }
 .videocall__affinity-value strong { font-size: 14px; font-variant-numeric: tabular-nums; }
 .videocall__affinity-value small { color: rgba(255,255,255,.58); font-size: 10px; font-variant-numeric: tabular-nums; }
-.videocall__affinity-track { height: 3px; margin-top: 6px; overflow: hidden; border-radius: 999px; background: rgba(255,255,255,.2); }
-.videocall__affinity-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #f25f78, #ff9a9e); transition: width .65s cubic-bezier(.2,.7,.2,1); }
+.videocall__affinity-track { position: relative; height: 2px; margin: 11px 5px 4px; border-radius: 999px; background: rgba(255,255,255,.25); }
+.videocall__affinity-track > i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, rgba(242,95,120,.38), #ff7f91); transition: width .65s cubic-bezier(.2,.7,.2,1); }
+.videocall__affinity-pointer { position: absolute; top: 50%; display: grid; place-items: center; width: 18px; height: 18px; transform: translate(-50%,-50%); border: 1px solid rgba(255,255,255,.3); border-radius: 50%; background: rgba(8,8,10,.92); color: #ff7f91; box-shadow: 0 0 11px rgba(255,127,145,.35); transition: left .65s cubic-bezier(.2,.7,.2,1); }
+.videocall__affinity-goal { position: absolute; top: 50%; right: -5px; display: grid; transform: translateY(-50%); color: #fff; filter: drop-shadow(0 1px 4px rgba(0,0,0,.8)); }
 .videocall__affinity-delta { position: absolute; top: calc(100% + 5px); right: 8px; color: #ffb4c0; font-size: 11px; font-weight: 750; animation: affinity-delta 1.6s ease-out both; }
 .videocall__affinity-delta.is-negative { color: rgba(255,255,255,.78); }
 @keyframes affinity-delta { 0% { opacity: 0; transform: translateY(5px); } 18%,65% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-9px); } }
@@ -136,6 +138,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .videocall__affinity-track i { transition: none; }
+  .videocall__affinity-pointer { transition: none; }
   .videocall__affinity-delta { animation: none; opacity: 1; }
 }
 @media (max-height: 600px) and (min-width: 640px) {
