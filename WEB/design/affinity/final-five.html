@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>DokiLabs · 호감도 HUD 최종 시안 5종</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #090a0d;
+      --panel: #121319;
+      --line: rgba(255,255,255,.11);
+      --muted: rgba(255,255,255,.58);
+      --pink: #ff718f;
+      --pink2: #ff9aa9;
+      --warm: #ffaf75;
+      --phone-width: 356px;
+      font-family: Inter, Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--bg); color: #fff; }
+    button { font: inherit; }
+    .page-head {
+      position: sticky; z-index: 20; top: 0;
+      display: grid; grid-template-columns: 1fr auto; gap: 22px; align-items: end;
+      padding: 28px clamp(20px, 5vw, 72px) 22px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(9,10,13,.88); backdrop-filter: blur(18px);
+    }
+    .eyebrow { margin: 0 0 9px; color: #70d7b7; font-size: 10px; font-weight: 800; letter-spacing: .18em; }
+    h1 { margin: 0; font-size: clamp(26px, 4vw, 48px); line-height: 1; letter-spacing: -.055em; }
+    .lead { max-width: 720px; margin: 11px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .demo-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+    .demo-controls button {
+      min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px;
+      background: rgba(255,255,255,.06); color: rgba(255,255,255,.76); cursor: pointer;
+      font-size: 11px; font-weight: 750;
+    }
+    .demo-controls button:hover, .demo-controls button:focus-visible { border-color: rgba(255,255,255,.4); color: #fff; outline: none; }
+    .demo-controls button.active { border-color: rgba(255,113,143,.7); background: rgba(255,113,143,.17); color: #ffc4d0; }
+    .gallery {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(390px, 1fr));
+      gap: 58px 34px; max-width: 1480px; margin: 0 auto; padding: 46px clamp(18px, 4vw, 62px) 100px;
+    }
+    .concept { min-width: 0; }
+    .concept-copy { display: grid; grid-template-columns: 38px 1fr auto; gap: 11px; align-items: center; width: var(--phone-width); max-width: 100%; margin: 0 auto 14px; }
+    .letter { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid rgba(255,255,255,.26); border-radius: 50%; font-size: 12px; font-weight: 900; }
+    h2 { margin: 0 0 3px; font-size: 15px; letter-spacing: -.02em; }
+    .concept-copy p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.35; }
+    .tag { padding: 5px 8px; border-radius: 999px; background: rgba(255,255,255,.07); color: rgba(255,255,255,.58); font-size: 9px; white-space: nowrap; }
+    .tag.recommended { background: rgba(255,113,143,.17); color: #ffafbf; }
+    .phone {
+      position: relative; width: var(--phone-width); max-width: 100%; aspect-ratio: 356/770; margin: auto;
+      overflow: hidden; border: 7px solid #26272c; border-radius: 48px; background: #17181b;
+      box-shadow: 0 25px 70px rgba(0,0,0,.48), inset 0 0 0 1px rgba(255,255,255,.07);
+    }
+    .screen { position: absolute; inset: 0; overflow: hidden; background: #202126 url("mobile/ios-call-poster.jpg") center/cover no-repeat; }
+    .screen::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#0009 0%, transparent 26%, transparent 65%, #0008 100%); pointer-events: none; }
+    .island { position: absolute; z-index: 8; top: 10px; left: 50%; width: 102px; height: 27px; transform: translateX(-50%); border-radius: 999px; background: #030303; }
+    .status { position: absolute; z-index: 7; top: 16px; right: 20px; left: 20px; display: flex; justify-content: space-between; font-size: 9px; font-weight: 750; }
+    .status span:last-child { letter-spacing: .06em; }
+    .call-head { position: absolute; z-index: 7; top: 50px; right: 10px; left: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .round, .confess { height: 35px; border: 1px solid rgba(255,255,255,.14); color: #fff; }
+    .round { width: 35px; border-radius: 50%; background: rgba(255,255,255,.16); font-size: 23px; line-height: 1; }
+    .confess { padding: 0 12px; border-radius: 999px; background: linear-gradient(100deg, #f35f85, #ff776e); font-size: 10px; font-weight: 800; }
+    .stage-chip { position: absolute; z-index: 7; top: 53px; left: 50%; display: flex; gap: 7px; align-items: center; transform: translateX(-50%); padding: 7px 10px; border: 1px solid rgba(255,255,255,.13); border-radius: 999px; background: rgba(0,0,0,.48); backdrop-filter: blur(8px); white-space: nowrap; }
+    .stage-chip b { font-size: 11px; }
+    .stage-chip span { padding-left: 7px; border-left: 1px solid rgba(255,255,255,.25); color: rgba(255,255,255,.82); font-size: 10px; font-weight: 800; }
+    .subtitle { position: absolute; z-index: 6; right: 14px; bottom: 76px; left: 14px; padding: 11px 13px; border: 1px solid rgba(255,255,255,.13); border-radius: 14px; background: rgba(5,5,7,.58); backdrop-filter: blur(8px); }
+    .subtitle b { display: block; margin-bottom: 4px; color: rgba(255,255,255,.68); font-size: 10px; }
+    .subtitle p { margin: 0; font-size: 13px; line-height: 1.4; }
+    .dock { position: absolute; z-index: 7; right: 14px; bottom: 24px; left: 14px; display: flex; gap: 6px; align-items: center; }
+    .dock i, .dock em { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid rgba(255,255,255,.14); border-radius: 50%; background: rgba(255,255,255,.15); color: #fff; font-style: normal; font-size: 12px; }
+    .dock span { flex: 1; height: 38px; padding: 11px 12px; border: 1px solid rgba(255,255,255,.14); border-radius: 999px; background: rgba(5,5,7,.65); color: rgba(255,255,255,.38); font-size: 10px; }
+    .dock em { background: #fff; color: #111; }
+    .home { position: absolute; z-index: 7; bottom: 7px; left: 50%; width: 112px; height: 4px; transform: translateX(-50%); border-radius: 999px; background: #fff; }
+
+    /* Shared affinity semantics */
+    .affinity { position: absolute; z-index: 9; pointer-events: none; }
+    .heart { color: var(--pink); text-shadow: 0 0 10px rgba(255,113,143,.48); }
+    .score, .goal { font-variant-numeric: tabular-nums; }
+    .pending-copy { display: none; color: rgba(255,255,255,.56); font-size: 9px; font-weight: 650; }
+    body[data-state="pending"] .score-copy { display: none !important; }
+    body[data-state="pending"] .pending-copy { display: inline; }
+    .fill { width: 60%; transition: width .65s cubic-bezier(.2,.75,.2,1); }
+    body[data-state="gain"] .fill { width: 76%; }
+    body[data-state="loss"] .fill { width: 54%; }
+    body[data-state="same"] .fill { width: 60%; }
+    .delta { opacity: 0; white-space: nowrap; }
+    body:not([data-state="pending"]) .delta { animation: delta 1.65s ease-out both; }
+    body[data-state="gain"] .delta::before { content: "배려 +8"; }
+    body[data-state="loss"] .delta::before { content: "확신 -3"; }
+    body[data-state="same"] .delta::before { content: "변화 없음"; }
+    body[data-state="loss"] .delta { color: rgba(255,255,255,.72) !important; }
+    @keyframes delta { 0% { opacity: 0; transform: translateY(5px); } 18%,66% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-8px); } }
+    body[data-state="gain"] .heart { animation: beat .7s ease-out; }
+    @keyframes beat { 35% { transform: scale(1.4); } 65% { transform: scale(.92); } }
+
+    /* A — current direction, refined */
+    .a .affinity { top: 97px; left: 50%; width: 184px; transform: translateX(-50%); padding: 7px 9px 8px; border: 1px solid rgba(255,255,255,.17); border-radius: 13px; background: rgba(10,10,13,.55); box-shadow: 0 8px 24px rgba(0,0,0,.2); backdrop-filter: blur(12px); }
+    .a .affinity-row { display: flex; gap: 5px; align-items: center; font-size: 10px; }
+    .a .affinity-row .label { margin-right: auto; color: rgba(255,255,255,.72); font-weight: 700; }
+    .a .score { font-size: 13px; font-weight: 900; }
+    .a .goal { color: rgba(255,255,255,.55); font-size: 9px; }
+    .a .track { position: relative; height: 2px; margin: 10px 5px 3px; border-radius: 999px; background: rgba(255,255,255,.25); }
+    .a .fill { position: absolute; inset: 0 auto 0 0; display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,rgba(255,113,143,.38),var(--pink)); }
+    .a .rail-pointer { position: absolute; top: 50%; left: 60%; display: grid; place-items: center; width: 19px; height: 19px; transform: translate(-50%,-50%); border: 1px solid rgba(255,255,255,.3); border-radius: 50%; background: rgba(8,8,10,.9); color: var(--pink); font-size: 10px; box-shadow: 0 0 11px rgba(255,113,143,.35); transition: left .65s cubic-bezier(.2,.75,.2,1); }
+    body[data-state="gain"] .a .rail-pointer { left: 76%; }
+    body[data-state="loss"] .a .rail-pointer { left: 54%; }
+    .a .rail-goal { position: absolute; top: 50%; right: -5px; transform: translateY(-52%); color: #fff; font-size: 11px; filter: drop-shadow(0 1px 4px #000); }
+    .a .delta { position: absolute; top: calc(100% + 5px); right: 6px; color: #ffb6c5; font-size: 9px; font-weight: 800; }
+
+    /* B — merge with existing stage pill */
+    .b .stage-chip { padding-bottom: 17px; border-radius: 14px; }
+    .b .affinity { top: 80px; left: 50%; display: flex; align-items: center; gap: 5px; width: 116px; transform: translateX(-50%); }
+    .b .track { position: relative; flex: 1; height: 2px; border-radius: 999px; background: rgba(255,255,255,.24); }
+    .b .fill { display: block; height: 100%; border-radius: inherit; background: var(--pink); }
+    .b .score-copy { display: flex; gap: 2px; align-items: baseline; font-size: 9px; font-weight: 850; }
+    .b .goal { color: var(--muted); font-size: 7px; }
+    .b .pending-copy { width: 100%; text-align: center; }
+    .b .delta { position: absolute; top: 13px; right: 0; color: #ffb6c5; font-size: 8px; font-weight: 800; }
+
+    /* C — characterful heart pointer */
+    .c .affinity { top: 96px; left: 50%; width: 152px; transform: translateX(-50%); }
+    .c .track { position: relative; height: 2px; margin-top: 8px; border-radius: 999px; background: rgba(255,255,255,.26); }
+    .c .fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: linear-gradient(90deg,rgba(255,113,143,.35),var(--pink)); }
+    .c .pointer { position: absolute; top: 50%; left: 60%; display: grid; place-items: center; width: 21px; height: 21px; transform: translate(-50%,-50%); border: 1px solid rgba(255,255,255,.28); border-radius: 50%; background: rgba(8,8,10,.72); color: var(--pink); font-size: 11px; transition: left .65s cubic-bezier(.2,.75,.2,1); }
+    body[data-state="gain"] .c .pointer { left: 76%; }
+    body[data-state="loss"] .c .pointer { left: 54%; }
+    .c .goal-heart { position: absolute; top: 50%; right: -5px; transform: translateY(-52%); color: #fff; font-size: 11px; }
+    .c .score-copy, .c .pending-copy { position: absolute; top: 13px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 9px; font-weight: 800; }
+    .c .goal { color: var(--muted); font-size: 8px; }
+    .c .delta { position: absolute; top: 29px; left: 50%; transform: translateX(-50%); color: #ffb6c5; font-size: 8px; font-weight: 800; }
+
+    /* D — status ring, smallest footprint */
+    .d .affinity { top: 94px; left: 50%; display: grid; grid-template-columns: 34px auto; gap: 7px; align-items: center; transform: translateX(-50%); }
+    .d .ring { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: conic-gradient(var(--pink) 60%,rgba(255,255,255,.19) 0); transition: background .65s; }
+    body[data-state="gain"] .d .ring { background: conic-gradient(var(--pink) 76%,rgba(255,255,255,.19) 0); }
+    body[data-state="loss"] .d .ring { background: conic-gradient(var(--pink) 54%,rgba(255,255,255,.19) 0); }
+    .d .ring::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: rgba(8,8,10,.82); }
+    .d .ring .heart { position: relative; z-index: 1; font-size: 12px; }
+    .d .copy { padding: 5px 8px; border: 1px solid rgba(255,255,255,.15); border-radius: 9px; background: rgba(8,8,10,.58); backdrop-filter: blur(10px); }
+    .d .copy b { display: block; font-size: 11px; }
+    .d .copy small { color: var(--muted); font-size: 8px; }
+    .d .delta { position: absolute; top: 38px; left: 40px; color: #ffb6c5; font-size: 8px; font-weight: 800; }
+
+    /* E — keep the face clear, place it on the edge */
+    .e .affinity { top: 119px; right: 10px; display: flex; flex-direction: column; align-items: center; width: 31px; height: 152px; padding: 7px 5px; border: 1px solid rgba(255,255,255,.15); border-radius: 999px; background: rgba(8,8,10,.55); backdrop-filter: blur(10px); }
+    .e .heart { font-size: 11px; }
+    .e .vtrack { position: relative; flex: 1; width: 3px; margin: 6px 0; overflow: hidden; border-radius: 999px; background: rgba(255,255,255,.2); }
+    .e .fill { position: absolute; right: 0; bottom: 0; left: 0; width: auto; height: 60%; background: linear-gradient(0deg,var(--pink),var(--pink2)); transition: height .65s cubic-bezier(.2,.75,.2,1); }
+    body[data-state="gain"] .e .fill { width: auto; height: 76%; }
+    body[data-state="loss"] .e .fill { width: auto; height: 54%; }
+    .e .score-copy { writing-mode: vertical-rl; font-size: 8px; font-weight: 850; }
+    .e .goal { color: var(--muted); font-size: 7px; }
+    .e .pending-copy { position: absolute; top: 158px; right: 0; width: 76px; padding: 4px 6px; border-radius: 7px; background: rgba(8,8,10,.62); text-align: center; }
+    .e .delta { position: absolute; top: 158px; right: 0; color: #ffb6c5; font-size: 8px; font-weight: 800; }
+
+    .notes { width: var(--phone-width); max-width: 100%; margin: 14px auto 0; display: flex; gap: 7px; flex-wrap: wrap; }
+    .notes span { padding: 5px 7px; border: 1px solid var(--line); border-radius: 7px; color: rgba(255,255,255,.52); font-size: 9px; }
+    @media (max-width: 800px) {
+      .page-head { position: static; grid-template-columns: 1fr; }
+      .demo-controls { position: sticky; z-index: 20; top: 0; justify-content: flex-start; margin: 3px -20px -22px; padding: 12px 20px; overflow-x: auto; background: rgba(9,10,13,.94); backdrop-filter: blur(16px); }
+      .demo-controls button { flex: 0 0 auto; }
+      .gallery { display: flex; gap: 20px; padding: 34px 18px 70px; overflow-x: auto; scroll-snap-type: x mandatory; }
+      .concept { min-width: min(91vw, var(--phone-width)); scroll-snap-align: center; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body data-state="gain">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">DOKILABS · VIDEO CALL AFFINITY</p>
+      <h1>호감도 HUD 최종 시안 5종</h1>
+      <p class="lead">동일한 실제 통화 레이아웃에서 비교합니다. 미션 입장 직후에는 대기 상태, 평가 이벤트가 오면 서버 절대 점수와 이번 턴 증감을 표시합니다.</p>
+    </div>
+    <nav class="demo-controls" aria-label="평가 상태 데모">
+      <button data-state="pending">입장 직후</button>
+      <button class="active" data-state="gain">배려 +8</button>
+      <button data-state="loss">확신 -3</button>
+      <button data-state="same">변화 없음</button>
+    </nav>
+  </header>
+
+  <main class="gallery">
+    <article class="concept a">
+      <header class="concept-copy"><span class="letter">A</span><div><h2>글래스 하트 레일</h2><p>A의 박스 안에 C의 하트 진행바 결합</p></div><span class="tag recommended">선택안</span></header>
+      <div class="phone"><div class="screen">
+        <div class="island"></div><div class="status"><span>9:41</span><span>●●● ◉ ▰</span></div>
+        <div class="call-head"><button class="round">‹</button><button class="confess">♥ 고백하기</button></div><div class="stage-chip"><b>스테이지 1</b><span>3/10</span></div>
+        <div class="affinity"><div class="affinity-row"><i class="heart">♥</i><span class="label">호감도</span><span class="score-copy"><b class="score">38</b> <small class="goal">/ 50점</small></span><span class="pending-copy">대화 후 반영</span></div><div class="track"><i class="fill"></i><i class="rail-pointer">♥</i><i class="rail-goal">♥</i></div><span class="delta"></span></div>
+        <div class="subtitle"><b>이하은</b><p>너랑 얘기하다 보니 시간이 금방 가네.</p></div><div class="dock"><i>▤</i><i>♩</i><i>✦</i><span>메시지 입력...</span><em>↑</em></div><i class="home"></i>
+      </div></div><div class="notes"><span>점수 명확</span><span>목표 방향 직관적</span><span>선택안</span></div>
+    </article>
+
+    <article class="concept b">
+      <header class="concept-copy"><span class="letter">B</span><div><h2>스테이지 결합형</h2><p>기존 배지에 합쳐 오버레이 최소화</p></div><span class="tag">절제형</span></header>
+      <div class="phone"><div class="screen">
+        <div class="island"></div><div class="status"><span>9:41</span><span>●●● ◉ ▰</span></div>
+        <div class="call-head"><button class="round">‹</button><button class="confess">♥ 고백하기</button></div><div class="stage-chip"><b>스테이지 1</b><span>3/10</span></div>
+        <div class="affinity"><span class="heart">♥</span><span class="track"><i class="fill"></i></span><span class="score-copy"><b class="score">38</b><small class="goal">/50</small></span><span class="pending-copy">대화 후 반영</span><span class="delta"></span></div>
+        <div class="subtitle"><b>이하은</b><p>너랑 얘기하다 보니 시간이 금방 가네.</p></div><div class="dock"><i>▤</i><i>♩</i><i>✦</i><span>메시지 입력...</span><em>↑</em></div><i class="home"></i>
+      </div></div><div class="notes"><span>공간 효율 최고</span><span>작은 화면 적합</span><span>증감 주목도 낮음</span></div>
+    </article>
+
+    <article class="concept c">
+      <header class="concept-copy"><span class="letter">C</span><div><h2>하트 레일</h2><p>현재 하트가 목표 하트로 이동</p></div><span class="tag">감성형</span></header>
+      <div class="phone"><div class="screen">
+        <div class="island"></div><div class="status"><span>9:41</span><span>●●● ◉ ▰</span></div>
+        <div class="call-head"><button class="round">‹</button><button class="confess">♥ 고백하기</button></div><div class="stage-chip"><b>스테이지 1</b><span>3/10</span></div>
+        <div class="affinity"><div class="track"><i class="fill"></i><i class="pointer heart">♥</i><i class="goal-heart">♥</i></div><span class="score-copy"><b class="score">38</b> <small class="goal">/ 50</small></span><span class="pending-copy">대화 후 반영</span><span class="delta"></span></div>
+        <div class="subtitle"><b>이하은</b><p>너랑 얘기하다 보니 시간이 금방 가네.</p></div><div class="dock"><i>▤</i><i>♩</i><i>✦</i><span>메시지 입력...</span><em>↑</em></div><i class="home"></i>
+      </div></div><div class="notes"><span>관계 진전 느낌</span><span>가벼운 게임성</span><span>목표가 직관적</span></div>
+    </article>
+
+    <article class="concept d">
+      <header class="concept-copy"><span class="letter">D</span><div><h2>하트 링</h2><p>작은 원형 게이지와 숫자 캡슐</p></div><span class="tag">컴팩트</span></header>
+      <div class="phone"><div class="screen">
+        <div class="island"></div><div class="status"><span>9:41</span><span>●●● ◉ ▰</span></div>
+        <div class="call-head"><button class="round">‹</button><button class="confess">♥ 고백하기</button></div><div class="stage-chip"><b>스테이지 1</b><span>3/10</span></div>
+        <div class="affinity"><span class="ring"><i class="heart">♥</i></span><span class="copy"><span class="score-copy"><b class="score">38</b><small class="goal"> / 50</small></span><span class="pending-copy">대화 후 반영</span><small>호감도</small></span><span class="delta"></span></div>
+        <div class="subtitle"><b>이하은</b><p>너랑 얘기하다 보니 시간이 금방 가네.</p></div><div class="dock"><i>▤</i><i>♩</i><i>✦</i><span>메시지 입력...</span><em>↑</em></div><i class="home"></i>
+      </div></div><div class="notes"><span>차별화 강함</span><span>면적 작음</span><span>정확한 비교는 숫자 의존</span></div>
+    </article>
+
+    <article class="concept e">
+      <header class="concept-copy"><span class="letter">E</span><div><h2>엣지 미터</h2><p>얼굴을 피한 우측 세로 게이지</p></div><span class="tag">몰입형</span></header>
+      <div class="phone"><div class="screen">
+        <div class="island"></div><div class="status"><span>9:41</span><span>●●● ◉ ▰</span></div>
+        <div class="call-head"><button class="round">‹</button><button class="confess">♥ 고백하기</button></div><div class="stage-chip"><b>스테이지 1</b><span>3/10</span></div>
+        <div class="affinity"><i class="heart">♥</i><span class="vtrack"><i class="fill"></i></span><span class="score-copy"><b class="score">38</b><small class="goal">/50</small></span><span class="pending-copy">대화 후 반영</span><span class="delta"></span></div>
+        <div class="subtitle"><b>이하은</b><p>너랑 얘기하다 보니 시간이 금방 가네.</p></div><div class="dock"><i>▤</i><i>♩</i><i>✦</i><span>메시지 입력...</span><em>↑</em></div><i class="home"></i>
+      </div></div><div class="notes"><span>상단 중앙 여유</span><span>얼굴 가림 최소</span><span>시선 이동 큼</span></div>
+    </article>
+  </main>
+
+  <script>
+    (() => {
+      const buttons = [...document.querySelectorAll('[data-state]')].filter((node) => node.tagName === 'BUTTON');
+      let replayTimer = null;
+      const scores = { pending: 30, gain: 38, loss: 27, same: 30 };
+      const renderScore = (state) => document.querySelectorAll('.score').forEach((node) => { node.textContent = scores[state]; });
+      buttons.forEach((button) => button.addEventListener('click', () => {
+        const state = button.dataset.state;
+        clearTimeout(replayTimer);
+        document.body.dataset.state = 'pending';
+        buttons.forEach((item) => item.classList.toggle('active', item === button));
+        if (state === 'pending') { renderScore(state); return; }
+        replayTimer = setTimeout(() => { renderScore(state); document.body.dataset.state = state; }, 40);
+      }));
+    })();
+  </script>
+</body>
+</html>
