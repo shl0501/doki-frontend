@@ -4,6 +4,10 @@ export type TermsDocumentId =
   | 'privacyPolicy'
   | 'privacyConsent'
   | 'marketing'
+  | 'paymentTerms'
+  | 'paymentPrivacyConsent'
+  | 'paymentThirdParty'
+  | 'identityPrivacyConsent'
 
 export interface TermsDocumentDef {
   id: TermsDocumentId
@@ -36,6 +40,26 @@ export const TERMS_DOCUMENTS: Record<TermsDocumentId, TermsDocumentDef> = {
     title: '광고성 정보 앱 푸시 수신 동의',
     body: unavailable('광고성 정보 앱 푸시 수신 동의'),
   },
+  paymentTerms: {
+    id: 'paymentTerms',
+    title: '결제 서비스 이용약관',
+    body: unavailable('결제 서비스 이용약관'),
+  },
+  paymentPrivacyConsent: {
+    id: 'paymentPrivacyConsent',
+    title: '결제 개인(신용)정보 수집·이용 동의',
+    body: unavailable('결제 개인(신용)정보 수집·이용 동의'),
+  },
+  paymentThirdParty: {
+    id: 'paymentThirdParty',
+    title: '결제 개인(신용)정보 제3자 제공 동의',
+    body: unavailable('결제 개인(신용)정보 제3자 제공 동의'),
+  },
+  identityPrivacyConsent: {
+    id: 'identityPrivacyConsent',
+    title: '본인확인 개인정보 수집·이용 동의',
+    body: unavailable('본인확인 개인정보 수집·이용 동의'),
+  },
 }
 
 export const ALL_TERMS_DOCUMENTS: TermsDocumentDef[] = [
@@ -43,6 +67,10 @@ export const ALL_TERMS_DOCUMENTS: TermsDocumentDef[] = [
   TERMS_DOCUMENTS.privacyPolicy,
   TERMS_DOCUMENTS.privacyConsent,
   TERMS_DOCUMENTS.marketing,
+  TERMS_DOCUMENTS.paymentTerms,
+  TERMS_DOCUMENTS.paymentPrivacyConsent,
+  TERMS_DOCUMENTS.paymentThirdParty,
+  TERMS_DOCUMENTS.identityPrivacyConsent,
 ]
 
 /** 서버 doc_key → 앱 문서 id. 구형 통합 키 `privacy`는 분리 게시 전까지 호환한다. */
@@ -51,6 +79,10 @@ export const TERMS_DOC_KEY_MAP: Record<string, TermsDocumentId[]> = {
   privacy_policy: ['privacyPolicy'],
   privacy_consent: ['privacyConsent'],
   marketing: ['marketing'],
+  payment_terms: ['paymentTerms'],
+  payment_privacy_consent: ['paymentPrivacyConsent'],
+  payment_third_party: ['paymentThirdParty'],
+  identity_privacy_consent: ['identityPrivacyConsent'],
   // 새 4종 문서 게시 전 운영 DB의 기존 통합 문서 호환.
   privacy: ['privacyPolicy', 'privacyConsent'],
 }

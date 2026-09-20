@@ -35,6 +35,10 @@ export interface PaymentHistoryItem {
   id: number
   transaction_type: string | null
   change_amount: number | null
+  paid_amount: number | null
+  free_amount: number | null
+  created_at: string
+  expires_at: string | null
 }
 
 export interface CreditPackageOffer {

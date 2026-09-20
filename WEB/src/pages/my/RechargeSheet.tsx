@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { paymentApi, type PaymentCompletion, type PaymentOrder } from '../../api/paymentApi'
+import { Icon } from '../../components/Icon'
 import { Sheet } from '../../components/Sheet'
+import { TermsDocumentSheet } from '../../components/TermsDocumentSheet'
 import { buildCreditPackages, type CreditPackage } from '../../config/sampleData'
 import { formatNumber } from '../../domain/korean'
+import type { TermsDocumentId } from '../../domain/termsDocuments'
 import { pendingFlow } from '../../payments/pendingFlow'
 import { requestCreditPayment } from '../../payments/portOneClient'
 import { useAuthStore } from '../../stores/authStore'
@@ -37,6 +40,8 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
   const [selected, setSelected] = useState<CreditPackage | null>(null)
   const [order, setOrder] = useState<PaymentOrder | null>(null)
   const [agreed, setAgreed] = useState(false)
+  const [showConsentSheet, setShowConsentSheet] = useState(false)
+  const [presentedDocument, setPresentedDocument] = useState<TermsDocumentId | null>(null)
   const [checkoutState, setCheckoutState] = useState<CheckoutState>('selecting')
   const [error, setError] = useState<string | null>(null)
   const [requiresIdentity, setRequiresIdentity] = useState(false)
@@ -68,6 +73,8 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
     setSelected(null)
     setOrder(null)
     setAgreed(false)
+    setShowConsentSheet(false)
+    setPresentedDocument(null)
     setCheckoutState('selecting')
     setError(null)
     setRequiresIdentity(false)
@@ -84,6 +91,7 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
     setIdempotencyKey(crypto.randomUUID())
     setCustomerEmail((current) => current || memberEmail)
     setAgreed(false)
+    setShowConsentSheet(false)
     setError(null)
     setRequiresIdentity(false)
     setCheckoutState('confirming')
@@ -243,30 +251,18 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
               <p>KG이니시스 결제창을 여는 데 사용하며 도키랩스에는 별도로 저장하지 않습니다.</p>
             </fieldset>
 
-            <div className="recharge__policy">
-              <h3>구매 전 확인해 주세요</h3>
-              <details open>
-                <summary>상품·제공 안내</summary>
-                <p>크레딧은 도키랩스의 디지털 콘텐츠와 캐릭터 대화 이용에 사용됩니다. 결제 승인 후 계정에 즉시 충전됩니다.</p>
-              </details>
-              <details>
-                <summary>결제 안내</summary>
-                <p>결제 금액은 서버가 정한 상품 가격으로 확정됩니다. 카드 정보는 포트원·KG이니시스 보안창에서 처리하며 도키랩스에 저장하지 않습니다.</p>
-              </details>
-              <details>
-                <summary>취소·환불 안내</summary>
-                <p>사용하지 않은 크레딧은 결제 내역에서 전액 환불을 신청할 수 있습니다. 일부 사용한 경우 사용분을 제외한 잔액 기준으로 환불되며, 이미 제공·사용된 디지털 콘텐츠는 청약철회가 제한될 수 있습니다. 결제 오류나 서비스 장애는 고객문의로 접수해 주세요.</p>
-              </details>
-              <details>
-                <summary>문의·영수증</summary>
-                <p>결제 결과와 영수증은 결제 내역에서 확인할 수 있습니다. 환불·이용 문의는 설정의 고객문의로 접수해 주세요.</p>
-              </details>
-            </div>
-
-            <label className="recharge__agree">
-              <input type="checkbox" checked={agreed} disabled={checkoutState === 'paying'} onChange={(event) => setAgreed(event.target.checked)} />
-              <span><b>(필수)</b> 상품 내용과 결제·환불 조건을 확인했습니다.</span>
-            </label>
+            <button
+              type="button"
+              className="recharge__consent-entry"
+              disabled={checkoutState === 'paying'}
+              onClick={() => setShowConsentSheet(true)}
+            >
+              <label className="recharge__agree" onClick={(event) => event.stopPropagation()}>
+                <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
+                <span><b>[필수]</b> 결제 서비스 이용 약관, 개인정보 처리 동의</span>
+              </label>
+              <Icon name="chevron_right" size={14} bold color="var(--secondary-text)" />
+            </button>
 
             {error && <p className="recharge__error" role="alert">{error}</p>}
             {requiresIdentity && (
@@ -288,6 +284,39 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
           </div>
         ) : null}
       </div>
+      <Sheet open={showConsentSheet} onClose={() => setShowConsentSheet(false)} detent="auto">
+        <div className="recharge__consent-sheet">
+          {([
+            ['결제 서비스 이용약관', 'paymentTerms'],
+            ['개인(신용)정보 수집 및 이용 동의', 'paymentPrivacyConsent'],
+            ['개인(신용)정보 제3자 제공 동의', 'paymentThirdParty'],
+          ] as const).map(([label, document]) => (
+            <button key={label} type="button" className="recharge__consent-doc" onClick={() => setPresentedDocument(document)}>
+              <span>{label}</span>
+              <Icon name="chevron_right" size={16} bold color="var(--secondary-text)" />
+            </button>
+          ))}
+          <div className="recharge__notice">
+            <details>
+              <summary>상품·제공 안내</summary>
+              <p>크레딧은 도키랩스의 디지털 콘텐츠와 캐릭터 대화 이용에 사용됩니다. 결제 승인 후 계정에 즉시 충전됩니다.</p>
+            </details>
+            <details>
+              <summary>결제 안내</summary>
+              <p>결제 금액은 서버가 정한 상품 가격으로 확정됩니다. 카드 정보는 포트원·KG이니시스 보안창에서 처리하며 도키랩스에 저장하지 않습니다.</p>
+            </details>
+            <details>
+              <summary>취소·환불 안내</summary>
+              <p>사용하지 않은 크레딧은 결제 내역에서 전액 환불을 신청할 수 있습니다. 일부 사용한 경우 사용분을 제외한 잔액 기준으로 환불되며, 이미 제공·사용된 디지털 콘텐츠는 청약철회가 제한될 수 있습니다. 결제 오류나 서비스 장애는 고객문의로 접수해 주세요.</p>
+            </details>
+            <details>
+              <summary>문의·영수증</summary>
+              <p>결제 결과와 영수증은 결제 내역에서 확인할 수 있습니다. 환불·이용 문의는 설정의 고객문의로 접수해 주세요.</p>
+            </details>
+          </div>
+        </div>
+      </Sheet>
+      <TermsDocumentSheet document={presentedDocument} onClose={() => setPresentedDocument(null)} />
     </Sheet>
   )
 }

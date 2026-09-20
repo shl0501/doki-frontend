@@ -10,8 +10,20 @@ function transactionLabel(value: string | null): string {
     case 'refund': return '결제 취소'
     case 'call': return '영상통화 사용'
     case 'message': return '대화 사용'
+    case '충전': return '크레딧 충전'
+    case '환불': return '결제 환불'
     default: return value || '크레딧 변동'
   }
+}
+
+function formatDate(value: string | null): string {
+  if (!value) return '-'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '-'
+  return new Intl.DateTimeFormat('ko-KR', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date)
 }
 
 export default function PaymentHistoryPage() {
@@ -88,6 +100,7 @@ export default function PaymentHistoryPage() {
                 </div>
                 <div className="payment-history__item-foot">
                   <b>{amount > 0 ? '+' : ''}{amount.toLocaleString('ko-KR')} 크레딧</b>
+                  <small>{formatDate(item.created_at)} · 유효기간 {item.expires_at ? formatDate(item.expires_at) : '없음'}</small>
                 </div>
               </article>
               )

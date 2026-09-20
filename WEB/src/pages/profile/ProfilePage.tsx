@@ -14,7 +14,7 @@ import { galleryApi } from '../../api/galleryApi'
 import { moderationApi } from '../../api/moderationApi'
 import { openVideoCall } from '../../call/openVideoCall'
 import type { CharacterProfileDetail, GalleryPost } from '../../api/types'
-import { CHAT_LOCKED_TOAST, STAGE_NAMES } from '../../config/constants'
+import { CHAT_LOCKED_TOAST, GIRLFRIEND_STAGE, STAGE_NAMES } from '../../config/constants'
 import { compareByRecency, parseDate } from '../../domain/dates'
 import { galleryThumbnail, isGirlfriendOnly } from '../../domain/galleryPost'
 import { useDragScroll } from '../../hooks/useDragScroll'
@@ -64,8 +64,6 @@ export default function ProfilePage() {
     const value = state.stages[characterId]
     return value !== undefined && value > 0 ? value : null
   })
-  const isGirlfriend = stage === 3
-
   const [detail, setDetail] = useState<CharacterProfileDetail | null>(null)
   const [posts, setPosts] = useState<GalleryPost[]>([])
   const [loadingPosts, setLoadingPosts] = useState(true)
@@ -78,6 +76,11 @@ export default function ProfilePage() {
   const [showReport, setShowReport] = useState(false)
   const [showBlockConfirm, setShowBlockConfirm] = useState(false)
   const profileDrag = useDragScroll<HTMLDivElement>('y')
+
+  // 첫 렌더의 캐시가 비어 있어도 서버가 알려준 최신 단계로 즉시 판정한다.
+  // 3단계까지 클리어했으면 스테이지 선택을 건너뛰고 바로 통화한다.
+  const effectiveStage = Math.max(stage ?? 0, detail?.stage ?? 0)
+  const isGirlfriend = effectiveStage >= GIRLFRIEND_STAGE
 
   // 통화 1회 비용은 서버 app_config(price.call_credit_cost)가 원본이다.
   const callCreditCost = usePrice('call_credit_cost')
@@ -273,12 +276,22 @@ export default function ProfilePage() {
             </div>
 
             <div className={`profile__call-card${isGirlfriend ? ' is-gf' : ''}`}>
-              {!isGirlfriend && <StageLadder stage={stage} />}
+              {!isGirlfriend && <StageLadder stage={effectiveStage} />}
               <button
                 type="button"
                 className="profile__call-cta pressable"
                 disabled={!callEnabled}
-                onClick={() => void openVideoCall(navigate, characterId)}
+                onClick={() => {
+                  // 아직 여자친구 단계가 아니면 프로필을 다시 조회하지 않고
+                  // 곧바로 단계 선택 화면으로 들어간다. 기존에는 여기서
+                  // openVideoCall이 동일한 프로필을 한 번 더 조회하다 실패하면
+                  // 버튼이 아무 반응 없는 것처럼 보였다.
+                  if (!isGirlfriend) {
+                    navigate(`/call/${characterId}/stage`)
+                    return
+                  }
+                  void openVideoCall(navigate, characterId)
+                }}
               >
                 <span className="profile__call-icon">
                   <Icon

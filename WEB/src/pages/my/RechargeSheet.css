@@ -68,18 +68,29 @@
 .recharge__customer input { min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--background); color: var(--primary-text); font: inherit; }
 .recharge__customer input:focus { border-color: var(--primary-text); outline: 2px solid color-mix(in srgb, var(--primary-text) 12%, transparent); }
 .recharge__customer > p { color: var(--secondary-text); font-size: 10px; line-height: 1.5; }
-.recharge__policy { margin-top: 14px; padding: 16px; border-radius: var(--r-row); background: var(--muted-fill); }
-.recharge__policy h3 { font-size: 13px; }
-.recharge__policy details { border-top: 1px solid var(--separator); padding: 9px 0; }
-.recharge__policy details:first-of-type { margin-top: 8px; }
-.recharge__policy summary { cursor: pointer; color: var(--primary-text); font-size: 12px; font-weight: 600; }
-.recharge__policy details p { margin: 7px 0 2px; color: var(--secondary-text); font-size: 12px; line-height: 1.5; }
-.recharge__policy ul { margin-top: 10px; display: flex; flex-direction: column; gap: 7px; }
-.recharge__policy li { position: relative; padding-left: 12px; color: var(--secondary-text); font-size: 12px; line-height: 1.45; }
-.recharge__policy li::before { content: '·'; position: absolute; left: 2px; }
 .recharge__agree { display: flex; align-items: flex-start; gap: 9px; margin-top: 16px; font-size: 12px; line-height: 1.5; cursor: pointer; }
 .recharge__agree input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--primary-text); }
 .recharge__agree b { color: var(--romance); }
+.recharge__consent-entry { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin-top: 14px; padding: 4px 0; color: var(--primary-text); text-align: left; }
+.recharge__consent-entry .recharge__agree { flex: 1; margin-top: 0; }
+.recharge__consent-entry:disabled { opacity: 0.6; }
+.recharge__consent-sheet { padding: 4px 20px 28px; }
+.recharge__consent-doc { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 64px; color: var(--primary-text); font-size: 16px; font-weight: 500; text-align: left; }
+.recharge__notice { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--separator); }
+.recharge__notice details { padding: 8px 0; }
+.recharge__notice summary { cursor: pointer; color: var(--secondary-text); font-size: 12px; font-weight: 600; }
+.recharge__notice details p { margin: 6px 0 2px; color: var(--secondary-text); font-size: 12px; line-height: 1.5; }
+.recharge__consents { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--r-row); background: var(--surface); }
+.recharge__consents-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 11px; border-bottom: 1px solid var(--separator); }
+.recharge__consents-head > span { color: var(--secondary-text); font-size: 11px; text-align: right; }
+.recharge__consents .recharge__agree { margin-top: 0; }
+.recharge__agree--all { font-size: 13px; font-weight: 700; }
+.recharge__consent-list { display: flex; flex-direction: column; }
+.recharge__consent-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; border-bottom: 1px solid var(--separator); }
+.recharge__consent-row:last-child { border-bottom: 0; }
+.recharge__consent-view { flex: none; color: var(--secondary-text); font-size: 11px; text-decoration: underline; }
+button.recharge__consent-view { padding: 5px 0 5px 8px; }
+.recharge__consent-view--static { text-decoration: none; opacity: 0.75; }
 .recharge__error { margin-top: 14px; padding: 11px 13px; border-radius: 10px; background: rgba(255, 85, 102, 0.1); color: var(--urgent-red); font-size: 12px; }
 .recharge__verify { align-self: flex-start; margin-top: 10px; color: var(--accent-blue); font-size: 12px; font-weight: 700; text-decoration: underline; }
 .recharge__primary { width: 100%; min-height: 50px; margin-top: 22px; border-radius: var(--r-pill); background: var(--primary-text); color: var(--background); font-size: 15px; font-weight: 700; }
