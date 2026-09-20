@@ -857,7 +857,7 @@ export default function VideoCallPage() {
             onOverlayReady={turn.handleOverlayReady}
             onOverlayEnded={turn.handleOverlayEnded}
           />
-          {turn.affinity && <AffinityMeter affinity={turn.affinity} />}
+          {!isGirlfriend && <AffinityMeter affinity={turn.affinity} />}
           {showSubtitle && latest && (
             <div className="videocall__subtitles">
               <SubtitleBubble
@@ -1206,10 +1206,10 @@ const AFFINITY_CATEGORY_LABEL: Record<string, string> = {
   CERTAINTY: '확신',
 }
 
-function AffinityMeter({ affinity }: { affinity: import('../../domain/conversationTurnState').StreamAffinity }) {
-  const progress = Math.max(0, Math.min(100, (affinity.score / affinity.target) * 100))
-  const delta = affinity.lastTurn?.turnTotal ?? 0
-  const category = affinity.lastTurn?.topCategory
+function AffinityMeter({ affinity }: { affinity: import('../../domain/conversationTurnState').StreamAffinity | null }) {
+  const progress = affinity ? Math.max(0, Math.min(100, (affinity.score / affinity.target) * 100)) : 0
+  const delta = affinity?.lastTurn?.turnTotal ?? 0
+  const category = affinity?.lastTurn?.topCategory
   const deltaLabel = delta === 0
     ? '변화 없음'
     : `${category ? `${AFFINITY_CATEGORY_LABEL[category] ?? category} ` : ''}${delta > 0 ? '+' : ''}${delta}`
@@ -1217,20 +1217,20 @@ function AffinityMeter({ affinity }: { affinity: import('../../domain/conversati
     <div
       className="videocall__affinity"
       role="meter"
-      aria-label={`호감도 ${affinity.score}, 목표 ${affinity.target}`}
+      aria-label={affinity ? `호감도 ${affinity.score}, 목표 ${affinity.target}` : '호감도, 대화 후 반영'}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={affinity.score}
+      aria-valuenow={affinity?.score}
     >
       <div className="videocall__affinity-value">
         <Icon name="favorite" size={13} filled />
         <span>호감도</span>
-        <strong>{affinity.score}</strong><small>/ {affinity.target}</small>
+        {affinity ? <><strong>{affinity.score}</strong><small>/ {affinity.target}</small></> : <small>대화 후 반영</small>}
       </div>
       <div className="videocall__affinity-track" aria-hidden="true">
         <i style={{ width: `${progress}%` }} />
       </div>
-      {affinity.lastTurn && (
+      {affinity?.lastTurn && (
         <span key={affinity.lastTurn.turnNo} className={`videocall__affinity-delta${delta < 0 ? ' is-negative' : ''}`}>
           {deltaLabel}
         </span>

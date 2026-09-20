@@ -6276,8 +6276,11 @@ private fun VideoCallScreen(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Black,
                 )
-                affinity?.let { current ->
-                    val progress = (current.score.toFloat() / current.target.coerceAtLeast(1)).coerceIn(0f, 1f)
+                if (!isGirlfriend(character)) {
+                    val current = affinity
+                    val progress = current?.let {
+                        (it.score.toFloat() / it.target.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    } ?: 0f
                     Column(
                         Modifier
                             .width(150.dp)
@@ -6296,8 +6299,12 @@ private fun VideoCallScreen(
                             Spacer(Modifier.width(4.dp))
                             Text("호감도", color = Color.White.copy(alpha = 0.72f), fontSize = 9.sp)
                             Spacer(Modifier.weight(1f))
-                            Text("${current.score}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
-                            Text(" / ${current.target}", color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
+                            if (current != null) {
+                                Text("${current.score}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                                Text(" / ${current.target}", color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
+                            } else {
+                                Text("대화 후 반영", color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
+                            }
                         }
                         Box(
                             Modifier.fillMaxWidth().height(3.dp)
@@ -6312,7 +6319,7 @@ private fun VideoCallScreen(
                         }
                         affinityDelta?.let { delta ->
                             Text(
-                                affinityDeltaLabel(delta, current.topCategory),
+                                affinityDeltaLabel(delta, current?.topCategory),
                                 color = if (delta < 0) Color.White.copy(alpha = 0.72f) else DokiColors.RomancePink,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
