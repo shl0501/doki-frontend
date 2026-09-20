@@ -38,6 +38,10 @@ struct VideoCallView: View {
     @State private var changing = false
 
     @State private var messages: [ChatMessage] = []
+    /// chat-svc가 확정해 종단 뒤 보내는 현재 스테이지 공략도. 앱은 계산하지 않고 그대로 그린다.
+    @State private var affinity: ConversationStreamEvent.AssessmentReady.Affinity?
+    @State private var affinityDelta: Int?
+    @State private var affinityDeltaTask: Task<Void, Never>?
     /// 여자친구 자유 통화에서만 채운다. 이번 통화의 messages 와 섞지 않는다 —
     /// 턴 수·오프닝·자막이 지난 이력을 이번 말로 착각하지 않게 하기 위해서다.
     @State private var pastCallMessages: [ChatMessage] = []
@@ -392,6 +396,8 @@ struct VideoCallView: View {
             }
         }
         .onDisappear {
+            affinityDeltaTask?.cancel()
+            affinityDeltaTask = nil
             dictationSendTask?.cancel()
             dictationSendTask = nil
             dictationCountdown = nil
@@ -770,12 +776,13 @@ struct VideoCallView: View {
             VStack(spacing: 2) {
                 missionBar
                 turnText
+                if let affinity { affinityMeter(affinity) }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
             // 좌우 버튼과 겹치지 않게 폭을 가둔다.
-            .frame(maxWidth: 180)
+            .frame(maxWidth: 190)
             // 표기는 읽는 것이지 누르는 것이 아니다 — 뒤 버튼의 탭을 막지 않는다.
             .allowsHitTesting(false)
         }
@@ -810,6 +817,62 @@ struct VideoCallView: View {
     }
 
     private static let warmOrange = Color(red: 1, green: 0.55, blue: 0.32)
+
+    private func affinityMeter(_ affinity: ConversationStreamEvent.AssessmentReady.Affinity) -> some View {
+        let progress = min(max(Double(affinity.score) / Double(max(affinity.target, 1)), 0), 1)
+        return VStack(spacing: 3) {
+            HStack(spacing: 4) {
+                Image(systemName: "heart.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Self.romancePink)
+                Text("호감도")
+                    .font(.app(9, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.72))
+                Spacer(minLength: 3)
+                Text("\(affinity.score)")
+                    .font(.app(11, weight: .black))
+                    .foregroundStyle(.white)
+                Text("/ \(affinity.target)")
+                    .font(.app(9, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.58))
+            }
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.2))
+                    Capsule()
+                        .fill(LinearGradient(
+                            colors: [Self.romancePink, Color(red: 1, green: 0.58, blue: 0.62)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        ))
+                        .frame(width: geometry.size.width * progress)
+                        .animation(.easeOut(duration: 0.65), value: affinity.score)
+                }
+            }
+            .frame(height: 3)
+            if let affinityDelta {
+                Text(affinityDeltaLabel(affinityDelta, category: affinity.lastTurn?.topCategory))
+                    .font(.app(9, weight: .bold))
+                    .foregroundStyle(affinityDelta < 0 ? .white.opacity(0.72) : Self.romancePink)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 9))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("호감도 \(affinity.score), 목표 \(affinity.target)")
+    }
+
+    private func affinityDeltaLabel(_ delta: Int, category: String?) -> String {
+        let names = [
+            "INTEREST": "관심", "CARE": "배려", "CHARM": "매력",
+            "SINCERITY": "진심", "CERTAINTY": "확신",
+        ]
+        if delta == 0 { return "변화 없음" }
+        let prefix = category.flatMap { names[$0] }.map { "\($0) " } ?? ""
+        return "\(prefix)\(delta > 0 ? "+" : "")\(delta)"
+    }
 
     /// 지금 무엇을 할 단계인지 한 줄로 알려 준다.
     /// 턴만 보여주면 '그래서 뭘 하라는 거지'가 남는다.
@@ -1540,6 +1603,9 @@ struct VideoCallView: View {
         subtitlePresenting = false
         turnSeq += 1
         messages.removeAll()
+        affinity = nil
+        affinityDelta = nil
+        affinityDeltaTask?.cancel()
         replyHistory.beginTurn()
         nextMessageID = 1
         didConfess = false
@@ -2716,7 +2782,10 @@ struct VideoCallView: View {
             clientMessageID: UUID().uuidString,
             ttsClientID: voice.isConnected ? voice.clientID : nil
         )
-        try await ConversationTurnStream(transport: ConversationStreamAPI.live).run(request: request) { effect in
+        try await ConversationTurnStream(
+            transport: ConversationStreamAPI.live,
+            awaitAssessment: !RelationshipStage.isGirlfriend(character.id)
+        ).run(request: request) { effect in
             applyCallTurnEffect(effect, sentAt: sentAt)
         }
         if !streamedThisTurn {
@@ -2828,6 +2897,17 @@ struct VideoCallView: View {
                 subtitlePresenting = false
                 speechDispatchDone = true
                 finishIfTurnsExhausted()
+            }
+        case .affinity(let assessment):
+            withAnimation(.easeOut(duration: 0.35)) {
+                affinity = assessment.affinity
+                affinityDelta = assessment.affinity.lastTurn?.turnTotal
+            }
+            affinityDeltaTask?.cancel()
+            affinityDeltaTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_600_000_000)
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.2)) { affinityDelta = nil }
             }
         }
     }

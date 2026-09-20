@@ -6,6 +6,7 @@ enum ConversationTurnEffect: Equatable, Sendable {
     case clearDraft
     /// `audioURL` 은 저작된 첫 마디(turn 0)에만 있다 — 그 소리는 회선이 아니라 이 파일로 낸다.
     case commit(segments: [String], audioURL: URL? = nil)
+    case affinity(ConversationStreamEvent.AssessmentReady)
 }
 
 struct ConversationTurnState: Equatable, Sendable {
@@ -27,6 +28,7 @@ struct ConversationTurnState: Equatable, Sendable {
     var draftUnusable: Bool = false
     var needsRecovery: Bool = false
     var retryableFailure: Bool = false
+    var assessmentReceived: Bool = false
 
     mutating func prepareNextAttempt() {
         phase = .open
@@ -39,7 +41,11 @@ struct ConversationTurnState: Equatable, Sendable {
     }
 
     mutating func reduce(_ envelope: ConversationStreamEnvelope) -> [ConversationTurnEffect] {
-        if phase == .succeeded || phase == .failed { return [] }
+        if phase == .failed { return [] }
+        // 공략도 칩은 output_ready 뒤에 정상적으로 온다. 성공 종단 뒤에는 이 이벤트만 받는다.
+        if phase == .succeeded {
+            guard case .assessmentReady = envelope.event else { return [] }
+        }
         switch envelope.event {
         case .accepted(let accepted):
             return reduceAccepted(accepted, id: envelope.id)
@@ -51,6 +57,8 @@ struct ConversationTurnState: Equatable, Sendable {
             return reduceSentence(sentence, id: envelope.id)
         case .outputReady(let ready):
             return reduceOutputReady(ready, id: envelope.id)
+        case .assessmentReady(let assessment):
+            return reduceAssessment(assessment, id: envelope.id)
         case .failed(let failure):
             return reduceFailed(failure, id: envelope.id)
         case .ignored:
@@ -128,6 +136,19 @@ struct ConversationTurnState: Equatable, Sendable {
         return clearDraftEffect()
     }
 
+    private mutating func reduceAssessment(
+        _ assessment: ConversationStreamEvent.AssessmentReady,
+        id: Int64?
+    ) -> [ConversationTurnEffect] {
+        if let jobID, jobID != assessment.generationJobId { return markProtocolRecovery() }
+        if let attempt, attempt != assessment.attempt { return markProtocolRecovery() }
+        if let id, let durableCursor, id <= durableCursor { return [] }
+        if assessmentReceived { return [] }
+        assessmentReceived = true
+        advanceCursor(id)
+        return [.affinity(assessment)]
+    }
+
     private mutating func advanceCursor(_ id: Int64?) {
         guard let id else { return }
         if let durableCursor, id <= durableCursor { return }
@@ -148,6 +169,8 @@ struct ConversationTurnStream: Sendable {
     var sleep: @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
     var jitter: @Sendable () -> Double = { Double.random(in: 0...0.25) }
     var maxPosts: Int = 4
+    /// 미션 통화만 output_ready 뒤의 assessment_ready까지 읽는다.
+    var awaitAssessment: Bool = false
 
     func run(request: ConversationTurnRequest, onEffect: @MainActor @escaping (ConversationTurnEffect) -> Void) async throws {
         var state = ConversationTurnState()
@@ -201,7 +224,8 @@ struct ConversationTurnStream: Sendable {
             if !effects.isEmpty {
                 await MainActor.run { effects.forEach(onEffect) }
             }
-            if state.phase == .succeeded || state.phase == .failed { return }
+            if state.phase == .failed { return }
+            if state.phase == .succeeded, !awaitAssessment || state.assessmentReceived { return }
             if state.needsRecovery { throw ConversationStreamAPI.StreamError.protocolViolation("stream") }
         }
         if state.phase != .succeeded, state.phase != .failed {

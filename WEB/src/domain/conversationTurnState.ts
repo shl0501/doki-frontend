@@ -49,12 +49,33 @@ export interface StreamFailure {
   retryable: boolean
 }
 
+export interface StreamAffinityLastTurn {
+  turnNo: number
+  turnTotal: number
+  topCategory: string | null
+}
+
+export interface StreamAffinity {
+  score: number
+  target: number
+  rulesVersion: string | null
+  lastTurn: StreamAffinityLastTurn | null
+}
+
+export interface StreamAssessmentReady {
+  generationJobId: string
+  attempt: number
+  turnNo: number
+  affinity: StreamAffinity
+}
+
 export type ConversationStreamEvent =
   | { type: 'accepted'; accepted: StreamAccepted }
   | { type: 'draft_delta'; delta: StreamDraftDelta }
   | { type: 'draft_reset'; reset: StreamDraftReset }
   | { type: 'sentence'; sentence: StreamSentence }
   | { type: 'output_ready'; ready: StreamOutputReady }
+  | { type: 'assessment_ready'; assessment: StreamAssessmentReady }
   | { type: 'failed'; failure: StreamFailure }
   | { type: 'ignored' }
 
@@ -69,6 +90,7 @@ export type ConversationTurnEffect =
   | { type: 'appendDraft'; delta: string; complete: string }
   | { type: 'clearDraft' }
   | { type: 'commit'; segments: string[] }
+  | { type: 'affinity'; assessment: StreamAssessmentReady }
 
 export type TurnPhase = 'idle' | 'open' | 'succeeded' | 'failed'
 
@@ -84,6 +106,7 @@ export class ConversationTurnState {
   draftUnusable = false
   needsRecovery = false
   retryableFailure = false
+  assessmentReceived = false
 
   prepareNextAttempt(): void {
     this.phase = 'open'
@@ -96,8 +119,11 @@ export class ConversationTurnState {
   }
 
   reduce(envelope: ConversationStreamEnvelope): ConversationTurnEffect[] {
-    if (this.phase === 'succeeded' || this.phase === 'failed') return []
     const { event } = envelope
+    // assessment_ready 는 output_ready 뒤에 오는 것이 정상 계약이다. 성공 종단 뒤에도
+    // 이것 하나는 받아야 하고, 실패 종단 뒤의 모든 이벤트는 예전처럼 버린다.
+    if (this.phase === 'failed') return []
+    if (this.phase === 'succeeded' && event.type !== 'assessment_ready') return []
     switch (event.type) {
       case 'accepted':
         return this.reduceAccepted(event.accepted, envelope.id)
@@ -109,6 +135,8 @@ export class ConversationTurnState {
         return this.reduceSentence(event.sentence, envelope.id)
       case 'output_ready':
         return this.reduceOutputReady(event.ready, envelope.id)
+      case 'assessment_ready':
+        return this.reduceAssessment(event.assessment, envelope.id)
       case 'failed':
         return this.reduceFailed(event.failure, envelope.id)
       default:
@@ -191,6 +219,16 @@ export class ConversationTurnState {
     this.retryableFailure = failure.retryable
     this.advanceCursor(id)
     return this.clearDraftEffect()
+  }
+
+  private reduceAssessment(assessment: StreamAssessmentReady, id: number | null): ConversationTurnEffect[] {
+    if (this.jobId !== null && this.jobId !== assessment.generationJobId) return this.markProtocolRecovery()
+    if (this.attempt !== null && this.attempt !== assessment.attempt) return this.markProtocolRecovery()
+    if (id !== null && this.durableCursor !== null && id <= this.durableCursor) return []
+    if (this.assessmentReceived) return []
+    this.assessmentReceived = true
+    this.advanceCursor(id)
+    return [{ type: 'affinity', assessment }]
   }
 
   private advanceCursor(id: number | null): void {

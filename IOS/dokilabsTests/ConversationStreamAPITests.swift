@@ -103,4 +103,22 @@ final class ConversationStreamAPITests: XCTestCase {
         guard case .ignored = ignored.event else { return XCTFail("expected ignored") }
         XCTAssertThrowsError(try transport.envelope(from: SSEFrame(event: "accepted", id: 1, data: Data("{}".utf8))))
     }
+
+    func testAssessmentReadyDecodesAbsoluteScoreAndTurnDelta() throws {
+        let transport = LiveConversationStreamTransport()
+        let frame = SSEFrame(
+            event: "assessment_ready",
+            id: 9,
+            data: Data("""
+            {"generationJobId":"job","attempt":1,"turnNo":2,"affinity":{"score":24,"target":50,"rulesVersion":"affinity-rules-v1","categoryTotals":{"CARE":12},"lastTurn":{"turnNo":2,"turnTotal":8,"topCategory":"CARE","gains":[],"penalty":0}}}
+            """.utf8)
+        )
+        guard case .assessmentReady(let assessment) = try transport.envelope(from: frame).event else {
+            return XCTFail("expected assessment_ready")
+        }
+        XCTAssertEqual(assessment.affinity.score, 24)
+        XCTAssertEqual(assessment.affinity.target, 50)
+        XCTAssertEqual(assessment.affinity.lastTurn?.turnTotal, 8)
+        XCTAssertEqual(assessment.affinity.lastTurn?.topCategory, "CARE")
+    }
 }

@@ -58,6 +58,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.wrapContentWidth
 import com.dokilabs.android.data.CallActionItem
+import com.dokilabs.android.data.CallActionCategory
 import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.HeartBroken
 import com.dokilabs.android.data.CallOutcome
@@ -177,6 +178,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import com.dokilabs.android.network.AffinityUpdate
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -5943,6 +5945,8 @@ private fun VideoCallScreen(
     var finishing by remember { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
+    var affinity by remember { mutableStateOf<AffinityUpdate?>(null) }
+    var affinityDelta by remember { mutableStateOf<Int?>(null) }
     val transcript = remember { mutableStateOf(listOf<String>()) }
     val callScope = rememberCoroutineScope()
 
@@ -5951,6 +5955,12 @@ private fun VideoCallScreen(
     val canSend = draft.isNotBlank() && !turnsExhausted && !didConfess
     // iOS canConfess: 판정이 도는 중이거나 이미 고백했으면 못 누른다.
     val canConfess = !didConfess && !isSending && remainingTurns > 0
+
+    LaunchedEffect(affinity?.turnNo) {
+        if (affinityDelta == null) return@LaunchedEffect
+        delay(1600)
+        affinityDelta = null
+    }
 
     /*
      * 통화에 들어가면 캐릭터가 **먼저** 말을 건다 (iOS 와 같은 순서).
@@ -6015,15 +6025,28 @@ private fun VideoCallScreen(
              * 만들지 않고 WebRTC 로 바로 흘리므로, 회선이 죽어 있는데 넘기면 소리가 안 난다.
              */
             val ttsId = voice.clientId.takeIf { voice.isConnected }
-            runCatching {
+            val streamed = repository.streamChatTurn(
+                characterId = character.id,
+                message = text,
+                ttsClientId = ttsId,
+                onAffinity = { update ->
+                    affinity = update
+                    affinityDelta = update.turnTotal
+                },
+            ) { sentence ->
+                callLog += CallLine(fromMe = false, text = sentence)
+                transcript.value = transcript.value + "${character.name}: $sentence"
+            }
+            val failed = if (streamed) null else runCatching {
                 repository.sendMessage(character.id, text, stage?.index, ttsId)
             }.onSuccess { replies ->
                 replies.filter { !it.fromMe }.forEach { reply ->
                     callLog += CallLine(fromMe = false, text = reply.text)
                     transcript.value = transcript.value + "${character.name}: ${reply.text}"
                 }
-            }.onFailure {
-                Log.w("doki.call", "대화 턴 실패", it)
+            }.exceptionOrNull()
+            if (failed != null) {
+                Log.w("doki.call", "대화 턴 실패", failed)
                 callLog += CallLine(fromMe = false, text = "잠시 후 다시 시도해 주세요.")
                 // 실패한 턴은 돌려준다 — 안 돌려주면 아무 말도 못 하고 횟수만 준다.
                 usedTurns = (usedTurns - 1).coerceAtLeast(0)
@@ -6253,6 +6276,51 @@ private fun VideoCallScreen(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Black,
                 )
+                affinity?.let { current ->
+                    val progress = (current.score.toFloat() / current.target.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    Column(
+                        Modifier
+                            .width(150.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(Color.Black.copy(alpha = 0.42f))
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.Favorite,
+                                null,
+                                tint = DokiColors.RomancePink,
+                                modifier = Modifier.size(10.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("호감도", color = Color.White.copy(alpha = 0.72f), fontSize = 9.sp)
+                            Spacer(Modifier.weight(1f))
+                            Text("${current.score}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                            Text(" / ${current.target}", color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
+                        }
+                        Box(
+                            Modifier.fillMaxWidth().height(3.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.2f)),
+                        ) {
+                            Box(
+                                Modifier.fillMaxWidth(progress).height(3.dp)
+                                    .clip(CircleShape)
+                                    .background(DokiColors.RomancePink),
+                            )
+                        }
+                        affinityDelta?.let { delta ->
+                            Text(
+                                affinityDeltaLabel(delta, current.topCategory),
+                                color = if (delta < 0) Color.White.copy(alpha = 0.72f) else DokiColors.RomancePink,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.align(Alignment.End),
+                            )
+                        }
+                    }
+                }
                 // 통화 중에는 단계 번호와 턴 수만 남긴다. 관계 단계 문구는 진입 전 화면에서
                 // 이미 보여 주므로 여기까지 반복하면 영상 위 헤더만 불필요하게 커진다 (iOS 와 같다).
             }
@@ -6429,6 +6497,19 @@ private fun VideoCallScreen(
     }
 }
 
+private fun affinityDeltaLabel(delta: Int, category: String?): String {
+    if (delta == 0) return "변화 없음"
+    val label = when (category) {
+        "INTEREST" -> "관심"
+        "CARE" -> "배려"
+        "CHARM" -> "매력"
+        "SINCERITY" -> "진심"
+        "CERTAINTY" -> "확신"
+        else -> null
+    }
+    return listOfNotNull(label, if (delta > 0) "+$delta" else "$delta").joinToString(" ")
+}
+
 /**
  * 통화 중에 세트(단계)를 갈아입는 시트. iOS `WardrobeSheet` 이식.
  *
@@ -6506,7 +6587,8 @@ private fun WardrobeSheet(
 }
 
 /**
- * 통화 중 행동 고르기. iOS `actionSheet` 이식.
+ * 통화 중 행동 고르기. iOS `actionSheet` 이식 — 네 구역 탭과 좌우 스와이프가
+ * 같은 pager 상태를 공유한다.
  *
  * 카드에 **영상을 틀지 않는다.** 행동이 캐릭터당 17개고 칸마다 플레이어를 붙이면
  * 통화 화면이 이미 물고 있는 것까지 스무 개가 넘는 디코더가 동시에 열린다. 어차피
@@ -6521,17 +6603,25 @@ private fun CallActionSheet(
     onDismiss: () -> Unit,
     onPick: (CallActionItem) -> Unit,
 ) {
+    val categories = CallActionCategory.entries
+    val initialPage = categories.indexOf(actions.firstOrNull()?.category ?: CallActionCategory.Aegyo)
+        .coerceAtLeast(0)
+    val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { categories.size })
+    val scope = rememberCoroutineScope()
+
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF16181D)) {
-        Text(
-            "행동",
-            color = Color.White,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 14.dp)
-                .wrapContentWidth(Alignment.CenterHorizontally),
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("특별 행동", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("보고 싶은 순간을 골라보세요", color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp)
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(Icons.Default.Close, "특별 행동 닫기", tint = Color.White.copy(alpha = 0.8f))
+            }
+        }
         if (actions.isEmpty()) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 40.dp),
@@ -6552,38 +6642,120 @@ private fun CallActionSheet(
                 )
             }
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 100.dp),
-                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 30.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+            Row(
+                Modifier.fillMaxWidth().height(49.dp)
+                    .border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.06f),
+                        shape = RoundedCornerShape(0.dp),
+                    )
             ) {
-                items(actions) { action ->
+                categories.forEachIndexed { index, category ->
                     Column(
-                        Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .clickable { onPick(action) }
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        Modifier.weight(1f).fillMaxHeight()
+                            .clickable { scope.launch { pagerState.animateScrollToPage(index) } },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom,
                     ) {
                         Text(
-                            action.label,
-                            color = Color.White,
-                            fontSize = 14.sp,
+                            category.title,
+                            color = Color.White.copy(alpha = if (pagerState.currentPage == index) 1f else 0.4f),
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).wrapContentSize(Alignment.Center),
                         )
-                        if (action.description.isNotBlank()) {
-                            Text(
-                                action.description,
-                                color = Color.White.copy(alpha = 0.6f),
-                                fontSize = 12.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                        Box(
+                            Modifier.width(28.dp).height(2.dp).clip(CircleShape)
+                                .background(
+                                    if (pagerState.currentPage == index) Color(0xFFA88CFF)
+                                    else Color.Transparent,
+                                ),
+                        )
+                    }
+                }
+            }
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth().height(390.dp),
+            ) { page ->
+                val category = categories[page]
+                val categoryActions = actions.filter { it.category == category }
+                if (categoryActions.isEmpty()) {
+                    Column(
+                        Modifier.fillMaxSize().padding(horizontal = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Box(
+                            Modifier.size(58.dp).clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.045f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                if (category == CallActionCategory.Private) Icons.Default.Favorite else Icons.Default.GpsFixed,
+                                null,
+                                tint = Color(0xFFB59CFF),
+                                modifier = Modifier.size(24.dp),
                             )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "아직 준비 중이에요",
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            category.description,
+                            color = Color.White.copy(alpha = 0.42f),
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 18.dp, top = 18.dp, end = 18.dp, bottom = 30.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(15.dp),
+                    ) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                category.description,
+                                color = Color.White.copy(alpha = 0.46f),
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+                            )
+                        }
+                        items(categoryActions, key = { it.id }) { action ->
+                            Column(
+                                Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .clickable { onPick(action) }
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    action.label,
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (action.description.isNotBlank()) {
+                                    Text(
+                                        action.description,
+                                        color = Color.White.copy(alpha = 0.6f),
+                                        fontSize = 12.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

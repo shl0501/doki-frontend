@@ -268,6 +268,7 @@ export default function VideoCallPage() {
     speakerEnabled: speakerOn,
     onMoodChange,
     onReplyLanded,
+    awaitAffinity: !isGirlfriend,
   })
 
   const replay = useVoiceReplay({ characterId: numericId, speech })
@@ -856,6 +857,7 @@ export default function VideoCallPage() {
             onOverlayReady={turn.handleOverlayReady}
             onOverlayEnded={turn.handleOverlayEnded}
           />
+          {turn.affinity && <AffinityMeter affinity={turn.affinity} />}
           {showSubtitle && latest && (
             <div className="videocall__subtitles">
               <SubtitleBubble
@@ -1192,6 +1194,47 @@ export default function VideoCallPage() {
       )}
 
 
+    </div>
+  )
+}
+
+const AFFINITY_CATEGORY_LABEL: Record<string, string> = {
+  INTEREST: '관심',
+  CARE: '배려',
+  CHARM: '매력',
+  SINCERITY: '진심',
+  CERTAINTY: '확신',
+}
+
+function AffinityMeter({ affinity }: { affinity: import('../../domain/conversationTurnState').StreamAffinity }) {
+  const progress = Math.max(0, Math.min(100, (affinity.score / affinity.target) * 100))
+  const delta = affinity.lastTurn?.turnTotal ?? 0
+  const category = affinity.lastTurn?.topCategory
+  const deltaLabel = delta === 0
+    ? '변화 없음'
+    : `${category ? `${AFFINITY_CATEGORY_LABEL[category] ?? category} ` : ''}${delta > 0 ? '+' : ''}${delta}`
+  return (
+    <div
+      className="videocall__affinity"
+      role="meter"
+      aria-label={`호감도 ${affinity.score}, 목표 ${affinity.target}`}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={affinity.score}
+    >
+      <div className="videocall__affinity-value">
+        <Icon name="favorite" size={13} filled />
+        <span>호감도</span>
+        <strong>{affinity.score}</strong><small>/ {affinity.target}</small>
+      </div>
+      <div className="videocall__affinity-track" aria-hidden="true">
+        <i style={{ width: `${progress}%` }} />
+      </div>
+      {affinity.lastTurn && (
+        <span key={affinity.lastTurn.turnNo} className={`videocall__affinity-delta${delta < 0 ? ' is-negative' : ''}`}>
+          {deltaLabel}
+        </span>
+      )}
     </div>
   )
 }

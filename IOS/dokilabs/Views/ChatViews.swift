@@ -1016,6 +1016,9 @@ struct ChatRoomView: View {
         case .commit(let segments, _):
             // 채팅에는 소리가 없다 — 저작 첫 마디의 audioURL 은 통화 화면만 튼다.
             commit(segments)
+        case .affinity:
+            // 일반 채팅 화면에는 스테이지 공략도 HUD가 없다.
+            break
         }
     }
 

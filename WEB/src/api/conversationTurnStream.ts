@@ -26,6 +26,8 @@ export interface RunTurnOptions {
   maxPosts?: number
   sleep?: (ms: number) => Promise<void>
   jitter?: () => number
+  /** output_ready 뒤의 assessment_ready까지 읽는다. 미션 통화에서만 켠다. */
+  awaitAssessment?: boolean
 }
 
 export interface RunTurnResult {
@@ -42,6 +44,7 @@ export async function runConversationTurn(
   const maxPosts = options.maxPosts ?? 4
   const sleep = options.sleep ?? defaultSleep
   const jitter = options.jitter ?? (() => Math.random() * 0.25)
+  const awaitAssessment = options.awaitAssessment ?? false
 
   const state = new ConversationTurnState()
   let turnId: string | null = null
@@ -53,7 +56,7 @@ export async function runConversationTurn(
     try {
       const connection = await postTurn(request)
       if (connection.turnId) turnId = connection.turnId
-      await consume(connection, state, onEffect, request.signal)
+      await consume(connection, state, onEffect, request.signal, awaitAssessment)
       if (state.phase === 'succeeded') return { turnId }
       if (state.phase === 'failed' && !state.retryableFailure) throw new StreamError(200, 'FAILED')
     } catch (error) {
@@ -66,7 +69,7 @@ export async function runConversationTurn(
       state.draftText = ''
       state.draftId = null
       if (turnId) {
-        const recovered = await recover(request, turnId, state, onEffect, sleep)
+        const recovered = await recover(request, turnId, state, onEffect, sleep, awaitAssessment)
         if (recovered) return { turnId }
       }
     }
@@ -84,12 +87,14 @@ async function consume(
   state: ConversationTurnState,
   onEffect: (effect: ConversationTurnEffect) => void,
   signal?: AbortSignal,
+  awaitAssessment = false,
 ): Promise<void> {
   for await (const envelope of connection.events as AsyncGenerator<ConversationStreamEnvelope>) {
     throwIfAborted(signal)
     const effects = state.reduce(envelope)
     for (const effect of effects) onEffect(effect)
-    if (state.phase === 'succeeded' || state.phase === 'failed') return
+    if (state.phase === 'failed') return
+    if (state.phase === 'succeeded' && (!awaitAssessment || state.assessmentReceived)) return
     if (state.needsRecovery) throw new ProtocolViolationError('stream')
   }
   if (state.phase !== 'succeeded' && state.phase !== 'failed') {
@@ -103,11 +108,12 @@ async function recover(
   state: ConversationTurnState,
   onEffect: (effect: ConversationTurnEffect) => void,
   sleep: (ms: number) => Promise<void>,
+  awaitAssessment: boolean,
 ): Promise<boolean> {
   await sleep(2000)
   try {
     const connection = await getTurnEvents(request.characterRef, turnId, state.durableCursor, request.signal)
-    await consume(connection, state, onEffect, request.signal)
+    await consume(connection, state, onEffect, request.signal, awaitAssessment)
   } catch (error) {
     if (isAbort(error, request.signal)) throw error
     if (error instanceof StreamError && error.shouldFallBack) throw error

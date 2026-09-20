@@ -1,6 +1,12 @@
+import { useMemo, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { Sheet } from '../components/Sheet'
 import type { CallAction } from '../api/types'
+import {
+  CALL_ACTION_CATEGORIES,
+  callActionCategory,
+  type CallActionCategory,
+} from '../domain/callActionCategory'
 import { usePrice } from '../stores/remoteConfigStore'
 import './CallActionSheet.css'
 
@@ -23,11 +29,33 @@ interface CallActionSheetProps {
 
 export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSheetProps) {
   const price = usePrice('call_action_cost')
+  const firstCategory = actions[0] ? callActionCategory(actions[0]) : 'aegyo'
+  const [categorySelection, setCategorySelection] = useState<CallActionCategory | null>(null)
+  const selectedCategory = categorySelection ?? firstCategory
+  const selectedOption = CALL_ACTION_CATEGORIES.find((option) => option.id === selectedCategory)!
+  const visibleActions = useMemo(
+    () => actions.filter((action) => callActionCategory(action) === selectedCategory),
+    [actions, selectedCategory],
+  )
+
+  const close = () => {
+    setCategorySelection(null)
+    onClose()
+  }
+
+  const pick = (action: CallAction) => {
+    setCategorySelection(null)
+    onPick(action)
+  }
+
   return (
-    <Sheet open={open} onClose={onClose} detent="medium" tone="dark">
+    <Sheet open={open} onClose={close} detent="medium" tone="dark">
       <div className="action-sheet__head">
-        <h2>행동</h2>
-        <button type="button" aria-label="행동 닫기" onClick={onClose}><Icon name="close" size={22} /></button>
+        <div>
+          <h2>특별 행동</h2>
+          <p>보고 싶은 순간을 골라보세요</p>
+        </div>
+        <button type="button" aria-label="행동 닫기" onClick={close}><Icon name="close" size={22} /></button>
       </div>
       {actions.length === 0 ? (
         <div className="action-sheet__empty">
@@ -36,20 +64,51 @@ export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSh
           <p className="action-sheet__empty-sub">이 캐릭터의 고유 행동은 곧 추가될 예정이에요</p>
         </div>
       ) : (
-        <div className="action-sheet__grid">
-          {actions.map((action) => (
-            <button key={action.id} type="button" className="action-card" onClick={() => onPick(action)}>
-              <span className="action-card__preview">
-                <video src={action.url} muted autoPlay loop playsInline preload="metadata" />
-                <span className="action-card__mask" />
-                <span className="action-card__price">
-                  <Icon name="diamond" size={9} filled bold />
-                  {price}
+        <div className="action-sheet__content">
+          <div className="action-sheet__tabs" role="tablist" aria-label="특별 행동 구역">
+            {CALL_ACTION_CATEGORIES.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                role="tab"
+                aria-selected={selectedCategory === option.id}
+                className={selectedCategory === option.id ? 'is-selected' : undefined}
+                onClick={() => setCategorySelection(option.id)}
+              >
+                <span>{option.title}</span>
+              </button>
+            ))}
+          </div>
+          <div className="action-sheet__page" role="tabpanel" aria-label={selectedOption.title}>
+            {visibleActions.length === 0 ? (
+              <div className="action-sheet__category-empty">
+                <span className="action-sheet__category-icon">
+                  <Icon name={selectedCategory === 'private' ? 'favorite' : 'touch_app'} size={24} filled />
                 </span>
-              </span>
-              <span className="action-card__label truncate">{action.label}</span>
-            </button>
-          ))}
+                <p>아직 준비 중이에요</p>
+                <span>{selectedOption.description}</span>
+              </div>
+            ) : (
+              <>
+                <p className="action-sheet__description">{selectedOption.description}</p>
+                <div className="action-sheet__grid">
+                  {visibleActions.map((action) => (
+                    <button key={action.id} type="button" className="action-card" onClick={() => pick(action)}>
+                      <span className="action-card__preview">
+                        <video src={action.url} muted playsInline preload="metadata" />
+                        <span className="action-card__mask" />
+                        <span className="action-card__price">
+                          <Icon name="diamond" size={9} filled bold />
+                          {price}
+                        </span>
+                      </span>
+                      <span className="action-card__label truncate">{action.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       )}
     </Sheet>
