@@ -94,3 +94,28 @@ test('delta 와 complete 는 같은 글자를 두 번 세므로 화면은 하나
   assert.ok(effects[0].complete.endsWith(effects[0].delta))
   assert.equal('생' + effects[0].complete, '생생색은')
 })
+
+test('output_ready 뒤 assessment_ready를 한 번만 호감도 효과로 낸다', () => {
+  const state = new ConversationTurnState()
+  state.reduce(accepted(1))
+  state.reduce(envelope(2, {
+    type: 'output_ready',
+    ready: { generationJobId: 'job', attempt: 1, turnNo: 1, segments: [{ segmentId: 's1', text: 'hi' }] },
+  }))
+  const assessment = {
+    generationJobId: 'job',
+    attempt: 1,
+    turnNo: 1,
+    affinity: {
+      score: 12,
+      target: 50,
+      rulesVersion: 'affinity-rules-v1',
+      lastTurn: { turnNo: 1, turnTotal: 12, topCategory: 'CARE' },
+    },
+  }
+  assert.deepEqual(state.reduce(envelope(3, { type: 'assessment_ready', assessment })), [
+    { type: 'affinity', assessment },
+  ])
+  assert.equal(state.assessmentReceived, true)
+  assert.deepEqual(state.reduce(envelope(3, { type: 'assessment_ready', assessment })), [])
+})

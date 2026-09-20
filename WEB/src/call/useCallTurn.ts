@@ -11,7 +11,7 @@ import {
   SPEECH_TICK_MS,
 } from '../config/constants'
 import type { TurnVoice } from '../domain/callTurnVoice'
-import type { ConversationTurnEffect } from '../domain/conversationTurnState'
+import type { ConversationTurnEffect, StreamAssessmentReady } from '../domain/conversationTurnState'
 import { DialogueGeneration, DialogueTurnHistory, sentencesIn } from '../domain/dialogueSentenceBuffer'
 import { DialogueSubtitleTurn } from '../domain/dialogueSubtitleTurn'
 import { callMediaCache } from './media/callMediaCache'
@@ -94,6 +94,8 @@ interface Options {
   onMoodChange: (mood: string) => void
   /** 한 턴의 답변이 자막까지 다 흐른 뒤. 턴 소진 판정(finishIfTurnsExhausted)이 여기 물린다. */
   onReplyLanded?: () => void
+  /** 미션 통화만 평가 칩을 기다린다. 자유 통화에는 공략도 계약이 없다. */
+  awaitAffinity?: boolean
 }
 
 /** 흐르는 꼬리 버블의 가상 id (iOS -2). */
@@ -107,6 +109,7 @@ export function useCallTurn({
   speakerEnabled,
   onMoodChange,
   onReplyLanded,
+  awaitAffinity = false,
 }: Options) {
   const [messages, setMessages] = useState<CallMessage[]>([])
   const [provisionalSubtitle, setProvisionalSubtitle] = useState<string | null>(null)
@@ -125,6 +128,7 @@ export function useCallTurn({
   const [turnMessageIds, setTurnMessageIds] = useState<number[]>([])
   /** 턴 키별 소리 출처. 다시 듣기 버튼이 이것만 본다. */
   const [voiceTurns, setVoiceTurns] = useState<Record<number, TurnVoice>>({})
+  const [affinity, setAffinity] = useState<StreamAssessmentReady['affinity'] | null>(null)
 
   const messagesRef = useRef<CallMessage[]>([])
   const nextId = useRef(1)
@@ -530,6 +534,9 @@ export function useCallTurn({
           })
           return
         }
+        case 'affinity':
+          setAffinity(effect.assessment.affinity)
+          return
         default:
           return
       }
@@ -583,13 +590,14 @@ export function useCallTurn({
           signal,
         },
         applyTurnEffect,
+        { awaitAssessment: awaitAffinity },
       )
       if (import.meta.env.DEV) console.info('[call:tts-request]', { kind: 'message', accepted: true, turnId })
       // 소리를 회선으로 보냈다면 그 턴의 조각이 원장에 남는다 — 다시 듣기의 열쇠.
       recordTurnVoice(key, { turnId, voiced: sentTts })
       if (!streamedThisTurn.current) throw new StreamError(200, 'EMPTY_STREAM')
     },
-    [applyTurnEffect, characterId, recordTurnVoice, resetTurnSubtitle, voiceChannel],
+    [applyTurnEffect, awaitAffinity, characterId, recordTurnVoice, resetTurnSubtitle, voiceChannel],
   )
 
   /* --------------------------- 비스트리밍 턴 -------------------------- */
@@ -809,6 +817,7 @@ export function useCallTurn({
     turnKey.current += 1
     voiceTurnsRef.current = {}
     setVoiceTurns({})
+    setAffinity(null)
     nextId.current = 1
     commitMessages([])
     setOverlay(null)
@@ -836,6 +845,7 @@ export function useCallTurn({
     turnMessageIds,
     /** 턴 키 → 소리 출처. 다시 듣기 버튼이 `domain/callTurnVoice` 로 읽는다. */
     voiceTurns,
+    affinity,
     provisionalSubtitle,
     usedTurns,
     isSending,

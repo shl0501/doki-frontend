@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 data class DokiHomeData(
     val apiConnected: Boolean,
@@ -48,6 +49,15 @@ data class DokiProfileData(
     val character: DokiCharacter,
     val posts: List<DokiPost>,
     val shorts: List<ShortItem>,
+)
+
+/** chat-svc가 한 턴을 평가한 뒤 보내는 현재 스테이지 공략도 절대값. */
+data class AffinityUpdate(
+    val score: Int,
+    val target: Int,
+    val turnNo: Int,
+    val turnTotal: Int?,
+    val topCategory: String?,
 )
 
 object DokiSession {
@@ -811,16 +821,24 @@ class DokiRepository(
     suspend fun streamChatTurn(
         characterId: String,
         message: String,
+        ttsClientId: String? = null,
+        onAffinity: (AffinityUpdate) -> Unit = {},
         onSentence: (String) -> Unit,
     ): Boolean = withContext(Dispatchers.IO) {
         ensureGuestSession()
         var sawSentence = false
+        var streamOpened = false
         var fullText: String? = null
         runCatching {
+            val payload = JSONObject()
+                .put("message", message)
+                .put("client_message_id", UUID.randomUUID().toString())
+            if (!ttsClientId.isNullOrBlank()) payload.put("tts_client_id", ttsClientId)
             client.stream(
                 "/api/v1/conversations/$characterId/messages:stream",
-                JSONObject().put("message", message).toString(),
+                payload.toString(),
             ) { event, data ->
+                streamOpened = true
                 when (event) {
                     "sentence" -> {
                         val text = JSONObject(data).optString("text").trim()
@@ -832,16 +850,34 @@ class DokiRepository(
                     // 문장 이벤트를 못 받은 스트림의 안전망. 평소에는 중복이라 무시한다.
                     "output_ready" -> if (!sawSentence) {
                         fullText = runCatching {
-                            JSONObject(data).optString("text").trim().ifBlank { null }
+                            val segments = JSONObject(data).optJSONArray("segments") ?: return@runCatching null
+                            (0 until segments.length())
+                                .mapNotNull { index -> segments.optJSONObject(index)?.optString("text")?.trim()?.ifBlank { null } }
+                                .joinToString(" ")
+                                .ifBlank { null }
                         }.getOrNull()
                     }
+                    "assessment_ready" -> runCatching {
+                        val root = JSONObject(data)
+                        val affinity = root.getJSONObject("affinity")
+                        val last = affinity.optJSONObject("lastTurn")
+                        AffinityUpdate(
+                            score = affinity.getInt("score"),
+                            target = affinity.getInt("target"),
+                            turnNo = root.getInt("turnNo"),
+                            turnTotal = last?.takeIf { it.has("turnTotal") }?.optInt("turnTotal"),
+                            topCategory = last?.optStringOrNull("topCategory"),
+                        )
+                    }.onSuccess(onAffinity)
                 }
             }
             if (!sawSentence) fullText?.let { onSentence(it) }
             true
         }.getOrElse {
-            Log.w(TAG, "chat turn stream 실패 — 한 방 방식으로 내려간다", it)
-            false
+            // 프레임을 하나라도 받은 뒤라면 서버에는 이미 같은 턴이 생겼다. 여기서 구형
+            // API로 재전송하면 사용자의 말이 두 번 처리되므로 성공 취급하고 끝낸다.
+            Log.w(TAG, "chat turn stream 실패${if (streamOpened) " — 재전송하지 않음" else " — 한 방 방식으로 내려감"}", it)
+            streamOpened
         }
     }
 

@@ -288,6 +288,46 @@ function parseFrame(text: string): ConversationStreamEnvelope | null {
       if (segments.some((s) => !s.segmentId || s.text.length === 0)) throw new ProtocolViolationError(name)
       return { id: requireId(), event: { type: 'output_ready', ready } }
     }
+    case 'assessment_ready': {
+      const affinityObject = payload.affinity && typeof payload.affinity === 'object'
+        ? (payload.affinity as Record<string, unknown>)
+        : null
+      const lastObject = affinityObject?.lastTurn && typeof affinityObject.lastTurn === 'object'
+        ? (affinityObject.lastTurn as Record<string, unknown>)
+        : null
+      const score = affinityObject?.score
+      const target = affinityObject?.target
+      const turnNo = payload.turnNo
+      if (
+        !affinityObject ||
+        typeof score !== 'number' || !Number.isInteger(score) || score < 0 || score > 100 ||
+        typeof target !== 'number' || !Number.isInteger(target) || target < 1 || target > 100 ||
+        typeof turnNo !== 'number' || !Number.isInteger(turnNo) || turnNo < 0
+      ) {
+        throw new ProtocolViolationError(name)
+      }
+      const lastTurn = lastObject === null
+        ? null
+        : {
+            turnNo: typeof lastObject.turnNo === 'number' && Number.isInteger(lastObject.turnNo) ? lastObject.turnNo : -1,
+            turnTotal: typeof lastObject.turnTotal === 'number' && Number.isInteger(lastObject.turnTotal) ? lastObject.turnTotal : 0,
+            topCategory: typeof lastObject.topCategory === 'string' ? lastObject.topCategory : null,
+          }
+      if (lastTurn && lastTurn.turnNo < 0) throw new ProtocolViolationError(name)
+      const assessment = {
+        generationJobId: str('generationJobId'),
+        attempt: int('attempt', 0),
+        turnNo,
+        affinity: {
+          score,
+          target,
+          rulesVersion: typeof affinityObject.rulesVersion === 'string' ? affinityObject.rulesVersion : null,
+          lastTurn,
+        },
+      }
+      require([assessment.generationJobId], assessment.attempt)
+      return { id: requireId(), event: { type: 'assessment_ready', assessment } }
+    }
     case 'failed': {
       const failure = { errorCode: str('errorCode') || null, retryable: payload.retryable === true }
       require([failure.errorCode ?? ''])

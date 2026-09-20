@@ -178,6 +178,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import com.dokilabs.android.network.AffinityUpdate
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -5944,6 +5945,8 @@ private fun VideoCallScreen(
     var finishing by remember { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
+    var affinity by remember { mutableStateOf<AffinityUpdate?>(null) }
+    var affinityDelta by remember { mutableStateOf<Int?>(null) }
     val transcript = remember { mutableStateOf(listOf<String>()) }
     val callScope = rememberCoroutineScope()
 
@@ -5952,6 +5955,12 @@ private fun VideoCallScreen(
     val canSend = draft.isNotBlank() && !turnsExhausted && !didConfess
     // iOS canConfess: 판정이 도는 중이거나 이미 고백했으면 못 누른다.
     val canConfess = !didConfess && !isSending && remainingTurns > 0
+
+    LaunchedEffect(affinity?.turnNo) {
+        if (affinityDelta == null) return@LaunchedEffect
+        delay(1600)
+        affinityDelta = null
+    }
 
     /*
      * 통화에 들어가면 캐릭터가 **먼저** 말을 건다 (iOS 와 같은 순서).
@@ -6016,15 +6025,28 @@ private fun VideoCallScreen(
              * 만들지 않고 WebRTC 로 바로 흘리므로, 회선이 죽어 있는데 넘기면 소리가 안 난다.
              */
             val ttsId = voice.clientId.takeIf { voice.isConnected }
-            runCatching {
+            val streamed = repository.streamChatTurn(
+                characterId = character.id,
+                message = text,
+                ttsClientId = ttsId,
+                onAffinity = { update ->
+                    affinity = update
+                    affinityDelta = update.turnTotal
+                },
+            ) { sentence ->
+                callLog += CallLine(fromMe = false, text = sentence)
+                transcript.value = transcript.value + "${character.name}: $sentence"
+            }
+            val failed = if (streamed) null else runCatching {
                 repository.sendMessage(character.id, text, stage?.index, ttsId)
             }.onSuccess { replies ->
                 replies.filter { !it.fromMe }.forEach { reply ->
                     callLog += CallLine(fromMe = false, text = reply.text)
                     transcript.value = transcript.value + "${character.name}: ${reply.text}"
                 }
-            }.onFailure {
-                Log.w("doki.call", "대화 턴 실패", it)
+            }.exceptionOrNull()
+            if (failed != null) {
+                Log.w("doki.call", "대화 턴 실패", failed)
                 callLog += CallLine(fromMe = false, text = "잠시 후 다시 시도해 주세요.")
                 // 실패한 턴은 돌려준다 — 안 돌려주면 아무 말도 못 하고 횟수만 준다.
                 usedTurns = (usedTurns - 1).coerceAtLeast(0)
@@ -6254,6 +6276,51 @@ private fun VideoCallScreen(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Black,
                 )
+                affinity?.let { current ->
+                    val progress = (current.score.toFloat() / current.target.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    Column(
+                        Modifier
+                            .width(150.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(Color.Black.copy(alpha = 0.42f))
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.Favorite,
+                                null,
+                                tint = DokiColors.RomancePink,
+                                modifier = Modifier.size(10.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("호감도", color = Color.White.copy(alpha = 0.72f), fontSize = 9.sp)
+                            Spacer(Modifier.weight(1f))
+                            Text("${current.score}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                            Text(" / ${current.target}", color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
+                        }
+                        Box(
+                            Modifier.fillMaxWidth().height(3.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.2f)),
+                        ) {
+                            Box(
+                                Modifier.fillMaxWidth(progress).height(3.dp)
+                                    .clip(CircleShape)
+                                    .background(DokiColors.RomancePink),
+                            )
+                        }
+                        affinityDelta?.let { delta ->
+                            Text(
+                                affinityDeltaLabel(delta, current.topCategory),
+                                color = if (delta < 0) Color.White.copy(alpha = 0.72f) else DokiColors.RomancePink,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.align(Alignment.End),
+                            )
+                        }
+                    }
+                }
                 // 통화 중에는 단계 번호와 턴 수만 남긴다. 관계 단계 문구는 진입 전 화면에서
                 // 이미 보여 주므로 여기까지 반복하면 영상 위 헤더만 불필요하게 커진다 (iOS 와 같다).
             }
@@ -6428,6 +6495,19 @@ private fun VideoCallScreen(
             }
         }
     }
+}
+
+private fun affinityDeltaLabel(delta: Int, category: String?): String {
+    if (delta == 0) return "변화 없음"
+    val label = when (category) {
+        "INTEREST" -> "관심"
+        "CARE" -> "배려"
+        "CHARM" -> "매력"
+        "SINCERITY" -> "진심"
+        "CERTAINTY" -> "확신"
+        else -> null
+    }
+    return listOfNotNull(label, if (delta > 0) "+$delta" else "$delta").joinToString(" ")
 }
 
 /**

@@ -54,6 +54,7 @@ enum ConversationStreamEvent: Equatable, Sendable {
     case draftReset(DraftReset)
     case sentence(Sentence)
     case outputReady(OutputReady)
+    case assessmentReady(AssessmentReady)
     case failed(StreamFailure)
     case ignored
 
@@ -104,6 +105,26 @@ enum ConversationStreamEvent: Equatable, Sendable {
     struct StreamFailure: Equatable, Sendable, Decodable {
         let errorCode: String
         let retryable: Bool
+    }
+
+    struct AssessmentReady: Equatable, Sendable, Decodable {
+        let generationJobId: String
+        let attempt: Int
+        let turnNo: Int
+        let affinity: Affinity
+
+        struct Affinity: Equatable, Sendable, Decodable {
+            let score: Int
+            let target: Int
+            let rulesVersion: String?
+            let lastTurn: LastTurn?
+        }
+
+        struct LastTurn: Equatable, Sendable, Decodable {
+            let turnNo: Int
+            let turnTotal: Int
+            let topCategory: String?
+        }
     }
 }
 
@@ -208,7 +229,7 @@ enum ConversationStreamAPI {
         case .sentence(let sentence): return .sentence(sentence.text)
         case .outputReady(let ready): return .outputReady(segments: ready.segments.map(\.text).filter { !$0.isEmpty })
         case .failed(let failure): return .failed(code: failure.errorCode)
-        case .accepted, .ignored: return nil
+        case .accepted, .assessmentReady, .ignored: return nil
         }
     }
 }
@@ -323,6 +344,19 @@ struct LiveConversationStreamTransport: ConversationStreamTransport {
                 throw ConversationStreamAPI.StreamError.protocolViolation(name)
             }
             return ConversationStreamEnvelope(id: try requireID(frame.id, name), event: .outputReady(payload))
+        case "assessment_ready":
+            let payload: ConversationStreamEvent.AssessmentReady = try decode(data)
+            try require(payload.generationJobId, attempt: payload.attempt)
+            guard payload.turnNo >= 0,
+                  (0...100).contains(payload.affinity.score),
+                  (1...100).contains(payload.affinity.target),
+                  payload.affinity.lastTurn.map({ $0.turnNo >= 0 }) ?? true else {
+                throw ConversationStreamAPI.StreamError.protocolViolation(name)
+            }
+            return ConversationStreamEnvelope(
+                id: try requireID(frame.id, name),
+                event: .assessmentReady(payload)
+            )
         case "failed":
             let payload: ConversationStreamEvent.StreamFailure = try decode(data)
             try require(payload.errorCode)

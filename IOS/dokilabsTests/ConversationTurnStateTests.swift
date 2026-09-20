@@ -62,6 +62,32 @@ final class ConversationTurnStateTests: XCTestCase {
         XCTAssertEqual(state.phase, .open)
     }
 
+    func testAssessmentAfterOutputReadyEmitsAffinityOnce() {
+        var state = ConversationTurnState()
+        _ = state.reduce(envelope(id: 1, .accepted(.init(
+            generationJobId: "job", attempt: 1, executionMode: "inline"
+        ))))
+        _ = state.reduce(envelope(id: 2, .outputReady(.init(
+            generationJobId: "job", attempt: 1, turnNo: 1,
+            segments: [.init(segmentId: "s1", text: "hi")]
+        ))))
+        let assessment = ConversationStreamEvent.AssessmentReady(
+            generationJobId: "job",
+            attempt: 1,
+            turnNo: 1,
+            affinity: .init(
+                score: 12,
+                target: 50,
+                rulesVersion: "affinity-rules-v1",
+                lastTurn: .init(turnNo: 1, turnTotal: 12, topCategory: "CARE")
+            )
+        )
+
+        XCTAssertEqual(state.reduce(envelope(id: 3, .assessmentReady(assessment))), [.affinity(assessment)])
+        XCTAssertTrue(state.assessmentReceived)
+        XCTAssertEqual(state.reduce(envelope(id: 3, .assessmentReady(assessment))), [])
+    }
+
     /// `delta` 와 `complete` 는 **같은 글자를 두 번 세는 값**이다.
     ///
     /// 화면에 그릴 때 둘을 함께 쓰면 앞부분이 겹쳐 보인다 — 자막에 `complete` 를
