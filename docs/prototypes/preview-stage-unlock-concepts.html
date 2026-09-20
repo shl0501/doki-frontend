@@ -1,0 +1,1333 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DOKI · 실제 화면 기반 스테이지 해금 시안</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --page: #f4f1f3;
+      --paper: #fff;
+      --ink: #211a1e;
+      --muted: #7b7076;
+      --line: #e4dce1;
+      --pink: #ff4f87;
+      --pink-deep: #e93670;
+      --violet: #8e65ff;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Apple SD Gothic Neo", "Pretendard", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { background: var(--page); }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 8% 0%, rgba(255, 79, 135, .12), transparent 34rem),
+        radial-gradient(circle at 96% 20%, rgba(142, 101, 255, .07), transparent 28rem),
+        var(--page);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button { font: inherit; }
+
+    .page {
+      width: min(1160px, calc(100% - 36px));
+      margin: 0 auto;
+      padding: 34px 0 64px;
+    }
+
+    .hero {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 30px;
+      margin-bottom: 24px;
+    }
+
+    .eyebrow {
+      margin: 0 0 8px;
+      color: var(--pink-deep);
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: .16em;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(28px, 4vw, 45px);
+      line-height: 1.06;
+      letter-spacing: -.045em;
+    }
+
+    .lede {
+      max-width: 680px;
+      margin: 11px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.65;
+      word-break: keep-all;
+    }
+
+    .flow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 20px;
+      padding: 12px 14px;
+      overflow-x: auto;
+      border: 1px solid rgba(45, 31, 38, .08);
+      border-radius: 15px;
+      background: rgba(255, 255, 255, .7);
+      color: #746970;
+      font-size: 11px;
+      font-weight: 750;
+      white-space: nowrap;
+      backdrop-filter: blur(15px);
+    }
+
+    .flow b { color: var(--ink); }
+    .flow i { width: 16px; height: 1px; flex: none; background: #bdb3b9; }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(360px, 470px) minmax(300px, 1fr);
+      gap: clamp(30px, 6vw, 70px);
+      align-items: start;
+      justify-content: center;
+    }
+
+    .device-column { min-width: 0; }
+
+    .device-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin: 0 3px 10px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 750;
+    }
+
+    .live {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--pink-deep);
+      font-weight: 850;
+    }
+
+    .live::before {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--pink);
+      box-shadow: 0 0 0 4px rgba(255, 79, 135, .12);
+      content: "";
+    }
+
+    .phone {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 945 / 2048;
+      overflow: hidden;
+      border: 7px solid #181417;
+      border-radius: clamp(35px, 8vw, 54px);
+      background: #f7f8fa;
+      box-shadow:
+        0 30px 70px rgba(40, 24, 33, .22),
+        inset 0 0 0 1px rgba(255, 255, 255, .15);
+      isolation: isolate;
+    }
+
+    .shot {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+      user-select: none;
+      transition: opacity .38s ease, transform .48s cubic-bezier(.2, .8, .2, 1);
+    }
+
+    .shot-result { z-index: 2; opacity: 1; transform: translateX(0); }
+    .shot-stage-one { z-index: 3; opacity: 0; transform: translateX(22%); }
+    .shot-stage-two { z-index: 4; opacity: 0; transform: translateX(22%); }
+
+    .phone.show-stage-one .shot-result,
+    .phone.show-stage-two .shot-result { opacity: 0; transform: translateX(-18%); }
+
+    .phone.show-stage-one .shot-stage-one { opacity: 1; transform: none; }
+    .phone.show-stage-two .shot-stage-two { opacity: 1; transform: none; }
+    .phone.show-stage-two .shot-stage-one { opacity: 0; transform: translateX(-18%); }
+
+    /* 기존 결과 캡처에 포함된 선택 버튼을 가린다. 실제 앱에서는 두 버튼 자체를 제거한다. */
+    .result-actions-mask {
+      position: absolute;
+      z-index: 5;
+      top: 76.5%;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      background: linear-gradient(180deg, rgba(17, 14, 16, 0) 0%, rgba(17, 14, 16, .96) 13%, #110e10 42%, #110e10 100%);
+      opacity: 1;
+      transition: opacity .28s ease;
+      pointer-events: none;
+    }
+
+    .phone.show-stage-one .result-actions-mask,
+    .phone.show-stage-two .result-actions-mask { opacity: 0; }
+
+    /* 캐러셀 시안은 헤더까지 통째로 미는 게 아니라 실제 카드 영역만 길게 이동시킨다. */
+    .carousel-window {
+      position: absolute;
+      z-index: 7;
+      top: 17.45%;
+      left: 0;
+      right: 0;
+      height: 62.4%;
+      overflow: hidden;
+      background: #f7f8fa;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .carousel-crop {
+      position: absolute;
+      top: -27.96%;
+      left: 0;
+      width: 100%;
+      height: 160.26%;
+      object-fit: cover;
+      transform-origin: center;
+    }
+
+    .carousel-crop-one { transform: translateX(0) scale(1); }
+    .carousel-crop-two { transform: translateX(102%) scale(.9); }
+
+    .phone.motion-carousel.carousel-moving .carousel-window { opacity: 1; }
+    .phone.motion-carousel.carousel-moving .carousel-crop-one {
+      animation: carouselOut 1.05s cubic-bezier(.2, .72, .18, 1) both;
+    }
+    .phone.motion-carousel.carousel-moving .carousel-crop-two {
+      animation: carouselIn 1.05s cubic-bezier(.2, .72, .18, 1) both;
+    }
+
+    /* 완료와 해금을 한 번에 보이지 않고, 현재 카드의 CLEAR를 먼저 분리해 보여준다. */
+    .clear-card-glow {
+      position: absolute;
+      z-index: 16;
+      top: 18.15%;
+      left: 8.55%;
+      width: 82.9%;
+      height: 60.8%;
+      border: 4px solid rgba(255, 79, 135, .98);
+      border-radius: 32px;
+      box-shadow: 0 0 0 0 rgba(255, 79, 135, 0);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .stage-clear-effect {
+      position: absolute;
+      z-index: 18;
+      top: 47.5%;
+      left: 50%;
+      width: 230px;
+      height: 230px;
+      opacity: 0;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    .clear-rings,
+    .clear-rings::before,
+    .clear-rings::after {
+      position: absolute;
+      inset: 0;
+      border: 2px solid rgba(255, 255, 255, .92);
+      border-radius: 50%;
+      content: "";
+    }
+
+    .clear-rings { opacity: 0; transform: scale(.2); }
+    .clear-rings::before { inset: 24px; border-color: rgba(255, 79, 135, .92); }
+    .clear-rings::after { inset: 48px; border-color: rgba(255, 255, 255, .72); }
+
+    .clear-badge {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      display: grid;
+      width: 142px;
+      min-height: 142px;
+      place-content: center;
+      border: 2px solid rgba(255, 255, 255, .72);
+      border-radius: 50%;
+      color: white;
+      text-align: center;
+      background: linear-gradient(145deg, rgba(255, 79, 135, .98), rgba(218, 55, 122, .97));
+      box-shadow: 0 16px 42px rgba(112, 22, 59, .48), inset 0 1px 0 rgba(255, 255, 255, .42);
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(.35) rotate(-10deg);
+    }
+
+    .clear-badge .check {
+      display: grid;
+      width: 34px;
+      height: 34px;
+      margin: 0 auto 5px;
+      place-items: center;
+      border-radius: 50%;
+      color: var(--pink);
+      font-size: 23px;
+      font-weight: 900;
+      line-height: 1;
+      background: white;
+    }
+
+    .clear-badge small {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .14em;
+    }
+
+    .clear-badge strong {
+      display: block;
+      margin-top: 1px;
+      font-size: 27px;
+      font-weight: 950;
+      letter-spacing: .02em;
+    }
+
+    .clear-particles { position: absolute; inset: 50%; }
+    .clear-particles i {
+      position: absolute;
+      width: 7px;
+      height: 14px;
+      border-radius: 4px;
+      background: white;
+      opacity: 0;
+    }
+    .clear-particles i:nth-child(2n) { width: 8px; height: 8px; border-radius: 50%; background: #ff8cb0; }
+    .clear-particles i:nth-child(3n) { background: #ffd65c; }
+    .clear-particles i:nth-child(1) { --cx: -112px; --cy: -92px; --cr: -32deg; }
+    .clear-particles i:nth-child(2) { --cx: -58px; --cy: -126px; --cr: 44deg; }
+    .clear-particles i:nth-child(3) { --cx: 4px; --cy: -138px; --cr: 75deg; }
+    .clear-particles i:nth-child(4) { --cx: 82px; --cy: -108px; --cr: -65deg; }
+    .clear-particles i:nth-child(5) { --cx: 122px; --cy: -35px; --cr: 38deg; }
+    .clear-particles i:nth-child(6) { --cx: 104px; --cy: 70px; --cr: 82deg; }
+    .clear-particles i:nth-child(7) { --cx: 38px; --cy: 118px; --cr: -38deg; }
+    .clear-particles i:nth-child(8) { --cx: -48px; --cy: 116px; --cr: 62deg; }
+    .clear-particles i:nth-child(9) { --cx: -112px; --cy: 58px; --cr: -74deg; }
+
+    .phone.motion-carousel.clear-celebrating .clear-card-glow {
+      animation: clearCardPulse 1.42s ease-out both;
+    }
+    .phone.motion-carousel.clear-celebrating .stage-clear-effect {
+      animation: clearEffectHold 1.42s ease-out both;
+    }
+    .phone.motion-carousel.clear-celebrating .clear-badge {
+      animation: clearBadgePop 1.42s cubic-bezier(.18, .9, .22, 1.15) both;
+    }
+    .phone.motion-carousel.clear-celebrating .clear-rings {
+      animation: clearRings 1.05s .08s ease-out both;
+    }
+    .phone.motion-carousel.clear-celebrating .clear-particles i {
+      animation: clearConfetti 1s .12s ease-out both;
+    }
+
+    /* 실제 CallResultView의 HeartBurstEffect를 웹에서 같은 순서로 재현한다. */
+    .success-burst {
+      position: absolute;
+      z-index: 30;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .success-heart {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      opacity: 0;
+      transform: rotate(-45deg);
+      background: linear-gradient(135deg, #ff739b, #f2265d);
+      filter: drop-shadow(0 7px 12px rgba(255, 79, 135, .46));
+    }
+
+    .success-heart::before,
+    .success-heart::after {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: inherit;
+      content: "";
+    }
+
+    .success-heart::before { top: -22px; left: 0; }
+    .success-heart::after { top: 0; left: 22px; }
+
+    .success-heart.big {
+      top: 48%;
+      left: 50%;
+      width: 90px;
+      height: 90px;
+      transform: translate(-50%, -50%) rotate(-45deg) scale(.2);
+    }
+
+    .success-heart.big::before,
+    .success-heart.big::after { width: 90px; height: 90px; }
+    .success-heart.big::before { top: -45px; }
+    .success-heart.big::after { left: 45px; }
+
+    .success-heart.flyer {
+      left: 84%;
+      top: 75%;
+      width: var(--size);
+      height: var(--size);
+      transform: rotate(-45deg) scale(.4);
+    }
+
+    .success-heart.flyer::before,
+    .success-heart.flyer::after { width: var(--size); height: var(--size); }
+    .success-heart.flyer::before { top: calc(var(--size) / -2); }
+    .success-heart.flyer::after { left: calc(var(--size) / 2); }
+
+    .phone.success-playing .success-heart.big {
+      animation: successHeartFly 1.05s cubic-bezier(.2, .8, .2, 1) both;
+    }
+
+    .phone.success-playing .success-heart.flyer {
+      animation: successFlyer var(--duration) var(--delay) ease-out both;
+    }
+
+    .transition-shade {
+      position: absolute;
+      z-index: 18;
+      inset: 0;
+      background: white;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .phone.switching .transition-shade { animation: softFlash .48s ease-out both; }
+
+    /* 실제 Stage 2 카드 위에만 얹히는 해금 연출 */
+    .card-outline {
+      position: absolute;
+      z-index: 8;
+      left: 8.3%;
+      right: 8.2%;
+      top: 17.55%;
+      height: 61.85%;
+      border: 3px solid var(--pink);
+      border-radius: 8.5%;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .stage-video-shell {
+      position: absolute;
+      z-index: 10;
+      left: 8.3%;
+      right: 8.2%;
+      top: 17.55%;
+      height: 61.85%;
+      overflow: hidden;
+      border: 3px solid var(--pink);
+      border-radius: 8.5%;
+      background: #171216;
+      box-shadow: 0 20px 45px rgba(36, 21, 29, .24), 0 0 30px rgba(255, 79, 135, .3);
+      opacity: 0;
+      clip-path: circle(0% at 50% 46%);
+      transform: translateY(22px) scale(.92);
+      pointer-events: none;
+    }
+
+    .stage-video-shell video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .stage-video-shell::after {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to bottom, rgba(0, 0, 0, .22), transparent 38%, rgba(0, 0, 0, .82));
+      content: "";
+    }
+
+    .video-stage-badge,
+    .video-stage-copy {
+      position: absolute;
+      z-index: 2;
+      color: white;
+    }
+
+    .video-stage-badge {
+      top: 3.5%;
+      left: 5%;
+      padding: 7px 11px;
+      border: 1px solid rgba(255, 255, 255, .45);
+      border-radius: 999px;
+      background: rgba(0, 0, 0, .28);
+      font-size: clamp(8px, 2vw, 11px);
+      font-weight: 850;
+    }
+
+    .video-stage-copy {
+      left: 5%;
+      right: 5%;
+      bottom: 4.5%;
+    }
+
+    .video-stage-copy strong {
+      display: block;
+      margin-bottom: 9px;
+      font-size: clamp(19px, 5vw, 30px);
+      letter-spacing: -.04em;
+    }
+
+    .video-stage-copy span {
+      display: inline-flex;
+      align-items: center;
+      min-height: 27px;
+      padding: 0 10px;
+      border: 1px solid rgba(255, 255, 255, .55);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .14);
+      font-size: clamp(8px, 2vw, 11px);
+      font-weight: 750;
+      backdrop-filter: blur(8px);
+    }
+
+    .phone.video-reveal .stage-video-shell {
+      animation: videoSweepIn .9s cubic-bezier(.15, .82, .2, 1) both;
+    }
+
+    .phone.video-reveal .unlock-cover,
+    .phone.video-reveal .unlock-toast { transition: opacity .22s ease; opacity: 0 !important; }
+
+    .unlock-cover {
+      position: absolute;
+      z-index: 11;
+      top: 42.35%;
+      left: 25%;
+      width: 50%;
+      height: 15.7%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 28px;
+      color: white;
+      background: rgba(25, 20, 22, .82);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, .25);
+      backdrop-filter: blur(13px);
+      opacity: 0;
+      transform: scale(.75);
+      pointer-events: none;
+    }
+
+    .unlock-icon {
+      position: relative;
+      width: 23%;
+      aspect-ratio: 1;
+      margin-bottom: 6%;
+      border: 2px solid rgba(255, 255, 255, .7);
+      border-radius: 50%;
+      color: white;
+      background: rgba(0, 0, 0, .38);
+    }
+
+    .lock-shape {
+      position: absolute;
+      top: 27%;
+      left: 30%;
+      width: 40%;
+      height: 42%;
+    }
+
+    .lock-shape::before {
+      position: absolute;
+      top: 0;
+      left: 18%;
+      width: 64%;
+      height: 58%;
+      border: 3px solid currentColor;
+      border-bottom: 0;
+      border-radius: 10px 10px 0 0;
+      content: "";
+      transform-origin: right bottom;
+    }
+
+    .lock-shape::after {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 100%;
+      height: 57%;
+      border-radius: 4px;
+      background: currentColor;
+      content: "";
+    }
+
+    .unlock-cover strong {
+      font-size: clamp(12px, 3.2vw, 19px);
+      line-height: 1.2;
+      letter-spacing: -.035em;
+    }
+
+    .unlock-cover small {
+      margin-top: 5px;
+      color: rgba(255, 255, 255, .72);
+      font-size: clamp(7px, 1.8vw, 10px);
+      font-weight: 700;
+    }
+
+    .active-cta {
+      position: absolute;
+      z-index: 12;
+      left: 4.4%;
+      right: 4.4%;
+      top: 89.77%;
+      height: 5.85%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border-radius: 999px;
+      color: white;
+      background: var(--pink);
+      box-shadow: 0 10px 25px rgba(255, 79, 135, .3);
+      font-size: clamp(11px, 3vw, 18px);
+      font-weight: 850;
+      opacity: 0;
+      transform: translateY(12px);
+      pointer-events: none;
+    }
+
+    .heart-mark {
+      position: relative;
+      width: 18px;
+      height: 16px;
+      transform: rotate(-45deg) scale(.72);
+      background: white;
+    }
+
+    .heart-mark::before,
+    .heart-mark::after {
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: white;
+      content: "";
+    }
+
+    .heart-mark::before { top: -9px; left: 0; }
+    .heart-mark::after { top: 0; left: 9px; }
+
+    .unlock-toast {
+      position: absolute;
+      z-index: 14;
+      top: 10.7%;
+      left: 50%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 14px;
+      border-radius: 999px;
+      color: white;
+      background: rgba(28, 22, 25, .88);
+      box-shadow: 0 10px 28px rgba(27, 17, 22, .22);
+      backdrop-filter: blur(16px);
+      font-size: clamp(9px, 2.2vw, 12px);
+      font-weight: 850;
+      white-space: nowrap;
+      opacity: 0;
+      transform: translate(-50%, -12px);
+      pointer-events: none;
+    }
+
+    .toast-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--pink);
+      box-shadow: 0 0 0 4px rgba(255, 79, 135, .17);
+    }
+
+    .sparkles {
+      position: absolute;
+      z-index: 13;
+      top: 46.2%;
+      left: 50%;
+      width: 4px;
+      height: 4px;
+      pointer-events: none;
+    }
+
+    .burst-flash {
+      position: absolute;
+      z-index: 16;
+      top: 46.2%;
+      left: 50%;
+      width: 62px;
+      height: 62px;
+      border: 4px solid var(--pink);
+      border-radius: 50%;
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(.25);
+      pointer-events: none;
+    }
+
+    .burst-flash::before,
+    .burst-flash::after {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      border-radius: 50%;
+      content: "";
+      transform: translate(-50%, -50%);
+    }
+
+    .burst-flash::before {
+      width: 20px;
+      height: 20px;
+      background: white;
+      box-shadow: 0 0 32px 18px rgba(255, 79, 135, .85);
+    }
+
+    .burst-flash::after {
+      width: 92px;
+      height: 92px;
+      border: 2px solid rgba(255, 255, 255, .9);
+    }
+
+    .sparkles i {
+      position: absolute;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: white;
+      opacity: 0;
+    }
+
+    .sparkles i:nth-child(2n) { background: var(--pink); }
+    .sparkles i:nth-child(1) { --x: -130px; --y: -180px; }
+    .sparkles i:nth-child(2) { --x: -72px; --y: -225px; }
+    .sparkles i:nth-child(3) { --x: 18px; --y: -210px; }
+    .sparkles i:nth-child(4) { --x: 105px; --y: -165px; }
+    .sparkles i:nth-child(5) { --x: 145px; --y: -55px; }
+    .sparkles i:nth-child(6) { --x: 112px; --y: 102px; }
+    .sparkles i:nth-child(7) { --x: 18px; --y: 145px; }
+    .sparkles i:nth-child(8) { --x: -105px; --y: 116px; }
+    .sparkles i:nth-child(9) { --x: -145px; --y: -24px; }
+
+    .progress-pill {
+      position: absolute;
+      z-index: 15;
+      top: 84.35%;
+      left: 50%;
+      display: none;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 11px;
+      border: 1px solid rgba(40, 30, 35, .09);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .94);
+      box-shadow: 0 7px 20px rgba(43, 29, 36, .12);
+      opacity: 0;
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+
+    .progress-pill span {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #dce0e5;
+    }
+
+    .progress-pill span:first-child { background: var(--pink); }
+    .progress-pill span:nth-child(2) { width: 7px; }
+
+    /* 공통 최종 상태 */
+    .phone.unlocked .active-cta { animation: ctaIn .4s ease-out both; }
+
+    /* 1안: 잠금 자체가 열리는 모션 */
+    .phone.motion-lock.unlocking .unlock-cover {
+      animation: unlockBadgeIn .42s cubic-bezier(.2, .9, .22, 1.32) both;
+    }
+
+    .phone.motion-lock.unlocking .unlock-icon {
+      animation: ringPulse .58s .12s ease-out both;
+    }
+
+    .phone.motion-lock.unlocking .lock-shape::before {
+      animation: shackleOpen .34s .25s ease-out forwards;
+    }
+
+    .phone.motion-lock.unlocking .card-outline {
+      animation: outlineGlow .9s .32s ease-out both;
+    }
+
+    .phone.motion-lock.unlocking .sparkles i {
+      animation: burst .78s .38s ease-out both;
+    }
+
+    .phone.motion-lock.unlocked .unlock-cover {
+      opacity: 1;
+      transform: scale(1);
+      background: linear-gradient(135deg, rgba(255, 79, 135, .94), rgba(142, 101, 255, .94));
+    }
+
+    .phone.motion-lock.unlocked .card-outline { opacity: 1; box-shadow: 0 0 30px rgba(255, 79, 135, .35); }
+
+    /* 2안: 카드 테두리 전체가 살아나는 모션 */
+    .phone.motion-card.unlocking .card-outline {
+      opacity: 1;
+      animation: cardBreath 1.05s ease-in-out both;
+    }
+
+    .phone.motion-card.unlocking .shot-stage-two {
+      animation: stageCardPush .72s .16s cubic-bezier(.2, .86, .24, 1.12) both;
+    }
+
+    .phone.motion-card.unlocking .unlock-cover {
+      animation: badgeToToast .78s .32s ease-out both;
+    }
+
+    .phone.motion-card.unlocking .unlock-toast {
+      animation: toastIn .45s .92s ease-out both;
+    }
+
+    .phone.motion-card.unlocked .card-outline { opacity: 1; box-shadow: 0 0 24px rgba(255, 79, 135, .28); }
+    .phone.motion-card.unlocked .unlock-toast { opacity: 1; transform: translate(-50%, 0); }
+
+    /* 3안: 캐러셀이 다음 카드로 직접 이동하는 모션 */
+    .phone.motion-carousel.show-stage-one .progress-pill { opacity: 1; }
+    .phone.motion-carousel.carousel-moving .shot-stage-one { opacity: 1; transform: none; }
+    .phone.motion-carousel.carousel-moving .shot-stage-two { opacity: 0; transform: translateX(22%); }
+
+    .phone.motion-carousel.unlocking .progress-pill {
+      opacity: 1;
+      animation: progressAdvance .62s ease-out both;
+    }
+
+    .phone.motion-carousel.unlocking .unlock-cover {
+      animation: quickUnlock .54s .38s cubic-bezier(.2, .88, .25, 1.24) both;
+    }
+
+    .phone.motion-carousel.unlocking .unlock-toast {
+      animation: toastIn .42s .72s ease-out both;
+    }
+
+    .phone.motion-carousel.unlocking .burst-flash {
+      animation: impactBurst .72s ease-out both;
+    }
+
+    .phone.motion-carousel.unlocking .sparkles i {
+      animation: burst .88s .05s ease-out both;
+    }
+
+    .phone.motion-carousel.unlocking .card-outline {
+      animation: outlineGlow .82s .18s ease-out both;
+    }
+
+    .phone.motion-carousel.unlocked .progress-pill { opacity: 1; }
+    .phone.motion-carousel.unlocked .progress-pill span:nth-child(2) { width: 22px; background: var(--pink); }
+    .phone.motion-carousel.unlocked .unlock-cover { opacity: 1; transform: scale(1); background: rgba(24, 19, 22, .86); }
+    .phone.motion-carousel.unlocked .unlock-toast { opacity: 1; transform: translate(-50%, 0); }
+    .phone.motion-carousel.unlocked .card-outline { opacity: 1; box-shadow: 0 0 24px rgba(255, 79, 135, .28); }
+
+    @keyframes softFlash { 0%, 100% { opacity: 0; } 45% { opacity: .38; } }
+    @keyframes ctaIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    @keyframes unlockBadgeIn { from { opacity: 0; transform: scale(.68); } to { opacity: 1; transform: scale(1); background: linear-gradient(135deg, rgba(255, 79, 135, .94), rgba(142, 101, 255, .94)); } }
+    @keyframes ringPulse { 0% { transform: scale(.72); box-shadow: 0 0 0 0 rgba(255, 255, 255, .7); } 60% { transform: scale(1.18); box-shadow: 0 0 0 15px rgba(255, 255, 255, 0); } 100% { transform: scale(1); } }
+    @keyframes shackleOpen { to { transform: translate(4px, -2px) rotate(29deg); } }
+    @keyframes outlineGlow { 0% { opacity: 0; box-shadow: 0 0 0 rgba(255, 79, 135, 0); } 35% { opacity: 1; box-shadow: 0 0 42px rgba(255, 79, 135, .62); } 100% { opacity: 1; box-shadow: 0 0 24px rgba(255, 79, 135, .3); } }
+    @keyframes burst { 0% { opacity: 0; transform: translate(0, 0) scale(.2); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(1); } }
+    @keyframes cardBreath { 0% { opacity: 0; transform: scale(.98); } 40% { opacity: 1; transform: scale(1.025); box-shadow: 0 0 42px rgba(255, 79, 135, .54); } 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 24px rgba(255, 79, 135, .28); } }
+    @keyframes stageCardPush { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.018); } }
+    @keyframes badgeToToast { 0% { opacity: 0; transform: scale(.82); } 45% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.72) translateY(-80px); } }
+    @keyframes toastIn { from { opacity: 0; transform: translate(-50%, -12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+    @keyframes progressAdvance { 0% { transform: translateX(-50%) scale(.94); } 55% { transform: translateX(-50%) scale(1.08); box-shadow: 0 0 22px rgba(255, 79, 135, .25); } 100% { transform: translateX(-50%) scale(1); } }
+    @keyframes quickUnlock { from { opacity: 0; transform: scale(.75); } to { opacity: 1; transform: scale(1); } }
+    @keyframes carouselOut { from { transform: translateX(0) scale(1); opacity: 1; } to { transform: translateX(-102%) scale(.9); opacity: .72; } }
+    @keyframes carouselIn { from { transform: translateX(102%) scale(.9); opacity: .72; } to { transform: translateX(0) scale(1); opacity: 1; } }
+    @keyframes clearCardPulse {
+      0% { opacity: 0; box-shadow: 0 0 0 0 rgba(255, 79, 135, 0); }
+      18% { opacity: 1; box-shadow: 0 0 48px 14px rgba(255, 79, 135, .48); }
+      66% { opacity: .9; box-shadow: 0 0 26px 5px rgba(255, 79, 135, .28); }
+      100% { opacity: 0; box-shadow: 0 0 0 0 rgba(255, 79, 135, 0); }
+    }
+    @keyframes clearEffectHold { 0%, 100% { opacity: 0; } 10%, 76% { opacity: 1; } }
+    @keyframes clearBadgePop {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(.35) rotate(-10deg); }
+      22% { opacity: 1; transform: translate(-50%, -50%) scale(1.12) rotate(2deg); }
+      34%, 72% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0); }
+      100% { opacity: 0; transform: translate(-50%, -58%) scale(.92); }
+    }
+    @keyframes clearRings {
+      0% { opacity: 0; transform: scale(.2); }
+      20% { opacity: 1; }
+      100% { opacity: 0; transform: scale(1.35); }
+    }
+    @keyframes clearConfetti {
+      0% { opacity: 0; transform: translate(0, 0) scale(.2) rotate(0); }
+      16% { opacity: 1; }
+      100% { opacity: 0; transform: translate(var(--cx), var(--cy)) scale(1) rotate(var(--cr)); }
+    }
+    @keyframes impactBurst {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(.18); }
+      14% { opacity: 1; }
+      55% { opacity: .95; transform: translate(-50%, -50%) scale(1.8); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(3.1); }
+    }
+    @keyframes successHeartFly {
+      0% { opacity: 0; transform: translate(-50%, -50%) rotate(-45deg) scale(.2); }
+      16% { opacity: 1; transform: translate(-50%, -50%) rotate(-45deg) scale(1.25); }
+      34% { opacity: 1; transform: translate(-50%, -50%) rotate(-45deg) scale(1); }
+      100% { opacity: 0; transform: translate(calc(-50% + 180px), calc(-50% - 320px)) rotate(-45deg) scale(.35); }
+    }
+    @keyframes successFlyer {
+      0% { opacity: 0; transform: translate(0, 0) rotate(-45deg) scale(.4); }
+      14% { opacity: 1; transform: translate(0, 0) rotate(-45deg) scale(1.05); }
+      58% { opacity: .9; }
+      100% { opacity: 0; transform: translate(var(--drift), var(--rise)) rotate(calc(-45deg + var(--rotate))) scale(1.15); }
+    }
+    @keyframes videoSweepIn {
+      0% { opacity: 0; clip-path: circle(0% at 50% 46%); transform: translateY(22px) scale(.92); }
+      28% { opacity: 1; }
+      72% { clip-path: circle(80% at 50% 46%); }
+      100% { opacity: 1; clip-path: inset(0 round 8.5%); transform: translateY(0) scale(1); }
+    }
+
+    .panel {
+      position: sticky;
+      top: 24px;
+      padding: clamp(20px, 3vw, 30px);
+      border: 1px solid rgba(43, 29, 36, .08);
+      border-radius: 28px;
+      background: rgba(255, 255, 255, .8);
+      box-shadow: 0 22px 55px rgba(42, 27, 35, .08);
+      backdrop-filter: blur(18px);
+    }
+
+    .panel-kicker {
+      margin: 0 0 6px;
+      color: var(--pink-deep);
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: .14em;
+    }
+
+    .panel h2 {
+      margin: 0;
+      font-size: 26px;
+      letter-spacing: -.04em;
+    }
+
+    .panel-desc {
+      min-height: 64px;
+      margin: 10px 0 20px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.62;
+      word-break: keep-all;
+    }
+
+    .variants {
+      display: grid;
+      gap: 8px;
+    }
+
+    .variant {
+      display: grid;
+      grid-template-columns: 34px 1fr auto;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      min-height: 62px;
+      padding: 9px 11px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      color: #665a61;
+      background: white;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color .2s, background .2s, transform .2s;
+    }
+
+    .variant:hover { transform: translateY(-1px); }
+
+    .variant.active {
+      color: var(--ink);
+      border-color: rgba(255, 79, 135, .48);
+      background: #fff5f8;
+      box-shadow: 0 7px 18px rgba(255, 79, 135, .09);
+    }
+
+    .variant-num {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      color: #8f838a;
+      background: #f1edf0;
+      font-size: 11px;
+      font-weight: 900;
+    }
+
+    .variant.active .variant-num { color: white; background: var(--pink); }
+    .variant b { display: block; font-size: 13px; }
+    .variant small { display: block; margin-top: 3px; color: #92868d; font-size: 10px; }
+
+    .recommend {
+      padding: 5px 7px;
+      border-radius: 999px;
+      color: var(--pink-deep);
+      background: #ffe5ee;
+      font-size: 9px;
+      font-weight: 900;
+    }
+
+    .timeline {
+      margin: 21px 0 0;
+      padding: 0;
+      list-style: none;
+      border-top: 1px solid var(--line);
+    }
+
+    .timeline li {
+      display: grid;
+      grid-template-columns: 36px 1fr;
+      gap: 8px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+      color: #71666c;
+      font-size: 11px;
+      line-height: 1.45;
+    }
+
+    .timeline time {
+      color: var(--pink-deep);
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: .04em;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      margin-top: 19px;
+    }
+
+    .play,
+    .reset {
+      min-height: 46px;
+      border: 0;
+      border-radius: 999px;
+      cursor: pointer;
+      font-weight: 850;
+    }
+
+    .play {
+      color: white;
+      background: var(--pink);
+      box-shadow: 0 9px 22px rgba(255, 79, 135, .28);
+    }
+
+    .reset {
+      padding: 0 16px;
+      color: #61565c;
+      border: 1px solid var(--line);
+      background: white;
+    }
+
+    .hint {
+      margin: 11px 0 0;
+      color: #9a8f95;
+      font-size: 10px;
+      line-height: 1.5;
+      text-align: center;
+    }
+
+    @media (max-width: 820px) {
+      .workspace { grid-template-columns: minmax(300px, 440px); }
+      .panel { position: static; }
+    }
+
+    @media (max-width: 520px) {
+      .page { width: calc(100% - 20px); padding-top: 24px; }
+      .hero { display: block; }
+      .workspace { gap: 20px; }
+      .phone { border-width: 5px; border-radius: 38px; }
+      .panel { padding: 18px; border-radius: 22px; }
+      .sparkles i:nth-child(1) { --x: -94px; --y: -135px; }
+      .sparkles i:nth-child(2) { --x: -52px; --y: -160px; }
+      .sparkles i:nth-child(3) { --x: 12px; --y: -155px; }
+      .sparkles i:nth-child(4) { --x: 82px; --y: -118px; }
+      .sparkles i:nth-child(5) { --x: 104px; --y: -40px; }
+      .sparkles i:nth-child(6) { --x: 80px; --y: 78px; }
+      .sparkles i:nth-child(7) { --x: 12px; --y: 102px; }
+      .sparkles i:nth-child(8) { --x: -78px; --y: 82px; }
+      .sparkles i:nth-child(9) { --x: -105px; --y: -20px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <div>
+        <p class="eyebrow">ACTUAL SCREEN · MOTION REVIEW</p>
+        <h1>실제 화면에서 보는 해금 모션</h1>
+        <p class="lede">현재 iOS 성공 결과와 스테이지 선택 화면을 그대로 사용했습니다. 아래 모션은 새 화면을 하나 더 띄우는 게 아니라, 기존 캐러셀 안에서 잠긴 다음 카드가 열리는 방식입니다.</p>
+      </div>
+    </header>
+
+    <div class="flow"><b>자동 동선</b><i></i><span>미션 성공</span><i></i><span>완료 카드 CLEAR</span><i></i><span>다음 카드로 이동</span><i></i><span>다음 스테이지 해금</span></div>
+
+    <section class="workspace">
+      <div class="device-column">
+        <div class="device-label"><span>iPhone 17 Pro Max · 현재 앱 화면</span><span class="live">모션 시안</span></div>
+        <div class="phone at-result idle motion-carousel" id="phone">
+          <img class="shot shot-result" src="assets/stage-unlock/call-success.png" alt="현재 미션 성공 결과 화면">
+          <img class="shot shot-stage-one" src="assets/stage-unlock/stage-1-selected.png" alt="현재 1단계 선택 화면">
+          <img class="shot shot-stage-two" src="assets/stage-unlock/stage-2-locked.png" alt="현재 잠긴 2단계 화면">
+          <div class="result-actions-mask" aria-hidden="true"></div>
+
+          <div class="carousel-window" aria-hidden="true">
+            <img class="carousel-crop carousel-crop-one" src="assets/stage-unlock/stage-1-selected.png" alt="">
+            <img class="carousel-crop carousel-crop-two" src="assets/stage-unlock/stage-2-locked.png" alt="">
+          </div>
+
+          <div class="clear-card-glow" aria-hidden="true"></div>
+          <div class="stage-clear-effect" aria-hidden="true">
+            <div class="clear-rings"></div>
+            <div class="clear-badge"><span class="check">✓</span><small>STAGE 1</small><strong>CLEAR!</strong></div>
+            <div class="clear-particles"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+
+          <div class="success-burst" aria-hidden="true">
+            <i class="success-heart big"></i>
+            <i class="success-heart flyer" style="--size:15px;--drift:-120px;--rise:-330px;--rotate:-30deg;--duration:1.15s;--delay:.02s"></i>
+            <i class="success-heart flyer" style="--size:20px;--drift:-78px;--rise:-420px;--rotate:42deg;--duration:1.3s;--delay:.08s"></i>
+            <i class="success-heart flyer" style="--size:13px;--drift:-180px;--rise:-285px;--rotate:-50deg;--duration:1.05s;--delay:.14s"></i>
+            <i class="success-heart flyer" style="--size:17px;--drift:-35px;--rise:-490px;--rotate:34deg;--duration:1.4s;--delay:.2s"></i>
+            <i class="success-heart flyer" style="--size:12px;--drift:-145px;--rise:-455px;--rotate:58deg;--duration:1.28s;--delay:.26s"></i>
+            <i class="success-heart flyer" style="--size:18px;--drift:30px;--rise:-370px;--rotate:-38deg;--duration:1.18s;--delay:.32s"></i>
+            <i class="success-heart flyer" style="--size:14px;--drift:-205px;--rise:-390px;--rotate:48deg;--duration:1.36s;--delay:.38s"></i>
+          </div>
+
+          <div class="transition-shade"></div>
+          <div class="card-outline"></div>
+
+          <div class="stage-video-shell">
+            <video id="stageVideo" src="assets/stage-unlock/stage-2-preview.mp4" muted loop playsinline preload="auto"></video>
+            <span class="video-stage-badge">STAGE 2</span>
+            <div class="video-stage-copy"><strong>썸타는 중</strong><span>어떤 이야기인지 보기</span></div>
+          </div>
+
+          <div class="unlock-cover">
+            <div class="unlock-icon"><span class="lock-shape"></span></div>
+            <strong>STAGE 2 해금</strong>
+            <small>새로운 이야기가 열렸어요</small>
+          </div>
+
+          <div class="unlock-toast"><span class="toast-dot"></span><span>STAGE 2가 열렸어요</span></div>
+          <div class="progress-pill"><span></span><span></span><span></span></div>
+          <div class="active-cta"><span class="heart-mark"></span><span>스테이지 도전하기</span></div>
+          <div class="sparkles"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="burst-flash"></div>
+        </div>
+      </div>
+
+      <aside class="panel">
+        <p class="panel-kicker" id="panelKicker">CONCEPT 03 · SELECTED</p>
+        <h2 id="panelTitle">클리어 팡 → 이동 → 해금 팡</h2>
+        <p class="panel-desc" id="panelDesc">성공 화면의 선택 버튼은 없앴습니다. 결과 애니메이션이 끝나면 자동으로 1단계 CLEAR를 보여주고, 그다음 2단계로 이동해 별도의 해금 효과와 대표 영상을 공개합니다.</p>
+
+        <div class="variants">
+          <button class="variant" type="button" data-variant="lock">
+            <span class="variant-num">01</span><span><b>자물쇠 해금</b><small>중앙 잠금 상태의 직접 변화</small></span><span></span>
+          </button>
+          <button class="variant" type="button" data-variant="card">
+            <span class="variant-num">02</span><span><b>카드 활성화</b><small>카드 전체와 테두리에 강조</small></span><span></span>
+          </button>
+          <button class="variant active" type="button" data-variant="carousel">
+            <span class="variant-num">03</span><span><b>CLEAR + 이동 + 해금</b><small>완료와 해금을 두 박자로 분리</small></span><span class="recommend">선택안</span>
+          </button>
+        </div>
+
+        <ol class="timeline" id="timeline">
+          <li><time>0.0s</time><span>현재 미션 성공 하트 애니메이션이 재생됩니다.</span></li>
+          <li><time>1.7s</time><span>버튼 입력 없이 완료한 1단계 카드로 자동 이동합니다.</span></li>
+          <li><time>2.6s</time><span>1단계 카드에서 CLEAR 배지와 파티클이 팡 터집니다.</span></li>
+          <li><time>4.1s</time><span>CLEAR 연출이 끝난 뒤 캐러셀이 2단계로 슬라이딩합니다.</span></li>
+          <li><time>5.2s</time><span>2단계 카드에서 해금 빛과 파티클이 별도로 터집니다.</span></li>
+          <li><time>6.1s</time><span>2단계 대표 영상이 펼쳐져 자동 재생됩니다.</span></li>
+          <li><time>7.0s</time><span>하단 도전 버튼이 활성화됩니다.</span></li>
+        </ol>
+
+        <div class="actions"><button class="play" id="play" type="button">처음부터 모션 재생</button><button class="reset" id="reset" type="button">초기화</button></div>
+        <p class="hint">성공 화면에서는 별도 선택을 받지 않고 전체 흐름이 자동으로 이어집니다.</p>
+      </aside>
+    </section>
+  </main>
+
+  <script>
+    const phone = document.querySelector('#phone');
+    const playButton = document.querySelector('#play');
+    const resetButton = document.querySelector('#reset');
+    const panelKicker = document.querySelector('#panelKicker');
+    const panelTitle = document.querySelector('#panelTitle');
+    const panelDesc = document.querySelector('#panelDesc');
+    const timeline = document.querySelector('#timeline');
+    const stageVideo = document.querySelector('#stageVideo');
+    const variantButtons = [...document.querySelectorAll('[data-variant]')];
+    let variant = 'carousel';
+    let timers = [];
+
+    const variants = {
+      lock: {
+        number: '01',
+        title: '잠금이 직접 풀리는 안',
+        desc: '2단계 카드로 이동한 뒤 중앙 자물쇠가 열리고 카드 테두리와 하단 도전 버튼이 활성화됩니다. 변화 지점이 가장 명확한 안입니다.',
+        steps: [
+          ['0.0s', '실제 성공 결과 애니메이션이 재생됩니다.'],
+          ['2.1s', '입력 없이 스테이지 선택 화면으로 자동 이동합니다.'],
+          ['2.6s', '2단계 카드의 자물쇠가 열리며 핑크 테두리가 켜집니다.'],
+          ['4.2s', '하단 버튼이 ‘스테이지 도전하기’로 활성화됩니다.']
+        ]
+      },
+      card: {
+        number: '02',
+        title: '카드 전체가 활성화되는 안',
+        desc: '잠금 아이콘 하나보다 카드 전체가 앞으로 튀어나오고 테두리가 켜지는 데 집중합니다. 사진과 다음 스테이지 자체가 더 강하게 보입니다.',
+        steps: [
+          ['0.0s', '실제 성공 결과 애니메이션이 재생됩니다.'],
+          ['2.1s', '입력 없이 2단계 카드가 가운데인 선택 화면으로 이동합니다.'],
+          ['2.6s', '카드가 가볍게 앞으로 튀며 테두리가 한 번 크게 빛납니다.'],
+          ['4.6s', '상단 알림과 하단 도전 버튼이 남습니다.']
+        ]
+      },
+      carousel: {
+        number: '03',
+        title: '클리어 팡 → 이동 → 해금 팡',
+        desc: '성공 화면의 선택 버튼은 없앴습니다. 결과 애니메이션이 끝나면 자동으로 1단계 CLEAR를 보여주고, 그다음 2단계로 이동해 별도의 해금 효과와 대표 영상을 공개합니다.',
+        steps: [
+          ['0.0s', '현재 미션 성공 하트 애니메이션이 재생됩니다.'],
+          ['1.7s', '버튼 입력 없이 완료한 1단계 카드로 자동 이동합니다.'],
+          ['2.6s', '1단계 카드에서 CLEAR 배지와 파티클이 팡 터집니다.'],
+          ['4.1s', 'CLEAR 연출이 끝난 뒤 캐러셀이 2단계로 슬라이딩합니다.'],
+          ['5.2s', '2단계 카드에서 해금 빛과 파티클이 별도로 터집니다.'],
+          ['6.1s', '2단계 대표 영상이 펼쳐져 자동 재생됩니다.'],
+          ['7.0s', '하단 도전 버튼이 활성화됩니다.']
+        ]
+      }
+    };
+
+    const later = (callback, delay) => {
+      const timer = window.setTimeout(callback, delay);
+      timers.push(timer);
+    };
+
+    const clearTimers = () => {
+      timers.forEach(window.clearTimeout);
+      timers = [];
+    };
+
+    const reset = () => {
+      clearTimers();
+      stageVideo.pause();
+      stageVideo.currentTime = 0;
+      phone.className = `phone at-result idle motion-${variant}`;
+      void phone.offsetWidth;
+    };
+
+    const play = () => {
+      reset();
+      phone.classList.remove('idle');
+      phone.classList.add('success-playing');
+      later(() => phone.classList.add('switching'), 1650);
+
+      if (variant === 'carousel') {
+        later(() => {
+          phone.className = 'phone show-stage-one motion-carousel';
+        }, 1950);
+        later(() => phone.classList.add('clear-celebrating'), 2550);
+        later(() => {
+          phone.classList.remove('clear-celebrating');
+          phone.classList.add('carousel-moving');
+        }, 4050);
+        later(() => {
+          phone.classList.remove('show-stage-one', 'carousel-moving');
+          phone.classList.add('show-stage-two', 'unlocking');
+        }, 5200);
+        later(() => {
+          phone.classList.add('video-reveal');
+          stageVideo.play().catch(() => {});
+        }, 6050);
+        later(() => {
+          phone.classList.remove('unlocking');
+          phone.classList.add('unlocked');
+        }, 6950);
+        return;
+      }
+
+      later(() => {
+        phone.className = `phone show-stage-two motion-${variant}`;
+      }, 2080);
+      later(() => phone.classList.add('unlocking'), 2640);
+      later(() => {
+        phone.classList.add('video-reveal');
+        stageVideo.play().catch(() => {});
+      }, 3480);
+      later(() => {
+        phone.classList.remove('unlocking');
+        phone.classList.add('unlocked');
+      }, variant === 'card' ? 4550 : 4200);
+    };
+
+    const renderVariant = () => {
+      const data = variants[variant];
+      panelKicker.textContent = `CONCEPT ${data.number}${variant === 'carousel' ? ' · SELECTED' : ''}`;
+      panelTitle.textContent = data.title;
+      panelDesc.textContent = data.desc;
+      timeline.innerHTML = data.steps.map(([time, text]) => `<li><time>${time}</time><span>${text}</span></li>`).join('');
+      variantButtons.forEach((button) => button.classList.toggle('active', button.dataset.variant === variant));
+      reset();
+    };
+
+    variantButtons.forEach((button) => {
+      button.addEventListener('click', () => {
+        variant = button.dataset.variant;
+        renderVariant();
+        later(play, 180);
+      });
+    });
+
+    playButton.addEventListener('click', play);
+    resetButton.addEventListener('click', reset);
+    later(play, 650);
+  </script>
+</body>
+</html>

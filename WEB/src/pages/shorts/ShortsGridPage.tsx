@@ -17,8 +17,9 @@ import './ShortsGridPage.css'
  * (`domain/masonry.ts`). 칸은 1.5px 흰 줄만 두고 딱 붙인다 — 둥근 모서리·테두리·그림자는 실금처럼
  * 보여서 뺐다. 오른쪽 위 배지가 사진인지 영상인지 알린다.
  *
- * 실제 masonry 최하단에 닿으면 다음 장을 받는다. 목록에서는 같은 항목을 반복하지 않는다 —
- * 반복 재생은 플레이어의 역할이고, 목록에서 복제하면 전체 개수와 선택 위치가 헷갈린다.
+ * 실제 masonry 최하단에 닿으면 서버의 다음 장을 먼저 받는다. 서버 목록을 끝까지 받은 뒤에는
+ * iOS 와 같이 현재 전체 목록을 처음부터 한 바퀴 더 붙인다. 같은 칸은 바퀴마다 별도 uid 를 가져
+ * React 가 기존 칸으로 오인하지 않는다.
  *
  * **그리드는 썸네일만 그린다.** 영상을 열면 27편이 동시에 버퍼링을 시작해서 정작 누른 영상이 밀린다.
  */
@@ -38,6 +39,7 @@ export default function ShortsGridPage() {
   const navigate = useNavigate()
   const items = useGlobalShortsStore((state) => state.items)
   const isLoaded = useGlobalShortsStore((state) => state.isLoaded)
+  const isLoading = useGlobalShortsStore((state) => state.isLoading)
   const loadError = useGlobalShortsStore((state) => state.loadError)
   const hasMore = useGlobalShortsStore((state) => state.hasMore)
   const load = useGlobalShortsStore((state) => state.load)
@@ -46,6 +48,7 @@ export default function ShortsGridPage() {
   const authStatus = useAuthStore((state) => state.status)
   const memberId = useAuthStore((state) => state.member?.id ?? null)
 
+  const [cycles, setCycles] = useState(1)
   const [metrics, setMetrics] = useState<GridMetrics>({
     cellWidth: 0,
     columnCount: SHORTS_GRID_COLUMNS,
@@ -54,6 +57,7 @@ export default function ShortsGridPage() {
   })
   const root = useRef<HTMLDivElement | null>(null)
   const tailSentinel = useRef<HTMLDivElement | null>(null)
+  const isExtendingGrid = useRef(false)
 
   const audienceKey = authStatus === 'member' ? `member:${memberId ?? 'unknown'}` : authStatus
   const loadedAudience = useRef<string | null>(null)
@@ -64,6 +68,7 @@ export default function ShortsGridPage() {
     // 그대로 쓰지 않도록 인증 주체가 확정될 때마다 첫 장을 새로 받는다.
     if (loadedAudience.current !== audienceKey) {
       loadedAudience.current = audienceKey
+      setCycles(1)
       void reload()
       return
     }
@@ -88,8 +93,11 @@ export default function ShortsGridPage() {
   }, [])
 
   const tiles = useMemo<LoopedTile[]>(
-    () => items.map((item) => ({ uid: String(item.id), item })),
-    [items],
+    () =>
+      Array.from({ length: cycles }, (_, cycle) =>
+        items.map((item) => ({ uid: `${cycle}-${item.id}`, item })),
+      ).flat(),
+    [cycles, items],
   )
 
   const layout = useMemo(
@@ -107,19 +115,29 @@ export default function ShortsGridPage() {
     [metrics, tiles],
   )
 
-  // masonry 전체의 실제 바닥에 닿으면 다음 장을 받는다.
+  // masonry 전체의 실제 바닥에 닿으면 다음 장을 받는다. 서버의 마지막 장까지 받은
+  // 뒤에만 첫 쇼츠부터 다시 이어 붙인다(iOS `extendGridIfNearEnd`와 같은 순서).
   useEffect(() => {
     const node = tailSentinel.current
+    const tileCount = tiles.length
     // 새 페이지가 붙을 때 감지기를 다시 걸어, 화면보다 목록이 짧아 감지점이 계속
-    // 보이는 경우에도 다음 커서를 이어 받는다.
-    if (!node || !hasMore || items.length === 0) return
+    // 보이는 경우에도 다음 커서 또는 다음 반복 바퀴를 이어 붙인다.
+    if (!node || tileCount === 0) return
     const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return
-      void loadMore()
+      if (!entries.some((entry) => entry.isIntersecting) || isExtendingGrid.current) return
+      isExtendingGrid.current = true
+      if (hasMore) {
+        void loadMore().finally(() => {
+          isExtendingGrid.current = false
+        })
+      } else {
+        setCycles((value) => value + 1)
+        isExtendingGrid.current = false
+      }
     })
     observer.observe(node)
     return () => observer.disconnect()
-  }, [hasMore, items.length, loadMore])
+  }, [hasMore, loadMore, tiles.length])
 
   return (
     <div className="shorts-grid">
@@ -165,14 +183,29 @@ export default function ShortsGridPage() {
           ))}
       </div>
 
-      {/* 데이터 순서상의 마지막 카드는 masonry에서 실제 최하단이 아닐 수 있다. */}
-      <div ref={tailSentinel} className="shorts-grid__sentinel" aria-hidden="true" />
+      {/* 데이터 순서상의 마지막 카드는 masonry에서 실제 최하단이 아닐 수 있다.
+          다음 장을 기다릴 때는 이 자리가 iOS의 당겨진 바닥처럼 열리며 진행 상태를 보여 준다. */}
+      <div
+        ref={tailSentinel}
+        className={`shorts-grid__sentinel${isLoaded && items.length > 0 && isLoading ? ' shorts-grid__sentinel--loading' : ''}`}
+        aria-live="polite"
+      >
+        {isLoaded && items.length > 0 && isLoading && (
+          <>
+            <div className="spinner" aria-hidden="true" />
+            <span>쇼츠를 불러오는 중</span>
+          </>
+        )}
+        {isLoaded && items.length > 0 && !isLoading && hasMore && loadError && (
+          <button type="button" onClick={() => void loadMore()}>다시 불러오기</button>
+        )}
+      </div>
 
       {!isLoaded && <div className="spinner spinner--page" />}
       {isLoaded && items.length === 0 && loadError && (
         <div className="shorts-grid__empty" role="alert">
           <p>{loadError}</p>
-          <button type="button" onClick={() => void reload()}>다시 시도</button>
+          <button type="button" onClick={() => { setCycles(1); void reload() }}>다시 시도</button>
         </div>
       )}
       {isLoaded && items.length === 0 && !loadError && <p className="shorts-grid__empty">아직 올라온 숏츠가 없어요</p>}

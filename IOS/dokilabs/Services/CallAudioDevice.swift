@@ -114,6 +114,11 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
         )
         try? session.setPreferredIOBufferDuration(Self.bufferDuration)
         try? session.setActive(true)
+        // 기기/시뮬레이터가 허용하는 경우 입력 게인을 최대로 둔다.
+        // 실제 하드웨어가 고정 게인을 쓰면 아무 변화가 없고, 그 경우에도 안전하게 무시된다.
+        if session.isInputGainSettable {
+            try? session.setInputGain(1.0)
+        }
     }
 
     /// 재생·녹음 중 하나라도 살아 있으면 엔진이 돌아야 한다.

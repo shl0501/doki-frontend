@@ -12,6 +12,10 @@ struct ContentView: View {
     @State private var videoCallReturnScreen: AppScreen = .chat
     /// 이번 통화를 하기로 한 관계 단계.
     @State private var callStage: CallStage?
+    /// 성공한 통화에서 단계 선택으로 돌아올 때만 쓰는 일회성 연출 정보.
+    /// 서버는 이미 다음 단계를 연 뒤라, 완료/해금 순서를 화면에서 재현하려면
+    /// 방금 깬 단계와 새로 열린 단계를 함께 넘겨야 한다.
+    @State private var stageUnlockTransition: StageUnlockTransition?
     /// 이번 통화의 음성 회선. 연결 화면이 먼저 열고 통화 화면이 이어받는다 —
     /// 첫 마디를 소리로 들으려면 `ttsClientId` 가 그 요청에 실려야 하고,
     /// 그러려면 회선이 요청보다 먼저 서 있어야 한다.
@@ -213,9 +217,12 @@ struct ContentView: View {
         case .callStagePicker:
             CallStagePickerView(
                 character: chatRoomCharacter,
+                unlockTransition: stageUnlockTransition,
+                onUnlockAnimationFinished: { stageUnlockTransition = nil },
                 onBack: leaveCallStagePicker,
                 onStart: { stage in beginConnecting(chatRoomCharacter, stage: stage) }
             )
+            .transition(.opacity)
 
         case .callConnecting:
             if let callStage {
@@ -234,6 +241,8 @@ struct ContentView: View {
             } else {
                 CallStagePickerView(
                     character: chatRoomCharacter,
+                    unlockTransition: stageUnlockTransition,
+                    onUnlockAnimationFinished: { stageUnlockTransition = nil },
                     onBack: leaveCallStagePicker,
                     onStart: { stage in beginConnecting(chatRoomCharacter, stage: stage) }
                 )
@@ -247,12 +256,20 @@ struct ContentView: View {
                 onBack: { screen = videoCallReturnScreen },
                 // 통화를 끝내고 가는 길이라, 프로필에서 뒤로 가면 통화가 아니라 원래 화면으로 돌아간다.
                 onProfile: openProfileAfterCall,
-                // 성공 결과에서 다음 통화를 바로 걸지 않는다. 새로 열린 단계와 기존
-                // 단계를 한눈에 확인한 뒤 사용자가 직접 고르도록 단계 선택으로 돌려보낸다.
-                onNextStage: { _ in
+                // 성공 결과 애니메이션이 끝나면 버튼 입력 없이 단계 선택으로 돌아간다.
+                // 방금 깬 카드의 CLEAR와 다음 카드의 해금을 각각 보여 준 뒤에야
+                // 사용자가 새 단계를 고를 수 있다.
+                onNextStage: { next in
+                    let completed = callStage?.index ?? max(1, next.index - 1)
+                    stageUnlockTransition = StageUnlockTransition(
+                        completedStageIndex: completed,
+                        unlockedStageIndex: next.index
+                    )
                     callStage = nil
                     callVoice = nil
-                    screen = .callStagePicker
+                    withAnimation(.easeInOut(duration: 0.34)) {
+                        screen = .callStagePicker
+                    }
                 }
             )
             // 캐릭터나 단계가 바뀌면 통화 화면을 새로 만든다.
@@ -262,6 +279,7 @@ struct ContentView: View {
             // (callClips == nil 가드), 2단계로 통화하고 나온 뒤 1단계로 들어가면
             // 이전 단계의 클립이 계속 재생된다.
             .id("call-\(chatRoomCharacter.id)-\(callStage?.index ?? 0)")
+            .transition(.opacity)
         }
     }
 
@@ -346,6 +364,7 @@ struct ContentView: View {
         chatRoomCharacter = character
         callStageReturnScreen = sourceScreen
         callStage = nil
+        stageUnlockTransition = nil
 
         // 여자친구는 단계를 고르지 않는다.
         //

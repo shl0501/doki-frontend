@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { memberApi } from '../../api/memberApi'
 import type { MemberMe } from '../../api/types'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Sheet } from '../../components/Sheet'
 import { useAuthStore } from '../../stores/authStore'
+import { locationPath } from '../../domain/navigation'
 import { ProfileEditSheet } from './ProfileEditSheet'
 import './SettingsSheets.css'
 
@@ -29,6 +30,7 @@ function genderLabel(gender: string): string {
 
 export function AccountSettingsSheet({ open, onClose }: AccountSettingsSheetProps) {
   const navigate = useNavigate()
+  const location = useLocation()
   const status = useAuthStore((state) => state.status)
   const member = useAuthStore((state) => state.member)
   const signOut = useAuthStore((state) => state.signOut)
@@ -56,7 +58,10 @@ export function AccountSettingsSheet({ open, onClose }: AccountSettingsSheetProp
 
   const onSignOut = () => {
     signOut()
-    navigate('/login', { replace: true })
+    navigate('/login', {
+      replace: true,
+      state: isGuest ? { from: locationPath(location) } : undefined,
+    })
   }
 
   const onDelete = async () => {

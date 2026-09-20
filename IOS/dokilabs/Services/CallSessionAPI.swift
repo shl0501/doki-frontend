@@ -99,14 +99,14 @@ enum CallSessionAPI {
         await GuestSession.ensure()
 
         let encodedBody = try JSONSerialization.data(withJSONObject: body)
-        var (data, statusCode) = try await rawPost(path: path, body: encodedBody)
+        var (data, statusCode, requestToken) = try await rawPost(path: path, body: encodedBody)
 
         // 다른 API 는 이미 만료 토큰을 한 번 갱신해 재시도한다. 통화 시작만 이 처리가
         // 빠져 있어, 앱을 오래 켜 둔 시뮬레이터에서는 서버가 정상이어도 매번 401 뒤
         // "통화를 시작하지 못했어요"만 떴다.
         if statusCode == 401 {
-            await GuestSession.refresh()
-            (data, statusCode) = try await rawPost(path: path, body: encodedBody)
+            await GuestSession.refresh(ifCurrentTokenIs: requestToken)
+            (data, statusCode, requestToken) = try await rawPost(path: path, body: encodedBody)
         }
 
         // 게스트가 체험 분량을 다 썼다. 다른 실패와 섞으면 "통화가 안 된다"로 보이고,
@@ -123,7 +123,7 @@ enum CallSessionAPI {
         return try JSONDecoder().decode(T.self, from: data)
     }
 
-    private static func rawPost(path: String, body: Data) async throws -> (Data, Int) {
+    private static func rawPost(path: String, body: Data) async throws -> (Data, Int, String?) {
         var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: path))
         request.httpMethod = "POST"
         // 통화 종료는 chat-svc 정산(4축 평가)을 동기로 기다린다. 실측 15.7초가 나와
@@ -133,7 +133,8 @@ enum CallSessionAPI {
         // 서버의 `CHAT_SVC_TURN_TIMEOUT_SECONDS` 가 45초라 그보다 넉넉히 잡는다.
         request.timeoutInterval = 60
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let token = TokenStore.accessToken {
+        let requestToken = TokenStore.accessToken
+        if let token = requestToken {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         request.httpBody = body
@@ -143,7 +144,7 @@ enum CallSessionAPI {
             throw URLError(.badServerResponse)
         }
         AuthLog.info("Call session POST | path=\(path) status=\(http.statusCode)")
-        return (data, http.statusCode)
+        return (data, http.statusCode, requestToken)
     }
 
     private static func serverMessage(from data: Data, statusCode: Int) -> String {

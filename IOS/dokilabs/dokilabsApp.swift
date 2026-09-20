@@ -72,8 +72,12 @@ private struct AppRootView: View {
     var body: some View {
         Group {
             #if DEBUG
-            if debugScreen == "call-stage-success" {
+            if debugScreen == "call-confession-success" {
+                DebugCallConfessionSuccessScreen()
+            } else if debugScreen == "call-stage-success" {
                 DebugCallStageSuccessScreen()
+            } else if debugScreen == "call-final-stage-success" {
+                DebugFinalStageSuccessScreen()
             } else if debugScreen == "stage-unlock-concepts" {
                 DebugStageUnlockConceptsScreen()
             } else if debugScreen == "relationship-stage" {
@@ -98,6 +102,11 @@ private struct AppRootView: View {
         .task {
             #if DEBUG
             guard debugScreen == nil else { return }
+            // 시뮬레이터에서 인증 저장소를 앱 단위로 복구할 때만 사용하는 명시적 훅.
+            // 일반 실행과 Release 빌드에서는 절대 동작하지 않는다.
+            if ProcessInfo.processInfo.environment["DOKILABS_RESET_SESSION"] == "1" {
+                authManager.signOut()
+            }
             #endif
             // 부트스트랩과 서버 동의 조회 순서를 고정한다. 서로 다른 .task 에 두면
             // 조회가 먼저 끝나 기존 로그인 세션이 영원히 로딩 상태로 남을 수 있다.

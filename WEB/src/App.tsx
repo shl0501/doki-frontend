@@ -124,7 +124,13 @@ function AuthGate() {
 
   if (status === 'booting') return <ScreenFallback />
   if (status === 'signedOut') {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: `${location.pathname}${location.search}${location.hash}` }}
+      />
+    )
   }
   if (status === 'member' && member && !consentHydrated) return <ScreenFallback />
   if (status === 'member' && member && requiresConsent(member.id, isNewUser)) {

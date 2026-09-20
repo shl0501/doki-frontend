@@ -5,6 +5,7 @@ import com.dokilabs.android.data.CallActionItem
 import com.dokilabs.android.data.CallOutcome
 import com.dokilabs.android.data.ChatMessage
 import com.dokilabs.android.data.CallStage
+import com.dokilabs.android.data.CreditHistoryItem
 import com.dokilabs.android.data.ChatPhoto
 import com.dokilabs.android.data.MessageKind
 import com.dokilabs.android.data.ChatRow
@@ -273,6 +274,27 @@ class DokiRepository(
                 gender = row.optStringOrNull("gender"),
             )
         }
+    }
+
+    /** 서버가 기록한 크레딧 충전·사용 내역. 결제 화면과 별개로 읽기 전용으로 제공한다. */
+    suspend fun loadCreditHistory(): List<CreditHistoryItem> = withContext(Dispatchers.IO) {
+        ensureGuestSession()
+        runApi("credit history") {
+            val rows = JSONObject(client.get("/api/v1/members/me/payments"))
+                .optJSONArray("items").orEmpty()
+            (0 until rows.length()).mapNotNull { index ->
+                val row = rows.optJSONObject(index) ?: return@mapNotNull null
+                CreditHistoryItem(
+                    id = row.optInt("id", index),
+                    transactionType = row.optStringOrNull("transaction_type"),
+                    changeAmount = if (row.has("change_amount") && !row.isNull("change_amount")) row.optInt("change_amount") else null,
+                    paidAmount = if (row.has("paid_amount") && !row.isNull("paid_amount")) row.optInt("paid_amount") else null,
+                    freeAmount = if (row.has("free_amount") && !row.isNull("free_amount")) row.optInt("free_amount") else null,
+                    createdAt = row.optString("created_at"),
+                    expiresAt = row.optStringOrNull("expires_at"),
+                )
+            }
+        }.orEmpty()
     }
 
     suspend fun updateMemberProfile(

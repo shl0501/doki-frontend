@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useBeforeUnload, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { GuestGate } from '../../components/GuestGate'
 import { Icon } from '../../components/Icon'
@@ -51,8 +51,8 @@ import './VideoCallPage.css'
  *  단계를 바로 잇기 위해서다. 새로고침으로 히스토리가 비었으면 픽커(직행이면 채팅)로 replace.
  *
  *  결과가 나오기 전의 나가기는 한 번 묻는다 — 도전권은 들어온 순간 이미 나갔다(iOS bb517df). 나가면
- *  서버에도 판을 닫으라고 알린다(`abandon`, iOS aa36697). 브라우저 뒤로가기(popstate)는 확인창을
- *  못 태운다 — README "웹이라서 다른 것".
+ *  서버에도 판을 닫으라고 알린다(`abandon`, iOS aa36697). 라우터 blocker가 화면 버튼뿐 아니라
+ *  브라우저 뒤로가기(POP)도 같은 확인창으로 모은다. 새로고침·탭 닫기는 브라우저 기본 경고를 쓴다.
  */
 type GuestBlock = { kind: 'calls'; limit: number } | { kind: 'turns'; limit: number }
 
@@ -158,6 +158,28 @@ export default function VideoCallPage() {
   const openedOpening = useRef(false)
   const inputRef = useRef('')
   const dictatingRef = useRef(false)
+  const allowNavigation = useRef(false)
+
+  const blocker = useBlocker(
+    useCallback(
+      ({ currentLocation, nextLocation }) =>
+        !allowNavigation.current &&
+        result === null &&
+        (`${currentLocation.pathname}${currentLocation.search}` !==
+          `${nextLocation.pathname}${nextLocation.search}`),
+      [result],
+    ),
+  )
+
+  // SPA 경로 이동은 blocker가 맡고, 문서 자체가 사라지는 새로고침·탭 닫기는 브라우저 경고를 쓴다.
+  useBeforeUnload(
+    useCallback((event) => {
+      if (resultRef.current !== null || callId.current === null) return
+      event.preventDefault()
+      event.returnValue = ''
+    }, []),
+    { capture: true },
+  )
 
   const maxTurns = turnLimit(remoteConfig.int)
   const guestLimit = guestTurnLimit(remoteConfig.int)
@@ -168,8 +190,29 @@ export default function VideoCallPage() {
    */
   const leaveWithoutSettling = useCallback(() => {
     if (callId.current !== null) callApi.abandon(callId.current)
+    if (blocker.state === 'blocked') {
+      blocker.proceed()
+      return
+    }
+    allowNavigation.current = true
     goBackFromCall()
-  }, [goBackFromCall])
+  }, [blocker, goBackFromCall])
+
+  const leaveForLogin = useCallback(() => {
+    if (callId.current !== null) callApi.abandon(callId.current)
+    allowNavigation.current = true
+    useAuthStore.getState().signOut()
+    navigate('/login', {
+      replace: true,
+      state: { from: `/call/${characterId}/stage` },
+    })
+  }, [characterId, navigate])
+
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    if (isGirlfriend) leaveWithoutSettling()
+    else setShowLeaveConfirm(true)
+  }, [blocker.state, isGirlfriend, leaveWithoutSettling])
 
   useEffect(() => {
     resultRef.current = result
@@ -1053,7 +1096,14 @@ export default function VideoCallPage() {
         title="통화를 끝낼까요?"
         message={'지금 나가면 이번 도전은 여기서 끝나고, 쓴 도전은 돌아오지 않아요.\n이어서 하려면 처음부터 다시 도전해야 해요.'}
         actions={[
-          { label: '취소', cancel: true, onClick: () => setShowLeaveConfirm(false) },
+          {
+            label: '취소',
+            cancel: true,
+            onClick: () => {
+              setShowLeaveConfirm(false)
+              if (blocker.state === 'blocked') blocker.reset()
+            },
+          },
           {
             label: '나가기',
             destructive: true,
@@ -1080,10 +1130,7 @@ export default function VideoCallPage() {
         actions={[
           {
             label: '로그인하러 가기',
-            onClick: () => {
-              useAuthStore.getState().signOut()
-              navigate('/login', { replace: true })
-            },
+            onClick: leaveForLogin,
           },
           { label: '나중에', cancel: true, onClick: () => setShowGuestConfess(false) },
         ]}
@@ -1119,6 +1166,7 @@ export default function VideoCallPage() {
               ? `게스트는 ${guestBlock.limit}번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요.`
               : '로그인하면 이어서 대화하고 고백할 수 있어요.'
           }
+          onLogin={leaveForLogin}
           secondary={{
             label: '돌아가기',
             onClick: () => {

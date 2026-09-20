@@ -1,6 +1,7 @@
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from './Icon'
 import { useAuthStore } from '../stores/authStore'
+import { locationPath } from '../domain/navigation'
 import { APP_NAVIGATION_ITEMS, isNavigationItemActive } from './appNavigation'
 import { ThemeToggle } from './ThemeToggle'
 import './DesktopSidebar.css'
@@ -20,7 +21,8 @@ import './DesktopSidebar.css'
  */
 export function DesktopSidebar({ onNavigate }: { onNavigate?: (path: string) => void } = {}) {
   const routerNavigate = useNavigate()
-  const { pathname } = useLocation()
+  const location = useLocation()
+  const { pathname } = location
   const status = useAuthStore((state) => state.status)
   const member = useAuthStore((state) => state.member)
   const signOut = useAuthStore((state) => state.signOut)
@@ -53,7 +55,10 @@ export function DesktopSidebar({ onNavigate }: { onNavigate?: (path: string) => 
               className="sidebar__item"
               aria-current={active ? 'page' : undefined}
               style={active && item.accent ? { color: item.accent } : undefined}
-              onClick={() => navigate(item.path)}
+              onClick={() => {
+                // 랜딩은 활성 홈 탭을 자체 스크롤 동작으로 쓰므로 주입된 핸들러는 호출한다.
+                if (!active || onNavigate) navigate(item.path)
+              }}
             >
               <Icon name={item.icon} size={22} />
               <span>{item.title}</span>
@@ -93,7 +98,10 @@ export function DesktopSidebar({ onNavigate }: { onNavigate?: (path: string) => 
               className="sidebar__login"
               onClick={() => {
                 signOut()
-                routerNavigate('/login', { replace: true })
+                routerNavigate('/login', {
+                  replace: true,
+                  state: { from: locationPath(location) },
+                })
               }}
             >
               로그인

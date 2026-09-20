@@ -302,6 +302,12 @@ final class RemotePlayerContainerView: UIView {
         if sourceURL != videoURL {
             sourceURL = videoURL
             currentURL = resolved
+            // AVPlayerLooper 는 내부적으로 다음 아이템을 메인 큐에 비동기로 넣는다.
+            // 참조만 nil 로 만든 뒤 곧바로 큐를 비우고 새 루퍼를 만들면, 이전 루퍼의
+            // 예약 작업이 뒤늦게 같은 큐에 아이템을 넣으면서 AVFoundation 예외로 앱이
+            // 종료된다. 반복을 먼저 명시적으로 끊은 뒤 큐를 교체한다.
+            player.pause()
+            playerLooper?.disableLooping()
             playerLooper = nil
             if let loopObserver {
                 NotificationCenter.default.removeObserver(loopObserver)
@@ -439,6 +445,8 @@ final class RemotePlayerContainerView: UIView {
     }
 
     deinit {
+        player.pause()
+        playerLooper?.disableLooping()
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         if let loopObserver { NotificationCenter.default.removeObserver(loopObserver) }
         sizeObservation?.invalidate()

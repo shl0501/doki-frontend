@@ -17,6 +17,7 @@ struct SettingsView: View {
     @State private var creditBalance = 0
     @State private var me: MemberMe?
     @State private var showRecharge = false
+    @State private var showPaymentHistory = false
     /// 고객문의. 설정 상세의 「고객센터」와 같은 화면을 연다 — 두 자리가 같은 일을
     /// 하는데 한쪽만 열리면 눌러 본 사람은 고장으로 읽는다.
     @State private var showSupport = false
@@ -151,6 +152,9 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showRecharge) {
             rechargeSheet
+        }
+        .sheet(isPresented: $showPaymentHistory) {
+            PaymentHistoryView()
         }
     }
 
@@ -760,6 +764,8 @@ struct SettingsView: View {
                 authManager.signOut()
             } else if item.title == "고객문의" {
                 showSupport = true
+            } else if item.title == "결제 내역" {
+                showPaymentHistory = true
             }
         } label: {
             HStack(spacing: 14) {

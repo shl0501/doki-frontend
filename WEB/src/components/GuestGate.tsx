@@ -1,5 +1,6 @@
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from './Icon'
+import { locationPath } from '../domain/navigation'
 import { useAuthStore } from '../stores/authStore'
 import './GuestGate.css'
 
@@ -24,6 +25,7 @@ interface GuestGateProps {
 
 export function GuestGate({ variant, title, body, onLogin, secondary }: GuestGateProps) {
   const navigate = useNavigate()
+  const location = useLocation()
   const signOut = useAuthStore((state) => state.signOut)
 
   const login = () => {
@@ -33,7 +35,10 @@ export function GuestGate({ variant, title, body, onLogin, secondary }: GuestGat
     }
     // 게스트 세션을 접으면 앱이 로그인 화면으로 돌아간다.
     signOut()
-    navigate('/login', { replace: true })
+    navigate('/login', {
+      replace: true,
+      state: { from: locationPath(location) },
+    })
   }
 
   return (
