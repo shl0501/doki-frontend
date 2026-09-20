@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { HeartBurst } from '../components/HeartBurst'
 import { Icon } from '../components/Icon'
 import { missionReward } from '../domain/callMission'
@@ -24,12 +24,11 @@ interface CallResultViewProps {
   /** 서버가 준 결말 영상. null 이면 번들 기본 영상으로 떨어진다. */
   videoUrl: string | null
   characterName: string
+  profilePhotoUrl: string | null
   /** 이번 통화로 통과한 단계. 보상 문구를 여기서 뽑는다. */
   stage: number
-  /** 이어서 갈 단계 이름. 마지막 단계였으면 null 이고, 그러면 넘어가기 버튼도 없다. */
-  nextStageName: string | null
   onRetry: () => void
-  /** 성공했을 때 다음 단계로 통화를 새로 건다. */
+  /** 성공했을 때 CLEAR/UNLOCK 연출을 보여 줄 단계 선택 화면으로 돌아간다. */
   onNextStage: () => void
   /** 실패했을 때 프로필로 보낸다 — 뭘 좋아하는지 읽고 오라는 안내와 짝이다. */
   onProfile: () => void
@@ -40,8 +39,8 @@ export function CallResultView({
   outcome,
   videoUrl,
   characterName,
+  profilePhotoUrl,
   stage,
-  nextStageName,
   onRetry,
   onNextStage,
   onProfile,
@@ -55,6 +54,7 @@ export function CallResultView({
   const retryCost = usePrice('call_retry_cost')
 
   const reward = missionReward(stage)
+  const isFinalStage = reward.next === null
   const bundled =
     outcome === 'success' ? '/media/call-result-success.mp4' : '/media/call-result-fail.mp4'
   const src = useFallbackVideo || !videoUrl ? bundled : videoUrl
@@ -64,6 +64,29 @@ export function CallResultView({
     if (finished) return
     setFinished(true)
     if (outcome === 'success') setBurst((value) => value + 1)
+  }
+
+  const [showGirlfriendReveal, setShowGirlfriendReveal] = useState(false)
+
+  // iOS와 같은 박자: 성공 공개 후 일반 단계는 선택 화면의 CLEAR/UNLOCK 연출로,
+  // 마지막 단계는 여자친구 전환 화면으로 자동 이동한다.
+  useEffect(() => {
+    if (!finished || outcome !== 'success') return
+    const timer = window.setTimeout(() => {
+      if (isFinalStage) setShowGirlfriendReveal(true)
+      else onNextStage()
+    }, isFinalStage ? 1250 : 1550)
+    return () => window.clearTimeout(timer)
+  }, [finished, isFinalStage, onNextStage, outcome])
+
+  if (showGirlfriendReveal) {
+    return (
+      <GirlfriendReveal
+        characterName={characterName}
+        profilePhotoUrl={profilePhotoUrl}
+        onClose={onClose}
+      />
+    )
   }
 
   return (
@@ -124,17 +147,6 @@ export function CallResultView({
           </div>
 
           <div className="call-result__actions">
-            {outcome === 'success' && nextStageName && (
-              <button type="button" className="call-result__next" onClick={onNextStage}>
-                <Icon name="arrow_outward" size={16} filled bold />
-                <span className="call-result__next-text">
-                  <strong>다음 스테이지로 넘어가기</strong>
-                  <small>{nextStageName}</small>
-                </span>
-                <div className="spacer" />
-              </button>
-            )}
-
             {outcome === 'fail' && (
               <button type="button" className="call-result__retry" onClick={onRetry}>
                 <Icon name="refresh" size={14} bold />
@@ -147,17 +159,87 @@ export function CallResultView({
               </button>
             )}
 
-            {outcome === 'fail' ? (
+            {outcome === 'fail' && (
               <button type="button" className="call-result__ghost" onClick={onProfile}>
                 <Icon name="badge" size={14} filled bold />
                 프로필 보러가기
               </button>
-            ) : (
-              <button type="button" className="call-result__ghost" onClick={onClose}>
-                나중에
-              </button>
             )}
           </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const girlfriendBenefits = [
+  ['call', '자유로운 영상 통화 및 음성 통화', '원할 때 언제든 편하게 통화해요.'],
+  ['auto_fix_high', '통화 속 특별 행동', '통화 중에만 볼 수 있는 상호작용을 즐겨요.'],
+  ['alarm', '모닝콜 신청', '매일 아침 특별한 목소리로 깨워줄게요.'],
+  ['smart_display', '여자친구 전용 특별 영상', '우리 사이에서만 볼 수 있는 영상을 만나요.'],
+] as const
+
+function GirlfriendReveal({
+  characterName,
+  profilePhotoUrl,
+  onClose,
+}: {
+  characterName: string
+  profilePhotoUrl: string | null
+  onClose: () => void
+}) {
+  const [phase, setPhase] = useState<'unlock' | 'benefits'>('unlock')
+  const [burst, setBurst] = useState(0)
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setBurst(1))
+    const timer = window.setTimeout(() => setPhase('benefits'), 1850)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+    }
+  }, [])
+
+  return (
+    <div className="girlfriend-reveal" data-phase={phase}>
+      <HeartBurst trigger={burst} />
+      {phase === 'unlock' ? (
+        <div className="girlfriend-reveal__unlock">
+          <div className="girlfriend-reveal__portrait-wrap">
+            <div className="girlfriend-reveal__glow" />
+            {profilePhotoUrl ? (
+              <img className="girlfriend-reveal__portrait" src={profilePhotoUrl} alt={characterName} />
+            ) : (
+              <div className="girlfriend-reveal__portrait girlfriend-reveal__portrait--empty">
+                <Icon name="favorite" size={58} filled />
+              </div>
+            )}
+            <div className="girlfriend-reveal__door girlfriend-reveal__door--left" />
+            <div className="girlfriend-reveal__door girlfriend-reveal__door--right" />
+          </div>
+          <p className="girlfriend-reveal__eyebrow">STAGE 03 UNLOCKED</p>
+          <Icon name="favorite" size={28} filled className="girlfriend-reveal__heart" />
+          <h1>여자친구가 되었어요</h1>
+          <p>{characterName}와 이제 새로운 이야기가 시작돼요</p>
+          <strong>여자친구 전용 혜택이 열렸어요</strong>
+        </div>
+      ) : (
+        <div className="girlfriend-reveal__benefits">
+          <header>
+            <span>STAGE 03 COMPLETE</span>
+            <small>새로운 관계</small>
+            <h1>여자친구가 되었을 때의 혜택</h1>
+            <p>{characterName}와 더 가까워진 만큼 새로운 순간들을 만나보세요.</p>
+          </header>
+          <div className="girlfriend-reveal__benefit-list">
+            {girlfriendBenefits.map(([icon, title, detail], index) => (
+              <div className="girlfriend-reveal__benefit" key={title} style={{ '--benefit-index': index } as CSSProperties}>
+                <span><Icon name={icon} size={21} filled /></span>
+                <div><strong>{title}</strong><p>{detail}</p></div>
+              </div>
+            ))}
+          </div>
+          <button type="button" onClick={onClose}>우리 이야기 시작하기</button>
         </div>
       )}
     </div>

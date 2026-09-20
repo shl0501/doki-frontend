@@ -615,3 +615,142 @@
     --stage-card-width: min(420px, calc(100cqw - 64px), max(240px, calc((100dvh - 300px) * 0.8)));
   }
 }
+
+/* 성공 직후에는 iOS처럼 사용자의 스와이프/탭을 잠시 막고 CLEAR → UNLOCK에 집중시킨다. */
+.stage-picker.is-transitioning .stage-picker__track {
+  pointer-events: none;
+  scroll-snap-type: none;
+}
+
+.stage-picker.is-transitioning .stage-picker__cta-bar,
+.stage-picker.is-transitioning .stage-picker__nav,
+.stage-picker.is-transitioning .stage-picker__dots {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+.stage-picker__back:disabled {
+  opacity: 0.35;
+}
+
+.stage-transition-effect {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  overflow: hidden;
+  color: #fff;
+  text-align: center;
+  background: radial-gradient(circle, rgba(255, 83, 142, 0.2), transparent 58%);
+  text-shadow: 0 3px 12px rgba(0, 0, 0, 0.45);
+  animation: stage-effect-in 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.stage-transition-effect__seal {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  width: 78px;
+  height: 78px;
+  place-items: center;
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #ff477f, #d52f8b);
+  box-shadow: 0 0 0 8px rgba(255, 89, 142, 0.14), 0 12px 30px rgba(39, 0, 25, 0.38);
+  animation: stage-seal-pop 0.62s cubic-bezier(0.2, 1.4, 0.35, 1) both;
+}
+
+.stage-transition-effect.is-unlock .stage-transition-effect__seal {
+  border-radius: 22px;
+  background: rgba(16, 11, 20, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.stage-transition-effect small {
+  position: relative;
+  z-index: 2;
+  margin-top: 18px;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.18em;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.stage-transition-effect strong {
+  position: relative;
+  z-index: 2;
+  margin-top: 2px;
+  font-size: 30px;
+  font-weight: 950;
+  letter-spacing: 0.04em;
+}
+
+.stage-transition-effect__ring {
+  position: absolute;
+  width: 100px;
+  height: 100px;
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  border-radius: 50%;
+  animation: stage-ring 1s ease-out both;
+}
+
+.stage-transition-effect__ring.is-two {
+  border-color: rgba(255, 82, 139, 0.64);
+  animation-delay: 0.12s;
+}
+
+.stage-transition-effect__particles {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1px;
+  height: 1px;
+}
+
+.stage-transition-effect__particles i {
+  --angle: calc(var(--particle) * 30deg);
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 9px rgba(255, 87, 137, 0.85);
+  transform: rotate(var(--angle)) translateY(-18px) scale(0);
+  animation: stage-particle 0.86s calc(var(--particle) * 0.018s) ease-out both;
+}
+
+@keyframes stage-effect-in {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes stage-seal-pop {
+  0% { opacity: 0; transform: scale(0.45) rotate(-12deg); }
+  68% { opacity: 1; transform: scale(1.12) rotate(2deg); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes stage-ring {
+  from { opacity: 0.9; transform: scale(0.7); }
+  to { opacity: 0; transform: scale(3.8); }
+}
+
+@keyframes stage-particle {
+  0% { opacity: 0; transform: rotate(var(--angle)) translateY(-18px) scale(0); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--angle)) translateY(-138px) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-transition-effect,
+  .stage-transition-effect__seal,
+  .stage-transition-effect__ring,
+  .stage-transition-effect__particles i {
+    animation-duration: 0.01ms;
+    animation-delay: 0ms;
+  }
+}

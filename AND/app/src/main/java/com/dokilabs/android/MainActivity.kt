@@ -147,6 +147,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Mic
@@ -270,6 +271,13 @@ import kotlinx.coroutines.launch
 
 private fun isGirlfriend(character: DokiCharacter): Boolean = (character.stage ?: 0) >= 3
 
+private data class StageUnlockTransition(
+    val completedStageIndex: Int,
+    val unlockedStageIndex: Int,
+)
+
+private enum class StageUnlockPhase { Idle, Preparing, Clearing, Sliding, Unlocking, Revealed }
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -310,7 +318,10 @@ private sealed interface AppScreen {
     data object MorningCall : AppScreen
     data class Profile(val character: DokiCharacter) : AppScreen
     data class ChatRoom(val character: DokiCharacter) : AppScreen
-    data class CallStagePicker(val character: DokiCharacter) : AppScreen
+    data class CallStagePicker(
+        val character: DokiCharacter,
+        val transition: StageUnlockTransition? = null,
+    ) : AppScreen
     data class CallConnecting(val character: DokiCharacter, val stage: CallStage) : AppScreen
     data class VideoCall(val character: DokiCharacter, val stage: CallStage?) : AppScreen
 }
@@ -801,7 +812,11 @@ private fun DokiApp() {
                 is AppScreen.CallStagePicker -> CallStagePickerScreen(
                     character = current.character,
                     repository = repository,
+                    transition = current.transition,
                     onBack = { screen = previousScreen },
+                    onTransitionFinished = {
+                        if (screen == current) screen = AppScreen.CallStagePicker(current.character)
+                    },
                     onStart = { stage ->
                         videoCallReturn = previousScreen
                         screen = AppScreen.CallConnecting(current.character, stage)
@@ -834,11 +849,22 @@ private fun DokiApp() {
                         previousScreen = videoCallReturn
                         screen = AppScreen.Profile(current.character)
                     },
-                    onCallStage = { next ->
+                    onRetryStage = { next ->
                         // 새 판이니 회선도 새로 연다 — clientId 가 같으면 이전 통화의
                         // 음성이 섞인다.
                         voiceSession = RtcVoiceSession(context, appScope)
                         screen = AppScreen.CallConnecting(current.character, next)
+                    },
+                    onStageCleared = { completed, next, relationshipStage ->
+                        voiceSession.close()
+                        screen = AppScreen.CallStagePicker(
+                            current.character.copy(stage = relationshipStage),
+                            StageUnlockTransition(completed, next.index),
+                        )
+                    },
+                    onResultClose = { relationshipStage ->
+                        voiceSession.close()
+                        screen = AppScreen.CallStagePicker(current.character.copy(stage = relationshipStage))
                     },
                 )
             }
@@ -5263,7 +5289,9 @@ private fun MorningCallTimeSheet(
 private fun CallStagePickerScreen(
     character: DokiCharacter,
     repository: DokiRepository,
+    transition: StageUnlockTransition?,
     onBack: () -> Unit,
+    onTransitionFinished: () -> Unit,
     onStart: (CallStage) -> Unit,
 ) {
     /*
@@ -5309,16 +5337,47 @@ private fun CallStagePickerScreen(
      * 미리 움직이는 영상으로 보여 주게 된다 (iOS applyArtwork).
      */
     val challengeIndex = stages.firstOrNull { it.playable }?.index
-    val startPage = stages.indexOfFirst { it.playable }
+    val transitionStartPage = transition?.let { target ->
+        stages.indexOfFirst { it.index == target.completedStageIndex }.takeIf { it >= 0 }
+    }
+    val startPage = transitionStartPage ?: stages.indexOfFirst { it.playable }
         .let { if (it >= 0) it else stages.indexOfLast { s -> !s.locked } }
         .coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = startPage, pageCount = { stages.size })
     var storyStage by remember { mutableStateOf<CallStage?>(null) }
+    var unlockPhase by remember(transition) {
+        mutableStateOf(if (transition == null) StageUnlockPhase.Idle else StageUnlockPhase.Preparing)
+    }
+
+    LaunchedEffect(loaded, transition) {
+        if (transition == null) return@LaunchedEffect
+        val completedPage = stages.indexOfFirst { it.index == transition.completedStageIndex }
+        val unlockedPage = stages.indexOfFirst { it.index == transition.unlockedStageIndex }
+        if (completedPage < 0 || unlockedPage < 0) {
+            unlockPhase = StageUnlockPhase.Idle
+            onTransitionFinished()
+            return@LaunchedEffect
+        }
+        unlockPhase = StageUnlockPhase.Preparing
+        pagerState.scrollToPage(completedPage)
+        delay(420)
+        unlockPhase = StageUnlockPhase.Clearing
+        delay(1380)
+        unlockPhase = StageUnlockPhase.Sliding
+        pagerState.animateScrollToPage(unlockedPage)
+        delay(920)
+        unlockPhase = StageUnlockPhase.Unlocking
+        delay(900)
+        unlockPhase = StageUnlockPhase.Revealed
+        delay(360)
+        unlockPhase = StageUnlockPhase.Idle
+        onTransitionFinished()
+    }
 
     Box(Modifier.fillMaxSize().background(DokiColors.Background)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.size(42.dp)) {
+                IconButton(onClick = onBack, enabled = unlockPhase == StageUnlockPhase.Idle, modifier = Modifier.size(42.dp)) {
                     Icon(Icons.Default.ArrowBack, "뒤로", tint = DokiColors.PrimaryText)
                 }
                 // 캐릭터 이름은 카드마다 이미 있고, 여기 또 적으면 같은 말이 두 번이다.
@@ -5327,24 +5386,30 @@ private fun CallStagePickerScreen(
                 state = pagerState,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 44.dp),
                 pageSpacing = 12.dp,
+                userScrollEnabled = unlockPhase == StageUnlockPhase.Idle,
                 modifier = Modifier.weight(1f),
             ) { page ->
                 val stage = stages[page]
                 val selected = pagerState.currentPage == page
+                val hidesUnlockedState = transition?.unlockedStageIndex == stage.index &&
+                    unlockPhase !in setOf(StageUnlockPhase.Idle, StageUnlockPhase.Unlocking, StageUnlockPhase.Revealed)
+                val visuallyPlayable = stage.playable && !hidesUnlockedState
+                val showClear = transition?.completedStageIndex == stage.index && unlockPhase == StageUnlockPhase.Clearing
+                val showUnlock = transition?.unlockedStageIndex == stage.index && unlockPhase == StageUnlockPhase.Unlocking
                 val scale by animateFloatAsState(if (selected) 1f else 0.9f, spring(dampingRatio = 0.85f), label = "stageCard")
                 Box(
                     Modifier.fillMaxSize().padding(vertical = 18.dp)
                         .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (selected) 1f else 0.55f }
                         .clip(RoundedCornerShape(26.dp))
                         // 옆 카드를 눌렀을 땐 이야기부터 펼치지 않는다. 걸쳐 보이던 걸 끌어오는 게 먼저다.
-                        .clickable {
+                        .clickable(enabled = unlockPhase == StageUnlockPhase.Idle) {
                             if (selected) storyStage = stage
                             else scope.launch { pagerState.animateScrollToPage(page) }
                         }
                         .background(Color.Black)
                         .border(
                             if (selected) 2.dp else 1.dp,
-                            if (selected && stage.playable) DokiColors.RomancePink else Color.White.copy(alpha = 0.25f),
+                            if (selected && visuallyPlayable) DokiColors.RomancePink else Color.White.copy(alpha = 0.25f),
                             RoundedCornerShape(26.dp),
                         ),
                 ) {
@@ -5358,15 +5423,16 @@ private fun CallStagePickerScreen(
                     }
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.85f)))))
                     // 잠긴 단계도 클립·사진은 보인다. 무엇을 향해 올라가는지 보여야 오르고 싶어진다.
-                    if (!stage.playable) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)))
+                    if (!visuallyPlayable) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)))
 
                     // 못 고르는 카드는 한가운데에 이유를 찍는다 (iOS stamp). 깬 것과 잠긴 것
                     // 모두 같은 자리에 같은 모양 — 눈이 한 군데만 보면 된다.
-                    if (!stage.playable) {
+                    if (!showClear && !showUnlock && !visuallyPlayable) {
                         val stampIcon = if (stage.cleared) Icons.Default.Check else Icons.Default.Lock
                         val stampTint = if (stage.cleared) DokiColors.RomancePink else Color.Black.copy(alpha = 0.55f)
                         val stampTitle = if (stage.cleared) "클리어" else "잠김"
                         val stampDetail = when {
+                            hidesUnlockedState -> "새로운 이야기가 열리고 있어요"
                             stage.cleared -> "이미 넘긴 이야기예요"
                             stage.previousName != null -> "'${stage.previousName}'를 먼저 넘겨야 열려요"
                             else -> "아직 열리지 않은 이야기예요"
@@ -5380,6 +5446,9 @@ private fun CallStagePickerScreen(
                             Text(stampDetail, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 18.dp))
                         }
                     }
+
+                    if (showClear) StageCelebration(stage.index, clear = true)
+                    if (showUnlock) StageCelebration(stage.index, clear = false)
 
                     // 여자친구에게 단계는 관문이 아니라 '오늘 어디서 만날까'라서 배지를 걷는다.
                     if (!girlfriend) {
@@ -5395,7 +5464,7 @@ private fun CallStagePickerScreen(
                             color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold,
                         )
                         // 왜 못 고르는지는 도장이 말한다. 고를 수 있는 카드의 밑줄은 여자친구뿐이다.
-                        if (stage.playable && girlfriend) {
+                        if (visuallyPlayable && girlfriend) {
                             Text("${character.name}와 추억이 있는 곳이에요", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
                         }
                         // 눌러야 나오는 걸 누를 수 있다고 알려주는 유일한 표시라, 가운데 카드에는 늘 붙여 둔다.
@@ -5438,7 +5507,7 @@ private fun CallStagePickerScreen(
             val current = stages[pagerState.currentPage]
             Button(
                 onClick = { if (girlfriend) onStart(current) else storyStage = current },
-                enabled = current.playable,
+                enabled = current.playable && unlockPhase == StageUnlockPhase.Idle,
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 12.dp).height(54.dp),
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = DokiColors.RomancePink, disabledContainerColor = DokiColors.MutedFill, disabledContentColor = DokiColors.SecondaryText),
@@ -5472,6 +5541,89 @@ private fun CallStagePickerScreen(
                 previousName = selected.previousName,
                 onDismiss = { storyStage = null },
                 onStart = { storyStage = null; onStart(selected) },
+            )
+        }
+    }
+}
+
+/** iOS StageClearCelebration / StageUnlockCelebration의 원형 파동·파티클·도장. */
+@Composable
+private fun StageCelebration(stage: Int, clear: Boolean) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(clear, stage) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(900, easing = CubicBezierEasing(0.2f, 0.85f, 0.3f, 1f)))
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        listOf(0f, 0.14f).forEachIndexed { index, delayFraction ->
+            val local = ((progress.value - delayFraction) / (1f - delayFraction)).coerceIn(0f, 1f)
+            Box(
+                Modifier
+                    .size((92f + local * 250f).dp)
+                    .alpha(1f - local)
+                    .border(
+                        2.dp,
+                        if (index == 0) Color.White.copy(alpha = 0.72f) else DokiColors.RomancePink.copy(alpha = 0.72f),
+                        CircleShape,
+                    ),
+            )
+        }
+        repeat(12) { index ->
+            val angle = Math.toRadians((index * 30.0) - 90.0)
+            val radius = 26f + progress.value * 118f
+            Box(
+                Modifier
+                    .offset(
+                        x = (kotlin.math.cos(angle) * radius).toFloat().dp,
+                        y = (kotlin.math.sin(angle) * radius).toFloat().dp,
+                    )
+                    .size(7.dp)
+                    .graphicsLayer {
+                        alpha = (1f - progress.value).coerceAtLeast(0f)
+                        scaleX = progress.value.coerceAtMost(1f)
+                        scaleY = progress.value.coerceAtMost(1f)
+                    }
+                    .clip(CircleShape)
+                    .background(Color.White),
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier
+                    .size(78.dp)
+                    .graphicsLayer {
+                        val pop = (progress.value * 1.7f).coerceAtMost(1f)
+                        scaleX = pop
+                        scaleY = pop
+                    }
+                    .shadow(20.dp, if (clear) CircleShape else RoundedCornerShape(22.dp))
+                    .clip(if (clear) CircleShape else RoundedCornerShape(22.dp))
+                    .background(
+                        if (clear) Brush.linearGradient(listOf(DokiColors.RomancePink, Color(0xFFD52F8B)))
+                        else SolidColor(Color.Black.copy(alpha = 0.78f)),
+                    )
+                    .border(2.dp, Color.White.copy(alpha = 0.72f), if (clear) CircleShape else RoundedCornerShape(22.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (clear) Icons.Default.Check else Icons.Default.LockOpen,
+                    null,
+                    tint = Color.White,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+            Text(
+                "STAGE ${stage.toString().padStart(2, '0')}",
+                color = Color.White.copy(alpha = 0.8f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.padding(top = 18.dp),
+            )
+            Text(
+                if (clear) "CLEAR!" else "UNLOCK",
+                color = Color.White,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Black,
             )
         }
     }
@@ -5903,8 +6055,10 @@ private fun VideoCallScreen(
     voice: RtcVoiceSession,
     onBack: () -> Unit,
     onProfile: () -> Unit,
-    /** 결과 화면에서 바로 이어 거는 길. 나갔다 단계 선택을 다시 거치면 방금 딴 것이 흐려진다. */
-    onCallStage: (CallStage) -> Unit,
+    onRetryStage: (CallStage) -> Unit,
+    /** 성공 뒤 단계 선택 화면에서 CLEAR → UNLOCK 전환을 보여 준다. */
+    onStageCleared: (completedStage: Int, nextStage: CallStage, relationshipStage: Int) -> Unit,
+    onResultClose: (relationshipStage: Int) -> Unit,
 ) {
     /*
      * 통화 화면. iOS `VideoCallView.swift` 의 배치를 그대로 옮겼다.
@@ -6176,12 +6330,16 @@ private fun VideoCallScreen(
             CallResultOverlay(
                 outcome = result,
                 characterName = character.name,
+                characterImageUrl = character.imageUrl,
+                completedStage = stage?.index ?: result.stage,
                 // 성공하면 다음 단계가 열린다. 마지막 단계였으면 없다.
                 nextStage = allStages.firstOrNull { it.index == (stage?.index ?: 0) + 1 },
-                onNextStage = { next -> voice.close(); onCallStage(next) },
-                onRetry = { stage?.let { again -> voice.close(); onCallStage(again) } },
+                onNextStage = { next -> onStageCleared(stage?.index ?: result.stage, next, result.stage) },
+                onRetry = { stage?.let { again -> voice.close(); onRetryStage(again) } },
                 canRetry = stage != null,
-                onClose = onBack,
+                onClose = {
+                    if (result.missionCleared && result.settled) onResultClose(result.stage) else onBack()
+                },
             )
             return@Box
         }
@@ -6808,6 +6966,8 @@ private fun CallActionSheet(
 private fun CallResultOverlay(
     outcome: CallOutcome,
     characterName: String,
+    characterImageUrl: String?,
+    completedStage: Int,
     nextStage: CallStage?,
     canRetry: Boolean,
     onNextStage: (CallStage) -> Unit,
@@ -6816,14 +6976,81 @@ private fun CallResultOverlay(
 ) {
     val success = outcome.missionCleared
     val unsettled = !outcome.settled
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.88f))) {
-        // 서버가 결과 영상을 주면 뒤에 깐다.
-        outcome.resultVideoUrl?.let {
-            ResourceVideo(uri = it, modifier = Modifier.fillMaxSize(), isMuted = true)
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)))
+    var resultVisible by remember(outcome) { mutableStateOf(outcome.resultVideoUrl.isNullOrBlank()) }
+    var showGirlfriendReveal by remember(outcome) { mutableStateOf(false) }
+    val cardReveal = remember(outcome) { Animatable(0f) }
+
+    LaunchedEffect(resultVisible) {
+        if (!resultVisible) return@LaunchedEffect
+        cardReveal.snapTo(0f)
+        cardReveal.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
+    }
+
+    LaunchedEffect(resultVisible, success, unsettled, completedStage, nextStage) {
+        if (!resultVisible || !success || unsettled) return@LaunchedEffect
+        if (nextStage != null) {
+            delay(1550)
+            onNextStage(nextStage)
+        } else {
+            delay(1250)
+            showGirlfriendReveal = true
         }
+    }
+
+    if (showGirlfriendReveal) {
+        GirlfriendRevealAndroid(characterName, characterImageUrl, onClose)
+        return
+    }
+
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.88f))) {
+        // 서버 결과 영상이 끝난 뒤에만 카드가 나타난다. 우하단에서 바로 볼 수도 있다.
+        outcome.resultVideoUrl?.let {
+            ResourceVideo(
+                uri = it,
+                modifier = Modifier.fillMaxSize(),
+                isMuted = true,
+                repeat = false,
+                onEnded = { resultVisible = true },
+                onError = { resultVisible = true },
+            )
+        }
+        if (resultVisible) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)))
+        IconButton(
+            onClick = onClose,
+            modifier = Modifier.statusBarsPadding().padding(10.dp).size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)),
+        ) { Icon(Icons.Default.ArrowBack, "닫기", tint = Color.White, modifier = Modifier.size(18.dp)) }
+
+        if (!resultVisible) {
+            Row(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(18.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.48f))
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                    .clickable { resultVisible = true }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.FastForward, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("결과 바로 보기", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+            return@Box
+        }
+
+        if (success && !unsettled) ResultHeartBurst()
         Column(
-            Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 28.dp),
+            Modifier
+                .fillMaxSize()
+                .navigationBarsPadding()
+                .padding(horizontal = 28.dp)
+                .graphicsLayer {
+                    alpha = cardReveal.value
+                    scaleX = 0.86f + cardReveal.value * 0.14f
+                    scaleY = 0.86f + cardReveal.value * 0.14f
+                },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -6853,7 +7080,11 @@ private fun CallResultOverlay(
                 when {
                     unsettled ->
                         "아직 나눈 이야기가 많지 않아 판정이 되지 않았어요.\n조금 더 대화한 뒤에 고백해 보세요"
-                    success -> "다음 단계가 열렸어요"
+                    success -> when (completedStage) {
+                        1 -> "함께 뮤지컬을 보러갈 수 있게 되었어요"
+                        2 -> "서로를 더 알아가는 사이가 되었어요"
+                        else -> "여자친구가 되었어요"
+                    }
                     else ->
                         "프로필에서 ${characterName}이 좋아하는 걸 알아보고,\n그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요"
                 },
@@ -6878,46 +7109,6 @@ private fun CallResultOverlay(
                 )
             }
             Spacer(Modifier.height(34.dp))
-
-            // 성공은 다음 단계를 연다. 여기서 바로 이어 걸 수 있게 한다 — 나갔다가 단계
-            // 선택 화면을 다시 거치게 하면 방금 딴 것이 무엇인지 흐려진다.
-            if (success && !unsettled && nextStage != null) {
-                val nextInteraction = remember { MutableInteractionSource() }
-                val nextPressed by nextInteraction.collectIsPressedAsState()
-                val nextScale by animateFloatAsState(
-                    targetValue = if (nextPressed) 0.97f else 1f,
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-                    label = "nextStagePress",
-                )
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(58.dp)
-                        .graphicsLayer { scaleX = nextScale; scaleY = nextScale }
-                        .clip(CircleShape)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(DokiColors.RomancePink, DokiColors.CallViolet),
-                            ),
-                        )
-                        .clickable(interactionSource = nextInteraction, indication = null) { onNextStage(nextStage) }
-                        .padding(horizontal = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Default.ArrowUpward, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Column {
-                        Text("다음 스테이지로 넘어가기", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            nextStage.title,
-                            color = Color.White.copy(alpha = 0.75f),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-            }
 
             // 실패는 끝이 아니라 다시 시도할 수 있는 지점이다.
             if ((!success || unsettled) && canRetry) {
@@ -6947,13 +7138,142 @@ private fun CallResultOverlay(
                 Spacer(Modifier.height(10.dp))
             }
 
-            Text(
-                "나가기",
-                color = Color.White.copy(alpha = 0.65f),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { onClose() }.padding(10.dp),
+            if (!success || unsettled) {
+                Text(
+                    "나가기",
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { onClose() }.padding(10.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultHeartBurst() {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(1050, easing = CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f))) }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        repeat(12) { index ->
+            val angle = Math.toRadians(index * 30.0 - 90.0)
+            val radius = 28f + progress.value * 150f
+            Icon(
+                Icons.Default.Favorite,
+                null,
+                tint = if (index % 2 == 0) DokiColors.RomancePink else Color.White,
+                modifier = Modifier
+                    .offset(
+                        x = (kotlin.math.cos(angle) * radius).toFloat().dp,
+                        y = (kotlin.math.sin(angle) * radius).toFloat().dp,
+                    )
+                    .size((10f + (index % 3) * 3f).dp)
+                    .graphicsLayer {
+                        alpha = (1f - progress.value).coerceIn(0f, 1f)
+                        rotationZ = index * 22f + progress.value * 35f
+                        scaleX = progress.value.coerceAtMost(1f)
+                        scaleY = progress.value.coerceAtMost(1f)
+                    },
             )
+        }
+    }
+}
+
+private data class GirlfriendBenefit(val icon: ImageVector, val title: String, val detail: String)
+
+@Composable
+private fun GirlfriendRevealAndroid(
+    characterName: String,
+    characterImageUrl: String?,
+    onClose: () -> Unit,
+) {
+    var benefitsVisible by remember { mutableStateOf(false) }
+    val door = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(720)
+        door.animateTo(1f, tween(900, easing = CubicBezierEasing(0.24f, 0.86f, 0.28f, 1f)))
+    }
+    LaunchedEffect(Unit) {
+        delay(1850)
+        benefitsVisible = true
+    }
+    val benefits = remember {
+        listOf(
+            GirlfriendBenefit(Icons.Default.Videocam, "자유로운 영상 통화 및 음성 통화", "원할 때 언제든 편하게 통화해요."),
+            GirlfriendBenefit(Icons.Default.AutoAwesome, "통화 속 특별 행동", "통화 중에만 볼 수 있는 상호작용을 즐겨요."),
+            GirlfriendBenefit(Icons.Default.Alarm, "모닝콜 신청", "매일 아침 특별한 목소리로 깨워줄게요."),
+            GirlfriendBenefit(Icons.Default.SmartDisplay, "여자친구 전용 특별 영상", "우리 사이에서만 볼 수 있는 영상을 만나요."),
+        )
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.linearGradient(listOf(Color(0xFFFF5E91), Color(0xFFA84ED6), Color(0xFF48217D))),
+        ),
+    ) {
+        ResultHeartBurst()
+        if (!benefitsVisible) {
+            Column(
+                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(
+                    Modifier.width(240.dp).aspectRatio(4f / 5f).shadow(28.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)),
+                ) {
+                    DokiImage(characterImageUrl, characterName, ContentScale.Crop, Modifier.fillMaxSize())
+                    Row(Modifier.fillMaxSize()) {
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight().offset(x = (-150f * door.value).dp)
+                                .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), Color(0xFF522078).copy(alpha = 0.72f))))
+                                .border(1.dp, Color.White.copy(alpha = 0.48f)),
+                        )
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight().offset(x = (150f * door.value).dp)
+                                .background(Brush.linearGradient(listOf(Color(0xFF522078).copy(alpha = 0.72f), Color.White.copy(alpha = 0.42f))))
+                                .border(1.dp, Color.White.copy(alpha = 0.48f)),
+                        )
+                    }
+                }
+                Text("STAGE 03 UNLOCKED", color = Color.White.copy(alpha = 0.72f), fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 28.dp))
+                Icon(Icons.Default.Favorite, null, tint = Color.White, modifier = Modifier.padding(top = 8.dp).size(28.dp))
+                Text("여자친구가 되었어요", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 4.dp))
+                Text("${characterName}와 이제 새로운 이야기가 시작돼요", color = Color.White.copy(alpha = 0.82f), fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+                Text("여자친구 전용 혜택이 열렸어요", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text("STAGE 03 COMPLETE", color = Color.White.copy(alpha = 0.72f), fontSize = 11.sp, fontWeight = FontWeight.Black)
+                Text("새로운 관계", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 7.dp))
+                Text("여자친구가 되었을 때의 혜택", color = Color.White, fontSize = 30.sp, lineHeight = 35.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 13.dp))
+                Text("${characterName}와 더 가까워진 만큼 새로운 순간들을 만나보세요.", color = Color.White.copy(alpha = 0.72f), fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 8.dp, bottom = 18.dp))
+                benefits.forEach { benefit ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(18.dp))
+                            .background(Color.White.copy(alpha = 0.13f)).border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(18.dp)).padding(13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                            Icon(benefit.icon, null, tint = Color.White, modifier = Modifier.size(21.dp))
+                        }
+                        Spacer(Modifier.width(13.dp))
+                        Column {
+                            Text(benefit.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text(benefit.detail, color = Color.White.copy(alpha = 0.68f), fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                        }
+                    }
+                }
+                Button(
+                    onClick = onClose,
+                    modifier = Modifier.fillMaxWidth().height(54.dp).padding(top = 4.dp),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White),
+                ) { Text("우리 이야기 시작하기", color = Color(0xFF7B319F), fontSize = 16.sp, fontWeight = FontWeight.Black) }
+            }
         }
     }
 }
@@ -7106,6 +7426,9 @@ private fun ResourceVideo(
     modifier: Modifier = Modifier,
     isPlaying: Boolean = true,
     isMuted: Boolean = true,
+    repeat: Boolean = true,
+    onEnded: (() -> Unit)? = null,
+    onError: (() -> Unit)? = null,
 ) {
     if (uri.isNullOrBlank()) {
         Box(modifier.background(Color.Black))
@@ -7113,9 +7436,9 @@ private fun ResourceVideo(
     }
 
     val context = LocalContext.current
-    val player = remember(uri) {
+    val player = remember(uri, repeat) {
         ExoPlayer.Builder(context).build().apply {
-            repeatMode = Player.REPEAT_MODE_ONE
+            repeatMode = if (repeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             volume = if (isMuted) 0f else 1f
             playWhenReady = isPlaying
             setMediaItem(MediaItem.fromUri(uri))
@@ -7123,7 +7446,18 @@ private fun ResourceVideo(
         }
     }
     DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) onEnded?.invoke()
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                onError?.invoke()
+            }
+        }
+        player.addListener(listener)
         onDispose {
+            player.removeListener(listener)
             player.release()
         }
     }

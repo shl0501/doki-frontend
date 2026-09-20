@@ -106,6 +106,7 @@ export default function VideoCallPage() {
   /* ------------------------------ 상태 ------------------------------ */
 
   const [name, setName] = useState('')
+  const [profilePhotoUrl, setProfilePhotoUrl] = useState<string | null>(null)
   const [clips, setClips] = useState<CallClips | null>(null)
   const [actions, setActions] = useState<CallAction[]>([])
   const [mood, setMood] = useState('good')
@@ -128,7 +129,7 @@ export default function VideoCallPage() {
   const [callError, setCallError] = useState<'start' | 'finish' | null>(null)
   const [isFinishing, setIsFinishing] = useState(false)
   const [resultVideoUrl, setResultVideoUrl] = useState<string | null>(null)
-  const [nextStageAfterSuccess, setNextStageAfterSuccess] = useState<CallStage | null>(null)
+  const [completedStage, setCompletedStage] = useState<number | null>(null)
 
   /** 통화 중에 갈아입은 단계. null 이면 아직 시작값 그대로다. */
   const [liveStage, setLiveStage] = useState<CallStage | null>(null)
@@ -152,7 +153,6 @@ export default function VideoCallPage() {
   const wrappingUpRef = useRef(false)
   const usedTurnsRef = useRef(0)
   const finishRef = useRef<(guess: boolean) => void>(() => {})
-  const nextStageGeneration = useRef(0)
   const historyList = useRef<HTMLDivElement | null>(null)
   const transcriptToggle = useRef<HTMLButtonElement>(null)
   const openedOpening = useRef(false)
@@ -344,6 +344,7 @@ export default function VideoCallPage() {
       .profile(numericId, controller.signal)
       .then((detail) => {
         setName(detail.name ?? '')
+        setProfilePhotoUrl(detail.profile_photo_url)
         setWardrobe(detail.stages ?? [])
         try {
           setWardrobeCatalog(buildCallStageCatalog(detail))
@@ -520,23 +521,6 @@ export default function VideoCallPage() {
 
   /* ------------------------------ 동작 ------------------------------ */
 
-  /** 성공 뒤 다음 단계 — 프로필을 다시 받아 카탈로그의 다음 playable 을 고른다(iOS refreshNextStage). */
-  const refreshNextStage = useCallback(
-    async (completedStage: number, generation: number) => {
-      try {
-        const detail = await characterApi.profile(numericId)
-        const catalog = buildCallStageCatalog(detail)
-        if (generation !== nextStageGeneration.current) return
-        if (detail.stage !== undefined) applyStage(characterId, detail.stage)
-        setNextStageAfterSuccess(catalog.nextPlayable(completedStage))
-      } catch {
-        if (generation !== nextStageGeneration.current) return
-        setNextStageAfterSuccess(null)
-      }
-    },
-    [applyStage, characterId, numericId],
-  )
-
   /**
    * 통화를 끝내고 결과 화면으로 넘어간다 — iOS `finishConversation`.
    * 판정은 서버 몫이다. 정산이 준 마지막 대사는 같은 속도로 흘려보낸 뒤 결과를 연다.
@@ -568,14 +552,11 @@ export default function VideoCallPage() {
           setResultVideoUrl(outcome.result_video_url ?? null)
           callId.current = null
           setCallError(null)
-          const completedStage = outcome.mission_stage ?? activeIndex ?? 0
-          nextStageGeneration.current += 1
-          const generation = nextStageGeneration.current
-          setNextStageAfterSuccess(null)
+          const justCompleted = outcome.mission_stage ?? activeIndex ?? 0
+          setCompletedStage(justCompleted)
           setResult(cleared ? 'success' : 'fail')
           finishing.current = false
           setIsFinishing(false)
-          if (cleared) await refreshNextStage(completedStage, generation)
         } catch {
           // 같은 id 를 보존한다. 종료 API 가 멱등이라 재시도가 안전하다.
           finishing.current = false
@@ -584,7 +565,7 @@ export default function VideoCallPage() {
         }
       })()
     },
-    [activeIndex, applyStage, characterId, refreshNextStage, turn],
+    [activeIndex, applyStage, characterId, turn],
   )
 
   useEffect(() => {
@@ -704,8 +685,7 @@ export default function VideoCallPage() {
 
   /** 재도전 — 턴과 고백 기록을 비우고 새 통화 세션으로 처음부터 다시(오프닝도 다시). */
   const restart = useCallback(() => {
-    nextStageGeneration.current += 1
-    setNextStageAfterSuccess(null)
+    setCompletedStage(null)
     callId.current = null
     resultRef.current = null
     finishing.current = false
@@ -730,11 +710,19 @@ export default function VideoCallPage() {
     void startCallSession()
   }, [gate, startCallSession, turn, voice])
 
-  /** 성공 — 다음 단계로 통화를 새로 건다(iOS onNextStage → beginConnecting). replace 라 히스토리 깊이가 보존된다. */
+  /** 성공 — 단계 선택 화면이 CLEAR → UNLOCK 전환을 맡는다(iOS StageUnlockTransition). */
   const goNextStage = useCallback(() => {
-    if (!nextStageAfterSuccess) return
-    navigate(`/call/${characterId}/connecting?stage=${nextStageAfterSuccess.index}`, { replace: true })
-  }, [characterId, navigate, nextStageAfterSuccess])
+    if (completedStage === null) return
+    navigate(`/call/${characterId}/stage`, {
+      replace: true,
+      state: {
+        stageUnlockTransition: {
+          completedStageIndex: completedStage,
+          unlockedStageIndex: completedStage + 1,
+        },
+      },
+    })
+  }, [characterId, completedStage, navigate])
 
   /**
    * 통화 중에 세트를 갈아입는다 — iOS `changeStage`. 서버 카탈로그에 있고 열린 단계만.
@@ -1184,8 +1172,8 @@ export default function VideoCallPage() {
           outcome={result}
           videoUrl={resultVideoUrl}
           characterName={name}
-          stage={memberStage ?? 0}
-          nextStageName={nextStageAfterSuccess?.name ?? null}
+          profilePhotoUrl={profilePhotoUrl}
+          stage={completedStage ?? activeIndex ?? 0}
           onRetry={restart}
           onNextStage={goNextStage}
           onProfile={() => navigate(`/characters/${characterId}`)}

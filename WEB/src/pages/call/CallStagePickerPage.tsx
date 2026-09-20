@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import { CallStorylineSheet } from '../../call/CallStorylineSheet'
 import { callMediaCache } from '../../call/media/callMediaCache'
@@ -31,12 +31,20 @@ import './CallStagePickerPage.css'
  * AudioContext 가 `suspended` 로 태어나 WebRTC 소리가 아예 안 난다.
  */
 type LoadState = 'loading' | 'failed' | 'loaded'
+type UnlockPhase = 'idle' | 'preparing' | 'clearing' | 'sliding' | 'unlocking' | 'revealed'
+
+interface StageUnlockTransition {
+  completedStageIndex: number
+  unlockedStageIndex: number
+}
 
 export default function CallStagePickerPage() {
   const { characterId = '' } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const safeBack = useSafeBack(`/characters/${characterId}`)
   const numericId = Number.parseInt(characterId, 10)
+  const transition = (location.state as { stageUnlockTransition?: StageUnlockTransition } | null)?.stageUnlockTransition ?? null
 
   const applyStage = useStageStore((state) => state.applyOne)
   const isGirlfriend = useStageStore((state) => state.stages[characterId] === GIRLFRIEND_STAGE)
@@ -52,6 +60,7 @@ export default function CallStagePickerPage() {
   const [cacheGeneration, setCacheGeneration] = useState(0)
   const [storyStage, setStoryStage] = useState<CallStage | null>(null)
   const [centeredIndex, setCenteredIndex] = useState<number | null>(null)
+  const [unlockPhase, setUnlockPhase] = useState<UnlockPhase>(transition ? 'preparing' : 'idle')
 
   const track = useRef<HTMLDivElement | null>(null)
   const trackDrag = useDragScroll<HTMLDivElement>('x')
@@ -81,8 +90,11 @@ export default function CallStagePickerPage() {
         setCatalog(loaded)
 
         // 지금 도전할 수 있는 자리에서 시작한다(iOS loadCatalog: firstPlayable → 마지막 열린 → 첫).
+        const transitionStart = transition
+          ? loaded.stages.find((stage) => stage.index === transition.completedStageIndex) ?? null
+          : null
         const start =
-          loaded.firstPlayable ?? [...loaded.stages].reverse().find((stage) => stage.isUnlocked) ?? loaded.stages[0] ?? null
+          transitionStart ?? loaded.firstPlayable ?? [...loaded.stages].reverse().find((stage) => stage.isUnlocked) ?? loaded.stages[0] ?? null
         setCenteredIndex(start?.index ?? null)
 
         // 서버가 준 단계별 미리보기 주소는 모두 보관한다. 다만 동시에 내려받지 않고,
@@ -102,7 +114,7 @@ export default function CallStagePickerPage() {
         setLoadState('failed')
       })
     return () => controller.abort()
-  }, [applyStage, characterId, numericId, reloadId])
+  }, [applyStage, characterId, numericId, reloadId, transition])
 
   useEffect(() => callMediaCache.onChange(() => setCacheGeneration((v) => v + 1)), [])
 
@@ -149,15 +161,52 @@ export default function CallStagePickerPage() {
     if (best && best.index !== centeredIndex) setCenteredIndex(best.index)
   }, [centeredIndex])
 
-  const scrollToStage = (index: number) => {
+  const scrollToStage = useCallback((index: number, behavior: ScrollBehavior = 'smooth') => {
     const node = track.current
     const card = node?.querySelector<HTMLElement>(`[data-stage="${index}"]`)
     if (!node || !card) return
     // 클릭 자체가 선택이다. smooth scroll의 onScroll을 기다리면 브라우저에 따라
     // 선택값이 안 바뀌거나 한 박자 늦어 영상이 이전 카드에 남는다.
     setCenteredIndex(index)
-    node.scrollTo({ left: centeredScrollLeft(node, card), behavior: 'smooth' })
-  }
+    node.scrollTo({ left: centeredScrollLeft(node, card), behavior })
+  }, [centeredScrollLeft])
+
+  // iOS와 같은 성공 시퀀스: 완료 카드에서 CLEAR를 보여 준 뒤 다음 카드로 이동해 UNLOCK.
+  useEffect(() => {
+    if (!transition || loadState !== 'loaded' || stages.length === 0) return
+    const completedExists = stages.some((stage) => stage.index === transition.completedStageIndex)
+    const unlockedExists = stages.some((stage) => stage.index === transition.unlockedStageIndex)
+    if (!completedExists || !unlockedExists) {
+      setUnlockPhase('idle')
+      navigate(location.pathname, { replace: true, state: null })
+      return
+    }
+
+    let cancelled = false
+    const wait = (milliseconds: number) => new Promise<void>((resolve) => window.setTimeout(resolve, milliseconds))
+    void (async () => {
+      setUnlockPhase('preparing')
+      scrollToStage(transition.completedStageIndex, 'auto')
+      await wait(420)
+      if (cancelled) return
+      setUnlockPhase('clearing')
+      await wait(1380)
+      if (cancelled) return
+      setUnlockPhase('sliding')
+      scrollToStage(transition.unlockedStageIndex)
+      await wait(920)
+      if (cancelled) return
+      setUnlockPhase('unlocking')
+      await wait(900)
+      if (cancelled) return
+      setUnlockPhase('revealed')
+      await wait(360)
+      if (cancelled) return
+      setUnlockPhase('idle')
+      navigate(location.pathname, { replace: true, state: null })
+    })()
+    return () => { cancelled = true }
+  }, [loadState, location.pathname, navigate, scrollToStage, stages, transition])
 
   /* ------------------------------ 시작 ------------------------------ */
 
@@ -192,9 +241,9 @@ export default function CallStagePickerPage() {
   const ctaIcon = !selected ? 'videocam' : selected.isCleared ? 'check_circle' : selected.isUnlocked ? 'videocam' : 'lock'
 
   return (
-    <div className="stage-picker">
+    <div className={`stage-picker${unlockPhase !== 'idle' ? ' is-transitioning' : ''}`}>
       <header className="stage-picker__header">
-        <button type="button" className="stage-picker__back" aria-label="뒤로" onClick={safeBack}>
+        <button type="button" className="stage-picker__back" aria-label="뒤로" disabled={unlockPhase !== 'idle'} onClick={safeBack}>
           <Icon name="chevron_left" size={22} bold />
         </button>
         <div className="stage-picker__heading">
@@ -234,13 +283,22 @@ export default function CallStagePickerPage() {
                 const remote = clipUrls[stage.index]
                 const src = isCentered && remote ? callMediaCache.playbackUrl(remote) : null
                 const photo = optionOf(stage.index)?.photo_url ?? posterUrl
+                const isCompletedTarget = transition?.completedStageIndex === stage.index
+                const isUnlockedTarget = transition?.unlockedStageIndex === stage.index
+                const hidesUnlockedState = Boolean(
+                  isUnlockedTarget && !['idle', 'unlocking', 'revealed'].includes(unlockPhase),
+                )
+                const visuallyPlayable = stage.isPlayable && !hidesUnlockedState
+                const showClear = isCompletedTarget && unlockPhase === 'clearing'
+                const showUnlock = isUnlockedTarget && unlockPhase === 'unlocking'
 
                 return (
                   <button
                     key={stage.index}
                     type="button"
                     data-stage={stage.index}
-                    className={`stage-card${isCentered ? ' is-centered' : ''}${stage.isPlayable ? ' is-playable' : ''}`}
+                    disabled={unlockPhase !== 'idle'}
+                    className={`stage-card${isCentered ? ' is-centered' : ''}${visuallyPlayable ? ' is-playable' : ''}`}
                     onClick={() => {
                       // 옆 카드를 눌렀을 땐 이야기부터 펼치지 않는다. 걸쳐 보이던 걸 끌어오는 게 먼저다.
                       if (isCentered) setStoryStage(stage)
@@ -250,7 +308,7 @@ export default function CallStagePickerPage() {
                   <div className="stage-card__rule-head">
                     <span>CHAPTER {String(stage.index).padStart(2, '0')}</span>
                     <span>
-                      {stage.isCleared ? '완료' : stage.isPlayable ? '도전 가능' : '잠김'}
+                      {stage.isCleared ? '완료' : visuallyPlayable ? '도전 가능' : '잠김'}
                     </span>
                   </div>
 
@@ -277,9 +335,19 @@ export default function CallStagePickerPage() {
                     )}
 
                     <div className="stage-card__scrim" />
-                    {!stage.isPlayable && <div className="stage-card__lock-dim" />}
+                    {!visuallyPlayable && <div className="stage-card__lock-dim" />}
 
-                    {stage.isCleared ? (
+                    {showClear ? (
+                      <StageTransitionEffect kind="clear" stage={stage.index} />
+                    ) : showUnlock ? (
+                      <StageTransitionEffect kind="unlock" stage={stage.index} />
+                    ) : hidesUnlockedState ? (
+                      <div className="stage-card__stamp">
+                        <span className="stage-card__stamp-icon"><Icon name="lock" size={24} filled bold /></span>
+                        <strong>잠김</strong>
+                        <p>새로운 이야기가 열리고 있어요</p>
+                      </div>
+                    ) : stage.isCleared ? (
                       <div className="stage-card__stamp">
                         <span className="stage-card__stamp-icon is-cleared">
                           <Icon name="check" size={24} bold />
@@ -309,7 +377,7 @@ export default function CallStagePickerPage() {
 
                   <div className="stage-card__content">
                     <h2>{isGirlfriend ? callStoryline(stage.index, name).place : stage.name}</h2>
-                    {stage.isPlayable && isGirlfriend && <p>{name}와 추억이 있는 곳이에요</p>}
+                    {visuallyPlayable && isGirlfriend && <p>{name}와 추억이 있는 곳이에요</p>}
                     {isCentered && (
                       <span className="stage-card__story-hint">
                         <Icon name="menu_book" size={10} filled bold />
@@ -327,7 +395,7 @@ export default function CallStagePickerPage() {
                 <button
                   type="button"
                   aria-label="이전 스테이지"
-                  disabled={!previousStage}
+                  disabled={!previousStage || unlockPhase !== 'idle'}
                   onClick={() => previousStage && scrollToStage(previousStage.index)}
                 >
                   <Icon name="chevron_left" size={28} bold />
@@ -335,7 +403,7 @@ export default function CallStagePickerPage() {
                 <button
                   type="button"
                   aria-label="다음 스테이지"
-                  disabled={!nextStage}
+                  disabled={!nextStage || unlockPhase !== 'idle'}
                   onClick={() => nextStage && scrollToStage(nextStage.index)}
                 >
                   <Icon name="chevron_right" size={28} bold />
@@ -357,7 +425,7 @@ export default function CallStagePickerPage() {
             <button
               type="button"
               className={`stage-picker__cta${playable ? '' : ' is-locked'}`}
-              disabled={!playable}
+              disabled={!playable || unlockPhase !== 'idle'}
               onClick={() => {
                 if (!selected || !selected.isPlayable) return
                 if (isGirlfriend) start(selected)
@@ -372,7 +440,7 @@ export default function CallStagePickerPage() {
       )}
 
       <CallStorylineSheet
-        open={storyStage !== null}
+        open={storyStage !== null && unlockPhase === 'idle'}
         stage={storyStage}
         characterName={name}
         serverStory={storyStage ? (optionOf(storyStage.index)?.story ?? null) : null}
@@ -383,6 +451,23 @@ export default function CallStagePickerPage() {
         onStart={() => storyStage && start(storyStage)}
         onClose={() => setStoryStage(null)}
       />
+    </div>
+  )
+}
+
+function StageTransitionEffect({ kind, stage }: { kind: 'clear' | 'unlock'; stage: number }) {
+  return (
+    <div className={`stage-transition-effect is-${kind}`} aria-live="polite">
+      <span className="stage-transition-effect__ring is-one" />
+      <span className="stage-transition-effect__ring is-two" />
+      <span className="stage-transition-effect__particles" aria-hidden="true">
+        {Array.from({ length: 12 }, (_, index) => <i key={index} style={{ '--particle': index } as CSSProperties} />)}
+      </span>
+      <span className="stage-transition-effect__seal">
+        <Icon name={kind === 'clear' ? 'check' : 'lock_open'} size={32} filled bold />
+      </span>
+      <small>STAGE {String(stage).padStart(2, '0')}</small>
+      <strong>{kind === 'clear' ? 'CLEAR!' : 'UNLOCK'}</strong>
     </div>
   )
 }
