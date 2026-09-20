@@ -776,7 +776,7 @@ struct VideoCallView: View {
             VStack(spacing: 2) {
                 missionBar
                 turnText
-                if let affinity { affinityMeter(affinity) }
+                affinityMeter(affinity)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
@@ -818,8 +818,8 @@ struct VideoCallView: View {
 
     private static let warmOrange = Color(red: 1, green: 0.55, blue: 0.32)
 
-    private func affinityMeter(_ affinity: ConversationStreamEvent.AssessmentReady.Affinity) -> some View {
-        let progress = min(max(Double(affinity.score) / Double(max(affinity.target, 1)), 0), 1)
+    private func affinityMeter(_ affinity: ConversationStreamEvent.AssessmentReady.Affinity?) -> some View {
+        let progress = affinity.map { min(max(Double($0.score) / Double(max($0.target, 1)), 0), 1) } ?? 0
         return VStack(spacing: 3) {
             HStack(spacing: 4) {
                 Image(systemName: "heart.fill")
@@ -829,12 +829,18 @@ struct VideoCallView: View {
                     .font(.app(9, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.72))
                 Spacer(minLength: 3)
-                Text("\(affinity.score)")
-                    .font(.app(11, weight: .black))
-                    .foregroundStyle(.white)
-                Text("/ \(affinity.target)")
-                    .font(.app(9, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.58))
+                if let affinity {
+                    Text("\(affinity.score)")
+                        .font(.app(11, weight: .black))
+                        .foregroundStyle(.white)
+                    Text("/ \(affinity.target)")
+                        .font(.app(9, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.58))
+                } else {
+                    Text("대화 후 반영")
+                        .font(.app(9, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.58))
+                }
             }
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
@@ -846,12 +852,12 @@ struct VideoCallView: View {
                             endPoint: .trailing
                         ))
                         .frame(width: geometry.size.width * progress)
-                        .animation(.easeOut(duration: 0.65), value: affinity.score)
+                        .animation(.easeOut(duration: 0.65), value: affinity?.score ?? 0)
                 }
             }
             .frame(height: 3)
             if let affinityDelta {
-                Text(affinityDeltaLabel(affinityDelta, category: affinity.lastTurn?.topCategory))
+                Text(affinityDeltaLabel(affinityDelta, category: affinity?.lastTurn?.topCategory))
                     .font(.app(9, weight: .bold))
                     .foregroundStyle(affinityDelta < 0 ? .white.opacity(0.72) : Self.romancePink)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -861,7 +867,7 @@ struct VideoCallView: View {
         .padding(.vertical, 5)
         .background(.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 9))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("호감도 \(affinity.score), 목표 \(affinity.target)")
+        .accessibilityLabel(affinity.map { "호감도 \($0.score), 목표 \($0.target)" } ?? "호감도, 대화 후 반영")
     }
 
     private func affinityDeltaLabel(_ delta: Int, category: String?) -> String {
