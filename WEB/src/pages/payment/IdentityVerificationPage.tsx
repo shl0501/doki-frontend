@@ -154,7 +154,7 @@ export default function IdentityVerificationPage({ returning = false }: { return
               <span><b>(필수)</b> 본인확인을 위한 개인정보 수집·이용에 동의합니다.</span>
             </label>
             <button type="button" className="identity-page__privacy" onClick={() => setShowsPrivacy(true)}>
-              개인정보처리방침 보기
+              본인확인 개인정보 수집·이용 동의 보기
             </button>
 
             {state.kind === 'error' && <p className="payment-inline-error" role="alert">{state.message}</p>}
@@ -172,7 +172,7 @@ export default function IdentityVerificationPage({ returning = false }: { return
         )}
       </main>
       <TermsDocumentSheet
-        document={showsPrivacy ? 'privacyPolicy' : null}
+        document={showsPrivacy ? 'identityPrivacyConsent' : null}
         onClose={() => setShowsPrivacy(false)}
       />
     </div>

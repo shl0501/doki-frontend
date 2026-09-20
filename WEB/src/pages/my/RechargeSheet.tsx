@@ -287,9 +287,9 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
       <Sheet open={showConsentSheet} onClose={() => setShowConsentSheet(false)} detent="auto">
         <div className="recharge__consent-sheet">
           {([
-            ['서비스 이용약관', 'termsOfService'],
-            ['개인(신용)정보 수집 및 이용 동의', 'privacyConsent'],
-            ['개인(신용)정보 제3자 제공 동의', 'privacyPolicy'],
+            ['결제 서비스 이용약관', 'paymentTerms'],
+            ['개인(신용)정보 수집 및 이용 동의', 'paymentPrivacyConsent'],
+            ['개인(신용)정보 제3자 제공 동의', 'paymentThirdParty'],
           ] as const).map(([label, document]) => (
             <button key={label} type="button" className="recharge__consent-doc" onClick={() => setPresentedDocument(document)}>
               <span>{label}</span>
