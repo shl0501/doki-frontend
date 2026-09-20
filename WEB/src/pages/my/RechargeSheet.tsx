@@ -251,26 +251,6 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
               <p>KG이니시스 결제창을 여는 데 사용하며 도키랩스에는 별도로 저장하지 않습니다.</p>
             </fieldset>
 
-            <div className="recharge__policy">
-              <h3>구매 전 확인해 주세요</h3>
-              <details open>
-                <summary>상품·제공 안내</summary>
-                <p>크레딧은 도키랩스의 디지털 콘텐츠와 캐릭터 대화 이용에 사용됩니다. 결제 승인 후 계정에 즉시 충전됩니다.</p>
-              </details>
-              <details>
-                <summary>결제 안내</summary>
-                <p>결제 금액은 서버가 정한 상품 가격으로 확정됩니다. 카드 정보는 포트원·KG이니시스 보안창에서 처리하며 도키랩스에 저장하지 않습니다.</p>
-              </details>
-              <details>
-                <summary>취소·환불 안내</summary>
-                <p>사용하지 않은 크레딧은 결제 내역에서 전액 환불을 신청할 수 있습니다. 일부 사용한 경우 사용분을 제외한 잔액 기준으로 환불되며, 이미 제공·사용된 디지털 콘텐츠는 청약철회가 제한될 수 있습니다. 결제 오류나 서비스 장애는 고객문의로 접수해 주세요.</p>
-              </details>
-              <details>
-                <summary>문의·영수증</summary>
-                <p>결제 결과와 영수증은 결제 내역에서 확인할 수 있습니다. 환불·이용 문의는 설정의 고객문의로 접수해 주세요.</p>
-              </details>
-            </div>
-
             <button
               type="button"
               className="recharge__consent-entry"
@@ -304,9 +284,8 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
           </div>
         ) : null}
       </div>
-      <Sheet open={showConsentSheet} onClose={() => setShowConsentSheet(false)} detent="large">
+      <Sheet open={showConsentSheet} onClose={() => setShowConsentSheet(false)} detent="auto">
         <div className="recharge__consent-sheet">
-          <h2>약관 동의</h2>
           {([
             ['서비스 이용약관', 'termsOfService'],
             ['개인(신용)정보 수집 및 이용 동의', 'privacyConsent'],
@@ -314,9 +293,27 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
           ] as const).map(([label, document]) => (
             <button key={label} type="button" className="recharge__consent-doc" onClick={() => setPresentedDocument(document)}>
               <span>{label}</span>
-              <Icon name="chevron_right" size={14} bold color="var(--secondary-text)" />
+              <Icon name="chevron_right" size={16} bold color="var(--secondary-text)" />
             </button>
           ))}
+          <div className="recharge__notice">
+            <details>
+              <summary>상품·제공 안내</summary>
+              <p>크레딧은 도키랩스의 디지털 콘텐츠와 캐릭터 대화 이용에 사용됩니다. 결제 승인 후 계정에 즉시 충전됩니다.</p>
+            </details>
+            <details>
+              <summary>결제 안내</summary>
+              <p>결제 금액은 서버가 정한 상품 가격으로 확정됩니다. 카드 정보는 포트원·KG이니시스 보안창에서 처리하며 도키랩스에 저장하지 않습니다.</p>
+            </details>
+            <details>
+              <summary>취소·환불 안내</summary>
+              <p>사용하지 않은 크레딧은 결제 내역에서 전액 환불을 신청할 수 있습니다. 일부 사용한 경우 사용분을 제외한 잔액 기준으로 환불되며, 이미 제공·사용된 디지털 콘텐츠는 청약철회가 제한될 수 있습니다. 결제 오류나 서비스 장애는 고객문의로 접수해 주세요.</p>
+            </details>
+            <details>
+              <summary>문의·영수증</summary>
+              <p>결제 결과와 영수증은 결제 내역에서 확인할 수 있습니다. 환불·이용 문의는 설정의 고객문의로 접수해 주세요.</p>
+            </details>
+          </div>
         </div>
       </Sheet>
       <TermsDocumentSheet document={presentedDocument} onClose={() => setPresentedDocument(null)} />
