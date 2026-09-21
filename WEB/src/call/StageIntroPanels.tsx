@@ -26,8 +26,11 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
   const known = panels.filter((panel) => KNOWN_TYPES.has(panel.type))
   const [shown, setShown] = useState(Math.min(2, known.length))
   const scroller = useRef<HTMLDivElement>(null)
-  // 한 스크롤 제스처가 여러 wheel 이벤트로 쪼개져 와도 팝은 한 번만 — 이 잠금이 "툭, 툭" 간격을 만든다.
+  // "툭, 툭" 리듬의 두 축: 잠금(쿨다운) + 스크롤 누적량. 트랙패드는 관성으로 wheel 이벤트를
+  // 수십 개 뿌리므로, 잠금만으로는 주르륵 쏟아진다 — 잠금 중 델타는 버리고, 풀린 뒤
+  // 새로 THRESHOLD 만큼 쌓여야 다음 패널이 뜬다.
   const lock = useRef(false)
+  const acc = useRef(0)
   const touchY = useRef(0)
   const done = shown >= known.length
 
@@ -44,12 +47,20 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
   const reveal = useCallback(() => {
     if (lock.current) return
     lock.current = true
+    acc.current = 0
     setShown((count) => Math.min(count + 1, known.length))
-    // 팝 하나가 눈에 들어올 만큼 잠근다 — 더 빨리 풀면 트랙패드 연속 스크롤에 주르륵 쏟아진다.
-    setTimeout(() => { lock.current = false }, 240)
+    // 팝 하나를 읽고 다음을 기대할 만큼 잠근다.
+    setTimeout(() => { lock.current = false }, 420)
     const node = scroller.current
     if (node) requestAnimationFrame(() => node.scrollTo({ top: node.scrollHeight }))
   }, [known.length])
+
+  /** 잠금 중의 스크롤은 버린다 — 관성으로 쌓인 양이 다음 팝을 앞당기지 않게. */
+  const pump = useCallback((delta: number) => {
+    if (lock.current) return
+    acc.current += delta
+    if (acc.current >= 90) reveal()
+  }, [reveal])
 
   useEffect(() => {
     if (revealRef) revealRef.current = reveal
@@ -67,11 +78,11 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
     <div
       className="intro-panels"
       ref={scroller}
-      onWheel={(event) => { if (event.deltaY > 0 && !done) reveal() }}
+      onWheel={(event) => { if (event.deltaY > 0 && !done) pump(event.deltaY) }}
       onTouchStart={(event) => { touchY.current = event.touches[0].clientY }}
       onTouchMove={(event) => {
         const y = event.touches[0].clientY
-        if (touchY.current - y > 12 && !done) reveal()
+        if (touchY.current - y > 0 && !done) pump(touchY.current - y)
         touchY.current = y
       }}
     >
