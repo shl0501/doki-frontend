@@ -22,6 +22,22 @@ struct StageIntroPage: Decodable, Equatable, Identifiable {
     var imageURL: URL? { image.flatMap(URL.init(string:)) }
 }
 
+/// 웹툰 인트로의 패널 한 칸(독백·사진·전환).
+///
+/// 앱은 패널을 순서대로 그리는 렌더러다 — **모르는 `type` 은 조용히 건너뛴다**.
+/// 서버가 종류를 늘려도 구버전 앱이 깨지지 않게 하는 계약이라, enum 으로 좁혀 두지 않는다.
+struct StageIntroPanel: Decodable, Equatable, Identifiable {
+    let no: Int
+    /// MONOLOGUE(속마음 말풍선) · PHOTO(사진+캡션) · TRANSITION(전환 라인). 늘어날 수 있다.
+    let type: String
+    /// 독백·전환의 본문, 사진의 캡션. 줄바꿈 `\n` 포함.
+    let text: String?
+    let image: String?
+
+    var id: Int { no }
+    var imageURL: URL? { image.flatMap(URL.init(string:)) }
+}
+
 struct CallStageOption: Decodable, Identifiable, Equatable {
     let index: Int
     let label: String
@@ -40,18 +56,22 @@ struct CallStageOption: Decodable, Identifiable, Equatable {
     /// 넘겨 읽는 소개. 비어 있으면 `story` 로 떨어진다.
     /// 옵셔널인 이유는 구버전 서버 때문이다 — 키가 없으면 디코딩 전체가 깨진다.
     let intro: [StageIntroPage]?
+    /// 웹툰 인트로(독백+사진). 있으면 `intro` 대신 이걸 그린다 — 서버가 채우는 순간 전환된다.
+    let introPanels: [StageIntroPanel]?
 
     var id: Int { index }
     var isBonus: Bool { kind == "bonus" }
     var preview: URL? { previewURL.flatMap(URL.init(string:)) }
     var photo: URL? { photoURL.flatMap(URL.init(string:)) }
     var introPages: [StageIntroPage] { (intro ?? []).sorted { $0.page < $1.page } }
+    var panels: [StageIntroPanel] { (introPanels ?? []).sorted { $0.no < $1.no } }
 
     enum CodingKeys: String, CodingKey {
         case index, label, kind, unlocked
         case previewURL = "preview_url"
         case photoURL = "photo_url"
         case story, intro
+        case introPanels = "intro_panels"
     }
 }
 

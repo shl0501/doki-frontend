@@ -658,6 +658,14 @@ class DokiRepository(
     data class StageIntroPage(val page: Int, val title: String, val body: String?, val image: String?)
 
     /**
+     * 웹툰 인트로의 패널 한 칸(독백·사진·전환). iOS `StageIntroPanel` 과 같은 필드다.
+     *
+     * 앱은 패널을 순서대로 그리는 렌더러다 — **모르는 `type` 은 조용히 건너뛴다**.
+     * 서버가 종류를 늘려도 구버전 앱이 깨지지 않게 하는 계약이라 enum 으로 좁히지 않는다.
+     */
+    data class StageIntroPanel(val no: Int, val type: String, val text: String?, val image: String?)
+
+    /**
      * 스테이지 카드 한 장이 쓰는 그림과 이야기. 영상이 없으면 사진으로 떨어진다.
      *
      * `story`·`intro` 는 소개 시트가 쓴다 — 문구를 서버가 내려주므로 앱 배포 없이
@@ -668,6 +676,8 @@ class DokiRepository(
         val previewUrl: String?,
         val story: String? = null,
         val intro: List<StageIntroPage> = emptyList(),
+        /** 웹툰 인트로(독백+사진). 있으면 `intro` 대신 이걸 그린다 — 서버가 채우는 순간 전환된다. */
+        val introPanels: List<StageIntroPanel> = emptyList(),
         /** 이 단계가 열려 있는가. 옷장(갈아입기)이 잠긴 카드를 눕히는 데 쓴다. */
         val unlocked: Boolean = true,
     )
@@ -706,11 +716,23 @@ class DokiRepository(
                 image = pageRow.optStringOrNull("image"),
             )
         }.sortedBy { it.page }
+        val panelRows = row.optJSONArray("intro_panels")
+        val introPanels = (0 until (panelRows?.length() ?: 0)).mapNotNull { j ->
+            val panelRow = panelRows?.optJSONObject(j) ?: return@mapNotNull null
+            val type = panelRow.optStringOrNull("type") ?: return@mapNotNull null
+            StageIntroPanel(
+                no = panelRow.optInt("no", j + 1),
+                type = type,
+                text = panelRow.optStringOrNull("text"),
+                image = panelRow.optStringOrNull("image"),
+            )
+        }.sortedBy { it.no }
         return StageArtwork(
             photoUrl = row.optStringOrNull("photo_url"),
             previewUrl = row.optStringOrNull("preview_url"),
             story = row.optStringOrNull("story"),
             intro = intro,
+            introPanels = introPanels,
             unlocked = row.optBoolean("unlocked", true),
         )
     }

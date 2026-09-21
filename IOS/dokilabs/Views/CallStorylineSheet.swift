@@ -15,6 +15,8 @@ struct CallStorylineSheet: View {
     var serverStory: String? = nil
     /// 서버가 준 넘겨 읽는 소개. 있으면 이걸로 열고, 규칙은 맨 뒤에 붙는다.
     var introPages: [StageIntroPage] = []
+    /// 웹툰 인트로(독백+사진). 있으면 `introPages` 대신 이걸 그린다 — 서버가 채우는 순간 전환된다.
+    var introPanels: [StageIntroPanel] = []
     /// 소개 장에 붙은 사진이 없을 때 깔 그림.
     var stagePhoto: URL? = nil
     /// 소개 장 뒤에 돌릴 영상. 이 단계의 대기 클립이다.
@@ -25,9 +27,16 @@ struct CallStorylineSheet: View {
     let onStart: () -> Void
 
     @State private var page = 0
+    /// 웹툰 인트로를 끝까지 읽었는지 — 시작 버튼은 이게 참이어야 열린다.
+    @State private var panelsDone = false
+    /// "계속" 버튼이 다음 패널을 부를 때 올리는 신호.
+    @State private var panelReveal = 0
+
+    /// 웹툰 인트로가 있는지. 있으면 넘김 장 대신 이걸 그린다.
+    private var hasPanels: Bool { !introPanels.isEmpty }
 
     /// 서버가 소개를 내려줬는지. 내려줬으면 화면 구성이 통째로 달라진다.
-    private var hasIntro: Bool { !introPages.isEmpty }
+    private var hasIntro: Bool { !hasPanels && !introPages.isEmpty }
 
     /// 마지막 장.
     ///
@@ -35,7 +44,7 @@ struct CallStorylineSheet: View {
     /// 소개를 앞에 두는 건 이야기가 먼저 걸려야 규칙이 읽히기 때문이다 — 규칙만
     /// 먼저 들이밀면 무엇에 대한 규칙인지 모른 채 넘기게 된다.
     private var lastPage: Int { hasIntro ? introPages.count : 1 }
-    private var isLastPage: Bool { page >= lastPage }
+    private var isLastPage: Bool { hasPanels ? panelsDone : page >= lastPage }
 
     private var story: CallStoryline {
         CallStoryline.of(stage: stage, characterName: character.name)
@@ -53,6 +62,14 @@ struct CallStorylineSheet: View {
                 // 배경은 장을 넘겨도 갈리지 않는다. 한 벌을 계속 돌린다.
                 introBackdrop
 
+                if hasPanels {
+                    // 웹툰 인트로 — 내리는 동작마다 패널이 툭툭 나타난다. 시작은 다 읽어야 열린다.
+                    StageIntroPanelsView(
+                        panels: introPanels,
+                        finished: $panelsDone,
+                        revealRequest: panelReveal
+                    )
+                } else {
                 TabView(selection: $page) {
                     if hasIntro {
                         ForEach(Array(introPages.enumerated()), id: \.element.id) { idx, item in
@@ -73,6 +90,7 @@ struct CallStorylineSheet: View {
                 .tabViewStyle(.page(indexDisplayMode: .always))
                 .indexViewStyle(.page(backgroundDisplayMode: .always))
                 .overlay(alignment: .topTrailing) { skipButton }
+                }
             }
 
             ctaBar
@@ -315,6 +333,8 @@ struct CallStorylineSheet: View {
         Button {
             if isLastPage {
                 onStart()
+            } else if hasPanels {
+                panelReveal += 1
             } else {
                 withAnimation(.easeOut(duration: 0.25)) { page += 1 }
             }
@@ -360,7 +380,7 @@ struct CallStorylineSheet: View {
             guard let previous = stage.previousName else { return "아직 잠긴 단계예요" }
             return "'\(previous)'를 넘겨야 열려요"
         }
-        if hasIntro { return isLastPage ? "도전 시작하기" : "계속" }
+        if hasIntro || hasPanels { return isLastPage ? "도전 시작하기" : "계속" }
         return isLastPage ? "도전 시작하기" : "어떤 이야기인지 보기"
     }
 
