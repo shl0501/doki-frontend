@@ -52,7 +52,9 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
     // 팝 하나를 읽고 다음을 기대할 만큼 잠근다.
     setTimeout(() => { lock.current = false }, 420)
     const node = scroller.current
-    if (node) requestAnimationFrame(() => node.scrollTo({ top: node.scrollHeight }))
+    // 스크롤이 순간이동하면 사진이 "중간부터 잘린 채" 나타난다 — 부드럽게 밀어 올려서
+    // 새 패널이 화면 아래에서 슉 올라오는 것처럼 보이게 한다.
+    if (node) requestAnimationFrame(() => node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' }))
   }, [known.length])
 
   /** 잠금 중의 스크롤은 버린다 — 관성으로 쌓인 양이 다음 팝을 앞당기지 않게. */

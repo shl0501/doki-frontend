@@ -20,6 +20,13 @@
   100% { opacity: 1; transform: none; }
 }
 
+/* 사진은 판이 커서 짧은 팝이면 "그냥 생긴" 것처럼 보인다 — 더 깊은 곳에서 슉 올라온다. */
+@keyframes intro-photo-rise {
+  0% { opacity: 0; transform: translateY(46px) scale(0.97); }
+  70% { opacity: 1; transform: translateY(-3px) scale(1.004); }
+  100% { opacity: 1; transform: none; }
+}
+
 .intro-panels__mono,
 .intro-panels__photo,
 .intro-panels__transition,
@@ -71,6 +78,7 @@
   /* 로딩 전에도 카드가 자리를 잡는다(내용이 크면 자란다). img 쪽에 aspect-ratio +
    * object-fit: cover 를 주면 크롬이 이미지를 검게 칠하는 문제가 있어 카드가 갖는다. */
   aspect-ratio: 3 / 4;
+  animation: intro-photo-rise 0.34s cubic-bezier(0.2, 0.85, 0.3, 1.1) both;
 }
 
 .intro-panels__photo img {
