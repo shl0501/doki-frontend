@@ -12,6 +12,7 @@ import { EXPLORE_PREFERRED_ORDER, EXPLORE_PREFETCH_COUNT, EXPLORE_PREFETCH_DELAY
 import { displayTags, orderExplore } from '../../domain/exploreTags'
 import { pickVariant } from '../../domain/mediaVariants'
 import { useStageStore } from '../../stores/stageStore'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './ExplorePage.css'
 
 const CARD_INDEX_KEY = 'explore.cardIndex'
@@ -24,6 +25,7 @@ const CARD_INDEX_KEY = 'explore.cardIndex'
  */
 export default function ExplorePage() {
   const navigate = useNavigate()
+  const { locale, t } = useLocale()
   const applyStages = useStageStore((state) => state.apply)
   const stages = useStageStore((state) => state.stages)
 
@@ -163,7 +165,7 @@ export default function ExplorePage() {
             <button
               type="button"
               className={`explore__like pressable${isLiked ? ' is-liked' : ''}`}
-              aria-label={isLiked ? '좋아요 취소' : '좋아요'}
+              aria-label={t(isLiked ? '좋아요 취소' : '좋아요')}
               onClick={() => toggleLike()}
             >
               <Icon name="favorite" size={18} filled={isLiked} bold />
@@ -174,13 +176,13 @@ export default function ExplorePage() {
           {isGirlfriend && (
             <span className="explore__gf-badge">
               <Icon name="favorite" size={9} filled bold />
-              여자친구
+              {t('여자친구')}
             </span>
           )}
 
           <div className="explore__name-row">
             <h1 className="explore__name truncate">{current.name ?? ''}</h1>
-            {current.age && <span className="explore__age">{current.age}세</span>}
+            {current.age && <span className="explore__age">{locale === 'ko-KR' ? `${current.age}세` : `Age ${current.age}`}</span>}
             {current.age && current.job && <span className="explore__dot">·</span>}
             {current.job && <span className="explore__job">{current.job}</span>}
           </div>
@@ -205,7 +207,7 @@ export default function ExplorePage() {
               onClick={() => void openVideoCall(navigate, current.id)}
             >
               <Icon name={callIcon} size={13} filled bold />
-              {callEnabled ? (isGirlfriend ? '통화하기' : '여자친구 만들기') : '통화 준비 중'}
+              {t(callEnabled ? (isGirlfriend ? '통화하기' : '여자친구 만들기') : '통화 준비 중')}
             </button>
             {/* 프로필은 통화로 가기 전에 들르는 곳이라 속을 비우고 테두리만 남긴다. */}
             <button
@@ -213,7 +215,7 @@ export default function ExplorePage() {
               className="explore__profile-btn pressable"
               onClick={() => navigate(`/characters/${current.id}`)}
             >
-              프로필
+              {t('프로필')}
             </button>
           </div>
         </div>
@@ -226,25 +228,25 @@ export default function ExplorePage() {
       {!current && (
         <div className="explore__state" role={loadState === 'error' ? 'alert' : 'status'}>
           {loadState === 'loading' ? (
-            <><div className="spinner" /><span>캐릭터를 불러오는 중이에요</span></>
+            <><div className="spinner" /><span>{t('캐릭터를 불러오는 중이에요')}</span></>
           ) : loadState === 'error' ? (
             <>
               <Icon name="error_outline" size={30} />
-              <strong>캐릭터를 불러오지 못했어요</strong>
-              <button type="button" onClick={() => loadFeed()}>다시 시도</button>
+              <strong>{t('캐릭터를 불러오지 못했어요')}</strong>
+              <button type="button" onClick={() => loadFeed()}>{t('다시 시도')}</button>
             </>
           ) : (
-            <><Icon name="person_search" size={32} /><strong>지금 만날 수 있는 캐릭터가 없어요</strong></>
+            <><Icon name="person_search" size={32} /><strong>{t('지금 만날 수 있는 캐릭터가 없어요')}</strong></>
           )}
         </div>
       )}
 
       {feed.length > 1 && (
-        <nav className="explore__web-nav" aria-label="캐릭터 넘기기">
-          <button type="button" aria-label="이전 캐릭터" onClick={() => navigateCard(-1)}>
+        <nav className="explore__web-nav" aria-label={t('캐릭터 넘기기')}>
+          <button type="button" aria-label={t('이전 캐릭터')} onClick={() => navigateCard(-1)}>
             <Icon name="chevron_left" size={30} bold />
           </button>
-          <button type="button" aria-label="다음 캐릭터" onClick={() => navigateCard(1)}>
+          <button type="button" aria-label={t('다음 캐릭터')} onClick={() => navigateCard(1)}>
             <Icon name="chevron_right" size={30} bold />
           </button>
         </nav>

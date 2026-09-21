@@ -5,6 +5,7 @@ import { useRemoteString } from '../stores/remoteConfigStore'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Icon } from './Icon'
 import { Sheet } from './Sheet'
+import { useLocale } from '../i18n/LocaleProvider'
 import './ReportSheet.css'
 
 /**
@@ -20,6 +21,7 @@ interface ReportSheetProps {
 }
 
 export function ReportSheet({ open, target, targetId, snapshot, onClose }: ReportSheetProps) {
+  const { t } = useLocale()
   const reasonsRaw = useRemoteString('moderation.report_reasons')
   const reasons = useMemo(() => parseReportReasons(reasonsRaw), [reasonsRaw])
 
@@ -53,21 +55,21 @@ export function ReportSheet({ open, target, targetId, snapshot, onClose }: Repor
       <div className="report-sheet">
         <div className="report-sheet__bar">
           <button type="button" className="report-sheet__close" onClick={onClose}>
-            닫기
+            {t('닫기')}
           </button>
-          <h2>신고하기</h2>
+          <h2>{t('신고하기')}</h2>
           <button
             type="button"
             className={`report-sheet__submit${selectedReason ? ' is-ready' : ''}`}
             disabled={!selectedReason || isSubmitting}
             onClick={() => void submit()}
           >
-            제출
+            {t('제출')}
           </button>
         </div>
 
         <div className="report-sheet__body">
-          <p className="report-sheet__label">신고 사유를 선택해 주세요</p>
+          <p className="report-sheet__label">{t('신고 사유를 선택해 주세요')}</p>
 
           {reasons.map((reason) => {
             const selected = selectedReason === reason.id
@@ -91,28 +93,28 @@ export function ReportSheet({ open, target, targetId, snapshot, onClose }: Repor
 
           <textarea
             className="report-sheet__detail"
-            placeholder="상세 내용 (선택)"
+            placeholder={t('상세 내용 (선택)')}
             value={detail}
             rows={3}
             onChange={(event) => setDetail(event.target.value)}
           />
 
           <p className="report-sheet__note">
-            접수된 신고는 24시간 이내에 검토되며, 정책 위반이 확인되면 해당 콘텐츠에 조치합니다.
+            {t('접수된 신고는 24시간 이내에 검토되며, 정책 위반이 확인되면 해당 콘텐츠에 조치합니다.')}
           </p>
         </div>
 
         <ConfirmDialog
           open={showsDone}
-          title="신고가 접수되었습니다"
-          message="24시간 이내에 검토 후 조치하겠습니다."
-          actions={[{ label: '확인', onClick: onClose }]}
+          title={t('신고가 접수되었습니다')}
+          message={t('24시간 이내에 검토 후 조치하겠습니다.')}
+          actions={[{ label: t('확인'), onClick: onClose }]}
         />
         <ConfirmDialog
           open={showsError}
-          title="신고 접수에 실패했습니다"
-          message="잠시 후 다시 시도해 주세요."
-          actions={[{ label: '확인', cancel: true, onClick: () => setShowsError(false) }]}
+          title={t('신고 접수에 실패했습니다')}
+          message={t('잠시 후 다시 시도해 주세요.')}
+          actions={[{ label: t('확인'), cancel: true, onClick: () => setShowsError(false) }]}
         />
       </div>
     </Sheet>

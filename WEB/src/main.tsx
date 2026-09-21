@@ -7,6 +7,7 @@ import { loadRuntimeConfig } from './config/env'
 import { initTheme } from './theme/theme'
 import { installChunkRecovery } from './config/chunkRecovery'
 import { PageErrorBoundary } from './components/PageErrorBoundary'
+import { LocaleProvider } from './i18n/LocaleProvider'
 
 installChunkRecovery()
 
@@ -34,7 +35,9 @@ async function bootstrap(): Promise<void> {
 
   createRoot(container).render(
     <StrictMode>
-      <RouterProvider router={router} />
+      <LocaleProvider>
+        <RouterProvider router={router} />
+      </LocaleProvider>
     </StrictMode>,
   )
 }

@@ -31,7 +31,13 @@
 .videocall__affinity-delta { position: absolute; top: calc(100% + 5px); right: 8px; color: #ffb4c0; font-size: 11px; font-weight: 750; animation: affinity-delta 1.6s ease-out both; }
 .videocall__affinity-delta.is-negative { color: rgba(255,255,255,.78); }
 @keyframes affinity-delta { 0% { opacity: 0; transform: translateY(5px); } 18%,65% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-9px); } }
-.videocall .call-stage__poster, .videocall .call-stage__idle, .videocall .call-stage__overlay { object-fit: contain; }
+/* iOS 통화 화면의 AVPlayerLayer.resizeAspectFill과 동일하게 유지한다.
+ * contain은 idle/speaking 클립의 원본 비율이 다를 때 검은 여백과 함께
+ * 영상이 작아졌다 커지는 것처럼 보여, 말하기 전환이 화면 리사이즈처럼 느껴졌다. */
+.videocall .call-stage__poster, .videocall .call-stage__idle, .videocall .call-stage__overlay {
+  object-fit: cover;
+  object-position: center center;
+}
 .videocall__subtitles { position: absolute; z-index: 5; right: 24px; bottom: 24px; left: 24px; display: flex; align-items: flex-start; gap: 8px; max-width: 720px; margin-inline: auto; }
 .videocall__bubble { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 14px 18px; border: 1px solid rgba(255,255,255,.15); border-radius: 5px; background: rgba(0,0,0,.65); color: #fff; text-align: left; backdrop-filter: blur(12px); }
 .videocall__bubble-who { color: rgba(255,255,255,.6); font-size: 12px; font-weight: 650; }

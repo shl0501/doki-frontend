@@ -295,6 +295,7 @@ class DokiRepository(
                 followingCount = row.optInt("following_count"),
                 birthDate = row.optStringOrNull("birth_date"),
                 gender = row.optStringOrNull("gender"),
+                preferredLocale = row.optStringOrNull("preferred_locale"),
             )
         }
     }
@@ -344,7 +345,18 @@ class DokiRepository(
             followingCount = row.optInt("following_count"),
             birthDate = row.optStringOrNull("birth_date"),
             gender = row.optStringOrNull("gender"),
+            preferredLocale = row.optStringOrNull("preferred_locale"),
         )
+    }
+
+    suspend fun updatePreferredLocale(locale: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            client.patch(
+                "/api/v1/members/me/preferences",
+                JSONObject().put("preferred_locale", locale).toString(),
+            )
+            true
+        }.getOrDefault(false)
     }
 
     suspend fun deleteAccount(): Boolean = withContext(Dispatchers.IO) {

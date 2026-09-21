@@ -17,6 +17,7 @@ import {
 import { buildCallStageCatalog } from '../../domain/callStageCatalog'
 import { useStageStore } from '../../stores/stageStore'
 import { useSafeBack } from '../../hooks/useSafeBack'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './CallConnectingPage.css'
 
 /**
@@ -37,6 +38,7 @@ import './CallConnectingPage.css'
  * 통화 종료 시 `navigate(-1)` 이 픽커로 돌아간다(여자친구 직행은 [원래 화면, 통화]라 온 자리로).
  */
 export default function CallConnectingPage() {
+  const { t } = useLocale()
   const { characterId = '' } = useParams()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -197,28 +199,28 @@ export default function CallConnectingPage() {
 
   return (
     <div className="connecting">
-      <header className="connecting__header"><Icon name="videocam" size={20} /><span>영상통화</span></header>
+      <header className="connecting__header"><Icon name="videocam" size={20} /><span>{t('영상통화')}</span></header>
       <div className="connecting__body">
         <div className="connecting__portrait">
           {photoUrl ? <img src={photoUrl} alt="" /> : <Icon name="person" size={48} />}
         </div>
         <div className="connecting__details">
           <p className="connecting__eyebrow">CONNECTING</p>
-          <h1 className="connecting__name">{name || '잠시만요'}</h1>
+          <h1 className="connecting__name">{name || t('잠시만요')}</h1>
           {stageName && <span className="connecting__stage">{stageName}</span>}
           <div className="connecting__progress" aria-hidden="true"><span /></div>
-          <p className="connecting__status" role="status">연결 중{'.'.repeat(dots)}</p>
-          <p className="connecting__note">영상과 음성을 준비하고 있어요.<br />잠시 후 얼굴을 마주해요.</p>
+          <p className="connecting__status" role="status">{t('연결 중')}{'.'.repeat(dots)}</p>
+          <p className="connecting__note">{t('영상과 음성을 준비하고 있어요.')}<br />{t('잠시 후 얼굴을 마주해요.')}</p>
           <button
             type="button"
             className="connecting__cancel"
-            aria-label="통화 취소"
+            aria-label={t('통화 취소')}
             onClick={() => {
               cancelled.current = true
               safeBack()
             }}
           >
-            <Icon name="call_end" size={19} filled />연결 취소
+            <Icon name="call_end" size={19} filled />{t('연결 취소')}
           </button>
         </div>
       </div>

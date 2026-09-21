@@ -11,6 +11,7 @@ struct SettingsDetailView: View {
     @State private var showsPrivacyDoc = false
     @State private var showsSupport = false
     @State private var showsSignOutConfirm = false
+    @AppStorage(LocaleStore.key) private var preferredLocale = LocaleStore.preferred
 
     let onBack: () -> Void
 
@@ -20,6 +21,7 @@ struct SettingsDetailView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    languageSection
                     ForEach(SampleData.settingsDetailSections) { section in
                         sectionView(section)
                     }
@@ -53,6 +55,31 @@ struct SettingsDetailView: View {
         }
         .sheet(isPresented: $showsPrivacyDoc) {
             TermsDocumentView(document: .privacyPolicy)
+        }
+    }
+
+    private var languageSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("화면")
+                .font(.app(13, weight: .semibold))
+                .foregroundStyle(AppTheme.secondaryText)
+            HStack {
+                Label("언어", systemImage: "globe")
+                    .foregroundStyle(AppTheme.primaryText)
+                Spacer()
+                Picker("언어", selection: $preferredLocale) {
+                    Text("한국어").tag("ko-KR")
+                    Text("English").tag("en-US")
+                }
+                .pickerStyle(.menu)
+                .onChange(of: preferredLocale) { _, next in
+                    LocaleStore.preferred = next
+                    if authManager.isAuthenticated {
+                        Task { try? await MemberAPI.updatePreferences(preferredLocale: next) }
+                    }
+                }
+            }
+            .padding(.vertical, 12)
         }
     }
 
@@ -111,7 +138,7 @@ struct SettingsDetailView: View {
 
     private func sectionView(_ section: SettingsDetailSection) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(section.title)
+            Text(LocalizedStringKey(section.title))
                 .font(.app(12, weight: .semibold))
                 .foregroundStyle(AppTheme.secondaryText)
                 .padding(.leading, 4)
@@ -149,11 +176,11 @@ struct SettingsDetailView: View {
                 }
 
                 VStack(alignment: .leading, spacing: item.subtitle == nil ? 0 : 3) {
-                    Text(item.title)
+                    Text(LocalizedStringKey(item.title))
                         .font(.app(14, weight: .semibold))
                         .foregroundStyle(AppTheme.primaryText)
                     if let subtitle = item.subtitle {
-                        Text(subtitle)
+                        Text(LocalizedStringKey(subtitle))
                             .font(.app(12))
                             .foregroundStyle(AppTheme.secondaryText)
                             .lineLimit(2)

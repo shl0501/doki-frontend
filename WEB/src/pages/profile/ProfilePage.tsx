@@ -22,6 +22,7 @@ import { useSafeBack } from '../../hooks/useSafeBack'
 import { usePrice } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { showToast } from '../../stores/toastStore'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './ProfilePage.css'
 
 /** 여자친구 전용 탭 이름. 탭 라벨·잠금 문구·빈 상태가 모두 이 값을 쓴다. */
@@ -54,6 +55,7 @@ const toTile = (post: GalleryPost): Tile => ({
  * 헤더 우측 ellipsis 가 신고·차단 진입점이다(App Store 1.2). 차단하면 프로필을 나간다.
  */
 export default function ProfilePage() {
+  const { locale, t } = useLocale()
   const { characterId = '' } = useParams()
   const navigate = useNavigate()
   const safeBack = useSafeBack('/explore')
@@ -145,11 +147,11 @@ export default function ProfilePage() {
 
   const subtitle = useMemo(() => {
     if (!detail) return null
-    const parts = [detail.age ? `${detail.age}세` : null, detail.job].filter(
+    const parts = [detail.age ? (locale === 'ko-KR' ? `${detail.age}세` : `Age ${detail.age}`) : null, detail.job].filter(
       (part): part is string => Boolean(part && part.length > 0),
     )
     return parts.length > 0 ? parts.join(' · ') : null
-  }, [detail])
+  }, [detail, locale])
 
   const name = detail?.name ?? ''
 
@@ -197,7 +199,7 @@ export default function ProfilePage() {
         <BackCircleButton />
       </div>
       <div className="profile__page-actions">
-        <button type="button" className="icon-btn" aria-label="더보기" onClick={() => setShowMenu(true)}>
+        <button type="button" className="icon-btn" aria-label={t('더보기')} onClick={() => setShowMenu(true)}>
           <Icon name="more_horiz" size={18} bold />
         </button>
       </div>
@@ -215,7 +217,7 @@ export default function ProfilePage() {
           <button
             type="button"
             className="profile__portrait"
-            aria-label={`${name} 프로필 카드 보기`}
+            aria-label={locale === 'ko-KR' ? `${name} 프로필 카드 보기` : `View ${name}'s profile card`}
             aria-haspopup="dialog"
             aria-expanded={cardFace !== null}
             disabled={!detail}
@@ -230,11 +232,11 @@ export default function ProfilePage() {
             {isGirlfriend && (
               <span className="profile__portrait-badge">
                 <Icon name="favorite" size={11} filled bold />
-                여자친구
+                {t('여자친구')}
               </span>
             )}
             <span className="profile__portrait-hint">
-              프로필 카드 보기
+              {t('프로필 카드 보기')}
               <Icon name="open_in_full" size={16} />
             </span>
           </button>
@@ -248,11 +250,11 @@ export default function ProfilePage() {
               <button
                 type="button"
                 className={`profile__heart${isFollowing ? ' is-on' : ''}`}
-                aria-label={isFollowing ? '좋아요 취소' : '좋아요'}
+                aria-label={t(isFollowing ? '좋아요 취소' : '좋아요')}
                 onClick={() => toggleFollow()}
               >
                 <Icon name="favorite" size={16} filled={isFollowing} bold />
-                <span>{isFollowing ? '관심 중' : '관심'}</span>
+                <span>{t(isFollowing ? '관심 중' : '관심')}</span>
               </button>
               <button
                 type="button"
@@ -262,16 +264,16 @@ export default function ProfilePage() {
                 onClick={() => setCardFace('intro')}
               >
                 <Icon name="auto_awesome" size={15} filled />
-                <span>프로필 소개</span>
+                <span>{t('프로필 소개')}</span>
               </button>
               <button
                 type="button"
                 className={`profile__chat${isGirlfriend ? '' : ' is-locked'}`}
-                aria-label="채팅하기"
+                aria-label={t('채팅하기')}
                 onClick={openChat}
               >
                 <Icon name={isGirlfriend ? 'chat_bubble' : 'lock'} size={14} filled />
-                <span>채팅</span>
+                <span>{t('채팅')}</span>
               </button>
             </div>
 
@@ -302,13 +304,13 @@ export default function ProfilePage() {
                 </span>
                 <span className="profile__call-copy">
                   <strong>
-                    {isGirlfriend
+                    {t(isGirlfriend
                       ? '여자친구와 통화하기'
                       : callEnabled
                         ? '여자친구 만들기'
-                        : '통화 준비 중'}
+                        : '통화 준비 중')}
                   </strong>
-                  <small>{isGirlfriend ? '지금 영상 통화를 시작해요' : '통화하며 관계를 이어가세요'}</small>
+                  <small>{t(isGirlfriend ? '지금 영상 통화를 시작해요' : '통화하며 관계를 이어가세요')}</small>
                 </span>
                 {callEnabled && (
                   <span className="profile__cost">
@@ -327,7 +329,7 @@ export default function ProfilePage() {
           <section className="profile__recommended">
             <span className="profile__recommended-title">
               <Icon name="auto_awesome" size={13} filled bold />
-              이런 캐릭터는 어때요?
+              {t('이런 캐릭터는 어때요?')}
             </span>
           </section>
         )}
@@ -338,14 +340,14 @@ export default function ProfilePage() {
             <FeedTabButton
               active={tab === 'all'}
               icon="grid_view"
-              title="게시물"
+              title={t('게시물')}
               count={openTiles.length}
               onClick={() => setTab('all')}
             />
             <FeedTabButton
               active={tab === 'girlfriendOnly'}
               icon={isGirlfriend ? 'favorite' : 'lock'}
-              title={GIRLFRIEND_ONLY_TITLE}
+              title={t(GIRLFRIEND_ONLY_TITLE)}
               count={lockedTiles.length}
               onClick={() => setTab('girlfriendOnly')}
             />
@@ -356,12 +358,12 @@ export default function ProfilePage() {
               <div className="profile__locked">
                 <Icon name="lock" size={26} filled />
                 <p className="profile__locked-title">
-                  여자친구가 되면 {GIRLFRIEND_ONLY_TITLE} 보여줄게
+                  {locale === 'ko-KR' ? `여자친구가 되면 ${GIRLFRIEND_ONLY_TITLE} 보여줄게` : 'Become a couple to unlock these posts'}
                 </p>
                 <p className="profile__locked-sub">
                   {lockedTiles.length === 0
-                    ? '통화로 관계를 올려보세요'
-                    : `${lockedTiles.length}개가 기다리고 있어요`}
+                    ? t('통화로 관계를 올려보세요')
+                    : locale === 'ko-KR' ? `${lockedTiles.length}개가 기다리고 있어요` : `${lockedTiles.length} posts are waiting`}
                 </p>
               </div>
             ) : loadingPosts && tiles.length === 0 ? (
@@ -372,8 +374,8 @@ export default function ProfilePage() {
                 <Icon name={tab === 'all' ? 'photo_library' : 'heart_broken'} size={26} />
                 <span>
                   {tab === 'all'
-                    ? '아직 올라온 게시물이 없어요'
-                    : `아직 ${GIRLFRIEND_ONLY_TITLE} 보여준 게 없어요`}
+                    ? t('아직 올라온 게시물이 없어요')
+                    : locale === 'ko-KR' ? `아직 ${GIRLFRIEND_ONLY_TITLE} 보여준 게 없어요` : 'No exclusive posts yet'}
                 </span>
               </div>
             ) : (
@@ -416,7 +418,7 @@ export default function ProfilePage() {
             }}
           >
             <Icon name="report" size={16} filled bold />
-            신고하기
+            {t('신고하기')}
           </button>
           <button
             type="button"
@@ -426,7 +428,7 @@ export default function ProfilePage() {
               setShowBlockConfirm(true)
             }}
           >
-            <Icon name="back_hand" size={16} filled bold />이 캐릭터 차단
+            <Icon name="back_hand" size={16} filled bold />{t('이 캐릭터 차단')}
           </button>
         </div>
       </Sheet>

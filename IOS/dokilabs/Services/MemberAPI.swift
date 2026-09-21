@@ -9,16 +9,26 @@ struct MemberMe: Decodable, Equatable {
     let followingCount: Int
     let birthDate: String?
     let gender: String?
+    let preferredLocale: String?
 
     enum CodingKeys: String, CodingKey {
         case id, email, nickname, gender
         case creditBalance = "credit_balance"
         case followingCount = "following_count"
         case birthDate = "birth_date"
+        case preferredLocale = "preferred_locale"
     }
 }
 
 enum MemberAPI {
+    private struct PreferencesBody: Encodable {
+        let preferredLocale: String
+
+        enum CodingKeys: String, CodingKey {
+            case preferredLocale = "preferred_locale"
+        }
+    }
+
     static func me() async throws -> MemberMe {
         await GuestSession.ensure()
         let url = AppConfig.apiBaseURL.appending(path: "/api/v1/members/me")
@@ -64,6 +74,24 @@ enum MemberAPI {
         }
         guard (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
         return try JSONDecoder().decode(MemberMe.self, from: data)
+    }
+
+    /// PATCH /api/v1/members/me/preferences — 가입 프로필과 독립적인 앱 언어 부분 갱신.
+    static func updatePreferences(preferredLocale: String) async throws {
+        let url = AppConfig.apiBaseURL.appending(path: "/api/v1/members/me/preferences")
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token = TokenStore.accessToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = try JSONEncoder().encode(PreferencesBody(preferredLocale: preferredLocale))
+        let (_, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
     }
 
     enum ProfileError: LocalizedError {

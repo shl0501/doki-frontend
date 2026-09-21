@@ -16,6 +16,9 @@ import { settingsDetailSections } from '../../config/sampleData'
 import { useAuthStore } from '../../stores/authStore'
 import { locationPath } from '../../domain/navigation'
 import './SettingsDetailPage.css'
+import { localeLabel, type AppLocale } from '../../i18n/locale'
+import { useLocale } from '../../i18n/LocaleProvider'
+import { memberApi } from '../../api/memberApi'
 
 /**
  * 설정 상세. iOS `SettingsDetailView` 대응 — 행 8종이 전부 시트로 이어진다.
@@ -39,6 +42,14 @@ export default function SettingsDetailPage() {
   const [showsPrivacyDoc, setShowsPrivacyDoc] = useState(false)
   const [showsSupport, setShowsSupport] = useState(false)
   const [showsSignOutConfirm, setShowsSignOutConfirm] = useState(false)
+  const { locale, setLocale, t } = useLocale()
+
+  const changeLocale = (next: AppLocale) => {
+    setLocale(next)
+    if (status === 'member') {
+      void memberApi.updatePreferences({ preferred_locale: next }).catch(() => undefined)
+    }
+  }
 
   const leave = () => {
     signOut()
@@ -85,11 +96,11 @@ export default function SettingsDetailPage() {
   return (
     <div className="settings-detail">
       <ScreenHeader
-        title="설정"
+        title={t('설정')}
         right={
           isGuest ? (
             <button type="button" className="settings-detail__login" onClick={leave}>
-              로그인하기
+              {t('로그인하기')}
             </button>
           ) : (
             <button
@@ -97,7 +108,7 @@ export default function SettingsDetailPage() {
               className="settings-detail__signout"
               onClick={() => setShowsSignOutConfirm(true)}
             >
-              로그아웃
+              {t('로그아웃')}
             </button>
           )
         }
@@ -105,15 +116,22 @@ export default function SettingsDetailPage() {
 
       <div className="settings-detail__body">
         <section className="settings-detail__section">
-          <h2>화면</h2>
+          <h2>{t('화면')}</h2>
           <div className="settings-detail__rows">
             <ThemeToggle className="settings-detail__theme" />
+            <label className="settings-detail__row" htmlFor="language-select">
+              <span className="settings-detail__text"><strong>{t('언어')}</strong><span>{t('앱에서 사용할 언어')}</span></span>
+              <select id="language-select" value={locale} onChange={(event) => changeLocale(event.target.value as AppLocale)}>
+                <option value="ko-KR">{localeLabel('ko-KR')}</option>
+                <option value="en-US">{localeLabel('en-US')}</option>
+              </select>
+            </label>
           </div>
         </section>
 
         {settingsDetailSections.map((section) => (
           <section key={section.id} className="settings-detail__section">
-            <h2>{section.title}</h2>
+            <h2>{t(section.title)}</h2>
             <div className="settings-detail__rows">
               {section.items.map((item) => (
                 <button
@@ -128,8 +146,8 @@ export default function SettingsDetailPage() {
                     </span>
                   )}
                   <span className="settings-detail__text">
-                    <strong>{item.title}</strong>
-                    {item.subtitle && <span>{item.subtitle}</span>}
+                    <strong>{t(item.title)}</strong>
+                    {item.subtitle && <span>{t(item.subtitle)}</span>}
                   </span>
                   <Icon name="chevron_right" size={12} bold color="var(--secondary-text)" />
                 </button>
@@ -141,11 +159,11 @@ export default function SettingsDetailPage() {
 
       <ConfirmDialog
         open={showsSignOutConfirm}
-        title="로그아웃할까요?"
-        message="다시 로그인하면 이어서 쓸 수 있어요."
+        title={t('로그아웃할까요?')}
+        message={t('다시 로그인하면 이어서 쓸 수 있어요.')}
         actions={[
-          { label: '로그아웃', destructive: true, onClick: leave },
-          { label: '취소', cancel: true, onClick: () => setShowsSignOutConfirm(false) },
+          { label: t('로그아웃'), destructive: true, onClick: leave },
+          { label: t('취소'), cancel: true, onClick: () => setShowsSignOutConfirm(false) },
         ]}
       />
 

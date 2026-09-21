@@ -2,6 +2,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from './Icon'
 import { locationPath } from '../domain/navigation'
 import { useAuthStore } from '../stores/authStore'
+import { useLocale } from '../i18n/LocaleProvider'
 import './GuestGate.css'
 
 /**
@@ -24,6 +25,7 @@ interface GuestGateProps {
 }
 
 export function GuestGate({ variant, title, body, onLogin, secondary }: GuestGateProps) {
+  const { t } = useLocale()
   const navigate = useNavigate()
   const location = useLocation()
   const signOut = useAuthStore((state) => state.signOut)
@@ -48,7 +50,7 @@ export function GuestGate({ variant, title, body, onLogin, secondary }: GuestGat
         <strong className="guest-gate__title">{title}</strong>
         <p className="guest-gate__text">{body}</p>
         <button type="button" className="guest-gate__login" onClick={login}>
-          로그인
+          {t('로그인')}
         </button>
         {secondary && (
           <button type="button" className="guest-gate__secondary" onClick={secondary.onClick}>

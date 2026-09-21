@@ -18,6 +18,7 @@ import { useDragScroll } from '../../hooks/useDragScroll'
 import { useInfiniteScroll } from '../../hooks/useInfiniteScroll'
 import { useAuthStore } from '../../stores/authStore'
 import { resolveShortsStore } from '../../stores/shortsStore'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './ShortsPlayerPage.css'
 
 /**
@@ -53,6 +54,7 @@ interface LoopedShort {
 }
 
 function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
+  const { locale, t } = useLocale()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const useStore = useMemo(() => resolveShortsStore(storeKey), [storeKey])
@@ -190,11 +192,11 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
       {pages.length === 0 && (
         <div className="shorts-player__state" role={loadError ? 'alert' : 'status'}>
           {!isLoaded ? (
-            <><div className="spinner" /><span>숏츠를 불러오는 중이에요</span></>
+            <><div className="spinner" /><span>{t('숏츠를 불러오는 중이에요')}</span></>
           ) : loadError ? (
-            <><strong>{loadError}</strong><button type="button" onClick={() => void reload()}>다시 시도</button></>
+            <><strong>{loadError}</strong><button type="button" onClick={() => void reload()}>{t('다시 시도')}</button></>
           ) : (
-            <strong>재생할 숏츠가 없어요</strong>
+            <strong>{t('재생할 숏츠가 없어요')}</strong>
           )}
         </div>
       )}
@@ -203,11 +205,11 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
       {guestWall && (
         <GuestGate
           variant="wall"
-          title="여기까지가 미리보기예요"
-          body={`게스트는 ${GUEST_SHORTS_LIMIT}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.`}
+          title={t('여기까지가 미리보기예요')}
+          body={locale === 'ko-KR' ? `게스트는 ${GUEST_SHORTS_LIMIT}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.` : `Guests can open up to ${GUEST_SHORTS_LIMIT} shorts.\nSign in to keep watching all of them.`}
           secondary={{
             // 목록으로는 돌아갈 수 있다. 훑는 것까지 막으면 무엇을 놓치는지 볼 길이 없어진다.
-            label: '목록으로',
+            label: t('목록으로'),
             onClick: () => {
               setGuestWall(false)
               navigate('/shorts', { replace: true })

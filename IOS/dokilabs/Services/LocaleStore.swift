@@ -1,0 +1,29 @@
+import Foundation
+
+/// 앱 언어 선택값. 번역 리소스는 String Catalog가 읽고, 이 값은 다음 실행에도 유지된다.
+enum LocaleStore {
+    static let key = "dokilabs.preferredLocale"
+    static let supported = ["ko-KR", "en-US"]
+
+    static var preferred: String {
+        get {
+            if let saved = UserDefaults.standard.string(forKey: key), supported.contains(saved) { return saved }
+            return Locale.current.language.languageCode?.identifier == "ko" ? "ko-KR" : "en-US"
+        }
+        set {
+            guard supported.contains(newValue) else { return }
+            UserDefaults.standard.set(newValue, forKey: key)
+        }
+    }
+
+    /// 서버에 선택값이 있으면 이 기기에 적용하고, 없으면 현재 선택값을 서버에 처음 기록한다.
+    static func syncWithServer() async {
+        guard TokenStore.accessToken != nil, !TokenStore.isGuest else { return }
+        guard let me = try? await MemberAPI.me() else { return }
+        if let serverLocale = me.preferredLocale, supported.contains(serverLocale) {
+            await MainActor.run { preferred = serverLocale }
+        } else {
+            try? await MemberAPI.updatePreferences(preferredLocale: preferred)
+        }
+    }
+}

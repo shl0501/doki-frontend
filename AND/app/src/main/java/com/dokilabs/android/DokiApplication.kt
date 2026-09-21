@@ -2,6 +2,9 @@ package com.dokilabs.android
 
 import android.app.Application
 import com.kakao.sdk.common.KakaoSdk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * 앱이 뜰 때 한 번 도는 자리.
@@ -10,6 +13,9 @@ import com.kakao.sdk.common.KakaoSdk
  * 첫 시도만 실패하는, 재현하기 어려운 버그가 된다.
  */
 class DokiApplication : Application() {
+    /** Activity 재생성 뒤에도 설정 동기화 같은 짧은 백그라운드 작업을 끝낸다. */
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
         // 키가 없으면(local.properties 미설정) 초기화하지 않는다 — 앱은 정상 실행되고

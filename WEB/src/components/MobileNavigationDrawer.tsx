@@ -7,6 +7,7 @@ import { Icon } from './Icon'
 import { ThemeToggle } from './ThemeToggle'
 import { APP_NAVIGATION_ITEMS, isNavigationItemActive } from './appNavigation'
 import './MobileNavigationDrawer.css'
+import { useLocale } from '../i18n/LocaleProvider'
 
 interface MobileNavigationDrawerProps {
   onNavigate?: (path: string) => void
@@ -30,6 +31,7 @@ export function MobileNavigationDrawer({
   const member = useAuthStore((state) => state.member)
   const signOut = useAuthStore((state) => state.signOut)
   const navigate = onNavigate ?? routerNavigate
+  const { t } = useLocale()
 
   useEffect(() => {
     if (!open) return
@@ -61,7 +63,7 @@ export function MobileNavigationDrawer({
       <button
         type="button"
         className="mobile-nav__trigger"
-        aria-label="메뉴 열기"
+        aria-label={t('메뉴 열기')}
         aria-controls={panelId}
         aria-expanded={open}
         disabled={disabled}
@@ -77,11 +79,11 @@ export function MobileNavigationDrawer({
           <button
             type="button"
             className="mobile-nav__backdrop"
-            aria-label="메뉴 닫기"
+            aria-label={t('메뉴 닫기')}
             tabIndex={open ? 0 : -1}
             onClick={() => setOpen(false)}
           />
-          <aside id={panelId} className="mobile-nav__panel" aria-label="주요 메뉴">
+          <aside id={panelId} className="mobile-nav__panel" aria-label={t('주요 메뉴')}>
             <div className="mobile-nav__head">
               <button type="button" className="mobile-nav__brand" onClick={() => go('/home')}>
                 doki<span>labs</span>
@@ -90,7 +92,7 @@ export function MobileNavigationDrawer({
                 ref={closeButtonRef}
                 type="button"
                 className="mobile-nav__close"
-                aria-label="메뉴 닫기"
+                aria-label={t('메뉴 닫기')}
                 tabIndex={open ? 0 : -1}
                 onClick={() => setOpen(false)}
               >
@@ -111,7 +113,7 @@ export function MobileNavigationDrawer({
                     onClick={() => go(item.path)}
                   >
                     <Icon name={item.icon} size={22} filled={active} />
-                    <span>{item.title}</span>
+                    <span>{t(item.title)}</span>
                   </button>
                 )
               })}
@@ -124,7 +126,7 @@ export function MobileNavigationDrawer({
             <div className="mobile-nav__foot">
               {isSignedOut ? (
                 <button type="button" tabIndex={open ? 0 : -1} onClick={() => go('/login')}>
-                  로그인하고 시작하기
+                  {t('로그인하고 시작하기')}
                 </button>
               ) : isGuest ? (
                 <button
@@ -139,11 +141,11 @@ export function MobileNavigationDrawer({
                     })
                   }}
                 >
-                  게스트로 둘러보는 중 · 로그인
+                  {t('게스트로 둘러보는 중 · 로그인')}
                 </button>
               ) : (
                 <button type="button" tabIndex={open ? 0 : -1} onClick={() => go('/my')}>
-                  {(member?.nickname ?? member?.email ?? '내 계정')} · 계정 관리
+                  {(member?.nickname ?? member?.email ?? t('내 계정'))} · {t('계정 관리')}
                 </button>
               )}
             </div>

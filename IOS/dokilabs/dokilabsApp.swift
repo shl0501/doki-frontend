@@ -7,6 +7,7 @@ struct dokilabsApp: App {
     /// APNs 토큰 콜백을 받으려면 델리게이트가 필요하다. SwiftUI 앱이라 이 어댑터로 잇는다.
     @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var pushDelegate
     @State private var authManager = AuthManager()
+    @AppStorage(LocaleStore.key) private var preferredLocale = LocaleStore.preferred
 
     init() {
         Self.enlargeImageCache()
@@ -32,6 +33,7 @@ struct dokilabsApp: App {
     var body: some Scene {
         WindowGroup {
             AppRootView(authManager: authManager)
+                .environment(\.locale, Locale(identifier: preferredLocale))
                 .onOpenURL { url in
                     if AuthApi.isKakaoTalkLoginUrl(url) {
                         _ = AuthController.handleOpenUrl(url: url)
@@ -99,6 +101,9 @@ private struct AppRootView: View {
         .onChange(of: mayRequestPushPermission) { _, mayRequest in
             if mayRequest { PushService.shared.requestPermissionIfNeeded() }
         }
+        .onChange(of: authManager.isAuthenticated) { _, isAuthenticated in
+            if isAuthenticated { Task { await LocaleStore.syncWithServer() } }
+        }
         .task {
             #if DEBUG
             guard debugScreen == nil else { return }
@@ -111,6 +116,7 @@ private struct AppRootView: View {
             // 부트스트랩과 서버 동의 조회 순서를 고정한다. 서로 다른 .task 에 두면
             // 조회가 먼저 끝나 기존 로그인 세션이 영원히 로딩 상태로 남을 수 있다.
             authManager.bootstrap()
+            if authManager.isAuthenticated { await LocaleStore.syncWithServer() }
             // 서버 운영 설정(약관·가격·게임 규칙·최소 버전)이 원본이다. 받아 온 뒤
             // 구버전 차단과 재동의 게이트를 한 번에 판정한다.
             async let config: Void = RemoteConfig.refresh()

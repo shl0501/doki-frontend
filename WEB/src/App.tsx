@@ -5,6 +5,8 @@ import { APP_VERSION } from './config/appVersion'
 import { PAYMENTS_ENABLED, SUBSCRIPTIONS_ENABLED } from './config/constants'
 import { isUpdateRequired } from './domain/versionCompare'
 import { needsProfileSetup, useAuthStore } from './stores/authStore'
+import { memberApi } from './api/memberApi'
+import { useLocale } from './i18n/LocaleProvider'
 import { useConsentStore } from './stores/consentStore'
 import { useRemoteConfigStore } from './stores/remoteConfigStore'
 import { useStageStore } from './stores/stageStore'
@@ -57,6 +59,9 @@ function RootGate({ children }: { children: React.ReactNode }) {
   const bootstrap = useAuthStore((state) => state.bootstrap)
   const minVersion = useRemoteConfigStore((state) => state.values['web.min_version'] ?? '')
   const [configLoaded, setConfigLoaded] = useState(false)
+  const status = useAuthStore((state) => state.status)
+  const memberId = useAuthStore((state) => state.member?.id ?? null)
+  const { locale, setLocale } = useLocale()
 
   // 세션 판정은 게이트 안이 아니라 여기서 한다. 공개 랜딩(`/home`)이 AuthGate 바깥에
   // 있어서, 아래에 두면 랜딩은 booting 에서 영영 안 벗어난다.
@@ -73,6 +78,20 @@ function RootGate({ children }: { children: React.ReactNode }) {
       cancelled = true
     }
   }, [refreshConfig, refreshTerms])
+
+  useEffect(() => {
+    if (status !== 'member' || memberId === null) return
+    let cancelled = false
+    void memberApi.me().then((me) => {
+      if (cancelled) return
+      if (me.preferred_locale) setLocale(me.preferred_locale)
+      else void memberApi.updatePreferences({ preferred_locale: locale })
+    }).catch(() => undefined)
+    return () => { cancelled = true }
+  // 언어를 직접 바꿀 때 이 동기화를 다시 돌리면 저장 직전의 서버 값이 선택을 되돌릴 수 있다.
+  // 회원이 바뀌거나 로그인 상태가 세워질 때만 한 번 동기화한다.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, memberId, setLocale])
 
   // 캐시된 min_version 으로도 막힌다 — 마지막에 받은 설정이 "구버전 차단" 이었다면 오프라인이어도 유지.
   const updateRequired = isUpdateRequired(APP_VERSION, minVersion)

@@ -196,6 +196,7 @@
 			knownRegions = (
 				en,
 				Base,
+				ko,
 			);
 			mainGroup = 173F1B002FE917D600A78738;
 			minimizedProjectReferenceProxies = 1;

@@ -8,6 +8,7 @@ import type { TermsDocumentId } from '../domain/termsDocuments'
 import { useAuthStore } from '../stores/authStore'
 import { useRemoteString } from '../stores/remoteConfigStore'
 import './LoginPage.css'
+import { useLocale } from '../i18n/LocaleProvider'
 
 /**
  * iOS `LoginView.swift` 대응.
@@ -30,6 +31,7 @@ export default function LoginPage() {
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle)
   const loginWithKakaoCode = useAuthStore((state) => state.loginWithKakaoCode)
   const clearError = useAuthStore((state) => state.clearError)
+  const { t } = useLocale()
 
   const googleSlot = useRef<HTMLDivElement | null>(null)
   const [kakaoBusy, setKakaoBusy] = useState(false)
@@ -136,15 +138,15 @@ export default function LoginPage() {
         <div className="login__scrim" />
         <div className="login__visual-copy">
           <span>AI CHARACTER EXPERIENCE</span>
-          <h2>화면 너머의 캐릭터와<br />진짜 대화를 시작하세요.</h2>
-          <p>기억이 이어지는 대화부터 몰입감 있는 영상통화까지.</p>
+          <h2>{t('화면 너머의 캐릭터와\n진짜 대화를 시작하세요.').split('\n').map((line, index) => <span key={line}>{index > 0 && <br />}{line}</span>)}</h2>
+          <p>{t('기억이 이어지는 대화부터 몰입감 있는 영상통화까지.')}</p>
         </div>
       </div>
 
       <div className="login__content">
         <button type="button" className="login__home" onClick={() => navigate('/home')}>
           <Icon name="arrow_back" size={17} />
-          홈으로
+          {t('홈으로')}
         </button>
         <div className="spacer" />
 
@@ -157,7 +159,7 @@ export default function LoginPage() {
           {kakaoProvider.isConfigured() && (
             <button type="button" className="login__social login__social--kakao" onClick={onKakao} disabled={busy}>
               <Icon name="chat_bubble" size={17} filled />
-              <span>카카오로 계속하기</span>
+              <span>{t('카카오로 계속하기')}</span>
             </button>
           )}
 
@@ -167,28 +169,28 @@ export default function LoginPage() {
 
           {!kakaoProvider.isConfigured() && !googleProvider.isConfigured() && (
             <p className="login__notice">
-              소셜 로그인은 현재 이용할 수 없어요
+              {t('소셜 로그인은 현재 이용할 수 없어요')}
               <br />
-              로그인 없이 둘러볼 수 있어요
+              {t('로그인 없이 둘러볼 수 있어요')}
             </p>
           )}
         </div>
 
         <button type="button" className="login__guest" onClick={onGuest} disabled={busy}>
-          로그인 없이 둘러보기
+          {t('로그인 없이 둘러보기')}
         </button>
 
         {/* 예전에는 문장 속 링크였는데, 링크 히트 영역이 글자 크기뿐이라 HIG 최소 터치 크기(44pt)에
             못 미쳤다. 문장과 링크 버튼을 분리한다(iOS termsNotice). */}
         <div className="login__terms">
-          <p>계속 진행하면 아래 약관에 동의하게 됩니다</p>
+          <p>{t('계속 진행하면 아래 약관에 동의하게 됩니다')}</p>
           <div className="login__terms-links">
             <button type="button" onClick={() => setPresentedDocument('termsOfService')}>
-              이용약관
+              {t('이용약관')}
             </button>
             <span>·</span>
             <button type="button" onClick={() => setPresentedDocument('privacyPolicy')}>
-              개인정보처리방침
+              {t('개인정보처리방침')}
             </button>
           </div>
         </div>
@@ -200,10 +202,10 @@ export default function LoginPage() {
       {errorMessage && (
         <div className="login__alert-root" role="alertdialog" aria-modal="true">
           <div className="login__alert">
-            <strong>로그인 실패</strong>
+            <strong>{t('로그인 실패')}</strong>
             <span>{errorMessage}</span>
             <button type="button" onClick={clearError}>
-              확인
+              {t('확인')}
             </button>
           </div>
         </div>
@@ -214,7 +216,7 @@ export default function LoginPage() {
         <div className="login__loading">
           <div className="login__loading-card">
             <div className="spinner spinner--large" />
-            <span>로그인 처리 중...</span>
+            <span>{t('로그인 처리 중...')}</span>
           </div>
         </div>
       )}

@@ -121,6 +121,7 @@ data class MemberProfile(
     val followingCount: Int,
     val birthDate: String?,
     val gender: String?,
+    val preferredLocale: String?,
 )
 
 data class CreditHistoryItem(

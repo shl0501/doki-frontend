@@ -7,6 +7,7 @@ import { placeShortestColumn } from '../../domain/masonry'
 import type { ShortItem } from '../../domain/shortItem'
 import { useAuthStore } from '../../stores/authStore'
 import { useGlobalShortsStore } from '../../stores/shortsStore'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './ShortsGridPage.css'
 
 /**
@@ -37,6 +38,7 @@ interface GridMetrics {
 
 export default function ShortsGridPage() {
   const navigate = useNavigate()
+  const { t } = useLocale()
   const items = useGlobalShortsStore((state) => state.items)
   const isLoaded = useGlobalShortsStore((state) => state.isLoaded)
   const isLoading = useGlobalShortsStore((state) => state.isLoading)
@@ -144,9 +146,9 @@ export default function ShortsGridPage() {
       <header className="shorts-grid__header">
         <div>
           <span>SHORTS</span>
-          <h1>지금 올라온 쇼츠</h1>
+          <h1>{t('지금 올라온 쇼츠')}</h1>
         </div>
-        <p>캐릭터들의 새로운 순간을 만나보세요.</p>
+        <p>{t('캐릭터들의 새로운 순간을 만나보세요.')}</p>
       </header>
 
       {/* 폭이 0 이면 배치가 한 번 헛돈다 — 잰 뒤에 그린다. */}
@@ -193,11 +195,11 @@ export default function ShortsGridPage() {
         {isLoaded && items.length > 0 && isLoading && (
           <>
             <div className="spinner" aria-hidden="true" />
-            <span>쇼츠를 불러오는 중</span>
+            <span>{t('쇼츠를 불러오는 중')}</span>
           </>
         )}
         {isLoaded && items.length > 0 && !isLoading && hasMore && loadError && (
-          <button type="button" onClick={() => void loadMore()}>다시 불러오기</button>
+          <button type="button" onClick={() => void loadMore()}>{t('다시 불러오기')}</button>
         )}
       </div>
 
@@ -205,10 +207,10 @@ export default function ShortsGridPage() {
       {isLoaded && items.length === 0 && loadError && (
         <div className="shorts-grid__empty" role="alert">
           <p>{loadError}</p>
-          <button type="button" onClick={() => { setCycles(1); void reload() }}>다시 시도</button>
+          <button type="button" onClick={() => { setCycles(1); void reload() }}>{t('다시 시도')}</button>
         </div>
       )}
-      {isLoaded && items.length === 0 && !loadError && <p className="shorts-grid__empty">아직 올라온 숏츠가 없어요</p>}
+      {isLoaded && items.length === 0 && !loadError && <p className="shorts-grid__empty">{t('아직 올라온 숏츠가 없어요')}</p>}
     </div>
   )
 }

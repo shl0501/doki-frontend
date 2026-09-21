@@ -14,6 +14,7 @@ import { GIRLFRIEND_STAGE } from '../../config/constants'
 import { useDragScroll } from '../../hooks/useDragScroll'
 import { useSafeBack } from '../../hooks/useSafeBack'
 import { useStageStore } from '../../stores/stageStore'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './CallStagePickerPage.css'
 
 /**
@@ -39,6 +40,7 @@ interface StageUnlockTransition {
 }
 
 export default function CallStagePickerPage() {
+  const { locale, t } = useLocale()
   const { characterId = '' } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
@@ -227,43 +229,44 @@ export default function CallStagePickerPage() {
   const nextStage = selectedPosition >= 0 && selectedPosition < stages.length - 1 ? stages[selectedPosition + 1] : null
 
   const ctaTitle = !selected
-    ? '통화하기'
+    ? t('통화하기')
     : selected.isCleared
-      ? '클리어한 이야기예요'
+      ? t('클리어한 이야기예요')
       : !selected.isUnlocked
         ? (() => {
             const previous = previousStageName(selected)
-            return previous ? `${withParticle(previous, '을', '를')} 넘겨야 열려요` : '아직 잠긴 단계예요'
+            if (locale === 'en-US') return previous ? `Complete ${previous} to unlock` : t('아직 잠긴 단계예요')
+            return previous ? `${withParticle(previous, '을', '를')} 넘겨야 열려요` : t('아직 잠긴 단계예요')
           })()
         : isGirlfriend
-          ? '여기서 만나기'
-          : '스테이지 도전하기'
+          ? t('여기서 만나기')
+          : t('스테이지 도전하기')
   const ctaIcon = !selected ? 'videocam' : selected.isCleared ? 'check_circle' : selected.isUnlocked ? 'videocam' : 'lock'
 
   return (
     <div className={`stage-picker${unlockPhase !== 'idle' ? ' is-transitioning' : ''}`}>
       <header className="stage-picker__header">
-        <button type="button" className="stage-picker__back" aria-label="뒤로" disabled={unlockPhase !== 'idle'} onClick={safeBack}>
+        <button type="button" className="stage-picker__back" aria-label={t('뒤로')} disabled={unlockPhase !== 'idle'} onClick={safeBack}>
           <Icon name="chevron_left" size={22} bold />
         </button>
         <div className="stage-picker__heading">
-          <h1>도전 중인 스테이지</h1>
-          {name && <p>{withParticle(name, '과', '와')} 이어질 이야기를 시작해 보세요</p>}
+          <h1>{t('도전 중인 스테이지')}</h1>
+          {name && <p>{locale === 'ko-KR' ? `${withParticle(name, '과', '와')} 이어질 이야기를 시작해 보세요` : `Start the next chapter with ${name}`}</p>}
         </div>
       </header>
 
       {loadState === 'loading' && (
         <div className="stage-picker__state">
           <div className="spinner spinner--page" style={{ margin: 0 }} />
-          <span>스테이지를 불러오는 중이에요</span>
+          <span>{t('스테이지를 불러오는 중이에요')}</span>
         </div>
       )}
 
       {loadState === 'failed' && (
         <div className="stage-picker__state">
-          <strong>스테이지를 불러오지 못했어요</strong>
+          <strong>{t('스테이지를 불러오지 못했어요')}</strong>
           <button type="button" className="stage-picker__retry" onClick={() => setReloadId((v) => v + 1)}>
-            다시 시도
+            {t('다시 시도')}
           </button>
         </div>
       )}
@@ -308,7 +311,7 @@ export default function CallStagePickerPage() {
                   <div className="stage-card__rule-head">
                     <span>CHAPTER {String(stage.index).padStart(2, '0')}</span>
                     <span>
-                      {stage.isCleared ? '완료' : visuallyPlayable ? '도전 가능' : '잠김'}
+                      {t(stage.isCleared ? '완료' : visuallyPlayable ? '도전 가능' : '잠김')}
                     </span>
                   </div>
 
@@ -344,27 +347,28 @@ export default function CallStagePickerPage() {
                     ) : hidesUnlockedState ? (
                       <div className="stage-card__stamp">
                         <span className="stage-card__stamp-icon"><Icon name="lock" size={24} filled bold /></span>
-                        <strong>잠김</strong>
-                        <p>새로운 이야기가 열리고 있어요</p>
+                        <strong>{t('잠김')}</strong>
+                        <p>{t('새로운 이야기가 열리고 있어요')}</p>
                       </div>
                     ) : stage.isCleared ? (
                       <div className="stage-card__stamp">
                         <span className="stage-card__stamp-icon is-cleared">
                           <Icon name="check" size={24} bold />
                         </span>
-                        <strong>클리어</strong>
-                        <p>이미 넘긴 이야기예요</p>
+                        <strong>{t('클리어')}</strong>
+                        <p>{t('이미 넘긴 이야기예요')}</p>
                       </div>
                     ) : !stage.isUnlocked ? (
                       <div className="stage-card__stamp">
                         <span className="stage-card__stamp-icon">
                           <Icon name="lock" size={24} filled bold />
                         </span>
-                        <strong>잠김</strong>
+                        <strong>{t('잠김')}</strong>
                         <p>
                           {(() => {
                             const previous = previousStageName(stage)
-                            return previous ? `${withParticle(previous, '을', '를')} 먼저 넘겨야 열려요` : '아직 열리지 않은 이야기예요'
+                            if (locale === 'en-US') return previous ? `Complete ${previous} first to unlock` : t('아직 열리지 않은 이야기예요')
+                            return previous ? `${withParticle(previous, '을', '를')} 먼저 넘겨야 열려요` : t('아직 열리지 않은 이야기예요')
                           })()}
                         </p>
                       </div>
@@ -377,11 +381,11 @@ export default function CallStagePickerPage() {
 
                   <div className="stage-card__content">
                     <h2>{isGirlfriend ? callStoryline(stage.index, name).place : stage.name}</h2>
-                    {visuallyPlayable && isGirlfriend && <p>{name}와 추억이 있는 곳이에요</p>}
+                    {visuallyPlayable && isGirlfriend && <p>{locale === 'ko-KR' ? `${name}와 추억이 있는 곳이에요` : `A place filled with memories of ${name}`}</p>}
                     {isCentered && (
                       <span className="stage-card__story-hint">
                         <Icon name="menu_book" size={10} filled bold />
-                        어떤 이야기인지 보기
+                        {t('어떤 이야기인지 보기')}
                       </span>
                     )}
                   </div>
@@ -391,10 +395,10 @@ export default function CallStagePickerPage() {
             </div>
 
             {stages.length > 1 && (
-              <nav className="stage-picker__nav" aria-label="스테이지 이동">
+              <nav className="stage-picker__nav" aria-label={t('스테이지 이동')}>
                 <button
                   type="button"
-                  aria-label="이전 스테이지"
+                  aria-label={t('이전 스테이지')}
                   disabled={!previousStage || unlockPhase !== 'idle'}
                   onClick={() => previousStage && scrollToStage(previousStage.index)}
                 >
@@ -402,7 +406,7 @@ export default function CallStagePickerPage() {
                 </button>
                 <button
                   type="button"
-                  aria-label="다음 스테이지"
+                  aria-label={t('다음 스테이지')}
                   disabled={!nextStage || unlockPhase !== 'idle'}
                   onClick={() => nextStage && scrollToStage(nextStage.index)}
                 >
