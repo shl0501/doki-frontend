@@ -1,0 +1,16 @@
+# 공개 페이지는 /home·/login 뿐이다 — 나머지는 로그인 뒤 화면이라 크롤 대상이 아니다.
+# /characters 를 공개로 여는 날(캐릭터별 검색 유입) 여기서 Disallow 를 빼고 sitemap 에 넣는다.
+# 정식 주소는 dev.dokilabs.com 이다 — 앱이 주력이라 apex 전환은 하지 않기로 결정(2026-09-21).
+User-agent: *
+Disallow: /chat
+Disallow: /my
+Disallow: /call
+Disallow: /explore
+Disallow: /shorts
+Disallow: /following
+Disallow: /characters
+Disallow: /payments
+Disallow: /identity-verification
+Disallow: /preview-dev-features.html
+
+Sitemap: https://dev.dokilabs.com/sitemap.xml
