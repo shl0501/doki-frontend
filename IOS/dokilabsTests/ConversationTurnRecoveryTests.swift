@@ -9,18 +9,21 @@ private actor RecoveryTransport: ConversationStreamTransport {
     let alwaysEOF: Bool
     let recoveryStatus: Int
     let terminalFailure: Bool
-    init(failRecovery: Bool = false, cancelPost: Bool = false, alwaysEOF: Bool = false, recoveryStatus: Int = 503, terminalFailure: Bool = false) {
+    let delayedAssessment: Bool
+    init(failRecovery: Bool = false, cancelPost: Bool = false, alwaysEOF: Bool = false, recoveryStatus: Int = 503, terminalFailure: Bool = false, delayedAssessment: Bool = false) {
         self.failRecovery = failRecovery
         self.cancelPost = cancelPost
         self.alwaysEOF = alwaysEOF
         self.recoveryStatus = recoveryStatus
         self.terminalFailure = terminalFailure
+        self.delayedAssessment = delayedAssessment
     }
     func post(_ request: ConversationTurnRequest) async throws -> ConversationStreamConnection {
         requests.append(request)
         if cancelPost { throw CancellationError() }
+        if delayedAssessment { return connection([accepted(), ready()]) }
         if requests.count == 1 || alwaysEOF {
-            return connection([.init(id: 1, event: .accepted(.init(generationJobId: "job", attempt: 1, executionMode: "inline")))])
+            return connection([accepted()])
         }
         return connection([ready()])
     }
@@ -28,12 +31,25 @@ private actor RecoveryTransport: ConversationStreamTransport {
         cursors.append(afterEventID)
         if terminalFailure { return connection([.init(id: 2, event: .failed(.init(errorCode: "PERMANENT_FAILURE", retryable: false)))]) }
         if failRecovery { throw ConversationStreamAPI.StreamError.server(status: recoveryStatus, code: recoveryStatus == 503 ? "CHAT_STREAM_CAPACITY_EXCEEDED" : "INVALID_REQUEST") }
+        if delayedAssessment { return connection([assessment()]) }
         return connection([ready()])
     }
     func snapshot() -> ([ConversationTurnRequest], [Int64?]) { (requests, cursors) }
     private func ready() -> ConversationStreamEnvelope {
         .init(id: 2, event: .outputReady(.init(generationJobId: "job", attempt: 1, turnNo: 1,
             segments: [.init(segmentId: "s1", text: "완료")])) )
+    }
+    private func accepted() -> ConversationStreamEnvelope {
+        .init(id: 1, event: .accepted(.init(generationJobId: "job", attempt: 1, executionMode: "inline")))
+    }
+    private func assessment() -> ConversationStreamEnvelope {
+        .init(id: 3, event: .assessmentReady(.init(
+            generationJobId: "job", attempt: 1, turnNo: 1,
+            affinity: .init(
+                score: 12, target: 50, rulesVersion: "affinity-rules-v1",
+                lastTurn: .init(turnNo: 1, turnTotal: 12, topCategory: "CARE")
+            )
+        )))
     }
     private func connection(_ frames: [ConversationStreamEnvelope]) -> ConversationStreamConnection {
         .init(turnID: "turn", events: AsyncThrowingStream { continuation in
@@ -54,6 +70,20 @@ final class ConversationTurnRecoveryTests: XCTestCase {
         XCTAssertEqual(posts, [request])
         XCTAssertEqual(cursors, [1])
         XCTAssertEqual(effects.filter { if case .commit = $0 { return true }; return false }.count, 1)
+    }
+
+    @MainActor func testAwaitedAssessmentRecoversAfterOutputReadyEOF() async throws {
+        let transport = RecoveryTransport(delayedAssessment: true)
+        var effects: [ConversationTurnEffect] = []
+        try await ConversationTurnStream(
+            transport: transport, sleep: { _ in }, jitter: { 0 }, awaitAssessment: true
+        ).run(request: request) { effects.append($0) }
+
+        let (posts, cursors) = await transport.snapshot()
+        XCTAssertEqual(posts, [request])
+        XCTAssertEqual(cursors, [2])
+        XCTAssertEqual(effects.filter { if case .affinity = $0 { return true }; return false }.count, 1)
+        XCTAssertFalse(effects.contains(.clearDraft))
     }
 
     @MainActor func testBusyRecoveryRetriesOriginalRequestWithoutNewKey() async throws {

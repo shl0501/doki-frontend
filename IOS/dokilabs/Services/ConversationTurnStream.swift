@@ -185,16 +185,20 @@ struct ConversationTurnStream: Sendable {
                 let connection = try await transport.post(request)
                 if let id = connection.turnID { turnID = id }
                 try await consume(connection.events, state: &state, onEffect: onEffect)
-                if state.phase == .succeeded { return turnID }
+                if turnComplete(state) { return turnID }
                 if state.phase == .failed, !state.retryableFailure { throw ConversationStreamAPI.StreamError.server(status: 200, code: "FAILED") }
             } catch is CancellationError {
                 throw CancellationError()
             } catch let error as ConversationStreamAPI.StreamError where error.shouldFallBack {
                 throw error
             } catch {
-                await MainActor.run { onEffect(.clearDraft) }
-                state.draftText = ""
-                state.draftID = nil
+                // 답변 정본은 이미 확정됐고 호감도 칩만 늦은 경우, 화면의 자막을 지우지 않는다.
+                // output_ready 전의 생성 스트림이 깨졌을 때만 미완성 초안을 걷는다.
+                if state.phase != .succeeded {
+                    await MainActor.run { onEffect(.clearDraft) }
+                    state.draftText = ""
+                    state.draftID = nil
+                }
                 if let turnID {
                     do {
                         if let recovered = try await recoverGET(characterRef: request.characterRef, turnID: turnID, after: state.durableCursor, state: &state, onEffect: onEffect) {
@@ -210,7 +214,7 @@ struct ConversationTurnStream: Sendable {
                     }
                 }
             }
-            if state.phase == .succeeded { return turnID }
+            if turnComplete(state) { return turnID }
             if posts >= maxPosts { break }
             let delay = min(retryDelay(for: posts) + jitter(), 10)
             try await sleep(delay)
@@ -230,7 +234,8 @@ struct ConversationTurnStream: Sendable {
             if state.phase == .succeeded, !awaitAssessment || state.assessmentReceived { return }
             if state.needsRecovery { throw ConversationStreamAPI.StreamError.protocolViolation("stream") }
         }
-        if state.phase != .succeeded, state.phase != .failed {
+        if (state.phase != .succeeded && state.phase != .failed)
+            || (state.phase == .succeeded && awaitAssessment && !state.assessmentReceived) {
             throw ConversationStreamAPI.StreamError.server(status: 200, code: "UNEXPECTED_EOF")
         }
     }
@@ -242,7 +247,12 @@ struct ConversationTurnStream: Sendable {
         if state.phase == .failed, !state.retryableFailure {
             throw ConversationStreamAPI.StreamError.server(status: 200, code: "FAILED")
         }
-        return state.phase == .succeeded
+        return turnComplete(state)
+    }
+
+    /// output_ready 뒤 칩까지 기다리기로 한 화면은 assessment_ready가 와야 턴이 끝난다.
+    private func turnComplete(_ state: ConversationTurnState) -> Bool {
+        state.phase == .succeeded && (!awaitAssessment || state.assessmentReceived)
     }
 
     private func retryDelay(for postCount: Int) -> TimeInterval {

@@ -6226,6 +6226,7 @@ private fun VideoCallScreen(
                 characterId = character.id,
                 message = text,
                 ttsClientId = ttsId,
+                awaitAffinity = !isGirlfriend(character),
                 onAffinity = { update ->
                     affinity = update
                     affinityDelta = update.turnTotal

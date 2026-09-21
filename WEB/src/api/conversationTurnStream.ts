@@ -57,7 +57,7 @@ export async function runConversationTurn(
       const connection = await postTurn(request)
       if (connection.turnId) turnId = connection.turnId
       await consume(connection, state, onEffect, request.signal, awaitAssessment)
-      if (state.phase === 'succeeded') return { turnId }
+      if (turnComplete(state, awaitAssessment)) return { turnId }
       if (state.phase === 'failed' && !state.retryableFailure) throw new StreamError(200, 'FAILED')
     } catch (error) {
       if (isAbort(error, request.signal)) throw error
@@ -65,15 +65,19 @@ export async function runConversationTurn(
       if (error instanceof StreamError && !error.shouldRetryStream && !(error instanceof ProtocolViolationError) && error.code === 'FAILED') {
         throw error
       }
-      onEffect({ type: 'clearDraft' })
-      state.draftText = ''
-      state.draftId = null
+      // output_ready까지 확정된 뒤 늦은 assessment만 복구하는 경우, 이미 화면에 붙인
+      // 정본 자막을 지우면 안 된다. 생성 스트림 자체가 끊긴 경우에만 초안을 걷는다.
+      if (state.phase !== 'succeeded') {
+        onEffect({ type: 'clearDraft' })
+        state.draftText = ''
+        state.draftId = null
+      }
       if (turnId) {
         const recovered = await recover(request, turnId, state, onEffect, sleep, awaitAssessment)
         if (recovered) return { turnId }
       }
     }
-    if (state.phase === 'succeeded') return { turnId }
+    if (turnComplete(state, awaitAssessment)) return { turnId }
     if (posts >= maxPosts) break
     const delay = Math.min(retryDelaySeconds(posts) + jitter(), 10)
     await sleep(delay * 1000)
@@ -97,7 +101,10 @@ async function consume(
     if (state.phase === 'succeeded' && (!awaitAssessment || state.assessmentReceived)) return
     if (state.needsRecovery) throw new ProtocolViolationError('stream')
   }
-  if (state.phase !== 'succeeded' && state.phase !== 'failed') {
+  if (
+    (state.phase !== 'succeeded' && state.phase !== 'failed') ||
+    (state.phase === 'succeeded' && awaitAssessment && !state.assessmentReceived)
+  ) {
     throw new StreamError(200, 'UNEXPECTED_EOF')
   }
 }
@@ -119,7 +126,12 @@ async function recover(
     if (error instanceof StreamError && error.shouldFallBack) throw error
     return false
   }
-  return state.phase === 'succeeded'
+  return turnComplete(state, awaitAssessment)
+}
+
+/** output_ready만으로 끝내지 말고, 요청한 화면은 assessment_ready까지 받은 뒤 완료한다. */
+function turnComplete(state: ConversationTurnState, awaitAssessment: boolean): boolean {
+  return state.phase === 'succeeded' && (!awaitAssessment || state.assessmentReceived)
 }
 
 function retryDelaySeconds(postCount: number): number {

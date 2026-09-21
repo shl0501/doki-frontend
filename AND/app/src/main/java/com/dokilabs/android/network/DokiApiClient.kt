@@ -53,11 +53,27 @@ class DokiApiClient(
         body: String,
         onOpen: (turnId: String?) -> Unit = {},
         onEvent: (event: String, data: String) -> Unit,
+    ): String? = streamRequest(path, body, null, onOpen, onEvent)
+
+    /** 끊긴 POST 스트림의 durable 이벤트를 다시 읽는다. 호감도 칩 지연 복구에 쓴다. */
+    fun streamGet(
+        path: String,
+        lastEventId: String? = null,
+        onEvent: (event: String, data: String) -> Unit,
+    ): String? = streamRequest(path, null, lastEventId, {}, onEvent)
+
+    private fun streamRequest(
+        path: String,
+        body: String?,
+        lastEventId: String?,
+        onOpen: (turnId: String?) -> Unit,
+        onEvent: (event: String, data: String) -> Unit,
     ): String? {
         val normalizedBase = baseUrl.trimEnd('/')
         val url = "$normalizedBase$path".toHttpUrl()
         val builder = Request.Builder().url(url)
             .header("Accept", "text/event-stream")
+        lastEventId?.let { builder.header("Last-Event-ID", it) }
         if (url.host == "10.0.2.2") builder.header("Host", "127.0.0.1:${url.port}")
         tokenProvider()?.takeIf { it.isNotBlank() }?.let {
             builder.header("Authorization", "Bearer $it")
@@ -66,7 +82,8 @@ class DokiApiClient(
             .callTimeout(Duration.ZERO)
             .readTimeout(Duration.ofSeconds(60))
             .build()
-        streaming.newCall(builder.post(body.toRequestBody(json)).build()).execute().use { response ->
+        val request = if (body == null) builder.get().build() else builder.post(body.toRequestBody(json)).build()
+        streaming.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 throw IOException("HTTP ${response.code}: ${response.body?.string().orEmpty()}")
             }
