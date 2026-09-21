@@ -1,0 +1,96 @@
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
+import type { StageIntroPanel } from '../api/types'
+import './StageIntroPanels.css'
+
+/**
+ * 통화 직전 웹툰 인트로 — 카톡 대화 기록을 훑듯 독백(속마음 말풍선)과 장면 사진을
+ * 아래로 내리며 읽는다. 서버 `intro_panels` 의 렌더러다(iOS·AND 가 따라갈 기준 구현).
+ *
+ * 연출 규칙 둘:
+ *  - 스무스한 스크롤 등장이 아니라, 내리는 동작마다 다음 패널이 **툭** 하고 나타난다
+ *    (카톡 메시지가 도착하는 느낌 — 짧은 팝, 살짝 튀었다가 자리 잡는다).
+ *  - **모르는 `type` 은 조용히 건너뛴다.** 서버가 패널 종류를 늘려도 구버전 앱이
+ *    깨지지 않는 계약이고, 그래서 콘텐츠·형식 변경에 앱 재심사가 필요 없다.
+ */
+interface StageIntroPanelsProps {
+  panels: StageIntroPanel[]
+  /** 전부 읽었는지 — 부모(시트)가 시작 버튼 활성화에 쓴다. */
+  onProgress?: (done: boolean) => void
+  /** 부모 버튼이 "다음"을 대신 누를 수 있게 내보내는 손잡이. */
+  revealRef?: MutableRefObject<(() => void) | null>
+}
+
+const KNOWN_TYPES = new Set(['MONOLOGUE', 'PHOTO', 'TRANSITION'])
+
+export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPanelsProps) {
+  const known = panels.filter((panel) => KNOWN_TYPES.has(panel.type))
+  const [shown, setShown] = useState(Math.min(2, known.length))
+  const scroller = useRef<HTMLDivElement>(null)
+  // 한 스크롤 제스처가 여러 wheel 이벤트로 쪼개져 와도 팝은 한 번만 — 이 잠금이 "툭, 툭" 간격을 만든다.
+  const lock = useRef(false)
+  const touchY = useRef(0)
+  const done = shown >= known.length
+
+  useEffect(() => { onProgress?.(done) }, [done, onProgress])
+
+  const reveal = useCallback(() => {
+    if (lock.current) return
+    lock.current = true
+    setShown((count) => Math.min(count + 1, known.length))
+    // 팝 애니메이션(0.18s)이 끝날 즈음 풀린다 — 더 빨리 풀면 한 번에 주르륵 쏟아진다.
+    setTimeout(() => { lock.current = false }, 160)
+    const node = scroller.current
+    if (node) requestAnimationFrame(() => node.scrollTo({ top: node.scrollHeight }))
+  }, [known.length])
+
+  useEffect(() => {
+    if (revealRef) revealRef.current = reveal
+    return () => { if (revealRef) revealRef.current = null }
+  }, [reveal, revealRef])
+
+  // 패널 목록이 갈리면(다른 스테이지) 처음부터 — 렌더 중 파생 상태 리셋 패턴.
+  const [prevPanels, setPrevPanels] = useState(panels)
+  if (prevPanels !== panels) {
+    setPrevPanels(panels)
+    setShown(Math.min(2, known.length))
+  }
+
+  return (
+    <div
+      className="intro-panels"
+      ref={scroller}
+      onWheel={(event) => { if (event.deltaY > 0 && !done) reveal() }}
+      onTouchStart={(event) => { touchY.current = event.touches[0].clientY }}
+      onTouchMove={(event) => {
+        const y = event.touches[0].clientY
+        if (touchY.current - y > 12 && !done) reveal()
+        touchY.current = y
+      }}
+    >
+      {known.slice(0, shown).map((panel) => (
+        <IntroPanel key={panel.no} panel={panel} />
+      ))}
+      {!done && <p className="intro-panels__hint">아래로 내려서 계속</p>}
+    </div>
+  )
+}
+
+function IntroPanel({ panel }: { panel: StageIntroPanel }) {
+  if (panel.type === 'PHOTO') {
+    return (
+      <figure className="intro-panels__photo">
+        {panel.image && <img src={panel.image} alt={panel.text ?? ''} loading="lazy" decoding="async" />}
+        {panel.text && <figcaption>{panel.text}</figcaption>}
+      </figure>
+    )
+  }
+  if (panel.type === 'TRANSITION') {
+    return <p className="intro-panels__transition">{panel.text}</p>
+  }
+  return (
+    <div className="intro-panels__mono">
+      <p className="intro-panels__mono-bubble">{panel.text}</p>
+      <span className="intro-panels__mono-tail">속마음</span>
+    </div>
+  )
+}

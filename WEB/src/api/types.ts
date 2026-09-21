@@ -75,6 +75,20 @@ export interface StageIntroPage {
   image?: string | null
 }
 
+/**
+ * CharacterProfileAPI.StageIntroPanel — 웹툰 인트로의 패널 한 칸(독백·사진·전환).
+ * 앱은 순서대로 그리는 렌더러다 — **모르는 `type` 은 조용히 건너뛴다**. 서버가 종류를
+ * 늘려도(예: VIDEO) 구버전 앱이 깨지지 않게 하는 계약이라, 여기서 좁은 유니언으로 막지 않는다.
+ */
+export interface StageIntroPanel {
+  no: number
+  /** MONOLOGUE(속마음 말풍선) · PHOTO(사진+캡션) · TRANSITION(전환 라인). 늘어날 수 있다. */
+  type: string
+  /** 독백·전환의 본문, 사진의 캡션. 줄바꿈 `\n` 포함. */
+  text?: string | null
+  image?: string | null
+}
+
 /** CharacterProfileAPI.CallStageOption — 서버가 내려주는 스테이지 카드 한 장. */
 export interface CallStageOption {
   index: number
@@ -89,6 +103,8 @@ export interface CallStageOption {
   // (`opening:stream` 의 output_ready) 으로 온다. 구버전 서버가 내려줘도 무시한다.
   /** 넘겨 읽는 소개. 비어 있으면 `story` 로 떨어진다(구버전 서버는 키 자체가 없다). */
   intro?: StageIntroPage[] | null
+  /** 웹툰 인트로(독백+사진). 있으면 `intro` 대신 이걸 그린다 — 서버가 채우는 순간 전환된다. */
+  intro_panels?: StageIntroPanel[] | null
 }
 
 /** CharacterProfileAPI.CharacterProfileDetail */

@@ -21,6 +21,8 @@ const LoginPage = lazy(() => import('./pages/LoginPage'))
 const TermsConsentPage = lazy(() => import('./pages/TermsConsentPage'))
 const ProfileSetupPage = lazy(() => import('./pages/ProfileSetupPage'))
 const ForceUpdatePage = lazy(() => import('./pages/ForceUpdatePage'))
+// 데브 전용 미리보기 — 라우트 자체가 개발 빌드에서만 등록된다.
+const StageIntroPreviewPage = lazy(() => import('./pages/dev/StageIntroPreviewPage'))
 const ExplorePage = lazy(() => import('./pages/explore/ExplorePage'))
 const ShortsGridPage = lazy(() => import('./pages/shorts/ShortsGridPage'))
 const ShortsPlayerPage = lazy(() => import('./pages/shorts/ShortsPlayerPage'))
@@ -209,6 +211,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/home" replace />} />
           <Route path="/home" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
+          {import.meta.env.DEV && <Route path="/dev/stage-intro" element={<StageIntroPreviewPage />} />}
 
           <Route element={<AuthGate />}>
             <Route element={<AppShell />}>

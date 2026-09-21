@@ -1,0 +1,103 @@
+/* 통화 직전 웹툰 인트로 — 카톡풍 세로 스트립. 등장은 스무스가 아니라 "툭"(짧은 팝). */
+
+.intro-panels {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  height: 100%;
+  padding: 14px 14px 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.intro-panels::-webkit-scrollbar { display: none; }
+
+/* 카톡 메시지 도착 느낌 — 살짝 아래에서 튀어 올라 자리 잡는다. 길면 "스르륵"이 되므로 짧게. */
+@keyframes intro-panel-pop {
+  0% { opacity: 0; transform: translateY(12px) scale(0.94); }
+  65% { opacity: 1; transform: translateY(-2px) scale(1.012); }
+  100% { opacity: 1; transform: none; }
+}
+
+.intro-panels__mono,
+.intro-panels__photo,
+.intro-panels__transition {
+  animation: intro-panel-pop 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+/* 독백 — 오른쪽 정렬 점선 말풍선(속마음). 실선이면 보낸 메시지처럼 읽힌다. */
+.intro-panels__mono {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  align-self: flex-end;
+  max-width: 84%;
+}
+
+.intro-panels__mono-bubble {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.34);
+  border-radius: 14px;
+  border-bottom-right-radius: 4px;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 14px;
+  font-style: italic;
+  line-height: 1.62;
+  white-space: pre-line;
+  word-break: keep-all;
+}
+
+.intro-panels__mono-tail {
+  margin-top: 3px;
+  color: rgba(255, 255, 255, 0.42);
+  font-size: 10px;
+  font-style: italic;
+}
+
+/* 장면 사진 — 카톡 사진 메시지 카드(가운데 큰 판형) + 카드 하단 캡션 바 */
+.intro-panels__photo {
+  align-self: center;
+  width: min(300px, 88%);
+  margin: 2px 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.intro-panels__photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.intro-panels__photo figcaption {
+  padding: 8px 11px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.66);
+  font-size: 11.5px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+/* 전환 라인 — "그녀가 돌아본다". 이 뒤에 통화가 열린다. */
+.intro-panels__transition {
+  align-self: center;
+  max-width: 88%;
+  margin: 8px 0 2px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.intro-panels__hint {
+  align-self: center;
+  margin: 10px 0 0;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 11px;
+  animation: none;
+}

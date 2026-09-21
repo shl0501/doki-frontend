@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../components/Icon'
-import type { StageIntroPage as StageIntroPageModel } from '../api/types'
+import type { StageIntroPage as StageIntroPageModel, StageIntroPanel as StageIntroPanelModel } from '../api/types'
 import { previousStageName, stageBadge, type CallStage } from '../domain/callStage'
 import { turnLimit } from '../domain/callMission'
 import { callStoryline } from '../domain/callStoryline'
@@ -10,6 +10,7 @@ import { remoteConfig } from '../stores/remoteConfigStore'
 import { AutoPlayVideo } from '../components/AutoPlayVideo'
 import { callMediaCache } from './media/callMediaCache'
 import { StageIntroPage } from './StageIntroPage'
+import { StageIntroPanels } from './StageIntroPanels'
 import { TypedText } from './TypedText'
 import { useDragScroll } from '../hooks/useDragScroll'
 import './CallStorylineSheet.css'
@@ -36,6 +37,8 @@ interface CallStorylineSheetProps {
   serverStory?: string | null
   /** 서버가 준 넘겨 읽는 소개. 있으면 이걸로 열고, 규칙은 맨 뒤에 붙는다. */
   introPages?: StageIntroPageModel[]
+  /** 웹툰 인트로(독백+사진). 있으면 `introPages` 대신 이걸 그린다 — 서버가 채우는 순간 전환된다. */
+  introPanels?: StageIntroPanelModel[]
   /** 소개 장 뒤에 깔 사진 — 영상이 없을 때의 폴백. */
   stagePhoto?: string | null
   /** 소개 장 뒤에 깔 영상 — 앞 화면 카드가 틀던 그 파일. */
@@ -50,6 +53,7 @@ export function CallStorylineSheet({
   characterName,
   serverStory,
   introPages = [],
+  introPanels = [],
   stagePhoto = null,
   stageVideo = null,
   onStart,
@@ -64,10 +68,16 @@ export function CallStorylineSheet({
   const pagerDrag = useDragScroll<HTMLDivElement>('x')
 
   const intro = useMemo(() => [...introPages].sort((a, b) => a.page - b.page), [introPages])
-  const hasIntro = intro.length > 0
+  // 웹툰 인트로 — 있으면 넘김 장 대신 이걸 그린다. 시작 버튼은 끝까지 읽어야 열린다.
+  const panels = useMemo(() => [...introPanels].sort((a, b) => a.no - b.no), [introPanels])
+  const hasPanels = panels.length > 0
+  const [panelsDone, setPanelsDone] = useState(false)
+  const revealNext = useRef<(() => void) | null>(null)
+  useEffect(() => { if (open) setPanelsDone(false) }, [open])
+  const hasIntro = !hasPanels && intro.length > 0
   const lastPage = hasIntro ? intro.length : 1
-  const isLastPage = page >= lastPage
-  const showingRules = hasIntro ? isLastPage : page === 0
+  const isLastPage = hasPanels ? panelsDone : page >= lastPage
+  const showingRules = hasPanels ? false : hasIntro ? isLastPage : page === 0
   const storyPageTag = 1
 
   // 재생 주소는 열릴 때 한 번 고정한다. 재생 중에 원격→로컬(blob)로 갈아 끼우면 첫 프레임으로 되감긴다.
@@ -141,7 +151,7 @@ export function CallStorylineSheet({
           const previous = previousStageName(stage)
           return previous ? `${withParticle(previous, '을', '를')} 넘겨야 열려요` : '아직 잠긴 단계예요'
         })()
-      : hasIntro
+      : hasIntro || hasPanels
         ? isLastPage
           ? '도전 시작하기'
           : '계속'
@@ -235,7 +245,7 @@ export function CallStorylineSheet({
         backdropPressed.current = false
       }}
     >
-      <div className={`storyline${hasIntro ? ' storyline--intro' : ''}`}>
+      <div className={`storyline${hasIntro || hasPanels ? ' storyline--intro' : ''}`}>
         <aside className="storyline__visual">
           {stagePhoto && <img src={stagePhoto} alt="" />}
           {backdropSrc && (
@@ -260,6 +270,7 @@ export function CallStorylineSheet({
             </button>
           </header>
 
+          {!hasPanels && (
           <div className="storyline__reading-head">
             <span>{page + 1} / {pageCount}</span>
             {hasIntro && !isLastPage && (
@@ -268,7 +279,14 @@ export function CallStorylineSheet({
               </button>
             )}
           </div>
+          )}
 
+        {hasPanels ? (
+        <div className="storyline__pager-wrap">
+          {/* 웹툰 인트로 — 내리는 동작마다 패널이 "툭" 나타난다. 시작 버튼은 다 읽어야 열린다. */}
+          <StageIntroPanels panels={panels} onProgress={setPanelsDone} revealRef={revealNext} />
+        </div>
+        ) : (
         <div className="storyline__pager-wrap">
           <div
             className="storyline__pager"
@@ -299,7 +317,9 @@ export function CallStorylineSheet({
           </div>
 
         </div>
+        )}
 
+        {!hasPanels && (
         <div className="storyline__dots">
           {Array.from({ length: pageCount }, (_, index) => (
             <button
@@ -312,9 +332,10 @@ export function CallStorylineSheet({
             />
           ))}
         </div>
+        )}
 
         <div className="storyline__cta-bar">
-          <button type="button" className="storyline__previous" aria-label="이전 페이지" disabled={page === 0} onClick={() => goTo(page - 1)}>
+          <button type="button" className="storyline__previous" aria-label="이전 페이지" disabled={hasPanels || page === 0} onClick={() => goTo(page - 1)}>
             <Icon name="chevron_left" size={22} />
           </button>
           <button
@@ -323,6 +344,7 @@ export function CallStorylineSheet({
             disabled={!stage.isPlayable}
             onClick={() => {
               if (isLastPage) onStart()
+              else if (hasPanels) revealNext.current?.()
               else goTo(page + 1)
             }}
           >

@@ -449,6 +449,7 @@ export default function CallStagePickerPage() {
         characterName={name}
         serverStory={storyStage ? (optionOf(storyStage.index)?.story ?? null) : null}
         introPages={storyStage ? (optionOf(storyStage.index)?.intro ?? []) : []}
+        introPanels={storyStage ? (optionOf(storyStage.index)?.intro_panels ?? []) : []}
         stagePhoto={storyStage ? (optionOf(storyStage.index)?.photo_url ?? posterUrl) : posterUrl}
         // 카드가 틀던 그 클립을 그대로 넘긴다 — 대개 캐시에 있어 새로 받지 않는다(iOS c81d6ec).
         stageVideo={storyStage ? (clipUrls[storyStage.index] ?? null) : null}
