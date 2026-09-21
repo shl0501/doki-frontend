@@ -3,9 +3,8 @@
 .intro-panels {
   display: flex;
   flex-direction: column;
-  gap: 9px;
   height: 100%;
-  padding: 14px 14px 22px;
+  padding: 14px 14px 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
@@ -14,8 +13,15 @@
 .intro-panels::-webkit-scrollbar { display: none; }
 
 /* 채팅처럼 아래에서 시작한다 — 내용이 짧은 동안 위가 비고, 넘치면 평소처럼 스크롤.
- * (justify-content: flex-end 는 overflow 스크롤을 망가뜨려서 margin-top: auto 를 쓴다) */
-.intro-panels > :first-child { margin-top: auto; }
+ * (justify-content: flex-end 는 overflow 스크롤을 망가뜨려서 margin-top: auto 를 쓴다)
+ * 새 메시지가 올 때는 이 리스트 전체가 FLIP 으로 글라이드한다(컴포넌트 참고). */
+.intro-panels__list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: auto;
+  will-change: transform;
+}
 
 /* 카톡 메시지 도착 느낌 — 살짝 아래에서 튀어 올라 자리 잡는다. 길면 "스르륵"이 되므로 짧게. */
 @keyframes intro-panel-pop {
@@ -113,9 +119,9 @@
 }
 
 .intro-panels__hint {
+  flex: none;
   align-self: center;
-  margin: 10px 0 0;
+  margin: 10px 0 4px;
   color: rgba(255, 255, 255, 0.4);
   font-size: 11px;
-  animation: none;
 }

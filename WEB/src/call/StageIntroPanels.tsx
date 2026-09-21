@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { StageIntroPanel } from '../api/types'
 import './StageIntroPanels.css'
 
@@ -58,12 +58,28 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
     acc.current = 0
     setShown((count) => Math.min(count + 1, known.length))
     // 팝 하나를 읽고 다음을 기대할 만큼 잠근다.
-    setTimeout(() => { lock.current = false }, 420)
-    const node = scroller.current
-    // 스크롤이 순간이동하면 사진이 "중간부터 잘린 채" 나타난다 — 부드럽게 밀어 올려서
-    // 새 패널이 화면 아래에서 슉 올라오는 것처럼 보이게 한다.
-    if (node) requestAnimationFrame(() => node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' }))
+    setTimeout(() => { lock.current = false }, 360)
   }, [known.length])
+
+  // 카톡의 핵심 체감 — 새 메시지가 오면 기존 메시지들이 "밀려" 올라간다(점프 금지).
+  // 리스트가 자란 만큼(delta) 제자리에 되돌려 놓고 0 으로 글라이드하는 FLIP.
+  const list = useRef<HTMLDivElement>(null)
+  const prevHeight = useRef(0)
+  useLayoutEffect(() => {
+    const wrap = list.current
+    const node = scroller.current
+    if (!wrap || !node) return
+    const height = wrap.offsetHeight
+    const delta = height - prevHeight.current
+    prevHeight.current = height
+    if (delta <= 0 || shown === 0) return
+    node.scrollTop = node.scrollHeight
+    wrap.style.transition = 'none'
+    wrap.style.transform = `translateY(${delta}px)`
+    void wrap.offsetHeight
+    wrap.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.8, 0.3, 1)'
+    wrap.style.transform = ''
+  }, [shown])
 
   /** 잠금 중의 스크롤은 버린다 — 관성으로 쌓인 양이 다음 팝을 앞당기지 않게. */
   const pump = useCallback((delta: number) => {
@@ -96,10 +112,12 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
         touchY.current = y
       }}
     >
-      {known.slice(0, shown).map((panel) => (
-        <IntroPanel key={panel.no} panel={panel} />
-      ))}
-      {!done && <p className="intro-panels__hint">아래로 내려서 계속</p>}
+      <div className="intro-panels__list" ref={list}>
+        {known.slice(0, shown).map((panel) => (
+          <IntroPanel key={panel.no} panel={panel} />
+        ))}
+      </div>
+      {!done && shown > 0 && <p className="intro-panels__hint">아래로 내려서 계속</p>}
     </div>
   )
 }
