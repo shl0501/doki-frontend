@@ -841,6 +841,7 @@ class DokiRepository(
         characterId: String,
         message: String,
         ttsClientId: String? = null,
+        awaitAffinity: Boolean = false,
         onAffinity: (AffinityUpdate) -> Unit = {},
         onSentence: (String) -> Unit,
     ): ConversationStreamResult = withContext(Dispatchers.IO) {
@@ -850,6 +851,7 @@ class DokiRepository(
         var committed = false
         var turnId: String? = null
         var fullText: String? = null
+        var affinityReceived = false
         val opened = runCatching {
             val payload = JSONObject()
                 .put("message", message)
@@ -886,21 +888,39 @@ class DokiRepository(
                             }.getOrNull()
                         }
                     }
-                    "assessment_ready" -> runCatching {
-                        val root = JSONObject(data)
-                        val affinity = root.getJSONObject("affinity")
-                        val last = affinity.optJSONObject("lastTurn")
-                        AffinityUpdate(
-                            score = affinity.getInt("score"),
-                            target = affinity.getInt("target"),
-                            turnNo = root.getInt("turnNo"),
-                            turnTotal = last?.takeIf { it.has("turnTotal") }?.optInt("turnTotal"),
-                            topCategory = last?.optStringOrNull("topCategory"),
-                        )
-                    }.onSuccess(onAffinity)
+                    "assessment_ready" -> runCatching { parseAffinityUpdate(data) }
+                        .onSuccess {
+                            affinityReceived = true
+                            onAffinity(it)
+                        }
                 }
             }
             if (!sawSentence) fullText?.let { onSentence(it) }
+
+            /*
+             * assessment_ready는 output_ready 뒤에 오며 평가가 느리면 최초 POST 스트림의
+             * grace window를 넘길 수 있다. 이때 output_ready만 보고 끝내면 서버 원장은
+             * 바뀌어도 화면 숫자는 그대로다. 미션 통화만 durable events GET으로 같은 턴을
+             * 제한적으로 재수신한다. FREE_CHAT은 평가 자체가 없으므로 기다리지 않는다.
+             */
+            val settledTurnId = turnId
+            if (awaitAffinity && committed && !affinityReceived && !settledTurnId.isNullOrBlank()) {
+                repeat(3) {
+                    if (affinityReceived) return@repeat
+                    delay(2_000)
+                    runCatching {
+                        client.streamGet(
+                            "/api/v1/conversations/$characterId/turns/$settledTurnId/events"
+                        ) { event, eventData ->
+                            if (event == "assessment_ready") {
+                                val update = parseAffinityUpdate(eventData)
+                                affinityReceived = true
+                                onAffinity(update)
+                            }
+                        }
+                    }.onFailure { Log.w(TAG, "affinity event recovery 실패", it) }
+                }
+            }
             true
         }.getOrElse {
             // 프레임을 하나라도 받은 뒤라면 서버에는 이미 같은 턴이 생겼다. 여기서 구형
@@ -909,6 +929,19 @@ class DokiRepository(
             streamOpened
         }
         ConversationStreamResult(opened = opened, turnId = turnId.takeIf { committed })
+    }
+
+    private fun parseAffinityUpdate(data: String): AffinityUpdate {
+        val root = JSONObject(data)
+        val affinity = root.getJSONObject("affinity")
+        val last = affinity.optJSONObject("lastTurn")
+        return AffinityUpdate(
+            score = affinity.getInt("score"),
+            target = affinity.getInt("target"),
+            turnNo = root.getInt("turnNo"),
+            turnTotal = last?.takeIf { it.has("turnTotal") }?.optInt("turnTotal"),
+            topCategory = last?.optStringOrNull("topCategory"),
+        )
     }
 
     /**

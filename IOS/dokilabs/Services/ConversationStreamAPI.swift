@@ -252,7 +252,7 @@ enum ConversationStreamAPI {
         var shouldRetryStream: Bool {
             switch self {
             case .server(let status, let code):
-                if ["GENERATION_IN_PROGRESS", "ASSESSMENT_BACKLOG", "GENERATION_CAPACITY_EXCEEDED", "CHAT_STREAM_CAPACITY_EXCEEDED"].contains(code) {
+                if ["GENERATION_IN_PROGRESS", "ASSESSMENT_BACKLOG", "GENERATION_CAPACITY_EXCEEDED", "CHAT_STREAM_CAPACITY_EXCEEDED", "UNEXPECTED_EOF"].contains(code) {
                     return true
                 }
                 if status >= 500 && status < 600 { return true }
