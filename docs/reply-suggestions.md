@@ -1,6 +1,6 @@
 # 추천 답변 클라이언트 계약
 
-WEB은 확정된 캐릭터 응답 뒤 추천 답변 세 개를 요청한다. iOS 변경은 사용자 요청으로 되돌렸으며 이번 구현 범위에서 제외했다. 오프닝뿐 아니라 일반 응답과
+WEB·iOS·Android는 확정된 캐릭터 응답 뒤 추천 답변 세 개를 요청한다. 오프닝뿐 아니라 일반 응답과
 영상통화 FREE_CHAT도 같은 경로를 쓴다. 모델 호출과 점수 기준은 chat-svc가 소유하며,
 클라이언트는 api-svc의 기존 turnId로만 접근한다.
 
@@ -22,8 +22,12 @@ POST는 한 번만 시작한다. 202 `generating` 또는 전송 결과 유실 �
 
 ## 코드 위치
 
-- WEB: `src/api/replySuggestionsApi.ts`, `src/domain/replySuggestionState.ts`,
-  `src/hooks/useReplySuggestions.ts`, 채팅·통화 화면.
+- WEB: `WEB/src/api/replySuggestionsApi.ts`, `WEB/src/domain/replySuggestionState.ts`,
+  `WEB/src/hooks/useReplySuggestions.ts`, 채팅·통화 화면.
+- iOS: `IOS/dokilabs/Services/ConversationStreamAPI.swift`, `ConversationTurnStream.swift`,
+  `ChatViews.swift`, `VideoCallView.swift`.
+- Android: `AND/app/src/main/java/com/dokilabs/android/network/DokiApiClient.kt`,
+  `DokiRepository.kt`, `MainActivity.kt`의 채팅·통화 화면.
 
 서버 기능 플래그의 기본값은 꺼짐이다. 과거 콘텐츠로 pin된 run에는 추천 role이 없으므로
 `disabled`가 정상이다. 검증 환경에서 양쪽 서비스 플래그와 새 콘텐츠를 준비하고 새 run으로

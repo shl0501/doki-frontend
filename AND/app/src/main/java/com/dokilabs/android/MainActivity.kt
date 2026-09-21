@@ -259,6 +259,7 @@ import com.dokilabs.android.data.TermsDocument
 import com.dokilabs.android.network.DokiHomeData
 import com.dokilabs.android.network.DokiRepository
 import com.dokilabs.android.network.DokiSession
+import com.dokilabs.android.network.ReplySuggestionItem
 import com.dokilabs.android.auth.GoogleLogin
 import com.dokilabs.android.auth.KakaoLogin
 import com.dokilabs.android.media.ShortsMediaCache
@@ -2365,10 +2366,28 @@ private fun ChatRoomScreen(
     var confirmLeave by remember { mutableStateOf(false) }
     var reportingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var reportDone by remember { mutableStateOf(false) }
+    var replySuggestions by remember(character.id) { mutableStateOf(emptyList<ReplySuggestionItem>()) }
+    var replySuggestionGeneration by remember(character.id) { mutableIntStateOf(0) }
+
+    fun hideReplySuggestions() {
+        replySuggestionGeneration += 1
+        replySuggestions = emptyList()
+    }
+
+    fun beginReplySuggestions(turnId: String?) {
+        hideReplySuggestions()
+        if (turnId.isNullOrBlank()) return
+        val generation = replySuggestionGeneration
+        scope.launch {
+            val items = repository.loadReplySuggestions(character.id, turnId)
+            if (generation == replySuggestionGeneration) replySuggestions = items
+        }
+    }
 
     fun submitMessage(raw: String) {
         val text = raw.trim()
         if (text.isEmpty() || isSending) return
+        hideReplySuggestions()
         draft = ""
         isSending = true
         messages = messages + ChatMessage(System.nanoTime().toInt(), true, text)
@@ -2378,9 +2397,11 @@ private fun ChatRoomScreen(
             val streamed = repository.streamChatTurn(character.id, text) { sentence ->
                 messages = messages + ChatMessage(System.nanoTime().toInt(), false, sentence)
             }
-            if (!streamed) {
+            if (!streamed.opened) {
                 runCatching { repository.sendMessage(character.id, text) }
                     .onSuccess { replies -> messages = messages + replies.filter { !it.fromMe } }
+            } else {
+                beginReplySuggestions(streamed.turnId)
             }
             isSending = false
         }
@@ -2397,9 +2418,10 @@ private fun ChatRoomScreen(
          * 시작된 대화라 첫 마디를 넣을 자리가 없다. 실패하면 조용히 넘어가고 방은 빈 채로
          * 열린다 — 첫 마디는 없어도 대화는 시작할 수 있다.
          */
-        repository.streamOpening(character.id, ttsClientId = null) { sentence ->
+        val turnId = repository.streamOpening(character.id, ttsClientId = null) { sentence ->
             messages = messages + ChatMessage(System.nanoTime().toInt(), false, sentence)
         }
+        beginReplySuggestions(turnId)
     }
     LaunchedEffect(roomStatus) {
         if (roomStatus != null) {
@@ -2475,6 +2497,7 @@ private fun ChatRoomScreen(
             enabled = !isSending,
             onRequest = { kind -> submitMessage("${kind} 보내줘") },
         )
+        ReplySuggestionBar(replySuggestions, onSelect = { draft = it })
         ChatInput(
             value = draft,
             onValueChange = { draft = it },
@@ -6102,8 +6125,25 @@ private fun VideoCallScreen(
     var isSpeaking by remember { mutableStateOf(false) }
     var affinity by remember { mutableStateOf<AffinityUpdate?>(null) }
     var affinityDelta by remember { mutableStateOf<Int?>(null) }
+    var replySuggestions by remember(character.id) { mutableStateOf(emptyList<ReplySuggestionItem>()) }
+    var replySuggestionGeneration by remember(character.id) { mutableIntStateOf(0) }
     val transcript = remember { mutableStateOf(listOf<String>()) }
     val callScope = rememberCoroutineScope()
+
+    fun hideReplySuggestions() {
+        replySuggestionGeneration += 1
+        replySuggestions = emptyList()
+    }
+
+    fun beginReplySuggestions(turnId: String?) {
+        hideReplySuggestions()
+        if (turnId.isNullOrBlank()) return
+        val generation = replySuggestionGeneration
+        callScope.launch {
+            val items = repository.loadReplySuggestions(character.id, turnId)
+            if (generation == replySuggestionGeneration) replySuggestions = items
+        }
+    }
 
     val remainingTurns = (DokiConfig.MAX_CALL_TURNS - usedTurns).coerceAtLeast(0)
     val turnsExhausted = usedTurns >= DokiConfig.MAX_CALL_TURNS
@@ -6128,13 +6168,14 @@ private fun VideoCallScreen(
      */
     LaunchedEffect(character.id) {
         hint = ""
-        repository.streamOpening(
+        val turnId = repository.streamOpening(
             characterId = character.id,
             ttsClientId = voice.clientId.takeIf { voice.isConnected },
         ) { sentence ->
             callLog += CallLine(fromMe = false, text = sentence)
             transcript.value = transcript.value + "${character.name}: $sentence"
         }
+        beginReplySuggestions(turnId)
         // 한 문장도 못 받았으면 안내를 되돌린다 — 빈 화면으로 두면 고장으로 읽힌다.
         if (callLog.isEmpty()) hint = "${character.name}와 눈을 맞추고 대화를 시작해 보세요."
     }
@@ -6166,6 +6207,7 @@ private fun VideoCallScreen(
     fun send() {
         val text = draft.trim()
         if (text.isEmpty() || turnsExhausted || isSending) return
+        hideReplySuggestions()
         transcript.value = transcript.value + "나: $text"
         callLog += CallLine(fromMe = true, text = text)
         draft = ""
@@ -6192,7 +6234,7 @@ private fun VideoCallScreen(
                 callLog += CallLine(fromMe = false, text = sentence)
                 transcript.value = transcript.value + "${character.name}: $sentence"
             }
-            val failed = if (streamed) null else runCatching {
+            val failed = if (streamed.opened) null else runCatching {
                 repository.sendMessage(character.id, text, stage?.index, ttsId)
             }.onSuccess { replies ->
                 replies.filter { !it.fromMe }.forEach { reply ->
@@ -6205,6 +6247,8 @@ private fun VideoCallScreen(
                 callLog += CallLine(fromMe = false, text = "잠시 후 다시 시도해 주세요.")
                 // 실패한 턴은 돌려준다 — 안 돌려주면 아무 말도 못 하고 횟수만 준다.
                 usedTurns = (usedTurns - 1).coerceAtLeast(0)
+            } else if (streamed.opened) {
+                beginReplySuggestions(streamed.turnId)
             }
             isSending = false
         }
@@ -6613,6 +6657,11 @@ private fun VideoCallScreen(
                     Text("말하는 중", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
+            ReplySuggestionBar(
+                items = replySuggestions,
+                dark = true,
+                onSelect = { draft = it },
+            )
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.Bottom,
@@ -7806,6 +7855,43 @@ private fun QuickRequestBar(enabled: Boolean, onRequest: (String) -> Unit) {
                 Icon(if (kind == "이미지") Icons.Default.PersonPin else Icons.Default.SmartDisplay, null, tint = DokiColors.AccentBlue, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("${kind} 요청", color = DokiColors.PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** 확정 답변 뒤의 최대 세 후보. 탭은 전송하지 않고 입력창만 채운다. */
+@Composable
+private fun ReplySuggestionBar(
+    items: List<ReplySuggestionItem>,
+    dark: Boolean = false,
+    onSelect: (String) -> Unit,
+) {
+    AnimatedVisibility(visible = items.isNotEmpty()) {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(items, key = { it.id }) { suggestion ->
+                Text(
+                    text = suggestion.text,
+                    color = if (dark) Color.White else DokiColors.PrimaryText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { onSelect(suggestion.text) }
+                        .background(if (dark) Color.Black.copy(alpha = 0.58f) else DokiColors.Surface)
+                        .border(
+                            1.dp,
+                            DokiColors.RomancePink.copy(alpha = if (dark) 0.8f else 0.45f),
+                            CircleShape,
+                        )
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
             }
         }
     }

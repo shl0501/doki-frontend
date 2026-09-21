@@ -19,8 +19,11 @@ class DokiApiClient(
         .connectTimeout(Duration.ofSeconds(10))
         .build()
 
-    fun get(path: String, query: Map<String, String?> = emptyMap()): String =
-        execute("GET", path, query = query)
+    fun get(
+        path: String,
+        query: Map<String, String?> = emptyMap(),
+        timeoutSeconds: Long? = null,
+    ): String = execute("GET", path, query = query, timeoutSeconds = timeoutSeconds)
 
     /**
      * @param timeoutSeconds 이 요청만 다른 제한을 줄 때. 대화 한 턴이 7~12초라 기본 20초로는
@@ -45,7 +48,12 @@ class DokiApiClient(
      * 한 턴이 길어서 callTimeout 을 끈다(0 = 무제한). 대신 읽기 타임아웃으로 죽은 연결을
      * 걷어낸다 — callTimeout 을 걸면 정상 스트림도 그 시점에 잘린다.
      */
-    fun stream(path: String, body: String, onEvent: (event: String, data: String) -> Unit) {
+    fun stream(
+        path: String,
+        body: String,
+        onOpen: (turnId: String?) -> Unit = {},
+        onEvent: (event: String, data: String) -> Unit,
+    ): String? {
         val normalizedBase = baseUrl.trimEnd('/')
         val url = "$normalizedBase$path".toHttpUrl()
         val builder = Request.Builder().url(url)
@@ -62,7 +70,9 @@ class DokiApiClient(
             if (!response.isSuccessful) {
                 throw IOException("HTTP ${response.code}: ${response.body?.string().orEmpty()}")
             }
-            val source = response.body?.source() ?: return
+            val turnId = response.header("X-Chat-Turn-ID")
+            onOpen(turnId)
+            val source = response.body?.source() ?: return turnId
             var event = "message"
             val data = StringBuilder()
             while (true) {
@@ -78,6 +88,7 @@ class DokiApiClient(
                     // id: 는 재수신용이라 지금은 쓰지 않는다.
                 }
             }
+            return turnId
         }
     }
 

@@ -20,6 +20,7 @@ import com.dokilabs.android.data.NoticeItem
 import com.dokilabs.android.data.ShortItem
 import com.dokilabs.android.data.TermsDocument
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -58,6 +59,17 @@ data class AffinityUpdate(
     val turnNo: Int,
     val turnTotal: Int?,
     val topCategory: String?,
+)
+
+/** SSE 연결이 열렸는지와, output_ready까지 확정된 서버 턴 id. */
+data class ConversationStreamResult(
+    val opened: Boolean,
+    val turnId: String?,
+)
+
+data class ReplySuggestionItem(
+    val id: String,
+    val text: String,
 )
 
 object DokiSession {
@@ -791,21 +803,28 @@ class DokiRepository(
         characterId: String,
         ttsClientId: String?,
         onSentence: (String) -> Unit,
-    ) = withContext(Dispatchers.IO) {
+    ): String? = withContext(Dispatchers.IO) {
         ensureGuestSession()
         val payload = JSONObject()
         if (!ttsClientId.isNullOrBlank()) payload.put("tts_client_id", ttsClientId)
+        var turnId: String? = null
+        var committed = false
         runCatching {
             client.stream(
                 "/api/v1/conversations/$characterId/opening:stream",
                 payload.toString(),
+                onOpen = { turnId = it },
             ) { event, data ->
-                if (event != "sentence") return@stream
-                val text = JSONObject(data).optString("text").trim()
-                if (text.isNotEmpty()) onSentence(text)
+                when (event) {
+                    "sentence" -> {
+                        val text = JSONObject(data).optString("text").trim()
+                        if (text.isNotEmpty()) onSentence(text)
+                    }
+                    "output_ready" -> committed = true
+                }
             }
         }.onFailure { Log.w(TAG, "opening stream 실패", it) }
-        Unit
+        turnId.takeIf { committed }
     }
 
     /**
@@ -824,12 +843,14 @@ class DokiRepository(
         ttsClientId: String? = null,
         onAffinity: (AffinityUpdate) -> Unit = {},
         onSentence: (String) -> Unit,
-    ): Boolean = withContext(Dispatchers.IO) {
+    ): ConversationStreamResult = withContext(Dispatchers.IO) {
         ensureGuestSession()
         var sawSentence = false
         var streamOpened = false
+        var committed = false
+        var turnId: String? = null
         var fullText: String? = null
-        runCatching {
+        val opened = runCatching {
             val payload = JSONObject()
                 .put("message", message)
                 .put("client_message_id", UUID.randomUUID().toString())
@@ -837,6 +858,10 @@ class DokiRepository(
             client.stream(
                 "/api/v1/conversations/$characterId/messages:stream",
                 payload.toString(),
+                onOpen = {
+                    streamOpened = true
+                    turnId = it
+                },
             ) { event, data ->
                 streamOpened = true
                 when (event) {
@@ -848,14 +873,18 @@ class DokiRepository(
                         }
                     }
                     // 문장 이벤트를 못 받은 스트림의 안전망. 평소에는 중복이라 무시한다.
-                    "output_ready" -> if (!sawSentence) {
-                        fullText = runCatching {
-                            val segments = JSONObject(data).optJSONArray("segments") ?: return@runCatching null
-                            (0 until segments.length())
-                                .mapNotNull { index -> segments.optJSONObject(index)?.optString("text")?.trim()?.ifBlank { null } }
-                                .joinToString(" ")
-                                .ifBlank { null }
-                        }.getOrNull()
+                    "output_ready" -> {
+                        committed = true
+                        if (!sawSentence) {
+                            fullText = runCatching {
+                                JSONObject(data).optJSONArray("segments")?.let { segments ->
+                                    (0 until segments.length())
+                                        .mapNotNull { index -> segments.optJSONObject(index)?.optString("text")?.trim()?.ifBlank { null } }
+                                        .joinToString(" ")
+                                        .ifBlank { null }
+                                }
+                            }.getOrNull()
+                        }
                     }
                     "assessment_ready" -> runCatching {
                         val root = JSONObject(data)
@@ -879,7 +908,53 @@ class DokiRepository(
             Log.w(TAG, "chat turn stream 실패${if (streamOpened) " — 재전송하지 않음" else " — 한 방 방식으로 내려감"}", it)
             streamOpened
         }
+        ConversationStreamResult(opened = opened, turnId = turnId.takeIf { committed })
     }
+
+    /**
+     * 확정 턴의 추천 답변을 최대 3초 기다린다. POST는 한 번뿐이고 이후에는 GET으로만
+     * 확인한다. 실패·구버전 서버는 빈 목록으로 낮춰 대화 자체를 막지 않는다.
+     */
+    suspend fun loadReplySuggestions(characterId: String, turnId: String): List<ReplySuggestionItem> =
+        withContext(Dispatchers.IO) {
+            ensureGuestSession()
+            val path = "/api/v1/conversations/$characterId/turns/$turnId/reply-suggestions"
+            val deadline = System.nanoTime() + 3_000_000_000L
+            var response = runCatching { client.post(path, "{}", timeoutSeconds = 1) }.getOrNull()
+            var firstPoll = true
+            var retryAfterMs = 0L
+
+            while (System.nanoTime() < deadline) {
+                val responseBody = response
+                if (responseBody != null) {
+                    val root = runCatching { JSONObject(responseBody) }.getOrNull() ?: return@withContext emptyList()
+                    if (root.optString("turnId") != turnId) return@withContext emptyList()
+                    when (root.optString("status")) {
+                        "ready" -> {
+                            val rows = root.optJSONArray("suggestions") ?: return@withContext emptyList()
+                            val items = (0 until rows.length()).mapNotNull { index ->
+                                val row = rows.optJSONObject(index) ?: return@mapNotNull null
+                                val id = row.optString("id").trim()
+                                val text = row.optString("text").trim()
+                                if (id.isEmpty() || text.isEmpty()) null else ReplySuggestionItem(id, text)
+                            }
+                            return@withContext items.take(3).takeIf { it.size == 3 }.orEmpty()
+                        }
+                        "generating" -> retryAfterMs = root.optLong("retryAfterMs", 0).coerceAtLeast(0)
+                        else -> return@withContext emptyList()
+                    }
+                }
+
+                val remainingMs = (deadline - System.nanoTime()) / 1_000_000
+                if (remainingMs <= 0) break
+                val baseDelay = if (firstPoll) 250L else 500L
+                delay(minOf(maxOf(baseDelay, retryAfterMs), remainingMs))
+                firstPoll = false
+                retryAfterMs = 0
+                response = runCatching { client.get(path, timeoutSeconds = 1) }.getOrNull()
+            }
+            emptyList()
+        }
 
     /** 마지막 숏츠 응답이 게스트라서 잘린 것인지. `loadMoreShorts` 뒤에도 최신값이다. */
     fun shortsWereGuestLimited(): Boolean = shortsGuestLimited

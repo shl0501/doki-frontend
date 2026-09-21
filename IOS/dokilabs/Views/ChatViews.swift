@@ -496,6 +496,10 @@ struct ChatRoomView: View {
     @State private var photoURL: URL?
     /// 길게 눌러 신고하려는 캐릭터 메시지.
     @State private var reportingMessage: ChatMessage?
+    /// 마지막으로 확정된 캐릭터 턴을 기준으로 만든 다음 답변 후보. 선택은 입력창만 채운다.
+    @State private var replySuggestions: [ReplySuggestionItem] = []
+    @State private var replySuggestionTask: Task<Void, Never>?
+    @State private var replySuggestionGeneration = 0
     @FocusState private var focused: Bool
 
     private func loadPhoto() async {
@@ -568,6 +572,7 @@ struct ChatRoomView: View {
             }
 
             quickRequestBar
+            replySuggestionBar
             composerBar
         }
         .background(AppTheme.background)
@@ -577,6 +582,7 @@ struct ChatRoomView: View {
         }
         .task(id: character.id) {
             invalidateOpening()
+            hideReplySuggestions()
             let generation = openingGeneration.token
             await loadHistory(generation: generation)
             guard openingGeneration.accepts(generation) else { return }
@@ -592,6 +598,7 @@ struct ChatRoomView: View {
         .task(id: character.id) { await loadPhoto() }
         .onDisappear {
             invalidateOpening()
+            hideReplySuggestions()
         }
         .alert("오류", isPresented: Binding(
             get: { errorMessage != nil },
@@ -701,6 +708,37 @@ struct ChatRoomView: View {
         .background(AppTheme.surface)
         .overlay(alignment: .top) {
             Rectangle().fill(AppTheme.border).frame(height: 1)
+        }
+    }
+
+    @ViewBuilder
+    private var replySuggestionBar: some View {
+        if !replySuggestions.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(replySuggestions) { suggestion in
+                        Button {
+                            input = suggestion.text
+                            focused = true
+                        } label: {
+                            Text(suggestion.text)
+                                .font(.app(12, weight: .semibold))
+                                .foregroundStyle(AppTheme.primaryText)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 38)
+                                .background(AppTheme.surface, in: Capsule())
+                                .overlay { Capsule().stroke(AppTheme.romancePink.opacity(0.45), lineWidth: 1) }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+            }
+            .background(AppTheme.surface)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
@@ -904,6 +942,7 @@ struct ChatRoomView: View {
         guard !trimmed.isEmpty, !isSending, commitPresentationTask == nil else { return }
 
         invalidateOpening()
+        hideReplySuggestions()
         appendMessage(fromMe: true, text: trimmed)
         input = ""
         focused = false
@@ -947,11 +986,12 @@ struct ChatRoomView: View {
             ttsClientID: nil
         )
         let stream = ConversationTurnStream(transport: ConversationStreamAPI.live)
-        try await stream.run(request: request) { effect in
+        let turnID = try await stream.run(request: request) { effect in
             applyTurnEffect(effect)
         }
         await commitPresentationTask?.value
         commitPresentationTask = nil
+        beginReplySuggestions(turnID: turnID)
     }
 
     /// 빈 방이면 캐릭터가 먼저 말을 걸게 한다.
@@ -992,13 +1032,14 @@ struct ChatRoomView: View {
         beginTurn()
         let request = ConversationTurnRequest.opening(characterRef: character.id)
         let stream = ConversationTurnStream(transport: ConversationStreamAPI.live)
-        try await stream.run(request: request) { effect in
+        let turnID = try await stream.run(request: request) { effect in
             guard openingGeneration.accepts(generation) else { return }
             applyTurnEffect(effect)
         }
         guard openingGeneration.accepts(generation) else { throw CancellationError() }
         await commitPresentationTask?.value
         commitPresentationTask = nil
+        beginReplySuggestions(turnID: turnID)
     }
 
     private func applyTurnEffect(_ effect: ConversationTurnEffect) {
@@ -1080,6 +1121,25 @@ struct ChatRoomView: View {
         openingGeneration.invalidate()
         openingTask?.cancel()
         openingTask = nil
+    }
+
+    private func hideReplySuggestions() {
+        replySuggestionGeneration += 1
+        replySuggestionTask?.cancel()
+        replySuggestionTask = nil
+        replySuggestions = []
+    }
+
+    private func beginReplySuggestions(turnID: String?) {
+        hideReplySuggestions()
+        guard let turnID, !turnID.isEmpty else { return }
+        let generation = replySuggestionGeneration
+        replySuggestionTask = Task { @MainActor in
+            let items = await ReplySuggestionsAPI.load(characterRef: character.id, turnID: turnID)
+            guard !Task.isCancelled, generation == replySuggestionGeneration else { return }
+            replySuggestions = items
+            replySuggestionTask = nil
+        }
     }
 
     private func removeMessages(ids: [Int]) {
