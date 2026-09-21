@@ -24,7 +24,7 @@ const KNOWN_TYPES = new Set(['MONOLOGUE', 'PHOTO', 'TRANSITION'])
 
 export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPanelsProps) {
   const known = panels.filter((panel) => KNOWN_TYPES.has(panel.type))
-  const [shown, setShown] = useState(Math.min(2, known.length))
+  const [shown, setShown] = useState(0)
   const scroller = useRef<HTMLDivElement>(null)
   // "툭, 툭" 리듬의 두 축: 잠금(쿨다운) + 스크롤 누적량. 트랙패드는 관성으로 wheel 이벤트를
   // 수십 개 뿌리므로, 잠금만으로는 주르륵 쏟아진다 — 잠금 중 델타는 버리고, 풀린 뒤
@@ -35,6 +35,14 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
   const done = shown >= known.length
 
   useEffect(() => { onProgress?.(done) }, [done, onProgress])
+
+  // 처음 열릴 때도 한 개씩 도착한다 — 빈 화면 → 툭, 잠시 뒤 하나 더. 이후는 스크롤 몫.
+  useEffect(() => {
+    const total = panels.filter((panel) => KNOWN_TYPES.has(panel.type)).length
+    const first = setTimeout(() => setShown((count) => Math.max(count, Math.min(1, total))), 300)
+    const second = setTimeout(() => setShown((count) => Math.max(count, Math.min(2, total))), 950)
+    return () => { clearTimeout(first); clearTimeout(second) }
+  }, [panels])
 
   // 사진은 열리는 순간 전부 미리 받는다(단계당 몇 장 안 된다) — 패널이 "툭" 뜰 때
   // 이미 그려져 있어야 한다. lazy 는 스크롤 컨테이너 안에서 로드를 시작하지 않아 금지.
@@ -73,7 +81,7 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
   const [prevPanels, setPrevPanels] = useState(panels)
   if (prevPanels !== panels) {
     setPrevPanels(panels)
-    setShown(Math.min(2, known.length))
+    setShown(0)
   }
 
   return (
