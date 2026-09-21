@@ -33,12 +33,20 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
 
   useEffect(() => { onProgress?.(done) }, [done, onProgress])
 
+  // 사진은 열리는 순간 전부 미리 받는다(단계당 몇 장 안 된다) — 패널이 "툭" 뜰 때
+  // 이미 그려져 있어야 한다. lazy 는 스크롤 컨테이너 안에서 로드를 시작하지 않아 금지.
+  useEffect(() => {
+    for (const panel of panels) {
+      if (panel.type === 'PHOTO' && panel.image) new Image().src = panel.image
+    }
+  }, [panels])
+
   const reveal = useCallback(() => {
     if (lock.current) return
     lock.current = true
     setShown((count) => Math.min(count + 1, known.length))
-    // 팝 애니메이션(0.18s)이 끝날 즈음 풀린다 — 더 빨리 풀면 한 번에 주르륵 쏟아진다.
-    setTimeout(() => { lock.current = false }, 160)
+    // 팝 하나가 눈에 들어올 만큼 잠근다 — 더 빨리 풀면 트랙패드 연속 스크롤에 주르륵 쏟아진다.
+    setTimeout(() => { lock.current = false }, 240)
     const node = scroller.current
     if (node) requestAnimationFrame(() => node.scrollTo({ top: node.scrollHeight }))
   }, [known.length])
@@ -79,7 +87,7 @@ function IntroPanel({ panel }: { panel: StageIntroPanel }) {
   if (panel.type === 'PHOTO') {
     return (
       <figure className="intro-panels__photo">
-        {panel.image && <img src={panel.image} alt={panel.text ?? ''} loading="lazy" decoding="async" />}
+        {panel.image && <img src={panel.image} alt={panel.text ?? ''} decoding="async" />}
         {panel.text && <figcaption>{panel.text}</figcaption>}
       </figure>
     )

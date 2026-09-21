@@ -22,7 +22,10 @@
 
 .intro-panels__mono,
 .intro-panels__photo,
-.intro-panels__transition {
+.intro-panels__transition,
+.intro-panels__hint {
+  /* flex 자식은 컨테이너가 넘치면 기본으로 줄어든다 — 사진 카드가 2px로 짜부라졌던 원인. */
+  flex: none;
   animation: intro-panel-pop 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
 
@@ -65,6 +68,9 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 16px;
   background: rgba(0, 0, 0, 0.5);
+  /* 로딩 전에도 카드가 자리를 잡는다(내용이 크면 자란다). img 쪽에 aspect-ratio +
+   * object-fit: cover 를 주면 크롬이 이미지를 검게 칠하는 문제가 있어 카드가 갖는다. */
+  aspect-ratio: 3 / 4;
 }
 
 .intro-panels__photo img {
