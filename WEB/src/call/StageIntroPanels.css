@@ -13,6 +13,10 @@
 
 .intro-panels::-webkit-scrollbar { display: none; }
 
+/* 채팅처럼 아래에서 시작한다 — 내용이 짧은 동안 위가 비고, 넘치면 평소처럼 스크롤.
+ * (justify-content: flex-end 는 overflow 스크롤을 망가뜨려서 margin-top: auto 를 쓴다) */
+.intro-panels > :first-child { margin-top: auto; }
+
 /* 카톡 메시지 도착 느낌 — 살짝 아래에서 튀어 올라 자리 잡는다. 길면 "스르륵"이 되므로 짧게. */
 @keyframes intro-panel-pop {
   0% { opacity: 0; transform: translateY(12px) scale(0.94); }
