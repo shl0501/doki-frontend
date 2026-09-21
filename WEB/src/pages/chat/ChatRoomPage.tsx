@@ -10,6 +10,7 @@ import { characterApi } from '../../api/characterApi'
 import { conversationApi } from '../../api/conversationApi'
 import { StreamError } from '../../api/conversationStreamApi'
 import { runConversationTurn } from '../../api/conversationTurnStream'
+import { useReplySuggestions } from '../../hooks/useReplySuggestions'
 import { openVideoCall } from '../../call/openVideoCall'
 import type { ConversationTurnEffect } from '../../domain/conversationTurnState'
 import { DialogueGeneration, sentencesIn } from '../../domain/dialogueSentenceBuffer'
@@ -41,6 +42,13 @@ export default function ChatRoomPage() {
   const navigate = useNavigate()
   const safeBack = useSafeBack('/chat')
   const numericId = Number.parseInt(characterId, 10)
+
+  /**
+   * 확정 응답 뒤의 추천 답변 — 버튼은 입력창 바로 위에 붙고, 선택은 **입력창을 채우기만** 한다.
+   * 추천은 대화의 곁가지라 실패해도 화면 오류를 만들지 않는다(401 은 기존 인증 흐름 몫).
+   */
+  const { items: suggestionItems, begin: beginReplySuggestions, hide: hideReplySuggestions } =
+    useReplySuggestions(characterId)
 
   const [messages, setMessages] = useState<Bubble[]>([])
   const [input, setInput] = useState('')
@@ -210,15 +218,18 @@ export default function ChatRoomPage() {
   /** SSE 로 답변을 받는다 — 재시도·재수신·검증은 러너가 한다. */
   const streamReply = useCallback(
     async (message: string) => {
+      const generation = openingGeneration.current.token
       hasStreamedReply.current = false
       setDraft(null)
       removeByIds(subtitleTurn.current.cancel())
-      await runConversationTurn(
+      const { turnId } = await runConversationTurn(
         { kind: 'message', characterRef: characterId, message, clientMessageId: crypto.randomUUID() },
         applyTurnEffect,
       )
+      // 확정(output_ready → commit)된 캐릭터 턴 하나에만 청한다. draft 단계에서는 부르지 않는다.
+      if (openingGeneration.current.accepts(generation)) beginReplySuggestions(turnId)
     },
-    [applyTurnEffect, characterId, removeByIds],
+    [applyTurnEffect, beginReplySuggestions, characterId, removeByIds],
   )
 
   /**
@@ -232,13 +243,15 @@ export default function ChatRoomPage() {
     const controller = new AbortController()
     openingAbort.current = controller
     try {
-      await runConversationTurn(
+      const { turnId } = await runConversationTurn(
         { kind: 'opening', characterRef: characterId, signal: controller.signal },
         (effect) => {
           if (!openingGeneration.current.accepts(generation)) return
           applyTurnEffect(effect)
         },
       )
+      // 첫 마디도 하나의 확정 턴이다 — 같은 계약으로 청한다.
+      if (openingGeneration.current.accepts(generation)) beginReplySuggestions(turnId)
     } catch {
       if (openingGeneration.current.accepts(generation)) {
         removeByIds(subtitleTurn.current.cancel())
@@ -247,7 +260,7 @@ export default function ChatRoomPage() {
     } finally {
       if (openingAbort.current === controller) openingAbort.current = null
     }
-  }, [applyTurnEffect, characterId, isSending, removeByIds])
+  }, [applyTurnEffect, beginReplySuggestions, characterId, isSending, removeByIds])
 
   const invalidateOpening = useCallback(() => {
     openingGeneration.current.invalidate()
@@ -268,6 +281,7 @@ export default function ChatRoomPage() {
       cancelled = true
       window.clearInterval(timer)
       invalidateOpening()
+      hideReplySuggestions()
       historyLoaded.current = false
     }
     // 방(numericId)이 바뀔 때 한 번만 건다.
@@ -305,6 +319,8 @@ export default function ChatRoomPage() {
 
     // 늦게 온 오프닝이 새 사용자 턴의 초안을 뒤늦게 초기화하지 않게.
     invalidateOpening()
+    // 보내는 순간 추천은 무효다 — 답변 수신·commit 을 기다리지 않는다.
+    hideReplySuggestions()
     append({ fromMe: true, text: trimmed, kind: 'normal' })
     setInput('')
     setIsSending(true)
@@ -329,7 +345,17 @@ export default function ChatRoomPage() {
       setIsSending(false)
       setDraft(null)
     }
-  }, [append, input, invalidateOpening, isPresenting, isSending, numericId, sendWithoutStreaming, streamReply])
+  }, [
+    append,
+    hideReplySuggestions,
+    input,
+    invalidateOpening,
+    isPresenting,
+    isSending,
+    numericId,
+    sendWithoutStreaming,
+    streamReply,
+  ])
 
   return (
     <div className="chat-room" onClick={() => setShowMenu(false)}>
@@ -401,6 +427,17 @@ export default function ChatRoomPage() {
           <div ref={bottom} />
         </div>
       </div>
+
+      {/* 추천 답변(최대 3). 누르면 입력창만 채운다 — 자동 전송도, 점수·메시지 API 호출도 없다. */}
+      {suggestionItems.length > 0 && (
+        <div className="chat-room__suggestions">
+          {suggestionItems.map((suggestion) => (
+            <button key={suggestion.id} type="button" onClick={() => setInput(suggestion.text)}>
+              {suggestion.text}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="chat-room__composer">
         <textarea

@@ -255,6 +255,10 @@ struct VideoCallView: View {
     @State private var isSending = false
     @State private var errorMessage: String?
     @State private var nextMessageID = 1
+    /// 확정된 캐릭터 턴 뒤에만 보이는 다음 답변 후보. 누르면 입력창만 채운다.
+    @State private var replySuggestions: [ReplySuggestionItem] = []
+    @State private var replySuggestionTask: Task<Void, Never>?
+    @State private var replySuggestionGeneration = 0
     // 캐릭터 고유 행동(버튼으로 즉시 발동). 채팅/TTS 없이 영상만 재생.
     @State private var actions: [CallAction] = []
     @State private var showActions = false
@@ -345,6 +349,8 @@ struct VideoCallView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
 
+                replySuggestionBar
+
                 inputBar
                     .padding(.horizontal, 16)
                     .padding(.bottom, 0)
@@ -396,6 +402,7 @@ struct VideoCallView: View {
             }
         }
         .onDisappear {
+            hideReplySuggestions()
             affinityDeltaTask?.cancel()
             affinityDeltaTask = nil
             dictationSendTask?.cancel()
@@ -1908,6 +1915,7 @@ struct VideoCallView: View {
 
     private func finishConversation() {
         guard result == nil, !finishing, !isSending, !subtitlePresenting else { return }
+        hideReplySuggestions()
         finishing = true
 
         #if DEBUG
@@ -2165,6 +2173,36 @@ struct VideoCallView: View {
             }
             .buttonStyle(SpringPressButtonStyle(pressedScale: 0.92))
             .disabled(!canSend)
+        }
+    }
+
+    @ViewBuilder
+    private var replySuggestionBar: some View {
+        if !replySuggestions.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(replySuggestions) { suggestion in
+                        Button {
+                            input = suggestion.text
+                            inputFocused = true
+                        } label: {
+                            Text(suggestion.text)
+                                .font(.app(12, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 38)
+                                .background(.black.opacity(0.58), in: Capsule())
+                                .overlay { Capsule().stroke(AppTheme.romancePink.opacity(0.8), lineWidth: 1) }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+            }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
@@ -2686,7 +2724,7 @@ struct VideoCallView: View {
             characterRef: character.id,
             ttsClientID: voice.isConnected ? voice.clientID : nil
         )
-        try await ConversationTurnStream(transport: ConversationStreamAPI.live).run(request: request) { effect in
+        let turnID = try await ConversationTurnStream(transport: ConversationStreamAPI.live).run(request: request) { effect in
             guard openingGeneration.accepts(generation) else { return }
             applyCallTurnEffect(effect, sentAt: sentAt)
         }
@@ -2694,6 +2732,7 @@ struct VideoCallView: View {
         if !streamedThisTurn {
             throw ConversationStreamAPI.StreamError.server(status: 200, code: "EMPTY_STREAM")
         }
+        beginReplySuggestions(turnID: turnID)
     }
 
     /// 결과 보기 — 이 판을 닫고 판정을 받는다.
@@ -2722,6 +2761,7 @@ struct VideoCallView: View {
         // `isSending` 은 **접수 왕복**이 겹치는 것만 막는다(같은 글이 두 번 가는 것).
         // 캐릭터가 말하는 중인지는 보지 않는다 — 그건 끼어들 수 있어야 한다.
         guard !trimmed.isEmpty, !isSending else { return }
+        hideReplySuggestions()
 
         // 아직 말하는 중에 끼어들었다. 하던 말을 끊는다 — 새 질문을 던졌는데 지난
         // 답이 계속 흐르면 대화가 겹친다.
@@ -2807,7 +2847,7 @@ struct VideoCallView: View {
             clientMessageID: UUID().uuidString,
             ttsClientID: voice.isConnected ? voice.clientID : nil
         )
-        try await ConversationTurnStream(
+        let turnID = try await ConversationTurnStream(
             transport: ConversationStreamAPI.live,
             awaitAssessment: !RelationshipStage.isGirlfriend(character.id)
         ).run(request: request) { effect in
@@ -2815,6 +2855,26 @@ struct VideoCallView: View {
         }
         if !streamedThisTurn {
             throw ConversationStreamAPI.StreamError.server(status: 200, code: "EMPTY_STREAM")
+        }
+        beginReplySuggestions(turnID: turnID)
+    }
+
+    private func hideReplySuggestions() {
+        replySuggestionGeneration += 1
+        replySuggestionTask?.cancel()
+        replySuggestionTask = nil
+        replySuggestions = []
+    }
+
+    private func beginReplySuggestions(turnID: String?) {
+        hideReplySuggestions()
+        guard let turnID, !turnID.isEmpty else { return }
+        let generation = replySuggestionGeneration
+        replySuggestionTask = Task { @MainActor in
+            let items = await ReplySuggestionsAPI.load(characterRef: character.id, turnID: turnID)
+            guard !Task.isCancelled, generation == replySuggestionGeneration else { return }
+            replySuggestions = items
+            replySuggestionTask = nil
         }
     }
 

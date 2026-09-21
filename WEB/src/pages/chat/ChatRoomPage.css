@@ -264,6 +264,36 @@
   border-top: 1px solid var(--border);
 }
 
+/*
+ * 추천 답변 — 입력창 바로 위 한 줄. 확정 턴마다 0~3개라 높이가 들쭉날쭉하지 않게
+ * 버튼이 같은 폭을 나눠 갖고(3열), 긴 문구는 두 줄까지만 보여 준다.
+ */
+.chat-room__suggestions {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  padding: 10px 16px 0;
+}
+
+.chat-room__suggestions button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: var(--r-row);
+  background: var(--surface);
+  border: 1px solid var(--accent-blue);
+  color: var(--accent-blue);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  animation: fade-in 0.15s ease-out;
+}
+
 .chat-room__composer textarea {
   flex: 1 1 auto;
   min-height: 40px;

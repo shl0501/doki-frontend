@@ -1,5 +1,80 @@
 import Foundation
 
+/// 확정된 캐릭터 답변을 보고 서버가 만든 다음 발화 후보 한 줄.
+struct ReplySuggestionItem: Decodable, Identifiable, Equatable, Sendable {
+    let id: String
+    let text: String
+}
+
+private struct ReplySuggestionsResponse: Decodable {
+    let status: String
+    let turnId: String?
+    let suggestions: [ReplySuggestionItem]?
+    let retryAfterMs: Int?
+}
+
+/// 추천 답변 public API. 추천은 보조 기능이므로 네트워크·구버전 서버 오류가 대화를 막지 않는다.
+enum ReplySuggestionsAPI {
+    static func load(characterRef: String, turnID: String) async -> [ReplySuggestionItem] {
+        let deadline = Date().addingTimeInterval(3)
+        var response = try? await fetch(characterRef: characterRef, turnID: turnID, method: "POST")
+        var firstPoll = true
+
+        while !Task.isCancelled, Date() < deadline {
+            if let response {
+                guard response.turnId == turnID else { return [] }
+                switch response.status {
+                case "ready":
+                    let valid = (response.suggestions ?? []).filter {
+                        !$0.id.isEmpty && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    }
+                    return valid.count == 3 ? valid : []
+                case "generating":
+                    break
+                default:
+                    return []
+                }
+            }
+
+            let remaining = deadline.timeIntervalSinceNow
+            guard remaining > 0 else { break }
+            let baseDelay = firstPoll ? 250 : 500
+            let requested = Double(max(baseDelay, response?.retryAfterMs ?? 0)) / 1_000
+            let delay = min(max(requested, 0.1), remaining)
+            do {
+                try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            } catch {
+                return []
+            }
+            firstPoll = false
+            response = try? await fetch(characterRef: characterRef, turnID: turnID, method: "GET")
+        }
+        return []
+    }
+
+    private static func fetch(characterRef: String, turnID: String, method: String) async throws -> ReplySuggestionsResponse {
+        await GuestSession.ensure()
+        let path = "/api/v1/conversations/\(characterRef)/turns/\(turnID)/reply-suggestions"
+        var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: path))
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        if method == "POST" {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = Data("{}".utf8)
+        }
+        if let token = TokenStore.accessToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        request.timeoutInterval = 3
+        let (data, rawResponse) = try await URLSession.shared.data(for: request)
+        guard let http = rawResponse as? HTTPURLResponse, http.statusCode == 200 || http.statusCode == 202 else {
+            throw URLError(.badServerResponse)
+        }
+        return try JSONDecoder().decode(ReplySuggestionsResponse.self, from: data)
+    }
+}
+
 struct ConversationTurnRequest: Equatable, Sendable {
     /// 이 요청이 유저 발화인지, 캐릭터가 먼저 여는 첫 마디인지.
     ///

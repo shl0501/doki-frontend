@@ -172,7 +172,9 @@ struct ConversationTurnStream: Sendable {
     /// 미션 통화만 output_ready 뒤의 assessment_ready까지 읽는다.
     var awaitAssessment: Bool = false
 
-    func run(request: ConversationTurnRequest, onEffect: @MainActor @escaping (ConversationTurnEffect) -> Void) async throws {
+    /// 성공한 턴의 서버 id. 추천 답변처럼 확정 턴에 매달린 후속 기능이 이 값을 쓴다.
+    @discardableResult
+    func run(request: ConversationTurnRequest, onEffect: @MainActor @escaping (ConversationTurnEffect) -> Void) async throws -> String? {
         var state = ConversationTurnState()
         var turnID: String?
         var posts = 0
@@ -183,7 +185,7 @@ struct ConversationTurnStream: Sendable {
                 let connection = try await transport.post(request)
                 if let id = connection.turnID { turnID = id }
                 try await consume(connection.events, state: &state, onEffect: onEffect)
-                if state.phase == .succeeded { return }
+                if state.phase == .succeeded { return turnID }
                 if state.phase == .failed, !state.retryableFailure { throw ConversationStreamAPI.StreamError.server(status: 200, code: "FAILED") }
             } catch is CancellationError {
                 throw CancellationError()
@@ -196,7 +198,7 @@ struct ConversationTurnStream: Sendable {
                 if let turnID {
                     do {
                         if let recovered = try await recoverGET(characterRef: request.characterRef, turnID: turnID, after: state.durableCursor, state: &state, onEffect: onEffect) {
-                            if recovered { return }
+                            if recovered { return turnID }
                         }
                     } catch is CancellationError {
                         throw CancellationError()
@@ -208,7 +210,7 @@ struct ConversationTurnStream: Sendable {
                     }
                 }
             }
-            if state.phase == .succeeded { return }
+            if state.phase == .succeeded { return turnID }
             if posts >= maxPosts { break }
             let delay = min(retryDelay(for: posts) + jitter(), 10)
             try await sleep(delay)
