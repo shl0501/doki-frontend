@@ -362,7 +362,7 @@ enum SampleData {
         SubscriptionPlan(
             id: "free",
             name: "무료",
-            priceLabel: "0원",
+            priceLabel: PricingConfig.currencyLabel(0),
             periodLabel: nil,
             tagline: "가볍게 시작하기",
             dailyCredits: freeDaily,
@@ -423,7 +423,9 @@ enum SampleData {
             CreditPackage(
                 id: index - 1,
                 credits: PricingConfig.value("credit_package_\(index)_credits"),
-                price: "\(PricingConfig.value("credit_package_\(index)_won").formatted())원",
+                price: PricingConfig.currencyLabel(
+                    PricingConfig.value("credit_package_\(index)_won")
+                ),
                 badge: index == 2 ? "인기" : (index == 4 ? "베스트" : nil)
             )
         }

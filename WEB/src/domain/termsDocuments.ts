@@ -47,13 +47,13 @@ export const TERMS_DOCUMENTS: Record<TermsDocumentId, TermsDocumentDef> = {
   },
   paymentPrivacyConsent: {
     id: 'paymentPrivacyConsent',
-    title: '결제 개인(신용)정보 수집·이용 동의',
-    body: unavailable('결제 개인(신용)정보 수집·이용 동의'),
+    title: '결제 개인정보 수집·이용 동의',
+    body: unavailable('결제 개인정보 수집·이용 동의'),
   },
   paymentThirdParty: {
     id: 'paymentThirdParty',
-    title: '결제 개인(신용)정보 제3자 제공 동의',
-    body: unavailable('결제 개인(신용)정보 제3자 제공 동의'),
+    title: '결제 개인정보 제3자 제공 동의',
+    body: unavailable('결제 개인정보 제3자 제공 동의'),
   },
   identityPrivacyConsent: {
     id: 'identityPrivacyConsent',
@@ -95,7 +95,7 @@ export interface ConsentItemDef {
 }
 
 export const CONSENT_ITEMS: ConsentItemDef[] = [
-  { id: 'age', title: '만 16세 이상입니다', isRequired: true, document: null },
+  { id: 'age', title: '만 18세 이상입니다', isRequired: true, document: null },
   { id: 'tos', title: '서비스 이용약관 동의', isRequired: true, document: 'termsOfService' },
   { id: 'privacy', title: '개인정보 수집·이용 동의', isRequired: true, document: 'privacyConsent' },
   { id: 'marketing', title: '광고성 정보 앱 푸시 수신 동의', isRequired: false, document: 'marketing' },

@@ -1203,33 +1203,34 @@ export default function VideoCallPage() {
 }
 
 const AFFINITY_CATEGORY_LABEL: Record<string, string> = {
-  INTEREST: '관심',
-  CARE: '배려',
-  CHARM: '매력',
-  SINCERITY: '진심',
-  CERTAINTY: '확신',
+  INTEREST: 'affinity.category.interest',
+  CARE: 'affinity.category.care',
+  CHARM: 'affinity.category.charm',
+  SINCERITY: 'affinity.category.sincerity',
+  CERTAINTY: 'affinity.category.certainty',
 }
 
 function AffinityMeter({ affinity }: { affinity: import('../../domain/conversationTurnState').StreamAffinity | null }) {
+  const { locale, t } = useLocale()
   const progress = affinity ? Math.max(0, Math.min(100, (affinity.score / affinity.target) * 100)) : 0
   const delta = affinity?.lastTurn?.turnTotal ?? 0
   const category = affinity?.lastTurn?.topCategory
   const deltaLabel = delta === 0
-    ? '변화 없음'
-    : `${category ? `${AFFINITY_CATEGORY_LABEL[category] ?? category} ` : ''}${delta > 0 ? '+' : ''}${delta}`
+    ? t('변화 없음')
+    : `${category ? `${t(AFFINITY_CATEGORY_LABEL[category] ?? category)} ` : ''}${delta > 0 ? '+' : ''}${delta}`
   return (
     <div
       className="videocall__affinity"
       role="meter"
-      aria-label={affinity ? `호감도 ${affinity.score}, 목표 ${affinity.target}` : '호감도, 대화 후 반영'}
+      aria-label={affinity ? (locale === 'ko-KR' ? `호감도 ${affinity.score}, 목표 ${affinity.target}` : `Affinity ${affinity.score}, target ${affinity.target}`) : t('호감도, 대화 후 반영')}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={affinity?.score}
     >
       <div className="videocall__affinity-value">
         <Icon name="favorite" size={13} filled />
-        <span>호감도</span>
-        {affinity ? <><strong>{affinity.score}</strong><small>/ {affinity.target}점</small></> : <small>대화 후 반영</small>}
+        <span>{t('호감도')}</span>
+        {affinity ? <><strong>{affinity.score}</strong><small>/ {affinity.target}{locale === 'ko-KR' ? '점' : ''}</small></> : <small>{t('대화 후 반영')}</small>}
       </div>
       <div className="videocall__affinity-track" aria-hidden="true">
         <i style={{ width: `${progress}%` }} />

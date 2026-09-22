@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { systemApi } from '../../api/systemApi'
 import { Icon } from '../../components/Icon'
 import { Sheet } from '../../components/Sheet'
+import { useLocale } from '../../i18n/LocaleProvider'
 import { remoteConfig } from '../../stores/remoteConfigStore'
 import './SettingsSheets.css'
 
@@ -59,6 +60,7 @@ const QUESTIONS: Question[] = [
 ]
 
 export function SupportSheet({ open, onClose }: SupportSheetProps) {
+  const { t } = useLocale()
   /** 문의 메일 주소. 서버 설정(app_config)이 원본이고, 못 받으면 내장값이다. */
   const [email, setEmail] = useState(systemApi.fallbackSupportEmail)
   const [opened, setOpened] = useState<number | null>(null)
@@ -84,7 +86,7 @@ export function SupportSheet({ open, onClose }: SupportSheetProps) {
   }, [open])
 
   const openMail = () => {
-    const subject = encodeURIComponent('dokilabs 문의')
+    const subject = encodeURIComponent(t('dokilabs 문의'))
     window.location.assign(`mailto:${email}?subject=${subject}`)
   }
 
@@ -92,19 +94,19 @@ export function SupportSheet({ open, onClose }: SupportSheetProps) {
     <Sheet open={open} onClose={onClose} detent="large">
       <div className="settings-sheet">
         <div className="settings-sheet__bar">
-          <h2>고객센터</h2>
+          <h2>{t('고객센터')}</h2>
           <button type="button" className="settings-sheet__close" onClick={onClose}>
-            닫기
+            {t('닫기')}
           </button>
         </div>
 
         <div className="support__intro">
-          <h3>무엇을 도와드릴까요</h3>
-          <p>아래에서 답을 찾지 못하셨다면 메일로 알려 주세요.</p>
+          <h3>{t('무엇을 도와드릴까요')}</h3>
+          <p>{t('아래에서 답을 찾지 못하셨다면 메일로 알려 주세요.')}</p>
         </div>
 
         <section className="settings-sheet__section">
-          <h3>자주 묻는 것</h3>
+          <h3>{t('자주 묻는 것')}</h3>
           <div className="settings-sheet__stack">
             {QUESTIONS.map((question, index) => {
               const isOpen = opened === index
@@ -116,10 +118,10 @@ export function SupportSheet({ open, onClose }: SupportSheetProps) {
                     aria-expanded={isOpen}
                     onClick={() => setOpened(isOpen ? null : index)}
                   >
-                    <strong>{question.ask}</strong>
+                    <strong>{t(question.ask)}</strong>
                     <Icon name="expand_more" size={20} bold color="var(--secondary-text)" className="support__chevron" />
                   </button>
-                  {isOpen && <p className="support__answer">{question.answer}</p>}
+                  {isOpen && <p className="support__answer">{t(question.answer)}</p>}
                 </div>
               )
             })}
@@ -128,10 +130,10 @@ export function SupportSheet({ open, onClose }: SupportSheetProps) {
 
         {/* 주소를 눈에 보이게 둔다 — 메일 클라이언트가 없는 브라우저에서는 mailto 가 아무 일도 안 한다. */}
         <div className="settings-sheet__card support__mail">
-          <strong>그래도 안 풀렸다면</strong>
+          <strong>{t('그래도 안 풀렸다면')}</strong>
           <span className="support__email">{email}</span>
           <button type="button" className="support__mail-btn" onClick={openMail}>
-            메일로 문의하기
+            {t('메일로 문의하기')}
           </button>
         </div>
       </div>

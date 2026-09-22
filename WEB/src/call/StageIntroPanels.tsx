@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { StageIntroPanel } from '../api/types'
+import { useLocale } from '../i18n/LocaleProvider'
 import './StageIntroPanels.css'
 
 /**
@@ -23,6 +24,7 @@ interface StageIntroPanelsProps {
 const KNOWN_TYPES = new Set(['MONOLOGUE', 'PHOTO', 'TRANSITION'])
 
 export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPanelsProps) {
+  const { t } = useLocale()
   const known = panels.filter((panel) => KNOWN_TYPES.has(panel.type))
   const [shown, setShown] = useState(0)
   const scroller = useRef<HTMLDivElement>(null)
@@ -117,12 +119,13 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
           <IntroPanel key={panel.no} panel={panel} />
         ))}
       </div>
-      {!done && shown > 0 && <p className="intro-panels__hint">아래로 내려서 계속</p>}
+      {!done && shown > 0 && <p className="intro-panels__hint">{t('아래로 내려서 계속')}</p>}
     </div>
   )
 }
 
 function IntroPanel({ panel }: { panel: StageIntroPanel }) {
+  const { t } = useLocale()
   if (panel.type === 'PHOTO') {
     return (
       <figure className="intro-panels__photo">
@@ -137,7 +140,7 @@ function IntroPanel({ panel }: { panel: StageIntroPanel }) {
   return (
     <div className="intro-panels__mono">
       <p className="intro-panels__mono-bubble">{panel.text}</p>
-      <span className="intro-panels__mono-tail">속마음</span>
+      <span className="intro-panels__mono-tail">{t('속마음')}</span>
     </div>
   )
 }

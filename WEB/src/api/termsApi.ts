@@ -10,15 +10,22 @@ import { apiFetch } from './client'
 export interface TermsApiDocument {
   doc_key: string
   version: number
+  locale: string
+  jurisdiction: string
   title: string
   body: string
 }
 
 export interface TermsApiResponse {
   consent_version: number
+  locale: string
+  jurisdiction: string
   documents: TermsApiDocument[]
 }
 
 export const termsApi = {
-  fetch: () => apiFetch<TermsApiResponse>('/api/v1/terms', { auth: 'none', timeoutMs: 10_000 }),
+  fetch: (locale: string, jurisdiction = 'GLOBAL') => {
+    const query = new URLSearchParams({ locale, jurisdiction })
+    return apiFetch<TermsApiResponse>(`/api/v1/terms?${query}`, { auth: 'none', timeoutMs: 10_000 })
+  },
 }

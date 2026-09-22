@@ -154,23 +154,23 @@ function AuthGate() {
     )
   }
   if (status === 'member' && member && !consentHydrated) return <ScreenFallback />
-  if (status === 'member' && member && requiresConsent(member.id, isNewUser)) {
-    return (
-      <Suspense fallback={<ScreenFallback />}>
-        <div key="consent" className="root-gate">
-          <div className="app-canvas">
-            <TermsConsentPage />
-          </div>
-        </div>
-      </Suspense>
-    )
-  }
   if (needsProfileSetup({ status, isNewUser, member })) {
     return (
       <Suspense fallback={<ScreenFallback />}>
         <div key="profile-setup" className="root-gate">
           <div className="app-canvas">
             <ProfileSetupPage />
+          </div>
+        </div>
+      </Suspense>
+    )
+  }
+  if (status === 'member' && member && requiresConsent(member.id, isNewUser)) {
+    return (
+      <Suspense fallback={<ScreenFallback />}>
+        <div key="consent" className="root-gate">
+          <div className="app-canvas">
+            <TermsConsentPage />
           </div>
         </div>
       </Suspense>

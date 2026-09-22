@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useDragScroll } from '../hooks/useDragScroll'
+import { useLocale } from '../i18n/LocaleProvider'
 import './Sheet.css'
 
 /**
@@ -27,6 +28,7 @@ export function Sheet({
   children,
   tone = 'default',
 }: SheetProps) {
+  const { t } = useLocale()
   const bodyDrag = useDragScroll<HTMLDivElement>('y')
   useEffect(() => {
     if (!open) return
@@ -44,7 +46,7 @@ export function Sheet({
       <button
         type="button"
         className="sheet-scrim"
-        aria-label="닫기"
+        aria-label={t('닫기')}
         onClick={onClose}
       />
       <div

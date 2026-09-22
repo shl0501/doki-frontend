@@ -1,5 +1,19 @@
 package com.dokilabs.android.data
 
+import java.text.NumberFormat
+import java.util.Currency
+import java.util.Locale
+
+/** 서버 금액·통화는 그대로 두고 표시 형식만 현재 앱 언어에 맞춘다. */
+fun formatCurrency(amount: Int, currencyCode: String = "KRW"): String =
+    NumberFormat.getCurrencyInstance(Locale.getDefault()).apply {
+        currency = Currency.getInstance(currencyCode)
+        if (currencyCode == "KRW" || currencyCode == "JPY") {
+            minimumFractionDigits = 0
+            maximumFractionDigits = 0
+        }
+    }.format(amount)
+
 /**
  * 받침 유무에 맞는 조사를 붙인다. iOS `String.withParticle` 과 같은 규칙이다.
  *
@@ -250,9 +264,9 @@ data class CallStage(
 
 object StaticData {
     val plans = listOf(
-        SubscriptionPlan("free", "무료", "0원", null, "가볍게 시작", 3, null, false, listOf("기본 채팅", "매일 3 크레딧", "일부 숏츠 감상")),
-        SubscriptionPlan("light", "라이트", "9,900원", "월", "매일 조금 더 가까이", 20, "추천", true, listOf("영상통화 크레딧", "관계 단계 해금", "우선 응답")),
-        SubscriptionPlan("premium", "프리미엄", "29,000원", "월", "가장 깊은 몰입", 70, "인기", false, listOf("고급 통화 연출", "독점 클립", "모닝콜")),
+        SubscriptionPlan("free", "무료", formatCurrency(0), null, "가볍게 시작", 3, null, false, listOf("기본 채팅", "매일 3 크레딧", "일부 숏츠 감상")),
+        SubscriptionPlan("light", "라이트", formatCurrency(9_900), "월", "매일 조금 더 가까이", 20, "추천", true, listOf("영상통화 크레딧", "관계 단계 해금", "우선 응답")),
+        SubscriptionPlan("premium", "프리미엄", formatCurrency(29_000), "월", "가장 깊은 몰입", 70, "인기", false, listOf("고급 통화 연출", "독점 클립", "모닝콜")),
     )
 
     fun stagesFor(character: DokiCharacter): List<CallStage> {

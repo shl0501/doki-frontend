@@ -40,7 +40,6 @@ struct ProfileEditView: View {
                         DatePicker("", selection: $birthDate, in: ...Date(), displayedComponents: .date)
                             .datePickerStyle(.compact)
                             .labelsHidden()
-                            .environment(\.locale, Locale(identifier: "ko_KR"))
                     }
 
                     field("성별") {
@@ -49,7 +48,7 @@ struct ProfileEditView: View {
                                 Button {
                                     gender = option.id
                                 } label: {
-                                    Text(option.title)
+                                    Text(LocalizedStringKey(option.title))
                                         .font(.app(14, weight: .semibold))
                                         .foregroundStyle(gender == option.id ? .white : AppTheme.primaryText)
                                         .frame(maxWidth: .infinity)
@@ -102,7 +101,7 @@ struct ProfileEditView: View {
 
     private func field(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.app(13, weight: .semibold))
                 .foregroundStyle(AppTheme.secondaryText)
             content()
@@ -132,11 +131,15 @@ struct ProfileEditView: View {
             let me = try await MemberAPI.updateProfile(
                 nickname: name, birthDate: birthDate, gender: gender
             )
-            authManager.applyProfile(nickname: me.nickname ?? name)
+            authManager.applyProfile(
+                nickname: me.nickname ?? name,
+                birthDate: me.birthDate,
+                gender: me.gender
+            )
             dismiss()
         } catch {
             errorMessage = (error as? MemberAPI.ProfileError)?.errorDescription
-                ?? "잠시 후 다시 시도해 주세요."
+                ?? String(localized: "잠시 후 다시 시도해 주세요.")
         }
     }
 }

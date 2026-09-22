@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../../components/Icon'
 import { useDragScroll } from '../../hooks/useDragScroll'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './ProfileIntroDialog.css'
 
 interface ProfileIntroDialogProps {
@@ -12,6 +13,7 @@ interface ProfileIntroDialogProps {
 
 /** 웹에서는 소개 버튼 한 번으로 본문을 바로 읽는다. 사진 플립은 한 번 더 누르게 했다. */
 export function ProfileIntroDialog({ name, description, onClose }: ProfileIntroDialogProps) {
+  const { t } = useLocale()
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const bodyDrag = useDragScroll<HTMLDivElement>('y')
@@ -48,15 +50,15 @@ export function ProfileIntroDialog({ name, description, onClose }: ProfileIntroD
       <div className="profile-intro-dialog__content">
         <header className="profile-intro-dialog__header">
           <div>
-            <p>프로필 소개</p>
+            <p>{t('프로필 소개')}</p>
             <h2 id={titleId}>{name}</h2>
           </div>
-          <button type="button" className="profile-intro-dialog__close" aria-label="소개 닫기" onClick={onClose}>
+          <button type="button" className="profile-intro-dialog__close" aria-label={t('소개 닫기')} onClick={onClose}>
             <Icon name="close" size={20} />
           </button>
         </header>
         <div className="profile-intro-dialog__body" {...bodyDrag}>
-          <p>{description.trim() || '아직 등록된 소개가 없어요.'}</p>
+          <p>{description.trim() || t('아직 등록된 소개가 없어요.')}</p>
         </div>
       </div>
     </dialog>,

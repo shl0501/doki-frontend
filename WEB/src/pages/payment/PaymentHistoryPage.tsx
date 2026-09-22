@@ -2,31 +2,33 @@ import { useCallback, useEffect, useState } from 'react'
 import { paymentApi, type PaymentHistoryItem } from '../../api/paymentApi'
 import { Icon } from '../../components/Icon'
 import { ScreenHeader } from '../../components/ScreenHeader'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './PaymentPages.css'
 
-function transactionLabel(value: string | null): string {
+function transactionLabel(value: string | null, t: (key: string) => string): string {
   switch ((value ?? '').toLowerCase()) {
-    case 'purchase': return '크레딧 충전'
-    case 'refund': return '결제 취소'
-    case 'call': return '영상통화 사용'
-    case 'message': return '대화 사용'
-    case '충전': return '크레딧 충전'
-    case '환불': return '결제 환불'
-    default: return value || '크레딧 변동'
+    case 'purchase': return t('크레딧 충전')
+    case 'refund': return t('결제 취소')
+    case 'call': return t('영상통화 사용')
+    case 'message': return t('대화 사용')
+    case '충전': return t('크레딧 충전')
+    case '환불': return t('결제 환불')
+    default: return value || t('크레딧 변동')
   }
 }
 
-function formatDate(value: string | null): string {
+function formatDate(value: string | null, locale: string): string {
   if (!value) return '-'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return '-'
-  return new Intl.DateTimeFormat('ko-KR', {
+  return new Intl.DateTimeFormat(locale, {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date)
 }
 
 export default function PaymentHistoryPage() {
+  const { locale, t } = useLocale()
   const [items, setItems] = useState<PaymentHistoryItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -37,11 +39,11 @@ export default function PaymentHistoryPage() {
       setItems(await paymentApi.history())
       setError(null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '결제 내역을 불러오지 못했습니다.')
+      setError(cause instanceof Error ? cause.message : t('결제 내역을 불러오지 못했습니다.'))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -52,21 +54,21 @@ export default function PaymentHistoryPage() {
         setError(null)
       })
       .catch((cause) => {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : '결제 내역을 불러오지 못했습니다.')
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : t('결제 내역을 불러오지 못했습니다.'))
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [])
+  }, [t])
 
   return (
     <div className="payment-page">
-      <ScreenHeader title="결제 내역" />
+      <ScreenHeader title={t('결제 내역')} />
       <main className="payment-history">
         <div className="payment-history__notice">
           <Icon name="info" size={18} />
-          <p>충전과 사용으로 변동된 크레딧 내역이에요. 환불은 고객센터로 문의해 주세요.</p>
+          <p>{t('충전과 사용으로 변동된 크레딧 내역이에요. 환불은 고객센터로 문의해 주세요.')}</p>
         </div>
 
         {loading ? (
@@ -75,13 +77,13 @@ export default function PaymentHistoryPage() {
           <div className="payment-history__state">
             <p>{error}</p>
             <button type="button" className="payment-secondary" onClick={() => void reload()}>
-              다시 불러오기
+              {t('다시 불러오기')}
             </button>
           </div>
         ) : items.length === 0 ? (
           <div className="payment-history__state">
             <Icon name="receipt_long" size={32} color="var(--secondary-text)" />
-            <strong>아직 결제 내역이 없어요</strong>
+            <strong>{t('아직 결제 내역이 없어요')}</strong>
           </div>
         ) : (
           <div className="payment-history__list">
@@ -91,16 +93,16 @@ export default function PaymentHistoryPage() {
               <article key={item.id} className="payment-history__item">
                 <div className="payment-history__item-head">
                   <div>
-                    <strong>{transactionLabel(item.transaction_type)}</strong>
-                    <time>내역 #{item.id}</time>
+                    <strong>{transactionLabel(item.transaction_type, t)}</strong>
+                    <time>{locale === 'ko-KR' ? `내역 #${item.id}` : `Entry #${item.id}`}</time>
                   </div>
                   <span className={`payment-status ${amount >= 0 ? 'is-paid' : 'is-cancelled'}`}>
-                    {amount >= 0 ? '적립' : '사용'}
+                    {t(amount >= 0 ? '적립' : '사용')}
                   </span>
                 </div>
                 <div className="payment-history__item-foot">
-                  <b>{amount > 0 ? '+' : ''}{amount.toLocaleString('ko-KR')} 크레딧</b>
-                  <small>{formatDate(item.created_at)} · 유효기간 {item.expires_at ? formatDate(item.expires_at) : '없음'}</small>
+                  <b>{amount > 0 ? '+' : ''}{amount.toLocaleString(locale)} {t('크레딧')}</b>
+                  <small>{formatDate(item.created_at, locale)} · {t('유효기간')} {item.expires_at ? formatDate(item.expires_at, locale) : t('없음')}</small>
                 </div>
               </article>
               )

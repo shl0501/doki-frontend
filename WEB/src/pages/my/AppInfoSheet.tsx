@@ -2,6 +2,7 @@ import { Icon } from '../../components/Icon'
 import { Sheet } from '../../components/Sheet'
 import { APP_VERSION } from '../../config/appVersion'
 import { useRemoteString } from '../../stores/remoteConfigStore'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './SettingsSheets.css'
 
 /**
@@ -22,35 +23,36 @@ interface AppInfoSheetProps {
 }
 
 export function AppInfoSheet({ open, onClose }: AppInfoSheetProps) {
+  const { t } = useLocale()
   const companyInfo = useRemoteString('company_info')
 
   return (
     <Sheet open={open} onClose={onClose} detent="large">
       <div className="settings-sheet">
         <div className="settings-sheet__bar">
-          <h2>앱 정보</h2>
+          <h2>{t('앱 정보')}</h2>
           <button type="button" className="settings-sheet__close" onClick={onClose}>
-            닫기
+            {t('닫기')}
           </button>
         </div>
 
         <section className="settings-sheet__section">
-          <h3>버전</h3>
+          <h3>{t('버전')}</h3>
           <div className="settings-sheet__card settings-sheet__toggle-row">
-            <strong className="settings-sheet__row-title">앱 버전</strong>
+            <strong className="settings-sheet__row-title">{t('앱 버전')}</strong>
             <span className="settings-sheet__row-value">{APP_VERSION}</span>
           </div>
         </section>
 
         {companyInfo.length > 0 && (
           <section className="settings-sheet__section">
-            <h3>사업자 정보</h3>
+            <h3>{t('사업자 정보')}</h3>
             <div className="settings-sheet__card settings-sheet__company">{companyInfo}</div>
           </section>
         )}
 
         <section className="settings-sheet__section">
-          <h3>오픈소스 라이선스</h3>
+          <h3>{t('오픈소스 라이선스')}</h3>
           <div className="settings-sheet__stack">
             {LICENSES.map((item) => (
               <a

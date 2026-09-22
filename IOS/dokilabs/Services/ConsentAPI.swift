@@ -39,6 +39,8 @@ enum ConsentAPI {
                 "terms_version": termsVersion,
                 "marketing_opt_in": marketingOptIn,
                 "source": "ios",
+                "locale": LocaleStore.preferred,
+                "jurisdiction": "GLOBAL",
             ]
         )
     }

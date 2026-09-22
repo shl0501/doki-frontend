@@ -1,4 +1,5 @@
 import { apiFetch } from './client'
+import { getLocale } from '../i18n/locale'
 
 export interface MemberConsent {
   terms_version: number | null
@@ -11,6 +12,8 @@ export interface ConsentResponse {
   current_version: number
   consent: MemberConsent | null
 }
+
+export type ActionConsentType = 'payment' | 'subscription' | 'identity_verification'
 
 /** 회원 약관·마케팅 수신 동의의 서버 원본. */
 export const consentApi = {
@@ -30,6 +33,8 @@ export const consentApi = {
         terms_version: termsVersion,
         marketing_opt_in: marketingOptIn,
         source: 'web',
+        locale: getLocale(),
+        jurisdiction: 'GLOBAL',
       },
     }),
 
@@ -39,5 +44,19 @@ export const consentApi = {
       method: 'PATCH',
       auth: 'required',
       body: { marketing_opt_in: marketingOptIn, source: 'web' },
+    }),
+
+  /** 결제·본인확인 직전에 현재 게시된 문서 버전과 요청 식별자를 서버 증빙으로 남긴다. */
+  recordAction: (action: ActionConsentType, requestId: string) =>
+    apiFetch('/api/v1/members/me/consent/actions', {
+      method: 'POST',
+      auth: 'required',
+      body: {
+        action,
+        request_id: requestId,
+        source: 'web',
+        locale: getLocale(),
+        jurisdiction: 'GLOBAL',
+      },
     }),
 }

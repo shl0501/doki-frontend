@@ -1,5 +1,6 @@
 import { Icon } from './Icon'
 import { useSafeBack } from '../hooks/useSafeBack'
+import { useLocale } from '../i18n/LocaleProvider'
 import './ScreenHeader.css'
 
 /**
@@ -23,6 +24,7 @@ export function ScreenHeader({
   right,
   tone = 'default',
 }: ScreenHeaderProps) {
+  const { t } = useLocale()
   const safeBack = useSafeBack()
 
   return (
@@ -31,7 +33,7 @@ export function ScreenHeader({
         <button
           type="button"
           className="screen-header__back"
-          aria-label="뒤로"
+          aria-label={t('뒤로')}
           onClick={() => (onBack ? onBack() : safeBack())}
         >
           <Icon name="chevron_left" size={22} bold />
@@ -47,12 +49,13 @@ export function ScreenHeader({
 
 /** 온-이미지 원형 뒤로가기(탐색·프로필·숏츠 플레이어). iOS BackCircleButton 의 온이미지판. */
 export function BackCircleButton({ onBack }: { onBack?: () => void }) {
+  const { t } = useLocale()
   const safeBack = useSafeBack()
   return (
     <button
       type="button"
       className="icon-btn"
-      aria-label="뒤로"
+      aria-label={t('뒤로')}
       onClick={() => (onBack ? onBack() : safeBack())}
     >
       <Icon name="chevron_left" size={20} bold />

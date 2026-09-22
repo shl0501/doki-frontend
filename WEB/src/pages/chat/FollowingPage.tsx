@@ -4,6 +4,7 @@ import { Avatar } from '../../components/Avatar'
 import { ScreenHeader } from '../../components/ScreenHeader'
 import { followApi } from '../../api/followApi'
 import type { FollowRow } from '../../api/types'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './FollowingPage.css'
 
 /**
@@ -13,6 +14,7 @@ import './FollowingPage.css'
  * 검색 API 자체가 없어서(SearchResultsView 도 빈 목록) 눌러도 갈 곳이 없다.
  */
 export default function FollowingPage() {
+  const { t } = useLocale()
   const navigate = useNavigate()
   const [rows, setRows] = useState<FollowRow[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -29,12 +31,12 @@ export default function FollowingPage() {
 
   return (
     <div className="following">
-      <ScreenHeader title="모든 followers" />
+      <ScreenHeader title={t('모든 팔로잉')} />
 
       <div className="following__list">
         {rows.length === 0 && (
           <p className="following__empty">
-            {loaded ? '아직 팔로우한 캐릭터가 없어요' : '불러오는 중…'}
+            {t(loaded ? '아직 팔로우한 캐릭터가 없어요' : '불러오는 중…')}
           </p>
         )}
 
@@ -50,7 +52,7 @@ export default function FollowingPage() {
               <span className="following__name truncate">{row.name ?? ''}</span>
               <span className="following__desc truncate">{row.description ?? ''}</span>
             </div>
-            <span className="following__cta">캐릭터 정보</span>
+            <span className="following__cta">{t('캐릭터 정보')}</span>
           </button>
         ))}
       </div>

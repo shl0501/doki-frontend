@@ -3,6 +3,7 @@ import { Icon } from '../../components/Icon'
 import { Sheet } from '../../components/Sheet'
 import { ALL_TERMS_DOCUMENTS, type TermsDocumentDef } from '../../domain/termsDocuments'
 import { useTermsStore } from '../../stores/termsStore'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './SettingsSheets.css'
 
 /**
@@ -15,6 +16,7 @@ interface TermsPolicyListSheetProps {
 }
 
 export function TermsPolicyListSheet({ open, onClose }: TermsPolicyListSheetProps) {
+  const { t } = useLocale()
   const [presented, setPresented] = useState<TermsDocumentDef | null>(null)
   const body = useTermsStore((state) => (presented ? state.bodies[presented.id] : undefined))
 
@@ -31,15 +33,15 @@ export function TermsPolicyListSheet({ open, onClose }: TermsPolicyListSheetProp
             <button
               type="button"
               className="settings-sheet__back"
-              aria-label="뒤로"
+              aria-label={t('뒤로')}
               onClick={() => setPresented(null)}
             >
               <Icon name="chevron_left" size={18} bold />
             </button>
           )}
-          <h2>{presented?.title ?? '약관 및 정책'}</h2>
+          <h2>{presented ? t(presented.title) : t('약관 및 정책')}</h2>
           <button type="button" className="settings-sheet__close" onClick={close}>
-            닫기
+            {t('닫기')}
           </button>
         </div>
 
@@ -54,7 +56,7 @@ export function TermsPolicyListSheet({ open, onClose }: TermsPolicyListSheetProp
                 className="settings-sheet__row-btn settings-sheet__doc-row"
                 onClick={() => setPresented(document)}
               >
-                {document.title}
+                {t(document.title)}
                 <Icon name="chevron_right" size={12} bold color="var(--secondary-text)" />
               </button>
             ))}

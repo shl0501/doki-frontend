@@ -1,6 +1,7 @@
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from './Icon'
 import { APP_NAVIGATION_ITEMS, isNavigationItemActive } from './appNavigation'
+import { useLocale } from '../i18n/LocaleProvider'
 import './BottomTabBar.css'
 
 /**
@@ -13,9 +14,10 @@ import './BottomTabBar.css'
 export function BottomTabBar({ floating = false }: { floating?: boolean } = {}) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const { t } = useLocale()
 
   return (
-    <nav className={`tabbar${floating ? ' tabbar--floating' : ''}`} aria-label="주요 메뉴">
+    <nav className={`tabbar${floating ? ' tabbar--floating' : ''}`} aria-label={t('주요 메뉴')}>
       <div className="tabbar__card">
         {APP_NAVIGATION_ITEMS.map((tab) => {
           const active = isNavigationItemActive(tab, pathname)
@@ -45,7 +47,7 @@ export function BottomTabBar({ floating = false }: { floating?: boolean } = {}) 
                 className="tabbar__label"
                 style={{ color: active ? tab.accent : 'var(--secondary-text)' }}
               >
-                {tab.title}
+                {t(tab.title)}
               </span>
             </button>
           )

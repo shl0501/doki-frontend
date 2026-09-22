@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { getTheme, setTheme, subscribeTheme, type AppThemeName } from '../theme/theme'
 import { Icon } from './Icon'
+import { useLocale } from '../i18n/LocaleProvider'
 import './ThemeToggle.css'
 
 export function ThemeToggle({ className = '' }: { className?: string }) {
+  const { t } = useLocale()
   const [theme, setCurrentTheme] = useState<AppThemeName>(getTheme)
 
   useEffect(() => subscribeTheme(setCurrentTheme), [])
@@ -15,11 +17,11 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
     <button
       type="button"
       className={`theme-toggle${className ? ` ${className}` : ''}`}
-      aria-label={`${isDark ? '라이트' : '다크'} 모드로 전환`}
+      aria-label={t(isDark ? '라이트 모드로 전환' : '다크 모드로 전환')}
       aria-pressed={isDark}
       onClick={() => setTheme(nextTheme)}
     >
-      <span className="theme-toggle__label">{isDark ? '다크 모드' : '라이트 모드'}</span>
+      <span className="theme-toggle__label">{t(isDark ? '다크 모드' : '라이트 모드')}</span>
       <span className="theme-toggle__switch" aria-hidden="true">
         <span className="theme-toggle__knob">
           <Icon name={isDark ? 'dark_mode' : 'light_mode'} size={14} filled />

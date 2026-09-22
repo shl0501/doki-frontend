@@ -81,7 +81,7 @@ struct ReportSheet: View {
             selectedReason = reason.id
         } label: {
             HStack {
-                Text(reason.title)
+                Text(LocalizedStringKey(reason.title))
                     .font(.app(14, weight: .semibold))
                     .foregroundStyle(AppTheme.primaryText)
                 Spacer()

@@ -55,10 +55,10 @@ struct GirlfriendPerksSheet: View {
                             .background(Self.romance.opacity(0.15), in: Circle())
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(perk.title)
+                            Text(LocalizedStringKey(perk.title))
                                 .font(.app(14, weight: .bold))
                                 .foregroundStyle(.white)
-                            Text(perk.detail)
+                            Text(LocalizedStringKey(perk.detail))
                                 .font(.app(12))
                                 .foregroundStyle(.white.opacity(0.65))
                         }

@@ -1,6 +1,7 @@
 import { Sheet } from './Sheet'
 import { TERMS_DOCUMENTS, type TermsDocumentId } from '../domain/termsDocuments'
 import { useTermsStore } from '../stores/termsStore'
+import { useLocale } from '../i18n/LocaleProvider'
 import './TermsDocumentSheet.css'
 
 /**
@@ -14,6 +15,7 @@ interface TermsDocumentSheetProps {
 }
 
 export function TermsDocumentSheet({ document, onClose }: TermsDocumentSheetProps) {
+  const { t } = useLocale()
   const body = useTermsStore((state) => (document ? state.bodies[document] : undefined))
   const def = document ? TERMS_DOCUMENTS[document] : null
   return (
@@ -21,9 +23,9 @@ export function TermsDocumentSheet({ document, onClose }: TermsDocumentSheetProp
       {def && (
         <div className="terms-doc">
           <div className="terms-doc__bar">
-            <h2>{def.title}</h2>
+            <h2>{t(def.title)}</h2>
             <button type="button" onClick={onClose}>
-              닫기
+              {t('닫기')}
             </button>
           </div>
           <div className="terms-doc__body">{body ?? def.body}</div>

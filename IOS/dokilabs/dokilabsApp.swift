@@ -135,12 +135,12 @@ private struct AppRootView: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(AppTheme.background)
-        } else if authManager.needsTermsConsent {
-            // 로그인은 됐지만 필수 약관 동의 전 — 앱 진입을 막고 동의부터 받는다.
-            TermsConsentView()
         } else if authManager.needsProfileSetup {
-            // 동의는 끝났지만 닉네임이 없다 — 프로필을 받고서 들여보낸다.
+            // 연령 확인을 먼저 마쳐 미성년자가 약관 동의 단계로 넘어가지 않게 한다.
             ProfileSetupView()
+        } else if authManager.needsTermsConsent {
+            // 프로필 확인은 끝났지만 필수 약관 동의 전 — 앱 진입을 막는다.
+            TermsConsentView()
         } else if authManager.canAccessApp {
             ContentView()
         } else {

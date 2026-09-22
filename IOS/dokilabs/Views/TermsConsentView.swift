@@ -143,11 +143,11 @@ struct TermsConsentView: View {
                 HStack(spacing: 12) {
                     checkmark(isOn: checkedIds.contains(item.id))
 
-                    Text(item.title)
+                    Text(LocalizedStringKey(item.title))
                         .font(.app(14))
                         .foregroundStyle(AppTheme.primaryText)
 
-                    Text(item.isRequired ? "(필수)" : "(선택)")
+                    Text(LocalizedStringKey(item.isRequired ? "(필수)" : "(선택)"))
                         .font(.app(13))
                         .foregroundStyle(item.isRequired ? AppTheme.accentBlue : AppTheme.secondaryText)
 
@@ -187,7 +187,7 @@ struct TermsConsentView: View {
                 showsSaveError = !saved
             }
         } label: {
-            Text(isSubmitting ? "저장 중…" : "동의하고 시작하기")
+            Text(LocalizedStringKey(isSubmitting ? "저장 중…" : "동의하고 시작하기"))
                 .font(.app(16, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
@@ -249,7 +249,7 @@ struct TermsDocumentContent: View {
                 .padding(20)
         }
         .background(AppTheme.background)
-        .navigationTitle(document.title)
+        .navigationTitle(LocalizedStringKey(document.title))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -286,7 +286,7 @@ struct TermsPolicyListView: View {
                             TermsDocumentContent(document: document)
                         } label: {
                             HStack {
-                                Text(document.title)
+                                Text(LocalizedStringKey(document.title))
                                     .font(.app(14, weight: .semibold))
                                     .foregroundStyle(AppTheme.primaryText)
 

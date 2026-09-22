@@ -4,6 +4,8 @@ import { paymentApi, type PaymentCompletion } from '../../api/paymentApi'
 import { Icon } from '../../components/Icon'
 import { ScreenHeader } from '../../components/ScreenHeader'
 import { pendingFlow } from '../../payments/pendingFlow'
+import { useLocale } from '../../i18n/LocaleProvider'
+import { formatCurrency } from '../../domain/money'
 import './PaymentPages.css'
 
 type ReturnState =
@@ -12,14 +14,15 @@ type ReturnState =
   | { kind: 'error'; message: string }
 
 export default function PaymentReturnPage() {
+  const { locale, t } = useLocale()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const started = useRef(false)
   const paymentId = params.get('paymentId')
   const portOneCode = params.get('code')
   const [state, setState] = useState<ReturnState>(() => {
-    if (!paymentId) return { kind: 'error', message: '결제 번호가 없어 결과를 확인할 수 없습니다.' }
-    if (portOneCode) return { kind: 'error', message: params.get('message') ?? '결제가 완료되지 않았습니다.' }
+    if (!paymentId) return { kind: 'error', message: t('결제 번호가 없어 결과를 확인할 수 없습니다.') }
+    if (portOneCode) return { kind: 'error', message: params.get('message') ?? t('결제가 완료되지 않았습니다.') }
     return { kind: 'checking' }
   })
 
@@ -39,12 +42,12 @@ export default function PaymentReturnPage() {
         if (!controller.signal.aborted) {
           setState({
             kind: 'error',
-            message: error instanceof Error ? error.message : '결제 결과를 확인하지 못했습니다.',
+            message: error instanceof Error ? error.message : t('결제 결과를 확인하지 못했습니다.'),
           })
         }
       })
     return () => controller.abort()
-  }, [paymentId, portOneCode])
+  }, [paymentId, portOneCode, t])
 
   const retry = async () => {
     if (!paymentId) return
@@ -56,7 +59,7 @@ export default function PaymentReturnPage() {
     } catch (error) {
       setState({
         kind: 'error',
-        message: error instanceof Error ? error.message : '결제 결과를 확인하지 못했습니다.',
+        message: error instanceof Error ? error.message : t('결제 결과를 확인하지 못했습니다.'),
       })
     }
   }
@@ -66,24 +69,24 @@ export default function PaymentReturnPage() {
 
   return (
     <div className="payment-page">
-      <ScreenHeader title="결제 결과" onBack={() => navigate('/my', { replace: true })} />
+      <ScreenHeader title={t('결제 결과')} onBack={() => navigate('/my', { replace: true })} />
       <main className="payment-result">
         {state.kind === 'checking' ? (
           <>
             <div className="spinner" />
-            <h1>결제를 확인하고 있어요</h1>
-            <p>창을 닫거나 새로고침하지 않아도 곧 결과가 표시됩니다.</p>
+            <h1>{t('결제를 확인하고 있어요')}</h1>
+            <p>{t('창을 닫거나 새로고침하지 않아도 곧 결과가 표시됩니다.')}</p>
           </>
         ) : state.kind === 'error' ? (
           <>
             <span className="payment-result__icon is-error">
               <Icon name="priority_high" size={30} bold />
             </span>
-            <h1>결제를 확인하지 못했어요</h1>
+            <h1>{t('결제를 확인하지 못했어요')}</h1>
             <p>{state.message}</p>
             {paymentId && (
               <button type="button" className="payment-primary" onClick={() => void retry()}>
-                다시 확인하기
+                {t('다시 확인하기')}
               </button>
             )}
           </>
@@ -92,25 +95,25 @@ export default function PaymentReturnPage() {
             <span className={`payment-result__icon${paid ? ' is-success' : pending ? ' is-pending' : ' is-error'}`}>
               <Icon name={paid ? 'check' : pending ? 'schedule' : 'priority_high'} size={30} bold />
             </span>
-            <h1>{paid ? '결제가 완료됐어요' : pending ? '결제를 확인 중이에요' : '결제가 완료되지 않았어요'}</h1>
-            <p>{state.payment.message ?? (paid ? '구매한 크레딧을 바로 사용할 수 있어요.' : '잠시 후 다시 확인해 주세요.')}</p>
+            <h1>{t(paid ? '결제가 완료됐어요' : pending ? '결제를 확인 중이에요' : '결제가 완료되지 않았어요')}</h1>
+            <p>{state.payment.message ?? t(paid ? '구매한 크레딧을 바로 사용할 수 있어요.' : '잠시 후 다시 확인해 주세요.')}</p>
             <dl className="payment-summary">
-              <div><dt>상품</dt><dd>{state.payment.order_name}</dd></div>
-              <div><dt>결제 금액</dt><dd>{state.payment.amount.toLocaleString('ko-KR')}원</dd></div>
-              <div><dt>주문번호</dt><dd>{state.payment.payment_id}</dd></div>
+              <div><dt>{t('상품')}</dt><dd>{state.payment.order_name}</dd></div>
+              <div><dt>{t('결제 금액')}</dt><dd>{formatCurrency(state.payment.amount, state.payment.currency, locale)}</dd></div>
+              <div><dt>{t('주문번호')}</dt><dd>{state.payment.payment_id}</dd></div>
             </dl>
             {pending && (
               <button type="button" className="payment-secondary" onClick={() => void retry()}>
-                다시 확인하기
+                {t('다시 확인하기')}
               </button>
             )}
           </>
         )}
         <button type="button" className="payment-primary" onClick={() => navigate('/my', { replace: true })}>
-          MY로 돌아가기
+          {t('MY로 돌아가기')}
         </button>
         <button type="button" className="payment-link" onClick={() => navigate('/my/payments', { replace: true })}>
-          결제 내역 보기
+          {t('결제 내역 보기')}
         </button>
       </main>
     </div>

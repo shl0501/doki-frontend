@@ -5,9 +5,8 @@ import android.content.Context
 /**
  * 약관 동의 기록. iOS `ConsentStore` 대응.
  *
- * 서버에 동의 저장 API 가 없어서(`/api/v1/consents` 404) **기기에** 둔다. 서버가 주는
- * 것은 `consent_version` 뿐이고, 그 값이 올라가면 이미 동의한 사람도 다시 받는다 —
- * 약관이 바뀌었으므로 예전 동의는 지금 약관에 대한 동의가 아니다.
+ * 실제 동의 증빙의 원본은 서버 `/api/v1/members/me/consent` 이다. 이 저장소는 앱 시작 때
+ * 같은 화면이 잠깐 다시 뜨지 않게 하는 기기 캐시일 뿐이며, 서버 저장 성공 뒤에만 갱신한다.
  *
  * 회원 번호별로 나눠 저장한다. 한 기기를 여러 계정이 쓰면 앞사람의 동의가 뒷사람의
  * 동의로 읽히면 안 된다.
@@ -41,7 +40,7 @@ data class ConsentItem(
 ) {
     companion object {
         val all = listOf(
-            ConsentItem("age", "만 16세 이상입니다", true, null),
+            ConsentItem("age", "만 18세 이상입니다", true, null),
             ConsentItem("tos", "서비스 이용약관 동의", true, "서비스 이용약관"),
             ConsentItem("privacy", "개인정보 수집·이용 동의", true, "개인정보 수집·이용 동의"),
             ConsentItem("marketing", "광고성 정보 앱 푸시 수신 동의", false, "광고성 정보 앱 푸시 수신 동의"),

@@ -32,6 +32,8 @@ class DokiApiClient(
     fun post(path: String, body: String = "{}", timeoutSeconds: Long? = null): String =
         execute("POST", path, body, timeoutSeconds = timeoutSeconds)
 
+    fun put(path: String, body: String): String = execute("PUT", path, body)
+
     fun patch(path: String, body: String): String = execute("PATCH", path, body)
 
     fun delete(path: String): String = execute("DELETE", path)
@@ -136,6 +138,7 @@ class DokiApiClient(
         val request = when (method) {
             "GET" -> builder.get().build()
             "POST" -> builder.post((body ?: "{}").toRequestBody(json)).build()
+            "PUT" -> builder.put((body ?: "{}").toRequestBody(json)).build()
             "PATCH" -> builder.patch((body ?: "{}").toRequestBody(json)).build()
             "DELETE" -> builder.delete().build()
             else -> error("Unsupported method $method")

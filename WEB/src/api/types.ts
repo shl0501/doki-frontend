@@ -15,6 +15,8 @@ export interface AuthMember {
   id: number
   email: string | null
   nickname: string | null
+  birth_date: string | null
+  gender: string | null
 }
 
 /** AuthAPI.GoogleAuthResponse — guest/google/kakao/apple/refresh 가 모두 같은 모양이다. */

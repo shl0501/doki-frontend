@@ -1,5 +1,6 @@
 import { Icon } from '../components/Icon'
 import { Sheet } from '../components/Sheet'
+import { useLocale } from '../i18n/LocaleProvider'
 import './GirlfriendPerksSheet.css'
 
 /**
@@ -22,12 +23,13 @@ const PERKS = [
 ]
 
 export function GirlfriendPerksSheet({ open, characterName, onStartCall, onClose }: GirlfriendPerksSheetProps) {
+  const { locale, t } = useLocale()
   return (
     <Sheet open={open} onClose={onClose} detent="medium" tone="dark">
       <div className="perks">
         <div className="perks__head">
           <Icon name="favorite" size={30} filled bold className="perks__heart" />
-          <h2>{characterName}의 여자친구가 되면</h2>
+          <h2>{locale === 'ko-KR' ? `${characterName}의 여자친구가 되면` : `When you become ${characterName}'s partner`}</h2>
         </div>
 
         <div className="perks__list">
@@ -37,8 +39,8 @@ export function GirlfriendPerksSheet({ open, characterName, onStartCall, onClose
                 <Icon name={perk.icon} size={15} filled bold />
               </span>
               <span className="perks__text">
-                <strong>{perk.title}</strong>
-                <span>{perk.detail}</span>
+                <strong>{t(perk.title)}</strong>
+                <span>{t(perk.detail)}</span>
               </span>
             </div>
           ))}
@@ -49,10 +51,10 @@ export function GirlfriendPerksSheet({ open, characterName, onStartCall, onClose
         <div className="perks__actions">
           <button type="button" className="cta-call" onClick={onStartCall}>
             <Icon name="videocam" size={14} filled bold />
-            통화로 관계 쌓으러 가기
+            {t('통화로 관계 쌓으러 가기')}
           </button>
           <button type="button" className="perks__later" onClick={onClose}>
-            나중에
+            {t('나중에')}
           </button>
         </div>
       </div>

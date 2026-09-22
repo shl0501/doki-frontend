@@ -17,6 +17,7 @@ import { DialogueGeneration, sentencesIn } from '../../domain/dialogueSentenceBu
 import { DialogueSubtitleTurn } from '../../domain/dialogueSubtitleTurn'
 import type { ChatPhoto } from '../../api/types'
 import { LOCKED_PHOTO_BLUR_PX } from '../../config/constants'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './ChatRoomPage.css'
 
 /** 말풍선 한 줄. iOS `ChatMessage` 대응. */
@@ -38,6 +39,7 @@ interface Bubble {
  * 답변은 세그먼트로 쪼개져 온다(ADR-0009) — 말풍선도 그대로 나눠 붙인다.
  */
 export default function ChatRoomPage() {
+  const { t } = useLocale()
   const { characterId = '' } = useParams()
   const navigate = useNavigate()
   const safeBack = useSafeBack('/chat')
@@ -307,10 +309,10 @@ export default function ChatRoomPage() {
           })
         }
       } catch (error) {
-        setErrorMessage(error instanceof Error ? error.message : '메시지 전송에 실패했습니다.')
+        setErrorMessage(error instanceof Error ? error.message : t('메시지 전송에 실패했습니다.'))
       }
     },
-    [append, numericId],
+    [append, numericId, t],
   )
 
   const send = useCallback(async () => {
@@ -360,7 +362,7 @@ export default function ChatRoomPage() {
   return (
     <div className="chat-room" onClick={() => setShowMenu(false)}>
       <header className="chat-room__header">
-        <button type="button" className="chat-room__back" aria-label="뒤로" onClick={safeBack}>
+        <button type="button" className="chat-room__back" aria-label={t('뒤로')} onClick={safeBack}>
           <Icon name="chevron_left" size={20} bold />
         </button>
         <Avatar url={photoUrl} name={name} size={36} />
@@ -372,12 +374,12 @@ export default function ChatRoomPage() {
           onClick={() => void openVideoCall(navigate, characterId)}
         >
           <Icon name="videocam" size={13} filled bold />
-          영상통화
+          {t('영상통화')}
         </button>
         <button
           type="button"
           className="chat-room__more"
-          aria-label="더보기"
+          aria-label={t('더보기')}
           onClick={(event) => {
             event.stopPropagation()
             setShowMenu((value) => !value)
@@ -394,7 +396,7 @@ export default function ChatRoomPage() {
                 className={item === '채팅방 나가기' ? 'is-destructive' : ''}
                 onClick={() => setShowMenu(false)}
               >
-                {item}
+                {t(item)}
               </button>
             ))}
           </div>
@@ -442,7 +444,7 @@ export default function ChatRoomPage() {
       <div className="chat-room__composer">
         <textarea
           value={input}
-          placeholder="메시지를 입력하세요"
+          placeholder={t('메시지를 입력하세요')}
           rows={1}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
@@ -455,7 +457,7 @@ export default function ChatRoomPage() {
         <button
           type="button"
           className={`chat-room__send${canSend ? ' is-on' : ''}`}
-          aria-label="보내기"
+          aria-label={t('보내기')}
           disabled={!canSend}
           onClick={() => void send()}
         >
@@ -465,10 +467,10 @@ export default function ChatRoomPage() {
 
       {errorMessage && (
         <div className="chat-room__error" role="alert">
-          <strong>오류</strong>
+          <strong>{t('오류')}</strong>
           <span>{errorMessage}</span>
           <button type="button" onClick={() => setErrorMessage(null)}>
-            확인
+            {t('확인')}
           </button>
         </div>
       )}
@@ -499,6 +501,7 @@ function TextBubble({
   /** 캐릭터 말풍선만 — 길게 누르면 신고 시트(iOS contextMenu). */
   onReport?: () => void
 }) {
+  const { t } = useLocale()
   const isCall = message.kind === 'call'
   const longPress = useLongPress(() => onReport?.())
   return (
@@ -508,7 +511,7 @@ function TextBubble({
         {isCall && (
           <span className="bubble__call-tag">
             <Icon name="videocam" size={9} filled bold />
-            영상통화
+            {t('영상통화')}
           </span>
         )}
         <div
@@ -537,6 +540,7 @@ function PhotoBubble({
   name: string
   photoUrl: string | null
 }) {
+  const { locale, t } = useLocale()
   const locked = message.photo?.locked ?? false
   const cost = message.photo?.unlock_cost
 
@@ -548,7 +552,7 @@ function PhotoBubble({
           {message.photo?.url ? (
             <img
               src={message.photo.url}
-              alt={locked ? '잠긴 사진' : (message.photo.title ?? '')}
+              alt={locked ? t('잠긴 사진') : (message.photo.title ?? '')}
               style={locked ? { filter: `blur(${LOCKED_PHOTO_BLUR_PX}px)` } : undefined}
             />
           ) : (
@@ -557,7 +561,7 @@ function PhotoBubble({
           {locked && (
             <div className="photo-bubble__lock">
               <Icon name="lock" size={20} filled bold />
-              {cost !== null && cost !== undefined && <span>{cost} 크레딧으로 보기</span>}
+              {cost !== null && cost !== undefined && <span>{locale === 'ko-KR' ? `${cost} 크레딧으로 보기` : `View for ${cost} credits`}</span>}
             </div>
           )}
         </div>

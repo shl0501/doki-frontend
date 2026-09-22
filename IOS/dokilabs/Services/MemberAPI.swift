@@ -66,7 +66,7 @@ enum MemberAPI {
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         if http.statusCode == 400 {
-            // 서버 검증(만 16세 등) 메시지를 그대로 띄운다.
+            // 서버 검증(만 18세 등) 메시지를 그대로 띄운다.
             struct ErrorBody: Decodable { let detail: String }
             if let body = try? JSONDecoder().decode(ErrorBody.self, from: data) {
                 throw ProfileError.rejected(body.detail)

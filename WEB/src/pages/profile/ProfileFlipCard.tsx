@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../../components/Icon'
 import { useDragScroll } from '../../hooks/useDragScroll'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './ProfileFlipCard.css'
 
 /**
@@ -18,6 +19,7 @@ interface ProfileFlipCardProps {
 }
 
 export function ProfileFlipCard({ name, subtitle, description, photoUrl, initialFace = 'photo', onClose }: ProfileFlipCardProps) {
+  const { locale, t } = useLocale()
   const [flipped, setFlipped] = useState(initialFace === 'intro')
   const dialog = useRef<HTMLDialogElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -56,7 +58,7 @@ export function ProfileFlipCard({ name, subtitle, description, photoUrl, initial
         backdropPressed.current = false
       }}
     >
-      <span id={labelId} className="profile-card__accessible-label">{name} 프로필 카드</span>
+      <span id={labelId} className="profile-card__accessible-label">{locale === 'ko-KR' ? `${name} 프로필 카드` : `${name} profile card`}</span>
       <div className="profile-card-stage">
         <div className={`profile-card${flipped ? ' is-flipped' : ''}`}>
           <button
@@ -64,7 +66,7 @@ export function ProfileFlipCard({ name, subtitle, description, photoUrl, initial
             className="profile-card__face profile-card__photo"
             inert={flipped}
             aria-hidden={flipped}
-            aria-label="카드 뒤집어 소개 보기"
+            aria-label={t('카드 뒤집어 소개 보기')}
             onClick={() => turnCard(true)}
           >
             {photoUrl && <img src={photoUrl} alt="" />}
@@ -73,25 +75,25 @@ export function ProfileFlipCard({ name, subtitle, description, photoUrl, initial
               <span className="profile-card__eyebrow">PROFILE CARD</span>
               <strong>{name}</strong>
               {subtitle && <span className="profile-card__subtitle">{subtitle}</span>}
-              <span className="profile-card__turn-hint"><Icon name="autorenew" size={18} /> 눌러서 소개 보기</span>
+              <span className="profile-card__turn-hint"><Icon name="autorenew" size={18} /> {t('눌러서 소개 보기')}</span>
             </span>
           </button>
 
           <section className="profile-card__face profile-card__intro" inert={!flipped} aria-hidden={!flipped}>
             <header className="profile-card__intro-head">
-              <p className="profile-card__eyebrow">프로필 소개</p>
+              <p className="profile-card__eyebrow">{t('프로필 소개')}</p>
               <h2>{name}</h2>
               {subtitle && <p className="profile-card__subtitle">{subtitle}</p>}
             </header>
             <div className="profile-card__intro-body" {...introDrag}>
-              <p>{description.trim() || '아직 등록된 소개가 없어요.'}</p>
+              <p>{description.trim() || t('아직 등록된 소개가 없어요.')}</p>
             </div>
             <button type="button" className="profile-card__return" onClick={() => turnCard(false)}>
-              <Icon name="autorenew" size={18} /> 사진 보기
+              <Icon name="autorenew" size={18} /> {t('사진 보기')}
             </button>
           </section>
         </div>
-        <button ref={closeButton} type="button" className="profile-card__close" aria-label="프로필 카드 닫기" onClick={onClose}>
+        <button ref={closeButton} type="button" className="profile-card__close" aria-label={t('프로필 카드 닫기')} onClick={onClose}>
           <Icon name="close" size={22} />
         </button>
       </div>

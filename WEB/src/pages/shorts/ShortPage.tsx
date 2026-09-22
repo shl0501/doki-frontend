@@ -11,6 +11,7 @@ import { Sheet } from '../../components/Sheet'
 import { VideoScrubBar } from '../../components/VideoScrubBar'
 import { useDoubleTap } from '../../hooks/useDoubleTap'
 import { shortPlaybackUrl, type ShortItem } from '../../domain/shortItem'
+import { useLocale } from '../../i18n/LocaleProvider'
 
 /**
  * 숏츠 한 편(순수 표현). iOS `ShortPageView` 대응.
@@ -36,6 +37,7 @@ interface ShortPageProps {
 }
 
 export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onLike, onToggleMute, onBlocked }: ShortPageProps) {
+  const { t } = useLocale()
   const navigate = useNavigate()
   const [pausedByTap, setPausedByTap] = useState(false)
   const [burst, setBurst] = useState(0)
@@ -157,7 +159,7 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
           <button
             type="button"
             className={`short-page__action${isLiked ? ' is-liked' : ''}`}
-            aria-label={isLiked ? '좋아요 취소' : '좋아요'}
+            aria-label={t(isLiked ? '좋아요 취소' : '좋아요')}
             onClick={() => {
               onLike()
               if (!isLiked) setBurst((value) => value + 1)
@@ -168,13 +170,13 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
           <button
             type="button"
             className="short-page__action"
-            aria-label={isMuted ? '소리 켜기' : '소리 끄기'}
+            aria-label={t(isMuted ? '소리 켜기' : '소리 끄기')}
             onClick={onToggleMute}
           >
             <Icon name={isMuted ? 'volume_off' : 'volume_up'} size={22} filled bold />
           </button>
           {/* 신고·차단. App Store 1.2 — 부적절 콘텐츠에 대한 조치 수단. */}
-          <button type="button" className="short-page__action" aria-label="더보기" onClick={() => setShowMenu(true)}>
+          <button type="button" className="short-page__action" aria-label={t('더보기')} onClick={() => setShowMenu(true)}>
             <Icon name="more_horiz" size={22} bold />
           </button>
         </div>
@@ -193,7 +195,7 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
             }}
           >
             <Icon name="report" size={16} filled bold />
-            신고하기
+            {t('신고하기')}
           </button>
           {item.characterId !== null && (
             <button
@@ -204,7 +206,7 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
                 setShowBlockConfirm(true)
               }}
             >
-              <Icon name="back_hand" size={16} filled bold />이 캐릭터 차단
+              <Icon name="back_hand" size={16} filled bold />{t('이 캐릭터 차단')}
             </button>
           )}
         </div>

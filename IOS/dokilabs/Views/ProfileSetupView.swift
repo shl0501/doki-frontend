@@ -20,7 +20,7 @@ struct ProfileSetupView: View {
     ) ?? Date()
 
     private var latestBirthDate: Date {
-        Calendar.current.date(byAdding: .year, value: -16, to: Date()) ?? Date()
+        Calendar.current.date(byAdding: .year, value: -18, to: Date()) ?? Date()
     }
 
     private var canSubmit: Bool {
@@ -65,7 +65,6 @@ struct ProfileSetupView: View {
                     )
                         .datePickerStyle(.compact)
                         .labelsHidden()
-                        .environment(\.locale, Locale(identifier: "ko_KR"))
                 }
 
                 field("성별") {
@@ -74,7 +73,7 @@ struct ProfileSetupView: View {
                             Button {
                                 gender = option.id
                             } label: {
-                                Text(option.title)
+                                Text(LocalizedStringKey(option.title))
                                     .font(.app(14, weight: .semibold))
                                     .foregroundStyle(gender == option.id ? .white : AppTheme.primaryText)
                                     .frame(maxWidth: .infinity)
@@ -100,7 +99,7 @@ struct ProfileSetupView: View {
             Button {
                 Task { await submit() }
             } label: {
-                Text(isSubmitting ? "저장 중..." : "시작하기")
+                Text(LocalizedStringKey(isSubmitting ? "저장 중..." : "시작하기"))
                     .font(.app(16, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
@@ -129,7 +128,7 @@ struct ProfileSetupView: View {
 
     private func field(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.app(13, weight: .semibold))
                 .foregroundStyle(AppTheme.secondaryText)
             content()
@@ -140,11 +139,11 @@ struct ProfileSetupView: View {
         let name = nickname.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
         if birthDate < Self.earliestBirthDate {
-            errorMessage = "1900년생 이후부터 가입할 수 있습니다."
+            errorMessage = String(localized: "1900년생 이후부터 가입할 수 있습니다.")
             return
         }
         if birthDate > latestBirthDate {
-            errorMessage = "만 16세 이상만 가입할 수 있습니다."
+            errorMessage = String(localized: "만 18세 이상만 가입할 수 있습니다.")
             return
         }
         isSubmitting = true
@@ -154,10 +153,14 @@ struct ProfileSetupView: View {
             let me = try await MemberAPI.updateProfile(
                 nickname: name, birthDate: birthDate, gender: gender
             )
-            authManager.applyProfile(nickname: me.nickname ?? name)
+            authManager.applyProfile(
+                nickname: me.nickname ?? name,
+                birthDate: me.birthDate,
+                gender: me.gender
+            )
         } catch {
             errorMessage = (error as? MemberAPI.ProfileError)?.errorDescription
-                ?? "잠시 후 다시 시도해 주세요."
+                ?? String(localized: "잠시 후 다시 시도해 주세요.")
         }
     }
 }

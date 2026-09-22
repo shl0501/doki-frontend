@@ -3,6 +3,7 @@ import { memberApi } from '../api/memberApi'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DEFAULT_BIRTH_DATE, ProfileForm, validateBirthDate, type ProfileFormValue } from './my/ProfileForm'
 import { useAuthStore } from '../stores/authStore'
+import { useLocale } from '../i18n/LocaleProvider'
 import './ProfileSetupPage.css'
 
 /**
@@ -10,6 +11,7 @@ import './ProfileSetupPage.css'
  * AuthGate 가 라우트 대신 제자리에 렌더한다(`needsProfileSetup`). 저장 성공 시 `applyProfile` 로 게이트가 닫힌다.
  */
 export default function ProfileSetupPage() {
+  const { locale, t } = useLocale()
   const applyProfile = useAuthStore((state) => state.applyProfile)
 
   const [value, setValue] = useState<ProfileFormValue>({
@@ -25,7 +27,7 @@ export default function ProfileSetupPage() {
 
   const submit = async () => {
     if (!canSubmit) return
-    const birthDateError = validateBirthDate(value.birthDate)
+    const birthDateError = validateBirthDate(value.birthDate, locale)
     if (birthDateError) {
       setErrorMessage(birthDateError)
       return
@@ -37,10 +39,10 @@ export default function ProfileSetupPage() {
         birth_date: value.birthDate,
         gender: value.gender,
       })
-      applyProfile(me.nickname ?? name)
+      applyProfile(me.nickname ?? name, me.birth_date ?? null, me.gender ?? null)
     } catch (error) {
       // 서버 검증 메시지를 그대로 띄운다.
-      setErrorMessage(error instanceof Error && error.message ? error.message : '잠시 후 다시 시도해 주세요.')
+      setErrorMessage(error instanceof Error && error.message ? error.message : t('잠시 후 다시 시도해 주세요.'))
     } finally {
       setIsSubmitting(false)
     }
@@ -50,11 +52,11 @@ export default function ProfileSetupPage() {
     <div className="profile-setup">
       <div className="profile-setup__title">
         <h1>
-          거의 다 왔어요!
+          {t('거의 다 왔어요!')}
           <br />
-          프로필을 알려주세요
+          {t('프로필을 알려주세요')}
         </h1>
-        <p>대화에서 캐릭터가 이 이름으로 불러요</p>
+        <p>{t('대화에서 캐릭터가 이 이름으로 불러요')}</p>
       </div>
 
       <ProfileForm value={value} onChange={setValue} disabled={isSubmitting} autoFocusNickname />
@@ -62,14 +64,14 @@ export default function ProfileSetupPage() {
       <div className="spacer" />
 
       <button type="button" className="profile-setup__cta" disabled={!canSubmit} onClick={() => void submit()}>
-        {isSubmitting ? '저장 중...' : '시작하기'}
+        {t(isSubmitting ? '저장 중...' : '시작하기')}
       </button>
 
       <ConfirmDialog
         open={errorMessage !== null}
-        title="저장하지 못했어요"
+        title={t('저장하지 못했어요')}
         message={errorMessage ?? ''}
-        actions={[{ label: '확인', cancel: true, onClick: () => setErrorMessage(null) }]}
+        actions={[{ label: t('확인'), cancel: true, onClick: () => setErrorMessage(null) }]}
       />
     </div>
   )

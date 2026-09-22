@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.LayoutInflater
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -87,6 +88,7 @@ import androidx.compose.material.icons.filled.ArrowCircleDown
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Warning
 import com.dokilabs.android.data.withParticle
+import com.dokilabs.android.data.formatCurrency
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.draw.drawWithContent
@@ -497,6 +499,8 @@ private fun DokiApp() {
     var consentLoadFailed by remember { mutableStateOf(false) }
     var pendingConsentMemberId by remember { mutableIntStateOf(0) }
     var pendingConsentVersion by remember { mutableIntStateOf(0) }
+    var consentSaving by remember { mutableStateOf(false) }
+    var consentSaveFailed by remember { mutableStateOf(false) }
     /** 동의를 마친 뒤 프로필 입력이 남아 있는가. 신규 가입이면서 닉네임이 빈 계정만 true 다. */
     var pendingProfileSetup by remember { mutableStateOf(false) }
     LaunchedEffect(screen) {
@@ -576,6 +580,8 @@ private fun DokiApp() {
                 AppScreen.TermsConsent -> TermsConsentScreen(
                     documents = consentDocuments,
                     loadFailed = consentLoadFailed,
+                    isSaving = consentSaving,
+                    saveFailed = consentSaveFailed,
                     onRetry = {
                         consentLoadFailed = false
                         appScope.launch {
@@ -584,15 +590,25 @@ private fun DokiApp() {
                         }
                     },
                     onAgree = { marketing ->
-                        consentStore.save(pendingConsentMemberId, pendingConsentVersion, marketing)
-                        if (pendingProfileSetup) {
-                            // 동의는 끝났지만 닉네임이 없다 — 프로필을 받고서 들여보낸다(iOS 와 같은 순서).
-                            screen = AppScreen.ProfileSetup
-                        } else {
-                            screen = AppScreen.Explore
-                            activeTab = NavTab.Explore
-                            // 동의를 거쳐 들어오는 길도 같다 — 여기가 첫 로그인의 주된 경로다.
-                            appScope.launch { homeData = repository.loadHome() }
+                        if (!consentSaving) appScope.launch {
+                            consentSaving = true
+                            consentSaveFailed = false
+                            val saved = repository.acceptConsent(pendingConsentVersion, marketing)
+                            consentSaving = false
+                            if (!saved) {
+                                consentSaveFailed = true
+                                return@launch
+                            }
+                            consentStore.save(pendingConsentMemberId, pendingConsentVersion, marketing)
+                            if (pendingProfileSetup) {
+                                // 동의는 끝났지만 닉네임이 없다 — 프로필을 받고서 들여보낸다(iOS 와 같은 순서).
+                                screen = AppScreen.ProfileSetup
+                            } else {
+                                screen = AppScreen.Explore
+                                activeTab = NavTab.Explore
+                                // 동의를 거쳐 들어오는 길도 같다 — 여기가 첫 로그인의 주된 경로다.
+                                homeData = repository.loadHome()
+                            }
                         }
                     },
                 )
@@ -601,9 +617,13 @@ private fun DokiApp() {
                     repository = repository,
                     onDone = {
                         pendingProfileSetup = false
-                        screen = AppScreen.Explore
-                        activeTab = NavTab.Explore
-                        appScope.launch { homeData = repository.loadHome() }
+                        if (pendingConsentMemberId > 0 && pendingConsentVersion > 0) {
+                            screen = AppScreen.TermsConsent
+                        } else {
+                            screen = AppScreen.Explore
+                            activeTab = NavTab.Explore
+                            appScope.launch { homeData = repository.loadHome() }
+                        }
                     },
                 )
 
@@ -624,17 +644,25 @@ private fun DokiApp() {
                             val version = repository.loadConsentVersion() ?: 0
                             val me = repository.loadMemberProfile()
                             val memberId = me?.id
+                            val serverConsented = if (memberId != null && version > 0) {
+                                repository.hasCurrentConsent(version)
+                            } else null
                             val needed = memberId != null && version > 0 &&
-                                !consentStore.hasConsented(memberId, version)
-                            // 프로필 입력은 **처음 가입한 계정**에만. 기존 계정은 프로필 수정으로 채운다.
-                            pendingProfileSetup = repository.lastSignInWasNewUser &&
-                                me?.nickname?.isBlank() != false
+                                serverConsented != true
+                            // 소셜 닉네임이 있는 신규 계정과 생년월일이 없는 기존 계정도
+                            // 연령 확인을 건너뛰지 않도록 서버 프로필 완성 여부를 본다.
+                            pendingProfileSetup = me != null &&
+                                (me.nickname.isNullOrBlank() || me.birthDate.isNullOrBlank())
+                            pendingConsentMemberId = 0
+                            pendingConsentVersion = 0
                             if (needed && memberId != null) {
                                 pendingConsentMemberId = memberId
                                 pendingConsentVersion = version
-                                screen = AppScreen.TermsConsent
-                            } else if (pendingProfileSetup) {
+                            }
+                            if (pendingProfileSetup) {
                                 screen = AppScreen.ProfileSetup
+                            } else if (needed) {
+                                screen = AppScreen.TermsConsent
                             } else {
                                 screen = AppScreen.Explore
                                 activeTab = NavTab.Explore
@@ -3891,7 +3919,11 @@ private fun MorningCallTeaser(onClick: () -> Unit, enabled: Boolean) {
             // 값을 매기는 일이라, 유료가 어딘가 있다는 인상을 남긴다.
             if (DokiConfig.PAYMENTS_ENABLED) {
                 Text(
-                    "월 4,900원",
+                    if (Locale.getDefault().language == "ko") {
+                        "월 ${formatCurrency(4_900)}"
+                    } else {
+                        "${formatCurrency(4_900)}/month"
+                    },
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -4498,7 +4530,7 @@ private fun ProfileSetupScreen(
             val ok = runCatching { repository.updateMemberProfile(name, birthDate, gender) }
             isSubmitting = false
             if (ok.isSuccess) onDone()
-            // 서버 검증(만 16세 등)에 걸리면 그대로 띄운다. 메시지를 못 읽으면 일반 문구.
+            // 서버 검증(만 18세 등)에 걸리면 그대로 띄운다. 메시지를 못 읽으면 일반 문구.
             else errorMessage = ok.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
                 ?: t("잠시 후 다시 시도해 주세요.", "Please try again shortly.")
         }
@@ -4637,6 +4669,8 @@ private fun ProfileSetupScreen(
 private fun TermsConsentScreen(
     documents: List<TermsDocument>,
     loadFailed: Boolean,
+    isSaving: Boolean,
+    saveFailed: Boolean,
     onRetry: () -> Unit,
     onAgree: (marketing: Boolean) -> Unit,
 ) {
@@ -4722,7 +4756,7 @@ private fun TermsConsentScreen(
         items.forEach { item ->
             ConsentRow(
                 title = "${when (item.id) {
-                    "age" -> t("만 16세 이상입니다", "I am at least 16 years old")
+                    "age" -> t("만 18세 이상입니다", "I am at least 18 years old")
                     "tos" -> t("서비스 이용약관 동의", "Agree to the Terms of Service")
                     "privacy" -> t("개인정보 수집·이용 동의", "Consent to personal data collection and use")
                     "marketing" -> t("광고성 정보 앱 푸시 수신 동의", "Consent to promotional push notifications")
@@ -4740,14 +4774,22 @@ private fun TermsConsentScreen(
         }
 
         Spacer(Modifier.weight(1f))
+        if (saveFailed) {
+            Text(
+                t("동의를 저장하지 못했어요. 네트워크 연결을 확인하고 다시 시도해 주세요.", "Could not save your consent. Check your connection and try again."),
+                color = DokiColors.UrgentRed,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(bottom = 10.dp),
+            )
+        }
         Button(
             onClick = { onAgree("marketing" in checked) },
-            enabled = requiredOk && documentsReady,
+            enabled = requiredOk && documentsReady && !isSaving,
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = DokiColors.RomancePink),
             modifier = Modifier.fillMaxWidth().height(54.dp),
         ) {
-            Text(t("동의하고 시작하기", "Agree and continue"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(t(if (isSaving) "저장 중..." else "동의하고 시작하기", if (isSaving) "Saving..." else "Agree and continue"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
         Spacer(Modifier.height(20.dp))
     }

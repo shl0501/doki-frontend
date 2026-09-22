@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { termsApi } from '../api/termsApi'
 import { TERMS_DOCUMENTS, TERMS_DOC_KEY_MAP, type TermsDocumentId } from '../domain/termsDocuments'
+import { getLocale } from '../i18n/locale'
 import { useConsentStore } from './consentStore'
 
 /**
@@ -10,13 +11,13 @@ import { useConsentStore } from './consentStore'
  * 보여 준다. 성공하면 재동의 판단에 쓰는 `consent_version` 도 consentStore 에 넘긴다.
  */
 
-const BODIES_KEY = 'dokilabs.terms.bodies'
+const bodiesKey = (locale: string) => `dokilabs.terms.bodies.${locale}`
 
 type Bodies = Partial<Record<TermsDocumentId, string>>
 
 function readBodies(): Bodies {
   try {
-    const raw = window.localStorage.getItem(BODIES_KEY)
+    const raw = window.localStorage.getItem(bodiesKey(getLocale()))
     if (!raw) return {}
     const parsed = JSON.parse(raw) as Record<string, unknown>
     const out: Bodies = {}
@@ -67,7 +68,7 @@ type SetTerms = (partial: Partial<Pick<TermsState, 'bodies' | 'requiredDocuments
 async function refreshOnce(set: SetTerms): Promise<boolean> {
   let response
   try {
-    response = await termsApi.fetch()
+    response = await termsApi.fetch(getLocale())
   } catch {
     return false
   }
@@ -89,7 +90,7 @@ async function refreshOnce(set: SetTerms): Promise<boolean> {
     }
   }
   try {
-    window.localStorage.setItem(BODIES_KEY, JSON.stringify(updated))
+    window.localStorage.setItem(bodiesKey(response.locale || getLocale()), JSON.stringify(updated))
   } catch {
     /* 프라이빗 모드 */
   }

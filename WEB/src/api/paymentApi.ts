@@ -1,4 +1,5 @@
 import { apiFetch } from './client'
+import type { CurrencyCode } from '../domain/money'
 
 export type PurchasableKind = 'credit' | 'subscription'
 
@@ -16,7 +17,7 @@ export interface PaymentOrder {
   payment_id: string
   order_name: string
   total_amount: number
-  currency: 'KRW'
+  currency: CurrencyCode
   redirect_url: string
   customer_email?: string | null
   customer_name?: string | null
@@ -27,6 +28,7 @@ export interface PaymentCompletion {
   status: 'paid' | 'pending' | 'failed' | 'cancelled' | 'refunded'
   order_name: string
   amount: number
+  currency: CurrencyCode
   credit_balance?: number | null
   message?: string | null
 }
@@ -45,12 +47,14 @@ export interface CreditPackageOffer {
   id: number
   credits: number
   price: number | null
+  currency: CurrencyCode
 }
 
 interface LocalPaymentResponse {
   order_id: string | null
   status: string | null
   amount: number | null
+  currency: CurrencyCode | null
   goods_name: string | null
   result_msg: string | null
   granted_credit: number | null
@@ -79,6 +83,7 @@ function completionOf(response: LocalPaymentResponse, fallbackId: string): Payme
     status: paymentStatus(response.status),
     order_name: response.goods_name ?? '크레딧 충전',
     amount: response.amount ?? 0,
+    currency: response.currency ?? 'KRW',
     message: response.result_msg,
   }
 }

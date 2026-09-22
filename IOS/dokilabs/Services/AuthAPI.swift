@@ -4,6 +4,13 @@ struct AuthMember: Codable, Equatable {
     let id: Int
     let email: String?
     let nickname: String?
+    let birthDate: String?
+    let gender: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, email, nickname, gender
+        case birthDate = "birth_date"
+    }
 }
 
 struct GoogleAuthRequest: Encodable {

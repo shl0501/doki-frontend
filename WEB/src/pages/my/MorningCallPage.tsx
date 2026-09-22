@@ -18,6 +18,7 @@ import {
   useMorningCallStore,
 } from '../../stores/morningCallStore'
 import { useStageStore } from '../../stores/stageStore'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './MorningCallPage.css'
 
 /**
@@ -28,6 +29,7 @@ import './MorningCallPage.css'
  * 서버 푸시(Web Push)가 붙으면 그 안내를 걷어내면 된다.
  */
 export default function MorningCallPage() {
+  const { locale, t } = useLocale()
   const applyStages = useStageStore((state) => state.apply)
   const stages = useStageStore((state) => state.stages)
   const schedules = useMorningCallStore((state) => state.schedules)
@@ -77,7 +79,7 @@ export default function MorningCallPage() {
   return (
     <div className="morning">
       <ScreenHeader
-        title="모닝콜"
+        title={t('모닝콜')}
         right={
           activeCount > 0 ? (
             <span className="morning__total">{morningCallTotalLabel(activeCount)}</span>
@@ -91,16 +93,16 @@ export default function MorningCallPage() {
             <Icon name="wb_twilight" size={20} filled bold />
           </span>
           <div className="morning__intro-text">
-            <strong>아침마다 여자친구가 깨워줘요</strong>
-            <span>캐릭터마다 따로 신청해요 · {morningCallPriceLabel()}</span>
+            <strong>{t('아침마다 여자친구가 깨워줘요')}</strong>
+            <span>{t('캐릭터마다 따로 신청해요')} · {t(morningCallPriceLabel())}</span>
           </div>
         </div>
 
         {girlfriends.length === 0 ? (
           <p className="morning__empty">
             {isLoaded
-              ? '아직 여자친구가 없어요.\n통화로 관계를 올리면 그때부터 신청할 수 있어요.'
-              : '불러오는 중이에요'}
+              ? t('아직 여자친구가 없어요.\n통화로 관계를 올리면 그때부터 신청할 수 있어요.')
+              : t('불러오는 중이에요')}
           </p>
         ) : (
           <div className="morning__list">
@@ -118,15 +120,15 @@ export default function MorningCallPage() {
                     <strong className="truncate">{character.name}</strong>
                     <span>
                       {isOn
-                        ? `매일 ${scheduleLabel(schedules[character.id])}`
-                        : morningCallPriceLabel()}
+                        ? `${t('매일')} ${scheduleLabel(schedules[character.id])}`
+                        : t(morningCallPriceLabel())}
                     </span>
                   </span>
                   <div className="spacer" />
                   {isOn ? (
                     <Icon name="alarm_on" size={16} filled bold color="var(--warm-orange)" />
                   ) : (
-                    <span className="morning__apply">신청</span>
+                    <span className="morning__apply">{t('신청')}</span>
                   )}
                 </button>
               )
@@ -138,20 +140,20 @@ export default function MorningCallPage() {
       <Sheet
         open={target !== null}
         onClose={() => setTarget(null)}
-        title={target ? `${target.name}의 모닝콜` : undefined}
+        title={target ? (locale === 'ko-KR' ? `${target.name}의 모닝콜` : `${target.name}'s morning call`) : undefined}
         detent={targetIsOn ? 'medium' : 'auto'}
       >
         {target && (
           <div className="morning-sheet">
             <div className="morning-sheet__head">
               <Avatar url={target.photoUrl} name={target.name} size={52} ring="border" />
-              <p>매일 아침 {withParticle(target.name, '이', '가')} 먼저 전화를 걸어요.</p>
+              <p>{locale === 'ko-KR' ? `매일 아침 ${withParticle(target.name, '이', '가')} 먼저 전화를 걸어요.` : `${target.name} will call you first every morning.`}</p>
             </div>
 
             {/* 신청 전에는 시각을 만져도 저장할 데가 없다. 켠 뒤에 고르게 순서를 잡는다. */}
             {targetIsOn && (
               <label className="morning-sheet__time">
-                <span>기상 시각</span>
+                <span>{t('기상 시각')}</span>
                 <input
                   type="time"
                   value={scheduleToInputValue(targetSchedule)}
@@ -174,10 +176,10 @@ export default function MorningCallPage() {
                 }
               }}
             >
-              {targetIsOn ? '모닝콜 해지' : MORNING_CALL_PAYMENTS_ENABLED ? `${morningCallPriceLabel()} 신청하기` : '신청하기'}
+              {targetIsOn ? t('모닝콜 해지') : MORNING_CALL_PAYMENTS_ENABLED ? `${t(morningCallPriceLabel())} ${t('신청하기')}` : t('신청하기')}
             </button>
 
-            <p className="morning-sheet__note">언제든 해지할 수 있어요.</p>
+            <p className="morning-sheet__note">{t('언제든 해지할 수 있어요.')}</p>
           </div>
         )}
       </Sheet>

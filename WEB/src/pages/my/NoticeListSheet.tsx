@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { systemApi, type Notice } from '../../api/systemApi'
 import { Icon } from '../../components/Icon'
 import { Sheet } from '../../components/Sheet'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './SettingsSheets.css'
 
 /** 설정 > 공지사항 — iOS `NoticeListView` 대응. 목록에서 골라 본문으로 들어간다. 내용은 전부 서버(DB)에서 온다. */
@@ -11,6 +12,7 @@ interface NoticeListSheetProps {
 }
 
 export function NoticeListSheet({ open, onClose }: NoticeListSheetProps) {
+  const { t } = useLocale()
   const [notices, setNotices] = useState<Notice[]>([])
   const [isLoaded, setIsLoaded] = useState(false)
   const [presented, setPresented] = useState<Notice | null>(null)
@@ -43,15 +45,15 @@ export function NoticeListSheet({ open, onClose }: NoticeListSheetProps) {
             <button
               type="button"
               className="settings-sheet__back"
-              aria-label="뒤로"
+              aria-label={t('뒤로')}
               onClick={() => setPresented(null)}
             >
               <Icon name="chevron_left" size={18} bold />
             </button>
           )}
-          <h2>공지사항</h2>
+          <h2>{t('공지사항')}</h2>
           <button type="button" className="settings-sheet__close" onClick={close}>
-            닫기
+            {t('닫기')}
           </button>
         </div>
 
@@ -65,7 +67,7 @@ export function NoticeListSheet({ open, onClose }: NoticeListSheetProps) {
         ) : (
           <div className="settings-sheet__stack">
             {isLoaded && notices.length === 0 && (
-              <p className="settings-sheet__empty">등록된 공지가 없습니다</p>
+              <p className="settings-sheet__empty">{t('등록된 공지가 없습니다')}</p>
             )}
             {notices.map((notice) => (
               <button

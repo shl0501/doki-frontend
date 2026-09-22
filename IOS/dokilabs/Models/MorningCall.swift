@@ -16,7 +16,11 @@ enum MorningCall {
 
     /// 결제가 붙기 전까지는 값을 매기지 않는다 — 결제되지 않는 가격표는 심사에서 걸린다.
     static var priceLabel: String {
-        AppConfig.paymentsEnabled ? "월 \(monthlyPrice.formatted())원" : "무료"
+        guard AppConfig.paymentsEnabled else {
+            return LocaleStore.preferred.hasPrefix("ko") ? "무료" : "Free"
+        }
+        let amount = PricingConfig.currencyLabel(monthlyPrice)
+        return LocaleStore.preferred.hasPrefix("ko") ? "월 \(amount)" : "\(amount)/month"
     }
 
     /// 기본 기상 시각. 처음 켜는 사람에게 시각부터 고르게 하면 그 자리에서 이탈한다.
@@ -27,8 +31,11 @@ enum MorningCall {
 
     /// 여러 명을 구독했을 때 이번 달 청구액.
     static func monthlyTotalLabel(count: Int) -> String {
-        guard AppConfig.paymentsEnabled else { return "무료" }
-        return "월 \((monthlyPrice * count).formatted())원"
+        guard AppConfig.paymentsEnabled else {
+            return LocaleStore.preferred.hasPrefix("ko") ? "무료" : "Free"
+        }
+        let amount = PricingConfig.currencyLabel(monthlyPrice * count)
+        return LocaleStore.preferred.hasPrefix("ko") ? "월 \(amount)" : "\(amount)/month"
     }
 
     /// 새벽 하늘 톤. MY 탭의 멤버십 배너(보라)와 나란히 서므로 겹치지 않는 색을 골랐다.

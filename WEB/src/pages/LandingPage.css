@@ -725,8 +725,42 @@
   color: var(--secondary-text);
 }
 
-.lp-foot a:hover {
+.lp-foot__legal {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.lp-foot button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lp-foot__company {
+  max-width: 540px;
+  white-space: pre-line;
+  line-height: 1.65;
+  text-align: right;
+}
+
+.lp-foot a:hover,
+.lp-foot button:hover {
   color: var(--primary-text);
+}
+
+@media (max-width: 720px) {
+  .lp-foot {
+    flex-direction: column;
+  }
+
+  .lp-foot__company {
+    text-align: left;
+  }
 }
 
 /* ---------------- 숏츠 레일 ---------------- */

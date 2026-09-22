@@ -9,9 +9,22 @@ enum PricingConfig {
         RemoteConfig.int("price.\(key)")
     }
 
-    /// "₩5,900" 꼴. 0 이면 "₩0" 으로 나온다 — 가격이 정해지기 전의 표시다.
+    /// 금액과 통화는 서버 값이고, 기호·구분자·표시 순서만 선택 언어에 맞춘다.
+    static func currencyLabel(_ amount: Int, currency: String = "KRW") -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = currency
+        formatter.locale = Locale(identifier: LocaleStore.preferred)
+        if currency == "KRW" || currency == "JPY" {
+            formatter.minimumFractionDigits = 0
+            formatter.maximumFractionDigits = 0
+        }
+        return formatter.string(from: NSNumber(value: amount)) ?? "\(currency) \(amount)"
+    }
+
+    /// 현재 서버 가격표는 KRW다. 해외 가격이 열리면 호출부가 서버 currency를 넘긴다.
     static func wonLabel(_ key: String) -> String {
-        "₩\(value(key).formatted())"
+        currencyLabel(value(key))
     }
 
     static func refresh() async {

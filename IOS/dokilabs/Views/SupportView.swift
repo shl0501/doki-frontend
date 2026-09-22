@@ -151,7 +151,7 @@ struct SupportView: View {
     }
 
     private func openMail() {
-        let subject = "dokilabs 문의"
+        let subject = String(localized: "dokilabs 문의")
         let encoded = subject.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? subject
         guard let url = URL(string: "mailto:\(email)?subject=\(encoded)") else { return }
         UIApplication.shared.open(url)
@@ -171,7 +171,7 @@ private struct QuestionRow: View {
         } label: {
             VStack(alignment: .leading, spacing: open ? 10 : 0) {
                 HStack(spacing: 12) {
-                    Text(ask)
+                    Text(LocalizedStringKey(ask))
                         .font(.app(14, weight: .semibold))
                         .foregroundStyle(AppTheme.primaryText)
                         .multilineTextAlignment(.leading)
@@ -185,7 +185,7 @@ private struct QuestionRow: View {
                 }
 
                 if open {
-                    Text(answer)
+                    Text(LocalizedStringKey(answer))
                         .font(.app(13))
                         .foregroundStyle(AppTheme.secondaryText)
                         .lineSpacing(4)

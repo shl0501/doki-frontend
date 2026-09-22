@@ -8,6 +8,7 @@ import {
   type CallActionCategory,
 } from '../domain/callActionCategory'
 import { usePrice } from '../stores/remoteConfigStore'
+import { useLocale } from '../i18n/LocaleProvider'
 import './CallActionSheet.css'
 
 /**
@@ -28,6 +29,7 @@ interface CallActionSheetProps {
 }
 
 export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSheetProps) {
+  const { t } = useLocale()
   const price = usePrice('call_action_cost')
   const firstCategory = actions[0] ? callActionCategory(actions[0]) : 'aegyo'
   const [categorySelection, setCategorySelection] = useState<CallActionCategory | null>(null)
@@ -52,20 +54,20 @@ export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSh
     <Sheet open={open} onClose={close} detent="medium" tone="dark">
       <div className="action-sheet__head">
         <div>
-          <h2>특별 행동</h2>
-          <p>보고 싶은 순간을 골라보세요</p>
+          <h2>{t('특별 행동')}</h2>
+          <p>{t('보고 싶은 순간을 골라보세요')}</p>
         </div>
-        <button type="button" aria-label="행동 닫기" onClick={close}><Icon name="close" size={22} /></button>
+        <button type="button" aria-label={t('행동 닫기')} onClick={close}><Icon name="close" size={22} /></button>
       </div>
       {actions.length === 0 ? (
         <div className="action-sheet__empty">
           <Icon name="auto_fix_high" size={34} />
-          <p className="action-sheet__empty-title">아직 준비된 행동이 없어요</p>
-          <p className="action-sheet__empty-sub">이 캐릭터의 고유 행동은 곧 추가될 예정이에요</p>
+          <p className="action-sheet__empty-title">{t('아직 준비된 행동이 없어요')}</p>
+          <p className="action-sheet__empty-sub">{t('이 캐릭터의 고유 행동은 곧 추가될 예정이에요')}</p>
         </div>
       ) : (
         <div className="action-sheet__content">
-          <div className="action-sheet__tabs" role="tablist" aria-label="특별 행동 구역">
+          <div className="action-sheet__tabs" role="tablist" aria-label={t('특별 행동 구역')}>
             {CALL_ACTION_CATEGORIES.map((option) => (
               <button
                 key={option.id}
@@ -75,22 +77,22 @@ export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSh
                 className={selectedCategory === option.id ? 'is-selected' : undefined}
                 onClick={() => setCategorySelection(option.id)}
               >
-                <span>{option.title}</span>
+                <span>{t(option.title)}</span>
               </button>
             ))}
           </div>
-          <div className="action-sheet__page" role="tabpanel" aria-label={selectedOption.title}>
+          <div className="action-sheet__page" role="tabpanel" aria-label={t(selectedOption.title)}>
             {visibleActions.length === 0 ? (
               <div className="action-sheet__category-empty">
                 <span className="action-sheet__category-icon">
                   <Icon name={selectedCategory === 'private' ? 'favorite' : 'touch_app'} size={24} filled />
                 </span>
-                <p>아직 준비 중이에요</p>
-                <span>{selectedOption.description}</span>
+                <p>{t('아직 준비 중이에요')}</p>
+                <span>{t(selectedOption.description)}</span>
               </div>
             ) : (
               <>
-                <p className="action-sheet__description">{selectedOption.description}</p>
+                <p className="action-sheet__description">{t(selectedOption.description)}</p>
                 <div className="action-sheet__grid">
                   {visibleActions.map((action) => (
                     <button key={action.id} type="button" className="action-card" onClick={() => pick(action)}>

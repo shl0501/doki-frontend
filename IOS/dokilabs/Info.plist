@@ -18,7 +18,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>통화에서 말로 메시지를 입력할 때 마이크를 사용합니다. 녹음을 저장하지 않습니다.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>말한 내용을 글로 바꿔 입력창에 채우는 데 사용합니다. 기기에서 처리하며, 기기가 지원하지 않는 경우 Apple 음성 인식을 이용합니다.</string>
+	<string>통화에서 말한 내용을 글로 바꾸기 위해 사용합니다. 음성은 암호화해 전사 서비스로 전송하며, 원본 녹음은 전사 후 저장하지 않습니다.</string>
 	<!-- 앱 팔레트가 라이트 고정이다. 선언하지 않으면 시스템 다크 모드에 반쪽만
 	     반응하는 것처럼 보인다 — 미디어 화면(다크)과 설정(라이트)의 대비가 의도로 읽히게 못박는다. -->
 	<key>UIUserInterfaceStyle</key>

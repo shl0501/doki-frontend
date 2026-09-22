@@ -11,7 +11,7 @@ export const memberApi = {
    * PATCH /api/v1/members/me — 가입 직후·프로필 수정에서 닉네임·생년월일·성별 저장.
    *
    * `birth_date` 는 "yyyy-MM-dd" 문자열 그대로 보낸다(`<input type="date">` 값). Date 로 바꿨다
-   * 되돌리면 타임존 때문에 하루가 밀린다. 400 이면 서버 검증(만 16세 등) 메시지가 `ApiError.message`
+   * 되돌리면 타임존 때문에 하루가 밀린다. 400 이면 서버 검증(만 18세 등) 메시지가 `ApiError.message`
    * 에 그대로 실려 온다 — 화면은 그걸 그대로 띄운다(iOS ProfileError.rejected).
    */
   updateProfile: (body: MemberProfileUpdate, signal?: AbortSignal) =>

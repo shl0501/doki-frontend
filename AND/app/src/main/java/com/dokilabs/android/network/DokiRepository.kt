@@ -25,6 +25,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import java.net.URLEncoder
+import java.util.Locale
 
 data class DokiHomeData(
     val apiConnected: Boolean,
@@ -95,6 +97,10 @@ object DokiSession {
 class DokiRepository(
     private val client: DokiApiClient = DokiApiClient(tokenProvider = { DokiSession.accessToken }),
 ) {
+    private fun localizedTermsPath(): String {
+        val locale = URLEncoder.encode(Locale.getDefault().toLanguageTag(), Charsets.UTF_8.name())
+        return "/api/v1/terms?locale=$locale&jurisdiction=GLOBAL"
+    }
     suspend fun loadHome(): DokiHomeData = withContext(Dispatchers.IO) {
         var connected = false
         var error: String? = null
@@ -415,6 +421,27 @@ class DokiRepository(
         }
     }
 
+    /** 가입·재동의 시 필수 약관 버전과 선택 마케팅 동의를 서버 증빙으로 남긴다. */
+    suspend fun acceptConsent(termsVersion: Int, marketingOptIn: Boolean): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                client.put(
+                    "/api/v1/members/me/consent",
+                    JSONObject()
+                        .put("terms_version", termsVersion)
+                        .put("marketing_opt_in", marketingOptIn)
+                        .put("source", "android")
+                        .put("locale", Locale.getDefault().toLanguageTag())
+                        .put("jurisdiction", "GLOBAL")
+                        .toString(),
+                )
+                true
+            }.getOrElse {
+                Log.w(TAG, "required consent failed: ${it.message}", it)
+                false
+            }
+        }
+
     /**
      * 재동의 기준 버전. 서버 `/api/v1/terms` 의 `consent_version` 이 원본이다.
      *
@@ -423,13 +450,23 @@ class DokiRepository(
      */
     suspend fun loadConsentVersion(): Int? = withContext(Dispatchers.IO) {
         runApi("consent version") {
-            JSONObject(client.get("/api/v1/terms")).optInt("consent_version", 0)
+            JSONObject(client.get(localizedTermsPath())).optInt("consent_version", 0)
         }?.takeIf { it > 0 }
+    }
+
+    /** 서버에 현재 필수 약관 동의가 실제로 기록되어 있는지 확인한다. */
+    suspend fun hasCurrentConsent(termsVersion: Int): Boolean? = withContext(Dispatchers.IO) {
+        runApi("required consent") {
+            val response = JSONObject(client.get("/api/v1/members/me/consent"))
+            val consent = response.optJSONObject("consent") ?: return@runApi false
+            consent.optInt("terms_version", 0) >= termsVersion &&
+                consent.optString("required_terms_agreed_at").isNotBlank()
+        }
     }
 
     suspend fun loadTerms(): List<TermsDocument> = withContext(Dispatchers.IO) {
         runApi("terms") {
-            val rows = JSONObject(client.get("/api/v1/terms")).optJSONArray("documents").orEmpty()
+            val rows = JSONObject(client.get(localizedTermsPath())).optJSONArray("documents").orEmpty()
             (0 until rows.length()).mapNotNull { index ->
                 val row = rows.optJSONObject(index) ?: return@mapNotNull null
                 TermsDocument(

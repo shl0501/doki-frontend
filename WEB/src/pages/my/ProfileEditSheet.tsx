@@ -4,6 +4,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Sheet } from '../../components/Sheet'
 import { useAuthStore } from '../../stores/authStore'
 import { DEFAULT_BIRTH_DATE, ProfileForm, type ProfileFormValue } from './ProfileForm'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './SettingsSheets.css'
 
 /**
@@ -18,6 +19,7 @@ interface ProfileEditSheetProps {
 const EMPTY: ProfileFormValue = { nickname: '', birthDate: DEFAULT_BIRTH_DATE, gender: 'none' }
 
 export function ProfileEditSheet({ open, onClose }: ProfileEditSheetProps) {
+  const { t } = useLocale()
   const applyProfile = useAuthStore((state) => state.applyProfile)
 
   const [value, setValue] = useState<ProfileFormValue>(EMPTY)
@@ -63,10 +65,10 @@ export function ProfileEditSheet({ open, onClose }: ProfileEditSheetProps) {
         birth_date: value.birthDate,
         gender: value.gender,
       })
-      applyProfile(me.nickname ?? name)
+      applyProfile(me.nickname ?? name, me.birth_date ?? null, me.gender ?? null)
       onClose()
     } catch (error) {
-      setErrorMessage(error instanceof Error && error.message ? error.message : '잠시 후 다시 시도해 주세요.')
+      setErrorMessage(error instanceof Error && error.message ? error.message : t('잠시 후 다시 시도해 주세요.'))
     } finally {
       setIsSubmitting(false)
     }
@@ -77,16 +79,16 @@ export function ProfileEditSheet({ open, onClose }: ProfileEditSheetProps) {
       <div className="settings-sheet">
         <div className="settings-sheet__bar">
           <button type="button" className="settings-sheet__leading" onClick={onClose}>
-            닫기
+            {t('닫기')}
           </button>
-          <h2>프로필 수정</h2>
+          <h2>{t('프로필 수정')}</h2>
           <button
             type="button"
             className={`settings-sheet__close settings-sheet__save${canSubmit ? ' is-ready' : ''}`}
             disabled={!canSubmit}
             onClick={() => void submit()}
           >
-            저장
+            {t('저장')}
           </button>
         </div>
 
@@ -94,9 +96,9 @@ export function ProfileEditSheet({ open, onClose }: ProfileEditSheetProps) {
 
         <ConfirmDialog
           open={errorMessage !== null}
-          title="저장하지 못했어요"
+          title={t('저장하지 못했어요')}
           message={errorMessage ?? ''}
-          actions={[{ label: '확인', cancel: true, onClick: () => setErrorMessage(null) }]}
+          actions={[{ label: t('확인'), cancel: true, onClick: () => setErrorMessage(null) }]}
         />
       </div>
     </Sheet>

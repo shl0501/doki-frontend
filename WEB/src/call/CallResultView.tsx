@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon'
 import { missionReward } from '../domain/callMission'
 import { withParticle } from '../domain/korean'
 import { usePrice } from '../stores/remoteConfigStore'
+import { useLocale } from '../i18n/LocaleProvider'
 import './CallResultView.css'
 
 /**
@@ -46,6 +47,7 @@ export function CallResultView({
   onProfile,
   onClose,
 }: CallResultViewProps) {
+  const { locale, t } = useLocale()
   const [finished, setFinished] = useState(false)
   const [burst, setBurst] = useState(0)
   /** 서버 영상이 안 틀리면 번들로 한 번 더 시도한다. */
@@ -111,14 +113,14 @@ export function CallResultView({
 
       <HeartBurst trigger={burst} />
 
-      <button type="button" className="call-result__back icon-btn" aria-label="닫기" onClick={onClose}>
+      <button type="button" className="call-result__back icon-btn" aria-label={t('닫기')} onClick={onClose}>
         <Icon name="chevron_left" size={18} bold />
       </button>
 
       {!finished && (
         <button type="button" className="call-result__skip" onClick={reveal}>
           <Icon name="skip_next" size={13} filled bold />
-          결과 바로 보기
+          {t('결과 바로 보기')}
         </button>
       )}
 
@@ -133,14 +135,17 @@ export function CallResultView({
               bold
               className={outcome === 'success' ? 'call-result__icon is-success' : 'call-result__icon'}
             />
-            <h1>{outcome === 'success' ? '미션 성공!' : '이번엔 아쉽게 됐어요'}</h1>
+            <h1>{t(outcome === 'success' ? '미션 성공!' : '이번엔 아쉽게 됐어요')}</h1>
             <p>
               {outcome === 'success' ? (
-                reward.unlocked
+                t(reward.unlocked)
               ) : (
                 <>
-                  프로필에서 {withParticle(characterName, '이', '가')} 좋아하는 걸 알아보고,
-                  <br />그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요
+                  {locale === 'ko-KR' ? (
+                    <>프로필에서 {withParticle(characterName, '이', '가')} 좋아하는 걸 알아보고,<br />그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요</>
+                  ) : (
+                    <>Check {characterName}&apos;s profile for their interests.<br />Bringing them up makes it much easier to grow closer.</>
+                  )}
                 </>
               )}
             </p>
@@ -150,7 +155,7 @@ export function CallResultView({
             {outcome === 'fail' && (
               <button type="button" className="call-result__retry" onClick={onRetry}>
                 <Icon name="refresh" size={14} bold />
-                <strong>다시 도전하기</strong>
+                <strong>{t('다시 도전하기')}</strong>
                 <div className="spacer" />
                 <span className="call-result__cost">
                   <Icon name="diamond" size={10} filled />
@@ -162,7 +167,7 @@ export function CallResultView({
             {outcome === 'fail' && (
               <button type="button" className="call-result__ghost" onClick={onProfile}>
                 <Icon name="badge" size={14} filled bold />
-                프로필 보러가기
+                {t('프로필 보러가기')}
               </button>
             )}
           </div>
@@ -188,6 +193,7 @@ function GirlfriendReveal({
   profilePhotoUrl: string | null
   onClose: () => void
 }) {
+  const { locale, t } = useLocale()
   const [phase, setPhase] = useState<'unlock' | 'benefits'>('unlock')
   const [burst, setBurst] = useState(0)
 
@@ -219,27 +225,27 @@ function GirlfriendReveal({
           </div>
           <p className="girlfriend-reveal__eyebrow">STAGE 03 UNLOCKED</p>
           <Icon name="favorite" size={28} filled className="girlfriend-reveal__heart" />
-          <h1>여자친구가 되었어요</h1>
-          <p>{characterName}와 이제 새로운 이야기가 시작돼요</p>
-          <strong>여자친구 전용 혜택이 열렸어요</strong>
+          <h1>{t('여자친구가 되었어요')}</h1>
+          <p>{locale === 'ko-KR' ? `${characterName}와 이제 새로운 이야기가 시작돼요` : `A new story with ${characterName} begins now`}</p>
+          <strong>{t('여자친구 전용 혜택이 열렸어요')}</strong>
         </div>
       ) : (
         <div className="girlfriend-reveal__benefits">
           <header>
             <span>STAGE 03 COMPLETE</span>
-            <small>새로운 관계</small>
-            <h1>여자친구가 되었을 때의 혜택</h1>
-            <p>{characterName}와 더 가까워진 만큼 새로운 순간들을 만나보세요.</p>
+            <small>{t('새로운 관계')}</small>
+            <h1>{t('여자친구가 되었을 때의 혜택')}</h1>
+            <p>{locale === 'ko-KR' ? `${characterName}와 더 가까워진 만큼 새로운 순간들을 만나보세요.` : `Discover new moments now that you and ${characterName} are closer.`}</p>
           </header>
           <div className="girlfriend-reveal__benefit-list">
             {girlfriendBenefits.map(([icon, title, detail], index) => (
               <div className="girlfriend-reveal__benefit" key={title} style={{ '--benefit-index': index } as CSSProperties}>
                 <span><Icon name={icon} size={21} filled /></span>
-                <div><strong>{title}</strong><p>{detail}</p></div>
+                <div><strong>{t(title)}</strong><p>{t(detail)}</p></div>
               </div>
             ))}
           </div>
-          <button type="button" onClick={onClose}>우리 이야기 시작하기</button>
+          <button type="button" onClick={onClose}>{t('우리 이야기 시작하기')}</button>
         </div>
       )}
     </div>

@@ -7,6 +7,7 @@ import { useAuthStore } from '../stores/authStore'
 import { useConsentStore } from '../stores/consentStore'
 import { useTermsStore } from '../stores/termsStore'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { useLocale } from '../i18n/LocaleProvider'
 import './TermsConsentPage.css'
 
 /**
@@ -21,6 +22,7 @@ import './TermsConsentPage.css'
  * 동의시키는 셈이 된다.
  */
 export default function TermsConsentPage() {
+  const { t } = useLocale()
   const member = useAuthStore((state) => state.member)
   const completeConsent = useConsentStore((state) => state.completeConsent)
   const requiredDocumentsReady = useTermsStore((state) => state.requiredDocumentsReady)
@@ -105,35 +107,35 @@ export default function TermsConsentPage() {
     <div className="consent">
       <div className="consent__title">
         <h1>
-          서비스 이용을 위해
+          {t('서비스 이용을 위해')}
           <br />
-          약관에 동의해 주세요
+          {t('약관에 동의해 주세요')}
         </h1>
         <p>
           {requiredDocumentsReady ? (
-            '필수 항목에 동의해야 서비스를 시작할 수 있어요'
+            t('필수 항목에 동의해야 서비스를 시작할 수 있어요')
           ) : loadFailed ? (
             <>
-              약관을 불러오지 못했어요
+              {t('약관을 불러오지 못했어요')}
               <button
                 type="button"
                 className="consent__retry"
                 disabled={isRetrying}
                 onClick={() => void retry()}
               >
-                {isRetrying ? '불러오는 중…' : '다시 시도'}
+                {t(isRetrying ? '불러오는 중…' : '다시 시도')}
               </button>
             </>
           ) : (
-            '최신 약관을 불러오는 중이에요'
+            t('최신 약관을 불러오는 중이에요')
           )}
         </p>
-        <p>AI 캐릭터의 대화·음성·이미지·영상은 생성형 AI로 만들어질 수 있어요</p>
+        <p>{t('AI 캐릭터의 대화·음성·이미지·영상은 생성형 AI로 만들어질 수 있어요')}</p>
       </div>
 
       <button type="button" className="consent__all" onClick={toggleAll}>
         <Checkmark isOn={allChecked} />
-        <strong>전체 동의</strong>
+        <strong>{t('전체 동의')}</strong>
       </button>
 
       <div className="consent__items">
@@ -141,9 +143,9 @@ export default function TermsConsentPage() {
           <div key={item.id} className="consent__item">
             <button type="button" className="consent__item-toggle" onClick={() => toggle(item.id)}>
               <Checkmark isOn={checkedIds.has(item.id)} />
-              <span className="consent__item-title">{item.title}</span>
+              <span className="consent__item-title">{t(item.title)}</span>
               <span className={`consent__item-tag${item.isRequired ? ' is-required' : ''}`}>
-                {item.isRequired ? '(필수)' : '(선택)'}
+                {t(item.isRequired ? '(필수)' : '(선택)')}
               </span>
             </button>
             {item.document && (
@@ -152,7 +154,7 @@ export default function TermsConsentPage() {
                 className="consent__view"
                 onClick={() => setPresentedDocument(item.document)}
               >
-                보기
+                {t('보기')}
               </button>
             )}
           </div>
@@ -167,15 +169,15 @@ export default function TermsConsentPage() {
         disabled={!canContinue || isSubmitting}
         onClick={() => void submit()}
       >
-        {isSubmitting ? '저장 중…' : '동의하고 시작하기'}
+        {t(isSubmitting ? '저장 중…' : '동의하고 시작하기')}
       </button>
 
       <TermsDocumentSheet document={presentedDocument} onClose={() => setPresentedDocument(null)} />
       <ConfirmDialog
         open={saveFailed}
-        title="동의를 저장하지 못했어요"
-        message="네트워크 연결을 확인하고 다시 시도해 주세요."
-        actions={[{ label: '확인', cancel: true, onClick: () => setSaveFailed(false) }]}
+        title={t('동의를 저장하지 못했어요')}
+        message={t('네트워크 연결을 확인하고 다시 시도해 주세요.')}
+        actions={[{ label: t('확인'), cancel: true, onClick: () => setSaveFailed(false) }]}
       />
     </div>
   )

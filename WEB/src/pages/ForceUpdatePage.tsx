@@ -1,5 +1,6 @@
 import { Icon } from '../components/Icon'
 import { useRemoteString } from '../stores/remoteConfigStore'
+import { useLocale } from '../i18n/LocaleProvider'
 import './ForceUpdatePage.css'
 
 /**
@@ -10,6 +11,7 @@ import './ForceUpdatePage.css'
  * 평소에는 min_version 을 낮게 두어 아무도 안 걸리고, 오래 열린 탭을 끊어야 하는 날 값만 올린다.
  */
 export default function ForceUpdatePage() {
+  const { t } = useLocale()
   const updateUrl = useRemoteString('web.update_url')
 
   const onUpdate = () => {
@@ -24,15 +26,15 @@ export default function ForceUpdatePage() {
     <div className="app-canvas force-update">
       <div className="spacer" />
       <Icon name="arrow_circle_down" size={56} filled bold className="force-update__icon" />
-      <strong className="force-update__title">새 버전이 필요해요</strong>
+      <strong className="force-update__title">{t('새 버전이 필요해요')}</strong>
       <p className="force-update__body">
-        지금 버전으로는 서비스를 이용할 수 없어요.
+        {t('지금 버전으로는 서비스를 이용할 수 없어요.')}
         <br />
-        최신 버전으로 업데이트해 주세요.
+        {t('최신 버전으로 업데이트해 주세요.')}
       </p>
       <div className="spacer" />
       <button type="button" className="force-update__cta" onClick={onUpdate}>
-        새로고침
+        {t('새로고침')}
       </button>
     </div>
   )

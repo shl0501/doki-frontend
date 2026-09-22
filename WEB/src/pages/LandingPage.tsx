@@ -5,6 +5,7 @@ import { DesktopSidebar } from '../components/DesktopSidebar'
 import { MobileNavigationDrawer } from '../components/MobileNavigationDrawer'
 import { Icon } from '../components/Icon'
 import { ThemeToggle } from '../components/ThemeToggle'
+import { TermsDocumentSheet } from '../components/TermsDocumentSheet'
 import { exploreApi } from '../api/exploreApi'
 import { shortsApi } from '../api/shortsApi'
 import type { ExploreCharacter } from '../api/types'
@@ -14,6 +15,9 @@ import { toShortItem, type ShortItem } from '../domain/shortItem'
 import { useDragScroll } from '../hooks/useDragScroll'
 import { EXPLORE_PREFERRED_ORDER, STAGE_NAMES } from '../config/constants'
 import { useAuthStore } from '../stores/authStore'
+import { useRemoteString } from '../stores/remoteConfigStore'
+import type { TermsDocumentId } from '../domain/termsDocuments'
+import { useLocale } from '../i18n/LocaleProvider'
 import './LandingPage.css'
 
 const HOME_BANNERS = [
@@ -79,6 +83,7 @@ function CharacterCard({
   busy: boolean
   onOpen: () => void
 }) {
+  const { t } = useLocale()
   const [hovered, setHovered] = useState(false)
   const [videoMounted, setVideoMounted] = useState(false)
   /**
@@ -99,7 +104,7 @@ function CharacterCard({
     setHovered(true)
   }, [videoSrc])
 
-  const name = character.name ?? '이름 없음'
+  const name = character.name ?? t('이름 없음')
   const meta = [character.age, character.job].filter(Boolean).join(' · ')
 
   return (
@@ -161,7 +166,7 @@ function CharacterCard({
         </div>
 
         <span className="lp-card__hover-cta" aria-hidden="true">
-          {busy ? '여는 중…' : '프로필 보기'}
+          {t(busy ? '여는 중…' : '프로필 보기')}
         </span>
       </div>
 
@@ -187,6 +192,7 @@ function CharacterCard({
  * 12칸을 한꺼번에 틀면 랜딩이 무거워진다.
  */
 function ShortTile({ item, onOpen }: { item: ShortItem; onOpen: () => void }) {
+  const { t } = useLocale()
   const [hovered, setHovered] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [rolling, setRolling] = useState(false)
@@ -207,7 +213,7 @@ function ShortTile({ item, onOpen }: { item: ShortItem; onOpen: () => void }) {
       onMouseLeave={() => setHovered(false)}
       onFocus={enterHover}
       onBlur={() => setHovered(false)}
-      aria-label={`${item.characterName || '숏츠'} — 숏츠 보기`}
+      aria-label={`${item.characterName || t('숏츠')} — ${t('숏츠 보기')}`}
     >
       {cover && <img className="lp-short__cover" src={cover} alt="" loading="lazy" decoding="async" />}
       {mounted && src && (
@@ -251,9 +257,11 @@ function ShortTile({ item, onOpen }: { item: ShortItem; onOpen: () => void }) {
  * 게스트 레코드를 만들지 않기 위해서다.
  */
 export default function LandingPage() {
+  const { locale, t } = useLocale()
   const navigate = useNavigate()
   const authStatus = useAuthStore((state) => state.status)
   const continueAsGuest = useAuthStore((state) => state.continueAsGuest)
+  const companyInfo = useRemoteString('company_info')
 
   const [characters, setCharacters] = useState<ExploreCharacter[]>([])
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -261,6 +269,7 @@ export default function LandingPage() {
   const [shorts, setShorts] = useState<ShortItem[]>([])
   const [enteringPath, setEnteringPath] = useState<string | null>(null)
   const [scrolled, setScrolled] = useState(false)
+  const [presentedDocument, setPresentedDocument] = useState<TermsDocumentId | null>(null)
   // 양끝에 복제 슬라이드를 하나씩 둔다. 실제 1번은 position 1에서 시작한다.
   // 3→1은 마지막 복제본까지 한 칸 이동한 뒤, 보이지 않게 실제 1번으로 되감는다.
   const [bannerPosition, setBannerPosition] = useState(1)
@@ -458,14 +467,14 @@ export default function LandingPage() {
             <ThemeToggle className="lp-bar__theme" />
             {!signedIn && (
               <Link className="lp-bar__login" to="/login">
-                로그인
+                {t('로그인')}
               </Link>
             )}
           </div>
         </header>
 
         <main id="top">
-        <section className="lp-promos" aria-label="이벤트와 공지">
+        <section className="lp-promos" aria-label={t('이벤트와 공지')}>
           <div className="lp-wrap">
             <div className="lp-promos__viewport" aria-roledescription="carousel">
               <div
@@ -494,10 +503,10 @@ export default function LandingPage() {
                   >
                     <span className="lp-promo__copy">
                       <span className="lp-promo__eyebrow">{banner.eyebrow}</span>
-                      <strong>{banner.title}</strong>
-                      <span className="lp-promo__description">{banner.description}</span>
+                      <strong>{t(banner.title)}</strong>
+                      <span className="lp-promo__description">{t(banner.description)}</span>
                       <span className="lp-promo__action">
-                        {banner.action}
+                        {t(banner.action)}
                         <Icon name="arrow_forward" size={15} bold />
                       </span>
                     </span>
@@ -512,7 +521,7 @@ export default function LandingPage() {
               <button
                 type="button"
                 className="lp-promos__arrow lp-promos__arrow--prev"
-                aria-label="이전 배너"
+                aria-label={t('이전 배너')}
                 onClick={() => moveBanner(-1)}
               >
                 <Icon name="chevron_left" size={22} bold />
@@ -520,19 +529,19 @@ export default function LandingPage() {
               <button
                 type="button"
                 className="lp-promos__arrow lp-promos__arrow--next"
-                aria-label="다음 배너"
+                aria-label={t('다음 배너')}
                 onClick={() => moveBanner(1)}
               >
                 <Icon name="chevron_right" size={22} bold />
               </button>
 
-              <div className="lp-promos__dots" aria-label="배너 선택">
+              <div className="lp-promos__dots" aria-label={t('배너 선택')}>
                 {HOME_BANNERS.map((banner, bannerIndex) => (
                   <button
                     key={banner.title}
                     type="button"
                     className={bannerIndex === activeBanner ? 'is-active' : ''}
-                    aria-label={`${bannerIndex + 1}번째 배너`}
+                    aria-label={locale === 'ko-KR' ? `${bannerIndex + 1}번째 배너` : `Banner ${bannerIndex + 1}`}
                     aria-current={bannerIndex === activeBanner ? 'true' : undefined}
                     onClick={() => setBannerPosition(bannerIndex + 1)}
                   />
@@ -545,14 +554,14 @@ export default function LandingPage() {
         <section id="characters" className="lp-feed">
           <div className="lp-wrap">
             <div className="lp-feed__head">
-              <h1>지금 만날 수 있는 캐릭터</h1>
-              <p>캐릭터를 눌러 프로필을 보고 영상통화를 시작해 보세요.</p>
+              <h1>{t('지금 만날 수 있는 캐릭터')}</h1>
+              <p>{t('캐릭터를 눌러 프로필을 보고 영상통화를 시작해 보세요.')}</p>
             </div>
           </div>
 
           {tags.length > 0 && (
             <div className="lp-chips">
-              <div className="lp-wrap lp-chips__row" role="tablist" aria-label="태그 필터" {...chipsDrag}>
+              <div className="lp-wrap lp-chips__row" role="tablist" aria-label={t('태그 필터')} {...chipsDrag}>
                 {['전체', ...tags].map((tag) => (
                   <button
                     key={tag}
@@ -562,7 +571,7 @@ export default function LandingPage() {
                     aria-selected={tag === activeTag}
                     onClick={() => setActiveTag(tag)}
                   >
-                    {tag === '전체' ? '전체' : `#${tag}`}
+                    {tag === '전체' ? t('전체') : `#${tag}`}
                   </button>
                 ))}
               </div>
@@ -571,7 +580,7 @@ export default function LandingPage() {
 
           <div className="lp-wrap">
             {loadState === 'loading' ? (
-              <div className="lp-grid" aria-label="캐릭터를 불러오는 중" aria-busy="true">
+              <div className="lp-grid" aria-label={t('캐릭터를 불러오는 중')} aria-busy="true">
                 {Array.from({ length: 8 }, (_, index) => (
                   <div key={index} className="lp-card lp-card--skeleton" aria-hidden="true">
                     <div className="lp-card__cover" />
@@ -584,17 +593,17 @@ export default function LandingPage() {
               </div>
             ) : loadState === 'error' ? (
               <div className="lp-empty" role="alert">
-                <strong>캐릭터를 불러오지 못했어요.</strong>
-                <span>연결을 확인하고 다시 시도해 주세요.</span>
+                <strong>{t('캐릭터를 불러오지 못했어요.')}</strong>
+                <span>{t('연결을 확인하고 다시 시도해 주세요.')}</span>
                 <button type="button" onClick={() => void retryCharacters()}>
-                  다시 불러오기
+                  {t('다시 불러오기')}
                 </button>
               </div>
             ) : shown.length === 0 ? (
               <div className="lp-empty">
-                <strong>이 태그의 캐릭터는 아직 없어요.</strong>
+                <strong>{t('이 태그의 캐릭터는 아직 없어요.')}</strong>
                 <button type="button" onClick={() => setActiveTag('전체')}>
-                  전체 보기
+                  {t('전체 보기')}
                 </button>
               </div>
             ) : (
@@ -616,9 +625,9 @@ export default function LandingPage() {
         {shorts.length > 0 && (
           <section id="shorts" className="lp-rail">
             <div className="lp-wrap lp-rail__head">
-              <h2>숏츠</h2>
+              <h2>{t('숏츠')}</h2>
               <button type="button" className="lp-rail__more" onClick={() => void enter('/shorts')}>
-                더 보기
+                {t('더 보기')}
                 <Icon name="chevron_right" size={16} bold />
               </button>
             </div>
@@ -636,25 +645,25 @@ export default function LandingPage() {
 
         <section id="how" className="lp-section">
           <div className="lp-wrap">
-            <h2>이렇게 가까워집니다</h2>
+            <h2>{t('이렇게 가까워집니다')}</h2>
             <p className="lp-section__lead">
-              처음부터 가까운 사이는 없습니다. 통화를 넘길 때마다 한 칸씩 올라갑니다.
+              {t('처음부터 가까운 사이는 없습니다. 통화를 넘길 때마다 한 칸씩 올라갑니다.')}
             </p>
             <ol className="lp-steps">
               <li className="lp-step">
                 <b>STAGE 1</b>
-                <h3>{STAGE_NAMES[0]}</h3>
-                <p>서로를 처음 알아가는 자리. 짧은 대화로 분위기를 봅니다.</p>
+                <h3>{t(STAGE_NAMES[0])}</h3>
+                <p>{t('서로를 처음 알아가는 자리. 짧은 대화로 분위기를 봅니다.')}</p>
               </li>
               <li className="lp-step">
                 <b>STAGE 2</b>
-                <h3>{STAGE_NAMES[1]}</h3>
-                <p>말이 조금씩 편해집니다. 통화에서 나눈 이야기가 다음 대화로 이어집니다.</p>
+                <h3>{t(STAGE_NAMES[1])}</h3>
+                <p>{t('말이 조금씩 편해집니다. 통화에서 나눈 이야기가 다음 대화로 이어집니다.')}</p>
               </li>
               <li className="lp-step">
                 <b>STAGE 3</b>
-                <h3>{STAGE_NAMES[2]}</h3>
-                <p>텍스트 채팅과 모닝콜이 열립니다. 아침마다 먼저 전화가 옵니다.</p>
+                <h3>{t(STAGE_NAMES[2])}</h3>
+                <p>{t('텍스트 채팅과 모닝콜이 열립니다. 아침마다 먼저 전화가 옵니다.')}</p>
               </li>
             </ol>
           </div>
@@ -662,15 +671,13 @@ export default function LandingPage() {
 
         <section id="notice" className="lp-section lp-section--notice">
           <div className="lp-wrap">
-            <h2>알아두실 것</h2>
+            <h2>{t('알아두실 것')}</h2>
             <div className="lp-notice">
               <p>
-                <b>모든 캐릭터는 생성형 AI로 만든 가상 인물입니다.</b> 실존 인물을 모델로 하지
-                않으며, 대화·음성·이미지·영상은 AI가 만들어 낸 것입니다.
+                <b>{t('모든 캐릭터는 생성형 AI로 만든 가상 인물입니다.')}</b> {t('실존 인물을 모델로 하지 않으며, 대화·음성·이미지·영상은 AI가 만들어 낸 것입니다.')}
               </p>
               <p>
-                이용에는 만 16세 이상 확인과 약관 동의가 필요합니다. 부적절한 콘텐츠는 앱 안에서
-                신고·차단할 수 있고, 접수된 신고는 검토 후 조치합니다.
+                {t('이용에는 만 18세 이상 확인과 약관 동의가 필요합니다. 성인 전용 콘텐츠는 별도 본인확인을 통과한 만 19세 이상만 이용할 수 있습니다. 부적절한 콘텐츠는 앱 안에서 신고·차단할 수 있고, 접수된 신고는 검토 후 조치합니다.')}
               </p>
             </div>
           </div>
@@ -681,21 +688,28 @@ export default function LandingPage() {
           <div className="lp-wrap">
             {/* 기관 로고는 사용 규정이 따로 있어 글자만 둔다. */}
             <div className="lp-support">
-              <span className="lp-support__tag">함께합니다</span>
+              <span className="lp-support__tag">{t('함께합니다')}</span>
               <div>
                 <b>과학기술정보통신부 · AI·SW마에스트로</b>
                 <small>
-                  본 서비스는 과학기술정보통신부 AI·SW마에스트로 과정에서 진행 중인 프로젝트입니다.
+                  {t('본 서비스는 과학기술정보통신부 AI·SW마에스트로 과정에서 진행 중인 프로젝트입니다.')}
                 </small>
               </div>
             </div>
             <div className="lp-foot">
-              <span>© dokilabs</span>
-              <a href="mailto:owner@example.com">owner@example.com</a>
+              <div className="lp-foot__legal">
+                <span>© dokilabs</span>
+                <button type="button" onClick={() => setPresentedDocument('termsOfService')}>{t('이용약관')}</button>
+                <button type="button" onClick={() => setPresentedDocument('privacyPolicy')}>{t('개인정보처리방침')}</button>
+                <a href="mailto:owner@example.com">owner@example.com</a>
+              </div>
+              {companyInfo && <div className="lp-foot__company">{companyInfo}</div>}
             </div>
           </div>
         </footer>
       </div>
+
+      <TermsDocumentSheet document={presentedDocument} onClose={() => setPresentedDocument(null)} />
 
     </div>
   )

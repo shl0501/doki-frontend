@@ -6,28 +6,39 @@ import Observation
 enum TermsAPI {
     struct Response: Decodable {
         let consentVersion: Int
+        // Optional during the rolling deployment so older backends remain readable.
+        let locale: String?
+        let jurisdiction: String?
         let documents: [Document]
 
         enum CodingKeys: String, CodingKey {
             case consentVersion = "consent_version"
-            case documents
+            case locale, jurisdiction, documents
         }
     }
 
     struct Document: Decodable {
         let docKey: String
         let version: Int
+        let locale: String?
+        let jurisdiction: String?
         let title: String
         let body: String
 
         enum CodingKeys: String, CodingKey {
             case docKey = "doc_key"
-            case version, title, body
+            case version, locale, jurisdiction, title, body
         }
     }
 
     static func fetch() async throws -> Response {
-        let url = AppConfig.apiBaseURL.appending(path: "/api/v1/terms")
+        let base = AppConfig.apiBaseURL.appending(path: "/api/v1/terms")
+        var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
+        components?.queryItems = [
+            URLQueryItem(name: "locale", value: LocaleStore.preferred),
+            URLQueryItem(name: "jurisdiction", value: "GLOBAL")
+        ]
+        guard let url = components?.url else { throw URLError(.badURL) }
         var request = URLRequest(url: url)
         request.timeoutInterval = 10
         let (data, response) = try await URLSession.shared.data(for: request)

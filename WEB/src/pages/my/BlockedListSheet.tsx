@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { moderationApi, type BlockedCharacter } from '../../api/moderationApi'
 import { Sheet } from '../../components/Sheet'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './SettingsSheets.css'
 
 /** 설정 > 차단 목록 — iOS `BlockedListView` 대응. 차단한 캐릭터를 보고 해제한다. */
@@ -10,6 +11,7 @@ interface BlockedListSheetProps {
 }
 
 export function BlockedListSheet({ open, onClose }: BlockedListSheetProps) {
+  const { locale, t } = useLocale()
   const [blocks, setBlocks] = useState<BlockedCharacter[]>([])
   const [isLoaded, setIsLoaded] = useState(false)
 
@@ -39,21 +41,21 @@ export function BlockedListSheet({ open, onClose }: BlockedListSheetProps) {
     <Sheet open={open} onClose={onClose} detent="large">
       <div className="settings-sheet">
         <div className="settings-sheet__bar">
-          <h2>차단 목록</h2>
+          <h2>{t('차단 목록')}</h2>
           <button type="button" className="settings-sheet__close" onClick={onClose}>
-            닫기
+            {t('닫기')}
           </button>
         </div>
 
         <div className="settings-sheet__stack">
           {isLoaded && blocks.length === 0 && (
-            <p className="settings-sheet__empty">차단한 캐릭터가 없습니다</p>
+            <p className="settings-sheet__empty">{t('차단한 캐릭터가 없습니다')}</p>
           )}
           {blocks.map((block) => (
             <div key={block.character_id} className="settings-sheet__card settings-sheet__toggle-row">
-              <strong className="settings-sheet__row-title">{block.name ?? `캐릭터 ${block.character_id}`}</strong>
+              <strong className="settings-sheet__row-title">{block.name ?? (locale === 'ko-KR' ? `캐릭터 ${block.character_id}` : `Character ${block.character_id}`)}</strong>
               <button type="button" className="settings-sheet__capsule" onClick={() => void unblock(block)}>
-                차단 해제
+                {t('차단 해제')}
               </button>
             </div>
           ))}

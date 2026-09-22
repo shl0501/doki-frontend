@@ -153,6 +153,12 @@
 .plans__consent { display: flex; align-items: flex-start; gap: 9px; padding-top: 4px; font-size: 12px; line-height: 1.5; cursor: pointer; }
 .plans__consent input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--primary-text); }
 .plans__consent b { color: var(--romance); }
+.plans__consents { display: flex; flex-direction: column; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-row); background: var(--surface); }
+.plans__consent--all { padding-bottom: 10px; border-bottom: 1px solid var(--separator); font-weight: 700; }
+.plans__consent-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; border-bottom: 1px solid var(--separator); }
+.plans__consent-row:last-child { border-bottom: 0; }
+.plans__consent-row .plans__consent { flex: 1; }
+.plans__consent-row button { flex: none; padding: 5px 0 5px 8px; color: var(--secondary-text); font-size: 11px; text-decoration: underline; }
 .plans__error { padding: 11px 13px; border-radius: 10px; background: rgba(255, 85, 102, 0.1); color: var(--urgent-red); font-size: 12px; }
 
 .plans__cta-bar {

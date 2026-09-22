@@ -115,19 +115,25 @@ final class AuthManager {
         }
     }
 
-    /// 프로필 입력 화면은 **처음 가입한 계정**에만 뜬다.
-    ///
-    /// 닉네임 유무만 보면 기존 계정도 재로그인 때마다 붙잡힌다 — 기존 계정은
-    /// [설정 > 계정 설정 > 프로필 수정]으로 언제든 채울 수 있으니 가입 때 한 번이면 된다.
+    /// 닉네임 또는 생년월일이 없으면 프로필 입력을 완료해야 한다.
+    /// 소셜 제공자가 닉네임을 넘겨준 신규 계정과 생년월일이 없는 기존 계정도
+    /// 연령 확인을 건너뛰지 않도록 `isNewUser`만으로 판단하지 않는다.
     var needsProfileSetup: Bool {
-        guard isAuthenticated, isNewUser, let member = currentMember else { return false }
+        guard isAuthenticated, let member = currentMember else { return false }
         return (member.nickname ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+            || (member.birthDate ?? "").isEmpty
     }
 
     /// 프로필 저장 성공. 게이트가 닫히도록 회원 정보를 갱신하고 신규 표시를 지운다.
-    func applyProfile(nickname: String) {
+    func applyProfile(nickname: String, birthDate: String?, gender: String?) {
         guard let member = currentMember else { return }
-        let updated = AuthMember(id: member.id, email: member.email, nickname: nickname)
+        let updated = AuthMember(
+            id: member.id,
+            email: member.email,
+            nickname: nickname,
+            birthDate: birthDate,
+            gender: gender
+        )
         currentMember = updated
         TokenStore.member = updated
         isNewUser = false

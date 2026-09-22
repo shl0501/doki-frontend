@@ -3,6 +3,7 @@ import { Icon } from '../components/Icon'
 import { Sheet } from '../components/Sheet'
 import type { CallStageOption } from '../api/types'
 import { useDragScroll } from '../hooks/useDragScroll'
+import { useLocale } from '../i18n/LocaleProvider'
 import './WardrobeSheet.css'
 
 /**
@@ -23,6 +24,7 @@ interface WardrobeSheetProps {
 }
 
 export function WardrobeSheet({ open, stages, current, onClose, onPick }: WardrobeSheetProps) {
+  const { locale } = useLocale()
   const track = useRef<HTMLDivElement | null>(null)
   const trackDrag = useDragScroll<HTMLDivElement>('x')
   const [centered, setCentered] = useState<number | null>(null)
@@ -75,7 +77,7 @@ export function WardrobeSheet({ open, stages, current, onClose, onPick }: Wardro
               }}
             >
               {photo ? (
-                <img src={photo} alt={option.label ?? `${option.index}단계`} />
+                <img src={photo} alt={option.label ?? (locale === 'ko-KR' ? `${option.index}단계` : `Stage ${option.index}`)} />
               ) : (
                 // 그 단계 사진이 아직 없다. 다른 단계 것을 이 단계인 척 보여 주지 않는다.
                 <span className="wardrobe__blank" />

@@ -7,12 +7,14 @@
  */
 
 import { PAYMENTS_ENABLED } from './constants'
+import type { CurrencyCode } from '../domain/money'
 
 export interface SubscriptionPlan {
   id: string
   name: string
   priceLabel: string
   priceWon: number
+  currency: CurrencyCode
   periodLabel: string | null
   tagline: string
   dailyCredits: number
@@ -29,6 +31,7 @@ export interface CreditPackage {
   credits: number
   price: string
   priceWon: number
+  currency: CurrencyCode
   badge: string | null
 }
 
@@ -95,6 +98,7 @@ export function buildSubscriptionPlans(values: ConfigValues): SubscriptionPlan[]
       name: '무료',
       priceLabel: '0원',
       priceWon: 0,
+      currency: 'KRW',
       periodLabel: null,
       tagline: '가볍게 시작하기',
       dailyCredits: freeDaily,
@@ -113,6 +117,7 @@ export function buildSubscriptionPlans(values: ConfigValues): SubscriptionPlan[]
       name: '라이트',
       priceLabel: wonLabel(values, 'plan_light_monthly'),
       priceWon: priceOf(values, 'plan_light_monthly'),
+      currency: 'KRW',
       periodLabel: '/월',
       tagline: '매일 즐기는',
       dailyCredits: lightDaily,
@@ -133,6 +138,7 @@ export function buildSubscriptionPlans(values: ConfigValues): SubscriptionPlan[]
       name: '프리미엄',
       priceLabel: wonLabel(values, 'plan_premium_monthly'),
       priceWon: priceOf(values, 'plan_premium_monthly'),
+      currency: 'KRW',
       periodLabel: '/월',
       tagline: '제한 없이 전부',
       dailyCredits: premiumDaily,
@@ -162,6 +168,7 @@ export function buildCreditPackages(values: ConfigValues): CreditPackage[] {
       credits: priceOf(values, `credit_package_${index}_credits`),
       price: `${priceWon.toLocaleString('ko-KR')}원`,
       priceWon,
+      currency: 'KRW',
       badge: index === 2 ? '인기' : index === 4 ? '베스트' : null,
     }
   })

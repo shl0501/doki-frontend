@@ -32,7 +32,7 @@ interface AuthState {
   deleteAccount: () => Promise<boolean>
   clearError: () => void
   /** 프로필 저장 성공. 게이트가 닫히도록 회원 정보를 갱신하고 신규 표시를 지운다(iOS applyProfile). */
-  applyProfile: (nickname: string) => void
+  applyProfile: (nickname: string, birthDate: string | null, gender: string | null) => void
 }
 
 /** 주인이 바뀌면 관계 캐시를 비운다(iOS TokenStore.save 의 switched 분기). */
@@ -160,10 +160,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   clearError: () => set({ errorMessage: null }),
 
-  applyProfile: (nickname) => {
+  applyProfile: (nickname, birthDate, gender) => {
     const member = get().member
     if (!member) return
-    const updated: AuthMember = { ...member, nickname }
+    const updated: AuthMember = { ...member, nickname, birth_date: birthDate, gender }
     tokenStore.member = updated
     tokenStore.isNewUser = false
     set({ member: updated, isNewUser: false })
@@ -175,12 +175,11 @@ export function useIsGuest(): boolean {
 }
 
 /**
- * 프로필 입력 화면은 **처음 가입한 계정**에만 뜬다(iOS AuthManager.needsProfileSetup).
- *
- * 닉네임 유무만 보면 기존 계정도 재로그인 때마다 붙잡힌다 — 기존 계정은
- * [설정 > 계정 설정 > 프로필 수정]으로 언제든 채울 수 있으니 가입 때 한 번이면 된다.
+ * 닉네임 또는 생년월일이 없으면 프로필 입력을 완료해야 한다.
+ * 소셜 제공자가 닉네임을 넘겨준 신규 계정과 생년월일이 없는 기존 계정도
+ * 연령 확인을 건너뛰지 않도록 `isNewUser`만으로 판단하지 않는다.
  */
 export function needsProfileSetup(state: Pick<AuthState, 'status' | 'isNewUser' | 'member'>): boolean {
-  if (state.status !== 'member' || !state.isNewUser || !state.member) return false
-  return (state.member.nickname ?? '').trim().length === 0
+  if (state.status !== 'member' || !state.member) return false
+  return (state.member.nickname ?? '').trim().length === 0 || !state.member.birth_date
 }
