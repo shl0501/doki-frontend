@@ -13,6 +13,7 @@ import { StageIntroPage } from './StageIntroPage'
 import { StageIntroPanels } from './StageIntroPanels'
 import { TypedText } from './TypedText'
 import { useDragScroll } from '../hooks/useDragScroll'
+import { useLocale } from '../i18n/LocaleProvider'
 import './CallStorylineSheet.css'
 
 /**
@@ -59,6 +60,7 @@ export function CallStorylineSheet({
   onStart,
   onClose,
 }: CallStorylineSheetProps) {
+  const { locale, t } = useLocale()
   const [page, setPage] = useState(0)
   const dialog = useRef<HTMLDialogElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -145,19 +147,21 @@ export function CallStorylineSheet({
 
   const isNextButton = stage.isPlayable && !isLastPage
   const ctaTitle = stage.isCleared
-    ? '클리어한 이야기예요'
+    ? t('클리어한 이야기예요')
     : !stage.isUnlocked
       ? (() => {
           const previous = previousStageName(stage)
-          return previous ? `${withParticle(previous, '을', '를')} 넘겨야 열려요` : '아직 잠긴 단계예요'
+          return previous
+            ? locale === 'ko-KR' ? `${withParticle(previous, '을', '를')} 넘겨야 열려요` : `Complete ${t(previous)} to unlock`
+            : t('아직 잠긴 단계예요')
         })()
       : hasIntro || hasPanels
         ? isLastPage
-          ? '도전 시작하기'
-          : '계속'
+          ? t('도전 시작하기')
+          : t('계속')
         : isLastPage
-          ? '도전 시작하기'
-          : '어떤 이야기인지 보기'
+          ? t('도전 시작하기')
+          : t('어떤 이야기인지 보기')
   const ctaIcon = !stage.isPlayable ? 'lock' : isLastPage ? 'videocam' : 'chevron_right'
 
   const goTo = (next: number) => {
@@ -174,30 +178,30 @@ export function CallStorylineSheet({
           <Icon name="target" size={15} filled bold />
         </span>
         <span className="storyline__objective-text">
-          <small>이번 도전의 목표</small>
+          <small>{t('이번 도전의 목표')}</small>
           <strong>{story.objective}</strong>
         </span>
       </div>
 
       <Rule
         icon="forum"
-        title={`내가 말할 수 있는 건 ${limit}번이에요`}
-        detail={`내가 보내는 말만 세요. ${withParticle(characterName, '이', '가')} 하는 대답은 횟수에 들어가지 않아요. ${limit}번을 다 쓰면 이번 도전은 거기서 끝나요.`}
+        title={locale === 'ko-KR' ? `내가 말할 수 있는 건 ${limit}번이에요` : `You can speak ${limit} times`}
+        detail={locale === 'ko-KR' ? `내가 보내는 말만 세요. ${withParticle(characterName, '이', '가')} 하는 대답은 횟수에 들어가지 않아요. ${limit}번을 다 쓰면 이번 도전은 거기서 끝나요.` : `Only your messages count. ${characterName}'s replies do not use a turn. The challenge ends after you use all ${limit} turns.`}
       />
       <Rule
         icon="favorite"
-        title="중간에 고백할 수 있어요"
-        detail="몇 마디 나눈 뒤부터 고백할 수 있어요. 다만 고백하면 그 자리에서 판정이 나고 통화가 끝나요 — 남은 횟수는 사라져요."
+        title={t('중간에 고백할 수 있어요')}
+        detail={t('몇 마디 나눈 뒤부터 고백할 수 있어요. 다만 고백하면 그 자리에서 판정이 나고 통화가 끝나요 — 남은 횟수는 사라져요.')}
       />
       <Rule
         icon="monitoring"
-        title="나눈 이야기로 호감도가 매겨져요"
-        detail="통화가 끝나면 친밀 · 신뢰 · 편안 · 끌림 네 가지를 매겨서 이번 사이를 넘겼는지 정해요. 넘기면 다음 이야기가 열려요."
+        title={t('나눈 이야기로 호감도가 매겨져요')}
+        detail={t('통화가 끝나면 친밀 · 신뢰 · 편안 · 끌림 네 가지를 매겨서 이번 사이를 넘겼는지 정해요. 넘기면 다음 이야기가 열려요.')}
       />
       <Rule
         icon="lightbulb"
-        title="무슨 얘길 할지 모르겠다면"
-        detail={`프로필에 ${withParticle(characterName, '이', '가')} 좋아하는 것과 TMI가 적혀 있어요. 아무 말이나 꺼내는 것보다 그 사람이 좋아하는 이야기를 꺼내는 쪽이 훨씬 잘 통해요.`}
+        title={t('무슨 얘길 할지 모르겠다면')}
+        detail={locale === 'ko-KR' ? `프로필에 ${withParticle(characterName, '이', '가')} 좋아하는 것과 TMI가 적혀 있어요. 아무 말이나 꺼내는 것보다 그 사람이 좋아하는 이야기를 꺼내는 쪽이 훨씬 잘 통해요.` : `The profile includes ${characterName}'s interests and fun facts. Talking about something they like works much better than choosing a random topic.`}
       />
     </div>
   )
@@ -245,7 +249,10 @@ export function CallStorylineSheet({
         backdropPressed.current = false
       }}
     >
-      <div className={`storyline${hasIntro || hasPanels ? ' storyline--intro' : ''}`}>
+      <div className={`storyline${hasIntro || hasPanels ? ' storyline--intro' : ''}${hasPanels ? ' storyline--panels' : ''}`}>
+        {/* 웹툰 인트로는 영상+텍스트 화면을 통째로 대체한다 — 영상은 아예 틀지 않는다.
+            사진은 대본의 패널이 들고 온다. */}
+        {!hasPanels && (
         <aside className="storyline__visual">
           {stagePhoto && <img src={stagePhoto} alt="" />}
           {backdropSrc && (
@@ -258,14 +265,15 @@ export function CallStorylineSheet({
             <p>{stage.name}</p>
           </div>
         </aside>
+        )}
 
         <div className="storyline__content">
           <header className="storyline__header">
             <div>
-              <p className="storyline__badge">{stageBadge(stage)}</p>
-              <h2 id={titleId}>{showingRules ? '도전 안내' : '이야기의 시작'}</h2>
+              <p className="storyline__badge">{t(stageBadge(stage))}</p>
+              <h2 id={titleId}>{t(showingRules ? '도전 안내' : '이야기의 시작')}</h2>
             </div>
-            <button ref={closeButton} type="button" className="storyline__close" aria-label="이야기 닫기" onClick={onClose}>
+            <button ref={closeButton} type="button" className="storyline__close" aria-label={t('이야기 닫기')} onClick={onClose}>
               <Icon name="close" size={22} />
             </button>
           </header>
@@ -275,7 +283,7 @@ export function CallStorylineSheet({
             <span>{page + 1} / {pageCount}</span>
             {hasIntro && !isLastPage && (
               <button type="button" className="storyline__skip" onClick={() => goTo(lastPage)}>
-                건너뛰기 <Icon name="arrow_forward" size={16} />
+                {t('건너뛰기')} <Icon name="arrow_forward" size={16} />
               </button>
             )}
           </div>
@@ -326,7 +334,7 @@ export function CallStorylineSheet({
               key={index}
               type="button"
               className={`storyline__dot${index === page ? ' is-on' : ''}`}
-              aria-label={`${index + 1}페이지로`}
+              aria-label={locale === 'ko-KR' ? `${index + 1}페이지로` : `Go to page ${index + 1}`}
               aria-current={index === page ? 'step' : undefined}
               onClick={() => goTo(index)}
             />
@@ -335,7 +343,7 @@ export function CallStorylineSheet({
         )}
 
         <div className="storyline__cta-bar">
-          <button type="button" className="storyline__previous" aria-label="이전 페이지" disabled={hasPanels || page === 0} onClick={() => goTo(page - 1)}>
+          <button type="button" className="storyline__previous" aria-label={t('이전 페이지')} disabled={hasPanels || page === 0} onClick={() => goTo(page - 1)}>
             <Icon name="chevron_left" size={22} />
           </button>
           <button

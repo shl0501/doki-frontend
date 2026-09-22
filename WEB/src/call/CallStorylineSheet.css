@@ -93,3 +93,7 @@
 }
 @media (max-height: 600px) and (max-width: 600px) { .storyline { grid-template-rows: 100px minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .storyline-dialog[open] { animation: none; } }
+
+/* 웹툰 인트로 — 영상 패널 없이 채팅이 화면의 주인공이다. 넓은 창에서는 가운데로 모은다. */
+.storyline--panels { grid-template-columns: minmax(0, 1fr); }
+.storyline--panels .storyline__content { width: 100%; max-width: 560px; margin: 0 auto; }
