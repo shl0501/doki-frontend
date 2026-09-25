@@ -109,6 +109,8 @@ struct VideoCallView: View {
     @State private var playingFollowup: URL?
     /// 누른 행동 영상을 받는 중. 버튼이 먹었다는 표시를 띄운다.
     @State private var actionLoading = false
+    /// 원격 오버레이가 직접 스트리밍하는 동안 배경 캐시 다운로드를 멈춰 둔 상태.
+    @State private var overlayOwnsBandwidth = false
     /// 링의 재생 위치와 그걸 읽은 시각. 첫 프레임으로 돌아오는 순간을 계산하는 데 쓴다.
     @State private var lipTime: TimeInterval = 0
     @State private var lipTimeAt = Date()
@@ -458,6 +460,7 @@ struct VideoCallView: View {
         }
         .onDisappear {
             lipTicker?.cancel()
+            releaseOverlayBandwidth()
             playingFollowup = nil
             followupURL = nil
             // 통화를 나갔는데 계속 받고 있으면 수백 MB 를 그냥 흘린다.
@@ -669,6 +672,7 @@ struct VideoCallView: View {
                         }
                     ) {
                         // 클립이 끝났다. 세워 뒀던 링을 같은 프레임에서 다시 돌린다.
+                        releaseOverlayBandwidth()
                         followupStartedAt = nil
                         playingFollowup = nil
                         followupRange = nil
@@ -2361,24 +2365,10 @@ struct VideoCallView: View {
         followupRate = Self.clipRate
         followupStartedAt = Date()
 
-        if CallMediaCache.shared.isCached(url) {
-            // 손에 있으면 그 자리에서 튼다.
-            playingFollowup = CallMediaCache.shared.playbackURL(for: url)
-            return
-        }
-
-        // 아직 안 받혔다. **배경 줄을 세우고** 이 한 편에 회선을 몰아 준다.
-        //
-        // 예전에는 원격 주소를 그대로 넘겨 스트리밍으로 틀었는데, 그때 배경에서
-        // 30편 넘게 받고 있으면 회선을 나눠 쓰느라 버퍼링만 돌았다 — 눌렀는데
-        // 아무 일도 안 일어나는 것으로 보인다.
-        actionLoading = true
-        CallMediaCache.shared.fetchNow(url) { local in
-            actionLoading = false
-            // 기다리는 사이에 통화가 끝났으면 버린다.
-            guard followupStartedAt != nil else { return }
-            playingFollowup = local
-        }
+        // 선택된 프레임에 플레이어를 바로 시작한다. 캐시에 없으면 원격으로 스트리밍하고,
+        // 첫 프레임 전까지는 아래의 idle 영상이 그대로 남는다.
+        actionLoading = false
+        startFollowup(CallMediaCache.shared.playbackURL(for: url))
     }
 
     /// 소리가 끝나는 순간을 잡는다. 그때 준비된 감정 클립을 튼다.
@@ -2517,11 +2507,22 @@ struct VideoCallView: View {
             thinkingActive = thinking
             return
         }
+        releaseOverlayBandwidth()
+        if !url.isFileURL {
+            CallMediaCache.shared.pauseDraining()
+            overlayOwnsBandwidth = true
+        }
         // 재생 중이어도 끊고 새 것을 튼다. 지난 턴이 화면을 붙잡고 있으면 안 된다.
         followupStartedAt = Date()
         playingFollowup = url
         followupURL = nil
         thinkingActive = thinking
+    }
+
+    private func releaseOverlayBandwidth() {
+        guard overlayOwnsBandwidth else { return }
+        overlayOwnsBandwidth = false
+        CallMediaCache.shared.resumeDraining()
     }
 
     /// 갈아입을 수 있는 단계와 미리보기를 받아 둔다.
@@ -3125,6 +3126,7 @@ struct VideoCallView: View {
         turnSeq += 1
         // 기다리는 중이면 그대로 둔다. 행동이 도착하면 그때 갈아탄다.
         if !thinkingActive {
+            releaseOverlayBandwidth()
             playingFollowup = nil
             followupStartedAt = nil
         }
@@ -3208,21 +3210,9 @@ struct VideoCallView: View {
                     AppTrace.send("지난 턴 클립 폐기 \(clip.clipKey)")
                     return
                 }
-                let downAt = Date()
-                let cached = CallMediaCache.shared.isCached(url)
-                // 안 받혀 있으면 아래 playbackURL 이 원격을 돌려줘 **스트리밍으로 튼다** —
-                // 기다리지 않는다. 다만 그 버퍼링이 배경 다운로드와 회선을 나눠 쓰면
-                // 그만큼 늦으므로, fetchNow 가 받는 동안 배경 줄을 세워 준다.
+                // 선택 즉시 원격 또는 캐시 URL을 플레이어에 넘긴다. fetchNow까지 동시에
+                // 돌리면 같은 파일을 AVPlayer와 캐시가 두 번 받아 첫 프레임이 더 늦어진다.
                 clipReadyAt = Date()
-                CallMediaCache.shared.fetchNow(url) { _ in
-                    let down = Date().timeIntervalSince(downAt)
-                    // 한 줄로 총합까지 남긴다. 이 숫자가 캐릭터가 말하는 시간(6~10초)보다
-                    // 크면 그 턴은 클립이 늦어 빈 화면이 보인 것이다.
-                    AppTrace.send(String(
-                        format: "⏱ 클립 준비 %.2f초 (추론 %.2f + 다운 %.2f%@) \(clip.clipKey)",
-                        pickSeconds + down, pickSeconds, down, cached ? " 캐시" : ""
-                    ))
-                }
                 let playable = CallMediaCache.shared.playbackURL(for: url)
                 followupMood = pick.mood
 
