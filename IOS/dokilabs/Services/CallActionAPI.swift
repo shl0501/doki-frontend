@@ -8,12 +8,16 @@ struct CallAction: Decodable, Identifiable, Equatable {
     let icon: String?
     let description: String?
     let url: String
-    /// 서버가 분류를 내려주기 시작하면 이 값을 우선한다. 지금 운영 응답에는 없어서
-    /// 아래 `resolvedClipKey` 기반 분류가 폴백으로 동작한다.
+    /// `category`는 구 클라이언트 호환 필드이고 `action_category`가 DB 정본이다.
     let serverCategory: String?
+    let serverActionCategory: String?
     let clipKey: String?
+    let accessTier: String?
+    let audienceRating: String?
 
     var videoURL: URL? { URL(string: url) }
+    var isPaid: Bool { accessTier?.lowercased() == "paid" }
+    var isAdult: Bool { audienceRating?.uppercased() == "ADULT" }
 
     private var resolvedClipKey: String {
         if let clipKey, !clipKey.isEmpty { return clipKey.lowercased() }
@@ -26,13 +30,19 @@ struct CallAction: Decodable, Identifiable, Equatable {
     }
 
     var actionCategory: CallActionCategory {
-        CallActionCategory.resolve(serverValue: serverCategory, clipKey: resolvedClipKey)
+        CallActionCategory.resolve(
+            serverValue: serverActionCategory ?? serverCategory,
+            clipKey: resolvedClipKey
+        )
     }
 
     enum CodingKeys: String, CodingKey {
         case id, label, icon, description, url
         case serverCategory = "category"
+        case serverActionCategory = "action_category"
         case clipKey = "clip_key"
+        case accessTier = "access_tier"
+        case audienceRating = "audience_rating"
     }
 }
 
@@ -51,7 +61,7 @@ enum CallActionCategory: String, CaseIterable, Identifiable {
         switch self {
         case .aegyo: "애교"
         case .touch: "터치"
-        case .allure: "유혹"
+        case .allure: "섹시"
         case .privateContent: "프라이빗"
         }
     }
@@ -70,7 +80,7 @@ enum CallActionCategory: String, CaseIterable, Identifiable {
             switch serverValue.lowercased() {
             case "aegyo", "cute": return .aegyo
             case "touch", "interaction", "interactive": return .touch
-            case "allure", "flirt", "seductive": return .allure
+            case "allure", "sexy", "flirt", "seductive": return .allure
             case "private", "mature": return .privateContent
             default: break
             }

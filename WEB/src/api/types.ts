@@ -370,6 +370,10 @@ export interface CallAction {
   url: string
   /** 서버가 특별 행동의 구역을 지정하면 클라이언트 추론보다 우선한다. */
   category?: string | null
+  /** DB 정본 이름. category는 구 클라이언트 호환 alias다. */
+  action_category?: string | null
+  access_tier?: 'free' | 'paid' | null
+  audience_rating?: 'ALL' | 'ADULT' | null
   /** 단계별 파일 URL에는 s2__ 같은 접두사가 붙을 수 있어 원본 키를 별도로 받는다. */
   clip_key?: string | null
 }

@@ -1573,19 +1573,42 @@ struct VideoCallView: View {
                 // 살짝 어둡게 + 픽셀 느낌 오버레이
                 Color.black.opacity(0.18)
 
+                if action.isAdult {
+                    VStack {
+                        HStack {
+                            Text("19+")
+                                .font(.app(11, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Color.red.opacity(0.78), in: Capsule())
+                            Spacer()
+                        }
+                        Spacer()
+                    }
+                    .padding(8)
+                }
+
                 // 우하단 가격 뱃지
                 VStack(spacing: 0) {
                     Spacer()
                     HStack(spacing: 3) {
-                        Image(systemName: "diamond.fill")
-                            .font(.system(size: 9, weight: .bold))
-                        Text("\(priceFor(action))")
-                            .font(.app(12, weight: .bold))
+                        if action.isPaid {
+                            Image(systemName: "diamond.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text("\(priceFor(action))")
+                        } else {
+                            Text("무료")
+                        }
                     }
+                    .font(.app(12, weight: .bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
-                    .background(.black.opacity(0.5), in: Capsule())
+                    .background(
+                        action.isPaid ? Color.black.opacity(0.5) : Color.green.opacity(0.65),
+                        in: Capsule()
+                    )
                     .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(8)
