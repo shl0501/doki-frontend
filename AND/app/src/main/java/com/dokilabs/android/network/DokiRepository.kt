@@ -839,7 +839,7 @@ class DokiRepository(
                 (0 until rows.length()).mapNotNull { index ->
                     val row = rows.optJSONObject(index) ?: return@mapNotNull null
                     if (!row.optBoolean("is_active", true)) return@mapNotNull null
-                    val url = row.optStringOrNull("url") ?: return@mapNotNull null
+                    val url = row.optStringOrNull("url")
                     val clipKey = row.optStringOrNull("clip_key")
                     CallActionItem(
                         id = row.optInt("id", index),
@@ -855,9 +855,30 @@ class DokiRepository(
                         ),
                         accessTier = row.optString("access_tier", "free"),
                         audienceRating = row.optString("audience_rating", "ALL"),
+                        assetRef = row.optStringOrNull("asset_ref"),
+                        locked = row.optBoolean("locked", false),
+                        lockReason = row.optStringOrNull("lock_reason"),
+                        owned = row.optBoolean("owned", false),
+                        creditPrice = if (row.has("credit_price") && !row.isNull("credit_price")) row.optInt("credit_price") else null,
                     )
                 }
             }.orEmpty()
+        }
+
+    /** 유료 특별행동 한 편을 크레딧으로 영구 해금한다. */
+    suspend fun purchaseCallAction(characterId: String, action: CallActionItem): CallActionItem =
+        withContext(Dispatchers.IO) {
+            ensureGuestSession()
+            val assetRef = requireNotNull(action.assetRef) { "특별행동 구매 정보가 없습니다." }
+            val price = requireNotNull(action.creditPrice) { "특별행동 가격 정보가 없습니다." }
+            val encodedRef = URLEncoder.encode(assetRef, Charsets.UTF_8.name())
+            val response = client.post(
+                "/api/v1/characters/$characterId/special-clips/$encodedRef/purchase",
+                JSONObject().put("expected_credit_price", price).toString(),
+                headers = mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+            )
+            val url = JSONObject(response).getString("url")
+            action.copy(videoUrl = url, locked = false, lockReason = null, owned = true)
         }
 
     /**

@@ -263,6 +263,9 @@ struct VideoCallView: View {
     @State private var actions: [CallAction] = []
     @State private var showActions = false
     @State private var selectedActionCategory: CallActionCategory = .aegyo
+    @State private var pendingActionPurchase: CallAction?
+    @State private var actionAccessMessage: String?
+    @State private var purchasingAction = false
     /// 입력창 포커스. 대화 로그를 누르면 여기로 옮겨 키보드를 올린다.
     @FocusState private var inputFocused: Bool
 
@@ -574,6 +577,25 @@ struct VideoCallView: View {
             Button("로그인하러 가기") { authManager.signOut() }
         } message: {
             Text("고백은 결과가 남는 일이라 계정이 필요해요.\n로그인하면 지금 이 자리에서 이어서 할 수 있어요.")
+        }
+        .alert("특별행동 영구 해금", isPresented: Binding(
+            get: { pendingActionPurchase != nil },
+            set: { if !$0 { pendingActionPurchase = nil } }
+        )) {
+            Button("취소", role: .cancel) { pendingActionPurchase = nil }
+            Button(purchasingAction ? "처리 중…" : "해금하기") {
+                purchasePendingAction()
+            }
+        } message: {
+            Text("\(pendingActionPurchase?.creditPrice ?? 0) 크레딧을 사용해요. 한 번 해금하면 다시 차감되지 않아요.")
+        }
+        .alert("특별행동 안내", isPresented: Binding(
+            get: { actionAccessMessage != nil },
+            set: { if !$0 { actionAccessMessage = nil } }
+        )) {
+            Button("확인", role: .cancel) { actionAccessMessage = nil }
+        } message: {
+            Text(actionAccessMessage ?? "")
         }
         .alert("오류", isPresented: Binding(
             get: { errorMessage != nil },
@@ -1479,7 +1501,7 @@ struct VideoCallView: View {
                         ) {
                             ForEach(categoryActions) { action in
                                 Button {
-                                    playActionAfterClosingSheet(action)
+                                    handleActionTap(action)
                                 } label: {
                                     actionCard(action)
                                 }
@@ -1522,6 +1544,63 @@ struct VideoCallView: View {
         showActions = false
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             triggerAction(action)
+        }
+    }
+
+    private func handleActionTap(_ action: CallAction) {
+        if action.locked != true, action.videoURL != nil {
+            playActionAfterClosingSheet(action)
+            return
+        }
+        showActions = false
+        switch action.lockReason {
+        case "identity_verification_required":
+            actionAccessMessage = TokenStore.isGuest
+                ? "성인 특별행동은 로그인하고 본인인증한 뒤 이용할 수 있어요."
+                : "성인 특별행동을 보려면 웹의 MY > 본인인증에서 연령을 확인해 주세요."
+        case "adult_required":
+            actionAccessMessage = "미성년 회원은 성인 특별행동을 이용할 수 없습니다."
+        case "purchase_required":
+            pendingActionPurchase = action
+        default:
+            actionAccessMessage = "이 특별행동을 지금 열 수 없습니다. 잠시 후 다시 시도해 주세요."
+        }
+    }
+
+    private func purchasePendingAction() {
+        guard !purchasingAction, let action = pendingActionPurchase,
+              let cid = Int(character.id) else { return }
+        purchasingAction = true
+        Task {
+            defer { purchasingAction = false }
+            do {
+                let purchased = try await CallActionAPI.purchase(
+                    characterID: cid, action: action
+                )
+                let unlocked = action.unlocked(with: purchased.url)
+                if let index = actions.firstIndex(where: { $0.assetRef == action.assetRef }) {
+                    actions[index] = unlocked
+                }
+                pendingActionPurchase = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    triggerAction(unlocked)
+                }
+            } catch let error as CallActionAPIError {
+                pendingActionPurchase = nil
+                switch error.code {
+                case "IDENTITY_VERIFICATION_REQUIRED":
+                    actionAccessMessage = "성인 특별행동을 보려면 먼저 본인인증이 필요해요."
+                case "ADULT_REQUIRED":
+                    actionAccessMessage = "미성년 회원은 성인 특별행동을 이용할 수 없습니다."
+                case "INSUFFICIENT_CREDIT":
+                    actionAccessMessage = "크레딧이 부족해요. MY에서 충전한 뒤 다시 시도해 주세요."
+                default:
+                    actionAccessMessage = error.localizedDescription
+                }
+            } catch {
+                pendingActionPurchase = nil
+                actionAccessMessage = "특별행동을 해금하지 못했습니다. 잠시 후 다시 시도해 주세요."
+            }
         }
     }
 
@@ -1634,7 +1713,7 @@ struct VideoCallView: View {
 
     // 서버 app_config(price.call_action_cost)가 원본. 행동별 차등이 필요해지면 키를 늘린다.
     private func priceFor(_ action: CallAction) -> Int {
-        PricingConfig.value("call_action_cost")
+        action.creditPrice ?? PricingConfig.value("call_action_cost")
     }
 
     /// 재도전 — 턴과 고백 기록을 비우고 새 통화 세션으로 처음부터 다시 한다.

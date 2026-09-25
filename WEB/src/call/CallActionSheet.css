@@ -77,6 +77,14 @@
   background: rgba(0, 0, 0, 0.18);
 }
 
+.action-card__preview > .ms {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  color: rgba(255, 255, 255, 0.82);
+  transform: translate(-50%, -50%);
+}
+
 .action-card__badges {
   position: absolute;
   top: 8px;

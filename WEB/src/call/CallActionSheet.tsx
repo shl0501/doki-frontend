@@ -7,16 +7,14 @@ import {
   callActionCategory,
   type CallActionCategory,
 } from '../domain/callActionCategory'
-import { usePrice } from '../stores/remoteConfigStore'
 import { useLocale } from '../i18n/LocaleProvider'
 import './CallActionSheet.css'
 
 /**
  * 행동 시트. iOS `VideoCallView.actionSheet` 대응.
  *
- * 카드는 **모자이크(블러) 처리된 미리보기 + 무료/가격·성인 배지**다 — 해금 UI 의 자리이고,
- * 지금은 눌러도 크레딧이 빠지지 않는다. 유료 가격은 서버 app_config(price.call_action_cost) 단일값이다
- * (iOS priceFor) — 행동별 차등이 필요해지면 키를 늘린다. 없으면 0.
+ * 카드는 **모자이크(블러) 처리된 미리보기 + 무료/가격·성인 배지**다. 잠긴 영상은
+ * 서버가 원본 URL을 주지 않으므로 플레이어 대신 잠금 배경만 그린다.
  *
  * 미리보기는 `<video muted autoplay loop>` 를 블러로 덮는다. 카드가 17개까지 가는
  * 캐릭터가 있어서, 시트가 열려 있을 때만 마운트한다(Sheet 가 닫히면 통째로 사라진다).
@@ -30,7 +28,6 @@ interface CallActionSheetProps {
 
 export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSheetProps) {
   const { t } = useLocale()
-  const price = usePrice('call_action_cost')
   const firstCategory = actions[0] ? callActionCategory(actions[0]) : 'aegyo'
   const [categorySelection, setCategorySelection] = useState<CallActionCategory | null>(null)
   const selectedCategory = categorySelection ?? firstCategory
@@ -100,13 +97,14 @@ export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSh
                     return (
                       <button key={action.id} type="button" className="action-card" onClick={() => pick(action)}>
                         <span className="action-card__preview">
-                          <video src={action.url} muted playsInline preload="metadata" />
+                          {action.url && <video src={action.url} muted playsInline preload="metadata" />}
                           <span className="action-card__mask" />
+                          {action.locked && <Icon name="lock" size={22} />}
                           <span className="action-card__badges">
                             {adult && <span className="action-card__adult">19+</span>}
                             <span className={`action-card__price${paid ? ' is-paid' : ''}`}>
                               {paid && <Icon name="diamond" size={9} filled bold />}
-                              {paid ? price : '무료'}
+                              {paid ? (action.credit_price ?? '—') : '무료'}
                             </span>
                           </span>
                         </span>
