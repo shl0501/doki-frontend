@@ -12,7 +12,7 @@ export interface CallActionCategoryOption {
 export const CALL_ACTION_CATEGORIES: readonly CallActionCategoryOption[] = [
   { id: 'aegyo', title: '애교', description: '가볍고 귀여운 반응을 볼 수 있어요.' },
   { id: 'touch', title: '터치', description: '화면 가까이 다가오는 상호작용이에요.' },
-  { id: 'allure', title: '유혹', description: '분위기가 조금 더 가까워지는 순간이에요.' },
+  { id: 'allure', title: '섹시', description: '분위기가 조금 더 가까워지는 순간이에요.' },
   { id: 'private', title: '프라이빗', description: '관계가 깊어지면 새로운 행동이 열려요.' },
 ]
 
@@ -37,6 +37,7 @@ function categoryFromServer(value: string | null | undefined): CallActionCategor
     case 'interactive':
       return 'touch'
     case 'allure':
+    case 'sexy':
     case 'flirt':
     case 'seductive':
       return 'allure'
@@ -72,9 +73,9 @@ export function callActionClipKey(action: Pick<CallAction, 'clip_key' | 'url'>):
 
 /** 서버 지정값이 정본이고, 구버전 응답만 현재 클립 카탈로그로 폴백한다. */
 export function callActionCategory(
-  action: Pick<CallAction, 'category' | 'clip_key' | 'url'>,
+  action: Pick<CallAction, 'category' | 'action_category' | 'clip_key' | 'url'>,
 ): CallActionCategory {
-  const serverCategory = categoryFromServer(action.category)
+  const serverCategory = categoryFromServer(action.action_category ?? action.category)
   if (serverCategory) return serverCategory
 
   const key = callActionClipKey(action)
