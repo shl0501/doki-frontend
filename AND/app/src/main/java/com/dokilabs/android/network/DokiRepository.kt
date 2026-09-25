@@ -98,8 +98,14 @@ class DokiRepository(
     private val client: DokiApiClient = DokiApiClient(tokenProvider = { DokiSession.accessToken }),
 ) {
     private fun localizedTermsPath(): String {
-        val locale = URLEncoder.encode(Locale.getDefault().toLanguageTag(), Charsets.UTF_8.name())
+        val locale = URLEncoder.encode(selectedTermsLocale(), Charsets.UTF_8.name())
         return "/api/v1/terms?locale=$locale&jurisdiction=GLOBAL"
+    }
+
+    private fun selectedTermsLocale(): String = when (Locale.getDefault().language) {
+        "ko" -> "ko-KR"
+        "ja" -> "ja-JP"
+        else -> "en-US"
     }
     suspend fun loadHome(): DokiHomeData = withContext(Dispatchers.IO) {
         var connected = false
@@ -466,7 +472,10 @@ class DokiRepository(
 
     suspend fun loadTerms(): List<TermsDocument> = withContext(Dispatchers.IO) {
         runApi("terms") {
-            val rows = JSONObject(client.get(localizedTermsPath())).optJSONArray("documents").orEmpty()
+            val response = JSONObject(client.get(localizedTermsPath()))
+            // 요청 언어 문서가 없을 때 내려오는 한국어 폴백을 영문 약관으로 표시하지 않는다.
+            if (response.optString("locale") != selectedTermsLocale()) return@runApi emptyList()
+            val rows = response.optJSONArray("documents").orEmpty()
             (0 until rows.length()).mapNotNull { index ->
                 val row = rows.optJSONObject(index) ?: return@mapNotNull null
                 TermsDocument(

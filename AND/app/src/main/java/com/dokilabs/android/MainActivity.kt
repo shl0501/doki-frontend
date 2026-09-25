@@ -4133,7 +4133,7 @@ private fun SettingsDetailScreen(
             title = { Text(t("언어", "Language")) },
             text = {
                 Column {
-                    listOf("ko-KR" to "한국어", "en-US" to "English").forEach { (code, label) ->
+                    listOf("ko-KR" to "한국어", "en-US" to "English", "ja-JP" to "日本語").forEach { (code, label) ->
                         Text(label, modifier = Modifier.fillMaxWidth().clickable {
                             preferredLocale = code
                             LocaleStore.set(context, code)
@@ -4155,7 +4155,7 @@ private fun SettingsDetailScreen(
     ) {
         item { TopBar(t("설정", "Settings"), onBack) }
         item { SettingsGroupTitle(t("알림 및 계정", "Notifications & account")) }
-        item { SettingsRow(Icons.Default.Settings, t("언어", "Language"), if (preferredLocale == "ko-KR") "한국어" else "English", { showLanguagePicker = true }) }
+        item { SettingsRow(Icons.Default.Settings, t("언어", "Language"), when (preferredLocale) { "ko-KR" -> "한국어"; "ja-JP" -> "日本語"; else -> "English" }, { showLanguagePicker = true }) }
         item { SettingsRow(Icons.Default.Notifications, t("알림 설정", "Notification settings"), t("마케팅 수신, 푸시 알림 관리", "Marketing and push notifications"), onOpenNotifications) }
         item { SettingsRow(Icons.Default.Person, t("계정 설정", "Account settings"), t("프로필 수정, 로그아웃, 회원 탈퇴", "Profile, sign out, and delete account"), onOpenAccount) }
         item { SettingsRow(Icons.Default.Policy, t("개인정보 보호", "Privacy"), t("개인정보처리방침 확인", "View the privacy policy"), onOpenPolicies) }
@@ -4510,7 +4510,10 @@ private fun ProfileSetupScreen(
     repository: DokiRepository,
     onDone: () -> Unit,
 ) {
-    fun t(ko: String, en: String) = LocaleStore.text(ko, en)
+    val context = LocalContext.current
+    val activity = context as? Activity
+    var preferredLocale by remember { mutableStateOf(LocaleStore.get(context)) }
+    fun t(ko: String, en: String) = LocaleStore.text(preferredLocale, ko, en)
     var nickname by remember { mutableStateOf("") }
     // 기본값을 스크롤이 적은 자리(2000년)에 둔다. 오늘 날짜에서 시작하면 다들 한참 돌린다.
     var birthDate by remember { mutableStateOf("2000-01-01") }
@@ -4527,9 +4530,17 @@ private fun ProfileSetupScreen(
         if (name.isEmpty() || isSubmitting) return
         isSubmitting = true
         scope.launch {
-            val ok = runCatching { repository.updateMemberProfile(name, birthDate, gender) }
+            val ok = runCatching {
+                check(repository.updatePreferredLocale(preferredLocale)) { "language preference could not be saved" }
+                repository.updateMemberProfile(name, birthDate, gender)
+            }
             isSubmitting = false
-            if (ok.isSuccess) onDone()
+            if (ok.isSuccess) {
+                LocaleStore.set(context, preferredLocale)
+                onDone()
+                // Compose의 문자열과 OS locale 환경도 선택한 언어로 즉시 맞춘다.
+                activity?.recreate()
+            }
             // 서버 검증(만 18세 등)에 걸리면 그대로 띄운다. 메시지를 못 읽으면 일반 문구.
             else errorMessage = ok.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
                 ?: t("잠시 후 다시 시도해 주세요.", "Please try again shortly.")
@@ -4600,6 +4611,31 @@ private fun ProfileSetupScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(title, color = if (on) Color.White else DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(t("사용 언어", "Language"), color = DokiColors.SecondaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(t("앱에서 사용할 언어를 선택해 주세요", "Choose the language you want to use"), color = DokiColors.SecondaryText, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("ko-KR" to "한국어", "en-US" to "English", "ja-JP" to "日本語").forEach { (code, label) ->
+                        val selected = preferredLocale == code
+                        Row(
+                            Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) DokiColors.AccentBlue.copy(alpha = 0.1f) else DokiColors.Surface)
+                                .border(1.dp, if (selected) DokiColors.AccentBlue else DokiColors.Border, RoundedCornerShape(14.dp))
+                                .clickable(enabled = !isSubmitting) { preferredLocale = code }
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(label, color = if (selected) DokiColors.AccentBlue else DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.weight(1f))
+                            if (selected) Icon(Icons.Default.Check, null, tint = DokiColors.AccentBlue, modifier = Modifier.size(15.dp))
                         }
                     }
                 }
@@ -5048,6 +5084,28 @@ private fun AppInfoScreen(repository: DokiRepository, onBack: () -> Unit) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     var companyInfo by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { companyInfo = repository.loadAppConfig()["company_info"].orEmpty() }
+    val locale = LocaleStore.get(LocalContext.current)
+    val displayedCompanyInfo = companyInfo.takeIf { it.isNotBlank() }?.let { source ->
+        if (locale == "ko-KR") source else {
+            val labels = if (locale == "ja-JP") mapOf(
+                "상호" to "事業者名", "상호명" to "事業者名", "대표자" to "代表者", "대표자명" to "代表者",
+                "사업자등록번호" to "事業者登録番号", "통신판매업 신고번호" to "通信販売業届出番号",
+                "사업장 주소" to "事業所所在地", "전화" to "電話", "대표전화번호" to "代表電話番号", "고객지원" to "サポート",
+            ) else mapOf(
+                "상호" to "Business name", "상호명" to "Business name", "대표자" to "Representative", "대표자명" to "Representative",
+                "사업자등록번호" to "Business registration no.", "통신판매업 신고번호" to "Mail-order business registration no.",
+                "사업장 주소" to "Business address", "전화" to "Phone", "대표전화번호" to "Phone", "고객지원" to "Support",
+            )
+            source.lineSequence().joinToString("\n") { line ->
+                val separator = line.indexOf(':')
+                if (separator < 0) line else "${labels[line.take(separator).trim()] ?: line.take(separator).trim()}:${line.drop(separator + 1)}"
+            }
+        }
+    } ?: when (locale) {
+        "ko-KR" -> "상호명: 도키랩스\n대표자명: 이상현\n사업자등록번호: 459-10-03154\n사업장 주소: 서울시 노원구 월계동 500-17\n고객지원: owner@example.com"
+        "ja-JP" -> "事業者名: 도키랩스\n代表者: 이상현\n事業者登録番号: 459-10-03154\n事業所所在地: 서울시 노원구 월계동 500-17\nサポート: owner@example.com"
+        else -> "Business name: 도키랩스\nRepresentative: 이상현\nBusiness registration no.: 459-10-03154\nBusiness address: 서울시 노원구 월계동 500-17\nSupport: owner@example.com"
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding().background(DokiColors.Background)) {
         TopBar(t("앱 정보", "App information"), onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -5059,10 +5117,8 @@ private fun AppInfoScreen(repository: DokiRepository, onBack: () -> Unit) {
                     Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = DokiColors.SecondaryText, fontSize = 14.sp)
                 }
             }
-            if (companyInfo.isNotBlank()) {
-                SettingsGroupTitle(t("사업자 정보", "Business information"))
-                Text(companyInfo, color = DokiColors.PrimaryText, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DokiColors.Surface).border(1.dp, DokiColors.Border, RoundedCornerShape(16.dp)).padding(16.dp))
-            }
+            SettingsGroupTitle(t("사업자 정보", "Business information"))
+            Text(displayedCompanyInfo, color = DokiColors.PrimaryText, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DokiColors.Surface).border(1.dp, DokiColors.Border, RoundedCornerShape(16.dp)).padding(16.dp))
             SettingsGroupTitle(t("오픈소스 라이선스", "Open-source licenses"))
             // 실제로 앱에 들어가는 것만 적는다. 의존성을 더하면 여기도 한 줄 더한다 —
             // 목록이 실물과 어긋나면 고지 자체가 무의미하다.
@@ -5224,6 +5280,7 @@ private fun TermsPoliciesScreen(
      *  고르게 하면, 방금 누른 것을 또 찾아야 한다. */
     initialDocumentKey: String? = null,
 ) {
+    fun t(korean: String, english: String) = LocaleStore.text(korean, english)
     var documents by remember { mutableStateOf<List<TermsDocument>>(emptyList()) }
     var selected by remember { mutableStateOf<TermsDocument?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -5233,7 +5290,7 @@ private fun TermsPoliciesScreen(
         loading = false
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().background(DokiColors.Background)) {
-        TopBar(selected?.title ?: "약관 및 정책") { if (selected != null) selected = null else onBack() }
+        TopBar(selected?.title ?: t("약관 및 정책", "Terms & policies")) { if (selected != null) selected = null else onBack() }
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = DokiColors.AccentBlue) }
             selected != null -> Text(
@@ -5243,13 +5300,17 @@ private fun TermsPoliciesScreen(
                 lineHeight = 21.sp,
                 modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
             )
-            documents.isEmpty() -> EmptyStateContent("약관을 불러오지 못했습니다", "네트워크 연결 후 다시 시도해 주세요.", Modifier.fillMaxSize())
+            documents.isEmpty() -> EmptyStateContent(
+                t("약관을 불러오지 못했습니다", "Could not load the terms"),
+                t("네트워크 연결 후 다시 시도해 주세요.", "Check your connection and try again."),
+                Modifier.fillMaxSize(),
+            )
             else -> LazyColumn(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(documents, key = { it.key }) { document ->
-                    SettingsRow(Icons.Default.Policy, document.title, "버전 ${document.version}") { selected = document }
+                    SettingsRow(Icons.Default.Policy, document.title, t("버전 ${document.version}", "Version ${document.version}")) { selected = document }
                 }
             }
         }
@@ -6415,7 +6476,8 @@ private fun VideoCallScreen(
     onResultClose: (relationshipStage: Int) -> Unit,
 ) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
-    val isKorean = LocaleStore.get(LocalContext.current) == "ko-KR"
+    val callLocale = LocaleStore.get(LocalContext.current)
+    val isKorean = callLocale == "ko-KR"
     /*
      * 통화 화면. iOS `VideoCallView.swift` 의 배치를 그대로 옮겼다.
      *
@@ -6449,6 +6511,8 @@ private fun VideoCallScreen(
     var wornStage by remember { mutableStateOf<Int?>(null) }
     var confirmEnd by remember { mutableStateOf(false) }
     var confirmConfess by remember { mutableStateOf(false) }
+    var showWrapUpConfirm by remember { mutableStateOf(false) }
+    var wrapUpPromptShown by remember { mutableStateOf(false) }
     var didConfess by remember { mutableStateOf(false) }
     /** 이 판의 id. 없으면 끝낼 때 정산할 데가 없다. */
     var callId by remember { mutableStateOf<Int?>(null) }
@@ -6488,6 +6552,17 @@ private fun VideoCallScreen(
         if (affinityDelta == null) return@LaunchedEffect
         delay(1600)
         affinityDelta = null
+    }
+
+    // 마지막 답변이 화면에 도착한 뒤 읽을 시간을 주고 결과로 안내한다.
+    // 턴을 모두 쓴 뒤에는 더 대화할 수 없으므로 닫기/대기 선택지는 두지 않는다.
+    LaunchedEffect(turnsExhausted, isSending, callLog.size) {
+        if (!turnsExhausted || isSending || wrapUpPromptShown || didConfess || outcome != null) return@LaunchedEffect
+        delay(5000)
+        if (turnsExhausted && !isSending && !didConfess && outcome == null) {
+            wrapUpPromptShown = true
+            showWrapUpConfirm = true
+        }
     }
 
     /*
@@ -6639,6 +6714,25 @@ private fun VideoCallScreen(
                 }
             },
             dismissButton = { OutlinedButton(onClick = { confirmConfess = false }) { Text(t("조금 더", "Not yet")) } },
+        )
+    }
+    if (showWrapUpConfirm) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(when (callLocale) { "ko-KR" -> "${DokiConfig.MAX_CALL_TURNS}번의 대화를 모두 썼어요"; "ja-JP" -> "${DokiConfig.MAX_CALL_TURNS}回の会話をすべて使いました"; else -> "All ${DokiConfig.MAX_CALL_TURNS} turns used" }) },
+            text = { Text(when (callLocale) { "ko-KR" -> "이번 통화는 여기까지예요.\n결과를 확인해 주세요."; "ja-JP" -> "今回の通話はここまでです。\n結果を確認してください。"; else -> "This call ends here.\nView your result to continue." }) },
+            confirmButton = {
+                Button(onClick = {
+                    showWrapUpConfirm = false
+                    finishing = true
+                    callScope.launch {
+                        val id = callId
+                        outcome = if (id != null) repository.endCall(id, missionCleared = false) else null
+                        if (outcome == null) outcome = CallOutcome(false, stage?.index ?: 0, null, null)
+                        finishing = false
+                    }
+                }) { Text(t("결과 보기", "View result")) }
+            },
         )
     }
     if (showActions) {

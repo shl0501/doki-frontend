@@ -11,7 +11,7 @@ import './ProfileSetupPage.css'
  * AuthGate 가 라우트 대신 제자리에 렌더한다(`needsProfileSetup`). 저장 성공 시 `applyProfile` 로 게이트가 닫힌다.
  */
 export default function ProfileSetupPage() {
-  const { locale, t } = useLocale()
+  const { locale, setLocale, t } = useLocale()
   const applyProfile = useAuthStore((state) => state.applyProfile)
 
   const [value, setValue] = useState<ProfileFormValue>({
@@ -34,6 +34,9 @@ export default function ProfileSetupPage() {
     }
     setIsSubmitting(true)
     try {
+      // 가입할 때 고른 언어가 이 브라우저에만 남지 않도록 계정에도 먼저 저장한다.
+      // 이후 다른 기기에서 로그인해도 같은 언어로 시작한다.
+      await memberApi.updatePreferences({ preferred_locale: locale })
       const me = await memberApi.updateProfile({
         nickname: name,
         birth_date: value.birthDate,
@@ -60,6 +63,29 @@ export default function ProfileSetupPage() {
       </div>
 
       <ProfileForm value={value} onChange={setValue} disabled={isSubmitting} autoFocusNickname />
+
+      <fieldset className="profile-setup__language" disabled={isSubmitting}>
+        <legend>{t('사용 언어')}</legend>
+        <p>{t('앱에서 사용할 언어를 선택해 주세요')}</p>
+        <div className="profile-setup__language-options">
+          {([
+            ['ko-KR', '한국어'],
+            ['en-US', 'English'],
+            ['ja-JP', '日本語'],
+          ] as const).map(([code, label]) => (
+            <button
+              key={code}
+              type="button"
+              className={locale === code ? 'is-selected' : ''}
+              aria-pressed={locale === code}
+              onClick={() => setLocale(code)}
+            >
+              <span>{label}</span>
+              <span aria-hidden="true">{locale === code ? '✓' : ''}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
 
       <div className="spacer" />
 

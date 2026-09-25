@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { Sheet } from '../../components/Sheet'
-import { ALL_TERMS_DOCUMENTS, type TermsDocumentDef } from '../../domain/termsDocuments'
+import { ALL_TERMS_DOCUMENTS, termsUnavailableBody, type TermsDocumentDef } from '../../domain/termsDocuments'
 import { useTermsStore } from '../../stores/termsStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './SettingsSheets.css'
@@ -16,9 +16,11 @@ interface TermsPolicyListSheetProps {
 }
 
 export function TermsPolicyListSheet({ open, onClose }: TermsPolicyListSheetProps) {
-  const { t } = useLocale()
+  const { locale, t } = useLocale()
   const [presented, setPresented] = useState<TermsDocumentDef | null>(null)
-  const body = useTermsStore((state) => (presented ? state.bodies[presented.id] : undefined))
+  const body = useTermsStore((state) => (
+    state.locale === locale && presented ? state.bodies[presented.id] : undefined
+  ))
 
   const close = () => {
     setPresented(null)
@@ -46,7 +48,7 @@ export function TermsPolicyListSheet({ open, onClose }: TermsPolicyListSheetProp
         </div>
 
         {presented ? (
-          <div className="settings-sheet__doc">{body ?? presented.body}</div>
+          <div className="settings-sheet__doc">{body ?? termsUnavailableBody(presented.id, locale)}</div>
         ) : (
           <div className="settings-sheet__stack">
             {ALL_TERMS_DOCUMENTS.map((document) => (

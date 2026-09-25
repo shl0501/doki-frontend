@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { termsApi } from '../api/termsApi'
-import { TERMS_DOCUMENTS, TERMS_DOC_KEY_MAP, type TermsDocumentId } from '../domain/termsDocuments'
-import { getLocale } from '../i18n/locale'
+import { TERMS_DOCUMENTS, TERMS_DOC_KEY_MAP, termsUnavailableBody, type TermsDocumentId } from '../domain/termsDocuments'
+import { getLocale, type AppLocale } from '../i18n/locale'
 import { useConsentStore } from './consentStore'
 
 /**
@@ -15,9 +15,9 @@ const bodiesKey = (locale: string) => `dokilabs.terms.bodies.${locale}`
 
 type Bodies = Partial<Record<TermsDocumentId, string>>
 
-function readBodies(): Bodies {
+function readBodies(locale: AppLocale): Bodies {
   try {
-    const raw = window.localStorage.getItem(bodiesKey(getLocale()))
+    const raw = window.localStorage.getItem(bodiesKey(locale))
     if (!raw) return {}
     const parsed = JSON.parse(raw) as Record<string, unknown>
     const out: Bodies = {}
@@ -32,6 +32,7 @@ function readBodies(): Bodies {
 }
 
 interface TermsState {
+  locale: AppLocale
   bodies: Bodies
   requiredDocumentsReady: boolean
   /** 캐시 → 번들 순 폴백. */
@@ -40,39 +41,58 @@ interface TermsState {
    * 서버 약관을 받아 캐시를 갱신한다. 실패해도 던지지 않는다 — 폴백이 있으므로 화면이 비지 않는다.
    * 성공 여부를 돌려준다: 동의 화면이 재시도를 판단할 근거다(iOS 035e54b).
    */
-  refresh: () => Promise<boolean>
+  refresh: (locale?: AppLocale) => Promise<boolean>
+  /** UI 언어가 바뀌면 이전 언어 본문을 즉시 버리고 같은 언어 캐시로 전환한다. */
+  activateLocale: (locale: AppLocale) => void
 }
 
-const initialBodies = readBodies()
+const initialLocale = getLocale()
+const initialBodies = readBodies(initialLocale)
 
-/** 진행 중인 조회. RootGate 의 첫 조회와 동의 화면의 조회가 겹치면 한 요청을 같이 기다린다. */
-let inFlight: Promise<boolean> | null = null
+/** 언어별 진행 중인 조회. 언어 전환 전후 요청이 서로의 응답을 가로채지 않는다. */
+const inFlight = new Map<AppLocale, Promise<boolean>>()
 
 export const useTermsStore = create<TermsState>((set, get) => ({
+  locale: initialLocale,
   bodies: initialBodies,
   requiredDocumentsReady: Boolean(initialBodies.termsOfService && initialBodies.privacyConsent),
 
-  body: (id) => get().bodies[id] ?? TERMS_DOCUMENTS[id].body,
+  body: (id) => get().bodies[id] ?? termsUnavailableBody(id, get().locale),
 
-  refresh: () => {
-    if (inFlight) return inFlight
-    inFlight = refreshOnce(set).finally(() => {
-      inFlight = null
+  refresh: (requestedLocale = get().locale) => {
+    const pending = inFlight.get(requestedLocale)
+    if (pending) return pending
+    const request = refreshOnce(set, get, requestedLocale).finally(() => {
+      inFlight.delete(requestedLocale)
     })
-    return inFlight
+    inFlight.set(requestedLocale, request)
+    return request
+  },
+
+  activateLocale: (locale) => {
+    if (locale === get().locale) return
+    const bodies = readBodies(locale)
+    set({
+      locale,
+      bodies,
+      requiredDocumentsReady: Boolean(bodies.termsOfService && bodies.privacyConsent),
+    })
   },
 }))
 
 type SetTerms = (partial: Partial<Pick<TermsState, 'bodies' | 'requiredDocumentsReady'>>) => void
+type GetTerms = () => TermsState
 
-async function refreshOnce(set: SetTerms): Promise<boolean> {
+async function refreshOnce(set: SetTerms, get: GetTerms, requestedLocale: AppLocale): Promise<boolean> {
   let response
   try {
-    response = await termsApi.fetch(getLocale())
+    response = await termsApi.fetch(requestedLocale)
   } catch {
     return false
   }
   if (!response || !Array.isArray(response.documents)) return false
+  // 서버의 한국어 폴백을 선택 언어 문서로 오인해 저장하거나 동의받지 않는다.
+  if (response.locale !== requestedLocale) return false
   const updated: Bodies = {}
   // 구형 통합 문서를 먼저 폴백으로 채운다.
   const legacy = response.documents.find((document) => document.doc_key === 'privacy')
@@ -90,21 +110,24 @@ async function refreshOnce(set: SetTerms): Promise<boolean> {
     }
   }
   try {
-    window.localStorage.setItem(bodiesKey(response.locale || getLocale()), JSON.stringify(updated))
+    window.localStorage.setItem(bodiesKey(requestedLocale), JSON.stringify(updated))
   } catch {
     /* 프라이빗 모드 */
   }
-  set({
-    bodies: updated,
-    requiredDocumentsReady: Boolean(updated.termsOfService && updated.privacyConsent),
-  })
+  // 언어를 바꾸는 동안 이전 요청이 늦게 끝나도 현재 화면을 덮어쓰지 않는다.
+  if (get().locale === requestedLocale) {
+    set({
+      bodies: updated,
+      requiredDocumentsReady: Boolean(updated.termsOfService && updated.privacyConsent),
+    })
+  }
   if (typeof response.consent_version === 'number') {
     useConsentStore.getState().updateServerConsentVersion(response.consent_version)
   }
-  return true
+  return Boolean(updated.termsOfService && updated.privacyConsent)
 }
 
 /** 렌더에서 본문을 구독할 때. */
 export function useTermsBody(id: TermsDocumentId): string {
-  return useTermsStore((state) => state.bodies[id] ?? TERMS_DOCUMENTS[id].body)
+  return useTermsStore((state) => state.bodies[id] ?? termsUnavailableBody(id, state.locale))
 }

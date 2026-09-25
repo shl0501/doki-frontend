@@ -60,8 +60,13 @@ final class TermsCache {
     static let shared = TermsCache()
 
     private(set) var bodies: [String: String]
+    private(set) var locale: String
 
-    private static let bodiesKey = "dokilabs.terms.bodies"
+    private static let legacyBodiesKey = "dokilabs.terms.bodies"
+
+    private static func bodiesKey(for locale: String) -> String {
+        "dokilabs.terms.bodies.\(locale)"
+    }
 
     /// 서버 doc_key → 앱 TermsDocument 매핑.
     private static let keyMap: [String: [TermsDocument]] = [
@@ -75,7 +80,14 @@ final class TermsCache {
     ]
 
     private init() {
-        bodies = UserDefaults.standard.dictionary(forKey: Self.bodiesKey) as? [String: String] ?? [:]
+        let initialLocale = LocaleStore.preferred
+        locale = initialLocale
+        let defaults = UserDefaults.standard
+        bodies = defaults.dictionary(forKey: Self.bodiesKey(for: initialLocale)) as? [String: String]
+            ?? (initialLocale == "ko-KR"
+                ? defaults.dictionary(forKey: Self.legacyBodiesKey) as? [String: String]
+                : nil)
+            ?? [:]
     }
 
     func body(for document: TermsDocument) -> String {
@@ -92,7 +104,13 @@ final class TermsCache {
     /// 실패해도 조용히 둔다 — 폴백(캐시·번들)이 있으므로 화면이 비지 않는다.
     @discardableResult
     func refresh() async -> Bool {
+        let requestedLocale = LocaleStore.preferred
+        activateLocale(requestedLocale)
         guard let response = try? await TermsAPI.fetch() else { return false }
+        // 서버의 한국어 폴백을 영문 약관으로 오인해 표시하거나 동의받지 않는다.
+        if let responseLocale = response.locale, responseLocale != requestedLocale {
+            return false
+        }
         var updated: [String: String] = [:]
         // 구형 통합 문서를 먼저 폴백으로 채운다.
         if let legacy = response.documents.first(where: { $0.docKey == "privacy" }) {
@@ -108,8 +126,15 @@ final class TermsCache {
             }
         }
         bodies = updated
-        UserDefaults.standard.set(updated, forKey: Self.bodiesKey)
+        UserDefaults.standard.set(updated, forKey: Self.bodiesKey(for: requestedLocale))
         ConsentStore.updateServerConsentVersion(response.consentVersion)
-        return true
+        return requiredDocumentsReady
+    }
+
+    /// 앱 언어를 바꾸는 순간 이전 언어 본문을 지우고 새 언어 캐시로 전환한다.
+    func activateLocale(_ next: String) {
+        guard next != locale else { return }
+        locale = next
+        bodies = UserDefaults.standard.dictionary(forKey: Self.bodiesKey(for: next)) as? [String: String] ?? [:]
     }
 }

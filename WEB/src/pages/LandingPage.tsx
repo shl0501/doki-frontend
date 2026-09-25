@@ -19,6 +19,7 @@ import { useRemoteString } from '../stores/remoteConfigStore'
 import type { TermsDocumentId } from '../domain/termsDocuments'
 import { useLocale } from '../i18n/LocaleProvider'
 import './LandingPage.css'
+import { localizedBusinessInfo } from '../domain/businessInfo'
 
 const HOME_BANNERS = [
   {
@@ -262,6 +263,7 @@ export default function LandingPage() {
   const authStatus = useAuthStore((state) => state.status)
   const continueAsGuest = useAuthStore((state) => state.continueAsGuest)
   const companyInfo = useRemoteString('company_info')
+  const displayedCompanyInfo = localizedBusinessInfo(companyInfo, locale)
 
   const [characters, setCharacters] = useState<ExploreCharacter[]>([])
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -703,7 +705,7 @@ export default function LandingPage() {
                 <button type="button" onClick={() => setPresentedDocument('privacyPolicy')}>{t('개인정보처리방침')}</button>
                 <a href="mailto:owner@example.com">owner@example.com</a>
               </div>
-              {companyInfo && <div className="lp-foot__company">{companyInfo}</div>}
+              <div className="lp-foot__company">{displayedCompanyInfo}</div>
             </div>
           </div>
         </footer>

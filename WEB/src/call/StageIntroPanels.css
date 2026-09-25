@@ -3,24 +3,27 @@
 .intro-panels {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   height: 100%;
   padding: 14px 14px 8px;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
+  touch-action: pan-y;
 }
+
+.intro-panels[data-dragging='true'] { cursor: grabbing; user-select: none; }
 
 .intro-panels::-webkit-scrollbar { display: none; }
 
-/* 채팅처럼 아래에서 시작한다 — 내용이 짧은 동안 위가 비고, 넘치면 평소처럼 스크롤.
- * (justify-content: flex-end 는 overflow 스크롤을 망가뜨려서 margin-top: auto 를 쓴다)
- * 새 메시지가 올 때는 이 리스트 전체가 FLIP 으로 글라이드한다(컴포넌트 참고). */
+/* 처음부터 같은 위쪽 기준선에서 시작한다. 하단 정렬은 내용이 넘치는 순간 기준점이
+ * 바뀌어 첫 드래그에서 목록 전체가 튀므로 사용하지 않는다. */
 .intro-panels__list {
   display: flex;
   flex-direction: column;
   gap: 9px;
-  margin-top: auto;
-  will-change: transform;
+  width: 100%;
 }
 
 /* 카톡 메시지 도착 느낌 — 살짝 아래에서 튀어 올라 자리 잡는다. 길면 "스르륵"이 되므로 짧게. */
@@ -58,10 +61,11 @@
 .intro-panels__mono-bubble {
   margin: 0;
   padding: 9px 12px;
-  border: 1px dashed rgba(255, 255, 255, 0.34);
+  border: 1px dashed color-mix(in srgb, var(--secondary-text) 44%, transparent);
   border-radius: 14px;
   border-bottom-right-radius: 4px;
-  color: rgba(255, 255, 255, 0.86);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  color: var(--primary-text);
   font-size: 14px;
   font-style: italic;
   line-height: 1.62;
@@ -71,7 +75,7 @@
 
 .intro-panels__mono-tail {
   margin-top: 3px;
-  color: rgba(255, 255, 255, 0.42);
+  color: var(--secondary-text);
   font-size: 10px;
   font-style: italic;
 }
@@ -111,7 +115,7 @@
   align-self: center;
   max-width: 88%;
   margin: 8px 0 2px;
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--secondary-text);
   font-size: 11.5px;
   letter-spacing: 0.08em;
   text-align: center;
@@ -122,6 +126,6 @@
   flex: none;
   align-self: center;
   margin: 10px 0 4px;
-  color: rgba(255, 255, 255, 0.4);
+  color: var(--secondary-text);
   font-size: 11px;
 }

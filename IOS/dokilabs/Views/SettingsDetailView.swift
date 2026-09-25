@@ -70,12 +70,17 @@ struct SettingsDetailView: View {
                 Picker("언어", selection: $preferredLocale) {
                     Text("한국어").tag("ko-KR")
                     Text("English").tag("en-US")
+                    Text("日本語").tag("ja-JP")
                 }
                 .pickerStyle(.menu)
                 .onChange(of: preferredLocale) { _, next in
                     LocaleStore.preferred = next
-                    if authManager.isAuthenticated {
-                        Task { try? await MemberAPI.updatePreferences(preferredLocale: next) }
+                    Task {
+                        TermsCache.shared.activateLocale(next)
+                        await TermsCache.shared.refresh()
+                        if authManager.isAuthenticated {
+                            try? await MemberAPI.updatePreferences(preferredLocale: next)
+                        }
                     }
                 }
             }

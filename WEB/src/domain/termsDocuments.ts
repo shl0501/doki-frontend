@@ -1,4 +1,6 @@
 /** 서버 DB의 법적 문서 키와 클라이언트 표시 정의. */
+import type { AppLocale } from '../i18n/locale'
+
 export type TermsDocumentId =
   | 'termsOfService'
   | 'privacyPolicy'
@@ -18,6 +20,39 @@ export interface TermsDocumentDef {
 const unavailable = (title: string) => `최신 ${title}을 불러오지 못했습니다.
 
 네트워크 연결을 확인한 뒤 다시 시도해 주세요. 법적 문서는 서버에서 게시한 최신 버전이 표시되며, 필수 문서를 불러오기 전에는 동의를 완료할 수 없습니다.`
+
+const englishTitles: Record<TermsDocumentId, string> = {
+  termsOfService: 'Terms of Service',
+  privacyPolicy: 'Privacy Policy',
+  privacyConsent: 'Consent to Collection and Use of Personal Information',
+  marketing: 'Consent to Promotional Push Notifications',
+  paymentTerms: 'Payment Service Terms',
+  paymentPrivacyConsent: 'Consent to Collection and Use of Payment Information',
+  paymentThirdParty: 'Consent to Payment-Information Sharing',
+  identityPrivacyConsent: 'Consent to Collection and Use for Identity Verification',
+}
+
+const japaneseTitles: Record<TermsDocumentId, string> = {
+  termsOfService: '利用規約',
+  privacyPolicy: 'プライバシーポリシー',
+  privacyConsent: '個人情報の収集・利用への同意',
+  marketing: '広告・キャンペーン通知の受信同意',
+  paymentTerms: '決済サービス利用規約',
+  paymentPrivacyConsent: '決済情報の収集・利用への同意',
+  paymentThirdParty: '決済情報の第三者提供への同意',
+  identityPrivacyConsent: '本人確認情報の収集・利用への同意',
+}
+
+/** 요청 언어의 게시 문서가 없을 때 다른 언어의 법적 문서를 대신 보여 주지 않는다. */
+export function termsUnavailableBody(id: TermsDocumentId, locale: AppLocale): string {
+  if (locale === 'ko-KR') return TERMS_DOCUMENTS[id].body
+  if (locale === 'ja-JP') return `最新の${japaneseTitles[id]}を読み込めませんでした。
+
+ネットワーク接続を確認して、もう一度お試しください。法的文書にはサーバーで公開された最新版が表示され、選択した言語の必須文書を利用できるまで同意を完了できません。`
+  return `We couldn't load the latest ${englishTitles[id]}.
+
+Check your network connection and try again. Legal documents display the latest version published by the server, and consent cannot be completed until the required documents are available in your selected language.`
+}
 
 export const TERMS_DOCUMENTS: Record<TermsDocumentId, TermsDocumentDef> = {
   termsOfService: {

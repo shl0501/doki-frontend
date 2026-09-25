@@ -1,5 +1,5 @@
 import { Sheet } from './Sheet'
-import { TERMS_DOCUMENTS, type TermsDocumentId } from '../domain/termsDocuments'
+import { TERMS_DOCUMENTS, termsUnavailableBody, type TermsDocumentId } from '../domain/termsDocuments'
 import { useTermsStore } from '../stores/termsStore'
 import { useLocale } from '../i18n/LocaleProvider'
 import './TermsDocumentSheet.css'
@@ -15,8 +15,10 @@ interface TermsDocumentSheetProps {
 }
 
 export function TermsDocumentSheet({ document, onClose }: TermsDocumentSheetProps) {
-  const { t } = useLocale()
-  const body = useTermsStore((state) => (document ? state.bodies[document] : undefined))
+  const { locale, t } = useLocale()
+  const body = useTermsStore((state) => (
+    state.locale === locale && document ? state.bodies[document] : undefined
+  ))
   const def = document ? TERMS_DOCUMENTS[document] : null
   return (
     <Sheet open={def !== null} onClose={onClose} detent="large">
@@ -28,7 +30,7 @@ export function TermsDocumentSheet({ document, onClose }: TermsDocumentSheetProp
               {t('닫기')}
             </button>
           </div>
-          <div className="terms-doc__body">{body ?? def.body}</div>
+          <div className="terms-doc__body">{body ?? termsUnavailableBody(def.id, locale)}</div>
         </div>
       )}
     </Sheet>
