@@ -5,6 +5,31 @@ struct AppInfoView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var companyInfo = ""
 
+    private var displayedCompanyInfo: String {
+        if !companyInfo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return localizedCompanyInfo(companyInfo)
+        }
+        if LocaleStore.preferred == "ko-KR" {
+            return "상호명: 도키랩스\n대표자명: 이상현\n사업자등록번호: 459-10-03154\n사업장 주소: 서울시 노원구 월계동 500-17\n고객지원: owner@example.com"
+        }
+        if LocaleStore.preferred == "ja-JP" {
+            return "事業者名: 도키랩스\n代表者: 이상현\n事業者登録番号: 459-10-03154\n事業所所在地: 서울시 노원구 월계동 500-17\nサポート: owner@example.com"
+        }
+        return "Business name: 도키랩스\nRepresentative: 이상현\nBusiness registration no.: 459-10-03154\nBusiness address: 서울시 노원구 월계동 500-17\nSupport: owner@example.com"
+    }
+
+    private func localizedCompanyInfo(_ source: String) -> String {
+        guard LocaleStore.preferred != "ko-KR" else { return source }
+        let labels: [String: String] = LocaleStore.preferred == "ja-JP"
+            ? ["상호": "事業者名", "상호명": "事業者名", "대표자": "代表者", "대표자명": "代表者", "사업자등록번호": "事業者登録番号", "통신판매업 신고번호": "通信販売業届出番号", "사업장 주소": "事業所所在地", "전화": "電話", "대표전화번호": "代表電話番号", "고객지원": "サポート"]
+            : ["상호": "Business name", "상호명": "Business name", "대표자": "Representative", "대표자명": "Representative", "사업자등록번호": "Business registration no.", "통신판매업 신고번호": "Mail-order business registration no.", "사업장 주소": "Business address", "전화": "Phone", "대표전화번호": "Phone", "고객지원": "Support"]
+        return source.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+            guard let separator = line.firstIndex(of: ":") else { return String(line) }
+            let key = line[..<separator].trimmingCharacters(in: .whitespaces)
+            return "\(labels[key] ?? key):\(line[line.index(after: separator)...])"
+        }.joined(separator: "\n")
+    }
+
     private var version: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "-"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "-"
@@ -29,19 +54,17 @@ struct AppInfoView: View {
                         row("앱 버전", value: version)
                     }
 
-                    if !companyInfo.isEmpty {
-                        section("사업자 정보") {
-                            Text(companyInfo)
-                                .font(.app(13))
-                                .foregroundStyle(AppTheme.primaryText)
-                                .lineSpacing(5)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(16)
-                                .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1)
-                                }
-                        }
+                    section("사업자 정보") {
+                        Text(displayedCompanyInfo)
+                            .font(.app(13))
+                            .foregroundStyle(AppTheme.primaryText)
+                            .lineSpacing(5)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(16)
+                            .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1)
+                            }
                     }
 
                     section("오픈소스 라이선스") {

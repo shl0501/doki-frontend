@@ -3,12 +3,16 @@ import Foundation
 /// 앱 언어 선택값. 번역 리소스는 String Catalog가 읽고, 이 값은 다음 실행에도 유지된다.
 enum LocaleStore {
     static let key = "dokilabs.preferredLocale"
-    static let supported = ["ko-KR", "en-US"]
+    static let supported = ["ko-KR", "en-US", "ja-JP"]
 
     static var preferred: String {
         get {
             if let saved = UserDefaults.standard.string(forKey: key), supported.contains(saved) { return saved }
-            return Locale.current.language.languageCode?.identifier == "ko" ? "ko-KR" : "en-US"
+            switch Locale.current.language.languageCode?.identifier {
+            case "ko": return "ko-KR"
+            case "ja": return "ja-JP"
+            default: return "en-US"
+            }
         }
         set {
             guard supported.contains(newValue) else { return }

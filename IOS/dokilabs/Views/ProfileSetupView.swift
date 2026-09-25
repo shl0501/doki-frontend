@@ -3,6 +3,7 @@ import SwiftUI
 /// 가입 직후 프로필 입력 — 닉네임·생년월일·성별. 약관 동의 다음, 앱 진입 전에 뜬다.
 struct ProfileSetupView: View {
     @Environment(AuthManager.self) private var authManager
+    @AppStorage(LocaleStore.key) private var preferredLocale = LocaleStore.preferred
     @State private var nickname = ""
     // 기본값을 스크롤이 적은 자리(2000년)에 둔다. 오늘 날짜에서 시작하면 다들 한참 돌린다.
     @State private var birthDate = Calendar.current.date(from: DateComponents(year: 2000, month: 1, day: 1)) ?? Date()
@@ -92,6 +93,20 @@ struct ProfileSetupView: View {
                         }
                     }
                 }
+
+                field("사용 언어") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("앱에서 사용할 언어를 선택해 주세요")
+                            .font(.app(12))
+                            .foregroundStyle(AppTheme.secondaryText)
+
+                        HStack(spacing: 8) {
+                            languageButton(code: "ko-KR", title: "한국어")
+                            languageButton(code: "en-US", title: "English")
+                            languageButton(code: "ja-JP", title: "日本語")
+                        }
+                    }
+                }
             }
 
             Spacer()
@@ -135,6 +150,42 @@ struct ProfileSetupView: View {
         }
     }
 
+    private func languageButton(code: String, title: String) -> some View {
+        let selected = preferredLocale == code
+        return Button {
+            preferredLocale = code
+            LocaleStore.preferred = code
+            Task {
+                TermsCache.shared.activateLocale(code)
+                await TermsCache.shared.refresh()
+            }
+        } label: {
+            HStack {
+                Text(title)
+                    .font(.app(14, weight: .semibold))
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                }
+            }
+            .foregroundStyle(selected ? AppTheme.accentBlue : AppTheme.primaryText)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity)
+            .frame(height: 46)
+            .background(
+                selected ? AppTheme.accentBlue.opacity(0.1) : AppTheme.surface,
+                in: RoundedRectangle(cornerRadius: 14)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(selected ? AppTheme.accentBlue : AppTheme.border, lineWidth: 1)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(isSubmitting)
+    }
+
     private func submit() async {
         let name = nickname.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
@@ -150,6 +201,8 @@ struct ProfileSetupView: View {
         defer { isSubmitting = false }
 
         do {
+            // 기기 선택값과 계정 설정을 함께 저장한 뒤 프로필 게이트를 닫는다.
+            try await MemberAPI.updatePreferences(preferredLocale: preferredLocale)
             let me = try await MemberAPI.updateProfile(
                 nickname: name, birthDate: birthDate, gender: gender
             )

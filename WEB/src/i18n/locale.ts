@@ -1,7 +1,9 @@
-export type AppLocale = 'ko-KR' | 'en-US'
+import { japanese } from './locale.ja'
+
+export type AppLocale = 'ko-KR' | 'en-US' | 'ja-JP'
 
 const KEY = 'dokilabs.locale'
-const supported: AppLocale[] = ['ko-KR', 'en-US']
+const supported: AppLocale[] = ['ko-KR', 'en-US', 'ja-JP']
 
 /** 새 UI는 문장 자체 대신 안정적인 의미 키를 쓴다. 기존 한국어 키는 순차 이전 중이다. */
 const korean: Record<string, string> = {
@@ -15,7 +17,10 @@ const korean: Record<string, string> = {
 export function detectLocale(): AppLocale {
   const saved = window.localStorage.getItem(KEY) as AppLocale | null
   if (saved && supported.includes(saved)) return saved
-  return navigator.language.toLowerCase().startsWith('ko') ? 'ko-KR' : 'en-US'
+  const language = navigator.language.toLowerCase()
+  if (language.startsWith('ko')) return 'ko-KR'
+  if (language.startsWith('ja')) return 'ja-JP'
+  return 'en-US'
 }
 
 export function setLocale(locale: AppLocale): void {
@@ -25,7 +30,9 @@ export function setLocale(locale: AppLocale): void {
 }
 
 export function localeLabel(locale: AppLocale): string {
-  return locale === 'ko-KR' ? '한국어' : 'English'
+  if (locale === 'ko-KR') return '한국어'
+  if (locale === 'ja-JP') return '日本語'
+  return 'English'
 }
 
 export function getLocale(): AppLocale {
@@ -41,6 +48,8 @@ const english: Record<string, string> = {
   '화면': 'Display',
   '언어': 'Language',
   '앱에서 사용할 언어': 'Language used in the app',
+  '사용 언어': 'Language',
+  '앱에서 사용할 언어를 선택해 주세요': 'Choose the language you want to use',
   '둘러보기': 'Discover',
   '마음이 이어지는 AI 캐릭터 대화': 'AI characters you can truly connect with',
   '로그인하고 시작하기': 'Sign in to get started',
@@ -457,6 +466,7 @@ const english: Record<string, string> = {
   '결제 서비스 이용약관': 'Payment service terms',
   '결제 개인정보 수집·이용 동의': 'Payment personal information collection and use consent',
   '결제 개인정보 제3자 제공 동의': 'Payment personal information third-party sharing consent',
+  '본인확인 개인정보 수집·이용 동의': 'Identity verification personal information consent',
   '개인정보 수집 및 이용 동의': 'Consent to collect and use personal information',
   '개인정보 제3자 제공 동의': 'Consent to third-party sharing of personal information',
   '상품·제공 안내': 'Product and delivery information',
@@ -606,5 +616,6 @@ const english: Record<string, string> = {
 
 export function translate(locale: AppLocale, key: string): string {
   if (locale === 'ko-KR') return korean[key] ?? key
+  if (locale === 'ja-JP') return japanese[key] ?? english[key] ?? key
   return english[key] ?? key
 }

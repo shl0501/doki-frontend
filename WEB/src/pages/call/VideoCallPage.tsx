@@ -240,7 +240,7 @@ export default function VideoCallPage() {
   /**
    * 마지막 턴의 답까지 **듣고 나면** 결과를 볼지 묻는다 — iOS `finishIfTurnsExhausted`(9ebcb96).
    * 자막이 다 흐른 뒤 5초 → "10번의 대화를 모두 썼어요" 팝업 → [결과 보기]를 눌러야 정산으로 간다.
-   * 저절로 넘어가면 마지막 대사를 곱씹을 틈도, 막판에 고백할 틈도 사용자가 정할 수 없다.
+   * 마지막 대사를 읽을 시간은 5초로 보장하고, 팝업이 뜬 뒤에는 결과 흐름만 남긴다.
    */
   const onReplyLanded = useCallback(() => {
     if (resultRef.current !== null || finishing.current || wrappingUpRef.current || didConfessRef.current) return
@@ -1065,7 +1065,11 @@ export default function VideoCallPage() {
             disabled={turnsExhausted || callState !== 'ready' || isFinishing || didConfess}
             placeholder={
               turnsExhausted
-                ? (locale === 'ko-KR' ? maxTurns + '턴을 모두 썼어요' : `All ${maxTurns} turns used`)
+                ? (locale === 'ko-KR'
+                    ? maxTurns + '턴을 모두 썼어요'
+                    : locale === 'ja-JP'
+                      ? `${maxTurns}回の会話をすべて使いました`
+                      : `All ${maxTurns} turns used`)
                 : callState !== 'ready'
                   ? t('통화가 연결되면 메시지를 보낼 수 있어요')
                   : t(turn.isOpening ? '첫 마디를 듣는 중...' : '하고 싶은 말을 입력해보세요')
@@ -1122,10 +1126,9 @@ export default function VideoCallPage() {
       />
       <ConfirmDialog
         open={showWrapUpConfirm}
-        title={locale === 'ko-KR' ? `${maxTurns}번의 대화를 모두 썼어요` : `All ${maxTurns} turns used`}
-        message={locale === 'ko-KR' ? '이번 통화는 여기까지예요.\n결과를 보기 전에, 마지막으로 고백할 수도 있어요.' : 'This call ends here.\nYou can still confess before viewing the result.'}
+        title={locale === 'ko-KR' ? `${maxTurns}번의 대화를 모두 썼어요` : locale === 'ja-JP' ? `${maxTurns}回の会話をすべて使いました` : `All ${maxTurns} turns used`}
+        message={locale === 'ko-KR' ? '이번 통화는 여기까지예요.\n결과를 확인해 주세요.' : locale === 'ja-JP' ? '今回の通話はここまでです。\n結果を確認してください。' : 'This call ends here.\nView your result to continue.'}
         actions={[
-          { label: t('잠깐만요'), cancel: true, onClick: () => setShowWrapUpConfirm(false) },
           { label: t('결과 보기'), onClick: confirmWrapUp },
         ]}
       />

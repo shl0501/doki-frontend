@@ -58,6 +58,7 @@ function ScreenFallback() {
 function RootGate({ children }: { children: React.ReactNode }) {
   const refreshConfig = useRemoteConfigStore((state) => state.refresh)
   const refreshTerms = useTermsStore((state) => state.refresh)
+  const activateTermsLocale = useTermsStore((state) => state.activateLocale)
   const bootstrap = useAuthStore((state) => state.bootstrap)
   const minVersion = useRemoteConfigStore((state) => state.values['web.min_version'] ?? '')
   const [configLoaded, setConfigLoaded] = useState(false)
@@ -73,13 +74,18 @@ function RootGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false
-    void Promise.all([refreshConfig(), refreshTerms()]).finally(() => {
+    void refreshConfig().finally(() => {
       if (!cancelled) setConfigLoaded(true)
     })
     return () => {
       cancelled = true
     }
-  }, [refreshConfig, refreshTerms])
+  }, [refreshConfig])
+
+  useEffect(() => {
+    activateTermsLocale(locale)
+    void refreshTerms(locale)
+  }, [activateTermsLocale, locale, refreshTerms])
 
   useEffect(() => {
     if (status !== 'member' || memberId === null) return

@@ -19,7 +19,7 @@ export default function StageIntroPreviewPage() {
   const meta = SAMPLE_META[key]
 
   return (
-    <div className="sip-preview">
+    <div className="sip-preview" data-theme="dark">
       <header className="sip-preview__bar">
         <strong>스테이지 인트로 · 웹툰 렌더러</strong>
         <span>실제 앱 컴포넌트 미리보기 — 내리는 동작마다 패널이 툭툭 나타난다</span>
