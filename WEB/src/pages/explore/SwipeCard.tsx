@@ -1,6 +1,6 @@
 import { AutoPlayVideo } from '../../components/AutoPlayVideo'
 import type { ExploreCharacter } from '../../api/types'
-import { pickVariant } from '../../domain/mediaVariants'
+import { pickExploreVariant } from '../../domain/mediaVariants'
 
 /**
  * 스와이프 카드 한 장의 **배경만** 그린다(순수 표현 컴포넌트).
@@ -20,7 +20,7 @@ interface SwipeCardProps {
 }
 
 export function SwipeCard({ character, isFront, style, onTransitionEnd }: SwipeCardProps) {
-  const src = pickVariant(character.variants, character.profile_video_url)
+  const src = pickExploreVariant(character.variants, character.profile_video_url)
 
   return (
     <div className="swipe-card" style={style} onTransitionEnd={onTransitionEnd}>
@@ -31,9 +31,9 @@ export function SwipeCard({ character, isFront, style, onTransitionEnd }: SwipeC
           loop
           muted
           poster={character.profile_photo_url}
-          // 다음 카드가 앞 카드로 올라오는 순간 바로 첫 프레임을 그릴 수 있게 한다.
-          // 덱에는 두 장만 마운트하므로 auto로 두어도 동시 영상 수는 늘지 않는다.
-          preload="auto"
+          // 느린 회선에서는 뒤 카드까지 auto 로 받으면 현재 영상과 대역폭을 다툰다.
+          // 포스터는 즉시 보이고, 실제 영상은 앞 카드만 우선 다운로드한다.
+          preload={isFront ? 'auto' : 'none'}
         />
       ) : character.profile_photo_url ? (
         <img src={character.profile_photo_url} alt="" />

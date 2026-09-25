@@ -27,7 +27,9 @@ const KNOWN_TYPES = new Set(['MONOLOGUE', 'PHOTO', 'TRANSITION'])
 export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPanelsProps) {
   const { t } = useLocale()
   const known = panels.filter((panel) => KNOWN_TYPES.has(panel.type))
-  const [shown, setShown] = useState(0)
+  // 첫 프레임부터 첫 말풍선 하나를 우측 하단에 둔다. 0개로 시작했다가 타이머로
+  // 넣으면 빈/좌상단 레이아웃이 먼저 그려진 뒤 위치가 튀는 것처럼 보인다.
+  const [shown, setShown] = useState(() => Math.min(1, known.length))
   const scroller = useRef<HTMLDivElement>(null)
   const mouseDragY = useRef<number | null>(null)
   const dragScroll = useDragScroll<HTMLDivElement>('y')
@@ -40,14 +42,6 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
   const done = shown >= known.length
 
   useEffect(() => { onProgress?.(done) }, [done, onProgress])
-
-  // 첫 패널 하나만 도착시킨다. 두 개를 타이머로 연달아 넣으면 사용자가 읽거나
-  // 드래그하는 도중 목록 기준점이 바뀌어 화면이 튀는 것처럼 보인다.
-  useEffect(() => {
-    const total = panels.filter((panel) => KNOWN_TYPES.has(panel.type)).length
-    const first = setTimeout(() => setShown((count) => Math.max(count, Math.min(1, total))), 300)
-    return () => { clearTimeout(first) }
-  }, [panels])
 
   // 사진은 열리는 순간 전부 미리 받는다(단계당 몇 장 안 된다) — 패널이 "툭" 뜰 때
   // 이미 그려져 있어야 한다. lazy 는 스크롤 컨테이너 안에서 로드를 시작하지 않아 금지.
@@ -94,7 +88,7 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
   const [prevPanels, setPrevPanels] = useState(panels)
   if (prevPanels !== panels) {
     setPrevPanels(panels)
-    setShown(0)
+    setShown(Math.min(1, panels.filter((panel) => KNOWN_TYPES.has(panel.type)).length))
   }
 
   const finishMouseDrag = (event: ReactPointerEvent<HTMLDivElement>) => {

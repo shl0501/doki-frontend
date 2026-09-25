@@ -6633,6 +6633,7 @@ private fun VideoCallScreen(
              * 만들지 않고 WebRTC 로 바로 흘리므로, 회선이 죽어 있는데 넘기면 소리가 안 난다.
              */
             val ttsId = voice.clientId.takeIf { voice.isConnected }
+            val replyParts = mutableListOf<String>()
             val streamed = repository.streamChatTurn(
                 characterId = character.id,
                 message = text,
@@ -6643,6 +6644,7 @@ private fun VideoCallScreen(
                     affinityDelta = update.turnTotal
                 },
             ) { sentence ->
+                replyParts += sentence
                 callLog += CallLine(fromMe = false, text = sentence)
                 transcript.value = transcript.value + "${character.name}: $sentence"
             }
@@ -6650,6 +6652,7 @@ private fun VideoCallScreen(
                 repository.sendMessage(character.id, text, stage?.index, ttsId)
             }.onSuccess { replies ->
                 replies.filter { !it.fromMe }.forEach { reply ->
+                    replyParts += reply.text
                     callLog += CallLine(fromMe = false, text = reply.text)
                     transcript.value = transcript.value + "${character.name}: ${reply.text}"
                 }
@@ -6661,6 +6664,16 @@ private fun VideoCallScreen(
                 usedTurns = (usedTurns - 1).coerceAtLeast(0)
             } else if (streamed.opened) {
                 beginReplySuggestions(streamed.turnId)
+            }
+            if (failed == null) {
+                // 서버가 영상을 고른 즉시 URL을 상태에 넣는다. 다운로드 완료나 임의 타이머를
+                // 기다리지 않고, 첫 프레임 전까지만 아래 idle 영상을 유지한다.
+                repository.pickFollowupClip(
+                    characterId = character.id,
+                    replyText = replyParts.joinToString(" "),
+                    userMessage = text,
+                    stage = wornStage ?: stage?.index,
+                )?.takeIf { it.kind == "emotion" }?.let { actionClip = it.url }
             }
             isSending = false
         }
@@ -6743,18 +6756,12 @@ private fun VideoCallScreen(
             actions = actions,
             onDismiss = { showActions = false },
             onPick = { action ->
-                // 시트부터 내리고, 다 내려간 뒤에 튼다 — 같은 프레임에서 시작하면
-                // 내려가는 애니메이션이 새 플레이어에 밀려 시트가 그대로 떠 있는 것처럼 보인다.
                 showActions = false
                 if (!action.locked && action.videoUrl != null) {
-                    callScope.launch {
-                        delay(350)
-                        actionClip = action.videoUrl
-                        callLog += CallLine(fromMe = true, text = action.label)
-                        // 클립이 끝날 즈음 대기 영상으로 돌아간다. 길이를 모르니 넉넉히 준다.
-                        delay(8000)
-                        actionClip = null
-                    }
+                    // 선택된 프레임에 오버레이 플레이어부터 시작한다. 시트 애니메이션을
+                    // 기다리던 고정 350ms 지연은 영상 전환과 무관하므로 제거한다.
+                    actionClip = action.videoUrl
+                    callLog += CallLine(fromMe = true, text = action.label)
                 } else {
                     when (action.lockReason) {
                         "identity_verification_required" -> actionAccessMessage =
@@ -6784,11 +6791,8 @@ private fun VideoCallScreen(
                                 .onSuccess { unlocked ->
                                     actions = actions.map { if (it.assetRef == unlocked.assetRef) unlocked else it }
                                     pendingActionPurchase = null
-                                    delay(350)
                                     actionClip = unlocked.videoUrl
                                     callLog += CallLine(fromMe = true, text = unlocked.label)
-                                    delay(8000)
-                                    actionClip = null
                                 }
                                 .onFailure { error ->
                                     pendingActionPurchase = null
@@ -6843,12 +6847,23 @@ private fun VideoCallScreen(
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // 행동을 고르면 그 클립을 튼다. 갈아입었으면 그 세트의 대기 영상, 없으면 평소 대기 영상.
+        // 대기 영상은 새 클립의 첫 프레임이 뜰 때까지 아래에서 계속 돈다.
         ResourceVideo(
-            uri = actionClip ?: wornStage?.let { wardrobe[it]?.previewUrl } ?: character.videoUrl,
+            uri = wornStage?.let { wardrobe[it]?.previewUrl } ?: character.videoUrl,
             modifier = Modifier.fillMaxSize(),
             isMuted = false,
         )
+        actionClip?.let { selected ->
+            ResourceVideo(
+                uri = selected,
+                modifier = Modifier.fillMaxSize(),
+                isMuted = false,
+                repeat = false,
+                hideUntilFirstFrame = true,
+                onEnded = { if (actionClip == selected) actionClip = null },
+                onError = { if (actionClip == selected) actionClip = null },
+            )
+        }
         // 헤더 가독성용 그라데이션만. 하단은 덮지 않는다(iOS 와 같다).
         Box(
             Modifier
@@ -8007,6 +8022,7 @@ private fun ResourceVideo(
     isPlaying: Boolean = true,
     isMuted: Boolean = true,
     repeat: Boolean = true,
+    hideUntilFirstFrame: Boolean = false,
     onEnded: (() -> Unit)? = null,
     onError: (() -> Unit)? = null,
 ) {
@@ -8016,6 +8032,7 @@ private fun ResourceVideo(
     }
 
     val context = LocalContext.current
+    var firstFrameRendered by remember(uri) { mutableStateOf(false) }
     val player = remember(uri, repeat) {
         ExoPlayer.Builder(context).build().apply {
             repeatMode = if (repeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -8027,6 +8044,10 @@ private fun ResourceVideo(
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                firstFrameRendered = true
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) onEnded?.invoke()
             }
@@ -8043,7 +8064,9 @@ private fun ResourceVideo(
     }
 
     AndroidView(
-        modifier = modifier,
+        modifier = modifier.graphicsLayer {
+            alpha = if (hideUntilFirstFrame && !firstFrameRendered) 0f else 1f
+        },
         factory = { viewContext ->
             (LayoutInflater.from(viewContext).inflate(R.layout.view_player_texture, null) as PlayerView).apply {
                 this.player = player

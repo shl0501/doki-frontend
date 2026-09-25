@@ -20,7 +20,7 @@ import { characterApi } from '../../api/characterApi'
 import { conversationApi } from '../../api/conversationApi'
 import { ApiError } from '../../api/client'
 import type { CallAction, CallClips, CallStageOption, ConversationMessage } from '../../api/types'
-import { ACTION_PLAY_DELAY_MS, GIRLFRIEND_STAGE, TURN_WRAPUP_PROMPT_DELAY_MS } from '../../config/constants'
+import { GIRLFRIEND_STAGE, TURN_WRAPUP_PROMPT_DELAY_MS } from '../../config/constants'
 import type { CallStage } from '../../domain/callStage'
 import { canReplay, replayAnchors, replaySource, type ReplaySource } from '../../domain/callTurnVoice'
 import { buildCallStageCatalog, type CallStageCatalog } from '../../domain/callStageCatalog'
@@ -774,8 +774,7 @@ export default function VideoCallPage() {
 
   const playAction = useCallback((url: string) => {
     setShowActions(false)
-    const id = window.setTimeout(() => turn.playActionClip(url), ACTION_PLAY_DELAY_MS)
-    timers.current.push(id)
+    turn.playActionClip(url)
   }, [turn])
 
   const pickAction = useCallback((action: CallAction) => {

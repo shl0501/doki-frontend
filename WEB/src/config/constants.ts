@@ -90,9 +90,6 @@ export const SHORTS_TALL_RATIO = 1.6
 /** 게스트 벽 등장 (ShortsView easeOut 0.2) */
 export const GUEST_WALL_FADE_MS = 200
 
-/** 탐색 프리페치 — 2초 뒤 다음 2장 (SwipeView.prefetchAhead) */
-export const EXPLORE_PREFETCH_DELAY_MS = 2000
-export const EXPLORE_PREFETCH_COUNT = 2
 /** 카드 날아가기 transitionend 미발화 대비 여유 */
 export const SWIPE_FLYOUT_FALLBACK_MS = 120
 
@@ -161,6 +158,3 @@ export const PACER_DRAIN_POLL_MS = 50
 export const STREAM_CONNECT_TIMEOUT_MS = 30_000
 
 /** 행동 카드 가격은 서버 app_config(price.call_action_cost) 단일값 — `usePrice('call_action_cost')`. */
-
-/** 행동 클립을 트는 지연 — 시트가 다 내려간 뒤 (VideoCallView) */
-export const ACTION_PLAY_DELAY_MS = 350

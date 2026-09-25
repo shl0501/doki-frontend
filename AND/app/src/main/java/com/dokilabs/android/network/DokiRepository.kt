@@ -69,6 +69,11 @@ data class ConversationStreamResult(
     val turnId: String?,
 )
 
+data class FollowupClipPick(
+    val url: String,
+    val kind: String,
+)
+
 data class ReplySuggestionItem(
     val id: String,
     val text: String,
@@ -873,6 +878,31 @@ class DokiRepository(
                 }
             }.orEmpty()
         }
+
+    /** 한 턴의 답변에 맞는 후속 영상을 고른다. 실패해도 통화 자체는 계속되어야 하므로 null. */
+    suspend fun pickFollowupClip(
+        characterId: String,
+        replyText: String,
+        userMessage: String,
+        stage: Int?,
+    ): FollowupClipPick? = withContext(Dispatchers.IO) {
+        if (replyText.isBlank()) return@withContext null
+        ensureGuestSession()
+        runCatching {
+            val payload = JSONObject()
+                .put("reply_text", replyText)
+                .put("user_message", userMessage)
+            stage?.let { payload.put("stage", it) }
+            val root = JSONObject(client.post(
+                "/api/v1/characters/$characterId/followup-clip",
+                payload.toString(),
+                timeoutSeconds = 8,
+            ))
+            val clip = root.optJSONObject("clip") ?: return@runCatching null
+            val url = clip.optString("url").trim()
+            if (url.isEmpty()) null else FollowupClipPick(url, root.optString("kind", "emotion"))
+        }.onFailure { Log.w(TAG, "followup clip 선택 실패", it) }.getOrNull()
+    }
 
     /** 유료 특별행동 한 편을 크레딧으로 영구 해금한다. */
     suspend fun purchaseCallAction(characterId: String, action: CallActionItem): CallActionItem =
