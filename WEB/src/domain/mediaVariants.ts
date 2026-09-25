@@ -46,6 +46,20 @@ export function pickVariant(
   return clean
 }
 
+/**
+ * 탐색 프로필 영상은 카드 배경이라 원본 해상도를 받을 이유가 없다.
+ * `navigator.connection`은 느린 Wi-Fi도 고속으로 보고할 수 있으므로 탐색에서는
+ * 네트워크 추정과 무관하게 standard를 먼저 고른다. 변형이 없는 옛 데이터만 원본으로 물러선다.
+ */
+export function pickExploreVariant(
+  variants: Record<string, string> | undefined,
+  fallback: string | null | undefined,
+): string | null {
+  const standard = variants?.standard
+  if (standard && standard.length > 0) return standard
+  return pickVariant(variants, fallback)
+}
+
 /** 미리 받아 둘 다음 편 수. 좁은 회선에서는 하나만. */
 export function prefetchDepth(): number {
   return networkLevel() === 'high' ? 2 : 1
