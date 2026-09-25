@@ -857,10 +857,13 @@ class DokiRepository(
                         videoUrl = url,
                         clipKey = clipKey,
                         category = CallActionCategory.resolve(
-                            serverValue = row.optStringOrNull("category"),
+                            serverValue = row.optStringOrNull("action_category")
+                                ?: row.optStringOrNull("category"),
                             clipKey = clipKey,
                             videoUrl = url,
                         ),
+                        accessTier = row.optString("access_tier", "free"),
+                        audienceRating = row.optString("audience_rating", "ALL"),
                     )
                 }
             }.orEmpty()

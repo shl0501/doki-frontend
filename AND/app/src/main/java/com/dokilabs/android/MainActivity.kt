@@ -7415,6 +7415,36 @@ private fun CallActionSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        if (action.accessTier.equals("paid", ignoreCase = true)) "유료" else "무료",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (action.accessTier.equals("paid", ignoreCase = true)) {
+                                                    Color.Black.copy(alpha = 0.55f)
+                                                } else {
+                                                    Color(0xFF258949).copy(alpha = 0.8f)
+                                                },
+                                            )
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                    if (action.audienceRating.equals("ADULT", ignoreCase = true)) {
+                                        Text(
+                                            "19+",
+                                            color = Color.White,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFC7304C).copy(alpha = 0.86f))
+                                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                }
                                 if (action.description.isNotBlank()) {
                                     Text(
                                         action.description,

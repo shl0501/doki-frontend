@@ -14,8 +14,8 @@ import './CallActionSheet.css'
 /**
  * 행동 시트. iOS `VideoCallView.actionSheet` 대응.
  *
- * 카드는 **모자이크(블러) 처리된 미리보기 + 가격 배지**다 — 해금 UI 의 자리이고,
- * 지금은 눌러도 크레딧이 빠지지 않는다. 가격은 서버 app_config(price.call_action_cost) 단일값이다
+ * 카드는 **모자이크(블러) 처리된 미리보기 + 무료/가격·성인 배지**다 — 해금 UI 의 자리이고,
+ * 지금은 눌러도 크레딧이 빠지지 않는다. 유료 가격은 서버 app_config(price.call_action_cost) 단일값이다
  * (iOS priceFor) — 행동별 차등이 필요해지면 키를 늘린다. 없으면 0.
  *
  * 미리보기는 `<video muted autoplay loop>` 를 블러로 덮는다. 카드가 17개까지 가는
@@ -94,19 +94,26 @@ export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSh
               <>
                 <p className="action-sheet__description">{t(selectedOption.description)}</p>
                 <div className="action-sheet__grid">
-                  {visibleActions.map((action) => (
-                    <button key={action.id} type="button" className="action-card" onClick={() => pick(action)}>
-                      <span className="action-card__preview">
-                        <video src={action.url} muted playsInline preload="metadata" />
-                        <span className="action-card__mask" />
-                        <span className="action-card__price">
-                          <Icon name="diamond" size={9} filled bold />
-                          {price}
+                  {visibleActions.map((action) => {
+                    const paid = action.access_tier === 'paid'
+                    const adult = action.audience_rating === 'ADULT'
+                    return (
+                      <button key={action.id} type="button" className="action-card" onClick={() => pick(action)}>
+                        <span className="action-card__preview">
+                          <video src={action.url} muted playsInline preload="metadata" />
+                          <span className="action-card__mask" />
+                          <span className="action-card__badges">
+                            {adult && <span className="action-card__adult">19+</span>}
+                            <span className={`action-card__price${paid ? ' is-paid' : ''}`}>
+                              {paid && <Icon name="diamond" size={9} filled bold />}
+                              {paid ? price : '무료'}
+                            </span>
+                          </span>
                         </span>
-                      </span>
-                      <span className="action-card__label truncate">{action.label}</span>
-                    </button>
-                  ))}
+                        <span className="action-card__label truncate">{action.label}</span>
+                      </button>
+                    )
+                  })}
                 </div>
               </>
             )}
