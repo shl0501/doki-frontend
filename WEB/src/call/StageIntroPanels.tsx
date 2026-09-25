@@ -26,7 +26,9 @@ const KNOWN_TYPES = new Set(['MONOLOGUE', 'PHOTO', 'TRANSITION'])
 export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPanelsProps) {
   const { t } = useLocale()
   const known = panels.filter((panel) => KNOWN_TYPES.has(panel.type))
-  const [shown, setShown] = useState(0)
+  // 첫 프레임부터 첫 말풍선 하나를 우측 하단에 둔다. 0개로 시작했다가 타이머로
+  // 넣으면 빈/좌상단 레이아웃이 먼저 그려진 뒤 위치가 튀는 것처럼 보인다.
+  const [shown, setShown] = useState(() => Math.min(1, known.length))
   const scroller = useRef<HTMLDivElement>(null)
   // "툭, 툭" 리듬의 두 축: 잠금(쿨다운) + 스크롤 누적량. 트랙패드는 관성으로 wheel 이벤트를
   // 수십 개 뿌리므로, 잠금만으로는 주르륵 쏟아진다 — 잠금 중 델타는 버리고, 풀린 뒤
@@ -37,14 +39,6 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
   const done = shown >= known.length
 
   useEffect(() => { onProgress?.(done) }, [done, onProgress])
-
-  // 처음 열릴 때도 한 개씩 도착한다 — 빈 화면 → 툭, 잠시 뒤 하나 더. 이후는 스크롤 몫.
-  useEffect(() => {
-    const total = panels.filter((panel) => KNOWN_TYPES.has(panel.type)).length
-    const first = setTimeout(() => setShown((count) => Math.max(count, Math.min(1, total))), 300)
-    const second = setTimeout(() => setShown((count) => Math.max(count, Math.min(2, total))), 950)
-    return () => { clearTimeout(first); clearTimeout(second) }
-  }, [panels])
 
   // 사진은 열리는 순간 전부 미리 받는다(단계당 몇 장 안 된다) — 패널이 "툭" 뜰 때
   // 이미 그려져 있어야 한다. lazy 는 스크롤 컨테이너 안에서 로드를 시작하지 않아 금지.
@@ -72,8 +66,15 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
     const node = scroller.current
     if (!wrap || !node) return
     const height = wrap.offsetHeight
-    const delta = height - prevHeight.current
+    const previousHeight = prevHeight.current
+    const delta = height - previousHeight
     prevHeight.current = height
+    // 최초 한 개는 이미 우측 하단에 있어야 한다. 첫 렌더에도 FLIP을 걸면
+    // 리스트가 아래에서 다시 올라오며 위치가 바뀐 것처럼 보인다.
+    if (previousHeight === 0) {
+      node.scrollTop = node.scrollHeight
+      return
+    }
     if (delta <= 0 || shown === 0) return
     node.scrollTop = node.scrollHeight
     wrap.style.transition = 'none'
@@ -99,7 +100,7 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
   const [prevPanels, setPrevPanels] = useState(panels)
   if (prevPanels !== panels) {
     setPrevPanels(panels)
-    setShown(0)
+    setShown(Math.min(1, panels.filter((panel) => KNOWN_TYPES.has(panel.type)).length))
   }
 
   return (
