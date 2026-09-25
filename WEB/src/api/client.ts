@@ -127,6 +127,9 @@ async function sendOnce<T>(
   options.signal?.addEventListener('abort', onOuterAbort)
 
   const headers: Record<string, string> = { ...(options.headers ?? {}) }
+  // 성인 콘텐츠는 웹에만 나간다(앱은 스토어 정책으로 차단). 서버는 이 표식이 있고
+  // 인증 성인일 때만 ADULT 등급을 내려 준다 — 헤더가 없으면 기본이 차단이다.
+  headers['X-Client-Platform'] = 'web'
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
   if (withAuth) {
     const token = tokenStore.accessToken

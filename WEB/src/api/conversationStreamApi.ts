@@ -120,7 +120,7 @@ async function open(
   // 스트림은 오래 열려 있다. 타임아웃은 연결(헤더 수신)까지만 걸린다.
   const connectTimer = window.setTimeout(() => controller.abort(), STREAM_CONNECT_TIMEOUT_MS)
 
-  const headers: Record<string, string> = { Accept: 'text/event-stream', ...(init.headers ?? {}) }
+  const headers: Record<string, string> = { Accept: 'text/event-stream', 'X-Client-Platform': 'web', ...(init.headers ?? {}) }
   if (init.body !== undefined) headers['Content-Type'] = 'application/json'
   const token = tokenStore.accessToken
   if (token) headers.Authorization = `Bearer ${token}`

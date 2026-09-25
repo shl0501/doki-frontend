@@ -26,7 +26,7 @@ async function postJson(path: string, body: unknown, timeoutMs: number): Promise
   try {
     const response = await fetch(`${API_BASE_URL}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Client-Platform': 'web' },
       body: JSON.stringify(body),
       signal: controller.signal,
     })
