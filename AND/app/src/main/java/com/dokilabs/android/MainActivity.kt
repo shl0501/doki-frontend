@@ -6498,6 +6498,9 @@ private fun VideoCallScreen(
     var logExpanded by remember { mutableStateOf(false) }
     var showActions by remember { mutableStateOf(false) }
     var actions by remember { mutableStateOf<List<CallActionItem>>(emptyList()) }
+    var pendingActionPurchase by remember { mutableStateOf<CallActionItem?>(null) }
+    var actionAccessMessage by remember { mutableStateOf<String?>(null) }
+    var purchasingAction by remember { mutableStateOf(false) }
     /** 지금 배경에 트는 행동 클립. null 이면 평소 대기 영상. */
     var actionClip by remember { mutableStateOf<String?>(null) }
     var showTranscript by remember { mutableStateOf(false) }
@@ -6743,15 +6746,79 @@ private fun VideoCallScreen(
                 // 시트부터 내리고, 다 내려간 뒤에 튼다 — 같은 프레임에서 시작하면
                 // 내려가는 애니메이션이 새 플레이어에 밀려 시트가 그대로 떠 있는 것처럼 보인다.
                 showActions = false
-                callScope.launch {
-                    delay(350)
-                    actionClip = action.videoUrl
-                    callLog += CallLine(fromMe = true, text = action.label)
-                    // 클립이 끝날 즈음 대기 영상으로 돌아간다. 길이를 모르니 넉넉히 준다.
-                    delay(8000)
-                    actionClip = null
+                if (!action.locked && action.videoUrl != null) {
+                    callScope.launch {
+                        delay(350)
+                        actionClip = action.videoUrl
+                        callLog += CallLine(fromMe = true, text = action.label)
+                        // 클립이 끝날 즈음 대기 영상으로 돌아간다. 길이를 모르니 넉넉히 준다.
+                        delay(8000)
+                        actionClip = null
+                    }
+                } else {
+                    when (action.lockReason) {
+                        "identity_verification_required" -> actionAccessMessage =
+                            if (DokiSession.isMember) "성인 특별행동을 보려면 먼저 본인인증이 필요해요."
+                            else "성인 특별행동은 로그인하고 본인인증한 뒤 이용할 수 있어요."
+                        "adult_required" -> actionAccessMessage = "미성년 회원은 성인 특별행동을 이용할 수 없습니다."
+                        "purchase_required" -> pendingActionPurchase = action
+                        else -> actionAccessMessage = "이 특별행동을 지금 열 수 없습니다. 잠시 후 다시 시도해 주세요."
+                    }
                 }
             },
+        )
+    }
+    pendingActionPurchase?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { if (!purchasingAction) pendingActionPurchase = null },
+            title = { Text("특별행동 영구 해금") },
+            text = { Text("${pending.creditPrice ?: 0} 크레딧을 사용해요. 한 번 해금하면 다시 차감되지 않아요.") },
+            confirmButton = {
+                Button(
+                    enabled = !purchasingAction,
+                    onClick = {
+                        if (purchasingAction) return@Button
+                        purchasingAction = true
+                        callScope.launch {
+                            runCatching { repository.purchaseCallAction(character.id, pending) }
+                                .onSuccess { unlocked ->
+                                    actions = actions.map { if (it.assetRef == unlocked.assetRef) unlocked else it }
+                                    pendingActionPurchase = null
+                                    delay(350)
+                                    actionClip = unlocked.videoUrl
+                                    callLog += CallLine(fromMe = true, text = unlocked.label)
+                                    delay(8000)
+                                    actionClip = null
+                                }
+                                .onFailure { error ->
+                                    pendingActionPurchase = null
+                                    val raw = error.message.orEmpty()
+                                    actionAccessMessage = when {
+                                        "IDENTITY_VERIFICATION_REQUIRED" in raw -> "성인 특별행동을 보려면 먼저 본인인증이 필요해요."
+                                        "ADULT_REQUIRED" in raw -> "미성년 회원은 성인 특별행동을 이용할 수 없습니다."
+                                        "INSUFFICIENT_CREDIT" in raw -> "크레딧이 부족해요. MY에서 충전한 뒤 다시 시도해 주세요."
+                                        else -> "특별행동을 해금하지 못했습니다. 잠시 후 다시 시도해 주세요."
+                                    }
+                                }
+                            purchasingAction = false
+                        }
+                    },
+                ) { Text(if (purchasingAction) "처리 중…" else "해금하기") }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    enabled = !purchasingAction,
+                    onClick = { pendingActionPurchase = null },
+                ) { Text("취소") }
+            },
+        )
+    }
+    actionAccessMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { actionAccessMessage = null },
+            title = { Text("특별행동 안내") },
+            text = { Text(message) },
+            confirmButton = { Button(onClick = { actionAccessMessage = null }) { Text("확인") } },
         )
     }
     if (showWardrobe) {
@@ -7417,7 +7484,7 @@ private fun CallActionSheet(
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
-                                        if (action.accessTier.equals("paid", ignoreCase = true)) "유료" else "무료",
+                                        if (action.accessTier.equals("paid", ignoreCase = true)) "◆ ${action.creditPrice ?: "—"}" else "무료",
                                         color = Color.White,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,

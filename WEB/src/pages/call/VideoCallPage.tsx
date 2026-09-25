@@ -115,6 +115,10 @@ export default function VideoCallPage() {
   const [cacheGeneration, setCacheGeneration] = useState(0)
   const [showSubtitle, setShowSubtitle] = useState(true)
   const [showActions, setShowActions] = useState(false)
+  const [pendingActionPurchase, setPendingActionPurchase] = useState<CallAction | null>(null)
+  const [showActionIdentityPrompt, setShowActionIdentityPrompt] = useState(false)
+  const [actionNotice, setActionNotice] = useState<{ title: string; message: string; recharge?: boolean } | null>(null)
+  const [purchasingAction, setPurchasingAction] = useState(false)
   const [showTranscript, setShowTranscript] = useState(false)
   const [historyAtBottom, setHistoryAtBottom] = useState(true)
   const [pastCallMessages, setPastCallMessages] = useState<CallMessage[]>([])
@@ -768,14 +772,83 @@ export default function VideoCallPage() {
     [activeIndex, numericId, wardrobe, wardrobeCatalog],
   )
 
-  const pickAction = useCallback(
-    (action: CallAction) => {
-      setShowActions(false)
-      const id = window.setTimeout(() => turn.playActionClip(action.url), ACTION_PLAY_DELAY_MS)
-      timers.current.push(id)
-    },
-    [turn],
-  )
+  const playAction = useCallback((url: string) => {
+    setShowActions(false)
+    const id = window.setTimeout(() => turn.playActionClip(url), ACTION_PLAY_DELAY_MS)
+    timers.current.push(id)
+  }, [turn])
+
+  const pickAction = useCallback((action: CallAction) => {
+    if (!action.locked && action.url) {
+      playAction(action.url)
+      return
+    }
+    setShowActions(false)
+    if (action.lock_reason === 'identity_verification_required') {
+      setShowActionIdentityPrompt(true)
+      return
+    }
+    if (action.lock_reason === 'adult_required') {
+      setActionNotice({ title: '이용할 수 없는 콘텐츠예요', message: '미성년 회원은 성인 특별행동을 이용할 수 없습니다.' })
+      return
+    }
+    if (action.lock_reason === 'purchase_required') {
+      setPendingActionPurchase(action)
+      return
+    }
+    setActionNotice({ title: '영상을 열 수 없어요', message: '잠시 후 다시 시도해 주세요.' })
+  }, [playAction])
+
+  const buyPendingAction = useCallback(async () => {
+    const action = pendingActionPurchase
+    if (!action?.asset_ref || !action.credit_price || purchasingAction) return
+    setPurchasingAction(true)
+    try {
+      const purchased = await callApi.purchaseAction(
+        numericId,
+        action.asset_ref,
+        action.credit_price,
+        crypto.randomUUID(),
+      )
+      setActions((current) => current.map((item) => (
+        item.asset_ref === action.asset_ref
+          ? { ...item, url: purchased.url, locked: false, lock_reason: null, owned: true }
+          : item
+      )))
+      setPendingActionPurchase(null)
+      playAction(purchased.url)
+    } catch (cause) {
+      setPendingActionPurchase(null)
+      if (cause instanceof ApiError && cause.code === 'IDENTITY_VERIFICATION_REQUIRED') {
+        setShowActionIdentityPrompt(true)
+      } else if (cause instanceof ApiError && cause.code === 'ADULT_REQUIRED') {
+        setActionNotice({ title: '이용할 수 없는 콘텐츠예요', message: '미성년 회원은 성인 특별행동을 이용할 수 없습니다.' })
+      } else if (cause instanceof ApiError && cause.code === 'INSUFFICIENT_CREDIT') {
+        setActionNotice({ title: '크레딧이 부족해요', message: '크레딧을 충전한 뒤 다시 해금해 주세요.', recharge: true })
+      } else {
+        setActionNotice({ title: '해금하지 못했어요', message: cause instanceof Error ? cause.message : '잠시 후 다시 시도해 주세요.' })
+      }
+    } finally {
+      setPurchasingAction(false)
+    }
+  }, [numericId, pendingActionPurchase, playAction, purchasingAction])
+
+  const leaveForIdentity = useCallback(() => {
+    if (isGuest) {
+      leaveForLogin()
+      return
+    }
+    if (callId.current !== null) callApi.abandon(callId.current)
+    allowNavigation.current = true
+    const returnTo = `${window.location.pathname}${window.location.search}`
+    navigate(`/identity-verification?returnTo=${encodeURIComponent(returnTo)}`)
+  }, [isGuest, leaveForLogin, navigate])
+
+  const leaveForRecharge = useCallback(() => {
+    if (callId.current !== null) callApi.abandon(callId.current)
+    allowNavigation.current = true
+    navigate('/my')
+  }, [navigate])
 
   const badgeText = stageBadgeText(activeStage, memberStage)
 
@@ -1092,6 +1165,35 @@ export default function VideoCallPage() {
       <CallActionSheet open={showActions} actions={actions} onClose={() => setShowActions(false)} onPick={pickAction} />
       <WardrobeSheet open={showWardrobe} stages={wardrobe} current={activeIndex} onClose={() => setShowWardrobe(false)} onPick={changeStage} />
 
+      <ConfirmDialog
+        open={pendingActionPurchase !== null}
+        title={pendingActionPurchase ? `${pendingActionPurchase.label} 해금` : '특별행동 해금'}
+        message={pendingActionPurchase ? `${pendingActionPurchase.credit_price ?? 0} 크레딧으로 영구 소장할까요? 한 번 해금하면 다시 차감되지 않아요.` : undefined}
+        actions={[
+          { label: purchasingAction ? '처리 중…' : '해금하기', onClick: () => { void buyPendingAction() } },
+          { label: t('취소'), cancel: true, onClick: () => setPendingActionPurchase(null) },
+        ]}
+      />
+      <ConfirmDialog
+        open={showActionIdentityPrompt}
+        title={isGuest ? '로그인이 필요해요' : '본인인증이 필요해요'}
+        message={isGuest ? '성인 특별행동은 로그인하고 본인인증한 뒤 이용할 수 있어요.' : '성인 특별행동을 보려면 휴대폰 본인인증으로 연령을 확인해 주세요.'}
+        actions={[
+          { label: isGuest ? '로그인하러 가기' : '본인인증 하러 가기', onClick: leaveForIdentity },
+          { label: t('나중에'), cancel: true, onClick: () => setShowActionIdentityPrompt(false) },
+        ]}
+      />
+      <ConfirmDialog
+        open={actionNotice !== null}
+        title={actionNotice?.title ?? ''}
+        message={actionNotice?.message}
+        actions={actionNotice?.recharge ? [
+          { label: '크레딧 충전하기', onClick: leaveForRecharge },
+          { label: t('나중에'), cancel: true, onClick: () => setActionNotice(null) },
+        ] : [
+          { label: t('확인'), cancel: true, onClick: () => setActionNotice(null) },
+        ]}
+      />
       <ConfirmDialog
         open={showConfessConfirm}
         title={locale === 'ko-KR' ? `${name}에게 고백할까요?` : `Confess to ${name}?`}

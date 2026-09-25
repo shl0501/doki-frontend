@@ -7,21 +7,26 @@ struct CallAction: Decodable, Identifiable, Equatable {
     let label: String
     let icon: String?
     let description: String?
-    let url: String
+    let url: String?
     /// `category`는 구 클라이언트 호환 필드이고 `action_category`가 DB 정본이다.
     let serverCategory: String?
     let serverActionCategory: String?
     let clipKey: String?
     let accessTier: String?
     let audienceRating: String?
+    let assetRef: String?
+    let locked: Bool?
+    let lockReason: String?
+    let owned: Bool?
+    let creditPrice: Int?
 
-    var videoURL: URL? { URL(string: url) }
+    var videoURL: URL? { url.flatMap { URL(string: $0) } }
     var isPaid: Bool { accessTier?.lowercased() == "paid" }
     var isAdult: Bool { audienceRating?.uppercased() == "ADULT" }
 
     private var resolvedClipKey: String {
         if let clipKey, !clipKey.isEmpty { return clipKey.lowercased() }
-        guard let components = URL(string: url)?.pathComponents,
+        guard let url, let components = URL(string: url)?.pathComponents,
               let callsIndex = components.firstIndex(of: "calls"),
               components.indices.contains(callsIndex + 1) else {
             return ""
@@ -43,6 +48,21 @@ struct CallAction: Decodable, Identifiable, Equatable {
         case clipKey = "clip_key"
         case accessTier = "access_tier"
         case audienceRating = "audience_rating"
+        case assetRef = "asset_ref"
+        case locked
+        case lockReason = "lock_reason"
+        case owned
+        case creditPrice = "credit_price"
+    }
+
+    func unlocked(with url: String) -> Self {
+        Self(
+            id: id, label: label, icon: icon, description: description, url: url,
+            serverCategory: serverCategory, serverActionCategory: serverActionCategory,
+            clipKey: clipKey, accessTier: accessTier, audienceRating: audienceRating,
+            assetRef: assetRef, locked: false, lockReason: nil, owned: true,
+            creditPrice: creditPrice
+        )
     }
 }
 
@@ -110,6 +130,37 @@ struct CallActionsResponse: Decodable {
     }
 }
 
+struct CallActionPurchaseResponse: Decodable {
+    let entitlementId: Int
+    let assetRef: String
+    let creditPrice: Int
+    let balance: Int
+    let alreadyPurchased: Bool
+    let url: String
+
+    enum CodingKeys: String, CodingKey {
+        case url, balance
+        case entitlementId = "entitlement_id"
+        case assetRef = "asset_ref"
+        case creditPrice = "credit_price"
+        case alreadyPurchased = "already_purchased"
+    }
+}
+
+enum CallActionAPIError: LocalizedError {
+    case server(code: String?, message: String)
+
+    var errorDescription: String? {
+        if case .server(_, let message) = self { return message }
+        return nil
+    }
+
+    var code: String? {
+        if case .server(let code, _) = self { return code }
+        return nil
+    }
+}
+
 enum CallActionAPI {
     /// 캐릭터의 활성 고유 행동을 순서대로 불러온다. 실패 시 throw(호출부에서 빈 목록 유지).
     /// `stage` 는 이 통화가 도는 단계다. 단계마다 의상·장소가 통째로 다르므로
@@ -122,6 +173,9 @@ enum CallActionAPI {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.timeoutInterval = 15
+        if let token = TokenStore.accessToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
 
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse,
@@ -129,5 +183,43 @@ enum CallActionAPI {
             throw URLError(.badServerResponse)
         }
         return try JSONDecoder().decode(CallActionsResponse.self, from: data).actions
+    }
+
+    static func purchase(
+        characterID: Int,
+        action: CallAction,
+        idempotencyKey: String = UUID().uuidString
+    ) async throws -> CallActionPurchaseResponse {
+        guard let assetRef = action.assetRef, let price = action.creditPrice else {
+            throw CallActionAPIError.server(code: nil, message: "특별행동 구매 정보를 확인하지 못했습니다.")
+        }
+        let encoded = assetRef.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? assetRef
+        let url = AppConfig.apiBaseURL.appending(
+            path: "/api/v1/characters/\(characterID)/special-clips/\(encoded)/purchase"
+        )
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key")
+        if let token = TokenStore.accessToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "expected_credit_price": price,
+        ])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw URLError(.badServerResponse)
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let detail = object?["detail"] as? [String: Any]
+            throw CallActionAPIError.server(
+                code: detail?["code"] as? String,
+                message: detail?["message"] as? String ?? "특별행동을 해금하지 못했습니다."
+            )
+        }
+        return try JSONDecoder().decode(CallActionPurchaseResponse.self, from: data)
     }
 }
