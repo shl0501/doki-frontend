@@ -13,7 +13,9 @@
   align-items: center;
   justify-content: center;
   position: relative;
-  padding: 4px 20px 12px;
+  min-height: 52px;
+  padding: 8px 56px 12px;
+  border-bottom: 1px solid var(--border);
 }
 
 .terms-doc__bar h2 {
@@ -34,12 +36,22 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 8px 20px 20px;
+  padding: 24px clamp(20px, 4vw, 48px) 40px;
   font-size: 14px;
   line-height: 1.75;
   color: var(--primary-text);
   white-space: pre-wrap;
   scrollbar-width: none;
+}
+
+@media (max-width: 719px) {
+  .terms-doc__bar {
+    padding-top: 4px;
+  }
+
+  .terms-doc__body {
+    padding-top: 16px;
+  }
 }
 
 .terms-doc__body::-webkit-scrollbar {

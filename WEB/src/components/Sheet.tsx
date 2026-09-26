@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { useDragScroll } from '../hooks/useDragScroll'
 import { useLocale } from '../i18n/LocaleProvider'
 import './Sheet.css'
@@ -18,6 +19,10 @@ interface SheetProps {
   children: React.ReactNode
   /** 통화 화면처럼 어두운 톤으로 고정해야 하는 시트. */
   tone?: 'default' | 'dark'
+  /** 긴 웹 페이지에서도 브라우저 viewport를 기준으로 띄우는 시트. */
+  viewport?: boolean
+  /** children이 자체 스크롤 영역을 가질 때 바깥 스크롤을 끈다. */
+  bodyScrollable?: boolean
 }
 
 export function Sheet({
@@ -27,6 +32,8 @@ export function Sheet({
   detent = 'medium',
   children,
   tone = 'default',
+  viewport = false,
+  bodyScrollable = true,
 }: SheetProps) {
   const { t } = useLocale()
   const bodyDrag = useDragScroll<HTMLDivElement>('y')
@@ -39,10 +46,19 @@ export function Sheet({
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
 
+  useEffect(() => {
+    if (!open || !viewport) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previousOverflow
+    }
+  }, [open, viewport])
+
   if (!open) return null
 
-  return (
-    <div className="sheet-root">
+  const sheet = (
+    <div className={`sheet-root${viewport ? ' sheet-root--viewport' : ''}`}>
       <button
         type="button"
         className="sheet-scrim"
@@ -58,8 +74,15 @@ export function Sheet({
       >
         <div className="sheet__grabber" />
         {title && <h2 className="sheet__title">{title}</h2>}
-        <div className="sheet__body" {...bodyDrag}>{children}</div>
+        <div
+          className={`sheet__body${bodyScrollable ? '' : ' sheet__body--contained'}`}
+          {...(bodyScrollable ? bodyDrag : {})}
+        >
+          {children}
+        </div>
       </div>
     </div>
   )
+
+  return viewport ? createPortal(sheet, document.body) : sheet
 }
