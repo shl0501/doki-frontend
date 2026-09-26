@@ -10,9 +10,9 @@ import { useEdgeSwipeBack } from '../hooks/useEdgeSwipeBack'
 /**
  * 앱 셸. 좁은 웹은 햄버거형 왼쪽 메뉴, 넓은 화면(≥1024px)은 고정 사이드바를 쓴다.
  *
- * 상세 화면(통화 3단계·프로필·채팅방·팔로잉·플랜)에서는
- * 햄버거까지 숨겨 콘텐츠와 뒤로가기 버튼을 가리지 않는다.
- * 숏츠 플레이어는 브라우저 폭이 줄어 고정 사이드바가 사라져도 메뉴 진입점을 유지한다.
+ * 햄버거는 hidesMobileNavigation 목록(채팅방·팔로잉·플랜·결제·본인인증)에서만 숨긴다.
+ * 프로필·통화·숏츠 플레이어에서는 좌상단 뒤로가기와 겹치지 않게 그 오른쪽에 둔다.
+ * 햄버거는 .app-canvas 층(isolation: isolate) 안에 두어 갤러리 뷰어·시트·확인창·체험 벽이 덮을 수 있게 한다.
  *
  * 데스크톱에서는 이 목록을 쓰지 않는다. 고정 사이드바는 어느 화면에 있든 서 있다.
  */
@@ -81,11 +81,11 @@ export function AppShell() {
   return (
     <div className="app-frame">
       <DesktopSidebar />
-      {showsMobileNavigation && <MobileNavigationDrawer className={usesContextNavigation ? 'mobile-nav--context' : ''} />}
       <div
         className={`app-canvas${phoneWidth ? ' app-canvas--phone' : ' app-canvas--wide'}${isImmersive ? ' app-canvas--immersive' : ''}${isCall ? ' app-canvas--call' : ''}${isCallHub ? ' app-canvas--call-hub' : ''}${isProfile ? ' app-canvas--profile' : ''}${isExplore ? ' app-canvas--explore' : ''}${isShortsGrid ? ' app-canvas--shorts-grid' : ''}${isShortsPlayer ? ' app-canvas--shorts-player' : ''}`}
         ref={canvasRef}
       >
+        {showsMobileNavigation && <MobileNavigationDrawer className={usesContextNavigation ? 'mobile-nav--context' : ''} />}
         <div
           className={`app-screen${ownsScroll(pathname) ? ' app-screen--fixed' : ''}${isImmersive ? ' app-screen--immersive' : ''}`}
           {...screenDrag}

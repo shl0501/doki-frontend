@@ -10,6 +10,7 @@ import { BackCircleButton } from '../../components/ScreenHeader'
 import { Sheet } from '../../components/Sheet'
 import { VideoThumbnail } from '../../components/VideoThumbnail'
 import { characterApi } from '../../api/characterApi'
+import { ApiError } from '../../api/client'
 import { galleryApi } from '../../api/galleryApi'
 import { moderationApi } from '../../api/moderationApi'
 import { openVideoCall } from '../../call/openVideoCall'
@@ -17,6 +18,8 @@ import type { CharacterProfileDetail, GalleryPost } from '../../api/types'
 import { CHAT_LOCKED_TOAST, GIRLFRIEND_STAGE, STAGE_NAMES } from '../../config/constants'
 import { compareByRecency, parseDate } from '../../domain/dates'
 import { galleryThumbnail, isGirlfriendOnly } from '../../domain/galleryPost'
+import { classifyProfileFailure, type ProfileFailure } from '../../domain/profileAccess'
+import { parseCharacterId } from '../../domain/routeParams'
 import { useDragScroll } from '../../hooks/useDragScroll'
 import { useSafeBack } from '../../hooks/useSafeBack'
 import { usePrice } from '../../stores/remoteConfigStore'
@@ -27,6 +30,40 @@ import './ProfilePage.css'
 
 /** 여자친구 전용 탭 이름. 탭 라벨·잠금 문구·빈 상태가 모두 이 값을 쓴다. */
 const GIRLFRIEND_ONLY_TITLE = '너에게만'
+
+/** 프로필을 못 그리는 상태별 문구. 'error' 만 재시도하고, 나머지는 재시도로 풀리지 않는다. */
+const PROFILE_FAILURE_VIEWS: Record<ProfileFailure, { icon: string; title: string; body: string; action: string }> = {
+  notFound: {
+    icon: 'person_off',
+    title: '찾을 수 없는 캐릭터예요',
+    body: '삭제되었거나 주소가 잘못되었어요.',
+    action: '탐색으로 가기',
+  },
+  identityRequired: {
+    icon: 'lock',
+    title: '본인인증이 필요한 캐릭터예요',
+    body: '성인 전용 캐릭터는 본인인증을 마친 만 19세 이상만 볼 수 있어요.',
+    action: '본인인증 하러 가기',
+  },
+  adultRequired: {
+    icon: 'lock',
+    title: '이용할 수 없는 캐릭터예요',
+    body: '미성년 회원은 성인 전용 캐릭터를 볼 수 없어요.',
+    action: '탐색으로 가기',
+  },
+  unavailable: {
+    icon: 'lock',
+    title: '이용할 수 없는 캐릭터예요',
+    body: '이 캐릭터는 지금 볼 수 없어요.',
+    action: '탐색으로 가기',
+  },
+  error: {
+    icon: 'wifi_off',
+    title: '프로필을 불러오지 못했어요',
+    body: '연결을 확인하고 다시 시도해 주세요.',
+    action: '다시 시도',
+  },
+}
 
 /** 그리드 한 칸 — 갤러리 게시글(iOS `ProfileTile.post`). */
 interface Tile {
@@ -59,7 +96,7 @@ export default function ProfilePage() {
   const { characterId = '' } = useParams()
   const navigate = useNavigate()
   const safeBack = useSafeBack('/explore')
-  const numericId = Number.parseInt(characterId, 10)
+  const numericId = parseCharacterId(characterId)
 
   const applyStage = useStageStore((state) => state.applyOne)
   const stage = useStageStore((state) => {
@@ -67,6 +104,10 @@ export default function ProfilePage() {
     return value !== undefined && value > 0 ? value : null
   })
   const [detail, setDetail] = useState<CharacterProfileDetail | null>(null)
+  const [profileState, setProfileState] = useState<'loading' | 'ready' | ProfileFailure>(
+    numericId === null ? 'notFound' : 'loading',
+  )
+  const [reloadKey, setReloadKey] = useState(0)
   const [posts, setPosts] = useState<GalleryPost[]>([])
   const [loadingPosts, setLoadingPosts] = useState(true)
   const [tab, setTab] = useState<'all' | 'girlfriendOnly'>('all')
@@ -90,27 +131,35 @@ export default function ProfilePage() {
   /* ------------------------------ 로드 ------------------------------ */
 
   useEffect(() => {
-    if (!Number.isFinite(numericId)) return
+    if (numericId === null) {
+      setProfileState('notFound')
+      return
+    }
+    setProfileState('loading')
     const controller = new AbortController()
     void characterApi
       .profile(numericId, controller.signal)
       .then((profile) => {
         setDetail(profile)
         setIsFollowing(profile.is_following === true)
+        setProfileState('ready')
         // 이 캐릭터의 단계를 서버 값으로 맞춘다. 잠금·뱃지·고백 버튼이 이걸 본다.
         if (profile.stage !== undefined) applyStage(characterId, profile.stage)
       })
-      .catch(() => {
-        /* 실패 시 폴백 유지 */
+      .catch((error: unknown) => {
+        // 화면을 떠나며 취소한 요청은 실패가 아니다.
+        if (controller.signal.aborted) return
+        setProfileState(error instanceof ApiError ? classifyProfileFailure(error.status, error.code) : 'error')
       })
     return () => controller.abort()
-  }, [numericId, characterId, applyStage])
+  }, [numericId, characterId, applyStage, reloadKey])
 
   useEffect(() => {
-    if (!Number.isFinite(numericId)) {
+    if (numericId === null) {
       setLoadingPosts(false)
       return
     }
+    setLoadingPosts(true)
     const controller = new AbortController()
     void galleryApi
       .fetch(numericId, 30, controller.signal)
@@ -118,7 +167,7 @@ export default function ProfilePage() {
       .catch(() => setPosts([]))
       .finally(() => setLoadingPosts(false))
     return () => controller.abort()
-  }, [numericId])
+  }, [numericId, reloadKey])
 
   /* ------------------------------ 파생 ------------------------------ */
 
@@ -159,7 +208,7 @@ export default function ProfilePage() {
 
   const toggleFollow = useCallback(
     (wantsFollow?: boolean) => {
-      if (!Number.isFinite(numericId)) return
+      if (numericId === null) return
       const next = wantsFollow ?? !isFollowing
       if (next === isFollowing) {
         setFollowBurst((value) => value + 1)
@@ -176,8 +225,8 @@ export default function ProfilePage() {
 
   const openChat = useCallback(() => {
     if (isGirlfriend) navigate(`/chat/${characterId}`)
-    else showToast(CHAT_LOCKED_TOAST, 'lock')
-  }, [isGirlfriend, navigate, characterId])
+    else showToast(t(CHAT_LOCKED_TOAST), 'lock')
+  }, [isGirlfriend, navigate, characterId, t])
 
   const openTile = (tile: Tile) => {
     const index = posts.findIndex((post) => post.id === tile.post.id)
@@ -187,11 +236,39 @@ export default function ProfilePage() {
   /** 차단하면 이 캐릭터의 콘텐츠와 대화가 더 이상 보이지 않는다 — 프로필도 나간다(iOS onBack). */
   const block = async () => {
     setShowBlockConfirm(false)
-    if (!Number.isFinite(numericId)) return
+    if (numericId === null) return
     if (await moderationApi.block(numericId)) safeBack()
   }
 
   const tiles = tab === 'all' ? openTiles : lockedTiles
+
+  if (profileState !== 'loading' && profileState !== 'ready') {
+    const isError = profileState === 'error'
+    const view = PROFILE_FAILURE_VIEWS[profileState]
+    return (
+      <div className="profile">
+        <div className="profile__page-back">
+          <BackCircleButton />
+        </div>
+        <div className="profile__status" role={isError ? 'alert' : undefined}>
+          <Icon name={view.icon} size={30} />
+          <h1 className="profile__status-title">{t(view.title)}</h1>
+          <p className="profile__status-body">{t(view.body)}</p>
+          <button
+            type="button"
+            className="profile__status-action pressable"
+            onClick={() => {
+              if (isError) setReloadKey((value) => value + 1)
+              else if (profileState === 'identityRequired') navigate('/identity-verification')
+              else navigate('/explore', { replace: true })
+            }}
+          >
+            {t(view.action)}
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="profile">
@@ -323,17 +400,6 @@ export default function ProfilePage() {
           </div>
         </section>
 
-        {/* 팔로우하면 하단에 추천 밴드가 열린다(iOS recommendedSection).
-            추천은 아직 서버가 안 준다 — 가짜 캐릭터를 채워 넣느니 목록을 비워 둔다. */}
-        {isFollowing && (
-          <section className="profile__recommended">
-            <span className="profile__recommended-title">
-              <Icon name="auto_awesome" size={13} filled bold />
-              {t('이런 캐릭터는 어때요?')}
-            </span>
-          </section>
-        )}
-
         {/* ---------- 게시물 ---------- */}
         <section className="profile__feed">
           <div className="profile__tabs">
@@ -435,7 +501,7 @@ export default function ProfilePage() {
       <ReportSheet
         open={showReport}
         target="character"
-        targetId={Number.isFinite(numericId) ? numericId : 0}
+        targetId={numericId ?? 0}
         onClose={() => setShowReport(false)}
       />
       <BlockConfirmDialog

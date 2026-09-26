@@ -28,9 +28,21 @@
   );
 }
 
-.login__visual-copy,
-.login__home {
+.login__visual-copy {
   display: none;
+}
+
+/* 모바일에도 홈으로 돌아갈 길을 둔다. 기준 요소는 .login__content(position: relative). */
+.login__home {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  left: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 14px;
 }
 
 .login__content {
@@ -108,6 +120,11 @@
   justify-content: center;
   width: 100%;
   min-height: 44px;
+}
+
+/* 화면은 color-scheme: dark 인데 GIS 문서는 밝은 체계라 Chrome 이 iframe 바탕을 흰색으로 칠한다. */
+.login__google-slot iframe {
+  color-scheme: normal;
 }
 
 .login__notice {

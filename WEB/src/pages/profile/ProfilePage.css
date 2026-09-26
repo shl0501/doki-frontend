@@ -214,25 +214,6 @@
   box-shadow: 0 4px 16px rgba(255, 87, 137, 0.3);
 }
 
-/* 팔로우 후 추천 밴드 (iOS recommendedSection — 목록은 서버 준비 전이라 비어 있다) */
-.profile__recommended {
-  padding: 18px 16px;
-  background: #000;
-}
-
-.profile__recommended-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 15px;
-  font-weight: 700;
-  color: #fff;
-}
-
-.profile__recommended-title .ms {
-  color: var(--romance);
-}
-
 /* 초록은 '기능으로서의 통화' 색 — 여기서 거는 건 관계를 올리려는 시도라
  * 탐색 카드와 같은 장미빛(romanceRose)을 쓴다 (iOS ProfileView). */
 .profile__call-cta {
@@ -1032,12 +1013,6 @@
   font-size: 12px;
 }
 
-.profile__recommended {
-  padding: 12px clamp(18px, 5vw, 48px);
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(255, 255, 255, 0.025);
-}
-
 .profile__feed {
   margin-top: 0;
   padding: 0 0 32px;
@@ -1141,8 +1116,8 @@
     padding: 0;
   }
 
-  .profile__heart span,
-  .profile__chat span {
+  .profile__heart span:not(.ms),
+  .profile__chat span:not(.ms) {
     display: none;
   }
 
@@ -1181,8 +1156,8 @@
     padding: 0;
   }
 
-  .profile__heart span,
-  .profile__chat span {
+  .profile__heart span:not(.ms),
+  .profile__chat span:not(.ms) {
     display: none;
   }
 }
@@ -1473,17 +1448,6 @@
   color: rgba(255, 255, 255, 0.68);
 }
 
-.profile__recommended {
-  margin: 0 clamp(28px, 6vw, 64px);
-  padding: 14px 0;
-  border-top: 1px solid var(--border);
-  background: transparent;
-}
-
-.profile__recommended-title {
-  color: var(--primary-text);
-}
-
 .profile__feed {
   margin: 0 clamp(28px, 6vw, 64px);
   /* 잠금/빈 탭으로 바뀌어도 스크롤 범위가 줄지 않게 한 화면을 확보한다.
@@ -1577,8 +1541,7 @@
     font-size: 37px;
   }
 
-  .profile__feed,
-  .profile__recommended {
+  .profile__feed {
     margin-right: 14px;
     margin-left: 14px;
   }
@@ -1602,4 +1565,41 @@
     margin: 12px 0;
     -webkit-line-clamp: 2;
   }
+}
+
+/* 없는 캐릭터·불러오기 실패 — 뒤로가기만 남기고 가운데에 안내와 버튼 하나. */
+.profile__status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+  padding: 0 32px;
+  text-align: center;
+  color: var(--secondary-text);
+}
+
+.profile__status-title {
+  margin-top: 4px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--primary-text);
+}
+
+.profile__status-body {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.profile__status-action {
+  margin-top: 10px;
+  min-height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--primary-text);
+  color: var(--background);
+  font-size: 14px;
+  font-weight: 600;
 }

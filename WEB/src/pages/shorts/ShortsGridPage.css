@@ -9,6 +9,13 @@
   display: none;
 }
 
+/* 폰 폭에서는 고정 메뉴 버튼(42px + 여백 10px) 아래에서 첫 칸이 시작한다. */
+@media (max-width: 639px) {
+  .shorts-grid {
+    padding-top: calc(max(14px, env(safe-area-inset-top)) + 52px);
+  }
+}
+
 /* 칸 사이로 비치는 색이 곧 그 줄의 색이다. 뒤가 어두우면 그냥 붙어 보이므로 흰색을 깐다. */
 .shorts-grid__columns {
   display: flex;

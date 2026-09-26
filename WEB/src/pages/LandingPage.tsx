@@ -240,6 +240,8 @@ function ShortTile({ item, onOpen }: { item: ShortItem; onOpen: () => void }) {
   )
 }
 
+const BANNER_DRAG_SLOP_PX = 8
+
 /**
  * 로그인 전에 보이는 공개 첫 화면 — 이자 앱의 첫 화면.
  *
@@ -304,14 +306,17 @@ export default function LandingPage() {
     bannerGesture.current = { pointerId: event.pointerId, startX: event.clientX }
     bannerDidDrag.current = false
     setBannerDragging(true)
-    event.currentTarget.setPointerCapture(event.pointerId)
   }, [])
 
   const moveBannerSwipe = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     const gesture = bannerGesture.current
     if (!gesture || gesture.pointerId !== event.pointerId) return
     const distance = event.clientX - gesture.startX
-    if (Math.abs(distance) > 8) bannerDidDrag.current = true
+    // 끌기 시작한 뒤에만 포인터를 캡처한다. 누르자마자 캡처하면 click이 버튼이 아니라 트랙으로 간다.
+    if (!bannerDidDrag.current && Math.abs(distance) > BANNER_DRAG_SLOP_PX) {
+      bannerDidDrag.current = true
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }
     setBannerDragX(distance)
   }, [])
 
@@ -486,6 +491,13 @@ export default function LandingPage() {
                 onPointerMove={moveBannerSwipe}
                 onPointerUp={endBannerSwipe}
                 onPointerCancel={cancelBannerSwipe}
+                onPointerLeave={(event) => {
+                  // 끌기 전(캡처 전)에 포인터가 트랙을 벗어나면 pointerup이 오지 않으므로 여기서 정리한다.
+                  const gesture = bannerGesture.current
+                  if (!gesture || gesture.pointerId !== event.pointerId) return
+                  if (event.currentTarget.hasPointerCapture(event.pointerId)) return
+                  cancelBannerSwipe()
+                }}
                 onTransitionEnd={finishBannerTransition}
               >
                 {bannerSlides.map((banner, slideIndex) => {

@@ -17,7 +17,7 @@
 .guest-gate--wall {
   position: absolute;
   inset: 0;
-  z-index: 20;
+  z-index: 40;
   background: rgba(0, 0, 0, 0.94);
   animation: guest-gate-fade 0.2s ease-out;
 }

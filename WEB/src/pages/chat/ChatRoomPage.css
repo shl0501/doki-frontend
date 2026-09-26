@@ -382,3 +382,20 @@
     padding: 12px max(24px, calc((100% - 840px) / 2 + 24px)) 18px;
   }
 }
+
+/* 프로필을 못 불러와 진입을 판단하지 못했을 때 — 헤더 바로 아래 */
+.chat-room__load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 20px 0;
+  padding: 10px 14px;
+  border-radius: var(--r-row);
+  background: var(--surface-raised);
+  font-size: 13px;
+}
+
+.chat-room__load-error button {
+  font-weight: 600;
+}

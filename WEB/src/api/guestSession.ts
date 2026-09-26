@@ -97,6 +97,11 @@ export const guestSession = {
   /** 401 을 받은 뒤처럼 기존 토큰이 무효일 때 — 회전을 먼저, 안 되면 게스트 재발급. */
   refresh: () => run(true),
   /**
+   * 진행 중인 발급·회전이 있으면 끝날 때까지 기다리고, 없으면 바로 끝난다.
+   * `optional` 요청이 쓴다. 발급을 시작하지 않는다.
+   */
+  awaitInFlight: (): Promise<void> => issuing ?? Promise.resolve(),
+  /**
    * 회원 세션이 리프레시까지 실패해 끝났을 때 알린다. api 층이 stores 를 import 할 수
    * 없으므로(의존 방향) 리스너로 뒤집는다. authStore 가 한 번 구독한다.
    */
