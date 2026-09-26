@@ -166,7 +166,7 @@ function AuthGate() {
     return (
       <Suspense fallback={<ScreenFallback />}>
         <div key="profile-setup" className="root-gate">
-          <div className="app-canvas">
+          <div className="app-canvas app-canvas--profile-setup">
             <ProfileSetupPage />
           </div>
         </div>
