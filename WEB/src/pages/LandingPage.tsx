@@ -32,7 +32,7 @@ const HOME_BANNERS = [
     tone: 'rose',
   },
   {
-    eyebrow: 'DOKI SHORTS',
+    eyebrow: 'PING SHORTS',
     title: '짧게 보고, 마음이 가면 영상통화',
     description: '캐릭터의 새로운 순간을 세로 영상으로 먼저 만나보세요.',
     action: '숏츠 보기',
@@ -474,7 +474,7 @@ export default function LandingPage() {
               onNavigate={(path) => (path === '/home' ? scrollToTop() : void enter(path))}
             />
             <a className="lp-brand" href="#top">
-              doki<span>labs</span>
+              핑 <span>PING</span> - AI 영상통화
             </a>
             <ThemeToggle className="lp-bar__theme" />
             {!signedIn && (
@@ -724,7 +724,7 @@ export default function LandingPage() {
             </div>
             <div className="lp-foot">
               <div className="lp-foot__legal">
-                <span>© dokilabs</span>
+                <span>© 핑 PING - AI 영상통화</span>
                 <button type="button" onClick={() => setPresentedDocument('termsOfService')}>{t('이용약관')}</button>
                 <button type="button" onClick={() => setPresentedDocument('privacyPolicy')}>{t('개인정보처리방침')}</button>
                 <a href="mailto:owner@example.com">owner@example.com</a>

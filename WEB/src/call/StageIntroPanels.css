@@ -51,14 +51,15 @@
 
 /* 독백 — 오른쪽 정렬 점선 말풍선(속마음). 실선이면 보낸 메시지처럼 읽힌다. */
 .intro-panels__mono {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  align-self: flex-end;
-  max-width: 84%;
+  display: grid;
+  justify-items: end;
+  align-self: stretch;
+  width: 100%;
+  min-width: 0;
 }
 
 .intro-panels__mono-bubble {
+  max-width: 84%;
   margin: 0;
   padding: 9px 12px;
   border: 1px dashed color-mix(in srgb, var(--secondary-text) 44%, transparent);
@@ -82,6 +83,8 @@
 
 /* 장면 사진 — 카톡 사진 메시지 카드(가운데 큰 판형) + 카드 하단 캡션 바 */
 .intro-panels__photo {
+  position: relative;
+  display: grid;
   align-self: center;
   width: min(360px, 92%);
   margin: 2px 0;
@@ -98,12 +101,19 @@
 .intro-panels__photo img {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
 }
 
 .intro-panels__photo figcaption {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
   padding: 8px 11px;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.72));
   color: rgba(255, 255, 255, 0.66);
   font-size: 11.5px;
   line-height: 1.5;

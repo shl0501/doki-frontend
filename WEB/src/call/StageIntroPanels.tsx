@@ -166,7 +166,7 @@ function IntroPanel({ panel }: { panel: StageIntroPanel }) {
     return <p className="intro-panels__transition">{panel.text}</p>
   }
   return (
-    <div className="intro-panels__mono" style={{ marginInlineStart: 'auto' }}>
+    <div className="intro-panels__mono">
       <p className="intro-panels__mono-bubble">{panel.text}</p>
       <span className="intro-panels__mono-tail">{t('속마음')}</span>
     </div>

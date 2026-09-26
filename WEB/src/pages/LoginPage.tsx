@@ -156,7 +156,7 @@ export default function LoginPage() {
         <div className="spacer" />
 
         <div className="login__brand">
-          <h1>dokilabs</h1>
+          <h1>핑 PING - AI 영상통화</h1>
           <p>{tagline}</p>
         </div>
 

@@ -411,7 +411,7 @@ const english: Record<string, string> = {
   '자주 묻는 것': 'Frequently asked questions',
   '그래도 안 풀렸다면': 'Still need help?',
   '메일로 문의하기': 'Contact us by email',
-  'dokilabs 문의': 'dokilabs support request',
+  '핑 PING 문의': 'PING support request',
   '통화 중에 목소리가 안 들려요': 'I cannot hear the voice during a call',
   '무음 모드거나 볼륨이 내려가 있는 경우가 가장 많아요. 옆면 볼륨 버튼을 올려 보세요.\n\n그래도 안 들리면 통화를 나갔다 다시 들어와 주세요. 연결이 끊기면 자막만 나오는 상태가 될 수 있어요.': 'First, check whether your device is muted or the volume is low. Try raising the volume with the side buttons.\n\nIf you still cannot hear anything, leave the call and join again. If the connection drops, only captions may appear.',
   '대화 횟수는 어떻게 세나요': 'How are conversation turns counted?',

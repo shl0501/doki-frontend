@@ -86,7 +86,7 @@ export function SupportSheet({ open, onClose }: SupportSheetProps) {
   }, [open])
 
   const openMail = () => {
-    const subject = encodeURIComponent(t('dokilabs 문의'))
+    const subject = encodeURIComponent(t('핑 PING 문의'))
     window.location.assign(`mailto:${email}?subject=${subject}`)
   }
 
