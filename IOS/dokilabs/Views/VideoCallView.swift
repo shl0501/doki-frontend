@@ -2284,32 +2284,39 @@ struct VideoCallView: View {
 
     @ViewBuilder
     private var replySuggestionBar: some View {
-        if !replySuggestions.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(replySuggestions) { suggestion in
-                        Button {
-                            input = suggestion.text
-                            inputFocused = true
-                        } label: {
-                            Text(suggestion.text)
-                                .font(.app(12, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: 38)
-                                .background(.black.opacity(0.58), in: Capsule())
-                                .overlay { Capsule().stroke(AppTheme.romancePink.opacity(0.8), lineWidth: 1) }
+        Group {
+            if !replySuggestions.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(replySuggestions) { suggestion in
+                            Button {
+                                input = suggestion.text
+                                inputFocused = true
+                            } label: {
+                                Text(suggestion.text)
+                                    .font(.app(12, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                    .padding(.horizontal, 14)
+                                    .frame(minHeight: 38)
+                                    .background(.black.opacity(0.58), in: Capsule())
+                                    .overlay { Capsule().stroke(AppTheme.romancePink.opacity(0.8), lineWidth: 1) }
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
+                .transition(.opacity)
+            } else {
+                Color.clear
             }
-            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+        // 추천이 도착하거나 사라져도 영상 무대와 입력창의 위치는 그대로 둔다.
+        .frame(height: 46)
+        .clipped()
     }
 
     /// **말하는 도중에도 보낼 수 있다.**

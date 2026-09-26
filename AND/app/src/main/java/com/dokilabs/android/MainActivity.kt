@@ -8421,31 +8421,35 @@ private fun ReplySuggestionBar(
     dark: Boolean = false,
     onSelect: (String) -> Unit,
 ) {
-    AnimatedVisibility(visible = items.isNotEmpty()) {
-        LazyRow(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(items, key = { it.id }) { suggestion ->
-                Text(
-                    text = suggestion.text,
-                    color = if (dark) Color.White else DokiColors.PrimaryText,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable { onSelect(suggestion.text) }
-                        .background(if (dark) Color.Black.copy(alpha = 0.58f) else DokiColors.Surface)
-                        .border(
-                            1.dp,
-                            DokiColors.RomancePink.copy(alpha = if (dark) 0.8f else 0.45f),
-                            CircleShape,
-                        )
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                )
+    // AnimatedVisibility가 부모 높이를 애니메이션해 영상과 입력창까지 흔들던 문제를 막는다.
+    Box(Modifier.fillMaxWidth().height(58.dp)) {
+        if (items.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier.fillMaxSize().padding(bottom = 8.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(items, key = { it.id }) { suggestion ->
+                    Text(
+                        text = suggestion.text,
+                        color = if (dark) Color.White else DokiColors.PrimaryText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { onSelect(suggestion.text) }
+                            .background(if (dark) Color.Black.copy(alpha = 0.58f) else DokiColors.Surface)
+                            .border(
+                                1.dp,
+                                DokiColors.RomancePink.copy(alpha = if (dark) 0.8f else 0.45f),
+                                CircleShape,
+                            )
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
             }
         }
     }

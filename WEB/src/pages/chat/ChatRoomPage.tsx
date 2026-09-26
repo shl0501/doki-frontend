@@ -431,15 +431,13 @@ export default function ChatRoomPage() {
       </div>
 
       {/* 추천 답변(최대 3). 누르면 입력창만 채운다 — 자동 전송도, 점수·메시지 API 호출도 없다. */}
-      {suggestionItems.length > 0 && (
-        <div className="chat-room__suggestions">
-          {suggestionItems.map((suggestion) => (
-            <button key={suggestion.id} type="button" onClick={() => setInput(suggestion.text)}>
-              {suggestion.text}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="chat-room__suggestions" aria-hidden={suggestionItems.length === 0}>
+        {suggestionItems.map((suggestion) => (
+          <button key={suggestion.id} type="button" onClick={() => setInput(suggestion.text)}>
+            {suggestion.text}
+          </button>
+        ))}
+      </div>
 
       <div className="chat-room__composer">
         <textarea

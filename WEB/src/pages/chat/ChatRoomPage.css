@@ -271,13 +271,17 @@
 .chat-room__suggestions {
   flex: none;
   display: flex;
+  height: 60px;
+  box-sizing: border-box;
   gap: 8px;
   padding: 10px 16px 0;
+  overflow: hidden;
 }
 
 .chat-room__suggestions button {
   flex: 1 1 0;
   min-width: 0;
+  height: 50px;
   padding: 9px 12px;
   border-radius: var(--r-row);
   background: var(--surface);
