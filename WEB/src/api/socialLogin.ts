@@ -33,7 +33,13 @@ function loadScript(src: string): Promise<void> {
     script.async = true
     script.defer = true
     script.onload = () => resolve()
-    script.onerror = () => reject(new Error(`${src} 를 불러오지 못했습니다.`))
+    script.onerror = () => {
+      // 실패한 Promise 를 캐시에 남기면 사용자가 "다시 불러오기"를 눌러도 영원히 같은
+      // rejection 만 받는다. 실패한 script와 캐시를 걷어 다음 시도는 실제 재요청이 되게 한다.
+      loading.delete(src)
+      script.remove()
+      reject(new Error(`${src} 를 불러오지 못했습니다.`))
+    }
     document.head.append(script)
   })
   loading.set(src, task)

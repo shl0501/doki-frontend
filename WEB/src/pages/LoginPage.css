@@ -79,22 +79,27 @@
 .login__buttons {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
+  max-width: 400px;
   padding: 0 24px;
 }
 
-/* DESIGN.md 2.1 소셜 로그인 버튼: 높이 54, Capsule, 아이콘 17 + 라벨 15, 간격 10 */
+/* 웹의 Google 공식 버튼 높이(44)에 맞춰 공급자 버튼의 리듬을 통일한다. */
 .login__social {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
   width: 100%;
-  height: 54px;
+  height: 44px;
   border-radius: var(--r-pill);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
+  transition:
+    filter 0.16s ease-out,
+    opacity 0.16s ease-out,
+    transform 0.16s ease-out;
 }
 
 .login__social--kakao {
@@ -106,6 +111,24 @@
   opacity: 0.6;
 }
 
+.login__social:not(:disabled):hover {
+  filter: brightness(0.96);
+}
+
+.login__social:not(:disabled):active {
+  transform: scale(0.99);
+}
+
+.login__provider-mark {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+}
+
+.login__social--kakao .login__provider-mark {
+  fill: rgba(0, 0, 0, 0.84);
+}
+
 /*
  * GIS 가 그리는 버튼은 자체 스타일을 갖는다. 자리만 잡아 준다.
  *
@@ -115,11 +138,60 @@
  * 폭을 카카오 캡슐과 맞추고 가운데 정렬해 시각 차이만 줄인다(transform 스케일 금지 —
  * iframe 히트테스트가 깨진다).
  */
+.login__google-provider {
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+}
+
 .login__google-slot {
   display: flex;
+  align-items: center;
   justify-content: center;
   width: 100%;
   min-height: 44px;
+}
+
+.login__google-provider:not(.is-ready) .login__google-slot {
+  visibility: hidden;
+}
+
+.login__google-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 44px;
+  border: 1px solid #dadce0;
+  border-radius: var(--r-pill);
+  background: #fff;
+  color: #3c4043;
+  font-family: Roboto, Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  transition:
+    background 0.16s ease-out,
+    opacity 0.16s ease-out;
+}
+
+.login__google-fallback:not(:disabled):hover {
+  background: #f8faff;
+}
+
+.login__google-fallback:disabled {
+  opacity: 0.82;
+}
+
+.login__provider-spinner {
+  width: 17px;
+  height: 17px;
+  border: 2px solid #dadce0;
+  border-top-color: #4285f4;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
 }
 
 /* 화면은 color-scheme: dark 인데 GIS 문서는 밝은 체계라 Chrome 이 iframe 바탕을 흰색으로 칠한다. */
@@ -135,13 +207,34 @@
 }
 
 .login__guest {
-  width: 100%;
+  width: calc(100% - 48px);
+  max-width: 352px;
   height: 44px;
   margin-top: 6px;
-  padding: 0 24px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.06);
   font-size: 14px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.75);
+  transition:
+    background 0.16s ease-out,
+    border-color 0.16s ease-out;
+}
+
+.login__guest:not(:disabled):hover {
+  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.login__social:focus-visible,
+.login__google-fallback:focus-visible,
+.login__guest:focus-visible,
+.login__home:focus-visible,
+.login__terms-links button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
 }
 
 .login__terms {
@@ -363,11 +456,14 @@
   }
 
   .login__buttons {
+    max-width: none;
     padding: 0;
   }
 
   .login__guest {
-    height: 52px;
+    width: 100%;
+    max-width: none;
+    height: 44px;
     margin-top: 12px;
     padding: 0;
     border: 1px solid rgba(255, 255, 255, 0.18);

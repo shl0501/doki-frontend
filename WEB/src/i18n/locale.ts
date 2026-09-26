@@ -68,6 +68,10 @@ const english: Record<string, string> = {
   '기억이 이어지는 대화부터 몰입감 있는 영상통화까지.': 'From conversations that remember to immersive video calls.',
   'AI 캐릭터와 나누는\n오늘의 특별한 순간': 'A special moment today\nwith an AI character',
   '카카오로 계속하기': 'Continue with Kakao',
+  '카카오 로그인을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.':
+    'Could not load Kakao sign-in. Please try again in a moment.',
+  'Google 로그인 불러오는 중...': 'Loading Google sign-in...',
+  'Google 로그인 다시 불러오기': 'Reload Google sign-in',
   '소셜 로그인은 현재 이용할 수 없어요': 'Social sign-in is currently unavailable',
   '로그인 없이 둘러볼 수 있어요': 'You can browse without signing in',
   '로그인 없이 둘러보기': 'Browse without signing in',

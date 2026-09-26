@@ -34,7 +34,12 @@ export default function LoginPage() {
   const { locale, t } = useLocale()
 
   const googleSlot = useRef<HTMLDivElement | null>(null)
+  const [googleAttempt, setGoogleAttempt] = useState(0)
+  const [googleState, setGoogleState] = useState<'loading' | 'ready' | 'error'>(
+    googleProvider.isConfigured() ? 'loading' : 'error',
+  )
   const [kakaoBusy, setKakaoBusy] = useState(false)
+  const [providerError, setProviderError] = useState<string | null>(null)
   /** 약관 링크가 여는 문서 — iOS `doc://` OpenURLAction 대응. */
   const [presentedDocument, setPresentedDocument] = useState<TermsDocumentId | null>(null)
 
@@ -69,6 +74,7 @@ export default function LoginPage() {
 
     let dispose: (() => void) | null = null
     let cancelled = false
+    setGoogleState('loading')
 
     void googleProvider
       .renderButton(
@@ -80,17 +86,24 @@ export default function LoginPage() {
       )
       .then((cleanup) => {
         if (cancelled) cleanup()
-        else dispose = cleanup
+        else {
+          dispose = cleanup
+          // GIS 는 잘못된 허용 도메인 같은 설정 오류에서 reject 없이 버튼을 안 그릴 수 있다.
+          // 다음 프레임에 실제 렌더 결과를 확인해 빈 공간 대신 복구 동작을 보여 준다.
+          window.requestAnimationFrame(() => {
+            if (!cancelled) setGoogleState(slot.childElementCount > 0 ? 'ready' : 'error')
+          })
+        }
       })
       .catch(() => {
-        /* 스크립트 로드 실패 — 버튼 자리만 빈다 */
+        if (!cancelled) setGoogleState('error')
       })
 
     return () => {
       cancelled = true
       dispose?.()
     }
-  }, [locale, loginWithGoogle])
+  }, [googleAttempt, locale, loginWithGoogle])
 
   /* -------- 카카오: 돌아온 ?code= 를 검증한 뒤 서버 교환 엔드포인트로 보낸다 -------- */
   useEffect(() => {
@@ -109,19 +122,25 @@ export default function LoginPage() {
 
   const onGuest = useCallback(() => {
     clearError()
+    setProviderError(null)
     void continueAsGuest()
   }, [clearError, continueAsGuest])
 
   const onKakao = useCallback(() => {
     clearError()
+    setProviderError(null)
     try {
       // 카카오 페이지를 다녀오면 React location.state가 사라질 수 있어 탭 저장소에도 남긴다.
       window.sessionStorage.setItem('dokilabs.loginReturnTo', returnTo)
     } catch {
       /* 저장 불가 환경에서는 기본 탐색 화면으로 복귀한다. */
     }
-    void kakaoProvider.authorize()
-  }, [clearError, returnTo])
+    setKakaoBusy(true)
+    void kakaoProvider
+      .authorize()
+      .catch(() => setProviderError(t('카카오 로그인을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')))
+      .finally(() => setKakaoBusy(false))
+  }, [clearError, returnTo, t])
 
   const busy = isLoading || kakaoBusy
   // 태그라인은 서버 설정(copy.login_tagline)이 원본이다.
@@ -156,20 +175,41 @@ export default function LoginPage() {
         <div className="spacer" />
 
         <div className="login__brand">
-          <h1>핑 PING - AI 영상통화</h1>
+          <h1>PING</h1>
           <p>{tagline}</p>
         </div>
 
-        <div className="login__buttons">
+        <div className="login__buttons" aria-busy={busy}>
           {kakaoProvider.isConfigured() && (
             <button type="button" className="login__social login__social--kakao" onClick={onKakao} disabled={busy}>
-              <Icon name="chat_bubble" size={17} filled />
+              <KakaoMark />
               <span>{t('카카오로 계속하기')}</span>
             </button>
           )}
 
           {googleProvider.isConfigured() ? (
-            <div className="login__google-slot" ref={googleSlot} />
+            <div className={`login__google-provider is-${googleState}`}>
+              <div className="login__google-slot" ref={googleSlot} />
+              {googleState !== 'ready' && (
+                <button
+                  type="button"
+                  className="login__google-fallback"
+                  disabled={googleState === 'loading' || busy}
+                  onClick={() => setGoogleAttempt((attempt) => attempt + 1)}
+                >
+                  {googleState === 'loading' ? (
+                    <span className="login__provider-spinner" aria-hidden="true" />
+                  ) : (
+                    <GoogleMark />
+                  )}
+                  <span>
+                    {googleState === 'loading'
+                      ? t('Google 로그인 불러오는 중...')
+                      : t('Google 로그인 다시 불러오기')}
+                  </span>
+                </button>
+              )}
+            </div>
           ) : null}
 
           {!kakaoProvider.isConfigured() && !googleProvider.isConfigured() && (
@@ -204,12 +244,18 @@ export default function LoginPage() {
       </div>
 
       {/* iOS 는 .alert("로그인 실패") — 인라인 카드가 아니라 모달로 띄운다. */}
-      {errorMessage && (
+      {(errorMessage || providerError) && (
         <div className="login__alert-root" role="alertdialog" aria-modal="true">
           <div className="login__alert">
             <strong>{t('로그인 실패')}</strong>
-            <span>{errorMessage}</span>
-            <button type="button" onClick={clearError}>
+            <span>{errorMessage || providerError}</span>
+            <button
+              type="button"
+              onClick={() => {
+                clearError()
+                setProviderError(null)
+              }}
+            >
               {t('확인')}
             </button>
           </div>
@@ -228,5 +274,24 @@ export default function LoginPage() {
 
       <TermsDocumentSheet document={presentedDocument} onClose={() => setPresentedDocument(null)} />
     </div>
+  )
+}
+
+function KakaoMark() {
+  return (
+    <svg className="login__provider-mark" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 3C6.48 3 2 6.5 2 10.82c0 2.76 1.83 5.18 4.59 6.57l-.93 3.42a.48.48 0 0 0 .73.52l4.07-2.69c.5.06 1.01.1 1.54.1 5.52 0 10-3.5 10-7.92S17.52 3 12 3Z" />
+    </svg>
+  )
+}
+
+function GoogleMark() {
+  return (
+    <svg className="login__provider-mark" viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.4-.18-2.06H12v3.9h5.38a4.6 4.6 0 0 1-2 3.02v2.53h3.24c1.9-1.75 2.98-4.33 2.98-7.39Z" />
+      <path fill="#34A853" d="M12 22c2.7 0 4.97-.9 6.62-2.38l-3.24-2.53c-.9.6-2.05.96-3.38.96-2.61 0-4.82-1.76-5.61-4.13H3.04v2.61A10 10 0 0 0 12 22Z" />
+      <path fill="#FBBC05" d="M6.39 13.92A6.02 6.02 0 0 1 6.07 12c0-.67.12-1.32.32-1.92V7.47H3.04A10 10 0 0 0 2 12c0 1.61.39 3.14 1.04 4.53l3.35-2.61Z" />
+      <path fill="#EA4335" d="M12 5.95c1.47 0 2.79.51 3.83 1.5l2.87-2.88A9.63 9.63 0 0 0 12 2a10 10 0 0 0-8.96 5.47l3.35 2.61C7.18 7.71 9.39 5.95 12 5.95Z" />
+    </svg>
   )
 }
