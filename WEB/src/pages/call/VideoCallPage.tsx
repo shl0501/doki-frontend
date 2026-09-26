@@ -1118,15 +1118,13 @@ export default function VideoCallPage() {
           )}
         </div>
         {/* 추천 답변(최대 3). 누르면 입력창만 채운다 — 자동 전송도, 점수·메시지 API 호출도 없다. */}
-        {turn.suggestions.length > 0 && (
-          <div className="videocall__suggestions">
-            {turn.suggestions.map((suggestion) => (
-              <button key={suggestion.id} type="button" onClick={() => setInput(suggestion.text)}>
-                {suggestion.text}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="videocall__suggestions" aria-hidden={turn.suggestions.length === 0}>
+          {turn.suggestions.map((suggestion) => (
+            <button key={suggestion.id} type="button" onClick={() => setInput(suggestion.text)}>
+              {suggestion.text}
+            </button>
+          ))}
+        </div>
 
         <div className="videocall__input-row">
           <textarea
