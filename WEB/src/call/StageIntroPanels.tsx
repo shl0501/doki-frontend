@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react'
 import type { StageIntroPanel } from '../api/types'
 import { useDragScroll } from '../hooks/useDragScroll'
 import { useLocale } from '../i18n/LocaleProvider'
@@ -40,6 +40,23 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
   const acc = useRef(0)
   const touchY = useRef(0)
   const done = shown >= known.length
+  const panelLayoutKey = panels
+    .map((panel) => `${panel.no}:${panel.type}:${panel.text ?? ''}:${panel.image ?? ''}`)
+    .join('|')
+
+  // 지연 로드된 시트 스타일과 실제 폭이 자리 잡기 전 첫 프레임을 노출하면 말풍선이
+  // 기본 블록처럼 좌상단에 그려졌다가 우측 정렬로 튄다. 정확한 폭으로 한 번 배치한
+  // 다음 프레임부터 보여 주며, 다른 스테이지로 갈 때 스크롤도 먼저 원점으로 돌린다.
+  useLayoutEffect(() => {
+    const node = scroller.current
+    if (!node) return
+    node.scrollTop = 0
+    // DOM을 직접 여는 것은 의도적이다. 상태 갱신으로 두 번째 렌더를 만들지 않고도
+    // layout effect가 끝날 때까지 첫 페인트를 막아, 정렬 전 위치는 아예 그리지 않는다.
+    node.dataset.panelLayout = panelLayoutKey
+    node.style.visibility = 'visible'
+    return () => { node.style.visibility = 'hidden' }
+  }, [panelLayoutKey])
 
   useEffect(() => { onProgress?.(done) }, [done, onProgress])
 
@@ -116,6 +133,7 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
       data-drag-scroll-root="true"
       data-dragging={dragScroll['data-dragging']}
       data-drag-scroll-axis="y"
+      style={{ visibility: 'hidden' }}
       onWheel={(event) => { if (event.deltaY > 0 && !done) pump(event.deltaY) }}
       onTouchStart={(event) => { touchY.current = event.touches[0].clientY }}
       onTouchMove={(event) => {
@@ -148,7 +166,7 @@ function IntroPanel({ panel }: { panel: StageIntroPanel }) {
     return <p className="intro-panels__transition">{panel.text}</p>
   }
   return (
-    <div className="intro-panels__mono">
+    <div className="intro-panels__mono" style={{ marginInlineStart: 'auto' }}>
       <p className="intro-panels__mono-bubble">{panel.text}</p>
       <span className="intro-panels__mono-tail">{t('속마음')}</span>
     </div>

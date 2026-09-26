@@ -48,6 +48,8 @@ export interface ExploreCharacter {
   tmi: string | null
   profile_video_url: string | null
   profile_photo_url: string | null
+  /** 카드용 축소 이미지. 구버전 서버에서는 없으므로 원본으로 폴백한다. */
+  profile_photo_thumbnail_url?: string | null
   /** 화질 변형 {이름: URL}. 서버가 안 주면 없다. */
   variants?: Record<string, string>
   tags?: string[]

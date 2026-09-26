@@ -167,7 +167,7 @@ export default function ExplorePage() {
 
           <div className="explore__name-row">
             <h1 className="explore__name truncate">{current.name ?? ''}</h1>
-            {current.age && <span className="explore__age">{locale === 'ko-KR' ? `${current.age}세` : `Age ${current.age}`}</span>}
+            {current.age && <span className="explore__age">{locale === 'ko-KR' ? `${current.age}세` : locale === 'ja-JP' ? `${current.age}歳` : `Age ${current.age}`}</span>}
             {current.age && current.job && <span className="explore__dot">·</span>}
             {current.job && <span className="explore__job">{current.job}</span>}
           </div>

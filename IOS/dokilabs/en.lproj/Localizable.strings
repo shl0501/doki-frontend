@@ -65,6 +65,8 @@
 "나가기" = "Leave";
 "아직이요" = "Not yet";
 "고백하기" = "Confess";
+"마지막으로 고백할까요?" = "Ready to confess?";
+"10번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요." = "You've used all 10 turns.\nNow tell her how you feel.";
 "나중에" = "Later";
 "로그인하러 가기" = "Sign in";
 "돌아가기" = "Go back";

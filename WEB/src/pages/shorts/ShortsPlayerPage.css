@@ -108,6 +108,23 @@
   touch-action: pan-y;
 }
 
+.short-page__loading,
+.short-page__media-error {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.short-page__loading .spinner {
+  border-color: rgba(255, 255, 255, 0.28);
+  border-top-color: #fff;
+}
+
 /* 0.7초만 보이고 사라지는 일시정지 글리프 (iOS PausedIndicator: 0.12s in / 0.86→1) */
 @keyframes short-paused-pop {
   from {

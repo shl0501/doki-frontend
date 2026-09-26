@@ -1116,8 +1116,8 @@
     padding: 0;
   }
 
-  .profile__heart span:not(.ms),
-  .profile__chat span:not(.ms) {
+  .profile__heart > span:not(.ms),
+  .profile__chat > span:not(.ms) {
     display: none;
   }
 
@@ -1156,8 +1156,8 @@
     padding: 0;
   }
 
-  .profile__heart span:not(.ms),
-  .profile__chat span:not(.ms) {
+  .profile__heart > span:not(.ms),
+  .profile__chat > span:not(.ms) {
     display: none;
   }
 }

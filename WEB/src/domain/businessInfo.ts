@@ -39,8 +39,8 @@ export function localizedBusinessInfo(raw: string, locale: AppLocale): string {
   if (!source) return confirmedBusinessInfo(locale)
   if (locale === 'ko-KR') return source
   const labels = locale === 'ja-JP'
-    ? { 상호: '事業者名', 상호명: '事業者名', 대표자: '代表者', 대표자명: '代表者', 사업자등록번호: '事業者登録番号', '통신판매업 신고번호': '通信販売業届出番号', '사업장 주소': '事業所所在地', 전화: '電話', 대표전화번호: '代表電話番号', 고객지원: 'サポート' }
-    : { 상호: 'Business name', 상호명: 'Business name', 대표자: 'Representative', 대표자명: 'Representative', 사업자등록번호: 'Business registration no.', '통신판매업 신고번호': 'Mail-order business registration no.', '사업장 주소': 'Business address', 전화: 'Phone', 대표전화번호: 'Phone', 고객지원: 'Support' }
+    ? { 상호: '事業者名', 상호명: '事業者名', 사업자명: '事業者名', 대표자: '代表者', 대표자명: '代表者', '대표 이름': '代表者', 사업자등록번호: '事業者登録番号', '통신판매업 신고번호': '通信販売業届出番号', '사업장 주소': '事業所所在地', 사업장소재지: '事業所所在地', 전화: '電話', 대표전화번호: '代表電話番号', 고객지원: 'サポート', 전자우편: 'メール' }
+    : { 상호: 'Business name', 상호명: 'Business name', 사업자명: 'Business name', 대표자: 'Representative', 대표자명: 'Representative', '대표 이름': 'Representative', 사업자등록번호: 'Business registration no.', '통신판매업 신고번호': 'Mail-order business registration no.', '사업장 주소': 'Business address', 사업장소재지: 'Business address', 전화: 'Phone', 대표전화번호: 'Phone', 고객지원: 'Support', 전자우편: 'Email' }
   return source.split('\n').map((line) => {
     const separator = line.indexOf(':')
     if (separator < 0) return line

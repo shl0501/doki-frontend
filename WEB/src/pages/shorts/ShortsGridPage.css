@@ -1,8 +1,39 @@
 /* 쇼츠 격자 (iOS ShortsView) — 3열 masonry, 칸 사이 1.5px 흰 줄, 인셋 0 */
 
 .shorts-grid {
+  position: relative;
   min-height: 100%;
   background: var(--background);
+}
+
+.shorts-grid__loading-more {
+  position: fixed;
+  left: 50%;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+  color: var(--primary-text);
+  font-size: 12px;
+  font-weight: 700;
+  backdrop-filter: blur(12px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.shorts-grid__loading-more .spinner {
+  width: 18px;
+  height: 18px;
+  border-width: 2px;
+  border-color: var(--border);
+  border-top-color: var(--primary-text);
 }
 
 .shorts-grid__header {

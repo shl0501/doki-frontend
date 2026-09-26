@@ -31,9 +31,10 @@ export function SwipeCard({ character, isFront, style, onTransitionEnd }: SwipeC
           loop
           muted
           poster={character.profile_photo_url}
-          // 느린 회선에서는 뒤 카드까지 auto 로 받으면 현재 영상과 대역폭을 다툰다.
-          // 포스터는 즉시 보이고, 실제 영상은 앞 카드만 우선 다운로드한다.
-          preload={isFront ? 'auto' : 'none'}
+          // 다음 카드 한 장은 뒤에 마운트된 동안 미리 버퍼링한다. 예전처럼 그 뒤의
+          // 여러 장까지 별도 요청하지는 않으므로 현재 영상과의 과도한 경합은 피하면서,
+          // 승격된 뒤에야 다운로드를 시작해 전환마다 멈칫하던 현상을 없앤다.
+          preload="auto"
         />
       ) : character.profile_photo_url ? (
         <img src={character.profile_photo_url} alt="" />

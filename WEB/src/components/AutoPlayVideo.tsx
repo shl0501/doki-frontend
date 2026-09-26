@@ -33,6 +33,8 @@ interface AutoPlayVideoProps {
   className?: string
   style?: React.CSSProperties
   onEnded?: () => void
+  onCanPlay?: () => void
+  onError?: () => void
   onTimeUpdate?: (current: number, duration: number) => void
   /** 스크럽바 시킹처럼 요소를 직접 만져야 하는 화면이 잡는 ref. */
   videoRef?: React.RefObject<HTMLVideoElement | null>
@@ -51,6 +53,8 @@ export function AutoPlayVideo({
   className,
   style,
   onEnded,
+  onCanPlay,
+  onError,
   onTimeUpdate,
   videoRef,
 }: AutoPlayVideoProps) {
@@ -119,6 +123,8 @@ export function AutoPlayVideo({
       className={className}
       style={{ width: '100%', height: '100%', objectFit, ...style }}
       onEnded={onEnded}
+      onCanPlay={onCanPlay}
+      onError={onError}
       onLoadedMetadata={
         fit === 'adaptive'
           ? (event) => {

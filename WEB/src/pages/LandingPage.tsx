@@ -77,11 +77,13 @@ function CharacterCard({
   character,
   tags,
   busy,
+  priority,
   onOpen,
 }: {
   character: ExploreCharacter
   tags: string[]
   busy: boolean
+  priority: boolean
   onOpen: () => void
 }) {
   const { t } = useLocale()
@@ -95,6 +97,8 @@ function CharacterCard({
    * 못 받으면 사진 그대로여야 한다.
    */
   const [rolling, setRolling] = useState(false)
+  const originalPhoto = character.profile_photo_url
+  const photoSrc = character.profile_photo_thumbnail_url ?? originalPhoto
   const videoSrc = useMemo(
     () => pickVariant(character.variants, character.profile_video_url),
     [character.variants, character.profile_video_url],
@@ -119,15 +123,16 @@ function CharacterCard({
       onBlur={() => setHovered(false)}
       disabled={busy}
       aria-busy={busy}
-      aria-label={`${name}${meta ? `, ${meta}` : ''} — 프로필 보기`}
+      aria-label={`${name}${meta ? `, ${meta}` : ''} — ${t('프로필 보기')}`}
     >
       <div className="lp-card__cover">
-        {character.profile_photo_url ? (
+        {photoSrc ? (
           <img
             className="lp-card__photo"
-            src={character.profile_photo_url}
+            src={photoSrc}
             alt=""
-            loading="lazy"
+            loading={priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
           />
         ) : (
@@ -144,7 +149,7 @@ function CharacterCard({
               loop
               muted
               fit="cover"
-              poster={character.profile_photo_url}
+              poster={photoSrc ?? originalPhoto}
               onTimeUpdate={(current) => {
                 if (current > 0) setRolling(true)
               }}
@@ -157,7 +162,7 @@ function CharacterCard({
             <span className="material-symbols-rounded" aria-hidden="true">
               videocam
             </span>
-            영상통화
+            {t('영상통화')}
           </span>
         )}
 
@@ -555,7 +560,13 @@ export default function LandingPage() {
                     key={banner.title}
                     type="button"
                     className={bannerIndex === activeBanner ? 'is-active' : ''}
-                    aria-label={locale === 'ko-KR' ? `${bannerIndex + 1}번째 배너` : `Banner ${bannerIndex + 1}`}
+                    aria-label={
+                      locale === 'ko-KR'
+                        ? `${bannerIndex + 1}번째 배너`
+                        : locale === 'ja-JP'
+                          ? `${bannerIndex + 1}番目のバナー`
+                          : `Banner ${bannerIndex + 1}`
+                    }
                     aria-current={bannerIndex === activeBanner ? 'true' : undefined}
                     onClick={() => setBannerPosition(bannerIndex + 1)}
                   />
@@ -622,12 +633,13 @@ export default function LandingPage() {
               </div>
             ) : (
               <div className="lp-grid">
-                {shown.map(({ character, tags: list }) => (
+                {shown.map(({ character, tags: list }, index) => (
                   <CharacterCard
                     key={character.id}
                     character={character}
                     tags={list}
                     busy={enteringPath === `/characters/${character.id}`}
+                    priority={index < 4}
                     onOpen={() => void enter(`/characters/${character.id}`)}
                   />
                 ))}

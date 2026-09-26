@@ -12,6 +12,7 @@
   background: var(--background);
   color: var(--primary-text);
 }
+.storyline-dialog--panels { width: min(760px, calc(100vw - 64px)); }
 
 .storyline-dialog[open] { animation: storyline-rise 260ms ease-out; }
 .storyline-dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(5px); }
@@ -95,5 +96,10 @@
 @media (prefers-reduced-motion: reduce) { .storyline-dialog[open] { animation: none; } }
 
 /* 웹툰 인트로 — 영상 패널 없이 채팅이 화면의 주인공이다. 넓은 창에서는 가운데로 모은다. */
-.storyline--panels { grid-template-columns: minmax(0, 1fr); }
-.storyline--panels .storyline__content { width: 100%; max-width: 560px; margin: 0 auto; }
+.storyline--panels {
+  grid-template-columns: minmax(0, 1fr);
+  /* 모바일용 일반 인트로가 위 사진 160px + 본문으로 나누는 규칙을 상속하면,
+   * 사진이 없는 패널형의 유일한 자식이 160px 행에 갇혀 본문 높이가 0이 된다. */
+  grid-template-rows: minmax(0, 1fr);
+}
+.storyline--panels .storyline__content { width: 100%; height: 100%; max-width: 680px; margin: 0 auto; }

@@ -14,12 +14,14 @@ interface BlockConfirmDialogProps {
 
 export function BlockConfirmDialog({ open, characterName, onConfirm, onCancel }: BlockConfirmDialogProps) {
   const { locale, t } = useLocale()
-  const name = characterName && characterName.length > 0 ? characterName : (locale === 'ko-KR' ? '이 캐릭터' : 'This character')
+  const name = characterName && characterName.length > 0
+    ? characterName
+    : locale === 'ko-KR' ? '이 캐릭터' : locale === 'ja-JP' ? 'このキャラクター' : 'This character'
   return (
     <ConfirmDialog
       open={open}
-      title={locale === 'ko-KR' ? `${name}을(를) 차단할까요?` : `Block ${name}?`}
-      message={locale === 'ko-KR' ? '차단하면 이 캐릭터의 콘텐츠와 대화가\n더 이상 보이지 않아요.\n설정 > 차단 목록에서 해제할 수 있어요.' : "This character's content and conversations\nwill no longer appear.\nYou can unblock them in Settings > Blocked accounts."}
+      title={locale === 'ko-KR' ? `${name}을(를) 차단할까요?` : locale === 'ja-JP' ? `${name}をブロックしますか？` : `Block ${name}?`}
+      message={locale === 'ko-KR' ? '차단하면 이 캐릭터의 콘텐츠와 대화가\n더 이상 보이지 않아요.\n설정 > 차단 목록에서 해제할 수 있어요.' : locale === 'ja-JP' ? 'ブロックすると、このキャラクターのコンテンツや会話は\n表示されなくなります。\n設定 > ブロックリストから解除できます。' : "This character's content and conversations\nwill no longer appear.\nYou can unblock them in Settings > Blocked accounts."}
       actions={[
         { label: t('차단'), destructive: true, onClick: onConfirm },
         { label: t('취소'), cancel: true, onClick: onCancel },

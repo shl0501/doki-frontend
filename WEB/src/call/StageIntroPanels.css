@@ -83,7 +83,7 @@
 /* 장면 사진 — 카톡 사진 메시지 카드(가운데 큰 판형) + 카드 하단 캡션 바 */
 .intro-panels__photo {
   align-self: center;
-  width: min(300px, 88%);
+  width: min(360px, 92%);
   margin: 2px 0;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.14);

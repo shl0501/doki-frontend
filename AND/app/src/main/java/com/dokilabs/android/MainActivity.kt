@@ -6549,7 +6549,7 @@ private fun VideoCallScreen(
     val turnsExhausted = usedTurns >= DokiConfig.MAX_CALL_TURNS
     val canSend = draft.isNotBlank() && !turnsExhausted && !didConfess
     // iOS canConfess: 판정이 도는 중이거나 이미 고백했으면 못 누른다.
-    val canConfess = !didConfess && !isSending && remainingTurns > 0
+    val canConfess = !didConfess && !isSending
 
     LaunchedEffect(affinity?.turnNo) {
         if (affinityDelta == null) return@LaunchedEffect
@@ -6698,7 +6698,7 @@ private fun VideoCallScreen(
     }
     if (confirmConfess) {
         AlertDialog(
-            onDismissRequest = { confirmConfess = false },
+            onDismissRequest = { if (!turnsExhausted) confirmConfess = false },
             title = { Text(t("지금 고백할까요?", "Confess now?")) },
             text = { Text(t("고백하면 이번 통화가 끝나고 결과가 정해져요.", "Confessing ends this call and determines the result.")) },
             confirmButton = {
@@ -6729,25 +6729,30 @@ private fun VideoCallScreen(
                     Text(t("고백하기", "Confess"))
                 }
             },
-            dismissButton = { OutlinedButton(onClick = { confirmConfess = false }) { Text(t("조금 더", "Not yet")) } },
+            dismissButton = {
+                if (!turnsExhausted) {
+                    OutlinedButton(onClick = { confirmConfess = false }) { Text(t("조금 더", "Not yet")) }
+                }
+            },
         )
     }
     if (showWrapUpConfirm) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text(when (callLocale) { "ko-KR" -> "${DokiConfig.MAX_CALL_TURNS}번의 대화를 모두 썼어요"; "ja-JP" -> "${DokiConfig.MAX_CALL_TURNS}回の会話をすべて使いました"; else -> "All ${DokiConfig.MAX_CALL_TURNS} turns used" }) },
-            text = { Text(when (callLocale) { "ko-KR" -> "이번 통화는 여기까지예요.\n결과를 확인해 주세요."; "ja-JP" -> "今回の通話はここまでです。\n結果を確認してください。"; else -> "This call ends here.\nView your result to continue." }) },
+            title = { Text(when (callLocale) { "ko-KR" -> "마지막으로 고백할까요?"; "ja-JP" -> "最後に告白しますか？"; else -> "Ready to confess?" }) },
+            text = { Text(when (callLocale) { "ko-KR" -> "${DokiConfig.MAX_CALL_TURNS}번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요."; "ja-JP" -> "${DokiConfig.MAX_CALL_TURNS}回の会話をすべて使いました。\n今こそ気持ちを伝えましょう。"; else -> "You've used all ${DokiConfig.MAX_CALL_TURNS} turns.\nNow tell her how you feel." }) },
             confirmButton = {
                 Button(onClick = {
                     showWrapUpConfirm = false
+                    didConfess = true
                     finishing = true
                     callScope.launch {
                         val id = callId
-                        outcome = if (id != null) repository.endCall(id, missionCleared = false) else null
-                        if (outcome == null) outcome = CallOutcome(false, stage?.index ?: 0, null, null)
+                        outcome = if (id != null) repository.endCall(id, missionCleared = true) else null
+                        if (outcome == null) outcome = CallOutcome(true, stage?.index ?: 0, null, null)
                         finishing = false
                     }
-                }) { Text(t("결과 보기", "View result")) }
+                }) { Text(t("고백하기", "Confess")) }
             },
         )
     }
@@ -6944,7 +6949,9 @@ private fun VideoCallScreen(
                                 SolidColor(Color.White.copy(alpha = 0.22f))
                             },
                         )
-                        .clickable(enabled = canConfess) { confirmConfess = true }
+                        .clickable(enabled = canConfess) {
+                            if (turnsExhausted) showWrapUpConfirm = true else confirmConfess = true
+                        }
                         .padding(horizontal = if (canConfess) 14.dp else 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

@@ -181,7 +181,7 @@ struct VideoCallView: View {
     /// 이번 통화에서 이미 고백했는지. 한 통화에 한 번만 시도할 수 있다.
     @State private var didConfess = false
     @State private var showConfessConfirm = false
-    /// 10턴을 다 썼다. 결과로 넘어갈지 사용자에게 묻는다.
+    /// 10턴을 다 썼다. 마지막 고백을 사용자에게 요청한다.
     @State private var showWrapUpConfirm = false
     /// 미션 통화의 뒤로가기 확인. 나가면 이번 판이 끝나므로 한 번 묻는다.
     /// 여자친구 자유 통화는 확인창 없이 바로 끊는다.
@@ -242,7 +242,6 @@ struct VideoCallView: View {
             && !didConfess
             && !isSending
             && !subtitlePresenting
-            && remainingTurns > 0
     }
     @State private var speechPlayer: AVPlayer?
     /// 음성을 WebRTC 로 받는 회선. 통화 한 번에 하나.
@@ -373,8 +372,7 @@ struct VideoCallView: View {
                 WrapUpConfirmOverlay(
                     onConfirm: {
                         showWrapUpConfirm = false
-                        wrappingUp = true
-                        finishConversation()
+                        confess()
                     }
                 )
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
@@ -569,7 +567,9 @@ struct VideoCallView: View {
         // alert 로 띄운다. confirmationDialog 는 iOS 26 에서 누른 자리에 붙는
         // 팝오버로 그려져 말꼬리가 엉뚱한 곳에 생기고 화면을 덮는다.
         .alert("\(character.name)에게 고백할까요?", isPresented: $showConfessConfirm) {
-            Button("아직이요", role: .cancel) {}
+            if !turnsExhausted {
+                Button("아직이요", role: .cancel) {}
+            }
             Button("고백하기") { confess() }
         } message: {
             Text("이번 통화에서 한 번만 시도할 수 있어요.")
@@ -748,6 +748,8 @@ struct VideoCallView: View {
                 Button {
                     if authManager.isGuest {
                         showGuestConfessPrompt = true
+                    } else if turnsExhausted {
+                        showWrapUpConfirm = true
                     } else {
                         showConfessConfirm = true
                     }
@@ -3386,17 +3388,17 @@ struct VideoCallView: View {
         openingTask = nil
     }
 
-    /// 마지막 턴의 답까지 듣고 나면 결과로 넘어갈지 **묻는다.**
+    /// 마지막 턴의 답까지 듣고 나면 마지막 고백을 **요청한다.**
     ///
     /// 처음에는 이 화면에서 아무 일도 일어나지 않아 갇혔고, 다음에는 2.2초 뒤
-    /// 저절로 결과로 넘어갔다. 그런데 저절로 넘어가면 마지막 대사를 곱씹을 틈도,
-    /// 막판에 고백할 틈도 사용자가 정할 수 없다 — 넘어가는 순간은 사용자가 누른다.
+    /// 저절로 결과로 넘어갔다. 지금은 마지막 대사를 곱씹을 시간을 준 뒤 고백 버튼만
+    /// 보여 준다. 턴을 모두 쓴 뒤에는 더 대화할 수 없으므로 대기 선택지는 두지 않는다.
     private func finishIfTurnsExhausted() {
         guard result == nil, !finishing, !wrappingUp, !didConfess, turnsExhausted else { return }
         // 마지막 대사를 읽을 틈을 주고 나서 묻는다. 답이 뜨자마자 팝업으로 덮으면
         // 무슨 말을 들었는지 모른 채 선택부터 하게 된다.
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
-            guard result == nil, !finishing, !wrappingUp, !didConfess else { return }
+            guard result == nil, !finishing, !wrappingUp, !didConfess, !showConfessConfirm else { return }
             showWrapUpConfirm = true
         }
     }
@@ -3493,25 +3495,25 @@ private struct WrapUpConfirmOverlay: View {
                     Circle()
                         .fill(AppTheme.romancePink.opacity(0.18))
                         .frame(width: 74, height: 74)
-                    Image(systemName: "flag.checkered")
+                    Image(systemName: "heart.fill")
                         .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(AppTheme.romancePink)
                 }
                 .padding(.top, 26)
 
-                Text("이번 통화를 마무리할까요?")
+                Text("마지막으로 고백할까요?")
                     .font(.app(22, weight: .black))
                     .foregroundStyle(AppTheme.primaryText)
                     .padding(.top, 16)
 
-                Text("10번의 대화를 모두 사용했어요.\n결과를 확인하고 다음 이야기를 준비할 수 있어요.")
+                Text("10번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요.")
                     .font(.app(14, weight: .medium))
                     .foregroundStyle(AppTheme.secondaryText)
                     .multilineTextAlignment(.center)
                     .lineSpacing(4)
                     .padding(.top, 9)
 
-                Button("결과 보기", action: onConfirm)
+                Button("고백하기", action: onConfirm)
                     .font(.app(14, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)

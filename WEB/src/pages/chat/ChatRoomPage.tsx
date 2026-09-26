@@ -611,7 +611,7 @@ function PhotoBubble({
           {locked && (
             <div className="photo-bubble__lock">
               <Icon name="lock" size={20} filled bold />
-              {cost !== null && cost !== undefined && <span>{locale === 'ko-KR' ? `${cost} 크레딧으로 보기` : `View for ${cost} credits`}</span>}
+              {cost !== null && cost !== undefined && <span>{locale === 'ko-KR' ? `${cost} 크레딧으로 보기` : locale === 'ja-JP' ? `${cost}クレジットで見る` : `View for ${cost} credits`}</span>}
             </div>
           )}
         </div>

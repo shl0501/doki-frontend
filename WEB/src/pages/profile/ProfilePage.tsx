@@ -196,7 +196,7 @@ export default function ProfilePage() {
 
   const subtitle = useMemo(() => {
     if (!detail) return null
-    const parts = [detail.age ? (locale === 'ko-KR' ? `${detail.age}세` : `Age ${detail.age}`) : null, detail.job].filter(
+    const parts = [detail.age ? (locale === 'ko-KR' ? `${detail.age}세` : locale === 'ja-JP' ? `${detail.age}歳` : `Age ${detail.age}`) : null, detail.job].filter(
       (part): part is string => Boolean(part && part.length > 0),
     )
     return parts.length > 0 ? parts.join(' · ') : null
@@ -294,7 +294,7 @@ export default function ProfilePage() {
           <button
             type="button"
             className="profile__portrait"
-            aria-label={locale === 'ko-KR' ? `${name} 프로필 카드 보기` : `View ${name}'s profile card`}
+            aria-label={locale === 'ko-KR' ? `${name} 프로필 카드 보기` : locale === 'ja-JP' ? `${name}のプロフィールカードを見る` : `View ${name}'s profile card`}
             aria-haspopup="dialog"
             aria-expanded={cardFace !== null}
             disabled={!detail}
@@ -424,12 +424,12 @@ export default function ProfilePage() {
               <div className="profile__locked">
                 <Icon name="lock" size={26} filled />
                 <p className="profile__locked-title">
-                  {locale === 'ko-KR' ? `여자친구가 되면 ${GIRLFRIEND_ONLY_TITLE} 보여줄게` : 'Become a couple to unlock these posts'}
+                  {locale === 'ko-KR' ? `여자친구가 되면 ${GIRLFRIEND_ONLY_TITLE} 보여줄게` : locale === 'ja-JP' ? '恋人になると限定投稿を見られます' : 'Become a couple to unlock these posts'}
                 </p>
                 <p className="profile__locked-sub">
                   {lockedTiles.length === 0
                     ? t('통화로 관계를 올려보세요')
-                    : locale === 'ko-KR' ? `${lockedTiles.length}개가 기다리고 있어요` : `${lockedTiles.length} posts are waiting`}
+                    : locale === 'ko-KR' ? `${lockedTiles.length}개가 기다리고 있어요` : locale === 'ja-JP' ? `${lockedTiles.length}件の投稿が待っています` : `${lockedTiles.length} posts are waiting`}
                 </p>
               </div>
             ) : loadingPosts && tiles.length === 0 ? (
@@ -441,7 +441,7 @@ export default function ProfilePage() {
                 <span>
                   {tab === 'all'
                     ? t('아직 올라온 게시물이 없어요')
-                    : locale === 'ko-KR' ? `아직 ${GIRLFRIEND_ONLY_TITLE} 보여준 게 없어요` : 'No exclusive posts yet'}
+                    : locale === 'ko-KR' ? `아직 ${GIRLFRIEND_ONLY_TITLE} 보여준 게 없어요` : locale === 'ja-JP' ? '限定投稿はまだありません' : 'No exclusive posts yet'}
                 </span>
               </div>
             ) : (

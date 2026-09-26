@@ -88,7 +88,11 @@ export function AppShell() {
         className={`app-canvas${phoneWidth ? ' app-canvas--phone' : ' app-canvas--wide'}${isImmersive ? ' app-canvas--immersive' : ''}${isCall ? ' app-canvas--call' : ''}${isCallHub ? ' app-canvas--call-hub' : ''}${isProfile ? ' app-canvas--profile' : ''}${isExplore ? ' app-canvas--explore' : ''}${isShortsGrid ? ' app-canvas--shorts-grid' : ''}${isShortsPlayer ? ' app-canvas--shorts-player' : ''}`}
         ref={canvasRef}
       >
-        {showsMobileNavigation && <MobileNavigationDrawer className={usesContextNavigation ? 'mobile-nav--context' : ''} />}
+        {showsMobileNavigation && (
+          <MobileNavigationDrawer
+            className={`${usesContextNavigation ? 'mobile-nav--context' : ''}${isCallMedia ? ' mobile-nav--full-canvas' : ''}`.trim()}
+          />
+        )}
         <div
           className={`app-screen${ownsScroll(pathname) ? ' app-screen--fixed' : ''}${isImmersive ? ' app-screen--immersive' : ''}`}
           {...screenDrag}

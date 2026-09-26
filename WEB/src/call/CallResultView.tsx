@@ -143,6 +143,8 @@ export function CallResultView({
                 <>
                   {locale === 'ko-KR' ? (
                     <>프로필에서 {withParticle(characterName, '이', '가')} 좋아하는 걸 알아보고,<br />그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요</>
+                  ) : locale === 'ja-JP' ? (
+                    <>{characterName}のプロフィールで好きなものを確認して、<br />その話題から始めると距離を縮めやすくなります。</>
                   ) : (
                     <>Check {characterName}&apos;s profile for their interests.<br />Bringing them up makes it much easier to grow closer.</>
                   )}
@@ -226,7 +228,7 @@ function GirlfriendReveal({
           <p className="girlfriend-reveal__eyebrow">STAGE 03 UNLOCKED</p>
           <Icon name="favorite" size={28} filled className="girlfriend-reveal__heart" />
           <h1>{t('여자친구가 되었어요')}</h1>
-          <p>{locale === 'ko-KR' ? `${characterName}와 이제 새로운 이야기가 시작돼요` : `A new story with ${characterName} begins now`}</p>
+          <p>{locale === 'ko-KR' ? `${characterName}와 이제 새로운 이야기가 시작돼요` : locale === 'ja-JP' ? `${characterName}との新しい物語が始まります` : `A new story with ${characterName} begins now`}</p>
           <strong>{t('여자친구 전용 혜택이 열렸어요')}</strong>
         </div>
       ) : (
@@ -235,7 +237,7 @@ function GirlfriendReveal({
             <span>STAGE 03 COMPLETE</span>
             <small>{t('새로운 관계')}</small>
             <h1>{t('여자친구가 되었을 때의 혜택')}</h1>
-            <p>{locale === 'ko-KR' ? `${characterName}와 더 가까워진 만큼 새로운 순간들을 만나보세요.` : `Discover new moments now that you and ${characterName} are closer.`}</p>
+            <p>{locale === 'ko-KR' ? `${characterName}와 더 가까워진 만큼 새로운 순간들을 만나보세요.` : locale === 'ja-JP' ? `${characterName}と近づいたからこそ見られる、新しい瞬間を楽しみましょう。` : `Discover new moments now that you and ${characterName} are closer.`}</p>
           </header>
           <div className="girlfriend-reveal__benefit-list">
             {girlfriendBenefits.map(([icon, title, detail], index) => (

@@ -31,7 +31,7 @@ export default function LoginPage() {
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle)
   const loginWithKakaoCode = useAuthStore((state) => state.loginWithKakaoCode)
   const clearError = useAuthStore((state) => state.clearError)
-  const { t } = useLocale()
+  const { locale, t } = useLocale()
 
   const googleSlot = useRef<HTMLDivElement | null>(null)
   const [kakaoBusy, setKakaoBusy] = useState(false)
@@ -71,9 +71,13 @@ export default function LoginPage() {
     let cancelled = false
 
     void googleProvider
-      .renderButton(slot, (idToken) => {
-        void loginWithGoogle(idToken)
-      })
+      .renderButton(
+        slot,
+        (idToken) => {
+          void loginWithGoogle(idToken)
+        },
+        locale === 'ko-KR' ? 'ko' : locale === 'ja-JP' ? 'ja' : 'en',
+      )
       .then((cleanup) => {
         if (cancelled) cleanup()
         else dispose = cleanup
@@ -86,7 +90,7 @@ export default function LoginPage() {
       cancelled = true
       dispose?.()
     }
-  }, [loginWithGoogle])
+  }, [locale, loginWithGoogle])
 
   /* -------- 카카오: 돌아온 ?code= 를 검증한 뒤 서버 교환 엔드포인트로 보낸다 -------- */
   useEffect(() => {
@@ -121,7 +125,8 @@ export default function LoginPage() {
 
   const busy = isLoading || kakaoBusy
   // 태그라인은 서버 설정(copy.login_tagline)이 원본이다.
-  const tagline = useRemoteString('copy.login_tagline', 'AI 캐릭터와 나누는\n오늘의 특별한 순간')
+  const remoteTagline = useRemoteString('copy.login_tagline', 'AI 캐릭터와 나누는\n오늘의 특별한 순간')
+  const tagline = t(remoteTagline)
 
   return (
     <div className="app-canvas login" data-theme="dark">

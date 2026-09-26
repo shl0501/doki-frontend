@@ -75,6 +75,7 @@ declare global {
 }
 
 type GoogleCredentialHandler = (idToken: string) => void
+type GoogleButtonLocale = 'ko' | 'en' | 'ja'
 
 /**
  * GIS 는 전역 싱글턴이다. `initialize` 는 페이지 수명 동안 한 번만 부르고, 콜백은 이 참조를
@@ -108,12 +109,13 @@ export const googleProvider: SocialProvider & {
   renderButton: (
     container: HTMLElement,
     onCredential: GoogleCredentialHandler,
+    locale?: GoogleButtonLocale,
   ) => Promise<() => void>
 } = {
   id: 'google',
   isConfigured: () => GOOGLE_WEB_CLIENT_ID.length > 0,
 
-  renderButton: async (container, onCredential) => {
+  renderButton: async (container, onCredential, locale = 'ko') => {
     if (!GOOGLE_WEB_CLIENT_ID) return () => {}
     await loadScript('https://accounts.google.com/gsi/client')
 
@@ -130,7 +132,7 @@ export const googleProvider: SocialProvider & {
       size: 'large',
       shape: 'pill',
       text: 'continue_with',
-      locale: 'ko',
+      locale,
       width: Math.round(container.getBoundingClientRect().width) || 320,
     })
 

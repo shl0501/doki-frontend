@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { SWIPE_COMMIT_RATIO, SWIPE_FLICK_MULTIPLIER } from '../config/constants'
 
 /**
@@ -43,10 +43,21 @@ export function usePointerSwipe(options: Options): {
   const start = useRef<{ x: number; y: number; t: number } | null>(null)
   const last = useRef<{ x: number; y: number; t: number } | null>(null)
   const activePointer = useRef<number | null>(null)
+  const animationFrame = useRef<number | null>(null)
+  const pendingTranslation = useRef<{ dx: number; dy: number } | null>(null)
+
+  const cancelPendingFrame = useCallback(() => {
+    if (animationFrame.current !== null) cancelAnimationFrame(animationFrame.current)
+    animationFrame.current = null
+    pendingTranslation.current = null
+  }, [])
+
+  useEffect(() => cancelPendingFrame, [cancelPendingFrame])
 
   const reset = useCallback(() => {
+    cancelPendingFrame()
     setState({ dx: 0, dy: 0, isDragging: false })
-  }, [])
+  }, [cancelPendingFrame])
 
   const onPointerDown = useCallback(
     (event: React.PointerEvent) => {
@@ -64,10 +75,21 @@ export function usePointerSwipe(options: Options): {
   const onPointerMove = useCallback((event: React.PointerEvent) => {
     if (activePointer.current !== event.pointerId || !start.current) return
     last.current = { x: event.clientX, y: event.clientY, t: performance.now() }
-    setState({
+    pendingTranslation.current = {
       dx: event.clientX - start.current.x,
       dy: event.clientY - start.current.y,
-      isDragging: true,
+    }
+
+    // 마우스는 디스플레이 주사율보다 훨씬 자주 pointermove를 보낼 수 있다.
+    // 이벤트마다 덱 전체를 다시 그리면 영상 디코딩과 겹쳐 드래그가 툭툭 끊기므로,
+    // 실제 화면이 그려지는 주기마다 최신 좌표 한 번만 반영한다.
+    if (animationFrame.current !== null) return
+    animationFrame.current = requestAnimationFrame(() => {
+      animationFrame.current = null
+      const next = pendingTranslation.current
+      pendingTranslation.current = null
+      if (!next || activePointer.current === null) return
+      setState({ ...next, isDragging: true })
     })
   }, [])
 
@@ -75,6 +97,7 @@ export function usePointerSwipe(options: Options): {
     (event: React.PointerEvent, cancelled: boolean) => {
       if (activePointer.current !== event.pointerId) return
       activePointer.current = null
+      cancelPendingFrame()
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.releasePointerCapture(event.pointerId)
       }
@@ -105,7 +128,7 @@ export function usePointerSwipe(options: Options): {
       }
       reset()
     },
-    [onCommit, reset, width],
+    [cancelPendingFrame, onCommit, reset, width],
   )
 
   const onPointerUp = useCallback(
