@@ -6,7 +6,7 @@
 - 릴리스 노트: [한국어](android-1.0.4-ko.txt)
 - 기존 로컬 release 서명 설정으로 AAB 생성. 비밀 값은 기록하지 않음.
 - 기존 release 서버 `https://dev.dokilabs.com` 및 gateway/bridge 경로 유지.
-- 새로 제안된 아이콘은 이 빌드에 미적용.
+- 사용자가 제공한 Ping 사진 아이콘의 단순 크롭 편집본 적용. 생성형 편집 결과는 사용하지 않음.
 
 ## 검증 및 배포 범위
 
