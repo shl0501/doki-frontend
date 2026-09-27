@@ -116,6 +116,8 @@ import androidx.compose.foundation.layout.wrapContentSize
 import com.dokilabs.android.data.ConsentItem
 import com.dokilabs.android.data.ConsentStore
 import androidx.compose.runtime.mutableStateMapOf
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -463,6 +465,8 @@ private fun DokiApp() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var videoCallReturn by remember { mutableStateOf<AppScreen>(AppScreen.Chat) }
+    var shortsGridIndex by remember { mutableIntStateOf(0) }
+    var shortsGridOffset by remember { mutableIntStateOf(0) }
     var shortsReturn by remember { mutableStateOf<AppScreen>(AppScreen.Shorts) }
     val view = LocalView.current
 
@@ -487,8 +491,14 @@ private fun DokiApp() {
         if (screen == AppScreen.Explore && homeData.characters.isEmpty() ||
             screen == AppScreen.Settings || screen == AppScreen.Chat || screen == AppScreen.Following ||
             screen == AppScreen.Shorts) {
-            homeData = if (homeData.characters.isEmpty()) repository.loadHome()
-                else repository.refreshMemberData(homeData)
+            if (homeData.characters.isEmpty()) {
+                homeData = repository.loadHome()
+            } else {
+                val refreshed = repository.refreshMemberData(homeData)
+                val likedIds = refreshed.likedShorts.map { it.id }.toSet()
+                // 회원 정보 갱신을 기다리는 동안 받은 다음 페이지를 과거 목록으로 덮지 않는다.
+                homeData = refreshed.copy(shorts = homeData.shorts.map { it.copy(liked = it.id in likedIds) })
+            }
         }
     }
 
@@ -711,7 +721,9 @@ private fun DokiApp() {
 
 
                 AppScreen.Shorts -> ShortsGridScreen(
-                    onLoadMore = {
+                    restoreIndex = shortsGridIndex,
+                    restoreOffset = shortsGridOffset,
+                    onLoadMore = { appScope.async { runCatching {
                         val more = repository.loadMoreShorts(homeData.characters)
                         if (more.isNotEmpty()) {
                             // 같은 편이 두 번 들어오지 않게 id 로 거른다.
@@ -721,9 +733,13 @@ private fun DokiApp() {
                             )
                         }
                         more.isNotEmpty()
-                    },
+                    } }.await().getOrThrow() },
                     shorts = homeData.shorts,
-                    onPlayShort = ::openShortsPlayer,
+                    onPlayShort = { id, index, offset ->
+                        shortsGridIndex = index
+                        shortsGridOffset = offset
+                        openShortsPlayer(id)
+                    },
                     guestLimited = homeData.shortsGuestLimited && !DokiSession.isMember,
                     onLogin = {
                         sessionPreferences.edit().clear().apply()
@@ -737,6 +753,19 @@ private fun DokiApp() {
                     shorts = current.startId?.let { start ->
                         homeData.shorts.sortedBy { if (it.id == start) 0 else 1 }
                     } ?: homeData.shorts,
+                    // 세로로 넘겨 볼 때도 격자와 같은 커서 페이지네이션으로 다음 장을 이어 붙인다.
+                    // (iOS ShortsView.loadMore 와 같은 규칙 — 게스트는 서버가 이미 잘라 줬으니 부르지 않는다.)
+                    onLoadMore = { appScope.async { runCatching {
+                        val more = repository.loadMoreShorts(homeData.characters)
+                        if (more.isNotEmpty()) {
+                            val known = homeData.shorts.map { it.id }.toSet()
+                            homeData = homeData.copy(
+                                shorts = homeData.shorts + more.filterNot { it.id in known },
+                            )
+                        }
+                        more.isNotEmpty()
+                    } }.await().getOrThrow() },
+                    guestLimited = homeData.shortsGuestLimited && !DokiSession.isMember,
                     onBack = { screen = shortsReturn },
                     onProfile = ::openProfile,
                     onVideoCall = ::openVideoCall,
@@ -1570,8 +1599,10 @@ private fun ExploreCardMedia(
 
 @Composable
 private fun ShortsGridScreen(
+    restoreIndex: Int,
+    restoreOffset: Int,
     shorts: List<ShortItem>,
-    onPlayShort: (Int) -> Unit,
+    onPlayShort: (Int, Int, Int) -> Unit,
     /** 다음 장을 받아 붙인다. 더 받았으면 true. */
     onLoadMore: suspend () -> Boolean,
     /** 서버가 게스트라 목록을 잘라 준 경우(`guest_limited`). 격자 끝에 안내를 세운다. */
@@ -1585,26 +1616,39 @@ private fun ShortsGridScreen(
         return
     }
 
-    val gridState = rememberLazyGridState()
+    val gridState = rememberLazyGridState(
+        initialFirstVisibleItemIndex = restoreIndex.coerceAtMost(shorts.lastIndex),
+        initialFirstVisibleItemScrollOffset = restoreOffset,
+    )
+
+    var loadFailed by remember { mutableStateOf(false) }
+    var retryVersion by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var exhausted by remember { mutableStateOf(false) }
 
     // 끝에서 여섯 칸 남았을 때 미리 부른다. 바닥에 닿고서야 부르면 스크롤이 한 번 멈춘다.
-    LaunchedEffect(gridState, shorts.size, exhausted, guestLimited) {
+    LaunchedEffect(gridState, shorts.size, exhausted, guestLimited, retryVersion) {
         // 게스트는 서버가 이미 잘라 줬다. 더 달라고 해 봐야 같은 세 편이 다시 올 뿐이다.
         if (guestLimited) return@LaunchedEffect
         snapshotFlow {
-            gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-        }.collect { lastVisible ->
-            if (exhausted || loading) return@collect
+            Pair(gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0, loading)
+        }.collect { (lastVisible, _) ->
+            if (exhausted || loading || loadFailed) return@collect
             if (lastVisible < shorts.size - 6) return@collect
             loading = true
-            val more = onLoadMore()
-            if (!more) exhausted = true
-            loading = false
+            try {
+                if (!onLoadMore()) exhausted = true
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                loadFailed = true
+            } finally {
+                loading = false
+            }
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Fixed(3),
@@ -1615,16 +1659,16 @@ private fun ShortsGridScreen(
         horizontalArrangement = Arrangement.spacedBy(1.5.dp),
         verticalArrangement = Arrangement.spacedBy(1.5.dp),
     ) {
-        items(shorts) { item ->
+        items(shorts, key = { it.id }) { item ->
             val interaction = remember { MutableInteractionSource() }
             val pressed by interaction.collectIsPressedAsState()
             val scale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(dampingRatio = 0.7f), label = "shortTile")
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .aspectRatio(9f / (16f * 0.82f))
+                    .aspectRatio(9f / 16f)
                     .graphicsLayer { scaleX = scale; scaleY = scale }
-                    .clickable(interactionSource = interaction, indication = null) { onPlayShort(item.id) }
+                    .clickable(interactionSource = interaction, indication = null) { onPlayShort(item.id, gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) }
                     .background(Color.Black)
             ) {
                 ShortThumbnail(item, Modifier.fillMaxSize())
@@ -1686,6 +1730,16 @@ private fun ShortsGridScreen(
             }
         }
     }
+    if (loading || loadFailed) {
+        Box(Modifier.align(Alignment.BottomCenter)) {
+            ShortsFeedStatus(loading, loadFailed, onRetry = {
+                loadFailed = false
+                retryVersion += 1
+            })
+        }
+    }
+    }
+
 }
 
 @Composable
@@ -1696,6 +1750,10 @@ private fun ShortsPlayerScreen(
     onProfile: (DokiCharacter) -> Unit,
     onVideoCall: (DokiCharacter) -> Unit,
     onSignOut: () -> Unit,
+    /** 다음 장을 받아 붙인다. 더 받았으면 true. */
+    onLoadMore: suspend () -> Boolean = { false },
+    /** 서버가 게스트라 목록을 잘라 준 경우. 더 달라고 해 봐야 같은 편이 다시 온다. */
+    guestLimited: Boolean = false,
 ) {
     if (shorts.isEmpty()) {
         EmptyState("표시할 숏츠가 없습니다", "API 응답에 숏츠가 없습니다.")
@@ -1787,6 +1845,28 @@ private fun ShortsPlayerScreen(
             if (!next.isPhoto) ShortsMediaCache.prefetch(context, next.videoUrl)
         }
     }
+
+    // 끝에서 네 편 남았을 때 다음 장을 붙인다. 목록이 늘어나는 동안에는 moveBy 의 되감기가
+    // 닿지 않으므로, 서버에 더 있는 한 처음으로 돌아가지 않고 계속 이어진다
+    // (iOS ShortsView 와 같은 규칙 — 서버가 빈 장을 주면 그때부터 반복한다).
+    var feedExhausted by remember { mutableStateOf(false) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var retryVersion by remember { mutableIntStateOf(0) }
+    LaunchedEffect(index, visibleShorts.size, feedExhausted, guestLimited, retryVersion) {
+        if (guestLimited || feedExhausted || loadingMore || loadFailed) return@LaunchedEffect
+        if (index < visibleShorts.size - 4) return@LaunchedEffect
+        loadingMore = true
+        try {
+            if (!onLoadMore()) feedExhausted = true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            loadFailed = true
+        } finally {
+            loadingMore = false
+        }
+    }
     LaunchedEffect(paused, muted, guestWall, profilePreview) {
         // 벽이 서면 뒤에서 영상이 계속 도는 것도 멈춘다.
         player.playWhenReady = !paused && !guestWall && profilePreview == null
@@ -1810,6 +1890,11 @@ private fun ShortsPlayerScreen(
 
     fun moveBy(delta: Int) {
         val size = visibleShorts.size
+        // 다음 서버 페이지가 남은 동안에는 마지막 편에서 첫 편으로 감지 않는다.
+        if (delta > 0 && index == size - 1 && !feedExhausted && !guestLimited) {
+            drag = Offset.Zero
+            return
+        }
         index = (index + delta + size) % size
         drag = Offset.Zero
     }
@@ -1831,7 +1916,7 @@ private fun ShortsPlayerScreen(
                     },
                 )
             }
-            .pointerInput(visibleShorts.size) {
+            .pointerInput(item.id, visibleShorts.size, feedExhausted, guestLimited) {
                 detectDragGestures(
                     onDrag = { change, delta ->
                         change.consume()
@@ -1848,8 +1933,10 @@ private fun ShortsPlayerScreen(
                 )
             },
     ) {
-        // 영상은 비율 그대로 보여 준다(iOS `.resizeAspect`). 꽉 채우면 세로가 아닌 편이
-        // 위아래로 잘리고, 하필 그 자리가 상태바·하단 인디케이터에 걸린다.
+        // 모든 편을 **같은 크기의 9:16 판**에 올린다. 판을 화면에 맞춰 늘리지 않는 이유는
+        // 비율이 제각각이기 때문이다 — 예전에는 화면 전체에 비율대로 맞췄더니 세로 영상은
+        // 꽉 차고 가로 영상은 손바닥만 하게 떠서, 넘길 때마다 크기가 널뛰었다.
+        // 판 안에서 비율이 안 맞는 자리는 검은색으로 남는다(letterbox).
         //
         // 하단 바가 있던 높이는 비워 둔다. 그래야 프로필·재생바가 화면 맨 끝까지
         // 내려가지 않고 다른 화면과 같은 눈높이에 선다.
@@ -1857,6 +1944,9 @@ private fun ShortsPlayerScreen(
             .fillMaxSize()
             .padding(bottom = DokiMetrics.BottomBarOverlayHeight)
             .navigationBarsPadding()
+            .wrapContentSize(Alignment.Center)
+            .aspectRatio(SHORTS_ASPECT_RATIO)
+            .background(Color.Black)
         if (item.isPhoto) {
             // 사진 게시물도 쇼츠로 온다. 재생기에 넣으면 검은 화면만 뜨므로 그림 한 장을
             // 그린다. 세로가 아닌 사진도 잘리지 않게 전부 보여 준다.
@@ -2000,6 +2090,14 @@ private fun ShortsPlayerScreen(
             )
         }
 
+        if (loadingMore || loadFailed) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 150.dp)) {
+                ShortsFeedStatus(loadingMore, loadFailed, onRetry = {
+                    loadFailed = false
+                    retryVersion += 1
+                })
+            }
+        }
         if (guestWall) {
             GuestShortsWall(
                 onLogin = onSignOut,
@@ -2193,6 +2291,12 @@ private fun GuestShortsWall(onLogin: () -> Unit, onList: () -> Unit) {
  */
 /** 미리 받아 둘 다음 편 수. iOS 는 다섯 편을 받는다 — 에뮬레이터 회선을 고려해 셋으로 둔다. */
 private const val UPCOMING_PREFETCH = 3
+
+/**
+ * 쇼츠 판의 가로/세로 비(9:16). 올라온 영상 비율이 제각각이라 판을 고정하지 않으면
+ * 편마다 크기가 널뛴다. 판 안에서 남는 자리는 검은색이다 (iOS `shortsAspectRatio` 와 같은 값).
+ */
+private const val SHORTS_ASPECT_RATIO = 9f / 16f
 
 private object GuestShortsGate {
     const val LIMIT = 3
@@ -8135,11 +8239,11 @@ private fun ShortThumbnail(item: ShortItem, modifier: Modifier = Modifier) {
     var retry by remember(item.id) { mutableIntStateOf(0) }
     val useVideo = !item.isPhoto && (item.thumbnailUrl.isNullOrBlank() || thumbnailFailed)
     val source = if (useVideo || item.thumbnailUrl.isNullOrBlank()) item.videoUrl else item.thumbnailUrl
-    Box(modifier.background(DokiColors.MutedFill), contentAlignment = Alignment.Center) {
+    Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         if (!mediaFailed && source != null) androidx.compose.runtime.key(source, retry) {
             AsyncImage(
                 model = ImageRequest.Builder(context).data(source).build(),
-                contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
                 onError = { if (useVideo || item.isPhoto) mediaFailed = true else thumbnailFailed = true },
             )
         } else {
@@ -8928,6 +9032,26 @@ private fun DebugSuccessVisualPreview(initial: String) {
         Box(Modifier.fillMaxSize().background(DokiColors.Background), contentAlignment = Alignment.Center) {
             Box(Modifier.fillMaxWidth(0.84f).fillMaxHeight(0.72f).clip(RoundedCornerShape(28.dp)).background(Color(0xFF302A31))) {
                 androidx.compose.runtime.key(phase) { StageCelebration(if (phase == "clear") 1 else 2, phase == "clear") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortsFeedStatus(loading: Boolean, failed: Boolean, onRetry: () -> Unit) {
+    Row(
+        Modifier.padding(12.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.86f))
+            .padding(horizontal = 16.dp).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (loading) {
+            CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+            Text(LocaleStore.text("쇼츠를 불러오는 중", "Loading shorts"), color = Color.White, fontSize = 13.sp)
+        } else if (failed) {
+            Text(LocaleStore.text("쇼츠를 불러오지 못했어요", "Couldn't load shorts"), color = Color.White, fontSize = 13.sp)
+            TextButton(onClick = onRetry) {
+                Text(LocaleStore.text("다시 시도", "Retry"), color = Color.White)
             }
         }
     }

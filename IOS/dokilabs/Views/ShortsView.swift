@@ -35,35 +35,14 @@ struct ShortsView: View {
     /// 한 장처럼 보이는데, 이 정도만 띄워도 칸이 갈린다.
     private let gap: CGFloat = 1.5
 
-    /// 칸 높이를 이만큼 줄인다. 원본 비율대로 두면 세로 영상이 길어 한 화면에 몇 개
-    /// 안 들어오는데, 살짝만 낮춰도 아래가 훨씬 많이 보인다. 줄어든 만큼 위아래가
-    /// 조금 잘리지만 얼굴은 대개 가운데라 티가 안 난다.
-    private let heightScale: CGFloat = 0.82
-
-    /// 이 칸의 가로/세로 비. 서버가 크기를 모르면 세로(9:16)로 본다 —
-    /// 대부분이 세로라 틀려도 덜 튄다.
-    private func ratio(_ item: ShortItem) -> CGFloat {
-        guard let r = item.aspectRatio, r > 0 else { return 9.0 / 16.0 }
-        // 너무 납작하거나 너무 긴 것이 한 열을 통째로 잡아먹지 않게 가둔다.
-        return CGFloat(min(max(r, 0.45), 1.6))
-    }
-
-    /// 이 칸이 차지할 높이.
+    /// 원본 비율과 무관하게 모든 타일은 같은 9:16 크기다.
     private func cellHeight(_ item: ShortItem, width: CGFloat) -> CGFloat {
-        (width / ratio(item) * heightScale).rounded()
+        width * 16 / 9
     }
 
-    /// 칸을 열별로 나눈다. **지금까지 가장 짧은 열**에 다음 칸을 넣어 아래를 고르게 맞춘다.
-    ///
-    /// 순서대로 3개씩 끊어 넣으면 긴 칸이 몰린 열만 길어져 아래가 크게 어긋난다.
     private func staggered(_ tiles: [LoopedTile], columnCount: Int, width: CGFloat) -> [[LoopedTile]] {
-        var columns = Array(repeating: [LoopedTile](), count: max(columnCount, 1))
-        var heights = Array(repeating: CGFloat.zero, count: columns.count)
-        for tile in tiles {
-            let shortest = heights.indices.min { heights[$0] < heights[$1] } ?? 0
-            columns[shortest].append(tile)
-            heights[shortest] += cellHeight(tile.item, width: width) + gap
-        }
+        var columns = Array(repeating: [LoopedTile](), count: columnCount)
+        for (index, tile) in tiles.enumerated() { columns[index % columnCount].append(tile) }
         return columns
     }
 
@@ -77,8 +56,7 @@ struct ShortsView: View {
             let columns = staggered(tiles, columnCount: Int(columnCount), width: cellW)
 
             ScrollView(showsIndicators: false) {
-                // 칸 높이가 저마다 달라 격자로는 줄이 안 맞는다. 열을 직접 나눠
-                // 제일 짧은 열에 다음 칸을 넣는 방식으로 쌓는다.
+                // 3열 모두 같은 9:16 높이로 배치해 행 경계를 맞춘다.
                 HStack(alignment: .top, spacing: gap) {
                     ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
                         LazyVStack(spacing: gap) {
@@ -110,6 +88,9 @@ struct ShortsView: View {
             )
             .ignoresSafeArea()
         }
+        .overlay(alignment: .bottom) {
+            ShortsFeedStatus(store: store).padding(.bottom, 16)
+        }
         .task { await store.load() }
         .fullScreenCover(item: Binding(
             get: { playingItemID.map(ShortsStart.init(id:)) },
@@ -129,7 +110,7 @@ struct ShortsView: View {
     /// 반복한다. 예전에는 `loadMore`를 시작하자마자 바퀴도 늘려 같은 12개가 먼저 보였다.
     @MainActor
     private func extendGridIfNearEnd(at uid: Int) async {
-        guard !isExtendingGrid,
+        guard !isExtendingGrid, !store.loadError,
               let index = tiles.firstIndex(where: { $0.uid == uid }),
               index >= max(tiles.count - 6, 0) else { return }
 
@@ -154,7 +135,7 @@ struct ShortsView: View {
             Track.shortsPlay(shortsID: item.id, characterID: item.characterID.map(String.init) ?? "")
             playingItemID = item.id
         } label: {
-            Color.clear
+            Color.black
                 .frame(width: width, height: height)
                 .overlay {
                     if item.isPhoto, let photo = item.thumbnailURL ?? item.videoURL {
@@ -162,7 +143,7 @@ struct ShortsView: View {
                         // 첫 프레임을 뽑으려 했는데, png 를 영상으로 열 수는 없으니 언제나
                         // 실패해서 색 배경만 남았다.
                         CachedAsyncImage(url: photo) { image in
-                            image.resizable().scaledToFill()
+                            image.resizable().scaledToFit()
                         } placeholder: {
                             Color.white.opacity(0.06)
                         }
@@ -172,7 +153,9 @@ struct ShortsView: View {
                             // 서버 썸네일이 없으면 영상 첫 프레임으로 떨어진다.
                             remoteURL: item.thumbnailURL == nil ? item.videoURL : nil,
                             thumbnailURL: item.thumbnailURL,
-                            hue: item.hue
+                            hue: item.hue,
+                            contentMode: .fit,
+                            usesBlackBackground: true
                         )
                     }
                 }
@@ -339,6 +322,12 @@ struct ShortsPlayerView: View {
                 .clipped()
 
                 topBar
+
+                VStack {
+                    Spacer()
+                    ShortsFeedStatus(store: feed)
+                        .padding(.bottom, 130)
+                }
 
                 // 뒤에서 영상이 계속 돌면 덮인 줄 모르고 기다리게 된다. 아예 가린다.
                 if guestWall {
@@ -545,7 +534,7 @@ struct ShortsPlayerView: View {
     /// 다음 바퀴를 붙여, 안 본 쇼츠보다 본 쇼츠가 먼저 반복되지 않게 한다.
     @MainActor
     private func extendFeedIfNearEnd(at id: Int?) async {
-        guard let id, !items.isEmpty,
+        guard let id, !items.isEmpty, !feed.loadError,
               let index = pages.firstIndex(where: { $0.uid == id }) else { return }
         let currentItem = pages[index].item
         let serverIndex = feed.items.firstIndex(where: { $0.id == currentItem.id })
@@ -615,6 +604,11 @@ struct ShortsPlayerView: View {
 }
 
 private struct ShortPageView: View {
+    /// 쇼츠 판의 가로/세로 비(9:16). 올라온 영상 비율이 제각각이라 판을 고정하지 않으면
+    /// 편마다 크기가 널뛴다 — 세로 영상은 화면을 꽉 채우고 가로 영상은 손바닥만 해진다.
+    /// 판 안에서 비율이 남는 자리는 검은색이다 (안드로이드 `SHORTS_ASPECT_RATIO` 와 같은 값).
+    static let playerAspectRatio: CGFloat = 9.0 / 16.0
+
     let item: ShortItem
     /// 전체 다운로드가 끝난 로컬 파일. nil 인 동안에는 재생기를 만들지 않는다.
     let localVideoURL: URL?
@@ -707,6 +701,8 @@ private struct ShortPageView: View {
                     Color.white.opacity(0.06)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.black)
+                .aspectRatio(Self.playerAspectRatio, contentMode: .fit)
                 .padding(.top, safeTopInset)
                 .padding(.bottom, safeBottomInset + bottomReserve)
                 .clipped()
@@ -736,6 +732,8 @@ private struct ShortPageView: View {
                     adaptiveGravity: false
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.black)
+                .aspectRatio(Self.playerAspectRatio, contentMode: .fit)
                 // 안전영역만큼 비워 둔다. 그 자리는 검은 배경(ZStack 의 Color.black)이
                 // 채우므로, 영상이 상태바·홈 인디케이터 밑으로 들어가지 않는다.
                 .padding(.top, safeTopInset)
@@ -761,6 +759,8 @@ private struct ShortPageView: View {
                     usesBlackBackground: true
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.black)
+                .aspectRatio(Self.playerAspectRatio, contentMode: .fit)
                 .padding(.top, safeTopInset)
                 .padding(.bottom, safeBottomInset + bottomReserve)
                 .clipped()
@@ -780,6 +780,9 @@ private struct ShortPageView: View {
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
+                .aspectRatio(Self.playerAspectRatio, contentMode: .fit)
+                .padding(.top, safeTopInset)
+                .padding(.bottom, safeBottomInset + bottomReserve)
                 .overlay {
                     LinearGradient(
                         colors: [.clear, .clear, .black.opacity(0.55)],
@@ -955,4 +958,31 @@ private struct ShortPageView: View {
 
 #Preview {
     ShortsView(onProfile: { _ in }, onVideoCall: { _ in })
+}
+
+/// 목록과 플레이어에서 동일하게 표시하는 추가 페이지 상태. 실패 시 기존 항목은 유지한다.
+private struct ShortsFeedStatus: View {
+    @ObservedObject var store: ShortsStore
+
+    var body: some View {
+        if store.loading || store.loadError {
+            HStack(spacing: 10) {
+                if store.loading {
+                    ProgressView().tint(.white)
+                    Text("쇼츠를 불러오는 중")
+                } else {
+                    Text("쇼츠를 불러오지 못했어요")
+                    Button("다시 시도") { Task { await store.retry() } }
+                        .fontWeight(.bold)
+                        .frame(minHeight: 44)
+                }
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .padding(.vertical, store.loading ? 14 : 2)
+            .background(.black.opacity(0.85), in: Capsule())
+            .accessibilityIdentifier("shorts-feed-status")
+        }
+    }
 }

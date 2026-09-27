@@ -19,6 +19,8 @@ import com.dokilabs.android.data.MemberProfile
 import com.dokilabs.android.data.NoticeItem
 import com.dokilabs.android.data.ShortItem
 import com.dokilabs.android.data.TermsDocument
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -670,6 +672,7 @@ class DokiRepository(
      * 예전에는 12편을 한 번 받고 끝이었다. 서버에는 수십 편이 있는데 화면에는 늘 12칸만
      * 깔려서, 볼 것이 없는 앱처럼 보였다.
      */
+    private val shortsPageMutex = Mutex()
     private var shortsCursor: String? = null
     private var shortsHasMore: Boolean = true
     /** 마지막 전체 피드 응답의 `guest_limited`. 캐릭터별 목록은 건드리지 않는다. */
@@ -678,8 +681,10 @@ class DokiRepository(
     /** 다음 장을 받아 온다. 더 없으면 빈 목록. 첫 장은 loadHome 이 받는다. */
     suspend fun loadMoreShorts(characters: List<DokiCharacter>): List<ShortItem> =
         withContext(Dispatchers.IO) {
-            if (!shortsHasMore) return@withContext emptyList()
-            runApi("shorts page") { fetchShorts(characters, cursor = shortsCursor) }.orEmpty()
+            shortsPageMutex.withLock {
+                if (!shortsHasMore) emptyList()
+                else fetchShorts(characters, cursor = shortsCursor)
+            }
         }
 
     /**
@@ -1209,7 +1214,7 @@ class DokiRepository(
                 isPhoto = row.optStringOrNull("media_type") == "image",
             )
         }.also {
-            Log.i(TAG, "shorts loaded count=${it.size}")
+            Log.i(TAG, "shorts loaded count=${it.size} hasMore=$shortsHasMore")
         }
     }
 

@@ -145,7 +145,8 @@ final class ShortsStore: ObservableObject {
     @Published private(set) var items: [ShortItem] = []
     @Published private(set) var isLoaded = false
 
-    private var loading = false
+    @Published private(set) var loading = false
+    @Published private(set) var loadError = false
 
     /// 이미 걸러 온 목록으로 채운다(프로필 영상 탭처럼 화면이 직접 받아 온 경우).
     ///
@@ -160,6 +161,13 @@ final class ShortsStore: ObservableObject {
 
     /// 다음 장을 가리키는 커서. nil 이면 더 없다.
     private var nextCursor: String?
+    private let fetch: (Int, String?) async throws -> ShortsListResponse
+
+    init(fetch: @escaping (Int, String?) async throws -> ShortsListResponse = { limit, cursor in
+        try await ShortsAPI.fetch(limit: limit, cursor: cursor)
+    }) {
+        self.fetch = fetch
+    }
     /// 게스트라 목록이 잘렸다. 마지막 편 뒤에 가입 안내를 세운다.
     private(set) var guestLimited = false
     /// 다음 장이 남아 있는지. 목록 끝에 닿았을 때 더 부를지 판단한다.
@@ -189,16 +197,22 @@ final class ShortsStore: ObservableObject {
         await fetchPage(reset: false)
     }
 
+    func retry() async {
+        guard !loading else { return }
+        await fetchPage(reset: items.isEmpty)
+    }
+
     private func fetchPage(reset: Bool) async {
         loading = true
+        loadError = false
         defer { loading = false }
 
         let response: ShortsListResponse
         do {
-            response = try await ShortsAPI.fetch(
-                limit: Self.pageSize, cursor: reset ? nil : nextCursor
-            )
+            response = try await fetch(Self.pageSize, reset ? nil : nextCursor)
         } catch {
+            if Task.isCancelled { return }
+            loadError = true
             // 실패하면 그리드가 빈 채로 남는다. 서버가 비어 있는 것과 구분이 안 되므로 남긴다.
             AppTrace.record(error, context: "숏츠 피드 reset=\(reset)")
             return
