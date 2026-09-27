@@ -247,7 +247,7 @@ function MemberBody() {
               <span className="my__morning-badge">
                 <Icon name="alarm" size={16} filled bold color="var(--warm-orange)" />
               </span>
-              <span className="my__morning-count">{locale === 'ko-KR' ? `${activeMorningCalls}명 신청 중` : `${activeMorningCalls} active`}</span>
+              <span className="my__morning-count">{locale === 'ko-KR' ? `${activeMorningCalls}명 신청 중` : locale === 'ja-JP' ? `${activeMorningCalls}人申請中` : `${activeMorningCalls} active`}</span>
               <div className="spacer" />
               <span className="my__morning-price">{morningCallTotalLabel(activeMorningCalls)}</span>
               <Icon name="chevron_right" size={13} bold color="var(--secondary-text)" />

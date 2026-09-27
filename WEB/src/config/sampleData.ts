@@ -197,7 +197,7 @@ export const settingsDetailSections: SettingsDetailSection[] = [
     id: 'account',
     title: '알림 및 계정',
     items: [
-      { id: 0, title: '알림 설정', subtitle: '마케팅 수신, 푸시 알림 관리', icon: 'notifications' },
+      { id: 0, title: '알림 설정', subtitle: '마케팅 정보 수신 관리', icon: 'notifications' },
       { id: 1, title: '계정 설정', subtitle: '프로필 수정, 로그아웃, 회원 탈퇴', icon: 'person' },
       { id: 9, title: '본인인증', subtitle: '연령 확인 및 계정 보호', icon: 'verified_user' },
       { id: 2, title: '개인정보 보호', subtitle: '개인정보처리방침 확인', icon: 'settings' },

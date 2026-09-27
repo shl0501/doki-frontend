@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router-dom'
 import { AdultLockOverlay } from '../../components/AdultLockOverlay'
 import { Icon } from '../../components/Icon'
 import { VideoThumbnail } from '../../components/VideoThumbnail'
+import { prefetchHead, prefetchImage } from '../../api/mediaPrefetch'
 import { SHORTS_GRID_COLUMNS, SHORTS_GRID_GAP_PX } from '../../config/constants'
 import { placeShortestColumn } from '../../domain/masonry'
 import type { ShortItem } from '../../domain/shortItem'
+import { shortPlaybackUrl } from '../../domain/shortItem'
 import { useAdultLock } from '../../hooks/useAdultLock'
 import { useAuthStore } from '../../stores/authStore'
 import { useGlobalShortsStore } from '../../stores/shortsStore'
@@ -38,6 +40,9 @@ interface GridMetrics {
   usesWebRatio: boolean
 }
 
+const GRID_SCROLL_KEY = 'shorts.gridScrollTop'
+const GRID_FOCUS_KEY = 'shorts.gridFocusId'
+
 export default function ShortsGridPage() {
   const navigate = useNavigate()
   const { t } = useLocale()
@@ -63,6 +68,7 @@ export default function ShortsGridPage() {
   const root = useRef<HTMLDivElement | null>(null)
   const tailSentinel = useRef<HTMLDivElement | null>(null)
   const isExtendingGrid = useRef(false)
+  const didRestorePosition = useRef(false)
 
   const audienceKey = authStatus === 'member' ? `member:${memberId ?? 'unknown'}` : authStatus
   const loadedAudience = useRef<string | null>(null)
@@ -120,6 +126,40 @@ export default function ShortsGridPage() {
     [metrics, tiles],
   )
 
+  const warmItem = (item: ShortItem) => {
+    const url = shortPlaybackUrl(item)
+    if (item.isPhoto) prefetchImage(url)
+    else prefetchHead(url)
+  }
+
+  const openItem = (item: ShortItem) => {
+    const scrollRoot = root.current?.closest<HTMLElement>('.app-screen')
+    if (scrollRoot) window.sessionStorage.setItem(GRID_SCROLL_KEY, String(scrollRoot.scrollTop))
+    window.sessionStorage.setItem(GRID_FOCUS_KEY, String(item.id))
+    warmItem(item)
+    navigate(`/shorts/player?start=${item.id}`)
+  }
+
+  // 플레이어에서 뒤로 오면 보고 있던 목록 위치로 돌아간다. 라우트 전환 중
+  // app-screen이 fixed overflow로 바뀌며 브라우저가 scrollTop을 잃는 경우까지 복구한다.
+  useEffect(() => {
+    if (didRestorePosition.current || !layout || tiles.length === 0) return
+    const scrollRoot = root.current?.closest<HTMLElement>('.app-screen')
+    if (!scrollRoot) return
+    didRestorePosition.current = true
+    const storedTop = Number.parseFloat(window.sessionStorage.getItem(GRID_SCROLL_KEY) ?? '')
+    const focusedId = window.sessionStorage.getItem(GRID_FOCUS_KEY)
+    window.requestAnimationFrame(() => {
+      const focusedTile = focusedId
+        ? root.current?.querySelector<HTMLElement>(`[data-short-id="${focusedId}"]`)
+        : null
+      // 플레이어에서 여러 편 넘겨 봤다면 마지막으로 본 편을 우선한다.
+      // 아직 목록에 없는 ID일 때만 기존 스크롤 좌표로 물러선다.
+      if (focusedTile) focusedTile.scrollIntoView({ block: 'center' })
+      else if (Number.isFinite(storedTop)) scrollRoot.scrollTop = storedTop
+    })
+  }, [layout, tiles.length])
+
   // masonry 전체의 실제 바닥에 닿으면 다음 장을 받는다. 서버의 마지막 장까지 받은
   // 뒤에만 첫 쇼츠부터 다시 이어 붙인다(iOS `extendGridIfNearEnd`와 같은 순서).
   useEffect(() => {
@@ -168,8 +208,11 @@ export default function ShortsGridPage() {
                   data-short-id={tile.item.id}
                   className="shorts-grid__tile pressable"
                   style={{ width: metrics.cellWidth, height }}
+                  onPointerEnter={() => { if (!locked) warmItem(tile.item) }}
+                  onPointerDown={() => { if (!locked) warmItem(tile.item) }}
+                  onFocus={() => { if (!locked) warmItem(tile.item) }}
                   // 잠긴 편은 재생기 대신 성인인증으로 — 재생은 서버도 막는다.
-                  onClick={() => (locked ? requestAdultVerification() : navigate(`/shorts/player?start=${tile.item.id}`))}
+                  onClick={() => (locked ? requestAdultVerification() : openItem(tile.item))}
                 >
                   {tile.item.isPhoto ? (
                     // 사진 쇼츠는 그 사진이 곧 썸네일이다. png 를 영상으로 열 수는 없다.
@@ -212,6 +255,13 @@ export default function ShortsGridPage() {
           <button type="button" onClick={() => void loadMore()}>{t('다시 불러오기')}</button>
         )}
       </div>
+
+      {isLoaded && items.length > 0 && isLoading && (
+        <div className="shorts-grid__loading-more" role="status">
+          <div className="spinner" aria-hidden="true" />
+          <span>{t('쇼츠를 불러오는 중')}</span>
+        </div>
+      )}
 
       {!isLoaded && <div className="spinner spinner--page" />}
       {isLoaded && items.length === 0 && loadError && (

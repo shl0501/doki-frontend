@@ -13,8 +13,9 @@ function browser(storage = new Map()) {
   return { target, reloads: () => reloads }
 }
 
-function fail(target) {
+function fail(target, message = '') {
   const event = new Event('vite:preloadError', { cancelable: true })
+  if (message) Object.defineProperty(event, 'payload', { value: new Error(message) })
   target.dispatchEvent(event)
   return event.defaultPrevented
 }
@@ -42,6 +43,23 @@ test('같은 빌드의 재실패는 오류 경계로 넘기고 다음 빌드는 
   installChunkRecovery(next.target, 'build-2')
   assert.equal(fail(next.target), true)
   assert.equal(next.reloads(), 1)
+})
+
+test('오래 열린 같은 빌드도 다른 청크가 사라지면 다시 한 번 복구한다', () => {
+  const storage = new Map()
+  const first = browser(storage)
+  installChunkRecovery(first.target, 'build-1')
+  fail(first.target, 'ShortsGridPage-old.js')
+
+  const sameFailure = browser(storage)
+  installChunkRecovery(sameFailure.target, 'build-1')
+  assert.equal(fail(sameFailure.target, 'ShortsGridPage-old.js'), false)
+  assert.equal(sameFailure.reloads(), 0)
+
+  const laterDeployment = browser(storage)
+  installChunkRecovery(laterDeployment.target, 'build-1')
+  assert.equal(fail(laterDeployment.target, 'ProfilePage-old.js'), true)
+  assert.equal(laterDeployment.reloads(), 1)
 })
 
 test('저장소가 차단되어도 무한 새로고침 없이 오류 화면으로 넘긴다', () => {

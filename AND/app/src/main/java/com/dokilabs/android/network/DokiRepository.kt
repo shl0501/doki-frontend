@@ -69,6 +69,11 @@ data class ConversationStreamResult(
     val turnId: String?,
 )
 
+data class FollowupClipPick(
+    val url: String,
+    val kind: String,
+)
+
 data class ReplySuggestionItem(
     val id: String,
     val text: String,
@@ -98,8 +103,14 @@ class DokiRepository(
     private val client: DokiApiClient = DokiApiClient(tokenProvider = { DokiSession.accessToken }),
 ) {
     private fun localizedTermsPath(): String {
-        val locale = URLEncoder.encode(Locale.getDefault().toLanguageTag(), Charsets.UTF_8.name())
+        val locale = URLEncoder.encode(selectedTermsLocale(), Charsets.UTF_8.name())
         return "/api/v1/terms?locale=$locale&jurisdiction=GLOBAL"
+    }
+
+    private fun selectedTermsLocale(): String = when (Locale.getDefault().language) {
+        "ko" -> "ko-KR"
+        "ja" -> "ja-JP"
+        else -> "en-US"
     }
     suspend fun loadHome(): DokiHomeData = withContext(Dispatchers.IO) {
         var connected = false
@@ -466,7 +477,10 @@ class DokiRepository(
 
     suspend fun loadTerms(): List<TermsDocument> = withContext(Dispatchers.IO) {
         runApi("terms") {
-            val rows = JSONObject(client.get(localizedTermsPath())).optJSONArray("documents").orEmpty()
+            val response = JSONObject(client.get(localizedTermsPath()))
+            // 요청 언어 문서가 없을 때 내려오는 한국어 폴백을 영문 약관으로 표시하지 않는다.
+            if (response.optString("locale") != selectedTermsLocale()) return@runApi emptyList()
+            val rows = response.optJSONArray("documents").orEmpty()
             (0 until rows.length()).mapNotNull { index ->
                 val row = rows.optJSONObject(index) ?: return@mapNotNull null
                 TermsDocument(
@@ -839,7 +853,7 @@ class DokiRepository(
                 (0 until rows.length()).mapNotNull { index ->
                     val row = rows.optJSONObject(index) ?: return@mapNotNull null
                     if (!row.optBoolean("is_active", true)) return@mapNotNull null
-                    val url = row.optStringOrNull("url") ?: return@mapNotNull null
+                    val url = row.optStringOrNull("url")
                     val clipKey = row.optStringOrNull("clip_key")
                     CallActionItem(
                         id = row.optInt("id", index),
@@ -848,13 +862,62 @@ class DokiRepository(
                         videoUrl = url,
                         clipKey = clipKey,
                         category = CallActionCategory.resolve(
-                            serverValue = row.optStringOrNull("category"),
+                            serverValue = row.optStringOrNull("action_category")
+                                ?: row.optStringOrNull("category"),
                             clipKey = clipKey,
                             videoUrl = url,
                         ),
+                        accessTier = row.optString("access_tier", "free"),
+                        audienceRating = row.optString("audience_rating", "ALL"),
+                        assetRef = row.optStringOrNull("asset_ref"),
+                        locked = row.optBoolean("locked", false),
+                        lockReason = row.optStringOrNull("lock_reason"),
+                        owned = row.optBoolean("owned", false),
+                        creditPrice = if (row.has("credit_price") && !row.isNull("credit_price")) row.optInt("credit_price") else null,
                     )
                 }
             }.orEmpty()
+        }
+
+    /** 한 턴의 답변에 맞는 후속 영상을 고른다. 실패해도 통화 자체는 계속되어야 하므로 null. */
+    suspend fun pickFollowupClip(
+        characterId: String,
+        replyText: String,
+        userMessage: String,
+        stage: Int?,
+    ): FollowupClipPick? = withContext(Dispatchers.IO) {
+        if (replyText.isBlank()) return@withContext null
+        ensureGuestSession()
+        runCatching {
+            val payload = JSONObject()
+                .put("reply_text", replyText)
+                .put("user_message", userMessage)
+            stage?.let { payload.put("stage", it) }
+            val root = JSONObject(client.post(
+                "/api/v1/characters/$characterId/followup-clip",
+                payload.toString(),
+                timeoutSeconds = 8,
+            ))
+            val clip = root.optJSONObject("clip") ?: return@runCatching null
+            val url = clip.optString("url").trim()
+            if (url.isEmpty()) null else FollowupClipPick(url, root.optString("kind", "emotion"))
+        }.onFailure { Log.w(TAG, "followup clip 선택 실패", it) }.getOrNull()
+    }
+
+    /** 유료 특별행동 한 편을 크레딧으로 영구 해금한다. */
+    suspend fun purchaseCallAction(characterId: String, action: CallActionItem): CallActionItem =
+        withContext(Dispatchers.IO) {
+            ensureGuestSession()
+            val assetRef = requireNotNull(action.assetRef) { "특별행동 구매 정보가 없습니다." }
+            val price = requireNotNull(action.creditPrice) { "특별행동 가격 정보가 없습니다." }
+            val encodedRef = URLEncoder.encode(assetRef, Charsets.UTF_8.name())
+            val response = client.post(
+                "/api/v1/characters/$characterId/special-clips/$encodedRef/purchase",
+                JSONObject().put("expected_credit_price", price).toString(),
+                headers = mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+            )
+            val url = JSONObject(response).getString("url")
+            action.copy(videoUrl = url, locked = false, lockReason = null, owned = true)
         }
 
     /**

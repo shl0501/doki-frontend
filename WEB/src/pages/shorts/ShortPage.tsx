@@ -50,6 +50,8 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
   const [showMenu, setShowMenu] = useState(false)
   const [showReport, setShowReport] = useState(false)
   const [showBlockConfirm, setShowBlockConfirm] = useState(false)
+  const [mediaReady, setMediaReady] = useState(item.isPhoto)
+  const [mediaFailed, setMediaFailed] = useState(false)
   const video = useRef<HTMLVideoElement | null>(null)
 
   const { isAdultLocked, requestAdultVerification } = useAdultLock()
@@ -125,6 +127,8 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
             fit="contain"
             preload={isActive || shouldPreload ? 'auto' : 'none'}
             videoRef={video}
+            onCanPlay={() => setMediaReady(true)}
+            onError={() => setMediaFailed(true)}
             onTimeUpdate={(current, duration) => setTime({ current, duration })}
           />
         ) : (
@@ -136,6 +140,15 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
           />
         )}
         <div className="short-page__scrim" />
+
+        {isActive && hasVideo && !mediaReady && !mediaFailed && (
+          <div className="short-page__loading" role="status" aria-label={t('숏츠를 불러오는 중이에요')}>
+            <div className="spinner" />
+          </div>
+        )}
+        {isActive && mediaFailed && (
+          <div className="short-page__media-error" role="alert">{t('숏츠를 불러오지 못했어요')}</div>
+        )}
 
         <div className="short-page__surface" onPointerUp={onSurfaceTap}>
           {showPausedGlyph && isActive && hasVideo && <Icon name="play_arrow" size={56} filled className="short-page__play" />}

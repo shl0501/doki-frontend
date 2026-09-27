@@ -18,8 +18,17 @@
   z-index: 1;
 }
 
-/* iOS처럼 첫 프레임이 준비되는 즉시 전환한다. 페이드를 넣으면 두 영상이 겹쳐 보인다. */
+/* 새 영상의 첫 디코딩 프레임 전에는 투명하게 두고, 준비된 뒤에만 기존 영상 위로 올린다. */
 .call-stage__overlay {
   z-index: 2;
+  opacity: 0;
   pointer-events: none;
+  transition: opacity 120ms ease-out;
+  will-change: opacity;
+}
+
+.call-stage__overlay.is-active { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .call-stage__overlay { transition: none; }
 }

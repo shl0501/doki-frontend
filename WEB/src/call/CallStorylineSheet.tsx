@@ -152,7 +152,11 @@ export function CallStorylineSheet({
       ? (() => {
           const previous = previousStageName(stage)
           return previous
-            ? locale === 'ko-KR' ? `${withParticle(previous, '을', '를')} 넘겨야 열려요` : `Complete ${t(previous)} to unlock`
+            ? locale === 'ko-KR'
+              ? `${withParticle(previous, '을', '를')} 넘겨야 열려요`
+              : locale === 'ja-JP'
+                ? `${t(previous)}をクリアすると解放されます`
+                : `Complete ${t(previous)} to unlock`
             : t('아직 잠긴 단계예요')
         })()
       : hasIntro || hasPanels
@@ -185,8 +189,8 @@ export function CallStorylineSheet({
 
       <Rule
         icon="forum"
-        title={locale === 'ko-KR' ? `내가 말할 수 있는 건 ${limit}번이에요` : `You can speak ${limit} times`}
-        detail={locale === 'ko-KR' ? `내가 보내는 말만 세요. ${withParticle(characterName, '이', '가')} 하는 대답은 횟수에 들어가지 않아요. ${limit}번을 다 쓰면 이번 도전은 거기서 끝나요.` : `Only your messages count. ${characterName}'s replies do not use a turn. The challenge ends after you use all ${limit} turns.`}
+        title={locale === 'ko-KR' ? `내가 말할 수 있는 건 ${limit}번이에요` : locale === 'ja-JP' ? `話せるのは${limit}回です` : `You can speak ${limit} times`}
+        detail={locale === 'ko-KR' ? `내가 보내는 말만 세요. ${withParticle(characterName, '이', '가')} 하는 대답은 횟수에 들어가지 않아요. ${limit}번을 다 쓰면 이번 도전은 거기서 끝나요.` : locale === 'ja-JP' ? `あなたの発言だけを数えます。${characterName}の返事は回数に含まれません。${limit}回すべて使うと、この挑戦は終了します。` : `Only your messages count. ${characterName}'s replies do not use a turn. The challenge ends after you use all ${limit} turns.`}
       />
       <Rule
         icon="favorite"
@@ -201,7 +205,7 @@ export function CallStorylineSheet({
       <Rule
         icon="lightbulb"
         title={t('무슨 얘길 할지 모르겠다면')}
-        detail={locale === 'ko-KR' ? `프로필에 ${withParticle(characterName, '이', '가')} 좋아하는 것과 TMI가 적혀 있어요. 아무 말이나 꺼내는 것보다 그 사람이 좋아하는 이야기를 꺼내는 쪽이 훨씬 잘 통해요.` : `The profile includes ${characterName}'s interests and fun facts. Talking about something they like works much better than choosing a random topic.`}
+        detail={locale === 'ko-KR' ? `프로필에 ${withParticle(characterName, '이', '가')} 좋아하는 것과 TMI가 적혀 있어요. 아무 말이나 꺼내는 것보다 그 사람이 좋아하는 이야기를 꺼내는 쪽이 훨씬 잘 통해요.` : locale === 'ja-JP' ? `プロフィールには${characterName}の好きなものや豆知識があります。相手が好きな話題を選ぶと、会話がもっと自然に続きます。` : `The profile includes ${characterName}'s interests and fun facts. Talking about something they like works much better than choosing a random topic.`}
       />
     </div>
   )
@@ -240,7 +244,7 @@ export function CallStorylineSheet({
   return createPortal(
     <dialog
       ref={dialog}
-      className="storyline-dialog"
+      className={`storyline-dialog${hasPanels ? ' storyline-dialog--panels' : ''}`}
       aria-labelledby={titleId}
       onCancel={(event) => { event.preventDefault(); onClose() }}
       onPointerDown={(event) => { backdropPressed.current = event.target === event.currentTarget }}
@@ -334,7 +338,7 @@ export function CallStorylineSheet({
               key={index}
               type="button"
               className={`storyline__dot${index === page ? ' is-on' : ''}`}
-              aria-label={locale === 'ko-KR' ? `${index + 1}페이지로` : `Go to page ${index + 1}`}
+              aria-label={locale === 'ko-KR' ? `${index + 1}페이지로` : locale === 'ja-JP' ? `${index + 1}ページへ` : `Go to page ${index + 1}`}
               aria-current={index === page ? 'step' : undefined}
               onClick={() => goTo(index)}
             />

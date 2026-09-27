@@ -33,7 +33,13 @@ function loadScript(src: string): Promise<void> {
     script.async = true
     script.defer = true
     script.onload = () => resolve()
-    script.onerror = () => reject(new Error(`${src} 를 불러오지 못했습니다.`))
+    script.onerror = () => {
+      // 실패한 Promise 를 캐시에 남기면 사용자가 "다시 불러오기"를 눌러도 영원히 같은
+      // rejection 만 받는다. 실패한 script와 캐시를 걷어 다음 시도는 실제 재요청이 되게 한다.
+      loading.delete(src)
+      script.remove()
+      reject(new Error(`${src} 를 불러오지 못했습니다.`))
+    }
     document.head.append(script)
   })
   loading.set(src, task)
@@ -75,6 +81,7 @@ declare global {
 }
 
 type GoogleCredentialHandler = (idToken: string) => void
+type GoogleButtonLocale = 'ko' | 'en' | 'ja'
 
 /**
  * GIS 는 전역 싱글턴이다. `initialize` 는 페이지 수명 동안 한 번만 부르고, 콜백은 이 참조를
@@ -108,12 +115,13 @@ export const googleProvider: SocialProvider & {
   renderButton: (
     container: HTMLElement,
     onCredential: GoogleCredentialHandler,
+    locale?: GoogleButtonLocale,
   ) => Promise<() => void>
 } = {
   id: 'google',
   isConfigured: () => GOOGLE_WEB_CLIENT_ID.length > 0,
 
-  renderButton: async (container, onCredential) => {
+  renderButton: async (container, onCredential, locale = 'ko') => {
     if (!GOOGLE_WEB_CLIENT_ID) return () => {}
     await loadScript('https://accounts.google.com/gsi/client')
 
@@ -130,7 +138,7 @@ export const googleProvider: SocialProvider & {
       size: 'large',
       shape: 'pill',
       text: 'continue_with',
-      locale: 'ko',
+      locale,
       // 로고를 라벨 옆에 붙여 카카오 버튼(아이콘+라벨 가운데 묶음)과 같은 구도로 만든다.
       logo_alignment: 'center',
       // GIS 는 400 을 넘는 width 를 무시한다 — 넘겨 봐야 캡슐과 폭이 어긋난다.

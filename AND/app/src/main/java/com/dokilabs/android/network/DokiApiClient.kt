@@ -29,8 +29,12 @@ class DokiApiClient(
      * @param timeoutSeconds 이 요청만 다른 제한을 줄 때. 대화 한 턴이 7~12초라 기본 20초로는
      *   정상 응답이 잘린다(웹도 같은 이유로 60초를 쓴다).
      */
-    fun post(path: String, body: String = "{}", timeoutSeconds: Long? = null): String =
-        execute("POST", path, body, timeoutSeconds = timeoutSeconds)
+    fun post(
+        path: String,
+        body: String = "{}",
+        timeoutSeconds: Long? = null,
+        headers: Map<String, String> = emptyMap(),
+    ): String = execute("POST", path, body, timeoutSeconds = timeoutSeconds, headers = headers)
 
     fun put(path: String, body: String): String = execute("PUT", path, body)
 
@@ -117,6 +121,7 @@ class DokiApiClient(
         body: String? = null,
         query: Map<String, String?> = emptyMap(),
         timeoutSeconds: Long? = null,
+        headers: Map<String, String> = emptyMap(),
     ): String {
         val normalizedBase = baseUrl.trimEnd('/')
         val normalizedPath = if (path.startsWith("/")) path else "/$path"
@@ -128,6 +133,7 @@ class DokiApiClient(
         }
         val url = urlBuilder.build()
         val builder = Request.Builder().url(url)
+        headers.forEach { (name, value) -> builder.header(name, value) }
         if (url.host == "10.0.2.2") {
             builder.header("Host", "127.0.0.1:${url.port}")
         }

@@ -4133,7 +4133,7 @@ private fun SettingsDetailScreen(
             title = { Text(t("언어", "Language")) },
             text = {
                 Column {
-                    listOf("ko-KR" to "한국어", "en-US" to "English").forEach { (code, label) ->
+                    listOf("ko-KR" to "한국어", "en-US" to "English", "ja-JP" to "日本語").forEach { (code, label) ->
                         Text(label, modifier = Modifier.fillMaxWidth().clickable {
                             preferredLocale = code
                             LocaleStore.set(context, code)
@@ -4155,7 +4155,7 @@ private fun SettingsDetailScreen(
     ) {
         item { TopBar(t("설정", "Settings"), onBack) }
         item { SettingsGroupTitle(t("알림 및 계정", "Notifications & account")) }
-        item { SettingsRow(Icons.Default.Settings, t("언어", "Language"), if (preferredLocale == "ko-KR") "한국어" else "English", { showLanguagePicker = true }) }
+        item { SettingsRow(Icons.Default.Settings, t("언어", "Language"), when (preferredLocale) { "ko-KR" -> "한국어"; "ja-JP" -> "日本語"; else -> "English" }, { showLanguagePicker = true }) }
         item { SettingsRow(Icons.Default.Notifications, t("알림 설정", "Notification settings"), t("마케팅 수신, 푸시 알림 관리", "Marketing and push notifications"), onOpenNotifications) }
         item { SettingsRow(Icons.Default.Person, t("계정 설정", "Account settings"), t("프로필 수정, 로그아웃, 회원 탈퇴", "Profile, sign out, and delete account"), onOpenAccount) }
         item { SettingsRow(Icons.Default.Policy, t("개인정보 보호", "Privacy"), t("개인정보처리방침 확인", "View the privacy policy"), onOpenPolicies) }
@@ -4510,7 +4510,10 @@ private fun ProfileSetupScreen(
     repository: DokiRepository,
     onDone: () -> Unit,
 ) {
-    fun t(ko: String, en: String) = LocaleStore.text(ko, en)
+    val context = LocalContext.current
+    val activity = context as? Activity
+    var preferredLocale by remember { mutableStateOf(LocaleStore.get(context)) }
+    fun t(ko: String, en: String) = LocaleStore.text(preferredLocale, ko, en)
     var nickname by remember { mutableStateOf("") }
     // 기본값을 스크롤이 적은 자리(2000년)에 둔다. 오늘 날짜에서 시작하면 다들 한참 돌린다.
     var birthDate by remember { mutableStateOf("2000-01-01") }
@@ -4527,9 +4530,17 @@ private fun ProfileSetupScreen(
         if (name.isEmpty() || isSubmitting) return
         isSubmitting = true
         scope.launch {
-            val ok = runCatching { repository.updateMemberProfile(name, birthDate, gender) }
+            val ok = runCatching {
+                check(repository.updatePreferredLocale(preferredLocale)) { "language preference could not be saved" }
+                repository.updateMemberProfile(name, birthDate, gender)
+            }
             isSubmitting = false
-            if (ok.isSuccess) onDone()
+            if (ok.isSuccess) {
+                LocaleStore.set(context, preferredLocale)
+                onDone()
+                // Compose의 문자열과 OS locale 환경도 선택한 언어로 즉시 맞춘다.
+                activity?.recreate()
+            }
             // 서버 검증(만 18세 등)에 걸리면 그대로 띄운다. 메시지를 못 읽으면 일반 문구.
             else errorMessage = ok.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
                 ?: t("잠시 후 다시 시도해 주세요.", "Please try again shortly.")
@@ -4600,6 +4611,31 @@ private fun ProfileSetupScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(title, color = if (on) Color.White else DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(t("사용 언어", "Language"), color = DokiColors.SecondaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(t("앱에서 사용할 언어를 선택해 주세요", "Choose the language you want to use"), color = DokiColors.SecondaryText, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("ko-KR" to "한국어", "en-US" to "English", "ja-JP" to "日本語").forEach { (code, label) ->
+                        val selected = preferredLocale == code
+                        Row(
+                            Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) DokiColors.AccentBlue.copy(alpha = 0.1f) else DokiColors.Surface)
+                                .border(1.dp, if (selected) DokiColors.AccentBlue else DokiColors.Border, RoundedCornerShape(14.dp))
+                                .clickable(enabled = !isSubmitting) { preferredLocale = code }
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(label, color = if (selected) DokiColors.AccentBlue else DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.weight(1f))
+                            if (selected) Icon(Icons.Default.Check, null, tint = DokiColors.AccentBlue, modifier = Modifier.size(15.dp))
                         }
                     }
                 }
@@ -5048,6 +5084,28 @@ private fun AppInfoScreen(repository: DokiRepository, onBack: () -> Unit) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     var companyInfo by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { companyInfo = repository.loadAppConfig()["company_info"].orEmpty() }
+    val locale = LocaleStore.get(LocalContext.current)
+    val displayedCompanyInfo = companyInfo.takeIf { it.isNotBlank() }?.let { source ->
+        if (locale == "ko-KR") source else {
+            val labels = if (locale == "ja-JP") mapOf(
+                "상호" to "事業者名", "상호명" to "事業者名", "대표자" to "代表者", "대표자명" to "代表者",
+                "사업자등록번호" to "事業者登録番号", "통신판매업 신고번호" to "通信販売業届出番号",
+                "사업장 주소" to "事業所所在地", "전화" to "電話", "대표전화번호" to "代表電話番号", "고객지원" to "サポート",
+            ) else mapOf(
+                "상호" to "Business name", "상호명" to "Business name", "대표자" to "Representative", "대표자명" to "Representative",
+                "사업자등록번호" to "Business registration no.", "통신판매업 신고번호" to "Mail-order business registration no.",
+                "사업장 주소" to "Business address", "전화" to "Phone", "대표전화번호" to "Phone", "고객지원" to "Support",
+            )
+            source.lineSequence().joinToString("\n") { line ->
+                val separator = line.indexOf(':')
+                if (separator < 0) line else "${labels[line.take(separator).trim()] ?: line.take(separator).trim()}:${line.drop(separator + 1)}"
+            }
+        }
+    } ?: when (locale) {
+        "ko-KR" -> "상호명: 도키랩스\n대표자명: 이상현\n사업자등록번호: 459-10-03154\n사업장 주소: 서울시 노원구 월계동 500-17\n고객지원: owner@example.com"
+        "ja-JP" -> "事業者名: 도키랩스\n代表者: 이상현\n事業者登録番号: 459-10-03154\n事業所所在地: 서울시 노원구 월계동 500-17\nサポート: owner@example.com"
+        else -> "Business name: 도키랩스\nRepresentative: 이상현\nBusiness registration no.: 459-10-03154\nBusiness address: 서울시 노원구 월계동 500-17\nSupport: owner@example.com"
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding().background(DokiColors.Background)) {
         TopBar(t("앱 정보", "App information"), onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -5059,10 +5117,8 @@ private fun AppInfoScreen(repository: DokiRepository, onBack: () -> Unit) {
                     Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = DokiColors.SecondaryText, fontSize = 14.sp)
                 }
             }
-            if (companyInfo.isNotBlank()) {
-                SettingsGroupTitle(t("사업자 정보", "Business information"))
-                Text(companyInfo, color = DokiColors.PrimaryText, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DokiColors.Surface).border(1.dp, DokiColors.Border, RoundedCornerShape(16.dp)).padding(16.dp))
-            }
+            SettingsGroupTitle(t("사업자 정보", "Business information"))
+            Text(displayedCompanyInfo, color = DokiColors.PrimaryText, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DokiColors.Surface).border(1.dp, DokiColors.Border, RoundedCornerShape(16.dp)).padding(16.dp))
             SettingsGroupTitle(t("오픈소스 라이선스", "Open-source licenses"))
             // 실제로 앱에 들어가는 것만 적는다. 의존성을 더하면 여기도 한 줄 더한다 —
             // 목록이 실물과 어긋나면 고지 자체가 무의미하다.
@@ -5224,6 +5280,7 @@ private fun TermsPoliciesScreen(
      *  고르게 하면, 방금 누른 것을 또 찾아야 한다. */
     initialDocumentKey: String? = null,
 ) {
+    fun t(korean: String, english: String) = LocaleStore.text(korean, english)
     var documents by remember { mutableStateOf<List<TermsDocument>>(emptyList()) }
     var selected by remember { mutableStateOf<TermsDocument?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -5233,7 +5290,7 @@ private fun TermsPoliciesScreen(
         loading = false
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().background(DokiColors.Background)) {
-        TopBar(selected?.title ?: "약관 및 정책") { if (selected != null) selected = null else onBack() }
+        TopBar(selected?.title ?: t("약관 및 정책", "Terms & policies")) { if (selected != null) selected = null else onBack() }
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = DokiColors.AccentBlue) }
             selected != null -> Text(
@@ -5243,13 +5300,17 @@ private fun TermsPoliciesScreen(
                 lineHeight = 21.sp,
                 modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
             )
-            documents.isEmpty() -> EmptyStateContent("약관을 불러오지 못했습니다", "네트워크 연결 후 다시 시도해 주세요.", Modifier.fillMaxSize())
+            documents.isEmpty() -> EmptyStateContent(
+                t("약관을 불러오지 못했습니다", "Could not load the terms"),
+                t("네트워크 연결 후 다시 시도해 주세요.", "Check your connection and try again."),
+                Modifier.fillMaxSize(),
+            )
             else -> LazyColumn(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(documents, key = { it.key }) { document ->
-                    SettingsRow(Icons.Default.Policy, document.title, "버전 ${document.version}") { selected = document }
+                    SettingsRow(Icons.Default.Policy, document.title, t("버전 ${document.version}", "Version ${document.version}")) { selected = document }
                 }
             }
         }
@@ -6415,7 +6476,8 @@ private fun VideoCallScreen(
     onResultClose: (relationshipStage: Int) -> Unit,
 ) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
-    val isKorean = LocaleStore.get(LocalContext.current) == "ko-KR"
+    val callLocale = LocaleStore.get(LocalContext.current)
+    val isKorean = callLocale == "ko-KR"
     /*
      * 통화 화면. iOS `VideoCallView.swift` 의 배치를 그대로 옮겼다.
      *
@@ -6436,6 +6498,9 @@ private fun VideoCallScreen(
     var logExpanded by remember { mutableStateOf(false) }
     var showActions by remember { mutableStateOf(false) }
     var actions by remember { mutableStateOf<List<CallActionItem>>(emptyList()) }
+    var pendingActionPurchase by remember { mutableStateOf<CallActionItem?>(null) }
+    var actionAccessMessage by remember { mutableStateOf<String?>(null) }
+    var purchasingAction by remember { mutableStateOf(false) }
     /** 지금 배경에 트는 행동 클립. null 이면 평소 대기 영상. */
     var actionClip by remember { mutableStateOf<String?>(null) }
     var showTranscript by remember { mutableStateOf(false) }
@@ -6449,6 +6514,8 @@ private fun VideoCallScreen(
     var wornStage by remember { mutableStateOf<Int?>(null) }
     var confirmEnd by remember { mutableStateOf(false) }
     var confirmConfess by remember { mutableStateOf(false) }
+    var showWrapUpConfirm by remember { mutableStateOf(false) }
+    var wrapUpPromptShown by remember { mutableStateOf(false) }
     var didConfess by remember { mutableStateOf(false) }
     /** 이 판의 id. 없으면 끝낼 때 정산할 데가 없다. */
     var callId by remember { mutableStateOf<Int?>(null) }
@@ -6482,12 +6549,23 @@ private fun VideoCallScreen(
     val turnsExhausted = usedTurns >= DokiConfig.MAX_CALL_TURNS
     val canSend = draft.isNotBlank() && !turnsExhausted && !didConfess
     // iOS canConfess: 판정이 도는 중이거나 이미 고백했으면 못 누른다.
-    val canConfess = !didConfess && !isSending && remainingTurns > 0
+    val canConfess = !didConfess && !isSending
 
     LaunchedEffect(affinity?.turnNo) {
         if (affinityDelta == null) return@LaunchedEffect
         delay(1600)
         affinityDelta = null
+    }
+
+    // 마지막 답변이 화면에 도착한 뒤 읽을 시간을 주고 결과로 안내한다.
+    // 턴을 모두 쓴 뒤에는 더 대화할 수 없으므로 닫기/대기 선택지는 두지 않는다.
+    LaunchedEffect(turnsExhausted, isSending, callLog.size) {
+        if (!turnsExhausted || isSending || wrapUpPromptShown || didConfess || outcome != null) return@LaunchedEffect
+        delay(5000)
+        if (turnsExhausted && !isSending && !didConfess && outcome == null) {
+            wrapUpPromptShown = true
+            showWrapUpConfirm = true
+        }
     }
 
     /*
@@ -6555,6 +6633,7 @@ private fun VideoCallScreen(
              * 만들지 않고 WebRTC 로 바로 흘리므로, 회선이 죽어 있는데 넘기면 소리가 안 난다.
              */
             val ttsId = voice.clientId.takeIf { voice.isConnected }
+            val replyParts = mutableListOf<String>()
             val streamed = repository.streamChatTurn(
                 characterId = character.id,
                 message = text,
@@ -6565,6 +6644,7 @@ private fun VideoCallScreen(
                     affinityDelta = update.turnTotal
                 },
             ) { sentence ->
+                replyParts += sentence
                 callLog += CallLine(fromMe = false, text = sentence)
                 transcript.value = transcript.value + "${character.name}: $sentence"
             }
@@ -6572,6 +6652,7 @@ private fun VideoCallScreen(
                 repository.sendMessage(character.id, text, stage?.index, ttsId)
             }.onSuccess { replies ->
                 replies.filter { !it.fromMe }.forEach { reply ->
+                    replyParts += reply.text
                     callLog += CallLine(fromMe = false, text = reply.text)
                     transcript.value = transcript.value + "${character.name}: ${reply.text}"
                 }
@@ -6583,6 +6664,16 @@ private fun VideoCallScreen(
                 usedTurns = (usedTurns - 1).coerceAtLeast(0)
             } else if (streamed.opened) {
                 beginReplySuggestions(streamed.turnId)
+            }
+            if (failed == null) {
+                // 서버가 영상을 고른 즉시 URL을 상태에 넣는다. 다운로드 완료나 임의 타이머를
+                // 기다리지 않고, 첫 프레임 전까지만 아래 idle 영상을 유지한다.
+                repository.pickFollowupClip(
+                    characterId = character.id,
+                    replyText = replyParts.joinToString(" "),
+                    userMessage = text,
+                    stage = wornStage ?: stage?.index,
+                )?.takeIf { it.kind == "emotion" }?.let { actionClip = it.url }
             }
             isSending = false
         }
@@ -6607,7 +6698,7 @@ private fun VideoCallScreen(
     }
     if (confirmConfess) {
         AlertDialog(
-            onDismissRequest = { confirmConfess = false },
+            onDismissRequest = { if (!turnsExhausted) confirmConfess = false },
             title = { Text(t("지금 고백할까요?", "Confess now?")) },
             text = { Text(t("고백하면 이번 통화가 끝나고 결과가 정해져요.", "Confessing ends this call and determines the result.")) },
             confirmButton = {
@@ -6638,7 +6729,31 @@ private fun VideoCallScreen(
                     Text(t("고백하기", "Confess"))
                 }
             },
-            dismissButton = { OutlinedButton(onClick = { confirmConfess = false }) { Text(t("조금 더", "Not yet")) } },
+            dismissButton = {
+                if (!turnsExhausted) {
+                    OutlinedButton(onClick = { confirmConfess = false }) { Text(t("조금 더", "Not yet")) }
+                }
+            },
+        )
+    }
+    if (showWrapUpConfirm) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(when (callLocale) { "ko-KR" -> "마지막으로 고백할까요?"; "ja-JP" -> "最後に告白しますか？"; else -> "Ready to confess?" }) },
+            text = { Text(when (callLocale) { "ko-KR" -> "${DokiConfig.MAX_CALL_TURNS}번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요."; "ja-JP" -> "${DokiConfig.MAX_CALL_TURNS}回の会話をすべて使いました。\n今こそ気持ちを伝えましょう。"; else -> "You've used all ${DokiConfig.MAX_CALL_TURNS} turns.\nNow tell her how you feel." }) },
+            confirmButton = {
+                Button(onClick = {
+                    showWrapUpConfirm = false
+                    didConfess = true
+                    finishing = true
+                    callScope.launch {
+                        val id = callId
+                        outcome = if (id != null) repository.endCall(id, missionCleared = true) else null
+                        if (outcome == null) outcome = CallOutcome(true, stage?.index ?: 0, null, null)
+                        finishing = false
+                    }
+                }) { Text(t("고백하기", "Confess")) }
+            },
         )
     }
     if (showActions) {
@@ -6646,18 +6761,73 @@ private fun VideoCallScreen(
             actions = actions,
             onDismiss = { showActions = false },
             onPick = { action ->
-                // 시트부터 내리고, 다 내려간 뒤에 튼다 — 같은 프레임에서 시작하면
-                // 내려가는 애니메이션이 새 플레이어에 밀려 시트가 그대로 떠 있는 것처럼 보인다.
                 showActions = false
-                callScope.launch {
-                    delay(350)
+                if (!action.locked && action.videoUrl != null) {
+                    // 선택된 프레임에 오버레이 플레이어부터 시작한다. 시트 애니메이션을
+                    // 기다리던 고정 350ms 지연은 영상 전환과 무관하므로 제거한다.
                     actionClip = action.videoUrl
                     callLog += CallLine(fromMe = true, text = action.label)
-                    // 클립이 끝날 즈음 대기 영상으로 돌아간다. 길이를 모르니 넉넉히 준다.
-                    delay(8000)
-                    actionClip = null
+                } else {
+                    when (action.lockReason) {
+                        "identity_verification_required" -> actionAccessMessage =
+                            if (DokiSession.isMember) "성인 특별행동을 보려면 먼저 본인인증이 필요해요."
+                            else "성인 특별행동은 로그인하고 본인인증한 뒤 이용할 수 있어요."
+                        "adult_required" -> actionAccessMessage = "미성년 회원은 성인 특별행동을 이용할 수 없습니다."
+                        "purchase_required" -> pendingActionPurchase = action
+                        else -> actionAccessMessage = "이 특별행동을 지금 열 수 없습니다. 잠시 후 다시 시도해 주세요."
+                    }
                 }
             },
+        )
+    }
+    pendingActionPurchase?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { if (!purchasingAction) pendingActionPurchase = null },
+            title = { Text("특별행동 영구 해금") },
+            text = { Text("${pending.creditPrice ?: 0} 크레딧을 사용해요. 한 번 해금하면 다시 차감되지 않아요.") },
+            confirmButton = {
+                Button(
+                    enabled = !purchasingAction,
+                    onClick = {
+                        if (purchasingAction) return@Button
+                        purchasingAction = true
+                        callScope.launch {
+                            runCatching { repository.purchaseCallAction(character.id, pending) }
+                                .onSuccess { unlocked ->
+                                    actions = actions.map { if (it.assetRef == unlocked.assetRef) unlocked else it }
+                                    pendingActionPurchase = null
+                                    actionClip = unlocked.videoUrl
+                                    callLog += CallLine(fromMe = true, text = unlocked.label)
+                                }
+                                .onFailure { error ->
+                                    pendingActionPurchase = null
+                                    val raw = error.message.orEmpty()
+                                    actionAccessMessage = when {
+                                        "IDENTITY_VERIFICATION_REQUIRED" in raw -> "성인 특별행동을 보려면 먼저 본인인증이 필요해요."
+                                        "ADULT_REQUIRED" in raw -> "미성년 회원은 성인 특별행동을 이용할 수 없습니다."
+                                        "INSUFFICIENT_CREDIT" in raw -> "크레딧이 부족해요. MY에서 충전한 뒤 다시 시도해 주세요."
+                                        else -> "특별행동을 해금하지 못했습니다. 잠시 후 다시 시도해 주세요."
+                                    }
+                                }
+                            purchasingAction = false
+                        }
+                    },
+                ) { Text(if (purchasingAction) "처리 중…" else "해금하기") }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    enabled = !purchasingAction,
+                    onClick = { pendingActionPurchase = null },
+                ) { Text("취소") }
+            },
+        )
+    }
+    actionAccessMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { actionAccessMessage = null },
+            title = { Text("특별행동 안내") },
+            text = { Text(message) },
+            confirmButton = { Button(onClick = { actionAccessMessage = null }) { Text("확인") } },
         )
     }
     if (showWardrobe) {
@@ -6682,12 +6852,23 @@ private fun VideoCallScreen(
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // 행동을 고르면 그 클립을 튼다. 갈아입었으면 그 세트의 대기 영상, 없으면 평소 대기 영상.
+        // 대기 영상은 새 클립의 첫 프레임이 뜰 때까지 아래에서 계속 돈다.
         ResourceVideo(
-            uri = actionClip ?: wornStage?.let { wardrobe[it]?.previewUrl } ?: character.videoUrl,
+            uri = wornStage?.let { wardrobe[it]?.previewUrl } ?: character.videoUrl,
             modifier = Modifier.fillMaxSize(),
             isMuted = false,
         )
+        actionClip?.let { selected ->
+            ResourceVideo(
+                uri = selected,
+                modifier = Modifier.fillMaxSize(),
+                isMuted = false,
+                repeat = false,
+                hideUntilFirstFrame = true,
+                onEnded = { if (actionClip == selected) actionClip = null },
+                onError = { if (actionClip == selected) actionClip = null },
+            )
+        }
         // 헤더 가독성용 그라데이션만. 하단은 덮지 않는다(iOS 와 같다).
         Box(
             Modifier
@@ -6768,7 +6949,9 @@ private fun VideoCallScreen(
                                 SolidColor(Color.White.copy(alpha = 0.22f))
                             },
                         )
-                        .clickable(enabled = canConfess) { confirmConfess = true }
+                        .clickable(enabled = canConfess) {
+                            if (turnsExhausted) showWrapUpConfirm = true else confirmConfess = true
+                        }
                         .padding(horizontal = if (canConfess) 14.dp else 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -7321,6 +7504,36 @@ private fun CallActionSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        if (action.accessTier.equals("paid", ignoreCase = true)) "◆ ${action.creditPrice ?: "—"}" else "무료",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (action.accessTier.equals("paid", ignoreCase = true)) {
+                                                    Color.Black.copy(alpha = 0.55f)
+                                                } else {
+                                                    Color(0xFF258949).copy(alpha = 0.8f)
+                                                },
+                                            )
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                    if (action.audienceRating.equals("ADULT", ignoreCase = true)) {
+                                        Text(
+                                            "19+",
+                                            color = Color.White,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFC7304C).copy(alpha = 0.86f))
+                                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                }
                                 if (action.description.isNotBlank()) {
                                     Text(
                                         action.description,
@@ -7816,6 +8029,7 @@ private fun ResourceVideo(
     isPlaying: Boolean = true,
     isMuted: Boolean = true,
     repeat: Boolean = true,
+    hideUntilFirstFrame: Boolean = false,
     onEnded: (() -> Unit)? = null,
     onError: (() -> Unit)? = null,
 ) {
@@ -7825,6 +8039,7 @@ private fun ResourceVideo(
     }
 
     val context = LocalContext.current
+    var firstFrameRendered by remember(uri) { mutableStateOf(false) }
     val player = remember(uri, repeat) {
         ExoPlayer.Builder(context).build().apply {
             repeatMode = if (repeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -7836,6 +8051,10 @@ private fun ResourceVideo(
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                firstFrameRendered = true
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) onEnded?.invoke()
             }
@@ -7852,7 +8071,9 @@ private fun ResourceVideo(
     }
 
     AndroidView(
-        modifier = modifier,
+        modifier = modifier.graphicsLayer {
+            alpha = if (hideUntilFirstFrame && !firstFrameRendered) 0f else 1f
+        },
         factory = { viewContext ->
             (LayoutInflater.from(viewContext).inflate(R.layout.view_player_texture, null) as PlayerView).apply {
                 this.player = player
@@ -8207,31 +8428,35 @@ private fun ReplySuggestionBar(
     dark: Boolean = false,
     onSelect: (String) -> Unit,
 ) {
-    AnimatedVisibility(visible = items.isNotEmpty()) {
-        LazyRow(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(items, key = { it.id }) { suggestion ->
-                Text(
-                    text = suggestion.text,
-                    color = if (dark) Color.White else DokiColors.PrimaryText,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable { onSelect(suggestion.text) }
-                        .background(if (dark) Color.Black.copy(alpha = 0.58f) else DokiColors.Surface)
-                        .border(
-                            1.dp,
-                            DokiColors.RomancePink.copy(alpha = if (dark) 0.8f else 0.45f),
-                            CircleShape,
-                        )
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                )
+    // AnimatedVisibility가 부모 높이를 애니메이션해 영상과 입력창까지 흔들던 문제를 막는다.
+    Box(Modifier.fillMaxWidth().height(58.dp)) {
+        if (items.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier.fillMaxSize().padding(bottom = 8.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(items, key = { it.id }) { suggestion ->
+                    Text(
+                        text = suggestion.text,
+                        color = if (dark) Color.White else DokiColors.PrimaryText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { onSelect(suggestion.text) }
+                            .background(if (dark) Color.Black.copy(alpha = 0.58f) else DokiColors.Surface)
+                            .border(
+                                1.dp,
+                                DokiColors.RomancePink.copy(alpha = if (dark) 0.8f else 0.45f),
+                                CircleShape,
+                            )
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
             }
         }
     }

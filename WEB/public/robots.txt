@@ -11,6 +11,5 @@ Disallow: /following
 Disallow: /characters
 Disallow: /payments
 Disallow: /identity-verification
-Disallow: /preview-dev-features.html
 
 Sitemap: https://dev.dokilabs.com/sitemap.xml

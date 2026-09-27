@@ -48,7 +48,7 @@ export default function BillingReturnPage() {
         ) : subscription ? (
           <>
             <span className="payment-result__icon is-success"><Icon name="check" size={30} bold /></span>
-            <h1>{locale === 'ko-KR' ? `${subscription.plan_name} 멤버십을 시작했어요` : `${subscription.plan_name} membership started`}</h1>
+            <h1>{locale === 'ko-KR' ? `${subscription.plan_name} 멤버십을 시작했어요` : locale === 'ja-JP' ? `${t(subscription.plan_name)}を開始しました` : `${t(subscription.plan_name)} membership started`}</h1>
             <p>{t('등록한 결제수단으로 매월 자동 결제됩니다.')}</p>
           </>
         ) : (

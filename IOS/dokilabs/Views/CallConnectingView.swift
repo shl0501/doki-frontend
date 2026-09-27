@@ -216,7 +216,7 @@ struct CallConnectingView: View {
         var actionURLs: [URL] = []
         do {
             actionURLs = try await CallActionAPI.fetch(characterID: cid, stage: stage.index)
-                .compactMap { URL(string: $0.url) }
+                .compactMap(\.videoURL)
         } catch {
             AppTrace.record(error, context: "특별 클립 cid=\(cid) stage=\(stage.index)")
         }

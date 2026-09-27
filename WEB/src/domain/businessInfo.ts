@@ -1,0 +1,50 @@
+import type { AppLocale } from '../i18n/locale'
+
+/**
+ * 서버 운영 설정이 아직 비어 있어도 심사 페이지에서 숨기면 안 되는 확정 사업자 정보.
+ * 대표전화처럼 확정되지 않은 값은 절대 임의로 만들지 않고 서버 company_info가
+ * 내려오는 즉시 그 전체 값을 우선한다.
+ */
+export function confirmedBusinessInfo(locale: AppLocale): string {
+  if (locale === 'ko-KR') {
+    return [
+      '상호명: 도키랩스',
+      '대표자명: 이상현',
+      '사업자등록번호: 459-10-03154',
+      '사업장 주소: 서울시 노원구 월계동 500-17',
+      '고객지원: owner@example.com',
+    ].join('\n')
+  }
+  if (locale === 'ja-JP') {
+    return [
+      '事業者名: 도키랩스',
+      '代表者: 이상현',
+      '事業者登録番号: 459-10-03154',
+      '事業所所在地: 서울시 노원구 월계동 500-17',
+      'サポート: owner@example.com',
+    ].join('\n')
+  }
+  return [
+    'Business name: 도키랩스',
+    'Representative: 이상현',
+    'Business registration no.: 459-10-03154',
+    'Business address: 서울시 노원구 월계동 500-17',
+    'Support: owner@example.com',
+  ].join('\n')
+}
+
+/** 서버 값의 숫자·주소·연락처는 그대로 두고 한국어 필드명만 선택 언어에 맞춘다. */
+export function localizedBusinessInfo(raw: string, locale: AppLocale): string {
+  const source = raw.trim()
+  if (!source) return confirmedBusinessInfo(locale)
+  if (locale === 'ko-KR') return source
+  const labels = locale === 'ja-JP'
+    ? { 상호: '事業者名', 상호명: '事業者名', 사업자명: '事業者名', 대표자: '代表者', 대표자명: '代表者', '대표 이름': '代表者', 사업자등록번호: '事業者登録番号', '통신판매업 신고번호': '通信販売業届出番号', '사업장 주소': '事業所所在地', 사업장소재지: '事業所所在地', 전화: '電話', 대표전화번호: '代表電話番号', 고객지원: 'サポート', 전자우편: 'メール' }
+    : { 상호: 'Business name', 상호명: 'Business name', 사업자명: 'Business name', 대표자: 'Representative', 대표자명: 'Representative', '대표 이름': 'Representative', 사업자등록번호: 'Business registration no.', '통신판매업 신고번호': 'Mail-order business registration no.', '사업장 주소': 'Business address', 사업장소재지: 'Business address', 전화: 'Phone', 대표전화번호: 'Phone', 고객지원: 'Support', 전자우편: 'Email' }
+  return source.split('\n').map((line) => {
+    const separator = line.indexOf(':')
+    if (separator < 0) return line
+    const key = line.slice(0, separator).trim() as keyof typeof labels
+    return `${labels[key] ?? key}:${line.slice(separator + 1)}`
+  }).join('\n')
+}

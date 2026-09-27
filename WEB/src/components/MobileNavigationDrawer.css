@@ -159,7 +159,7 @@
   padding: 0 14px;
   border-radius: 14px;
   color: #fff;
-  background: var(--primary-text);
+  background: var(--romance-rose);
   font-weight: 700;
 }
 
@@ -171,6 +171,19 @@
 
 @media (min-width: 1024px) {
   .mobile-nav {
+    display: none;
+  }
+}
+
+/* 좁은 화면에서는 앱 캔버스가 가운데 고정된다. 상세 화면의 뒤로가기 다음 칸을
+ * 뷰포트가 아니라 캔버스 왼쪽 기준으로 잡아 두 버튼이 겹치지 않게 한다. */
+@media (max-width: 639px) {
+  .mobile-nav--context .mobile-nav__trigger {
+    left: max(60px, calc((100vw - var(--canvas-width)) / 2 + 60px));
+  }
+
+  /* 실제 통화·연결 화면은 좁은 폭에서도 430px 캔버스 제한 없이 화면 전체를 쓴다. */
+  .mobile-nav--context.mobile-nav--full-canvas .mobile-nav__trigger {
     display: none;
   }
 }

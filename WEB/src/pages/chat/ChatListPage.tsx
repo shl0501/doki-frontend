@@ -132,7 +132,7 @@ function CallContact({ row, stage, onProfile, onHistory, onCall }: {
   const name = row.character_name ?? ''
   return (
     <article className="call-contact">
-      <button type="button" className="call-contact__portrait" aria-label={locale === 'ko-KR' ? `${name} 프로필 보기` : `View ${name}'s profile`} onClick={onProfile}>
+      <button type="button" className="call-contact__portrait" aria-label={locale === 'ko-KR' ? `${name} 프로필 보기` : locale === 'ja-JP' ? `${name}のプロフィールを見る` : `View ${name}'s profile`} onClick={onProfile}>
         {row.profile_photo_url ? <img src={row.profile_photo_url} alt="" loading="lazy" draggable={false} /> : <Icon name="person" size={48} />}
         <span className="call-contact__portrait-hint">{t('프로필 보기')} <Icon name="arrow_outward" size={17} /></span>
       </button>

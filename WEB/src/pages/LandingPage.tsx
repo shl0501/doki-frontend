@@ -19,6 +19,7 @@ import { useRemoteString } from '../stores/remoteConfigStore'
 import type { TermsDocumentId } from '../domain/termsDocuments'
 import { useLocale } from '../i18n/LocaleProvider'
 import './LandingPage.css'
+import { localizedBusinessInfo } from '../domain/businessInfo'
 
 const HOME_BANNERS = [
   {
@@ -31,7 +32,7 @@ const HOME_BANNERS = [
     tone: 'rose',
   },
   {
-    eyebrow: 'DOKI SHORTS',
+    eyebrow: 'PING SHORTS',
     title: '짧게 보고, 마음이 가면 영상통화',
     description: '캐릭터의 새로운 순간을 세로 영상으로 먼저 만나보세요.',
     action: '숏츠 보기',
@@ -76,11 +77,13 @@ function CharacterCard({
   character,
   tags,
   busy,
+  priority,
   onOpen,
 }: {
   character: ExploreCharacter
   tags: string[]
   busy: boolean
+  priority: boolean
   onOpen: () => void
 }) {
   const { t } = useLocale()
@@ -94,6 +97,8 @@ function CharacterCard({
    * 못 받으면 사진 그대로여야 한다.
    */
   const [rolling, setRolling] = useState(false)
+  const originalPhoto = character.profile_photo_url
+  const photoSrc = character.profile_photo_thumbnail_url ?? originalPhoto
   const videoSrc = useMemo(
     () => pickVariant(character.variants, character.profile_video_url),
     [character.variants, character.profile_video_url],
@@ -118,15 +123,16 @@ function CharacterCard({
       onBlur={() => setHovered(false)}
       disabled={busy}
       aria-busy={busy}
-      aria-label={`${name}${meta ? `, ${meta}` : ''} — 프로필 보기`}
+      aria-label={`${name}${meta ? `, ${meta}` : ''} — ${t('프로필 보기')}`}
     >
       <div className="lp-card__cover">
-        {character.profile_photo_url ? (
+        {photoSrc ? (
           <img
             className="lp-card__photo"
-            src={character.profile_photo_url}
+            src={photoSrc}
             alt=""
-            loading="lazy"
+            loading={priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
           />
         ) : (
@@ -143,7 +149,7 @@ function CharacterCard({
               loop
               muted
               fit="cover"
-              poster={character.profile_photo_url}
+              poster={photoSrc ?? originalPhoto}
               onTimeUpdate={(current) => {
                 if (current > 0) setRolling(true)
               }}
@@ -156,7 +162,7 @@ function CharacterCard({
             <span className="material-symbols-rounded" aria-hidden="true">
               videocam
             </span>
-            영상통화
+            {t('영상통화')}
           </span>
         )}
 
@@ -239,6 +245,8 @@ function ShortTile({ item, onOpen }: { item: ShortItem; onOpen: () => void }) {
   )
 }
 
+const BANNER_DRAG_SLOP_PX = 8
+
 /**
  * 로그인 전에 보이는 공개 첫 화면 — 이자 앱의 첫 화면.
  *
@@ -262,6 +270,7 @@ export default function LandingPage() {
   const authStatus = useAuthStore((state) => state.status)
   const continueAsGuest = useAuthStore((state) => state.continueAsGuest)
   const companyInfo = useRemoteString('company_info')
+  const displayedCompanyInfo = localizedBusinessInfo(companyInfo, locale)
 
   const [characters, setCharacters] = useState<ExploreCharacter[]>([])
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -302,14 +311,17 @@ export default function LandingPage() {
     bannerGesture.current = { pointerId: event.pointerId, startX: event.clientX }
     bannerDidDrag.current = false
     setBannerDragging(true)
-    event.currentTarget.setPointerCapture(event.pointerId)
   }, [])
 
   const moveBannerSwipe = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     const gesture = bannerGesture.current
     if (!gesture || gesture.pointerId !== event.pointerId) return
     const distance = event.clientX - gesture.startX
-    if (Math.abs(distance) > 8) bannerDidDrag.current = true
+    // 끌기 시작한 뒤에만 포인터를 캡처한다. 누르자마자 캡처하면 click이 버튼이 아니라 트랙으로 간다.
+    if (!bannerDidDrag.current && Math.abs(distance) > BANNER_DRAG_SLOP_PX) {
+      bannerDidDrag.current = true
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }
     setBannerDragX(distance)
   }, [])
 
@@ -462,7 +474,7 @@ export default function LandingPage() {
               onNavigate={(path) => (path === '/home' ? scrollToTop() : void enter(path))}
             />
             <a className="lp-brand" href="#top">
-              doki<span>labs</span>
+              핑 <span>PING</span> - AI 영상통화
             </a>
             <ThemeToggle className="lp-bar__theme" />
             {!signedIn && (
@@ -484,6 +496,13 @@ export default function LandingPage() {
                 onPointerMove={moveBannerSwipe}
                 onPointerUp={endBannerSwipe}
                 onPointerCancel={cancelBannerSwipe}
+                onPointerLeave={(event) => {
+                  // 끌기 전(캡처 전)에 포인터가 트랙을 벗어나면 pointerup이 오지 않으므로 여기서 정리한다.
+                  const gesture = bannerGesture.current
+                  if (!gesture || gesture.pointerId !== event.pointerId) return
+                  if (event.currentTarget.hasPointerCapture(event.pointerId)) return
+                  cancelBannerSwipe()
+                }}
                 onTransitionEnd={finishBannerTransition}
               >
                 {bannerSlides.map((banner, slideIndex) => {
@@ -541,7 +560,13 @@ export default function LandingPage() {
                     key={banner.title}
                     type="button"
                     className={bannerIndex === activeBanner ? 'is-active' : ''}
-                    aria-label={locale === 'ko-KR' ? `${bannerIndex + 1}번째 배너` : `Banner ${bannerIndex + 1}`}
+                    aria-label={
+                      locale === 'ko-KR'
+                        ? `${bannerIndex + 1}번째 배너`
+                        : locale === 'ja-JP'
+                          ? `${bannerIndex + 1}番目のバナー`
+                          : `Banner ${bannerIndex + 1}`
+                    }
                     aria-current={bannerIndex === activeBanner ? 'true' : undefined}
                     onClick={() => setBannerPosition(bannerIndex + 1)}
                   />
@@ -608,12 +633,13 @@ export default function LandingPage() {
               </div>
             ) : (
               <div className="lp-grid">
-                {shown.map(({ character, tags: list }) => (
+                {shown.map(({ character, tags: list }, index) => (
                   <CharacterCard
                     key={character.id}
                     character={character}
                     tags={list}
                     busy={enteringPath === `/characters/${character.id}`}
+                    priority={index < 4}
                     onOpen={() => void enter(`/characters/${character.id}`)}
                   />
                 ))}
@@ -698,12 +724,12 @@ export default function LandingPage() {
             </div>
             <div className="lp-foot">
               <div className="lp-foot__legal">
-                <span>© dokilabs</span>
+                <span>© 핑 PING - AI 영상통화</span>
                 <button type="button" onClick={() => setPresentedDocument('termsOfService')}>{t('이용약관')}</button>
                 <button type="button" onClick={() => setPresentedDocument('privacyPolicy')}>{t('개인정보처리방침')}</button>
                 <a href="mailto:owner@example.com">owner@example.com</a>
               </div>
-              {companyInfo && <div className="lp-foot__company">{companyInfo}</div>}
+              <div className="lp-foot__company">{displayedCompanyInfo}</div>
             </div>
           </div>
         </footer>

@@ -309,7 +309,7 @@ connecting→video 가 `replace` 라 history 는 픽커 경유 `[원래 화면, 
            kind "emotion"  → **고른 즉시** 1.4배속
       → 남은 발화 판단: 200ms 마다 GET /gateway/api/sessions 의 busy ‖ queue_len>0 → noteRemaining(0.4/0)
 
-종료   턴 소진 → 자막 끝 → 5s → "N번의 대화를 모두 썼어요" 팝업 [잠깐만요|결과 보기]
+종료   턴 소진 → 자막 끝 → 5s → "N번의 대화를 모두 썼어요" 팝업 [결과 보기]
       → 결과 보기 → "대화가 끝났어요" 덮개 → POST /calls/{id}/end (60s)
       → final_dialogue 를 같은 페이서로 흘린 뒤 결과 → 성공이면 프로필 재조회 + catalog.nextPlayable
       정산 없이 나가기(헤더 뒤로 → 확인창 · "나중에 보기" · 게스트 벽) → POST /calls/{id}/abandon (응답 안 기다림)

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useStore } from 'zustand'
 import { ShortPage } from './ShortPage'
 import { GuestGate } from '../../components/GuestGate'
 import { BackCircleButton } from '../../components/ScreenHeader'
@@ -57,18 +58,18 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
   const { locale, t } = useLocale()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const useStore = useMemo(() => resolveShortsStore(storeKey), [storeKey])
+  const shortsStore = useMemo(() => resolveShortsStore(storeKey), [storeKey])
 
-  const allItems = useStore((state) => state.items)
-  const isLoaded = useStore((state) => state.isLoaded)
-  const loadError = useStore((state) => state.loadError)
-  const likedIds = useStore((state) => state.likedIds)
-  const hasMore = useStore((state) => state.hasMore)
-  const load = useStore((state) => state.load)
-  const loadMore = useStore((state) => state.loadMore)
-  const reload = useStore((state) => state.reload)
-  const removeCharacter = useStore((state) => state.removeCharacter)
-  const toggleLike = useStore((state) => state.toggleLike)
+  const allItems = useStore(shortsStore, (state) => state.items)
+  const isLoaded = useStore(shortsStore, (state) => state.isLoaded)
+  const loadError = useStore(shortsStore, (state) => state.loadError)
+  const likedIds = useStore(shortsStore, (state) => state.likedIds)
+  const hasMore = useStore(shortsStore, (state) => state.hasMore)
+  const load = useStore(shortsStore, (state) => state.load)
+  const loadMore = useStore(shortsStore, (state) => state.loadMore)
+  const reload = useStore(shortsStore, (state) => state.reload)
+  const removeCharacter = useStore(shortsStore, (state) => state.removeCharacter)
+  const toggleLike = useStore(shortsStore, (state) => state.toggleLike)
   const isGuest = useAuthStore((state) => state.status === 'guest')
 
   const [isMuted, setIsMuted] = useState(true)
@@ -102,7 +103,9 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
     [cycles, items],
   )
 
-  const { activeId, setActiveId, register } = useActiveSnapItem<string>(null, { threshold: 0.6 })
+  // 목록에서 들어오면 첫 렌더부터 누른 편을 활성화한다. null로 시작하면
+  // IntersectionObserver가 한 번 돈 뒤에야 video.play()가 호출돼 검은 화면이 길어졌다.
+  const { activeId, setActiveId, register } = useActiveSnapItem<string>(pages[0]?.uid ?? null, { threshold: 0.6 })
 
   useEffect(() => {
     if (activeId === null && pages.length > 0) setActiveId(pages[0].uid)
@@ -138,6 +141,7 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
 
     // 게스트가 이 편을 펼쳐 본 것으로 적는다. 네 번째면 가입을 청한다.
     const item = pages[activeIndex]?.item
+    if (item) window.sessionStorage.setItem('shorts.gridFocusId', String(item.id))
     if (isGuest && item && guestShortsGate.record(item.id, GUEST_SHORTS_LIMIT)) setGuestWall(true)
 
     return () => {
@@ -206,7 +210,7 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
         <GuestGate
           variant="wall"
           title={t('여기까지가 미리보기예요')}
-          body={locale === 'ko-KR' ? `게스트는 ${GUEST_SHORTS_LIMIT}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.` : `Guests can open up to ${GUEST_SHORTS_LIMIT} shorts.\nSign in to keep watching all of them.`}
+          body={locale === 'ko-KR' ? `게스트는 ${GUEST_SHORTS_LIMIT}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.` : locale === 'ja-JP' ? `ゲストは${GUEST_SHORTS_LIMIT}本までショートを視聴できます。\nログインすると続きをすべて視聴できます。` : `Guests can open up to ${GUEST_SHORTS_LIMIT} shorts.\nSign in to keep watching all of them.`}
           secondary={{
             // 목록으로는 돌아갈 수 있다. 훑는 것까지 막으면 무엇을 놓치는지 볼 길이 없어진다.
             label: t('목록으로'),

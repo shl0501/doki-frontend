@@ -50,6 +50,8 @@ export interface ExploreCharacter {
   tmi: string | null
   profile_video_url: string | null
   profile_photo_url: string | null
+  /** 카드용 축소 이미지. 구버전 서버에서는 없으므로 원본으로 폴백한다. */
+  profile_photo_thumbnail_url?: string | null
   /** 화질 변형 {이름: URL}. 서버가 안 주면 없다. */
   variants?: Record<string, string>
   tags?: string[]
@@ -224,7 +226,7 @@ export interface MemberMe {
   birth_date?: string | null
   /** "female" | "male" | "other" 등 서버 문자열 그대로. */
   gender?: string | null
-  preferred_locale?: 'ko-KR' | 'en-US' | null
+  preferred_locale?: 'ko-KR' | 'en-US' | 'ja-JP' | null
   credit_balance: number
   following_count: number
 }
@@ -237,7 +239,7 @@ export interface MemberProfileUpdate {
 }
 
 export interface MemberPreferencesUpdate {
-  preferred_locale: 'ko-KR' | 'en-US'
+  preferred_locale: 'ko-KR' | 'en-US' | 'ja-JP'
 }
 
 /* ------------------------------- likes ------------------------------ */
@@ -281,7 +283,7 @@ export interface ReplyItem {
 /** ConversationAPI.PlaybackClip — 레거시 재생 계획. 지금 엔진은 쓰지 않는다. */
 export interface PlaybackClip {
   clip_key: string
-  url: string
+  url: string | null
   reverse_url: string | null
   title: string | null
   mood: string | null
@@ -376,8 +378,32 @@ export interface CallAction {
   url: string
   /** 서버가 특별 행동의 구역을 지정하면 클라이언트 추론보다 우선한다. */
   category?: string | null
+  /** DB 정본 이름. category는 구 클라이언트 호환 alias다. */
+  action_category?: string | null
+  access_tier?: 'free' | 'paid' | null
+  audience_rating?: 'ALL' | 'ADULT' | null
   /** 단계별 파일 URL에는 s2__ 같은 접두사가 붙을 수 있어 원본 키를 별도로 받는다. */
   clip_key?: string | null
+  asset_ref?: string | null
+  locked?: boolean
+  lock_reason?: 'identity_verification_required' | 'adult_required' | 'purchase_required' | null
+  owned?: boolean
+  credit_price?: number | null
+}
+
+export interface CallActionPurchase {
+  entitlement_id: number
+  asset_ref: string
+  credit_price: number
+  spent_paid_credit: number
+  spent_free_credit: number
+  balance: number
+  paid_credit: number
+  free_credit: number
+  already_purchased: boolean
+  url: string
+  locked: false
+  owned: true
 }
 
 export interface CallActionsResponse {

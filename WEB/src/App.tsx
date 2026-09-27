@@ -12,6 +12,8 @@ import { useConsentStore } from './stores/consentStore'
 import { useRemoteConfigStore } from './stores/remoteConfigStore'
 import { useStageStore } from './stores/stageStore'
 import { useTermsStore } from './stores/termsStore'
+import ShortsGridPage from './pages/shorts/ShortsGridPage'
+import ShortsPlayerPage from './pages/shorts/ShortsPlayerPage'
 
 /*
  * 라우트는 lazy chunk 로 나눈다. 통화 계층은 WebRTC·미디어 캐시까지 끌고 오므로
@@ -25,8 +27,8 @@ const ForceUpdatePage = lazy(() => import('./pages/ForceUpdatePage'))
 // 데브 전용 미리보기 — 라우트 자체가 개발 빌드에서만 등록된다.
 const StageIntroPreviewPage = lazy(() => import('./pages/dev/StageIntroPreviewPage'))
 const ExplorePage = lazy(() => import('./pages/explore/ExplorePage'))
-const ShortsGridPage = lazy(() => import('./pages/shorts/ShortsGridPage'))
-const ShortsPlayerPage = lazy(() => import('./pages/shorts/ShortsPlayerPage'))
+// 핵심 탭은 메인 번들에 둔다. 배포 전에 열린 탭이 이후 숏츠를 처음 누를 때
+// 사라진 lazy chunk를 요청해 빈 화면이 되는 경로를 원천 차단한다.
 const ChatListPage = lazy(() => import('./pages/chat/ChatListPage'))
 const ChatRoomPage = lazy(() => import('./pages/chat/ChatRoomPage'))
 const FollowingPage = lazy(() => import('./pages/chat/FollowingPage'))
@@ -59,6 +61,7 @@ function ScreenFallback() {
 function RootGate({ children }: { children: React.ReactNode }) {
   const refreshConfig = useRemoteConfigStore((state) => state.refresh)
   const refreshTerms = useTermsStore((state) => state.refresh)
+  const activateTermsLocale = useTermsStore((state) => state.activateLocale)
   const bootstrap = useAuthStore((state) => state.bootstrap)
   const minVersion = useRemoteConfigStore((state) => state.values['web.min_version'] ?? '')
   const [configLoaded, setConfigLoaded] = useState(false)
@@ -80,13 +83,18 @@ function RootGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false
-    void Promise.all([refreshConfig(), refreshTerms()]).finally(() => {
+    void refreshConfig().finally(() => {
       if (!cancelled) setConfigLoaded(true)
     })
     return () => {
       cancelled = true
     }
-  }, [refreshConfig, refreshTerms])
+  }, [refreshConfig])
+
+  useEffect(() => {
+    activateTermsLocale(locale)
+    void refreshTerms(locale)
+  }, [activateTermsLocale, locale, refreshTerms])
 
   useEffect(() => {
     if (status !== 'member' || memberId === null) return
@@ -165,7 +173,7 @@ function AuthGate() {
     return (
       <Suspense fallback={<ScreenFallback />}>
         <div key="profile-setup" className="root-gate">
-          <div className="app-canvas">
+          <div className="app-canvas app-canvas--profile-setup">
             <ProfileSetupPage />
           </div>
         </div>

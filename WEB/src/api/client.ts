@@ -20,7 +20,7 @@ export interface RequestOptions {
   query?: Record<string, string | number | undefined | null>
   /**
    * none     — 토큰을 붙이지 않는다(게스트 발급·공개 조회).
-   * optional — 있으면 붙이고 없으면 그냥 간다. 401 재시도 없음.
+   * optional — 토큰이 있으면 붙인다. 발급은 시작하지 않고 진행 중인 발급만 기다린다. 401 재시도 없음.
    * required — 먼저 게스트 세션을 확보하고, 401 이면 재발급 후 **정확히 한 번** 재시도.
    */
   auth?: AuthMode
@@ -185,7 +185,11 @@ export async function sendAuthenticated<T>(
   consume: (response: Response) => Promise<T>,
 ): Promise<RawResult<T>> {
   const auth = options.auth ?? 'optional'
-  if (auth !== 'none') await guestSession.ensure()
+  if (auth === 'required') await guestSession.ensure()
+  // optional 요청은 발급을 시작하지 않고 진행 중인 발급만 기다린다. 서버는 optional 엔드포인트에서
+  // 만료된 토큰을 조용히 익명으로 낮춘다(401 이 오지 않아 토큰도 갱신되지 않는다). 회원별 데이터가
+  // 필요한 화면은 required 요청(예: 단계 refresh)도 함께 해야 한다.
+  else if (auth === 'optional') await guestSession.awaitInFlight()
 
   const url = buildUrl(path, options.query)
 

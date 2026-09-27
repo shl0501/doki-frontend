@@ -4,7 +4,7 @@ import SwiftUI
 /// 아래로 내리며 읽는다. 웹 `StageIntroPanels.tsx` 와 같은 스펙의 SwiftUI 구현.
 ///
 /// 연출 계약(웹·AND 와 동일):
-///  - 채팅처럼 **아래에서 시작**해 위로 쌓인다. 처음 열리면 한 개씩 도착한다(0.3s → 0.95s).
+///  - 채팅처럼 **우측 하단에서 시작**해 위로 쌓인다. 처음에는 첫 말풍선 하나만 보인다.
 ///  - 내리는 동작마다 다음 패널이 **툭**(말풍선) / **슉**(사진, 더 깊은 곳에서) 나타나고,
 ///    기존 메시지는 스프링으로 밀려 올라간다. 쿨다운 0.36s + 제스처 누적 90pt.
 ///  - **모르는 `type` 은 조용히 건너뛴다** — 서버가 종류를 늘려도 앱 재심사가 필요 없다.
@@ -23,6 +23,18 @@ struct StageIntroPanelsView: View {
     private static let knownTypes: Set<String> = ["MONOLOGUE", "PHOTO", "TRANSITION"]
     private var known: [StageIntroPanel] { panels.filter { Self.knownTypes.contains($0.type) } }
     private var done: Bool { shown >= known.count }
+
+    init(
+        panels: [StageIntroPanel],
+        finished: Binding<Bool>,
+        revealRequest: Int = 0
+    ) {
+        self.panels = panels
+        self._finished = finished
+        self.revealRequest = revealRequest
+        let firstCount = panels.contains { Self.knownTypes.contains($0.type) } ? 1 : 0
+        self._shown = State(initialValue: firstCount)
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -70,29 +82,17 @@ struct StageIntroPanelsView: View {
                     finished = count >= known.count
                 }
                 .task(id: panels.map(\.no)) {
-                    // 스테이지가 갈리면 처음부터 — 빈 화면 → 툭, 잠시 뒤 하나 더.
-                    shown = 0
-                    finished = known.isEmpty
+                    // 첫 프레임부터 첫 말풍선 하나를 우측 하단에 둔다. 빈 화면으로
+                    // 시작한 뒤 넣으면 좌상단에서 하단으로 레이아웃이 튀어 보인다.
+                    shown = min(1, known.count)
+                    finished = known.count <= 1
                     prefetchPhotos()
-                    try? await Task.sleep(nanoseconds: 300_000_000)
-                    revealArrival(proxy: proxy)
-                    try? await Task.sleep(nanoseconds: 650_000_000)
-                    revealArrival(proxy: proxy)
                 }
             }
         }
     }
 
     // MARK: - 등장 리듬
-
-    /// 도착 연출 전용 — 쿨다운을 걸지 않는다(예약된 두 번뿐이다).
-    private func revealArrival(proxy: ScrollViewProxy) {
-        guard !done else { return }
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-            shown = min(shown + 1, known.count)
-        }
-        scrollToBottom(proxy)
-    }
 
     /// 잠금 중의 드래그는 버린다 — 관성으로 쌓인 양이 다음 팝을 앞당기지 않게.
     private func pump(_ delta: CGFloat, proxy: ScrollViewProxy) {

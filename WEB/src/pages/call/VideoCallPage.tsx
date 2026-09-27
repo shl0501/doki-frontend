@@ -20,7 +20,7 @@ import { characterApi } from '../../api/characterApi'
 import { conversationApi } from '../../api/conversationApi'
 import { ApiError } from '../../api/client'
 import type { CallAction, CallClips, CallStageOption, ConversationMessage } from '../../api/types'
-import { ACTION_PLAY_DELAY_MS, GIRLFRIEND_STAGE, TURN_WRAPUP_PROMPT_DELAY_MS } from '../../config/constants'
+import { GIRLFRIEND_STAGE, TURN_WRAPUP_PROMPT_DELAY_MS } from '../../config/constants'
 import type { CallStage } from '../../domain/callStage'
 import { canReplay, replayAnchors, replaySource, type ReplaySource } from '../../domain/callTurnVoice'
 import { buildCallStageCatalog, type CallStageCatalog } from '../../domain/callStageCatalog'
@@ -115,6 +115,10 @@ export default function VideoCallPage() {
   const [cacheGeneration, setCacheGeneration] = useState(0)
   const [showSubtitle, setShowSubtitle] = useState(true)
   const [showActions, setShowActions] = useState(false)
+  const [pendingActionPurchase, setPendingActionPurchase] = useState<CallAction | null>(null)
+  const [showActionIdentityPrompt, setShowActionIdentityPrompt] = useState(false)
+  const [actionNotice, setActionNotice] = useState<{ title: string; message: string; recharge?: boolean } | null>(null)
+  const [purchasingAction, setPurchasingAction] = useState(false)
   const [showTranscript, setShowTranscript] = useState(false)
   const [historyAtBottom, setHistoryAtBottom] = useState(true)
   const [pastCallMessages, setPastCallMessages] = useState<CallMessage[]>([])
@@ -142,7 +146,7 @@ export default function VideoCallPage() {
   const activeStage: CallStage | null = useMemo(() => {
     if (liveStage) return liveStage
     if (stageIndex === null) return null
-    return wardrobeCatalog?.stage(stageIndex) ?? { index: stageIndex, name: locale === 'ko-KR' ? `스테이지 ${stageIndex}` : `Stage ${stageIndex}`, isUnlocked: true, isCleared: false, isPlayable: true }
+    return wardrobeCatalog?.stage(stageIndex) ?? { index: stageIndex, name: locale === 'ko-KR' ? `스테이지 ${stageIndex}` : locale === 'ja-JP' ? `ステージ ${stageIndex}` : `Stage ${stageIndex}`, isUnlocked: true, isCleared: false, isPlayable: true }
   }, [liveStage, locale, stageIndex, wardrobeCatalog])
   const activeIndex = activeStage?.index ?? stageIndex
 
@@ -238,9 +242,8 @@ export default function VideoCallPage() {
   )
 
   /**
-   * 마지막 턴의 답까지 **듣고 나면** 결과를 볼지 묻는다 — iOS `finishIfTurnsExhausted`(9ebcb96).
-   * 자막이 다 흐른 뒤 5초 → "10번의 대화를 모두 썼어요" 팝업 → [결과 보기]를 눌러야 정산으로 간다.
-   * 저절로 넘어가면 마지막 대사를 곱씹을 틈도, 막판에 고백할 틈도 사용자가 정할 수 없다.
+   * 마지막 턴의 답까지 **듣고 나면** 고백을 요청한다 — iOS `finishIfTurnsExhausted`.
+   * 마지막 대사를 읽을 시간은 5초로 보장하고, 턴을 모두 쓴 뒤에는 대기 선택지를 두지 않는다.
    */
   const onReplyLanded = useCallback(() => {
     if (resultRef.current !== null || finishing.current || wrappingUpRef.current || didConfessRef.current) return
@@ -254,12 +257,14 @@ export default function VideoCallPage() {
     timers.current.push(id)
   }, [isGirlfriend, maxTurns])
 
-  /** 팝업의 [결과 보기] — 정산 대기 덮개 → 종료 API. */
+  /** 마지막 고백 — 정산 대기 덮개 → 고백 판정 API. */
   const confirmWrapUp = useCallback(() => {
     setShowWrapUpConfirm(false)
+    setDidConfess(true)
+    didConfessRef.current = true
     setWrappingUp(true)
     wrappingUpRef.current = true
-    finishRef.current(false)
+    finishRef.current(true)
   }, [])
 
   const turn = useCallTurn({
@@ -438,16 +443,15 @@ export default function VideoCallPage() {
   const remainingTurns = Math.max(maxTurns - usedTurns, 0)
   /** 턴을 다 썼는가. 여자친구는 미션이 아니라 그냥 통화라 턴 개념이 없다. */
   const turnsExhausted = !isGirlfriend && usedTurns >= maxTurns
+  // 턴을 쌓아야 열리던 조건은 뺐다(iOS bb517df) — 잠긴 이유가 화면에 드러나지 않아 고장으로 읽혔고,
+  // 몇 마디 만에 고백하는 것도 이 판의 선택이다.
   const canConfess =
     !isGirlfriend &&
     callState === 'ready' &&
     !isFinishing &&
     !didConfess &&
     !turn.isSending &&
-    !turn.subtitlePresenting &&
-    // 턴을 쌓아야 열리던 조건은 뺐다(iOS bb517df) — 잠긴 이유가 화면에 드러나지 않아 고장으로 읽혔고,
-    // 몇 마디 만에 고백하는 것도 이 판의 선택이다.
-    remainingTurns > 0
+    !turn.subtitlePresenting
   /**
    * 막는 것은 **보낼 수 없는 상태**뿐이다 — 말하는 중에도 끼어들 수 있다(접수 왕복 중복만 isSending 이 막는다).
    * 예외는 첫 마디다. 첫 마디 스트림이 열려 있는 동안(`isOpening`)은 끼어들지 않는다.
@@ -600,8 +604,9 @@ export default function VideoCallPage() {
   const onConfessTap = useCallback(() => {
     // 고백은 결과가 남는 일이라 계정이 필요하다.
     if (isGuest) setShowGuestConfess(true)
+    else if (turnsExhausted) setShowWrapUpConfirm(true)
     else setShowConfessConfirm(true)
-  }, [isGuest])
+  }, [isGuest, turnsExhausted])
 
   /** 자판과 STT가 함께 쓰는 전송 경로. */
   const sendText = useCallback((raw: string): boolean => {
@@ -768,16 +773,87 @@ export default function VideoCallPage() {
     [activeIndex, numericId, wardrobe, wardrobeCatalog],
   )
 
-  const pickAction = useCallback(
-    (action: CallAction) => {
-      setShowActions(false)
-      const id = window.setTimeout(() => turn.playActionClip(action.url), ACTION_PLAY_DELAY_MS)
-      timers.current.push(id)
-    },
-    [turn],
-  )
+  const playAction = useCallback((url: string) => {
+    setShowActions(false)
+    turn.playActionClip(url)
+  }, [turn])
+
+  const pickAction = useCallback((action: CallAction) => {
+    if (!action.locked && action.url) {
+      playAction(action.url)
+      return
+    }
+    setShowActions(false)
+    if (action.lock_reason === 'identity_verification_required') {
+      setShowActionIdentityPrompt(true)
+      return
+    }
+    if (action.lock_reason === 'adult_required') {
+      setActionNotice({ title: '이용할 수 없는 콘텐츠예요', message: '미성년 회원은 성인 특별행동을 이용할 수 없습니다.' })
+      return
+    }
+    if (action.lock_reason === 'purchase_required') {
+      setPendingActionPurchase(action)
+      return
+    }
+    setActionNotice({ title: '영상을 열 수 없어요', message: '잠시 후 다시 시도해 주세요.' })
+  }, [playAction])
+
+  const buyPendingAction = useCallback(async () => {
+    const action = pendingActionPurchase
+    if (!action?.asset_ref || !action.credit_price || purchasingAction) return
+    setPurchasingAction(true)
+    try {
+      const purchased = await callApi.purchaseAction(
+        numericId,
+        action.asset_ref,
+        action.credit_price,
+        crypto.randomUUID(),
+      )
+      setActions((current) => current.map((item) => (
+        item.asset_ref === action.asset_ref
+          ? { ...item, url: purchased.url, locked: false, lock_reason: null, owned: true }
+          : item
+      )))
+      setPendingActionPurchase(null)
+      playAction(purchased.url)
+    } catch (cause) {
+      setPendingActionPurchase(null)
+      if (cause instanceof ApiError && cause.code === 'IDENTITY_VERIFICATION_REQUIRED') {
+        setShowActionIdentityPrompt(true)
+      } else if (cause instanceof ApiError && cause.code === 'ADULT_REQUIRED') {
+        setActionNotice({ title: '이용할 수 없는 콘텐츠예요', message: '미성년 회원은 성인 특별행동을 이용할 수 없습니다.' })
+      } else if (cause instanceof ApiError && cause.code === 'INSUFFICIENT_CREDIT') {
+        setActionNotice({ title: '크레딧이 부족해요', message: '크레딧을 충전한 뒤 다시 해금해 주세요.', recharge: true })
+      } else {
+        setActionNotice({ title: '해금하지 못했어요', message: cause instanceof Error ? cause.message : '잠시 후 다시 시도해 주세요.' })
+      }
+    } finally {
+      setPurchasingAction(false)
+    }
+  }, [numericId, pendingActionPurchase, playAction, purchasingAction])
+
+  const leaveForIdentity = useCallback(() => {
+    if (isGuest) {
+      leaveForLogin()
+      return
+    }
+    if (callId.current !== null) callApi.abandon(callId.current)
+    allowNavigation.current = true
+    const returnTo = `${window.location.pathname}${window.location.search}`
+    navigate(`/identity-verification?returnTo=${encodeURIComponent(returnTo)}`)
+  }, [isGuest, leaveForLogin, navigate])
+
+  const leaveForRecharge = useCallback(() => {
+    if (callId.current !== null) callApi.abandon(callId.current)
+    allowNavigation.current = true
+    navigate('/my')
+  }, [navigate])
 
   const badgeText = stageBadgeText(activeStage, memberStage)
+  const localizedBadgeText = locale === 'ko-KR'
+    ? badgeText
+    : badgeText.replace(/^스테이지\s*/, locale === 'ja-JP' ? 'ステージ ' : 'Stage ')
 
   /* ------------------------------ 웹 통화 무대 ------------------------------ */
   const connectionLabel = callState === 'error'
@@ -819,9 +895,9 @@ export default function VideoCallPage() {
         </div>
         {!isGirlfriend && (
           <div className="videocall__mission">
-            <span>{badgeText}</span>
+            <span>{localizedBadgeText}</span>
             <strong className={remainingTurns <= 3 ? 'is-warning' : undefined}>
-              {Math.min(usedTurns, maxTurns)}<small> / {maxTurns}{locale === 'ko-KR' ? '턴' : ''}</small>
+              {Math.min(usedTurns, maxTurns)}<small> / {maxTurns}{locale === 'ko-KR' ? '턴' : locale === 'ja-JP' ? '回' : ''}</small>
             </strong>
           </div>
         )}
@@ -837,6 +913,17 @@ export default function VideoCallPage() {
         >
           <Icon name="call_end" size={20} filled /><span>{t('통화 종료')}</span>
         </button>
+        {!isGirlfriend && (
+          <button
+            type="button"
+            className={'videocall__mobile-confess' + (canConfess ? ' is-on' : '')}
+            disabled={!canConfess}
+            onClick={onConfessTap}
+          >
+            <Icon name="favorite" size={15} filled />
+            <span>{t('고백하기')}</span>
+          </button>
+        )}
       </header>
 
       <div className="videocall__workspace">
@@ -877,7 +964,7 @@ export default function VideoCallPage() {
           <aside
             className="videocall__transcript"
             id="call-transcript"
-            aria-label={locale === 'ko-KR' ? '이번 통화 대화 내용' : 'Conversation from this call'}
+            aria-label={locale === 'ko-KR' ? '이번 통화 대화 내용' : locale === 'ja-JP' ? '今回の通話内容' : 'Conversation from this call'}
             onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closeTranscript() } }}
           >
             <div className="videocall__transcript-head">
@@ -1008,7 +1095,7 @@ export default function VideoCallPage() {
             </button>
             <button
               type="button"
-              className={'videocall__tool pressable' + (speakerOn ? '' : ' is-off')}
+              className={'videocall__tool videocall__tool--speaker pressable' + (speakerOn ? '' : ' is-off')}
               aria-label={t(speakerOn ? '스피커 끄기' : '스피커 켜기')}
               onClick={() => setSpeakerOn((value) => !value)}
             >
@@ -1018,14 +1105,14 @@ export default function VideoCallPage() {
               <Icon name="auto_fix_high" size={21} /><span>{t('행동')}</span>
             </button>
             {showsWardrobeButton && (
-              <button type="button" className="videocall__tool" aria-label={t('갈아입기')} onClick={() => setShowWardrobe(true)}>
+              <button type="button" className="videocall__tool videocall__tool--wardrobe" aria-label={t('갈아입기')} onClick={() => setShowWardrobe(true)}>
                 <Icon name="apparel" size={21} /><span>{t('옷장')}</span>
               </button>
             )}
             <button
               type="button"
               ref={transcriptToggle}
-              className="videocall__tool"
+              className="videocall__tool videocall__tool--transcript"
               aria-label={t('대화 내용')}
               aria-expanded={showTranscript}
               aria-controls="call-transcript"
@@ -1046,15 +1133,13 @@ export default function VideoCallPage() {
           )}
         </div>
         {/* 추천 답변(최대 3). 누르면 입력창만 채운다 — 자동 전송도, 점수·메시지 API 호출도 없다. */}
-        {turn.suggestions.length > 0 && (
-          <div className="videocall__suggestions">
-            {turn.suggestions.map((suggestion) => (
-              <button key={suggestion.id} type="button" onClick={() => setInput(suggestion.text)}>
-                {suggestion.text}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="videocall__suggestions" aria-hidden={turn.suggestions.length === 0}>
+          {turn.suggestions.map((suggestion) => (
+            <button key={suggestion.id} type="button" onClick={() => setInput(suggestion.text)}>
+              {suggestion.text}
+            </button>
+          ))}
+        </div>
 
         <div className="videocall__input-row">
           <textarea
@@ -1065,10 +1150,14 @@ export default function VideoCallPage() {
             disabled={turnsExhausted || callState !== 'ready' || isFinishing || didConfess}
             placeholder={
               turnsExhausted
-                ? (locale === 'ko-KR' ? maxTurns + '턴을 모두 썼어요' : `All ${maxTurns} turns used`)
+                ? (locale === 'ko-KR'
+                    ? maxTurns + '턴을 모두 썼어요'
+                    : locale === 'ja-JP'
+                      ? `${maxTurns}回の会話をすべて使いました`
+                      : `All ${maxTurns} turns used`)
                 : callState !== 'ready'
                   ? t('통화가 연결되면 메시지를 보낼 수 있어요')
-                  : t(turn.isOpening ? '첫 마디를 듣는 중...' : '하고 싶은 말을 입력해보세요')
+                  : t(turn.isOpening ? '첫 마디를 듣는 중...' : '메시지 입력...')
             }
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
@@ -1082,25 +1171,56 @@ export default function VideoCallPage() {
             {turn.isSending ? <div className="spinner" /> : <Icon name="arrow_upward" size={20} />}
           </button>
         </div>
-        <p className="videocall__input-hint">Enter로 전송 <span>·</span> Shift + Enter로 줄바꿈</p>
+        <p className="videocall__input-hint">{t('Enter로 전송')} <span>·</span> {t('Shift + Enter로 줄바꿈')}</p>
       </footer>
 
       <CallActionSheet open={showActions} actions={actions} onClose={() => setShowActions(false)} onPick={pickAction} />
       <WardrobeSheet open={showWardrobe} stages={wardrobe} current={activeIndex} onClose={() => setShowWardrobe(false)} onPick={changeStage} />
 
       <ConfirmDialog
+        open={pendingActionPurchase !== null}
+        title={pendingActionPurchase ? `${pendingActionPurchase.label} 해금` : '특별행동 해금'}
+        message={pendingActionPurchase ? `${pendingActionPurchase.credit_price ?? 0} 크레딧으로 영구 소장할까요? 한 번 해금하면 다시 차감되지 않아요.` : undefined}
+        actions={[
+          { label: purchasingAction ? '처리 중…' : '해금하기', onClick: () => { void buyPendingAction() } },
+          { label: t('취소'), cancel: true, onClick: () => setPendingActionPurchase(null) },
+        ]}
+      />
+      <ConfirmDialog
+        open={showActionIdentityPrompt}
+        title={isGuest ? '로그인이 필요해요' : '본인인증이 필요해요'}
+        message={isGuest ? '성인 특별행동은 로그인하고 본인인증한 뒤 이용할 수 있어요.' : '성인 특별행동을 보려면 휴대폰 본인인증으로 연령을 확인해 주세요.'}
+        actions={[
+          { label: isGuest ? '로그인하러 가기' : '본인인증 하러 가기', onClick: leaveForIdentity },
+          { label: t('나중에'), cancel: true, onClick: () => setShowActionIdentityPrompt(false) },
+        ]}
+      />
+      <ConfirmDialog
+        open={actionNotice !== null}
+        title={actionNotice?.title ?? ''}
+        message={actionNotice?.message}
+        actions={actionNotice?.recharge ? [
+          { label: '크레딧 충전하기', onClick: leaveForRecharge },
+          { label: t('나중에'), cancel: true, onClick: () => setActionNotice(null) },
+        ] : [
+          { label: t('확인'), cancel: true, onClick: () => setActionNotice(null) },
+        ]}
+      />
+      <ConfirmDialog
         open={showConfessConfirm}
-        title={locale === 'ko-KR' ? `${name}에게 고백할까요?` : `Confess to ${name}?`}
+        title={locale === 'ko-KR' ? `${name}에게 고백할까요?` : locale === 'ja-JP' ? `${name}に告白しますか？` : `Confess to ${name}?`}
         message={t('이번 통화에서 한 번만 시도할 수 있어요.')}
         actions={[
           { label: t('고백하기'), onClick: confess },
-          { label: t('아직이요'), cancel: true, onClick: () => setShowConfessConfirm(false) },
+          ...(!turnsExhausted
+            ? [{ label: t('아직이요'), cancel: true, onClick: () => setShowConfessConfirm(false) }]
+            : []),
         ]}
       />
       <ConfirmDialog
         open={showLeaveConfirm}
         title={t('통화를 끝낼까요?')}
-        message={locale === 'ko-KR' ? '지금 나가면 이번 도전은 여기서 끝나고, 쓴 도전은 돌아오지 않아요.\n이어서 하려면 처음부터 다시 도전해야 해요.' : 'Leaving now ends this challenge, and the attempt cannot be restored.\nYou will need to restart the stage to continue.'}
+        message={locale === 'ko-KR' ? '지금 나가면 이번 도전은 여기서 끝나고, 쓴 도전은 돌아오지 않아요.\n이어서 하려면 처음부터 다시 도전해야 해요.' : locale === 'ja-JP' ? '今退出すると今回のチャレンジは終了し、使用した挑戦回数は戻りません。\n続けるには最初からやり直す必要があります。' : 'Leaving now ends this challenge, and the attempt cannot be restored.\nYou will need to restart the stage to continue.'}
         actions={[
           {
             label: t('취소'),
@@ -1122,17 +1242,16 @@ export default function VideoCallPage() {
       />
       <ConfirmDialog
         open={showWrapUpConfirm}
-        title={locale === 'ko-KR' ? `${maxTurns}번의 대화를 모두 썼어요` : `All ${maxTurns} turns used`}
-        message={locale === 'ko-KR' ? '이번 통화는 여기까지예요.\n결과를 보기 전에, 마지막으로 고백할 수도 있어요.' : 'This call ends here.\nYou can still confess before viewing the result.'}
+        title={locale === 'ko-KR' ? '마지막으로 고백할까요?' : locale === 'ja-JP' ? '最後に告白しますか？' : 'Ready to confess?'}
+        message={locale === 'ko-KR' ? `${maxTurns}번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요.` : locale === 'ja-JP' ? `${maxTurns}回の会話をすべて使いました。\n今こそ気持ちを伝えましょう。` : `You've used all ${maxTurns} turns.\nNow tell her how you feel.`}
         actions={[
-          { label: t('잠깐만요'), cancel: true, onClick: () => setShowWrapUpConfirm(false) },
-          { label: t('결과 보기'), onClick: confirmWrapUp },
+          { label: t('고백하기'), onClick: confirmWrapUp },
         ]}
       />
       <ConfirmDialog
         open={showGuestConfess}
         title={t('로그인하고 고백할까요?')}
-        message={locale === 'ko-KR' ? '고백은 결과가 남는 일이라 계정이 필요해요.\n로그인하면 지금 이 자리에서 이어서 할 수 있어요.' : 'A confession is saved to your account.\nSign in to continue from here.'}
+        message={locale === 'ko-KR' ? '고백은 결과가 남는 일이라 계정이 필요해요.\n로그인하면 지금 이 자리에서 이어서 할 수 있어요.' : locale === 'ja-JP' ? '告白の結果を保存するにはアカウントが必要です。\nログインすると、ここから続けられます。' : 'A confession is saved to your account.\nSign in to continue from here.'}
         actions={[
           {
             label: t('로그인하러 가기'),
@@ -1146,7 +1265,7 @@ export default function VideoCallPage() {
       {wrappingUp && result === null && (
         <div className="videocall__wrapup">
           <h2>{t('대화가 끝났어요')}</h2>
-          <p>{locale === 'ko-KR' ? `${name} 님과의 ${maxTurns}턴을 모두 썼어요.\n마음이 어떻게 움직였는지 확인하러 가요.` : `You used all ${maxTurns} turns with ${name}.\nLet's see how your relationship changed.`}</p>
+          <p>{locale === 'ko-KR' ? `${name} 님과의 ${maxTurns}턴을 모두 썼어요.\n마음이 어떻게 움직였는지 확인하러 가요.` : locale === 'ja-JP' ? `${name}との${maxTurns}回の会話をすべて使いました。\n二人の関係がどう変わったか確認しましょう。` : `You used all ${maxTurns} turns with ${name}.\nLet's see how your relationship changed.`}</p>
           <div className="spinner" />
           <span className="videocall__wrapup-note">{t('결과를 정리하는 중…')}</span>
           <button
@@ -1166,11 +1285,11 @@ export default function VideoCallPage() {
       {guestBlock && (
         <GuestGate
           variant="wall"
-          title={locale === 'ko-KR' ? (guestBlock.kind === 'calls' ? '체험 통화를 모두 썼어요' : '여기까지가 체험이에요') : (guestBlock.kind === 'calls' ? 'You used all trial calls' : "That's the end of the trial")}
+          title={locale === 'ko-KR' ? (guestBlock.kind === 'calls' ? '체험 통화를 모두 썼어요' : '여기까지가 체험이에요') : locale === 'ja-JP' ? (guestBlock.kind === 'calls' ? '体験通話をすべて使いました' : '体験はここまでです') : (guestBlock.kind === 'calls' ? 'You used all trial calls' : "That's the end of the trial")}
           body={
             guestBlock.kind === 'calls'
-              ? (locale === 'ko-KR' ? `게스트는 ${guestBlock.limit}번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요.` : `Guests can make up to ${guestBlock.limit} calls.\nSign in to continue talking.`)
-              : (locale === 'ko-KR' ? '로그인하면 이어서 대화하고 고백할 수 있어요.' : 'Sign in to continue talking and confess.')
+              ? (locale === 'ko-KR' ? `게스트는 ${guestBlock.limit}번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요.` : locale === 'ja-JP' ? `ゲストは${guestBlock.limit}回まで通話できます。\nログインすると会話を続けられます。` : `Guests can make up to ${guestBlock.limit} calls.\nSign in to continue talking.`)
+              : (locale === 'ko-KR' ? '로그인하면 이어서 대화하고 고백할 수 있어요.' : locale === 'ja-JP' ? 'ログインすると会話を続けて告白できます。' : 'Sign in to continue talking and confess.')
           }
           onLogin={leaveForLogin}
           secondary={{
@@ -1222,7 +1341,7 @@ function AffinityMeter({ affinity }: { affinity: import('../../domain/conversati
     <div
       className="videocall__affinity"
       role="meter"
-      aria-label={affinity ? (locale === 'ko-KR' ? `호감도 ${affinity.score}, 목표 ${affinity.target}` : `Affinity ${affinity.score}, target ${affinity.target}`) : t('호감도, 대화 후 반영')}
+      aria-label={affinity ? (locale === 'ko-KR' ? `호감도 ${affinity.score}, 목표 ${affinity.target}` : locale === 'ja-JP' ? `好感度 ${affinity.score}、目標 ${affinity.target}` : `Affinity ${affinity.score}, target ${affinity.target}`) : t('호감도, 대화 후 반영')}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={affinity?.score}
@@ -1230,7 +1349,7 @@ function AffinityMeter({ affinity }: { affinity: import('../../domain/conversati
       <div className="videocall__affinity-value">
         <Icon name="favorite" size={13} filled />
         <span>{t('호감도')}</span>
-        {affinity ? <><strong>{affinity.score}</strong><small>/ {affinity.target}{locale === 'ko-KR' ? '점' : ''}</small></> : <small>{t('대화 후 반영')}</small>}
+        {affinity ? <><strong>{affinity.score}</strong><small>/ {affinity.target}{locale === 'ko-KR' ? '점' : locale === 'ja-JP' ? '点' : ''}</small></> : <small>{t('대화 후 반영')}</small>}
       </div>
       <div className="videocall__affinity-track" aria-hidden="true">
         <i style={{ width: `${progress}%` }} />

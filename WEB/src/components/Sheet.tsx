@@ -22,6 +22,10 @@ interface SheetProps {
   children: React.ReactNode
   /** 통화 화면처럼 어두운 톤으로 고정해야 하는 시트. */
   tone?: 'default' | 'dark'
+  /** 긴 웹 페이지에서도 브라우저 viewport를 기준으로 띄우는 시트. */
+  viewport?: boolean
+  /** children이 자체 스크롤 영역을 가질 때 바깥 스크롤을 끈다. */
+  bodyScrollable?: boolean
 }
 
 export function Sheet({
@@ -31,6 +35,8 @@ export function Sheet({
   detent = 'medium',
   children,
   tone = 'default',
+  viewport = false,
+  bodyScrollable = true,
 }: SheetProps) {
   const { t } = useLocale()
   const bodyDrag = useDragScroll<HTMLDivElement>('y')
@@ -43,10 +49,19 @@ export function Sheet({
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
 
+  useEffect(() => {
+    if (!open || !viewport) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previousOverflow
+    }
+  }, [open, viewport])
+
   if (!open) return null
 
-  const root = (
-    <div className="sheet-root">
+  const sheet = (
+    <div className={`sheet-root${viewport ? ' sheet-root--viewport' : ''}`}>
       <button
         type="button"
         className="sheet-scrim"
@@ -62,11 +77,19 @@ export function Sheet({
       >
         <div className="sheet__grabber" />
         {title && <h2 className="sheet__title">{title}</h2>}
-        <div className="sheet__body" {...bodyDrag}>{children}</div>
+        <div
+          className={`sheet__body${bodyScrollable ? '' : ' sheet__body--contained'}`}
+          {...(bodyScrollable ? bodyDrag : {})}
+        >
+          {children}
+        </div>
       </div>
     </div>
   )
 
+  if (viewport) return createPortal(sheet, document.body)
+  // 기본 시트도 페이지 안이 아니라 캔버스로 올린다 — .app-screen(스크롤 컨테이너) 기준으로
+  // 그리면 스크롤을 내린 채 열었을 때 시트가 콘텐츠 상단에 붙은 채 밀려 올라가 있다.
   const canvas = document.querySelector('.app-canvas')
-  return canvas ? createPortal(root, canvas) : root
+  return canvas ? createPortal(sheet, canvas) : sheet
 }

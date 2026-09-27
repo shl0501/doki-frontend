@@ -195,16 +195,23 @@ data class CallActionItem(
     val id: Int,
     val label: String,
     val description: String,
-    val videoUrl: String,
+    val videoUrl: String?,
     val clipKey: String?,
     val category: CallActionCategory,
+    val accessTier: String,
+    val audienceRating: String,
+    val assetRef: String?,
+    val locked: Boolean,
+    val lockReason: String?,
+    val owned: Boolean,
+    val creditPrice: Int?,
 )
 
 /** iOS `CallActionCategory`와 순서·분류 규칙을 공유하는 특별 행동의 네 구역. */
 enum class CallActionCategory(val title: String, val description: String) {
     Aegyo("애교", "가볍고 귀여운 반응을 볼 수 있어요."),
     Touch("터치", "화면 가까이 다가오는 상호작용이에요."),
-    Allure("유혹", "분위기가 조금 더 가까워지는 순간이에요."),
+    Allure("섹시", "분위기가 조금 더 가까워지는 순간이에요."),
     Private("프라이빗", "관계가 깊어지면 새로운 행동이 열려요."),
     ;
 
@@ -216,11 +223,11 @@ enum class CallActionCategory(val title: String, val description: String) {
         )
 
         /** 서버 지정값이 정본이고, 구버전 응답만 현재 클립 카탈로그로 폴백한다. */
-        fun resolve(serverValue: String?, clipKey: String?, videoUrl: String): CallActionCategory {
+        fun resolve(serverValue: String?, clipKey: String?, videoUrl: String?): CallActionCategory {
             when (serverValue?.trim()?.lowercase()) {
                 "aegyo", "cute" -> return Aegyo
                 "touch", "interaction", "interactive" -> return Touch
-                "allure", "flirt", "seductive" -> return Allure
+                "allure", "sexy", "flirt", "seductive" -> return Allure
                 "private", "mature" -> return Private
             }
 
@@ -233,8 +240,8 @@ enum class CallActionCategory(val title: String, val description: String) {
             }
         }
 
-        private fun normalizedKey(clipKey: String?, videoUrl: String): String {
-            val fromUrl = videoUrl
+        private fun normalizedKey(clipKey: String?, videoUrl: String?): String {
+            val fromUrl = videoUrl.orEmpty()
                 .substringAfter("/calls/", "")
                 .substringBefore('/')
                 .substringBefore('?')

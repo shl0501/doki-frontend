@@ -163,6 +163,21 @@ export function useCallTurn({
   /** speaking 클립을 되살리기 위해 기억해 둔 URL·무드. */
   const armedSpeaking = useRef<{ url: string; mood: string | null } | null>(null)
   const overlayRef = useRef<OverlayClip | null>(null)
+  /** 원격 오버레이를 스트리밍하는 동안 배경 캐시가 회선을 나눠 먹지 않게 세운다. */
+  const overlayOwnsBandwidth = useRef(false)
+  const releaseOverlayBandwidth = useCallback(() => {
+    if (!overlayOwnsBandwidth.current) return
+    overlayOwnsBandwidth.current = false
+    callMediaCache.resumeDraining()
+  }, [])
+  const prepareOverlayUrl = useCallback((remoteUrl: string) => {
+    releaseOverlayBandwidth()
+    if (!callMediaCache.isCached(remoteUrl)) {
+      callMediaCache.pauseDraining()
+      overlayOwnsBandwidth.current = true
+    }
+    return callMediaCache.playbackUrl(remoteUrl)
+  }, [releaseOverlayBandwidth])
   useEffect(() => {
     overlayRef.current = overlay
   }, [overlay])
@@ -310,6 +325,7 @@ export function useCallTurn({
       }
 
       if (!now && settled && speechDispatchDone.current && current?.kind === 'speaking' && current.playing) {
+        releaseOverlayBandwidth()
         setOverlay(null)
         armedSpeaking.current = null
         if (current.mood) onMoodChangeRef.current(current.mood)
@@ -332,16 +348,17 @@ export function useCallTurn({
       }
     }, SPEECH_TICK_MS)
     return () => window.clearInterval(id)
-  }, [speech, voice])
+  }, [releaseOverlayBandwidth, speech, voice])
 
   const handleOverlayEnded = useCallback(() => {
     const current = overlayRef.current
+    releaseOverlayBandwidth()
     setOverlay(null)
     if (current?.kind === 'speaking') armedSpeaking.current = null
     if (current?.mood) onMoodChangeRef.current(current.mood)
-  }, [])
+  }, [releaseOverlayBandwidth])
 
-  /** iOS ActionClipPlayerView.onFirstFrame: 감정 영상은 첫 프레임이 준비되는 즉시 화면에 올린다. */
+  /** 재생은 선택 즉시 시작한다. 이 콜백은 구버전 상태와의 호환용이다. */
   const handleOverlayReady = useCallback(() => {
     setOverlay((current) => {
       if (!current || current.playing || current.kind !== 'emotion') return current
@@ -353,23 +370,12 @@ export function useCallTurn({
 
   /**
    * 행동 시트에서 고른 클립. 채팅·TTS 없이 영상만 튼다.
-   * 손에 있으면 그 자리에서, 아니면 **배경 줄을 세우고** 이 한 편에 회선을 몰아 준다(iOS triggerAction).
+   * 선택 즉시 플레이어에 URL을 넘긴다. 캐시가 없으면 배경 다운로드만 잠시 세워 스트리밍에 몰아 준다.
    */
   const playActionClip = useCallback((remoteUrl: string) => {
-    const mine = turnSeq.current
-    if (callMediaCache.isCached(remoteUrl)) {
-      setOverlay({ url: callMediaCache.playbackUrl(remoteUrl), playing: true, rate: CLIP_RATE, kind: 'action', mood: null })
-      return
-    }
-    setActionLoading(true)
-    void callMediaCache.fetchNow(remoteUrl).then((local) => {
-      setActionLoading(false)
-      if (mine !== turnSeq.current && turnSeq.current !== 0) {
-        /* 기다리는 사이에 다음 턴이 시작됐어도 행동은 사용자가 직접 누른 것이라 튼다 */
-      }
-      setOverlay({ url: local, playing: true, rate: CLIP_RATE, kind: 'action', mood: null })
-    })
-  }, [])
+    setActionLoading(false)
+    setOverlay({ url: prepareOverlayUrl(remoteUrl), playing: true, rate: CLIP_RATE, kind: 'action', mood: null })
+  }, [prepareOverlayUrl])
 
   /* ------------------------------ 음성 ------------------------------ */
 
@@ -437,17 +443,14 @@ export function useCallTurn({
         // 재생하지 않고 현재 대기 영상을 유지한다.
         if (!pick?.clip || pick.kind !== 'emotion' || mine !== turnSeq.current) return
         const remote = pick.clip.url
-        // 안 받혀 있으면 원격을 스트리밍으로 튼다 — 기다리지 않는다. 다만 fetchNow 가 받는 동안
-        // 배경 줄을 세워 회선을 몰아 준다(다음번 같은 클립을 위해).
-        void callMediaCache.fetchNow(remote)
-        const playable = callMediaCache.playbackUrl(remote)
-
-        // iOS와 동일: 감정 클립은 먼저 마운트해 두고, 첫 프레임 준비 콜백에서 재생한다.
+        // 선택 결과를 받은 그 프레임에 새 플레이어를 시작한다. 같은 파일을 fetch와 video가
+        // 중복 요청하지 않고, 원격 스트리밍 중에는 배경 캐시만 잠시 멈춘다.
+        const playable = prepareOverlayUrl(remote)
         armedSpeaking.current = null
-        setOverlay({ url: playable, playing: false, rate: CLIP_RATE, kind: 'emotion', mood: pick.mood })
+        setOverlay({ url: playable, playing: true, rate: CLIP_RATE, kind: 'emotion', mood: pick.mood })
       })()
     },
-    [characterId, stage],
+    [characterId, prepareOverlayUrl, stage],
   )
 
   /* ---------------------------- 턴 효과 ---------------------------- */
@@ -854,13 +857,14 @@ export function useCallTurn({
     setAffinity(null)
     nextId.current = 1
     commitMessages([])
+    releaseOverlayBandwidth()
     setOverlay(null)
     armedSpeaking.current = null
     pickedFor.current = null
     lastUserMessage.current = ''
     audio.current?.pause()
     audio.current = null
-  }, [commitMessages, hideReplySuggestions, invalidateOpening, setPresenting])
+  }, [commitMessages, hideReplySuggestions, invalidateOpening, releaseOverlayBandwidth, setPresenting])
 
   useEffect(
     () => () => {

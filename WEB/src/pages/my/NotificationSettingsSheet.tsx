@@ -9,8 +9,8 @@ import './SettingsSheets.css'
 /**
  * 설정 > 알림 설정 — iOS `NotificationSettingsView` 대응.
  *
- * 마케팅 수신 토글은 동의 기록(consentStore)에 바로 쓴다. 시스템 알림 행은 iOS 가
- * OS 설정 딥링크였던 자리 — 웹은 브라우저가 관리하므로 안내만 남긴다(푸시는 스코프 밖).
+ * 마케팅 수신 토글은 동의 기록(consentStore)에 바로 쓴다. iOS의 OS 설정 딥링크와 달리
+ * 웹 푸시는 아직 연결돼 있지 않으므로, 눌러도 할 일이 없는 시스템 알림 행은 보여주지 않는다.
  */
 interface NotificationSettingsSheetProps {
   open: boolean
@@ -62,31 +62,24 @@ export function NotificationSettingsSheet({ open, onClose }: NotificationSetting
             <p className="settings-sheet__guest-notice">{t('로그인하면 마케팅 수신 설정을 관리할 수 있어요')}</p>
           )}
           {member && (
-            <div className="settings-sheet__card settings-sheet__toggle-row">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={marketingOptIn}
+              aria-busy={isSaving}
+              disabled={isSaving}
+              className="settings-sheet__card settings-sheet__toggle-row settings-sheet__toggle-button"
+              onClick={() => void toggle()}
+            >
               <span className="settings-sheet__text">
                 <strong>{t('마케팅 정보 수신')}</strong>
                 <span>{t('새 캐릭터, 이벤트 및 혜택 소식')}</span>
               </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={marketingOptIn}
-                aria-busy={isSaving}
-                disabled={isSaving}
-                className={`settings-sheet__switch${marketingOptIn ? ' is-on' : ''}`}
-                onClick={() => void toggle()}
-              >
+              <span className={`settings-sheet__switch${marketingOptIn ? ' is-on' : ''}`} aria-hidden="true">
                 <span className="settings-sheet__knob" />
-              </button>
-            </div>
+              </span>
+            </button>
           )}
-
-          <div className="settings-sheet__card settings-sheet__toggle-row">
-            <span className="settings-sheet__text">
-              <strong>{t('시스템 알림 설정')}</strong>
-              <span>{t('푸시 알림 허용 여부는 브라우저 설정에서 변경')}</span>
-            </span>
-          </div>
         </div>
         <ConfirmDialog
           open={saveFailed}

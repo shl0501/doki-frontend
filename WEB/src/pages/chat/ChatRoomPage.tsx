@@ -16,7 +16,14 @@ import type { ConversationTurnEffect } from '../../domain/conversationTurnState'
 import { DialogueGeneration, sentencesIn } from '../../domain/dialogueSentenceBuffer'
 import { DialogueSubtitleTurn } from '../../domain/dialogueSubtitleTurn'
 import type { ChatPhoto } from '../../api/types'
-import { LOCKED_PHOTO_BLUR_PX } from '../../config/constants'
+import { ApiError } from '../../api/client'
+import { CHAT_LOCKED_TOAST, LOCKED_PHOTO_BLUR_PX } from '../../config/constants'
+import { chatRoomAccess } from '../../domain/chatAccess'
+import { classifyProfileFailure } from '../../domain/profileAccess'
+import { parseCharacterId } from '../../domain/routeParams'
+import { useAuthStore } from '../../stores/authStore'
+import { useStageStore } from '../../stores/stageStore'
+import { showToast } from '../../stores/toastStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './ChatRoomPage.css'
 
@@ -43,7 +50,13 @@ export default function ChatRoomPage() {
   const { characterId = '' } = useParams()
   const navigate = useNavigate()
   const safeBack = useSafeBack('/chat')
-  const numericId = Number.parseInt(characterId, 10)
+  const numericId = parseCharacterId(characterId)
+  /** 프로필 응답으로 진입을 먼저 판단한다. 'allowed' 전에는 이력·첫 인사를 부르지 않는다. */
+  // 판단 결과를 방 id와 묶어 둔다. 방이 바뀐 첫 렌더에서 이전 방의 'allowed'가 새 방에 새지 않는다.
+  const [accessResult, setAccessResult] = useState<{ id: number; status: 'allowed' | 'error' } | null>(null)
+  const access: 'checking' | 'allowed' | 'error' =
+    accessResult !== null && accessResult.id === numericId ? accessResult.status : 'checking'
+  const [profileAttempt, setProfileAttempt] = useState(0)
 
   /**
    * 확정 응답 뒤의 추천 답변 — 버튼은 입력창 바로 위에 붙고, 선택은 **입력창을 채우기만** 한다.
@@ -85,22 +98,50 @@ export default function ChatRoomPage() {
   /* ------------------------------ 로드 ------------------------------ */
 
   useEffect(() => {
-    if (!Number.isFinite(numericId)) return
+    if (numericId === null) {
+      navigate('/explore', { replace: true })
+      return
+    }
     const controller = new AbortController()
+    const decide = (stage: number | undefined) =>
+      chatRoomAccess(stage, useStageStore.getState().stages[numericId] ?? null)
     void characterApi
       .profile(numericId, controller.signal)
-      .then((detail) => {
+      .then(async (detail) => {
+        let decision = decide(detail.stage)
+        // 프로필은 optional 인증이라 만료된 토큰이면 서버가 익명(단계 0)으로 답한다. 직접 진입하면
+        // 단계 캐시도 아직 비어 있다. 회원이면 required 목록으로 토큰을 갱신하고 캐시를 채운 뒤 다시 본다.
+        if (decision === 'locked' && useAuthStore.getState().status === 'member') {
+          await useStageStore.getState().refresh()
+          if (controller.signal.aborted) return
+          decision = decide(detail.stage)
+        }
+        if (decision === 'locked') {
+          showToast(t(CHAT_LOCKED_TOAST), 'lock')
+          navigate(`/characters/${numericId}`, { replace: true })
+          return
+        }
         setName(detail.name ?? '')
         setPhotoUrl(detail.profile_photo_url)
+        setAccessResult({ id: numericId, status: 'allowed' })
       })
-      .catch(() => {
-        /* 기본 아트로 떨어진다 */
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        // 404·성인/본인인증 403 은 재시도로 풀리지 않는다 — 프로필 화면이 이유를 설명한다.
+        if (error instanceof ApiError && classifyProfileFailure(error.status, error.code) !== 'error') {
+          navigate(`/characters/${numericId}`, { replace: true })
+          return
+        }
+        setAccessResult({ id: numericId, status: 'error' })
       })
     return () => controller.abort()
-  }, [numericId])
+    // 진입 판단은 방(numericId)과 재시도 때만 한다. 번역·navigate 가 바뀌어도 다시 묻지 않는다.
+    // 단계 캐시는 응답 시점에 getState()로 읽는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [numericId, profileAttempt])
 
   useEffect(() => {
-    if (!Number.isFinite(numericId)) return
+    if (numericId === null || access !== 'allowed') return
     const controller = new AbortController()
     void conversationApi
       .messages(numericId, 30, controller.signal)
@@ -137,7 +178,7 @@ export default function ChatRoomPage() {
         if (!controller.signal.aborted) historyLoaded.current = true
       })
     return () => controller.abort()
-  }, [numericId])
+  }, [numericId, access])
 
   // 전송 후·수신 후·초안이 자라는 동안 항상 끝으로. iOS 의 scrollTo(last/draftAnchor) 재현.
   useEffect(() => {
@@ -163,7 +204,7 @@ export default function ChatRoomPage() {
     setMessages(next)
   }, [])
 
-  const canSend = input.trim().length > 0 && !isSending && !isPresenting
+  const canSend = access === 'allowed' && input.trim().length > 0 && !isSending && !isPresenting
 
   /**
    * 스트림 효과 하나를 화면에 적용한다 — iOS `applyTurnEffect`(ChatRoomView).
@@ -272,7 +313,7 @@ export default function ChatRoomPage() {
 
   // 이력을 받은 뒤 빈 방이면 첫 마디를 청한다. 방을 나가면 무효화한다.
   useEffect(() => {
-    if (!Number.isFinite(numericId)) return
+    if (numericId === null || access !== 'allowed') return
     let cancelled = false
     const timer = window.setInterval(() => {
       if (cancelled || !historyLoaded.current) return
@@ -286,13 +327,14 @@ export default function ChatRoomPage() {
       hideReplySuggestions()
       historyLoaded.current = false
     }
-    // 방(numericId)이 바뀔 때 한 번만 건다.
+    // 방(numericId)이 바뀌거나 진입이 허용될 때 한 번만 건다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [numericId])
+  }, [numericId, access])
 
   /** 기존 방식. 답변이 다 만들어질 때까지 기다렸다가 한 번에 받는다. */
   const sendWithoutStreaming = useCallback(
     async (message: string) => {
+      if (numericId === null) return
       try {
         const response = await conversationApi.send(numericId, message)
         // 답변은 세그먼트로 오지만 문장 경계로 믿지 않는다 — 합쳐서 말풍선 기준으로 다시 나눈다.
@@ -317,7 +359,7 @@ export default function ChatRoomPage() {
 
   const send = useCallback(async () => {
     const trimmed = input.trim()
-    if (trimmed.length === 0 || isSending || isPresenting || !Number.isFinite(numericId)) return
+    if (trimmed.length === 0 || isSending || isPresenting || access !== 'allowed') return
 
     // 늦게 온 오프닝이 새 사용자 턴의 초안을 뒤늦게 초기화하지 않게.
     invalidateOpening()
@@ -348,13 +390,13 @@ export default function ChatRoomPage() {
       setDraft(null)
     }
   }, [
+    access,
     append,
     hideReplySuggestions,
     input,
     invalidateOpening,
     isPresenting,
     isSending,
-    numericId,
     sendWithoutStreaming,
     streamReply,
   ])
@@ -403,6 +445,15 @@ export default function ChatRoomPage() {
         )}
       </header>
 
+      {access === 'error' && (
+        <div className="chat-room__load-error" role="alert">
+          <span>{t('프로필을 불러오지 못했어요')}</span>
+          <button type="button" onClick={() => setProfileAttempt((value) => value + 1)}>
+            {t('다시 시도')}
+          </button>
+        </div>
+      )}
+
       <div className="chat-room__scroll" {...messagesDrag}>
         <div className="chat-room__messages">
           {messages.map((message) =>
@@ -431,21 +482,20 @@ export default function ChatRoomPage() {
       </div>
 
       {/* 추천 답변(최대 3). 누르면 입력창만 채운다 — 자동 전송도, 점수·메시지 API 호출도 없다. */}
-      {suggestionItems.length > 0 && (
-        <div className="chat-room__suggestions">
-          {suggestionItems.map((suggestion) => (
-            <button key={suggestion.id} type="button" onClick={() => setInput(suggestion.text)}>
-              {suggestion.text}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="chat-room__suggestions" aria-hidden={suggestionItems.length === 0}>
+        {suggestionItems.map((suggestion) => (
+          <button key={suggestion.id} type="button" onClick={() => setInput(suggestion.text)}>
+            {suggestion.text}
+          </button>
+        ))}
+      </div>
 
       <div className="chat-room__composer">
         <textarea
           value={input}
           placeholder={t('메시지를 입력하세요')}
           rows={1}
+          disabled={access !== 'allowed'}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -561,7 +611,7 @@ function PhotoBubble({
           {locked && (
             <div className="photo-bubble__lock">
               <Icon name="lock" size={20} filled bold />
-              {cost !== null && cost !== undefined && <span>{locale === 'ko-KR' ? `${cost} 크레딧으로 보기` : `View for ${cost} credits`}</span>}
+              {cost !== null && cost !== undefined && <span>{locale === 'ko-KR' ? `${cost} 크레딧으로 보기` : locale === 'ja-JP' ? `${cost}クレジットで見る` : `View for ${cost} credits`}</span>}
             </div>
           )}
         </div>

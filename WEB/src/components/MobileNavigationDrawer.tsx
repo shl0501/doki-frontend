@@ -86,7 +86,7 @@ export function MobileNavigationDrawer({
           <aside id={panelId} className="mobile-nav__panel" aria-label={t('주요 메뉴')}>
             <div className="mobile-nav__head">
               <button type="button" className="mobile-nav__brand" onClick={() => go('/home')}>
-                doki<span>labs</span>
+                핑 <span>PING</span> - AI 영상통화
               </button>
               <button
                 ref={closeButtonRef}

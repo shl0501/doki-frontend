@@ -109,6 +109,8 @@ struct VideoCallView: View {
     @State private var playingFollowup: URL?
     /// 누른 행동 영상을 받는 중. 버튼이 먹었다는 표시를 띄운다.
     @State private var actionLoading = false
+    /// 원격 오버레이가 직접 스트리밍하는 동안 배경 캐시 다운로드를 멈춰 둔 상태.
+    @State private var overlayOwnsBandwidth = false
     /// 링의 재생 위치와 그걸 읽은 시각. 첫 프레임으로 돌아오는 순간을 계산하는 데 쓴다.
     @State private var lipTime: TimeInterval = 0
     @State private var lipTimeAt = Date()
@@ -179,7 +181,7 @@ struct VideoCallView: View {
     /// 이번 통화에서 이미 고백했는지. 한 통화에 한 번만 시도할 수 있다.
     @State private var didConfess = false
     @State private var showConfessConfirm = false
-    /// 10턴을 다 썼다. 결과로 넘어갈지 사용자에게 묻는다.
+    /// 10턴을 다 썼다. 마지막 고백을 사용자에게 요청한다.
     @State private var showWrapUpConfirm = false
     /// 미션 통화의 뒤로가기 확인. 나가면 이번 판이 끝나므로 한 번 묻는다.
     /// 여자친구 자유 통화는 확인창 없이 바로 끊는다.
@@ -240,7 +242,6 @@ struct VideoCallView: View {
             && !didConfess
             && !isSending
             && !subtitlePresenting
-            && remainingTurns > 0
     }
     @State private var speechPlayer: AVPlayer?
     /// 음성을 WebRTC 로 받는 회선. 통화 한 번에 하나.
@@ -263,6 +264,9 @@ struct VideoCallView: View {
     @State private var actions: [CallAction] = []
     @State private var showActions = false
     @State private var selectedActionCategory: CallActionCategory = .aegyo
+    @State private var pendingActionPurchase: CallAction?
+    @State private var actionAccessMessage: String?
+    @State private var purchasingAction = false
     /// 입력창 포커스. 대화 로그를 누르면 여기로 옮겨 키보드를 올린다.
     @FocusState private var inputFocused: Bool
 
@@ -368,8 +372,7 @@ struct VideoCallView: View {
                 WrapUpConfirmOverlay(
                     onConfirm: {
                         showWrapUpConfirm = false
-                        wrappingUp = true
-                        finishConversation()
+                        confess()
                     }
                 )
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
@@ -455,6 +458,7 @@ struct VideoCallView: View {
         }
         .onDisappear {
             lipTicker?.cancel()
+            releaseOverlayBandwidth()
             playingFollowup = nil
             followupURL = nil
             // 통화를 나갔는데 계속 받고 있으면 수백 MB 를 그냥 흘린다.
@@ -563,7 +567,9 @@ struct VideoCallView: View {
         // alert 로 띄운다. confirmationDialog 는 iOS 26 에서 누른 자리에 붙는
         // 팝오버로 그려져 말꼬리가 엉뚱한 곳에 생기고 화면을 덮는다.
         .alert("\(character.name)에게 고백할까요?", isPresented: $showConfessConfirm) {
-            Button("아직이요", role: .cancel) {}
+            if !turnsExhausted {
+                Button("아직이요", role: .cancel) {}
+            }
             Button("고백하기") { confess() }
         } message: {
             Text("이번 통화에서 한 번만 시도할 수 있어요.")
@@ -574,6 +580,25 @@ struct VideoCallView: View {
             Button("로그인하러 가기") { authManager.signOut() }
         } message: {
             Text("고백은 결과가 남는 일이라 계정이 필요해요.\n로그인하면 지금 이 자리에서 이어서 할 수 있어요.")
+        }
+        .alert("특별행동 영구 해금", isPresented: Binding(
+            get: { pendingActionPurchase != nil },
+            set: { if !$0 { pendingActionPurchase = nil } }
+        )) {
+            Button("취소", role: .cancel) { pendingActionPurchase = nil }
+            Button(purchasingAction ? "처리 중…" : "해금하기") {
+                purchasePendingAction()
+            }
+        } message: {
+            Text("\(pendingActionPurchase?.creditPrice ?? 0) 크레딧을 사용해요. 한 번 해금하면 다시 차감되지 않아요.")
+        }
+        .alert("특별행동 안내", isPresented: Binding(
+            get: { actionAccessMessage != nil },
+            set: { if !$0 { actionAccessMessage = nil } }
+        )) {
+            Button("확인", role: .cancel) { actionAccessMessage = nil }
+        } message: {
+            Text(actionAccessMessage ?? "")
         }
         .alert("오류", isPresented: Binding(
             get: { errorMessage != nil },
@@ -647,6 +672,7 @@ struct VideoCallView: View {
                         }
                     ) {
                         // 클립이 끝났다. 세워 뒀던 링을 같은 프레임에서 다시 돌린다.
+                        releaseOverlayBandwidth()
                         followupStartedAt = nil
                         playingFollowup = nil
                         followupRange = nil
@@ -722,6 +748,8 @@ struct VideoCallView: View {
                 Button {
                     if authManager.isGuest {
                         showGuestConfessPrompt = true
+                    } else if turnsExhausted {
+                        showWrapUpConfirm = true
                     } else {
                         showConfessConfirm = true
                     }
@@ -1479,7 +1507,7 @@ struct VideoCallView: View {
                         ) {
                             ForEach(categoryActions) { action in
                                 Button {
-                                    playActionAfterClosingSheet(action)
+                                    handleActionTap(action)
                                 } label: {
                                     actionCard(action)
                                 }
@@ -1522,6 +1550,63 @@ struct VideoCallView: View {
         showActions = false
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             triggerAction(action)
+        }
+    }
+
+    private func handleActionTap(_ action: CallAction) {
+        if action.locked != true, action.videoURL != nil {
+            playActionAfterClosingSheet(action)
+            return
+        }
+        showActions = false
+        switch action.lockReason {
+        case "identity_verification_required":
+            actionAccessMessage = TokenStore.isGuest
+                ? "성인 특별행동은 로그인하고 본인인증한 뒤 이용할 수 있어요."
+                : "성인 특별행동을 보려면 웹의 MY > 본인인증에서 연령을 확인해 주세요."
+        case "adult_required":
+            actionAccessMessage = "미성년 회원은 성인 특별행동을 이용할 수 없습니다."
+        case "purchase_required":
+            pendingActionPurchase = action
+        default:
+            actionAccessMessage = "이 특별행동을 지금 열 수 없습니다. 잠시 후 다시 시도해 주세요."
+        }
+    }
+
+    private func purchasePendingAction() {
+        guard !purchasingAction, let action = pendingActionPurchase,
+              let cid = Int(character.id) else { return }
+        purchasingAction = true
+        Task {
+            defer { purchasingAction = false }
+            do {
+                let purchased = try await CallActionAPI.purchase(
+                    characterID: cid, action: action
+                )
+                let unlocked = action.unlocked(with: purchased.url)
+                if let index = actions.firstIndex(where: { $0.assetRef == action.assetRef }) {
+                    actions[index] = unlocked
+                }
+                pendingActionPurchase = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    triggerAction(unlocked)
+                }
+            } catch let error as CallActionAPIError {
+                pendingActionPurchase = nil
+                switch error.code {
+                case "IDENTITY_VERIFICATION_REQUIRED":
+                    actionAccessMessage = "성인 특별행동을 보려면 먼저 본인인증이 필요해요."
+                case "ADULT_REQUIRED":
+                    actionAccessMessage = "미성년 회원은 성인 특별행동을 이용할 수 없습니다."
+                case "INSUFFICIENT_CREDIT":
+                    actionAccessMessage = "크레딧이 부족해요. MY에서 충전한 뒤 다시 시도해 주세요."
+                default:
+                    actionAccessMessage = error.localizedDescription
+                }
+            } catch {
+                pendingActionPurchase = nil
+                actionAccessMessage = "특별행동을 해금하지 못했습니다. 잠시 후 다시 시도해 주세요."
+            }
         }
     }
 
@@ -1573,19 +1658,42 @@ struct VideoCallView: View {
                 // 살짝 어둡게 + 픽셀 느낌 오버레이
                 Color.black.opacity(0.18)
 
+                if action.isAdult {
+                    VStack {
+                        HStack {
+                            Text("19+")
+                                .font(.app(11, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Color.red.opacity(0.78), in: Capsule())
+                            Spacer()
+                        }
+                        Spacer()
+                    }
+                    .padding(8)
+                }
+
                 // 우하단 가격 뱃지
                 VStack(spacing: 0) {
                     Spacer()
                     HStack(spacing: 3) {
-                        Image(systemName: "diamond.fill")
-                            .font(.system(size: 9, weight: .bold))
-                        Text("\(priceFor(action))")
-                            .font(.app(12, weight: .bold))
+                        if action.isPaid {
+                            Image(systemName: "diamond.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text("\(priceFor(action))")
+                        } else {
+                            Text("무료")
+                        }
                     }
+                    .font(.app(12, weight: .bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
-                    .background(.black.opacity(0.5), in: Capsule())
+                    .background(
+                        action.isPaid ? Color.black.opacity(0.5) : Color.green.opacity(0.65),
+                        in: Capsule()
+                    )
                     .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(8)
@@ -1611,7 +1719,7 @@ struct VideoCallView: View {
 
     // 서버 app_config(price.call_action_cost)가 원본. 행동별 차등이 필요해지면 키를 늘린다.
     private func priceFor(_ action: CallAction) -> Int {
-        PricingConfig.value("call_action_cost")
+        action.creditPrice ?? PricingConfig.value("call_action_cost")
     }
 
     /// 재도전 — 턴과 고백 기록을 비우고 새 통화 세션으로 처음부터 다시 한다.
@@ -2178,32 +2286,39 @@ struct VideoCallView: View {
 
     @ViewBuilder
     private var replySuggestionBar: some View {
-        if !replySuggestions.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(replySuggestions) { suggestion in
-                        Button {
-                            input = suggestion.text
-                            inputFocused = true
-                        } label: {
-                            Text(suggestion.text)
-                                .font(.app(12, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: 38)
-                                .background(.black.opacity(0.58), in: Capsule())
-                                .overlay { Capsule().stroke(AppTheme.romancePink.opacity(0.8), lineWidth: 1) }
+        Group {
+            if !replySuggestions.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(replySuggestions) { suggestion in
+                            Button {
+                                input = suggestion.text
+                                inputFocused = true
+                            } label: {
+                                Text(suggestion.text)
+                                    .font(.app(12, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                    .padding(.horizontal, 14)
+                                    .frame(minHeight: 38)
+                                    .background(.black.opacity(0.58), in: Capsule())
+                                    .overlay { Capsule().stroke(AppTheme.romancePink.opacity(0.8), lineWidth: 1) }
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
+                .transition(.opacity)
+            } else {
+                Color.clear
             }
-            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+        // 추천이 도착하거나 사라져도 영상 무대와 입력창의 위치는 그대로 둔다.
+        .frame(height: 46)
+        .clipped()
     }
 
     /// **말하는 도중에도 보낼 수 있다.**
@@ -2259,24 +2374,10 @@ struct VideoCallView: View {
         followupRate = Self.clipRate
         followupStartedAt = Date()
 
-        if CallMediaCache.shared.isCached(url) {
-            // 손에 있으면 그 자리에서 튼다.
-            playingFollowup = CallMediaCache.shared.playbackURL(for: url)
-            return
-        }
-
-        // 아직 안 받혔다. **배경 줄을 세우고** 이 한 편에 회선을 몰아 준다.
-        //
-        // 예전에는 원격 주소를 그대로 넘겨 스트리밍으로 틀었는데, 그때 배경에서
-        // 30편 넘게 받고 있으면 회선을 나눠 쓰느라 버퍼링만 돌았다 — 눌렀는데
-        // 아무 일도 안 일어나는 것으로 보인다.
-        actionLoading = true
-        CallMediaCache.shared.fetchNow(url) { local in
-            actionLoading = false
-            // 기다리는 사이에 통화가 끝났으면 버린다.
-            guard followupStartedAt != nil else { return }
-            playingFollowup = local
-        }
+        // 선택된 프레임에 플레이어를 바로 시작한다. 캐시에 없으면 원격으로 스트리밍하고,
+        // 첫 프레임 전까지는 아래의 idle 영상이 그대로 남는다.
+        actionLoading = false
+        startFollowup(CallMediaCache.shared.playbackURL(for: url))
     }
 
     /// 소리가 끝나는 순간을 잡는다. 그때 준비된 감정 클립을 튼다.
@@ -2415,11 +2516,22 @@ struct VideoCallView: View {
             thinkingActive = thinking
             return
         }
+        releaseOverlayBandwidth()
+        if !url.isFileURL {
+            CallMediaCache.shared.pauseDraining()
+            overlayOwnsBandwidth = true
+        }
         // 재생 중이어도 끊고 새 것을 튼다. 지난 턴이 화면을 붙잡고 있으면 안 된다.
         followupStartedAt = Date()
         playingFollowup = url
         followupURL = nil
         thinkingActive = thinking
+    }
+
+    private func releaseOverlayBandwidth() {
+        guard overlayOwnsBandwidth else { return }
+        overlayOwnsBandwidth = false
+        CallMediaCache.shared.resumeDraining()
     }
 
     /// 갈아입을 수 있는 단계와 미리보기를 받아 둔다.
@@ -3023,6 +3135,7 @@ struct VideoCallView: View {
         turnSeq += 1
         // 기다리는 중이면 그대로 둔다. 행동이 도착하면 그때 갈아탄다.
         if !thinkingActive {
+            releaseOverlayBandwidth()
             playingFollowup = nil
             followupStartedAt = nil
         }
@@ -3106,21 +3219,9 @@ struct VideoCallView: View {
                     AppTrace.send("지난 턴 클립 폐기 \(clip.clipKey)")
                     return
                 }
-                let downAt = Date()
-                let cached = CallMediaCache.shared.isCached(url)
-                // 안 받혀 있으면 아래 playbackURL 이 원격을 돌려줘 **스트리밍으로 튼다** —
-                // 기다리지 않는다. 다만 그 버퍼링이 배경 다운로드와 회선을 나눠 쓰면
-                // 그만큼 늦으므로, fetchNow 가 받는 동안 배경 줄을 세워 준다.
+                // 선택 즉시 원격 또는 캐시 URL을 플레이어에 넘긴다. fetchNow까지 동시에
+                // 돌리면 같은 파일을 AVPlayer와 캐시가 두 번 받아 첫 프레임이 더 늦어진다.
                 clipReadyAt = Date()
-                CallMediaCache.shared.fetchNow(url) { _ in
-                    let down = Date().timeIntervalSince(downAt)
-                    // 한 줄로 총합까지 남긴다. 이 숫자가 캐릭터가 말하는 시간(6~10초)보다
-                    // 크면 그 턴은 클립이 늦어 빈 화면이 보인 것이다.
-                    AppTrace.send(String(
-                        format: "⏱ 클립 준비 %.2f초 (추론 %.2f + 다운 %.2f%@) \(clip.clipKey)",
-                        pickSeconds + down, pickSeconds, down, cached ? " 캐시" : ""
-                    ))
-                }
                 let playable = CallMediaCache.shared.playbackURL(for: url)
                 followupMood = pick.mood
 
@@ -3287,17 +3388,17 @@ struct VideoCallView: View {
         openingTask = nil
     }
 
-    /// 마지막 턴의 답까지 듣고 나면 결과로 넘어갈지 **묻는다.**
+    /// 마지막 턴의 답까지 듣고 나면 마지막 고백을 **요청한다.**
     ///
     /// 처음에는 이 화면에서 아무 일도 일어나지 않아 갇혔고, 다음에는 2.2초 뒤
-    /// 저절로 결과로 넘어갔다. 그런데 저절로 넘어가면 마지막 대사를 곱씹을 틈도,
-    /// 막판에 고백할 틈도 사용자가 정할 수 없다 — 넘어가는 순간은 사용자가 누른다.
+    /// 저절로 결과로 넘어갔다. 지금은 마지막 대사를 곱씹을 시간을 준 뒤 고백 버튼만
+    /// 보여 준다. 턴을 모두 쓴 뒤에는 더 대화할 수 없으므로 대기 선택지는 두지 않는다.
     private func finishIfTurnsExhausted() {
         guard result == nil, !finishing, !wrappingUp, !didConfess, turnsExhausted else { return }
         // 마지막 대사를 읽을 틈을 주고 나서 묻는다. 답이 뜨자마자 팝업으로 덮으면
         // 무슨 말을 들었는지 모른 채 선택부터 하게 된다.
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
-            guard result == nil, !finishing, !wrappingUp, !didConfess else { return }
+            guard result == nil, !finishing, !wrappingUp, !didConfess, !showConfessConfirm else { return }
             showWrapUpConfirm = true
         }
     }
@@ -3394,25 +3495,25 @@ private struct WrapUpConfirmOverlay: View {
                     Circle()
                         .fill(AppTheme.romancePink.opacity(0.18))
                         .frame(width: 74, height: 74)
-                    Image(systemName: "flag.checkered")
+                    Image(systemName: "heart.fill")
                         .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(AppTheme.romancePink)
                 }
                 .padding(.top, 26)
 
-                Text("이번 통화를 마무리할까요?")
+                Text("마지막으로 고백할까요?")
                     .font(.app(22, weight: .black))
                     .foregroundStyle(AppTheme.primaryText)
                     .padding(.top, 16)
 
-                Text("10번의 대화를 모두 사용했어요.\n결과를 확인하고 다음 이야기를 준비할 수 있어요.")
+                Text("10번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요.")
                     .font(.app(14, weight: .medium))
                     .foregroundStyle(AppTheme.secondaryText)
                     .multilineTextAlignment(.center)
                     .lineSpacing(4)
                     .padding(.top, 9)
 
-                Button("결과 보기", action: onConfirm)
+                Button("고백하기", action: onConfirm)
                     .font(.app(14, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)

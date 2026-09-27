@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react'
 import type { StageIntroPanel } from '../api/types'
+import { useDragScroll } from '../hooks/useDragScroll'
 import { useLocale } from '../i18n/LocaleProvider'
 import './StageIntroPanels.css'
 
@@ -26,8 +27,12 @@ const KNOWN_TYPES = new Set(['MONOLOGUE', 'PHOTO', 'TRANSITION'])
 export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPanelsProps) {
   const { t } = useLocale()
   const known = panels.filter((panel) => KNOWN_TYPES.has(panel.type))
-  const [shown, setShown] = useState(0)
+  // 첫 프레임부터 첫 말풍선 하나를 우측 하단에 둔다. 0개로 시작했다가 타이머로
+  // 넣으면 빈/좌상단 레이아웃이 먼저 그려진 뒤 위치가 튀는 것처럼 보인다.
+  const [shown, setShown] = useState(() => Math.min(1, known.length))
   const scroller = useRef<HTMLDivElement>(null)
+  const mouseDragY = useRef<number | null>(null)
+  const dragScroll = useDragScroll<HTMLDivElement>('y')
   // "툭, 툭" 리듬의 두 축: 잠금(쿨다운) + 스크롤 누적량. 트랙패드는 관성으로 wheel 이벤트를
   // 수십 개 뿌리므로, 잠금만으로는 주르륵 쏟아진다 — 잠금 중 델타는 버리고, 풀린 뒤
   // 새로 THRESHOLD 만큼 쌓여야 다음 패널이 뜬다.
@@ -35,16 +40,25 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
   const acc = useRef(0)
   const touchY = useRef(0)
   const done = shown >= known.length
+  const panelLayoutKey = panels
+    .map((panel) => `${panel.no}:${panel.type}:${panel.text ?? ''}:${panel.image ?? ''}`)
+    .join('|')
+
+  // 지연 로드된 시트 스타일과 실제 폭이 자리 잡기 전 첫 프레임을 노출하면 말풍선이
+  // 기본 블록처럼 좌상단에 그려졌다가 우측 정렬로 튄다. 정확한 폭으로 한 번 배치한
+  // 다음 프레임부터 보여 주며, 다른 스테이지로 갈 때 스크롤도 먼저 원점으로 돌린다.
+  useLayoutEffect(() => {
+    const node = scroller.current
+    if (!node) return
+    node.scrollTop = 0
+    // DOM을 직접 여는 것은 의도적이다. 상태 갱신으로 두 번째 렌더를 만들지 않고도
+    // layout effect가 끝날 때까지 첫 페인트를 막아, 정렬 전 위치는 아예 그리지 않는다.
+    node.dataset.panelLayout = panelLayoutKey
+    node.style.visibility = 'visible'
+    return () => { node.style.visibility = 'hidden' }
+  }, [panelLayoutKey])
 
   useEffect(() => { onProgress?.(done) }, [done, onProgress])
-
-  // 처음 열릴 때도 한 개씩 도착한다 — 빈 화면 → 툭, 잠시 뒤 하나 더. 이후는 스크롤 몫.
-  useEffect(() => {
-    const total = panels.filter((panel) => KNOWN_TYPES.has(panel.type)).length
-    const first = setTimeout(() => setShown((count) => Math.max(count, Math.min(1, total))), 300)
-    const second = setTimeout(() => setShown((count) => Math.max(count, Math.min(2, total))), 950)
-    return () => { clearTimeout(first); clearTimeout(second) }
-  }, [panels])
 
   // 사진은 열리는 순간 전부 미리 받는다(단계당 몇 장 안 된다) — 패널이 "툭" 뜰 때
   // 이미 그려져 있어야 한다. lazy 는 스크롤 컨테이너 안에서 로드를 시작하지 않아 금지.
@@ -63,24 +77,16 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
     setTimeout(() => { lock.current = false }, 360)
   }, [known.length])
 
-  // 카톡의 핵심 체감 — 새 메시지가 오면 기존 메시지들이 "밀려" 올라간다(점프 금지).
-  // 리스트가 자란 만큼(delta) 제자리에 되돌려 놓고 0 으로 글라이드하는 FLIP.
-  const list = useRef<HTMLDivElement>(null)
-  const prevHeight = useRef(0)
-  useLayoutEffect(() => {
-    const wrap = list.current
+  // 새 패널이 컨테이너를 넘긴 뒤에만 아래로 부드럽게 이동한다. 목록 전체에 높이 기반
+  // transform을 주지 않으므로 이미지 로드나 첫 드래그 때 가로·세로 위치가 튀지 않는다.
+  useEffect(() => {
     const node = scroller.current
-    if (!wrap || !node) return
-    const height = wrap.offsetHeight
-    const delta = height - prevHeight.current
-    prevHeight.current = height
-    if (delta <= 0 || shown === 0) return
-    node.scrollTop = node.scrollHeight
-    wrap.style.transition = 'none'
-    wrap.style.transform = `translateY(${delta}px)`
-    void wrap.offsetHeight
-    wrap.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.8, 0.3, 1)'
-    wrap.style.transform = ''
+    if (!node || shown <= 1) return
+    const frame = requestAnimationFrame(() => {
+      const bottom = Math.max(0, node.scrollHeight - node.clientHeight)
+      if (bottom > node.scrollTop) node.scrollTo({ top: bottom, behavior: 'smooth' })
+    })
+    return () => cancelAnimationFrame(frame)
   }, [shown])
 
   /** 잠금 중의 스크롤은 버린다 — 관성으로 쌓인 양이 다음 팝을 앞당기지 않게. */
@@ -99,13 +105,35 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
   const [prevPanels, setPrevPanels] = useState(panels)
   if (prevPanels !== panels) {
     setPrevPanels(panels)
-    setShown(0)
+    setShown(Math.min(1, panels.filter((panel) => KNOWN_TYPES.has(panel.type)).length))
+  }
+
+  const finishMouseDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const startY = mouseDragY.current
+    mouseDragY.current = null
+    dragScroll.onPointerUp(event)
+    if (event.pointerType === 'mouse' && startY !== null && startY - event.clientY >= 48 && !done) reveal()
   }
 
   return (
     <div
       className="intro-panels"
       ref={scroller}
+      onPointerDown={(event) => {
+        if (event.pointerType === 'mouse') mouseDragY.current = event.clientY
+        dragScroll.onPointerDown(event)
+      }}
+      onPointerMove={dragScroll.onPointerMove}
+      onPointerUp={finishMouseDrag}
+      onPointerCancel={(event) => {
+        mouseDragY.current = null
+        dragScroll.onPointerCancel(event)
+      }}
+      onClickCapture={dragScroll.onClickCapture}
+      data-drag-scroll-root="true"
+      data-dragging={dragScroll['data-dragging']}
+      data-drag-scroll-axis="y"
+      style={{ visibility: 'hidden' }}
       onWheel={(event) => { if (event.deltaY > 0 && !done) pump(event.deltaY) }}
       onTouchStart={(event) => { touchY.current = event.touches[0].clientY }}
       onTouchMove={(event) => {
@@ -114,7 +142,7 @@ export function StageIntroPanels({ panels, onProgress, revealRef }: StageIntroPa
         touchY.current = y
       }}
     >
-      <div className="intro-panels__list" ref={list}>
+      <div className="intro-panels__list">
         {known.slice(0, shown).map((panel) => (
           <IntroPanel key={panel.no} panel={panel} />
         ))}

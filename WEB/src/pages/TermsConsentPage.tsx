@@ -22,10 +22,12 @@ import './TermsConsentPage.css'
  * 동의시키는 셈이 된다.
  */
 export default function TermsConsentPage() {
-  const { t } = useLocale()
+  const { locale, t } = useLocale()
   const member = useAuthStore((state) => state.member)
   const completeConsent = useConsentStore((state) => state.completeConsent)
-  const requiredDocumentsReady = useTermsStore((state) => state.requiredDocumentsReady)
+  const requiredDocumentsReady = useTermsStore((state) => (
+    state.locale === locale && state.requiredDocumentsReady
+  ))
   const refreshTerms = useTermsStore((state) => state.refresh)
 
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set())
@@ -46,9 +48,10 @@ export default function TermsConsentPage() {
   /** 세 번 두드린다. 화면이 떠난 뒤(alive=false)엔 조용히 접는다. */
   const loadTerms = useCallback(
     async (alive: () => boolean): Promise<boolean> => {
-      if (useTermsStore.getState().requiredDocumentsReady) return true
+      const cached = useTermsStore.getState()
+      if (cached.locale === locale && cached.requiredDocumentsReady) return true
       for (let attempt = 0; attempt < TERMS_RETRY_ATTEMPTS; attempt += 1) {
-        if (await refreshTerms()) return true
+        if (await refreshTerms(locale)) return true
         if (!alive()) return false
         if (attempt < TERMS_RETRY_ATTEMPTS - 1) {
           await new Promise((resolve) => window.setTimeout(resolve, termsRetryDelayMs(attempt)))
@@ -57,7 +60,7 @@ export default function TermsConsentPage() {
       }
       return false
     },
-    [refreshTerms],
+    [locale, refreshTerms],
   )
 
   useEffect(() => {

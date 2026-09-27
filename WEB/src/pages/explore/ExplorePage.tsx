@@ -6,11 +6,9 @@ import { Icon } from '../../components/Icon'
 import { characterApi } from '../../api/characterApi'
 import { exploreApi } from '../../api/exploreApi'
 import { openVideoCall } from '../../call/openVideoCall'
-import { prefetchHead } from '../../api/mediaPrefetch'
 import type { ExploreCharacter } from '../../api/types'
-import { EXPLORE_PREFERRED_ORDER, EXPLORE_PREFETCH_COUNT, EXPLORE_PREFETCH_DELAY_MS } from '../../config/constants'
+import { EXPLORE_PREFERRED_ORDER } from '../../config/constants'
 import { displayTags, orderExplore } from '../../domain/exploreTags'
-import { pickVariant } from '../../domain/mediaVariants'
 import { useAdultLock } from '../../hooks/useAdultLock'
 import { useStageStore } from '../../stores/stageStore'
 import { useLocale } from '../../i18n/LocaleProvider'
@@ -71,19 +69,6 @@ export default function ExplorePage() {
     const cancel = loadFeed()
     return cancel
   }, [loadFeed])
-
-  // 다음 카드들의 프로필 영상 앞부분을 미리 받아 둔다(iOS prefetchAhead). **지금 카드가 먼저다** —
-  // 2초 뒤에 다음 2장. 카드가 바뀌면 취소하고 다시 건다(빠르게 넘길 때 안 받게).
-  useEffect(() => {
-    if (feed.length === 0) return
-    const timer = window.setTimeout(() => {
-      for (let step = 1; step <= EXPLORE_PREFETCH_COUNT; step += 1) {
-        const card = feed[(((index + step) % feed.length) + feed.length) % feed.length]
-        prefetchHead(pickVariant(card.variants, card.profile_video_url))
-      }
-    }, EXPLORE_PREFETCH_DELAY_MS)
-    return () => window.clearTimeout(timer)
-  }, [feed, index])
 
   const current = feed.length > 0 ? feed[((index % feed.length) + feed.length) % feed.length] : null
   const characterId = current ? String(current.id) : ''
@@ -189,7 +174,7 @@ export default function ExplorePage() {
 
           <div className="explore__name-row">
             <h1 className="explore__name truncate">{current.name ?? ''}</h1>
-            {current.age && <span className="explore__age">{locale === 'ko-KR' ? `${current.age}세` : `Age ${current.age}`}</span>}
+            {current.age && <span className="explore__age">{locale === 'ko-KR' ? `${current.age}세` : locale === 'ja-JP' ? `${current.age}歳` : `Age ${current.age}`}</span>}
             {current.age && current.job && <span className="explore__dot">·</span>}
             {current.job && <span className="explore__job">{current.job}</span>}
           </div>

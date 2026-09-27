@@ -2,6 +2,7 @@ import { apiFetch } from './client'
 import { CALL_END_TIMEOUT_MS, FOLLOWUP_CLIP_TIMEOUT_MS } from '../config/constants'
 import type {
   CallAction,
+  CallActionPurchase,
   CallActionsResponse,
   CallClips,
   CallEndResponse,
@@ -50,6 +51,23 @@ export const callApi = {
     )
     return response.actions ?? []
   },
+
+  /** 유료 특별행동 한 편을 크레딧으로 영구 해금한다. */
+  purchaseAction: (
+    characterId: number,
+    assetRef: string,
+    expectedCreditPrice: number,
+    idempotencyKey: string,
+  ) =>
+    apiFetch<CallActionPurchase>(
+      `/api/v1/characters/${characterId}/special-clips/${encodeURIComponent(assetRef)}/purchase`,
+      {
+        method: 'POST',
+        body: { expected_credit_price: expectedCreditPrice },
+        auth: 'required',
+        headers: { 'Idempotency-Key': idempotencyKey },
+      },
+    ),
 
   /** POST /api/v1/conversations/{id}/calls — 이번 판이 몇 단계에 도전하는지를 서버가 박아 둔다. */
   start: (characterId: number) =>

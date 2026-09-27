@@ -1,7 +1,7 @@
 import { AdultLockOverlay } from '../../components/AdultLockOverlay'
 import { AutoPlayVideo } from '../../components/AutoPlayVideo'
 import type { ExploreCharacter } from '../../api/types'
-import { pickVariant } from '../../domain/mediaVariants'
+import { pickExploreVariant } from '../../domain/mediaVariants'
 
 /**
  * 스와이프 카드 한 장의 **배경만** 그린다(순수 표현 컴포넌트).
@@ -23,7 +23,7 @@ interface SwipeCardProps {
 }
 
 export function SwipeCard({ character, isFront, locked = false, style, onTransitionEnd }: SwipeCardProps) {
-  const src = pickVariant(character.variants, character.profile_video_url)
+  const src = pickExploreVariant(character.variants, character.profile_video_url)
 
   return (
     <div className="swipe-card" style={style} onTransitionEnd={onTransitionEnd}>
@@ -35,8 +35,9 @@ export function SwipeCard({ character, isFront, locked = false, style, onTransit
           loop
           muted
           poster={character.profile_photo_url}
-          // 다음 카드가 앞 카드로 올라오는 순간 바로 첫 프레임을 그릴 수 있게 한다.
-          // 덱에는 두 장만 마운트하므로 auto로 두어도 동시 영상 수는 늘지 않는다.
+          // 다음 카드 한 장은 뒤에 마운트된 동안 미리 버퍼링한다. 예전처럼 그 뒤의
+          // 여러 장까지 별도 요청하지는 않으므로 현재 영상과의 과도한 경합은 피하면서,
+          // 승격된 뒤에야 다운로드를 시작해 전환마다 멈칫하던 현상을 없앤다.
           preload="auto"
         />
       ) : character.profile_photo_url ? (

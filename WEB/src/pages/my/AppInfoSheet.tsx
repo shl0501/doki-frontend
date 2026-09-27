@@ -4,6 +4,7 @@ import { APP_VERSION } from '../../config/appVersion'
 import { useRemoteString } from '../../stores/remoteConfigStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './SettingsSheets.css'
+import { localizedBusinessInfo } from '../../domain/businessInfo'
 
 /**
  * 설정 > 앱 정보 — iOS `AppInfoView` 대응. 버전, 사업자 정보(서버 설정), 오픈소스 라이선스.
@@ -23,8 +24,9 @@ interface AppInfoSheetProps {
 }
 
 export function AppInfoSheet({ open, onClose }: AppInfoSheetProps) {
-  const { t } = useLocale()
+  const { locale, t } = useLocale()
   const companyInfo = useRemoteString('company_info')
+  const displayedCompanyInfo = localizedBusinessInfo(companyInfo, locale)
 
   return (
     <Sheet open={open} onClose={onClose} detent="large">
@@ -44,12 +46,10 @@ export function AppInfoSheet({ open, onClose }: AppInfoSheetProps) {
           </div>
         </section>
 
-        {companyInfo.length > 0 && (
-          <section className="settings-sheet__section">
-            <h3>{t('사업자 정보')}</h3>
-            <div className="settings-sheet__card settings-sheet__company">{companyInfo}</div>
-          </section>
-        )}
+        <section className="settings-sheet__section">
+          <h3>{t('사업자 정보')}</h3>
+          <div className="settings-sheet__card settings-sheet__company">{displayedCompanyInfo}</div>
+        </section>
 
         <section className="settings-sheet__section">
           <h3>{t('오픈소스 라이선스')}</h3>

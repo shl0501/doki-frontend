@@ -713,33 +713,40 @@ struct ChatRoomView: View {
 
     @ViewBuilder
     private var replySuggestionBar: some View {
-        if !replySuggestions.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(replySuggestions) { suggestion in
-                        Button {
-                            input = suggestion.text
-                            focused = true
-                        } label: {
-                            Text(suggestion.text)
-                                .font(.app(12, weight: .semibold))
-                                .foregroundStyle(AppTheme.primaryText)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: 38)
-                                .background(AppTheme.surface, in: Capsule())
-                                .overlay { Capsule().stroke(AppTheme.romancePink.opacity(0.45), lineWidth: 1) }
+        Group {
+            if !replySuggestions.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(replySuggestions) { suggestion in
+                            Button {
+                                input = suggestion.text
+                                focused = true
+                            } label: {
+                                Text(suggestion.text)
+                                    .font(.app(12, weight: .semibold))
+                                    .foregroundStyle(AppTheme.primaryText)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                    .padding(.horizontal, 14)
+                                    .frame(minHeight: 38)
+                                    .background(AppTheme.surface, in: Capsule())
+                                    .overlay { Capsule().stroke(AppTheme.romancePink.opacity(0.45), lineWidth: 1) }
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
+                .background(AppTheme.surface)
+                .transition(.opacity)
+            } else {
+                Color.clear
             }
-            .background(AppTheme.surface)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+        // 추천 생성 전후에도 메시지 목록과 입력창이 위아래로 움직이지 않는다.
+        .frame(height: 46)
+        .clipped()
     }
 
     private var canSend: Bool {

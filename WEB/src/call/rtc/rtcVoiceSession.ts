@@ -44,6 +44,23 @@ type Listener = (state: RtcState) => void
 const GATHER_FIRST_CANDIDATE_GRACE_MS = 500
 const GATHER_MAX_MS = 5000
 
+/**
+ * relay 전용 연결에서는 게이트웨이 answer의 host/srflx 후보도 제거한다.
+ *
+ * 운영 게이트웨이는 aiortc가 만든 `127.0.0.1 typ host`와 TURN relay를 함께
+ * 응답한다. 로컬 `iceTransportPolicy: relay`는 **우리 후보**만 제한하므로 Chrome은
+ * 원격 127 후보에도 TURN CreatePermission을 시도하고, coturn의 loopback 차단에
+ * 걸려 403을 남긴 뒤 후보를 버린다. 정상 relay 후보는 따로 있어 통화는 붙지만,
+ * 불필요한 실패·지연·오류 로그가 생긴다. 서버가 relay 전용이라고 명시한 경우에는
+ * 원격도 relay만 남기는 것이 같은 정책이다.
+ */
+function relayOnlyRemoteSdp(sdp: string): string {
+  return sdp
+    .split(/\r?\n/)
+    .filter((line) => !line.startsWith('a=candidate:') || /\styp\s+relay(?:\s|$)/.test(line))
+    .join('\r\n')
+}
+
 export class RtcVoiceSession {
   /**
    * 이 회선을 가리키는 이름. **세션보다 오래 산다** —
@@ -235,7 +252,10 @@ export class RtcVoiceSession {
       if (!alive()) return
 
       this.currentSessionId = answer.session_id
-      await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp })
+      await pc.setRemoteDescription({
+        type: 'answer',
+        sdp: config.force_relay ? relayOnlyRemoteSdp(answer.sdp) : answer.sdp,
+      })
     } catch {
       // 첫 연결 실패는 여기서 끝난다(iOS 동일) — 회선이 한 번 붙은 뒤의 failed/closed 만 상태
       // 핸들러가 scheduleReconnect 로 잇는다. 재연결 시도 자체의 실패는 scheduleReconnect 가 본다.

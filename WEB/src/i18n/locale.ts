@@ -1,7 +1,9 @@
-export type AppLocale = 'ko-KR' | 'en-US'
+import { japanese } from './locale.ja'
+
+export type AppLocale = 'ko-KR' | 'en-US' | 'ja-JP'
 
 const KEY = 'dokilabs.locale'
-const supported: AppLocale[] = ['ko-KR', 'en-US']
+const supported: AppLocale[] = ['ko-KR', 'en-US', 'ja-JP']
 
 /** 새 UI는 문장 자체 대신 안정적인 의미 키를 쓴다. 기존 한국어 키는 순차 이전 중이다. */
 const korean: Record<string, string> = {
@@ -15,7 +17,10 @@ const korean: Record<string, string> = {
 export function detectLocale(): AppLocale {
   const saved = window.localStorage.getItem(KEY) as AppLocale | null
   if (saved && supported.includes(saved)) return saved
-  return navigator.language.toLowerCase().startsWith('ko') ? 'ko-KR' : 'en-US'
+  const language = navigator.language.toLowerCase()
+  if (language.startsWith('ko')) return 'ko-KR'
+  if (language.startsWith('ja')) return 'ja-JP'
+  return 'en-US'
 }
 
 export function setLocale(locale: AppLocale): void {
@@ -25,7 +30,9 @@ export function setLocale(locale: AppLocale): void {
 }
 
 export function localeLabel(locale: AppLocale): string {
-  return locale === 'ko-KR' ? '한국어' : 'English'
+  if (locale === 'ko-KR') return '한국어'
+  if (locale === 'ja-JP') return '日本語'
+  return 'English'
 }
 
 export function getLocale(): AppLocale {
@@ -41,6 +48,8 @@ const english: Record<string, string> = {
   '화면': 'Display',
   '언어': 'Language',
   '앱에서 사용할 언어': 'Language used in the app',
+  '사용 언어': 'Language',
+  '앱에서 사용할 언어를 선택해 주세요': 'Choose the language you want to use',
   '둘러보기': 'Discover',
   '마음이 이어지는 AI 캐릭터 대화': 'AI characters you can truly connect with',
   '로그인하고 시작하기': 'Sign in to get started',
@@ -57,7 +66,12 @@ const english: Record<string, string> = {
   '홈으로': 'Home',
   '화면 너머의 캐릭터와\n진짜 대화를 시작하세요.': 'Start a real conversation\nwith characters beyond the screen.',
   '기억이 이어지는 대화부터 몰입감 있는 영상통화까지.': 'From conversations that remember to immersive video calls.',
+  'AI 캐릭터와 나누는\n오늘의 특별한 순간': 'A special moment today\nwith an AI character',
   '카카오로 계속하기': 'Continue with Kakao',
+  '카카오 로그인을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.':
+    'Could not load Kakao sign-in. Please try again in a moment.',
+  'Google 로그인 불러오는 중...': 'Loading Google sign-in...',
+  'Google 로그인 다시 불러오기': 'Reload Google sign-in',
   '소셜 로그인은 현재 이용할 수 없어요': 'Social sign-in is currently unavailable',
   '로그인 없이 둘러볼 수 있어요': 'You can browse without signing in',
   '로그인 없이 둘러보기': 'Browse without signing in',
@@ -83,6 +97,7 @@ const english: Record<string, string> = {
   '약관 및 정책': 'Terms & policies',
   '지원': 'Support',
   '마케팅 수신, 푸시 알림 관리': 'Manage marketing and push notifications',
+  '마케팅 정보 수신 관리': 'Manage marketing preferences',
   '프로필 수정, 로그아웃, 회원 탈퇴': 'Edit profile, sign out, or delete account',
   '연령 확인 및 계정 보호': 'Age verification and account protection',
   '개인정보처리방침 확인': 'View the privacy policy',
@@ -112,6 +127,7 @@ const english: Record<string, string> = {
   '다시 불러오기': 'Load again',
   '아직 올라온 숏츠가 없어요': 'No shorts yet',
   '숏츠를 불러오는 중이에요': 'Loading shorts',
+  '숏츠를 불러오지 못했어요': 'Could not load this short',
   '재생할 숏츠가 없어요': 'No shorts to play',
   '여기까지가 미리보기예요': "That's the end of the preview",
   '목록으로': 'Back to list',
@@ -151,7 +167,6 @@ const english: Record<string, string> = {
   '여자친구와 통화하기': 'Call your girlfriend',
   '지금 영상 통화를 시작해요': 'Start a video call now',
   '통화하며 관계를 이어가세요': 'Grow closer through calls',
-  '이런 캐릭터는 어때요?': 'You may also like',
   '게시물': 'Posts',
   '너에게만': 'Just for you',
   '통화로 관계를 올려보세요': 'Build your relationship through calls',
@@ -212,6 +227,7 @@ const english: Record<string, string> = {
   '통화가 연결되면 메시지를 보낼 수 있어요': 'You can send a message once the call connects',
   '첫 마디를 듣는 중...': 'Listening to the opening...',
   '하고 싶은 말을 입력해보세요': 'Type what you want to say',
+  '메시지 입력...': 'Message...',
   '보내기': 'Send',
   '이번 통화에서 한 번만 시도할 수 있어요.': 'You can try once during this call.',
   '아직이요': 'Not yet',
@@ -309,6 +325,12 @@ const english: Record<string, string> = {
   '첫 통화를 시작해볼까요?': 'Ready to start your first call?',
   '마음에 드는 캐릭터를 고르고, 통화로 조금씩 가까워져 보세요.': 'Choose a character you like and grow closer through calls.',
   '탐색으로 가기': 'Go to Explore',
+  '본인인증이 필요한 캐릭터예요': 'This character requires identity verification',
+  '성인 전용 캐릭터는 본인인증을 마친 만 19세 이상만 볼 수 있어요.':
+    'Adults-only characters are available only to verified users aged 19 or older.',
+  '이용할 수 없는 캐릭터예요': "This character isn't available",
+  '미성년 회원은 성인 전용 캐릭터를 볼 수 없어요.': "Members under 19 can't view adults-only characters.",
+  '이 캐릭터는 지금 볼 수 없어요.': "This character can't be viewed right now.",
   '프로필 보기': 'View profile',
   '이어서 도전하기': 'Continue stage',
   '대화 기록': 'Conversation history',
@@ -391,7 +413,12 @@ const english: Record<string, string> = {
   '유효기간': 'Expires',
   '없음': 'None',
   '고객센터': 'Help center',
-  'dokilabs 문의': 'dokilabs support request',
+  '무엇을 도와드릴까요': 'How can we help?',
+  '아래에서 답을 찾지 못하셨다면 메일로 알려 주세요.': 'If you cannot find an answer below, send us an email.',
+  '자주 묻는 것': 'Frequently asked questions',
+  '그래도 안 풀렸다면': 'Still need help?',
+  '메일로 문의하기': 'Contact us by email',
+  '핑 PING 문의': 'PING support request',
   '통화 중에 목소리가 안 들려요': 'I cannot hear the voice during a call',
   '무음 모드거나 볼륨이 내려가 있는 경우가 가장 많아요. 옆면 볼륨 버튼을 올려 보세요.\n\n그래도 안 들리면 통화를 나갔다 다시 들어와 주세요. 연결이 끊기면 자막만 나오는 상태가 될 수 있어요.': 'First, check whether your device is muted or the volume is low. Try raising the volume with the side buttons.\n\nIf you still cannot hear anything, leave the call and join again. If the connection drops, only captions may appear.',
   '대화 횟수는 어떻게 세나요': 'How are conversation turns counted?',
@@ -460,6 +487,7 @@ const english: Record<string, string> = {
   '결제 서비스 이용약관': 'Payment service terms',
   '결제 개인정보 수집·이용 동의': 'Payment personal information collection and use consent',
   '결제 개인정보 제3자 제공 동의': 'Payment personal information third-party sharing consent',
+  '본인확인 개인정보 수집·이용 동의': 'Identity verification personal information consent',
   '개인정보 수집 및 이용 동의': 'Consent to collect and use personal information',
   '개인정보 제3자 제공 동의': 'Consent to third-party sharing of personal information',
   '상품·제공 안내': 'Product and delivery information',
@@ -563,6 +591,10 @@ const english: Record<string, string> = {
   '캐릭터를 불러오는 중': 'Loading characters',
   '캐릭터를 불러오지 못했어요.': 'Could not load characters.',
   '연결을 확인하고 다시 시도해 주세요.': 'Check your connection and try again.',
+  '찾을 수 없는 캐릭터예요': 'Character not found',
+  '삭제되었거나 주소가 잘못되었어요.': 'It may have been removed, or the link is wrong.',
+  '프로필을 불러오지 못했어요': "Couldn't load this profile",
+  '여자친구가 되면 채팅할 수 있어요': "You can chat once she's your girlfriend",
   '이 태그의 캐릭터는 아직 없어요.': 'No characters have this tag yet.',
   '더 보기': 'View more',
   '이렇게 가까워집니다': 'How your relationship grows',
@@ -579,6 +611,7 @@ const english: Record<string, string> = {
   '함께합니다': 'Supported by',
   '본 서비스는 과학기술정보통신부 AI·SW마에스트로 과정에서 진행 중인 프로젝트입니다.': 'This service is a project developed through the Ministry of Science and ICT AI·SW Maestro program.',
   '계속': 'Continue',
+  '도전 시작하기': 'Start challenge',
   '이번 도전의 목표': 'Challenge goal',
   '중간에 고백할 수 있어요': 'You can confess during the call',
   '몇 마디 나눈 뒤부터 고백할 수 있어요. 다만 고백하면 그 자리에서 판정이 나고 통화가 끝나요 — 남은 횟수는 사라져요.': 'You can confess after exchanging a few messages. The result is decided immediately, the call ends, and any remaining turns are lost.',
@@ -598,6 +631,10 @@ const english: Record<string, string> = {
   '진심': 'Sincerity',
   '확신': 'Certainty',
   '호감도, 대화 후 반영': 'Affinity, updated after the conversation',
+  '호감도': 'Affinity',
+  '대화 후 반영': 'Updated after the conversation',
+  'Enter로 전송': 'Press Enter to send',
+  'Shift + Enter로 줄바꿈': 'Shift + Enter for a new line',
   '소리 켜기': 'Turn sound on',
   '소리 끄기': 'Turn sound off',
   'affinity.category.interest': 'Interest',
@@ -609,5 +646,6 @@ const english: Record<string, string> = {
 
 export function translate(locale: AppLocale, key: string): string {
   if (locale === 'ko-KR') return korean[key] ?? key
+  if (locale === 'ja-JP') return japanese[key] ?? english[key] ?? key
   return english[key] ?? key
 }
