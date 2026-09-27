@@ -754,3 +754,12 @@
     animation-delay: 0ms;
   }
 }
+/* Shared native CLEAR and UNLOCK dimensions. */
+.stage-transition-effect::before { content: ''; position: absolute; width: 224px; height: 224px; border-radius: 50%; border: 1px solid #ffffff70; background: linear-gradient(145deg, #ff5a99ee, #d83281e8); box-shadow: 0 0 65px #ff578970; }
+.stage-transition-effect.is-unlock::before { width: 240px; height: 190px; border-radius: 26px; background: linear-gradient(145deg, #ff5a99e8, #943bd3e8); }
+.stage-transition-effect__seal { width: 52px; height: 52px; border: none; background: #fff; color: #f4548b; box-shadow: none; }
+.stage-transition-effect.is-unlock .stage-transition-effect__seal { width: 60px; height: 60px; border: none; background: none; color: #fff; backdrop-filter: none; }
+.stage-transition-effect small { font-size: 14px; margin-top: 10px; }
+.stage-transition-effect strong { font-size: 40px; }
+.stage-transition-effect.is-unlock strong { font-size: 36px; }
+.stage-transition-effect__particles i { --angle: calc(var(--particle) * 15deg); }

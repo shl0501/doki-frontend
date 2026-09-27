@@ -192,14 +192,14 @@ export default function CallStagePickerPage() {
       await wait(420)
       if (cancelled) return
       setUnlockPhase('clearing')
-      await wait(1380)
+      await wait(1650)
       if (cancelled) return
       setUnlockPhase('sliding')
       scrollToStage(transition.unlockedStageIndex)
       await wait(920)
       if (cancelled) return
       setUnlockPhase('unlocking')
-      await wait(900)
+      await wait(1400)
       if (cancelled) return
       setUnlockPhase('revealed')
       await wait(360)
@@ -462,16 +462,16 @@ export default function CallStagePickerPage() {
   )
 }
 
-function StageTransitionEffect({ kind, stage }: { kind: 'clear' | 'unlock'; stage: number }) {
+export function StageTransitionEffect({ kind, stage }: { kind: 'clear' | 'unlock'; stage: number }) {
   return (
     <div className={`stage-transition-effect is-${kind}`} aria-live="polite">
       <span className="stage-transition-effect__ring is-one" />
       <span className="stage-transition-effect__ring is-two" />
       <span className="stage-transition-effect__particles" aria-hidden="true">
-        {Array.from({ length: 12 }, (_, index) => <i key={index} style={{ '--particle': index } as CSSProperties} />)}
+        {Array.from({ length: 24 }, (_, index) => <i key={index} style={{ '--particle': index } as CSSProperties} />)}
       </span>
       <span className="stage-transition-effect__seal">
-        <Icon name={kind === 'clear' ? 'check' : 'lock_open'} size={32} filled bold />
+        <Icon name={kind === 'clear' ? 'check' : 'lock_open'} size={kind === 'clear' ? 32 : 48} filled bold />
       </span>
       <small>STAGE {String(stage).padStart(2, '0')}</small>
       <strong>{kind === 'clear' ? 'CLEAR!' : 'UNLOCK'}</strong>

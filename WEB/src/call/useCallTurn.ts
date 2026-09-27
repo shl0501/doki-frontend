@@ -135,7 +135,7 @@ export function useCallTurn({
    * 확정 응답 뒤의 추천 답변 — 다른 메시지 상태와 마찬가지로 **턴 키**에 묶는다.
    * 자막이 다 흐르거나 음성이 끝나기를 기다리지 않는다(러너가 확정을 돌려주는 즉시 청한다).
    */
-  const { items: suggestionItems, begin: beginReplySuggestions, hide: hideReplySuggestions } =
+  const { state: suggestionState, items: suggestionItems, begin: beginReplySuggestions, hide: hideReplySuggestions } =
     useReplySuggestions(String(characterId))
 
   const messagesRef = useRef<CallMessage[]>([])
@@ -901,6 +901,8 @@ export function useCallTurn({
     invalidateOpening,
     /** 확정 턴 뒤의 추천(최대 3). 비어 있으면 영역을 그리지 않는다. */
     suggestions: suggestionItems,
+    suggestionsLoading: suggestionState.status === 'loading',
+    suggestionTurnId: suggestionState.status === 'hidden' ? null : suggestionState.turnId,
     /** 통화 종료처럼 훅 밖에서 추천만 먼저 걷어야 할 때. */
     hideSuggestions: hideReplySuggestions,
     presentFinalDialogue,

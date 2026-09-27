@@ -239,3 +239,36 @@
   .videocall__dock { padding-block: 8px; gap: 6px; }
   .videocall__input-hint { display: none; }
 }
+@media (max-width: 639px) {
+  .videocall:has(.call-replies) .videocall__subtitles { bottom: calc(166px + env(safe-area-inset-bottom)); }
+  .videocall__input { font-size: 16px; }
+  .videocall__back, .videocall__mobile-confess { min-height: 44px; }
+  .videocall__back { width: 44px; }
+  .videocall__mission, .videocall__affinity { width: min(188px, 44vw); }
+  .videocall__tool { min-width: 44px; width: 44px; min-height: 44px; }
+  .videocall__send { width: 44px; height: 44px; }
+}
+@media (max-width: 639px) {
+  .videocall { position: fixed; top: var(--call-visible-top, 0px); right: 0; bottom: auto; left: 0; height: var(--call-visible-height, 100dvh); min-height: 0; }
+  .videocall__header { grid-template-columns: 44px minmax(0, 1fr) 86px; }
+  .videocall__mobile-confess { font-size: 12px; padding-inline: 10px; }
+}
+.videocall__mission > .videocall__affinity { display: none; }
+@media (max-width: 639px) {
+  .videocall__mission { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 5px 8px 6px; border: none; border-radius: 14px; gap: 4px; }
+  .videocall__mission > span { padding: 4px 12px; border: 1px solid #ffffff35; border-radius: 20px; background: #0004; font-size: 14px; font-weight: 750; color: white; }
+  .videocall__mission > strong { font-size: 16px; }
+  .videocall__mission > .videocall__affinity { display: block; position: relative; inset: auto; transform: none; width: 100%; padding: 6px 8px 8px; border: none; margin: 0; }
+  .videocall__mission .videocall__affinity-value { font-size: 10px; gap: 4px; }
+  .videocall__mission .videocall__affinity-value > small { margin-left: auto; font-size: 9px; }
+  .videocall__stage > .videocall__affinity { display: none; }
+  .videocall__back, .videocall__mobile-confess, .videocall__end { margin-top: 28px; }
+  .videocall__mic-note { font-size: 11px; line-height: 1.5; }
+}
+@media (max-width: 359px) {
+  .videocall__header { padding-inline: 8px; grid-template-columns: 44px minmax(0, 1fr) 76px; }
+  .videocall__mission { width: 140px; }
+  .videocall__mobile-confess { min-width: 72px; font-size: 11px; gap: 3px; padding-inline: 6px; }
+  .videocall__dock { padding-inline: 10px; gap: 6px; }
+  .videocall__tools { gap: 3px; }
+}

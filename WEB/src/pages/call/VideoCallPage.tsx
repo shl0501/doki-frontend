@@ -3,6 +3,7 @@ import { useBeforeUnload, useBlocker, useNavigate, useParams, useSearchParams } 
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { GuestGate } from '../../components/GuestGate'
 import { Icon } from '../../components/Icon'
+import { CallReplySuggestions } from '../../call/CallReplySuggestions'
 import { CallActionSheet } from '../../call/CallActionSheet'
 import { CallResultView, type CallOutcome } from '../../call/CallResultView'
 import { WardrobeSheet } from '../../call/WardrobeSheet'
@@ -62,6 +63,21 @@ export default function VideoCallPage() {
   const { characterId = '' } = useParams()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const callViewport = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport) return
+    const update = () => {
+      // Keep native-sized controls above the mobile keyboard without changing desktop layout.
+      if (viewport.scale !== 1) return
+      callViewport.current?.style.setProperty('--call-visible-height', `${viewport.height}px`)
+      callViewport.current?.style.setProperty('--call-visible-top', `${viewport.offsetTop}px`)
+    }
+    update()
+    viewport.addEventListener('resize', update)
+    viewport.addEventListener('scroll', update)
+    return () => { viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update) }
+  }, [])
   const numericId = Number.parseInt(characterId, 10)
   const stageIndex = Number.parseInt(searchParams.get('stage') ?? '', 10) || null
   const isDirect = searchParams.get('direct') === '1'
@@ -123,6 +139,7 @@ export default function VideoCallPage() {
   const [historyAtBottom, setHistoryAtBottom] = useState(true)
   const [pastCallMessages, setPastCallMessages] = useState<CallMessage[]>([])
   const [input, setInput] = useState('')
+  const inputElement = useRef<HTMLTextAreaElement>(null)
   const [didConfess, setDidConfess] = useState(false)
   const [showConfessConfirm, setShowConfessConfirm] = useState(false)
   const [showGuestConfess, setShowGuestConfess] = useState(false)
@@ -867,7 +884,7 @@ export default function VideoCallPage() {
   }
 
   return (
-    <div className="videocall">
+    <div ref={callViewport} className="videocall">
       <header className="videocall__header">
         <button
           type="button"
@@ -899,6 +916,7 @@ export default function VideoCallPage() {
             <strong className={remainingTurns <= 3 ? 'is-warning' : undefined}>
               {Math.min(usedTurns, maxTurns)}<small> / {maxTurns}{locale === 'ko-KR' ? '턴' : locale === 'ja-JP' ? '回' : ''}</small>
             </strong>
+            <AffinityMeter affinity={turn.affinity} />
           </div>
         )}
         <button
@@ -1132,17 +1150,11 @@ export default function VideoCallPage() {
             </button>
           )}
         </div>
-        {/* 추천 답변(최대 3). 누르면 입력창만 채운다 — 자동 전송도, 점수·메시지 API 호출도 없다. */}
-        <div className="videocall__suggestions" aria-hidden={turn.suggestions.length === 0}>
-          {turn.suggestions.map((suggestion) => (
-            <button key={suggestion.id} type="button" onClick={() => setInput(suggestion.text)}>
-              {suggestion.text}
-            </button>
-          ))}
-        </div>
+        <CallReplySuggestions key={turn.suggestionTurnId ?? 'hidden'} items={turn.suggestions} loading={turn.suggestionsLoading} onPick={text => { setInput(text); inputElement.current?.focus() }} />
 
         <div className="videocall__input-row">
           <textarea
+            ref={inputElement}
             className="videocall__input"
             aria-label={t('통화 메시지')}
             value={input}
@@ -1343,7 +1355,7 @@ function AffinityMeter({ affinity }: { affinity: import('../../domain/conversati
       role="meter"
       aria-label={affinity ? (locale === 'ko-KR' ? `호감도 ${affinity.score}, 목표 ${affinity.target}` : locale === 'ja-JP' ? `好感度 ${affinity.score}、目標 ${affinity.target}` : `Affinity ${affinity.score}, target ${affinity.target}`) : t('호감도, 대화 후 반영')}
       aria-valuemin={0}
-      aria-valuemax={100}
+      aria-valuemax={affinity?.target ?? 100}
       aria-valuenow={affinity?.score}
     >
       <div className="videocall__affinity-value">

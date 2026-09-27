@@ -103,3 +103,10 @@
   grid-template-rows: minmax(0, 1fr);
 }
 .storyline--panels .storyline__content { width: 100%; height: 100%; max-width: 680px; margin: 0 auto; }
+.storyline-dialog { grid-template-rows: auto minmax(0, 1fr); }
+.storyline-dialog[open] { display: grid; }
+.storyline__navigation { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(8px, env(safe-area-inset-top)) 16px 8px; border-bottom: 1px solid var(--border); }
+.storyline__navigation button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; font-size: 13px; font-weight: 650; }
+.storyline__navigation button:first-child { width: 44px; }
+.storyline__navigation button:disabled { opacity: .4; }
+@media (max-width: 639px) { .storyline-dialog, .storyline-dialog--panels { width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; } }

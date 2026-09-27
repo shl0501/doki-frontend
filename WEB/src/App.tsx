@@ -25,6 +25,7 @@ const TermsConsentPage = lazy(() => import('./pages/TermsConsentPage'))
 const ProfileSetupPage = lazy(() => import('./pages/ProfileSetupPage'))
 const ForceUpdatePage = lazy(() => import('./pages/ForceUpdatePage'))
 // 데브 전용 미리보기 — 라우트 자체가 개발 빌드에서만 등록된다.
+const CallVisualPreviewPage = lazy(() => import('./pages/dev/CallVisualPreviewPage'))
 const StageIntroPreviewPage = lazy(() => import('./pages/dev/StageIntroPreviewPage'))
 const ExplorePage = lazy(() => import('./pages/explore/ExplorePage'))
 // 핵심 탭은 메인 번들에 둔다. 배포 전에 열린 탭이 이후 숏츠를 처음 누를 때
@@ -226,6 +227,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/home" replace />} />
           <Route path="/home" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
+          {import.meta.env.DEV && <Route path="/dev/call-visuals" element={<CallVisualPreviewPage />} />}
           {import.meta.env.DEV && <Route path="/dev/stage-intro" element={<StageIntroPreviewPage />} />}
 
           <Route element={<AuthGate />}>

@@ -1,5 +1,4 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { HeartBurst } from '../components/HeartBurst'
 import { Icon } from '../components/Icon'
 import { missionReward } from '../domain/callMission'
 import { withParticle } from '../domain/korean'
@@ -49,7 +48,6 @@ export function CallResultView({
 }: CallResultViewProps) {
   const { locale, t } = useLocale()
   const [finished, setFinished] = useState(false)
-  const [burst, setBurst] = useState(0)
   /** 서버 영상이 안 틀리면 번들로 한 번 더 시도한다. */
   const [useFallbackVideo, setUseFallbackVideo] = useState(videoUrl === null)
   // 재도전 비용은 서버 app_config(price.call_retry_cost)가 원본이다.
@@ -65,20 +63,21 @@ export function CallResultView({
   const reveal = () => {
     if (finished) return
     setFinished(true)
-    if (outcome === 'success') setBurst((value) => value + 1)
   }
 
   const [showGirlfriendReveal, setShowGirlfriendReveal] = useState(false)
+  const [transitioning, setTransitioning] = useState(false)
 
   // iOS와 같은 박자: 성공 공개 후 일반 단계는 선택 화면의 CLEAR/UNLOCK 연출로,
   // 마지막 단계는 여자친구 전환 화면으로 자동 이동한다.
   useEffect(() => {
     if (!finished || outcome !== 'success') return
+    const fade = window.setTimeout(() => setTransitioning(true), 1900)
     const timer = window.setTimeout(() => {
       if (isFinalStage) setShowGirlfriendReveal(true)
       else onNextStage()
-    }, isFinalStage ? 1250 : 1550)
-    return () => window.clearTimeout(timer)
+    }, 2700)
+    return () => { window.clearTimeout(fade); window.clearTimeout(timer) }
   }, [finished, isFinalStage, onNextStage, outcome])
 
   if (showGirlfriendReveal) {
@@ -92,7 +91,7 @@ export function CallResultView({
   }
 
   return (
-    <div className="call-result" data-theme="dark">
+    <div className={`call-result${outcome === 'success' ? ' is-success' : ''}`} data-theme="dark">
       <video
         key={src}
         className="call-result__video"
@@ -111,7 +110,8 @@ export function CallResultView({
 
       {finished && <div className="call-result__dim" />}
 
-      <HeartBurst trigger={burst} />
+      {finished && outcome === 'success' && <div className="call-result__halo" aria-hidden="true"><i /><i /><i />{Array.from({ length: 24 }, (_, index) => <span key={index} style={{ '--particle': index } as CSSProperties}><Icon name="favorite" size={12 + index % 4 * 3} filled /></span>)}</div>}
+      {transitioning && <div className="call-result__transition" role="status"><Icon name="favorite" size={64} filled /><strong>{t(isFinalStage ? '우리 이야기가 시작돼요' : '새로운 이야기가 열려요')}</strong></div>}
 
       <button type="button" className="call-result__back icon-btn" aria-label={t('닫기')} onClick={onClose}>
         <Icon name="chevron_left" size={18} bold />
@@ -130,7 +130,7 @@ export function CallResultView({
           <div className="call-result__headline">
             <Icon
               name={outcome === 'success' ? 'favorite' : 'heart_broken'}
-              size={40}
+              size={outcome === 'success' ? 88 : 40}
               filled
               bold
               className={outcome === 'success' ? 'call-result__icon is-success' : 'call-result__icon'}
@@ -180,76 +180,43 @@ export function CallResultView({
 }
 
 const girlfriendBenefits = [
-  ['call', '자유로운 영상 통화 및 음성 통화', '원할 때 언제든 편하게 통화해요.'],
-  ['auto_fix_high', '통화 속 특별 행동', '통화 중에만 볼 수 있는 상호작용을 즐겨요.'],
-  ['alarm', '모닝콜 신청', '매일 아침 특별한 목소리로 깨워줄게요.'],
-  ['smart_display', '여자친구 전용 특별 영상', '우리 사이에서만 볼 수 있는 영상을 만나요.'],
+  ['call', '언제든 통화', '더 편하게, 더 가까이'],
+  ['auto_awesome', '특별한 순간', '통화 속 새로운 모습'],
+  ['sunny', '아침 인사', '모닝콜로 시작하는 하루'],
+  ['smart_display', '둘만의 영상', '우리 사이에만 열린 장면'],
 ] as const
 
-function GirlfriendReveal({
-  characterName,
-  profilePhotoUrl,
-  onClose,
-}: {
+export function GirlfriendReveal({ characterName, profilePhotoUrl, onClose }: {
   characterName: string
   profilePhotoUrl: string | null
   onClose: () => void
 }) {
-  const { locale, t } = useLocale()
-  const [phase, setPhase] = useState<'unlock' | 'benefits'>('unlock')
-  const [burst, setBurst] = useState(0)
-
+  const { t } = useLocale()
+  const [ready, setReady] = useState(false)
   useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setBurst(1))
-    const timer = window.setTimeout(() => setPhase('benefits'), 1850)
-    return () => {
-      window.cancelAnimationFrame(frame)
-      window.clearTimeout(timer)
-    }
+    const timer = window.setTimeout(() => setReady(true), 2100)
+    return () => window.clearTimeout(timer)
   }, [])
-
   return (
-    <div className="girlfriend-reveal" data-phase={phase}>
-      <HeartBurst trigger={burst} />
-      {phase === 'unlock' ? (
-        <div className="girlfriend-reveal__unlock">
-          <div className="girlfriend-reveal__portrait-wrap">
-            <div className="girlfriend-reveal__glow" />
-            {profilePhotoUrl ? (
-              <img className="girlfriend-reveal__portrait" src={profilePhotoUrl} alt={characterName} />
-            ) : (
-              <div className="girlfriend-reveal__portrait girlfriend-reveal__portrait--empty">
-                <Icon name="favorite" size={58} filled />
-              </div>
-            )}
-            <div className="girlfriend-reveal__door girlfriend-reveal__door--left" />
-            <div className="girlfriend-reveal__door girlfriend-reveal__door--right" />
-          </div>
-          <p className="girlfriend-reveal__eyebrow">STAGE 03 UNLOCKED</p>
-          <Icon name="favorite" size={28} filled className="girlfriend-reveal__heart" />
-          <h1>{t('여자친구가 되었어요')}</h1>
-          <p>{locale === 'ko-KR' ? `${characterName}와 이제 새로운 이야기가 시작돼요` : locale === 'ja-JP' ? `${characterName}との新しい物語が始まります` : `A new story with ${characterName} begins now`}</p>
-          <strong>{t('여자친구 전용 혜택이 열렸어요')}</strong>
-        </div>
-      ) : (
-        <div className="girlfriend-reveal__benefits">
-          <header>
-            <span>STAGE 03 COMPLETE</span>
-            <small>{t('새로운 관계')}</small>
-            <h1>{t('여자친구가 되었을 때의 혜택')}</h1>
-            <p>{locale === 'ko-KR' ? `${characterName}와 더 가까워진 만큼 새로운 순간들을 만나보세요.` : locale === 'ja-JP' ? `${characterName}と近づいたからこそ見られる、新しい瞬間を楽しみましょう。` : `Discover new moments now that you and ${characterName} are closer.`}</p>
-          </header>
+    <div className="girlfriend-reveal" data-theme="dark">
+      {profilePhotoUrl && <img className="girlfriend-reveal__photo" src={profilePhotoUrl} alt={characterName} />}
+      <div className="girlfriend-reveal__shade" />
+      <div className="relationship-bloom" aria-hidden="true">
+        <span /><span />
+        {Array.from({ length: 24 }, (_, index) => <i key={index} style={{ '--particle': index } as CSSProperties} />)}
+      </div>
+      <button className="girlfriend-reveal__close" type="button" aria-label={t('닫기')} onClick={onClose}><Icon name="close" size={22} /></button>
+      <div className="girlfriend-reveal__content">
+        <header><p>{t('우리의 첫날')}</p><h1>{t('오늘부터,')}<br />{t('우리.')}</h1><div>{t('여자친구가 되었어요.')}<br />{t('서로의 하루에 조금 더 가까이.')}</div></header>
+        <div className="girlfriend-reveal__details" data-ready={ready} aria-hidden={!ready}>
           <div className="girlfriend-reveal__benefit-list">
-            {girlfriendBenefits.map(([icon, title, detail], index) => (
-              <div className="girlfriend-reveal__benefit" key={title} style={{ '--benefit-index': index } as CSSProperties}>
-                <span><Icon name={icon} size={21} filled /></span>
-                <div><strong>{t(title)}</strong><p>{t(detail)}</p></div>
-              </div>
-            ))}
+            {girlfriendBenefits.map(([icon, title, detail]) => <div className="girlfriend-reveal__benefit" key={title}>
+              <Icon name={icon} size={22} /><strong>{t(title)}</strong><p>{t(detail)}</p>
+            </div>)}
           </div>
-          <button type="button" onClick={onClose}>{t('우리 이야기 시작하기')}</button>
+          <button type="button" disabled={!ready} onClick={onClose}>{t('우리 이야기 시작하기')}<Icon name="arrow_forward" size={20} /></button>
         </div>
-      )}
+      </div>
     </div>
   )
 }

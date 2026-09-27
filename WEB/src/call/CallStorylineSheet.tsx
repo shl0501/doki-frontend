@@ -21,7 +21,7 @@ import './CallStorylineSheet.css'
  *
  * 서버가 소개(`intro`)를 내려줬으면 **[소개 n장 + 규칙]**, 없으면 예전처럼 **[규칙 + 이야기]** 두 장이다.
  * 웹에서는 캐릭터 영상과 읽는 영역을 나란히 배치하고, 좁은 창에서는 사진을 위로 옮긴다.
- * "건너뛰기"는 규칙 장으로 보낸다. 바로 통화로 보내지는 않는다(시작 단추는 마지막 장에 있다).
+ * 상단의 스킵은 앱과 같이 바로 통화를 시작하며, 잠긴 단계에서는 비활성화한다.
  *
  * 배경은 **영상 한 벌**이다(iOS c81d6ec). 앞 화면(단계 고르기)의 카드가 이미 같은 단계의 클립을
  * 틀고 있으므로 그것을 그대로 받아 시각 영역에서 한 번만 재생한다. 영상이 없거나 로딩 중이면
@@ -253,6 +253,10 @@ export function CallStorylineSheet({
         backdropPressed.current = false
       }}
     >
+      <nav className="storyline__navigation" aria-label={t('이야기')}>
+        <button ref={closeButton} type="button" aria-label={t('뒤로가기')} onClick={onClose}><Icon name="chevron_left" size={24} /></button>
+        <button type="button" disabled={!stage.isPlayable} onClick={onStart}>{t('스킵하고 바로 시작')}<Icon name="arrow_forward" size={16} /></button>
+      </nav>
       <div className={`storyline${hasIntro || hasPanels ? ' storyline--intro' : ''}${hasPanels ? ' storyline--panels' : ''}`}>
         {/* 웹툰 인트로는 영상+텍스트 화면을 통째로 대체한다 — 영상은 아예 틀지 않는다.
             사진은 대본의 패널이 들고 온다. */}
@@ -277,9 +281,7 @@ export function CallStorylineSheet({
               <p className="storyline__badge">{t(stageBadge(stage))}</p>
               <h2 id={titleId}>{t(showingRules ? '도전 안내' : '이야기의 시작')}</h2>
             </div>
-            <button ref={closeButton} type="button" className="storyline__close" aria-label={t('이야기 닫기')} onClick={onClose}>
-              <Icon name="close" size={22} />
-            </button>
+
           </header>
 
           {!hasPanels && (
