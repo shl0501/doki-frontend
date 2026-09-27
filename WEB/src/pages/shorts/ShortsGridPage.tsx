@@ -5,6 +5,7 @@ import { Icon } from '../../components/Icon'
 import { VideoThumbnail } from '../../components/VideoThumbnail'
 import { prefetchHead, prefetchImage } from '../../api/mediaPrefetch'
 import { SHORTS_GRID_COLUMNS, SHORTS_GRID_GAP_PX } from '../../config/constants'
+import { restoredGridTop } from '../../domain/shortsContinuity'
 import { placeShortestColumn } from '../../domain/masonry'
 import type { ShortItem } from '../../domain/shortItem'
 import { shortPlaybackUrl } from '../../domain/shortItem'
@@ -40,9 +41,6 @@ interface GridMetrics {
   usesWebRatio: boolean
 }
 
-const GRID_SCROLL_KEY = 'shorts.gridScrollTop'
-const GRID_FOCUS_KEY = 'shorts.gridFocusId'
-
 export default function ShortsGridPage() {
   const navigate = useNavigate()
   const { t } = useLocale()
@@ -51,14 +49,15 @@ export default function ShortsGridPage() {
   const isLoading = useGlobalShortsStore((state) => state.isLoading)
   const loadError = useGlobalShortsStore((state) => state.loadError)
   const hasMore = useGlobalShortsStore((state) => state.hasMore)
-  const load = useGlobalShortsStore((state) => state.load)
+  const ensureAudience = useGlobalShortsStore((state) => state.ensureAudience)
+  const storeAudience = useGlobalShortsStore((state) => state.audienceKey)
   const loadMore = useGlobalShortsStore((state) => state.loadMore)
   const reload = useGlobalShortsStore((state) => state.reload)
   const authStatus = useAuthStore((state) => state.status)
   const memberId = useAuthStore((state) => state.member?.id ?? null)
   const { isAdultLocked, requestAdultVerification } = useAdultLock()
 
-  const [cycles, setCycles] = useState(1)
+  const [cycles, setCycles] = useState(() => useGlobalShortsStore.getState().gridPosition?.cycles ?? 1)
   const [metrics, setMetrics] = useState<GridMetrics>({
     cellWidth: 0,
     columnCount: SHORTS_GRID_COLUMNS,
@@ -71,20 +70,14 @@ export default function ShortsGridPage() {
   const didRestorePosition = useRef(false)
 
   const audienceKey = authStatus === 'member' ? `member:${memberId ?? 'unknown'}` : authStatus
-  const loadedAudience = useRef<string | null>(null)
-
   useEffect(() => {
     if (authStatus === 'booting') return
-    // 이 저장소는 탭을 오가도 살아 있다. 로그인 전 제한 응답을 회원 로그인 뒤
-    // 그대로 쓰지 않도록 인증 주체가 확정될 때마다 첫 장을 새로 받는다.
-    if (loadedAudience.current !== audienceKey) {
-      loadedAudience.current = audienceKey
+    if (useGlobalShortsStore.getState().audienceKey !== audienceKey) {
       setCycles(1)
-      void reload()
-      return
+      didRestorePosition.current = false
     }
-    void load()
-  }, [audienceKey, authStatus, load, reload])
+    void ensureAudience(audienceKey)
+  }, [audienceKey, authStatus, ensureAudience])
 
   // 모바일은 iOS와 같은 3열 masonry, 웹은 한 화면에 더 많이 보이는 4~5열 9:16 카드다.
   useEffect(() => {
@@ -132,33 +125,34 @@ export default function ShortsGridPage() {
     else prefetchHead(url)
   }
 
-  const openItem = (item: ShortItem) => {
+  const openItem = (tile: LoopedTile, button: HTMLButtonElement) => {
     const scrollRoot = root.current?.closest<HTMLElement>('.app-screen')
-    if (scrollRoot) window.sessionStorage.setItem(GRID_SCROLL_KEY, String(scrollRoot.scrollTop))
-    window.sessionStorage.setItem(GRID_FOCUS_KEY, String(item.id))
-    warmItem(item)
-    navigate(`/shorts/player?start=${item.id}`)
+    if (scrollRoot) useGlobalShortsStore.getState().saveGridPosition({
+      top: scrollRoot.scrollTop, itemId: tile.item.id, tileKey: tile.uid, cycles,
+      offset: button.getBoundingClientRect().top - scrollRoot.getBoundingClientRect().top,
+    })
+    warmItem(tile.item)
+    navigate(`/shorts/player?start=${tile.item.id}`)
   }
 
-  // 플레이어에서 뒤로 오면 보고 있던 목록 위치로 돌아간다. 라우트 전환 중
-  // app-screen이 fixed overflow로 바뀌며 브라우저가 scrollTop을 잃는 경우까지 복구한다.
   useEffect(() => {
-    if (didRestorePosition.current || !layout || tiles.length === 0) return
+    if (didRestorePosition.current || !layout || !isLoaded || isLoading || storeAudience !== audienceKey || tiles.length === 0) return
     const scrollRoot = root.current?.closest<HTMLElement>('.app-screen')
     if (!scrollRoot) return
-    didRestorePosition.current = true
-    const storedTop = Number.parseFloat(window.sessionStorage.getItem(GRID_SCROLL_KEY) ?? '')
-    const focusedId = window.sessionStorage.getItem(GRID_FOCUS_KEY)
-    window.requestAnimationFrame(() => {
-      const focusedTile = focusedId
-        ? root.current?.querySelector<HTMLElement>(`[data-short-id="${focusedId}"]`)
-        : null
-      // 플레이어에서 여러 편 넘겨 봤다면 마지막으로 본 편을 우선한다.
-      // 아직 목록에 없는 ID일 때만 기존 스크롤 좌표로 물러선다.
-      if (focusedTile) focusedTile.scrollIntoView({ block: 'center' })
-      else if (Number.isFinite(storedTop)) scrollRoot.scrollTop = storedTop
+    const frame = window.requestAnimationFrame(() => {
+      const { gridPosition: saved, lastViewedId } = useGlobalShortsStore.getState()
+      if (saved) {
+        const viewedId = lastViewedId ?? saved.itemId
+        const cycle = saved.tileKey.split('-')[0]
+        const focused = root.current?.querySelector<HTMLElement>(`[data-short-key="${cycle}-${viewedId}"]`)
+          ?? root.current?.querySelector<HTMLElement>(`[data-short-id="${viewedId}"]`)
+        const tileTop = focused ? focused.getBoundingClientRect().top - scrollRoot.getBoundingClientRect().top + scrollRoot.scrollTop : null
+        scrollRoot.scrollTop = restoredGridTop(saved, viewedId, tileTop, focused?.offsetHeight ?? 0, scrollRoot.clientHeight)
+      }
+      didRestorePosition.current = true
     })
-  }, [layout, tiles.length])
+    return () => window.cancelAnimationFrame(frame)
+  }, [layout, tiles.length, isLoaded, isLoading, storeAudience, audienceKey])
 
   // masonry 전체의 실제 바닥에 닿으면 다음 장을 받는다. 서버의 마지막 장까지 받은
   // 뒤에만 첫 쇼츠부터 다시 이어 붙인다(iOS `extendGridIfNearEnd`와 같은 순서).
@@ -206,6 +200,7 @@ export default function ShortsGridPage() {
                   key={tile.uid}
                   type="button"
                   data-short-id={tile.item.id}
+                  data-short-key={tile.uid}
                   className="shorts-grid__tile pressable"
                   aria-label={`${tile.item.characterName} · ${tile.item.caption.trim() || t('숏츠')}${locked ? ` · ${t('본인인증')}` : ''}`}
                   style={{ width: metrics.cellWidth, height }}
@@ -213,7 +208,7 @@ export default function ShortsGridPage() {
                   onPointerDown={() => { if (!locked) warmItem(tile.item) }}
                   onFocus={() => { if (!locked) warmItem(tile.item) }}
                   // 잠긴 편은 재생기 대신 성인인증으로 — 재생은 서버도 막는다.
-                  onClick={() => (locked ? requestAdultVerification() : openItem(tile.item))}
+                  onClick={(event) => (locked ? requestAdultVerification() : openItem(tile, event.currentTarget))}
                 >
                   {tile.item.isPhoto ? (
                     // 사진 쇼츠는 그 사진이 곧 썸네일이다. png 를 영상으로 열 수는 없다.

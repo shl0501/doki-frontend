@@ -1,5 +1,6 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import { shortsApi } from '../api/shortsApi'
+import { appendUniqueShorts, type ShortsGridPosition } from '../domain/shortsContinuity'
 import { SHORTS_PAGE_SIZE } from '../config/constants'
 import { toShortItem, type ShortItem } from '../domain/shortItem'
 
@@ -11,6 +12,13 @@ import { toShortItem, type ShortItem } from '../domain/shortItem'
  * 플레이어에 그 인스턴스를 넘긴다(iOS 의 `store:` 주입과 같은 구조).
  */
 export interface ShortsState {
+  audienceKey: string | null
+  gridPosition: ShortsGridPosition | null
+  lastViewedId: number | null
+  playbackPosition: { entryKey: string; activeUid: string; cycles: number } | null
+  ensureAudience: (key: string) => Promise<void>
+  saveGridPosition: (position: ShortsGridPosition) => void
+  savePlaybackPosition: (position: { entryKey: string; activeUid: string; cycles: number }, itemId: number) => void
   items: ShortItem[]
   isLoaded: boolean
   isLoading: boolean
@@ -37,43 +45,63 @@ export type ShortsStore = UseBoundStore<StoreApi<ShortsState>>
 
 export function createShortsStore(): ShortsStore {
   return create<ShortsState>((set, get) => {
+    let generation = 0
+    let activeRequest: AbortController | null = null
     async function fetchPage(reset: boolean): Promise<void> {
-      if (get().isLoading) return
-      set({ isLoading: true })
+      if (get().isLoading && !reset) return
+      if (reset) { activeRequest?.abort(); generation += 1 }
+      const requestGeneration = generation
+      const controller = new AbortController()
+      activeRequest = controller
+      set({ isLoading: true, loadError: null })
       try {
         const response = await shortsApi.fetch({
           limit: SHORTS_PAGE_SIZE,
           cursor: reset ? null : get().nextCursor,
-        })
+        }, controller.signal)
+        if (requestGeneration !== generation) return
         const mapped = (response.shorts ?? []).map(toShortItem)
         const current = get()
         // 같은 항목이 두 번 들어오지 않게 거른다(서버 순서가 흔들려도 안전하게).
-        const known = new Set(current.items.map((item) => item.id))
-        const items = reset ? mapped : [...current.items, ...mapped.filter((i) => !known.has(i.id))]
+        const items = appendUniqueShorts(reset ? [] : current.items, mapped)
 
-        const liked = new Set(current.likedIds)
+        const liked = new Set(reset ? [] : current.likedIds)
         for (const item of mapped) if (item.liked) liked.add(item.id)
 
         set({
           items,
           likedIds: liked,
           nextCursor: response.next_cursor,
-          hasMore: response.next_cursor !== null && mapped.length > 0,
+          hasMore: response.next_cursor !== null && mapped.length > 0 && (reset || response.next_cursor !== current.nextCursor),
           guestLimited: response.guest_limited ?? false,
           isLoaded: true,
           loadError: null,
         })
       } catch (error) {
+        if (requestGeneration !== generation || controller.signal.aborted) return
         set({
           isLoaded: true,
           loadError: error instanceof Error ? error.message : '숏츠를 불러오지 못했습니다.',
         })
       } finally {
-        set({ isLoading: false })
+        if (requestGeneration === generation) { activeRequest = null; set({ isLoading: false }) }
       }
     }
 
     return {
+      audienceKey: null,
+      gridPosition: null,
+      lastViewedId: null,
+      playbackPosition: null,
+      ensureAudience: async (audienceKey) => {
+        if (get().audienceKey === audienceKey) { await get().load(); return }
+        set({ audienceKey, items: [], likedIds: new Set(), isLoaded: false,
+          nextCursor: null, hasMore: true, guestLimited: false, loadError: null,
+          gridPosition: null, lastViewedId: null, playbackPosition: null })
+        await fetchPage(true)
+      },
+      saveGridPosition: (gridPosition) => set({ gridPosition, lastViewedId: gridPosition.itemId }),
+      savePlaybackPosition: (playbackPosition, lastViewedId) => set({ playbackPosition, lastViewedId }),
       items: [],
       isLoaded: false,
       isLoading: false,

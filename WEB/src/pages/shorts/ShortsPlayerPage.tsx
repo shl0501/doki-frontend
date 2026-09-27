@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useStore } from 'zustand'
 import { ShortPage } from './ShortPage'
@@ -13,10 +13,10 @@ import {
 } from '../../config/constants'
 import { GUEST_SHORTS_LIMIT, guestShortsGate } from '../../domain/guestGates'
 import { prefetchDepth } from '../../domain/mediaVariants'
-import { shortPlaybackUrl, type ShortItem } from '../../domain/shortItem'
+import { shortsPlaybackPages } from '../../domain/shortsContinuity'
+import { shortPlaybackUrl } from '../../domain/shortItem'
 import { useActiveSnapItem } from '../../hooks/useActiveSnapItem'
 import { useDragScroll } from '../../hooks/useDragScroll'
-import { useInfiniteScroll } from '../../hooks/useInfiniteScroll'
 import { useAuthStore } from '../../stores/authStore'
 import { resolveShortsStore } from '../../stores/shortsStore'
 import { useLocale } from '../../i18n/LocaleProvider'
@@ -32,8 +32,8 @@ import './ShortsPlayerPage.css'
  * **누른 편부터 아래로만** 담는다. 목록에서 5번째를 눌렀는데 위로 거슬러 올라갈 수
  * 있으면 "지금부터 이어서 본다"는 흐름이 깨진다.
  *
- * **마지막 편 다음은 언제나 첫 편이다.** 끝에서 두 편 안으로 들어오면 같은 목록을 한 바퀴 더
- * 붙인다(cycles, uid `${cycle}-${id}`). 웹은 DOM 이 무한히 자라면 안 되므로 활성 페이지 ±2 만
+ * **서버의 다음 편을 먼저 받는다.** 끝에서 두 편 안으로 들어오면 다음 페이지를 받고,
+ * 서버 목록을 모두 본 뒤 전체 목록을 반복한다(cycles, uid `${cycle}-${id}`). 활성 페이지 ±2 만
  * 실제로 그리고(나머지는 같은 높이의 빈 칸) 바퀴 수에 상한을 둔다(README 웹 차이).
  *
  * **게스트는 펼쳐 본 편을 센다.** 네 번째 편에서 벽이 선다(iOS GuestShortsGate).
@@ -46,15 +46,10 @@ export default function ShortsPlayerPage() {
    * 저장소는 훅이다. 훅의 정체가 렌더 중간에 바뀌면 React 의 훅 순서가 어긋난다 —
    * 그래서 storeKey 를 `key` 로 써서 **저장소가 바뀌면 화면을 새로 만든다.**
    */
-  return <ShortsPlayerInner key={storeKey ?? 'global'} storeKey={storeKey} />
+  return <ShortsPlayerInner key={`${storeKey ?? 'global'}:${location.key}`} storeKey={storeKey} entryKey={location.key} />
 }
 
-interface LoopedShort {
-  uid: string
-  item: ShortItem
-}
-
-function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
+function ShortsPlayerInner({ storeKey, entryKey }: { storeKey: string | null; entryKey: string }) {
   const { locale, t } = useLocale()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -62,6 +57,8 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
 
   const allItems = useStore(shortsStore, (state) => state.items)
   const isLoaded = useStore(shortsStore, (state) => state.isLoaded)
+  const isLoading = useStore(shortsStore, (state) => state.isLoading)
+  const ensureAudience = useStore(shortsStore, (state) => state.ensureAudience)
   const loadError = useStore(shortsStore, (state) => state.loadError)
   const likedIds = useStore(shortsStore, (state) => state.likedIds)
   const hasMore = useStore(shortsStore, (state) => state.hasMore)
@@ -70,21 +67,27 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
   const reload = useStore(shortsStore, (state) => state.reload)
   const removeCharacter = useStore(shortsStore, (state) => state.removeCharacter)
   const toggleLike = useStore(shortsStore, (state) => state.toggleLike)
-  const isGuest = useAuthStore((state) => state.status === 'guest')
+  const authStatus = useAuthStore((state) => state.status)
+  const memberId = useAuthStore((state) => state.member?.id ?? null)
+  const isGuest = authStatus === 'guest'
+  const [savedPlayback] = useState(() => {
+    const saved = shortsStore.getState().playbackPosition
+    return saved?.entryKey === entryKey ? saved : null
+  })
+  const didRestorePlayback = useRef(false)
 
   const [isMuted, setIsMuted] = useState(true)
-  const [cycles, setCycles] = useState(1)
+  const [cycles, setCycles] = useState(savedPlayback?.cycles ?? 1)
   const [guestWall, setGuestWall] = useState(false)
   const scroller = useRef<HTMLDivElement | null>(null)
   const playerDrag = useDragScroll<HTMLDivElement>('y')
   const prefetchTimer = useRef<number | null>(null)
 
   useEffect(() => {
-    // 목록에서 눌러 들어온 경우 이미 여러 페이지가 붙어 있을 수 있다. 여기서 reload 하면
-    // 첫 장만 남아, 뒤쪽에서 누른 start ID를 잃고 엉뚱한 첫 영상이 재생된다.
-    // 비어 있을 때만 load가 첫 장을 받으며, 인증 주체 변경에 따른 reload는 목록 화면이 맡는다.
-    void load()
-  }, [load])
+    if (authStatus === 'booting') return
+    if (storeKey === null) void ensureAudience(authStatus === 'member' ? `member:${memberId ?? 'unknown'}` : authStatus)
+    else void load()
+  }, [authStatus, memberId, ensureAudience, load, storeKey])
 
   useEffect(() => {
     if (!isGuest) setGuestWall(false)
@@ -92,29 +95,27 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
 
   const startId = Number.parseInt(searchParams.get('start') ?? '', 10)
 
-  const items = useMemo(() => {
-    if (!Number.isFinite(startId)) return allItems
-    const index = allItems.findIndex((item) => item.id === startId)
-    return index >= 0 ? allItems.slice(index) : allItems
-  }, [allItems, startId])
-
-  const pages = useMemo<LoopedShort[]>(
-    () => Array.from({ length: cycles }, (_, cycle) => items.map((item) => ({ uid: `${cycle}-${item.id}`, item }))).flat(),
-    [cycles, items],
+  const pages = useMemo(
+    () => shortsPlaybackPages(allItems, startId, cycles, hasMore),
+    [allItems, startId, cycles, hasMore],
   )
 
   // 목록에서 들어오면 첫 렌더부터 누른 편을 활성화한다. null로 시작하면
   // IntersectionObserver가 한 번 돈 뒤에야 video.play()가 호출돼 검은 화면이 길어졌다.
-  const { activeId, setActiveId, register } = useActiveSnapItem<string>(pages[0]?.uid ?? null, { threshold: 0.6 })
+  const { activeId, setActiveId, register } = useActiveSnapItem<string>(savedPlayback?.activeUid ?? pages[0]?.uid ?? null, { threshold: 0.6 })
 
   useEffect(() => {
-    if (activeId === null && pages.length > 0) setActiveId(pages[0].uid)
+    if (pages.length > 0 && (activeId === null || !pages.some(page => page.uid === activeId))) setActiveId(pages[0].uid)
   }, [activeId, pages, setActiveId])
 
-  const sentinel = useInfiniteScroll(() => void loadMore(), {
-    enabled: hasMore && storeKey === null,
-    rootMargin: '200%',
-  })
+  useLayoutEffect(() => {
+    if (didRestorePlayback.current || pages.length === 0) return
+    const node = scroller.current
+    if (!node) return
+    const target = savedPlayback ? pages.findIndex(page => page.uid === savedPlayback.activeUid) : 0
+    if (target >= 0) node.scrollTop = target * node.clientHeight
+    didRestorePlayback.current = true
+  }, [pages, savedPlayback])
 
   const activeIndex = pages.findIndex((page) => page.uid === activeId)
 
@@ -122,9 +123,13 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
 
   useEffect(() => {
     if (activeIndex < 0) return
-    // 끝에서 두 편 안으로 들어오면 다음 바퀴를 뒤에 붙인다.
-    if (items.length > 0 && activeIndex >= pages.length - SHORTS_PLAYER_TAIL_PAGES) {
-      setCycles((value) => Math.min(value + 1, SHORTS_MAX_CYCLES))
+    // 다음 서버 페이지가 없을 때만 전체 목록을 한 바퀴 더 붙인다.
+    if (allItems.length > 0 && activeIndex >= pages.length - SHORTS_PLAYER_TAIL_PAGES) {
+      if (hasMore) {
+        if (!isLoading && !loadError) void loadMore()
+      } else {
+        setCycles((value) => Math.min(value + 1, SHORTS_MAX_CYCLES))
+      }
     }
 
     // **지금 보는 영상이 먼저다.** 2초 기다렸다가 다음 편(회선 좋으면 2, 아니면 1)을 예열한다.
@@ -141,13 +146,13 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
 
     // 게스트가 이 편을 펼쳐 본 것으로 적는다. 네 번째면 가입을 청한다.
     const item = pages[activeIndex]?.item
-    if (item) window.sessionStorage.setItem('shorts.gridFocusId', String(item.id))
+    if (item && activeId) shortsStore.getState().savePlaybackPosition({ entryKey, activeUid: activeId, cycles }, item.id)
     if (isGuest && item && guestShortsGate.record(item.id, GUEST_SHORTS_LIMIT)) setGuestWall(true)
 
     return () => {
       if (prefetchTimer.current !== null) window.clearTimeout(prefetchTimer.current)
     }
-  }, [activeIndex, isGuest, items.length, pages])
+  }, [activeIndex, activeId, isGuest, allItems.length, pages, hasMore, isLoading, loadError, loadMore, shortsStore, entryKey, cycles])
 
   const onBlocked = useCallback(
     (characterId: number | null) => {
@@ -186,8 +191,11 @@ function ShortsPlayerInner({ storeKey }: { storeKey: string | null }) {
             </div>
           )
         })}
-        <div ref={sentinel} className="shorts-player__sentinel" />
+
       </div>
+
+      {pages.length > 0 && isLoading && <div className="shorts-player__pagination" role="status"><div className="spinner" aria-hidden="true" /><span>{t('쇼츠를 불러오는 중')}</span></div>}
+      {pages.length > 0 && hasMore && !isLoading && loadError && <div className="shorts-player__pagination" role="alert"><span>{t('숏츠를 불러오지 못했어요')}</span><button type="button" onClick={() => void loadMore()}>{t('다시 시도')}</button></div>}
 
       <div className="shorts-player__top">
         <BackCircleButton />

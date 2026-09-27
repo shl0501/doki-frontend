@@ -326,3 +326,6 @@
 .short-page__menu-row.is-destructive {
   color: #ff6b6e;
 }
+.shorts-player__pagination { position: absolute; z-index: 15; bottom: max(112px, calc(env(safe-area-inset-bottom) + 96px)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; gap: 10px; width: max-content; max-width: calc(100% - 32px); padding: 12px 16px; border: 1px solid #ffffff26; border-radius: 18px; background: #15151de8; color: #fff; font-size: 13px; box-shadow: 0 6px 20px #0003; }
+.shorts-player__pagination .spinner { flex: none; width: 18px; height: 18px; }
+.shorts-player__pagination button { min-height: 44px; padding: 6px 10px; border-radius: 12px; background: #ffffff20; font-weight: 700; }
