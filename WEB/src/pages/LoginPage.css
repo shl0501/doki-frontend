@@ -322,8 +322,8 @@
   padding: 24px;
   border-radius: var(--r-row);
   background: rgba(40, 42, 48, 0.55);
-  backdrop-filter: blur(20px) saturate(1.4);
   -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
   color: #fff;
   font-size: 14px;
   font-weight: 600;

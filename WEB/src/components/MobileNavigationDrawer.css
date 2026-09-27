@@ -16,8 +16,8 @@
   color: var(--primary-text);
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   box-shadow: 0 8px 24px rgba(20, 28, 26, 0.12);
-  backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
 }
 
 .mobile-nav__trigger:disabled {

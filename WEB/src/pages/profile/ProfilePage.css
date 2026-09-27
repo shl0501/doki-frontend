@@ -1244,8 +1244,8 @@
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   color: var(--primary-text);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.1);
-  backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 
 .profile__overview {

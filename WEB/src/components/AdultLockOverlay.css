@@ -11,8 +11,10 @@
   gap: 10px;
   padding: 16px;
   background: rgba(10, 10, 14, 0.38);
-  backdrop-filter: blur(34px) saturate(0.85);
+  /* -webkit- 을 먼저 쓴다 — 빌드 압축기(Vite 8 CSS)가 두 선언을 하나로 접으며
+   * 마지막 것의 접두어만 남기는데, 표준 속성이 마지막이어야 크롬에서 흐림이 산다. */
   -webkit-backdrop-filter: blur(34px) saturate(0.85);
+  backdrop-filter: blur(34px) saturate(0.85);
   color: #fff;
   text-align: center;
 }

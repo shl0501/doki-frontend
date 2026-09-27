@@ -93,8 +93,8 @@
   background: rgba(0, 0, 0, 0.38);
   border: 1px solid rgba(255, 255, 255, 0.32);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24);
-  backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   pointer-events: auto;
   transition: transform 0.16s ease, background 0.16s ease, opacity 0.16s ease;
 }
@@ -666,8 +666,8 @@
 .stage-transition-effect.is-unlock .stage-transition-effect__seal {
   border-radius: 22px;
   background: rgba(16, 11, 20, 0.78);
-  backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 
 .stage-transition-effect small {
