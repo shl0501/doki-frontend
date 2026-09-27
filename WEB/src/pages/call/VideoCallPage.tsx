@@ -115,6 +115,7 @@ export default function VideoCallPage() {
   const [isDictating, setIsDictating] = useState(false)
   const [dictated, setDictated] = useState('')
   const [micError, setMicError] = useState<string | null>(null)
+  const [showMicHelp, setShowMicHelp] = useState(false)
   const [speakerOn, setSpeakerOn] = useState(true)
 
   useEffect(() => {
@@ -1101,9 +1102,10 @@ export default function VideoCallPage() {
             <button
               type="button"
               className={'videocall__tool videocall__tool--mic pressable' + (!micMuted && voice.hasMicrophone ? ' is-on' : '') + (isDictating ? ' is-dictating' : '')}
-              aria-label={t(micMuted ? '마이크 켜기' : '마이크 끄기')}
-              disabled={!isConnected || !voice.hasMicrophone || turnsExhausted}
+              aria-label={!voice.hasMicrophone ? t('마이크 설정 안내') : t(micMuted ? '마이크 켜기' : '마이크 끄기')}
+              disabled={!isConnected || turnsExhausted}
               onClick={() => {
+                if (!voice.hasMicrophone) { setShowMicHelp(true); return }
                 const next = !micMuted
                 setMicMuted(next)
                 gate.setMuted(next)
@@ -1186,6 +1188,12 @@ export default function VideoCallPage() {
         <p className="videocall__input-hint">{t('Enter로 전송')} <span>·</span> {t('Shift + Enter로 줄바꿈')}</p>
       </footer>
 
+      <ConfirmDialog
+        open={showMicHelp}
+        title={t('마이크 접근이 꺼져 있어요')}
+        message={t('브라우저의 사이트 설정에서 마이크를 허용한 뒤 통화를 다시 시작해 주세요. 마이크 없이 메시지로도 대화할 수 있어요.')}
+        actions={[{ label: t('확인'), cancel: true, onClick: () => setShowMicHelp(false) }]}
+      />
       <CallActionSheet open={showActions} actions={actions} onClose={() => setShowActions(false)} onPick={pickAction} />
       <WardrobeSheet open={showWardrobe} stages={wardrobe} current={activeIndex} onClose={() => setShowWardrobe(false)} onPick={changeStage} />
 

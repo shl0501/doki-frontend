@@ -272,3 +272,8 @@
   .videocall__dock { padding-inline: 10px; gap: 6px; }
   .videocall__tools { gap: 3px; }
 }
+@media (max-width: 639px) {
+  /* Absolute grid children otherwise position against the second grid area. */
+  .videocall__mission { grid-area: auto; justify-self: auto; }
+  .videocall__mic-note { display: none; }
+}

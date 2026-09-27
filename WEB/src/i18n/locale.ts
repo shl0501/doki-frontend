@@ -40,6 +40,9 @@ export function getLocale(): AppLocale {
 }
 
 const english: Record<string, string> = {
+  "마이크 설정 안내": "Microphone settings help",
+  "마이크 접근이 꺼져 있어요": "Microphone access is off",
+  "브라우저의 사이트 설정에서 마이크를 허용한 뒤 통화를 다시 시작해 주세요. 마이크 없이 메시지로도 대화할 수 있어요.": "Allow the microphone in your browser’s site settings, then restart the call. You can also keep chatting with messages without a microphone.",
   "스킵하고 바로 시작": "Skip and start",
   "이야기": "Story",
   "추천 답장": "Suggested replies",

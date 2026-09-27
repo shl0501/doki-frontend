@@ -207,6 +207,7 @@ export default function ShortsGridPage() {
                   type="button"
                   data-short-id={tile.item.id}
                   className="shorts-grid__tile pressable"
+                  aria-label={`${tile.item.characterName} · ${tile.item.caption.trim() || t('숏츠')}${locked ? ` · ${t('본인인증')}` : ''}`}
                   style={{ width: metrics.cellWidth, height }}
                   onPointerEnter={() => { if (!locked) warmItem(tile.item) }}
                   onPointerDown={() => { if (!locked) warmItem(tile.item) }}

@@ -461,11 +461,12 @@ export default function ProfilePage() {
               </div>
             ) : (
               <div className="profile__grid">
-                {tiles.map((tile) => (
+                {tiles.map((tile, index) => (
                   <button
                     key={tile.id}
                     type="button"
                     className="profile__tile"
+                    aria-label={`${name} · ${t('게시물')} ${index + 1}${isAdultLocked(tile.post.audience_rating) ? ` · ${t('본인인증')}` : ''}`}
                     onClick={() => openTile(tile)}
                   >
                     {/* 영상 게시글은 대표 프레임 한 장만 뽑아 캐시한다 — 재생기를 세우지 않는다(iOS thumbnail). */}
