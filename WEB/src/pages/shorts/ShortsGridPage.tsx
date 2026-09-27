@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { AdultLockOverlay } from '../../components/AdultLockOverlay'
 import { Icon } from '../../components/Icon'
 import { VideoThumbnail } from '../../components/VideoThumbnail'
 import { SHORTS_GRID_COLUMNS, SHORTS_GRID_GAP_PX } from '../../config/constants'
 import { placeShortestColumn } from '../../domain/masonry'
 import type { ShortItem } from '../../domain/shortItem'
+import { useAdultLock } from '../../hooks/useAdultLock'
 import { useAuthStore } from '../../stores/authStore'
 import { useGlobalShortsStore } from '../../stores/shortsStore'
 import { useLocale } from '../../i18n/LocaleProvider'
@@ -49,6 +51,7 @@ export default function ShortsGridPage() {
   const reload = useGlobalShortsStore((state) => state.reload)
   const authStatus = useAuthStore((state) => state.status)
   const memberId = useAuthStore((state) => state.member?.id ?? null)
+  const { isAdultLocked, requestAdultVerification } = useAdultLock()
 
   const [cycles, setCycles] = useState(1)
   const [metrics, setMetrics] = useState<GridMetrics>({
@@ -156,14 +159,17 @@ export default function ShortsGridPage() {
         {layout &&
           layout.columns.map((column, columnIndex) => (
             <div key={columnIndex} className="shorts-grid__column" style={{ gap: metrics.gap }}>
-              {column.map(({ item: tile, height }) => (
+              {column.map(({ item: tile, height }) => {
+                const locked = isAdultLocked(tile.item.audienceRating)
+                return (
                 <button
                   key={tile.uid}
                   type="button"
                   data-short-id={tile.item.id}
                   className="shorts-grid__tile pressable"
                   style={{ width: metrics.cellWidth, height }}
-                  onClick={() => navigate(`/shorts/player?start=${tile.item.id}`)}
+                  // 잠긴 편은 재생기 대신 성인인증으로 — 재생은 서버도 막는다.
+                  onClick={() => (locked ? requestAdultVerification() : navigate(`/shorts/player?start=${tile.item.id}`))}
                 >
                   {tile.item.isPhoto ? (
                     // 사진 쇼츠는 그 사진이 곧 썸네일이다. png 를 영상으로 열 수는 없다.
@@ -176,11 +182,15 @@ export default function ShortsGridPage() {
                     />
                   )}
                   {/* 사진인지 영상인지. 격자에서는 둘이 똑같이 정지 화면이라 눌러 보기 전에는 구분이 안 된다. */}
-                  <span className="shorts-grid__badge">
-                    <Icon name={tile.item.isPhoto ? 'photo' : 'play_arrow'} size={10} filled bold />
-                  </span>
+                  {!locked && (
+                    <span className="shorts-grid__badge">
+                      <Icon name={tile.item.isPhoto ? 'photo' : 'play_arrow'} size={10} filled bold />
+                    </span>
+                  )}
+                  {locked && <AdultLockOverlay compact />}
                 </button>
-              ))}
+                )
+              })}
             </div>
           ))}
       </div>

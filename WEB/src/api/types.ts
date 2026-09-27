@@ -36,6 +36,8 @@ export interface AuthSession {
 /** ExploreAPI.ExploreCharacter */
 export interface ExploreCharacter {
   id: number
+  /** "ALL"(기본) | "ADULT". 성인 캐릭터는 웹에서 인증 전 흐림 처리한다. */
+  audience_rating?: string
   name: string | null
   handle: string | null
   gender: string | null
@@ -142,6 +144,8 @@ export interface CharacterProfileDetail {
 /** GalleryAPI.GalleryPost */
 export interface GalleryPost {
   id: number
+  /** "ALL"(기본) | "ADULT" — 항목 단위 등급. 웹에서 인증 전 흐림 처리한다. */
+  audience_rating?: string
   caption: string | null
   media_urls?: string[]
   /** media_urls 와 같은 순서의 "image" | "video". 없으면 전부 이미지. */
@@ -164,6 +168,8 @@ export interface GalleryListResponse {
 /** ShortsAPI.ShortsFeedItem */
 export interface ShortsFeedItem {
   id: number
+  /** "ALL"(기본) | "ADULT" — 항목 단위 등급. 웹에서 인증 전 흐림 처리한다. */
+  audience_rating?: string
   character_id?: number
   character_name: string | null
   handle: string | null

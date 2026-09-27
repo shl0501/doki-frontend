@@ -17,6 +17,8 @@ import type { CharacterProfileDetail, GalleryPost } from '../../api/types'
 import { CHAT_LOCKED_TOAST, GIRLFRIEND_STAGE, STAGE_NAMES } from '../../config/constants'
 import { compareByRecency, parseDate } from '../../domain/dates'
 import { galleryThumbnail, isGirlfriendOnly } from '../../domain/galleryPost'
+import { AdultLockOverlay } from '../../components/AdultLockOverlay'
+import { useAdultLock } from '../../hooks/useAdultLock'
 import { useDragScroll } from '../../hooks/useDragScroll'
 import { useSafeBack } from '../../hooks/useSafeBack'
 import { usePrice } from '../../stores/remoteConfigStore'
@@ -179,8 +181,21 @@ export default function ProfilePage() {
     else showToast(CHAT_LOCKED_TOAST, 'lock')
   }, [isGirlfriend, navigate, characterId])
 
+  const { isAdultLocked, requestAdultVerification } = useAdultLock()
+
+  /** 뷰어에 들어가는 목록 — 잠긴 게시물은 뺀다. 옆으로 넘겨서 닿는 길까지 막는다. */
+  const viewablePosts = useMemo(
+    () => posts.filter((post) => !isAdultLocked(post.audience_rating)),
+    [posts, isAdultLocked],
+  )
+
   const openTile = (tile: Tile) => {
-    const index = posts.findIndex((post) => post.id === tile.post.id)
+    // 인증 전의 성인 게시물은 뷰어 대신 성인인증으로 — 원본 열람은 서버도 막는다.
+    if (isAdultLocked(tile.post.audience_rating)) {
+      requestAdultVerification()
+      return
+    }
+    const index = viewablePosts.findIndex((post) => post.id === tile.post.id)
     setViewerIndex(index >= 0 ? index : 0)
   }
 
@@ -396,9 +411,10 @@ export default function ProfilePage() {
                         <VideoThumbnail thumbnailUrl={first?.url ?? null} videoUrl={null} hue={(Math.abs(tile.post.id) % 12) / 12} />
                       )
                     })()}
-                    {tile.isVideo && (
+                    {tile.isVideo && !isAdultLocked(tile.post.audience_rating) && (
                       <Icon name="play_arrow" size={11} filled bold className="profile__tile-play" />
                     )}
+                    {isAdultLocked(tile.post.audience_rating) && <AdultLockOverlay compact />}
                   </button>
                 ))}
               </div>
@@ -460,7 +476,7 @@ export default function ProfilePage() {
 
       {viewerIndex !== null && (
         <GalleryViewer
-          posts={posts}
+          posts={viewablePosts}
           startIndex={viewerIndex}
           onClose={() => setViewerIndex(null)}
         />

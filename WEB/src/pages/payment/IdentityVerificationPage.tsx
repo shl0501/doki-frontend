@@ -11,6 +11,7 @@ import {
   createIdentityVerificationId,
   requestIdentityVerification,
 } from '../../payments/portOneClient'
+import { useAudienceStore } from '../../stores/audienceStore'
 import { useAuthStore } from '../../stores/authStore'
 import './PaymentPages.css'
 
@@ -46,6 +47,11 @@ export default function IdentityVerificationPage({ returning = false }: { return
   const started = useRef(false)
 
   const returnTo = safeReturnTo(returning ? pendingFlow.identityReturnTo() : params.get('returnTo'))
+
+  // 인증이 성공하면 흐림(ADULT 잠금)이 즉시 풀리게 알린다 — 돌아간 화면이 재조회 없이 반영한다.
+  useEffect(() => {
+    if (state.kind === 'success') useAudienceStore.getState().markAdultVerified()
+  }, [state.kind])
 
   const complete = useCallback(async (identityVerificationId: string) => {
     try {

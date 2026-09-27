@@ -6,6 +6,7 @@ import { PAYMENTS_ENABLED, SUBSCRIPTIONS_ENABLED } from './config/constants'
 import { isUpdateRequired } from './domain/versionCompare'
 import { needsProfileSetup, useAuthStore } from './stores/authStore'
 import { memberApi } from './api/memberApi'
+import { useAudienceStore } from './stores/audienceStore'
 import { useLocale } from './i18n/LocaleProvider'
 import { useConsentStore } from './stores/consentStore'
 import { useRemoteConfigStore } from './stores/remoteConfigStore'
@@ -70,6 +71,12 @@ function RootGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     bootstrap()
   }, [bootstrap])
+
+  // 성인인증 상태 — ADULT 항목의 흐림 여부. 인증 주체가 바뀔 때마다 서버 기록으로 맞춘다.
+  useEffect(() => {
+    if (status === 'booting') return
+    void useAudienceStore.getState().refresh(status === 'member')
+  }, [status, memberId])
 
   useEffect(() => {
     let cancelled = false

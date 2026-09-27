@@ -11,6 +11,7 @@ import type { ExploreCharacter } from '../../api/types'
 import { EXPLORE_PREFERRED_ORDER, EXPLORE_PREFETCH_COUNT, EXPLORE_PREFETCH_DELAY_MS } from '../../config/constants'
 import { displayTags, orderExplore } from '../../domain/exploreTags'
 import { pickVariant } from '../../domain/mediaVariants'
+import { useAdultLock } from '../../hooks/useAdultLock'
 import { useStageStore } from '../../stores/stageStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './ExplorePage.css'
@@ -89,6 +90,9 @@ export default function ExplorePage() {
   const isGirlfriend = characterId ? stages[characterId] === 3 : false
   const isLiked = likedIds.has(characterId)
 
+  const { isAdultLocked, requestAdultVerification } = useAdultLock()
+  const currentLocked = isAdultLocked(current?.audience_rating)
+
   const tags = useMemo(() => (current ? displayTags(current) : []), [current])
 
   /** 낙관적으로 먼저 뒤집고 서버가 거절하면 되돌린다. */
@@ -124,8 +128,10 @@ export default function ExplorePage() {
     [current, characterId, likedIds],
   )
 
-  /** 더블탭은 '좋아요 켜기'만 한다. 실수로 두 번 눌러 취소되면 억울하다. */
-  const onDoubleTap = useCallback(() => toggleLike(true), [toggleLike])
+  /** 더블탭은 '좋아요 켜기'만 한다. 실수로 두 번 눌러 취소되면 억울하다. 잠긴 카드는 무시. */
+  const onDoubleTap = useCallback(() => {
+    if (!currentLocked) toggleLike(true)
+  }, [currentLocked, toggleLike])
 
   const onAdvance = useCallback(
     (direction: 'left' | 'right') => {
@@ -166,7 +172,8 @@ export default function ExplorePage() {
               type="button"
               className={`explore__like pressable${isLiked ? ' is-liked' : ''}`}
               aria-label={t(isLiked ? '좋아요 취소' : '좋아요')}
-              onClick={() => toggleLike()}
+              // 잠긴 캐릭터의 좋아요는 어차피 서버가 막는다 — 인증으로 안내한다.
+              onClick={() => (currentLocked ? requestAdultVerification() : toggleLike())}
             >
               <Icon name="favorite" size={18} filled={isLiked} bold />
             </button>
@@ -199,6 +206,15 @@ export default function ExplorePage() {
 
           {/* 아직 여자친구가 아니면 이 통화는 그냥 통화가 아니라 미션이다 —
               이 화면에서 사람을 고르는 이유가 버튼에 적혀야 한다. */}
+          {currentLocked ? (
+            // 잠긴 카드의 통화·프로필은 서버가 어차피 막는다. 갈 수 있는 곳(성인인증) 하나만 남긴다.
+            <div className="explore__row">
+              <button type="button" className="explore__cta pressable" onClick={requestAdultVerification}>
+                <Icon name="verified_user" size={13} filled bold />
+                {t('성인인증 하고 보기')}
+              </button>
+            </div>
+          ) : (
           <div className="explore__row">
             <button
               type="button"
@@ -218,12 +234,20 @@ export default function ExplorePage() {
               {t('프로필')}
             </button>
           </div>
+          )}
         </div>
   )
 
   return (
     <div className="explore">
-      <SwipeDeck feed={feed} index={index} onAdvance={onAdvance} onDoubleTap={onDoubleTap} overlay={info} />
+      <SwipeDeck
+        feed={feed}
+        index={index}
+        onAdvance={onAdvance}
+        onDoubleTap={onDoubleTap}
+        overlay={info}
+        isLocked={(character) => isAdultLocked(character.audience_rating)}
+      />
 
       {!current && (
         <div className="explore__state" role={loadState === 'error' ? 'alert' : 'status'}>

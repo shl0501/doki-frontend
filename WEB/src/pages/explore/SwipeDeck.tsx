@@ -32,9 +32,11 @@ interface SwipeDeckProps {
   onAdvance: (direction: 'left' | 'right') => void
   onDoubleTap: () => void
   overlay?: React.ReactNode
+  /** 성인인증 전의 ADULT 카드 판정 — 카드가 흐림 막을 얹는다. */
+  isLocked?: (character: ExploreCharacter) => boolean
 }
 
-export function SwipeDeck({ feed, index, onAdvance, onDoubleTap, overlay }: SwipeDeckProps) {
+export function SwipeDeck({ feed, index, onAdvance, onDoubleTap, overlay, isLocked }: SwipeDeckProps) {
   const container = useRef<HTMLDivElement | null>(null)
   const [width, setWidth] = useState(390)
   /** 커밋 후 날아가는 중. 이 동안에는 제스처를 받지 않는다. */
@@ -154,6 +156,7 @@ export function SwipeDeck({ feed, index, onAdvance, onDoubleTap, overlay }: Swip
           key={`character-${feed[backIndex].id}`}
           character={feed[backIndex]}
           isFront={false}
+          locked={isLocked?.(feed[backIndex]) ?? false}
           style={{
             zIndex: 0,
             transform: `scale(${backScale})`,
@@ -166,6 +169,7 @@ export function SwipeDeck({ feed, index, onAdvance, onDoubleTap, overlay }: Swip
         key={`character-${feed[frontIndex].id}`}
         character={feed[frontIndex]}
         isFront
+        locked={isLocked?.(feed[frontIndex]) ?? false}
         onTransitionEnd={onFrontTransitionEnd}
         style={{
           zIndex: 1,

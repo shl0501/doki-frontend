@@ -28,6 +28,8 @@ export interface ShortItem {
   isPhoto: boolean
   /** 가로/세로. 서버가 크기를 모르면 null(세로로 본다). */
   aspectRatio: number | null
+  /** "ALL"(기본) | "ADULT" — 인증 전 웹에서는 흐림 + 성인인증 안내로 그린다. */
+  audienceRating: string
 }
 
 export function toShortItem(feed: ShortsFeedItem): ShortItem {
@@ -51,6 +53,7 @@ export function toShortItem(feed: ShortsFeedItem): ShortItem {
     createdAt: parseDate(feed.created_at),
     isPhoto: (feed.media_type ?? 'video') === 'image',
     aspectRatio: width > 0 && height > 0 ? width / height : null,
+    audienceRating: feed.audience_rating ?? 'ALL',
   }
 }
 

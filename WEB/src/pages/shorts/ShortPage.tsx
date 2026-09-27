@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { moderationApi } from '../../api/moderationApi'
+import { AdultLockOverlay } from '../../components/AdultLockOverlay'
 import { AutoPlayVideo } from '../../components/AutoPlayVideo'
 import { Avatar } from '../../components/Avatar'
 import { BlockConfirmDialog } from '../../components/BlockConfirmDialog'
@@ -9,6 +10,7 @@ import { Icon } from '../../components/Icon'
 import { ReportSheet } from '../../components/ReportSheet'
 import { Sheet } from '../../components/Sheet'
 import { VideoScrubBar } from '../../components/VideoScrubBar'
+import { useAdultLock } from '../../hooks/useAdultLock'
 import { useDoubleTap } from '../../hooks/useDoubleTap'
 import { shortPlaybackUrl, type ShortItem } from '../../domain/shortItem'
 import { useLocale } from '../../i18n/LocaleProvider'
@@ -50,8 +52,12 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
   const [showBlockConfirm, setShowBlockConfirm] = useState(false)
   const video = useRef<HTMLVideoElement | null>(null)
 
+  const { isAdultLocked, requestAdultVerification } = useAdultLock()
+  /** 인증 전의 성인 편 — 미디어를 세우고 흐림 막으로 덮는다. 재생은 서버도 막는다. */
+  const locked = isAdultLocked(item.audienceRating)
+
   const src = shortPlaybackUrl(item)
-  const hasVideo = !item.isPhoto && src !== null
+  const hasVideo = !item.isPhoto && src !== null && !locked
 
   useEffect(() => {
     if (!pausedByTap) {
@@ -93,7 +99,19 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
   return (
     <div className="short-page">
       <div className="short-page__media">
-        {item.isPhoto && src ? (
+        {locked ? (
+          // 잠긴 편은 영상을 아예 세우지 않는다 — 흐림 막 뒤에 썸네일 한 장만 둔다.
+          item.thumbnailUrl ? (
+            <img className="short-page__photo" src={item.thumbnailUrl} alt="" />
+          ) : (
+            <div
+              className="short-page__fallback"
+              style={{
+                background: `linear-gradient(135deg, hsl(${item.hue * 360} 55% 45%), hsl(${(item.hue + 0.06) * 360} 70% 20%))`,
+              }}
+            />
+          )
+        ) : item.isPhoto && src ? (
           <img className="short-page__photo" src={src} alt="" />
         ) : src ? (
           <AutoPlayVideo
@@ -122,6 +140,9 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
         <div className="short-page__surface" onPointerUp={onSurfaceTap}>
           {showPausedGlyph && isActive && hasVideo && <Icon name="play_arrow" size={56} filled className="short-page__play" />}
         </div>
+
+        {/* 표면 탭(더블탭 좋아요)보다 위 — 잠긴 편의 유일한 행동은 인증이다. */}
+        {locked && <AdultLockOverlay onVerify={requestAdultVerification} />}
 
         {/* 하단 진행 막대 — 잡으면 멈추고, 놓은 자리로 이동해 이어 튼다 (iOS ShortsPlayerView). */}
         {isActive && hasVideo && time.duration > 0 && (
@@ -161,6 +182,11 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
             className={`short-page__action${isLiked ? ' is-liked' : ''}`}
             aria-label={t(isLiked ? '좋아요 취소' : '좋아요')}
             onClick={() => {
+              // 잠긴 편의 좋아요는 서버가 거절한다 — 인증으로 안내한다.
+              if (locked) {
+                requestAdultVerification()
+                return
+              }
               onLike()
               if (!isLiked) setBurst((value) => value + 1)
             }}

@@ -1,3 +1,4 @@
+import { AdultLockOverlay } from '../../components/AdultLockOverlay'
 import { AutoPlayVideo } from '../../components/AutoPlayVideo'
 import type { ExploreCharacter } from '../../api/types'
 import { pickVariant } from '../../domain/mediaVariants'
@@ -14,12 +15,14 @@ import { pickVariant } from '../../domain/mediaVariants'
 interface SwipeCardProps {
   character: ExploreCharacter
   isFront: boolean
+  /** 성인 캐릭터인데 인증 전 — 영상은 세워 두고 흐림 막이 덮는다. */
+  locked?: boolean
   style?: React.CSSProperties
   /** 앞 카드의 날아가기 transition 이 끝났을 때(덱이 교체 시점으로 쓴다). */
   onTransitionEnd?: (event: React.TransitionEvent<HTMLDivElement>) => void
 }
 
-export function SwipeCard({ character, isFront, style, onTransitionEnd }: SwipeCardProps) {
+export function SwipeCard({ character, isFront, locked = false, style, onTransitionEnd }: SwipeCardProps) {
   const src = pickVariant(character.variants, character.profile_video_url)
 
   return (
@@ -27,7 +30,8 @@ export function SwipeCard({ character, isFront, style, onTransitionEnd }: SwipeC
       {src ? (
         <AutoPlayVideo
           src={src}
-          isPlaying={isFront}
+          // 잠긴 카드는 틀지 않는다 — 흐려도 움직임은 내용을 알린다.
+          isPlaying={isFront && !locked}
           loop
           muted
           poster={character.profile_photo_url}
@@ -41,6 +45,8 @@ export function SwipeCard({ character, isFront, style, onTransitionEnd }: SwipeC
         <div className="swipe-card__empty" />
       )}
       <div className="swipe-card__scrim" />
+      {/* 인증 버튼은 덱 overlay(정보 판)에 있다 — 카드 위 막은 안내까지만. */}
+      {locked && <AdultLockOverlay />}
     </div>
   )
 }

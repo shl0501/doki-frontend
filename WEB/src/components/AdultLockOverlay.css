@@ -1,0 +1,64 @@
+/* 흐림은 backdrop-filter 로 한다 — 미디어 엘리먼트를 건드리지 않아 어느 타일에나
+ * 그대로 얹을 수 있다. 부모가 position 기준 + overflow hidden 이어야 한다. */
+.adult-lock {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  background: rgba(10, 10, 14, 0.38);
+  backdrop-filter: blur(34px) saturate(0.85);
+  -webkit-backdrop-filter: blur(34px) saturate(0.85);
+  color: #fff;
+  text-align: center;
+}
+
+.adult-lock--compact {
+  gap: 0;
+  padding: 0;
+  /* 클릭은 밑의 타일 버튼이 받는다. */
+  pointer-events: none;
+}
+
+.adult-lock__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #e5484d;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  flex: none;
+}
+
+.adult-lock--compact .adult-lock__badge {
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+
+.adult-lock strong {
+  font-size: 14px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.4);
+}
+
+.adult-lock__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: #fff;
+  color: #14161a;
+  font-size: 13px;
+  font-weight: 700;
+}
