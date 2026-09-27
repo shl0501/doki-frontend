@@ -473,11 +473,13 @@ struct VideoCallView: View {
         .task {
             // 통화가 곧 미션이다. 시작을 서버에 남겨야 이번 판이 몇 단계에 도전하는지가
             // 정해지고, 끝날 때 그 단계까지 올릴 수 있다.
+            #if DEBUG
             if isConfessionSuccessDemo {
                 await prepareConfessionSuccessDemo()
-            } else {
-                await startCallSession()
+                return
             }
+            #endif
+            await startCallSession()
         }
         .sheet(isPresented: $showWardrobe) {
             WardrobeSheet(
