@@ -160,11 +160,6 @@ export default function LoginPage() {
           aria-hidden="true"
         />
         <div className="login__scrim" />
-        <div className="login__visual-copy">
-          <span>AI CHARACTER EXPERIENCE</span>
-          <h2>{t('화면 너머의 캐릭터와\n진짜 대화를 시작하세요.').split('\n').map((line, index) => <span key={line}>{index > 0 && <br />}{line}</span>)}</h2>
-          <p>{t('기억이 이어지는 대화부터 몰입감 있는 영상통화까지.')}</p>
-        </div>
       </div>
 
       <div className="login__content">
@@ -189,26 +184,29 @@ export default function LoginPage() {
 
           {googleProvider.isConfigured() ? (
             <div className={`login__google-provider is-${googleState}`}>
+              {/* 눈에 보이는 쪽은 카카오와 같은 리듬의 커스텀 캡슐이고, 실제 클릭은 위에
+                  투명하게 얹힌 GIS 공식 버튼(iframe)이 받는다 — 커스텀 버튼 + prompt() 는
+                  서드파티 쿠키 차단 환경에서 조용히 실패해서 공식 버튼을 버릴 수 없다. */}
+              <button
+                type="button"
+                className="login__google-visual"
+                disabled={googleState !== 'error' || busy}
+                onClick={() => setGoogleAttempt((attempt) => attempt + 1)}
+                aria-hidden={googleState === 'ready'}
+                tabIndex={googleState === 'ready' ? -1 : 0}
+              >
+                {googleState === 'loading' ? (
+                  <span className="login__provider-spinner" aria-hidden="true" />
+                ) : (
+                  <GoogleMark />
+                )}
+                <span>
+                  {googleState === 'error'
+                    ? t('Google 로그인 다시 불러오기')
+                    : t('Google로 계속하기')}
+                </span>
+              </button>
               <div className="login__google-slot" ref={googleSlot} />
-              {googleState !== 'ready' && (
-                <button
-                  type="button"
-                  className="login__google-fallback"
-                  disabled={googleState === 'loading' || busy}
-                  onClick={() => setGoogleAttempt((attempt) => attempt + 1)}
-                >
-                  {googleState === 'loading' ? (
-                    <span className="login__provider-spinner" aria-hidden="true" />
-                  ) : (
-                    <GoogleMark />
-                  )}
-                  <span>
-                    {googleState === 'loading'
-                      ? t('Google 로그인 불러오는 중...')
-                      : t('Google 로그인 다시 불러오기')}
-                  </span>
-                </button>
-              )}
             </div>
           ) : null}
 

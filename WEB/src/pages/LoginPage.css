@@ -9,10 +9,12 @@
   z-index: 0;
 }
 
+/* 영상은 자르지 않는다 — 비율이 안 맞는 화면에서는 검은 여백으로 감싸 중앙에 둔다. */
 .login__bg video {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
 }
 
 /* 영상은 정지 사진보다 시선을 끌어서 글씨가 묻힌다. 중간을 살짝 더 눌렀다(iOS 와 같은 stop). */
@@ -26,10 +28,6 @@
     rgba(0, 0, 0, 0.6) 66%,
     rgba(0, 0, 0, 0.94) 100%
   );
-}
-
-.login__visual-copy {
-  display: none;
 }
 
 /* 모바일에도 홈으로 돌아갈 길을 둔다. 기준 요소는 .login__content(position: relative). */
@@ -131,12 +129,11 @@
 }
 
 /*
- * GIS 가 그리는 버튼은 자체 스타일을 갖는다. 자리만 잡아 준다.
- *
- * iOS 는 흰 캡슐(h54) 커스텀 버튼이지만 웹은 공식 renderButton 을 써야 한다 —
- * 백엔드가 ID 토큰을 소비하고, 커스텀 버튼 + prompt() 는 서드파티 쿠키 차단
- * 환경에서 조용히 실패하며, 렌더된 버튼의 재스타일은 Google 브랜딩 약관 위반이다.
- * 폭을 카카오 캡슐과 맞추고 가운데 정렬해 시각 차이만 줄인다(transform 스케일 금지 —
+ * 웹은 공식 renderButton 을 써야 한다 — 백엔드가 ID 토큰을 소비하고, 커스텀 버튼 +
+ * prompt() 는 서드파티 쿠키 차단 환경에서 조용히 실패한다. 하지만 GIS 버튼은 iframe
+ * 이라 테두리를 못 지운다. 그래서 눈에 보이는 쪽은 카카오와 같은 테두리 없는 흰 캡슐
+ * (.login__google-visual)이고, GIS 버튼은 투명하게 그 위에 얹어 클릭만 받는다
+ * (opacity 0 은 GIS 가 렌더를 거부할 수 있어 0.001 — transform 스케일 금지,
  * iframe 히트테스트가 깨진다).
  */
 .login__google-provider {
@@ -145,55 +142,38 @@
   min-height: 44px;
 }
 
-.login__google-slot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
-  min-height: 44px;
-}
-
-/* GIS 버튼은 높이 40 고정이라 카카오 캡슐(54)과 어긋난다. 버튼 자체는 못 건드리니
- * 감싸는 provider 를 같은 흰색 캡슐로 만들어 그 안에 앉힌다 — 흰 위에 흰이라 이음새가 안 보인다. */
-.login__google-provider {
-  height: 54px;
-  border-radius: var(--r-pill);
-  background: #fff;
-  overflow: hidden;
-}
-
-.login__google-provider:not(.is-ready) .login__google-slot {
-  visibility: hidden;
-}
-
-.login__google-fallback {
-  position: absolute;
-  inset: 0;
+.login__google-visual {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
   width: 100%;
-  height: 100%;
-  border: 0;
+  height: 44px;
   border-radius: var(--r-pill);
   background: #fff;
-  color: #3c4043;
-  font-family: Roboto, Arial, sans-serif;
+  color: rgba(0, 0, 0, 0.8);
   font-size: 14px;
-  font-weight: 500;
-  transition:
-    background 0.16s ease-out,
-    opacity 0.16s ease-out;
+  font-weight: 600;
+  transition: opacity 0.16s ease-out;
 }
 
-.login__google-fallback:not(:disabled):hover {
-  background: #f8faff;
+.login__google-provider.is-loading .login__google-visual {
+  opacity: 0.7;
 }
 
-.login__google-fallback:disabled {
-  opacity: 0.82;
+.login__google-slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  opacity: 0.001;
+}
+
+.login__google-provider:not(.is-ready) .login__google-slot {
+  visibility: hidden;
 }
 
 .login__provider-spinner {
@@ -236,7 +216,7 @@
 }
 
 .login__social:focus-visible,
-.login__google-fallback:focus-visible,
+.login__google-visual:focus-visible,
 .login__guest:focus-visible,
 .login__home:focus-visible,
 .login__terms-links button:focus-visible {
@@ -355,128 +335,18 @@
   border-width: 3px;
 }
 
+/* 넓은 화면에서도 좌우 분할 없이, 중앙의 영상 위에 로그인 UI 를 그대로 얹는다. */
 @media (min-width: 1024px) {
   .login.app-canvas {
-    display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(440px, 0.65fr);
     width: 100%;
     max-width: none;
     margin: 0;
-    background: #0c0e12;
+    background: #000;
     box-shadow: none;
   }
 
-  .login__bg {
-    position: relative;
-    inset: auto;
-    min-width: 0;
-    overflow: hidden;
-  }
-
-  .login__bg video {
-    transform: scale(1.02);
-  }
-
-  .login__scrim {
-    background:
-      linear-gradient(to right, rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.48)),
-      linear-gradient(to top, rgba(0, 0, 0, 0.8), transparent 58%);
-  }
-
-  .login__visual-copy {
-    position: absolute;
-    left: clamp(42px, 5vw, 82px);
-    right: 48px;
-    bottom: clamp(48px, 7vh, 88px);
-    z-index: 1;
-    display: block;
-    color: #fff;
-  }
-
-  .login__visual-copy > span {
-    display: block;
-    margin-bottom: 16px;
-    color: rgba(255, 255, 255, 0.58);
-    font-size: 12px;
-    font-weight: 900;
-    letter-spacing: 0.16em;
-  }
-
-  .login__visual-copy h2 {
-    max-width: 650px;
-    font-size: clamp(34px, 3.2vw, 54px);
-    line-height: 1.18;
-    letter-spacing: -0.045em;
-    text-shadow: 0 6px 28px rgba(0, 0, 0, 0.35);
-  }
-
-  .login__visual-copy p {
-    margin-top: 18px;
-    color: rgba(255, 255, 255, 0.7);
-    font-size: 14px;
-  }
-
-  .login__content {
-    position: relative;
-    z-index: 1;
-    width: 100%;
-    max-width: 520px;
-    justify-self: center;
-    padding: 64px clamp(42px, 4vw, 68px) 34px;
-    background: #0c0e12;
-  }
-
-  .login__content > .spacer {
-    display: none;
-  }
-
   .login__home {
-    position: absolute;
-    top: 28px;
-    left: clamp(42px, 4vw, 68px);
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    min-height: 40px;
-    color: rgba(255, 255, 255, 0.55);
-    font-size: 12px;
-    font-weight: 700;
-  }
-
-  .login__home:hover {
-    color: #fff;
-  }
-
-  .login__brand {
-    width: 100%;
-    margin-bottom: 42px;
-    text-align: left;
-  }
-
-  .login__brand h1 {
-    font-size: 34px;
-  }
-
-  .login__brand p {
-    font-size: 15px;
-    color: rgba(255, 255, 255, 0.68);
-  }
-
-  .login__buttons {
-    max-width: none;
-    padding: 0;
-  }
-
-  .login__guest {
-    margin-top: 12px;
-    padding: 0;
-  }
-
-  .login__terms {
-    align-items: flex-start;
-    width: 100%;
-    padding: 0;
-    text-align: left;
+    left: 24px;
   }
 
   .login__alert-root,
