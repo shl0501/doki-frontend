@@ -131,7 +131,10 @@ export const googleProvider: SocialProvider & {
       shape: 'pill',
       text: 'continue_with',
       locale: 'ko',
-      width: Math.round(container.getBoundingClientRect().width) || 320,
+      // 로고를 라벨 옆에 붙여 카카오 버튼(아이콘+라벨 가운데 묶음)과 같은 구도로 만든다.
+      logo_alignment: 'center',
+      // GIS 는 400 을 넘는 width 를 무시한다 — 넘겨 봐야 캡슐과 폭이 어긋난다.
+      width: Math.min(400, Math.round(container.getBoundingClientRect().width) || 320),
     })
 
     return () => {

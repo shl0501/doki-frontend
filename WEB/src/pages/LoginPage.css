@@ -69,6 +69,8 @@
   flex-direction: column;
   gap: 12px;
   width: 100%;
+  /* GIS 버튼은 폭 400 이 상한이다. 열 자체를 400 에 맞춰 두 버튼의 폭을 같게 만든다. */
+  max-width: 448px;
   padding: 0 24px;
 }
 
@@ -90,6 +92,10 @@
   color: rgba(0, 0, 0, 0.85);
 }
 
+.login__kakao-symbol {
+  flex: none;
+}
+
 .login__social:disabled {
   opacity: 0.6;
 }
@@ -106,8 +112,20 @@
 .login__google-slot {
   display: flex;
   justify-content: center;
+  align-items: center;
   width: 100%;
   min-height: 44px;
+}
+
+/* GIS 버튼은 높이 40 고정이라 카카오 캡슐(54)과 어긋난다. 버튼 자체는 못 건드리니
+ * 슬롯을 같은 흰색 캡슐로 만들어 그 안에 앉힌다 — 흰 위에 흰이라 이음새가 안 보인다.
+ * 스크립트를 못 받아 비어 있을 때는 캡슐도 그리지 않는다. */
+.login__google-slot:not(:empty) {
+  height: 54px;
+  min-height: 0;
+  border-radius: var(--r-pill);
+  background: #fff;
+  overflow: hidden;
 }
 
 .login__notice {
@@ -117,14 +135,22 @@
   color: rgba(255, 255, 255, 0.6);
 }
 
+/* 버튼이 아니라 문장으로 둔다 — 소셜 버튼 두 개 아래에 상자가 하나 더 서면
+ * 시선이 갈라진다. 터치 크기(44)는 높이로 확보한다. */
 .login__guest {
-  width: 100%;
+  width: auto;
   height: 44px;
   margin-top: 6px;
   padding: 0 24px;
   font-size: 14px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.75);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.login__guest:hover {
+  color: #fff;
 }
 
 .login__terms {
@@ -350,21 +376,8 @@
   }
 
   .login__guest {
-    height: 52px;
     margin-top: 12px;
     padding: 0;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: var(--r-pill);
-    background: rgba(255, 255, 255, 0.07);
-    color: rgba(255, 255, 255, 0.88);
-    transition:
-      background 0.18s ease-out,
-      border-color 0.18s ease-out;
-  }
-
-  .login__guest:hover {
-    border-color: rgba(255, 255, 255, 0.34);
-    background: rgba(255, 255, 255, 0.12);
   }
 
   .login__terms {

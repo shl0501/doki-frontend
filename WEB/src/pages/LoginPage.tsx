@@ -158,7 +158,13 @@ export default function LoginPage() {
         <div className="login__buttons">
           {kakaoProvider.isConfigured() && (
             <button type="button" className="login__social login__social--kakao" onClick={onKakao} disabled={busy}>
-              <Icon name="chat_bubble" size={17} filled />
+              {/* 카카오 공식 심볼(말풍선). 머티리얼 chat_bubble 은 카카오 버튼 규격이 아니다. */}
+              <svg className="login__kakao-symbol" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M12 3C6.48 3 2 6.54 2 10.9c0 2.8 1.86 5.26 4.66 6.65l-.95 3.5c-.08.3.26.55.53.38l4.14-2.74c.53.05 1.07.08 1.62.08 5.52 0 10-3.54 10-7.87S17.52 3 12 3z"
+                />
+              </svg>
               <span>{t('카카오로 계속하기')}</span>
             </button>
           )}
