@@ -31,8 +31,8 @@ android {
         applicationId 'com.dokilabs.android'
         minSdk 26
         targetSdk 36
-        versionCode 4
-        versionName '1.0.3'
+        versionCode 5
+        versionName '1.0.4'
 
         // 아래 세 주소는 **개발 기본값**이다. 10.0.2.2 는 에뮬레이터에서 호스트의 127.0.0.1 로
         // 가는 주소라 실기기에서는 어디에도 닿지 않는다. 릴리스는 buildTypes.release 가 덮는다.
