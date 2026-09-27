@@ -195,6 +195,53 @@ class DokiRepository(
         }
     }
 
+    suspend fun refreshMemberData(previous: DokiHomeData): DokiHomeData = withContext(Dispatchers.IO) {
+        val following = runApi("following", ::fetchFollowing) ?: previous.following
+        val liked = runApi("liked shorts", ::fetchLikedShorts) ?: previous.likedShorts
+        val calls = runApi("conversations") { fetchConversations(previous.characters) } ?: previous.chatRows
+        val followingIds = following.map { it.id }.toSet()
+        val likedIds = liked.map { it.id }.toSet()
+        previous.copy(
+            characters = previous.characters.map { it.copy(isFollowing = it.id in followingIds) },
+            following = following,
+            chatRows = calls,
+            likedShorts = liked,
+            likedGallery = runApi("liked gallery", ::fetchLikedGallery) ?: previous.likedGallery,
+            shorts = previous.shorts.map { it.copy(liked = it.id in likedIds) },
+        )
+    }
+
+    suspend fun setGalleryLiked(id: Int, liked: Boolean): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            ensureGuestSession()
+            if (liked) client.post("/api/v1/gallery/$id/like") else client.delete("/api/v1/gallery/$id/like")
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Likes responses contain thumbnails only. Resolve playable media without touching feed cursors. */
+    suspend fun resolveLikedShort(item: LikedShort): ShortItem? = withContext(Dispatchers.IO) {
+        var cursor: String? = null
+        val visited = mutableSetOf<String>()
+        do {
+            val page = JSONObject(client.get(DokiEndpoints.SHORTS,
+                mapOf("limit" to "50", "character_id" to item.characterId, "cursor" to cursor)))
+            val rows = page.optJSONArray("shorts").orEmpty()
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                if (row.optInt("id") == item.id) return@withContext ShortItem(
+                    id = item.id, character = row.toCharacter(i), caption = item.caption,
+                    sound = "", likes = row.optInt("like_count"), comments = 0,
+                    videoUrl = row.bestVariantUrl() ?: row.optStringOrNull("video_url"),
+                    thumbnailUrl = row.optStringOrNull("thumbnail_url"), liked = true,
+                    isPhoto = row.optStringOrNull("media_type") == "image",
+                )
+            }
+            cursor = page.optStringOrNull("next_cursor")
+        } while (cursor != null && visited.add(cursor))
+        null
+    }
+
     suspend fun setShortLiked(shortId: Int, liked: Boolean): Boolean = withContext(Dispatchers.IO) {
         ensureGuestSession()
         runCatching {

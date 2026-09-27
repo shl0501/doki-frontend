@@ -108,7 +108,7 @@ struct StageIntroPanelsView: View {
         withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
             shown = min(shown + 1, known.count)
         }
-        scrollToBottom(proxy)
+        DispatchQueue.main.async { scrollToBottom(proxy) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { locked = false }
     }
 

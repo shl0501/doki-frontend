@@ -12,6 +12,8 @@ struct LikedMediaViewer: View {
         let full: URL?
         let isVideo: Bool
         let title: String?
+        var shortID: Int? = nil
+        var characterID: Int? = nil
         var id: String { (full ?? url)?.absoluteString ?? UUID().uuidString }
     }
 
@@ -22,6 +24,9 @@ struct LikedMediaViewer: View {
     @State private var currentIndex = 0
     @State private var muted = false
     @State private var pausedByTap = false
+    @State private var resolved: [Int: ShortItem] = [:]
+    @State private var failed: Set<Int> = []
+    @State private var retry = 0
 
     var body: some View {
         ZStack {
@@ -69,11 +74,42 @@ struct LikedMediaViewer: View {
             .padding(.top, 60)
         }
         .preferredColorScheme(.dark)
+        .task(id: "\(currentIndex)-\(retry)") {
+            guard items.indices.contains(currentIndex) else { return }
+            let item = items[currentIndex]
+            guard let id = item.shortID, resolved[id] == nil else { return }
+            do {
+                var cursor: String?
+                var visited: Set<String> = []
+                repeat {
+                    try Task.checkCancellation()
+                    let page = try await ShortsAPI.fetch(limit: 50, cursor: cursor, characterID: item.characterID)
+                    if let match = page.shorts.first(where: { $0.id == id }) {
+                        resolved[id] = ShortItem(feed: match)
+                        failed.remove(id)
+                        return
+                    }
+                    cursor = page.nextCursor
+                } while cursor != nil && visited.insert(cursor!).inserted
+                failed.insert(id)
+            } catch is CancellationError { return }
+            catch { failed.insert(id) }
+        }
     }
 
     private func page(_ item: Item, isCurrent: Bool) -> some View {
-        ZStack {
-            if item.isVideo, let url = item.full ?? item.url {
+        let media = item.shortID.flatMap { resolved[$0] }
+        let full = item.shortID == nil ? item.full ?? item.url : media?.videoURL
+        let isVideo = media.map { !$0.isPhoto } ?? item.isVideo
+        return ZStack {
+            if let id = item.shortID, media == nil {
+                if failed.contains(id) {
+                    VStack(spacing: 16) {
+                        Text("미디어를 불러오지 못했어요").foregroundStyle(.white)
+                        Button("다시 시도") { failed.remove(id); retry += 1 }
+                    }
+                } else { ProgressView().tint(.white) }
+            } else if isVideo, let url = full {
                 RemoteVideoPlayerView(
                     videoURL: url,
                     isPlaying: isCurrent,
@@ -81,7 +117,7 @@ struct LikedMediaViewer: View {
                     isMuted: muted
                 )
             } else {
-                CachedAsyncImage(url: item.full ?? item.url) { image in
+                CachedAsyncImage(url: full) { image in
                     image.resizable().scaledToFit()
                 } placeholder: {
                     ProgressView().tint(.white)

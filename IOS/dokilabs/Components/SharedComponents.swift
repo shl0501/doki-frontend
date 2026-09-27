@@ -346,7 +346,7 @@ struct CustomBottomBar: View {
                                     in: RoundedRectangle(cornerRadius: 11)
                                 )
 
-                            Text(tab.title)
+                            Text(LocalizedStringKey(tab.title))
                                 .font(.app(11, weight: .semibold))
                                 .multilineTextAlignment(.center)
                                 .foregroundStyle(activeTab == tab ? tabAccent(for: tab) : AppTheme.secondaryText)

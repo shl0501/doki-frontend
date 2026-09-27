@@ -218,3 +218,65 @@
 "불법 정보 또는 위험한 내용" = "Illegal or dangerous content";
 "개인정보 또는 권리 침해" = "Privacy or rights violation";
 "기타" = "Other";
+
+"캐릭터 둘러보기" = "Explore characters";
+"캐릭터 검색" = "Search characters";
+"검색 결과가 없어요" = "No results";
+"관심 등록을 변경하지 못했어요" = "Could not update following";
+"연결을 확인하고 다시 시도해 주세요." = "Check your connection and try again.";
+"좋아요를 변경하지 못했어요" = "Could not update your like";
+"미디어를 불러오지 못했어요" = "Could not load media";
+"숏츠 둘러보기" = "Explore shorts";
+"진행 중인 도전은 여기서 끝나요. 다시 도전하면 새 대화를 시작해요." = "This attempt will end. Trying again starts a new conversation.";
+
+"스킵하고 바로 시작" = "Skip and start";
+
+"새로운 이야기가 열려요" = "A new story awaits";
+
+"우리 이야기가 시작돼요" = "Our story begins";
+
+"뒤로가기" = "Back";
+
+"마이크를 사용할까요?" = "Use your microphone?";
+
+"설정으로 이동" = "Open Settings";
+
+"마이크 없이 시작" = "Start without microphone";
+
+"음성으로 대화하려면 설정에서 마이크 접근을 허용해 주세요. 마이크 없이 텍스트로도 통화할 수 있어요." = "Allow microphone access in Settings to speak. You can also start with text.";
+
+"마이크 접근이 꺼져 있어요" = "Microphone access is off";
+
+"설정에서 마이크 접근을 허용하면 음성으로 대화할 수 있어요." = "Allow microphone access in Settings to speak.";
+
+"답장 생각 중…" = "Thinking of replies…";
+
+"추천 답장" = "Suggested replies";
+
+"추천 답장 닫기" = "Close suggested replies";
+
+"다시 추천받기" = "Try suggestions again";
+
+"선택 후 수정해서 보낼 수 있어요" = "Choose a reply, edit it, then send.";
+
+"우리의 첫날" = "OUR FIRST DAY";
+
+"오늘부터,\n우리." = "From today,\nus.";
+
+"여자친구가 되었어요.\n서로의 하루에 조금 더 가까이." = "Now we are together.\nA little closer, every day.";
+
+"언제든 통화" = "Call anytime";
+
+"더 편하게, 더 가까이" = "More at ease. More connected.";
+
+"특별한 순간" = "Special moments";
+
+"통화 속 새로운 모습" = "A new side during calls";
+
+"아침 인사" = "Morning hello";
+
+"모닝콜로 시작하는 하루" = "Start the day with a wake-up call";
+
+"둘만의 영상" = "Just for us";
+
+"우리 사이에만 열린 장면" = "Moments only we share";

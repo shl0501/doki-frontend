@@ -12,7 +12,11 @@ import kotlinx.coroutines.SupervisorJob
  * 카카오 SDK 는 화면보다 먼저 준비돼 있어야 한다. 로그인 버튼을 누른 뒤에 초기화하면
  * 첫 시도만 실패하는, 재현하기 어려운 버그가 된다.
  */
-class DokiApplication : Application() {
+class DokiApplication : Application(), coil.ImageLoaderFactory {
+    override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        .components { add(coil.decode.VideoFrameDecoder.Factory()) }
+        .build()
+
     /** Activity 재생성 뒤에도 설정 동기화 같은 짧은 백그라운드 작업을 끝낸다. */
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

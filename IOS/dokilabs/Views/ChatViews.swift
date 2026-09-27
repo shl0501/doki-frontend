@@ -31,6 +31,7 @@ extension ConversationRow {
 }
 
 struct ChatListView: View {
+    var onExplore: () -> Void = {}
     let onFollowing: () -> Void
     let onRoom: (Character) -> Void
     let onVideoCall: (Character) -> Void
@@ -181,11 +182,12 @@ struct ChatListView: View {
     }
 
     private func tabEmptyState(_ message: String) -> some View {
-        Text(message)
-            .font(.app(12))
-            .foregroundStyle(AppTheme.secondaryText.opacity(0.8))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 36)
+        VStack(spacing: 12) {
+            Text(message).font(.app(12)).foregroundStyle(AppTheme.secondaryText.opacity(0.8))
+            Button("캐릭터 둘러보기", action: onExplore)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 36)
     }
 
     private func rowGroup(_ group: [ConversationRow]) -> some View {
@@ -274,6 +276,7 @@ struct ChatListView: View {
             Text(loadError ?? "아직 대화한 캐릭터가 없어요")
                 .font(.app(13, weight: .semibold))
                 .foregroundStyle(AppTheme.secondaryText)
+            Button("캐릭터 둘러보기", action: onExplore)
             Text("탐색에서 마음에 드는 캐릭터와 먼저 이야기해보세요")
                 .font(.app(12))
                 .foregroundStyle(AppTheme.secondaryText.opacity(0.7))
@@ -376,92 +379,61 @@ struct ChatListView: View {
 
 struct FollowingListView: View {
     let onBack: () -> Void
-
-    @State private var rows: [FollowAPI.Row] = []
+    let onProfile: (Character) -> Void
+    let onExplore: () -> Void
+    @State private var rows: [InterestedCharacter] = []
     @State private var loaded = false
+    @State private var query = ""
+
+    private var filtered: [InterestedCharacter] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return term.isEmpty ? rows : rows.filter { $0.name.localizedCaseInsensitiveContains(term) }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                HStack(spacing: 12) {
-                    BackCircleButton(action: onBack)
-                    Text("모든 followers")
-                        .font(.app(18, weight: .bold))
-                        .foregroundStyle(AppTheme.primaryText)
-                }
+            HStack(spacing: 12) {
+                BackCircleButton(action: onBack)
+                Text("관심있는 캐릭터").font(.app(18, weight: .bold))
                 Spacer()
-                Text("검색")
-                    .font(.app(12, weight: .semibold))
-                    .foregroundStyle(AppTheme.primaryText)
-                    .padding(.horizontal, 16)
-                    .frame(height: 36)
-                    .background(AppTheme.mutedFill, in: RoundedRectangle(cornerRadius: 10))
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 12)
-            .background(AppTheme.surface)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(AppTheme.border).frame(height: 1)
-            }
-
+            .padding(20)
+            TextField("캐릭터 검색", text: $query)
+                .textFieldStyle(.roundedBorder)
+                .submitLabel(.search)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
             ScrollView {
                 LazyVStack(spacing: 10) {
-                    if rows.isEmpty {
-                        Text(loaded ? "아직 팔로우한 캐릭터가 없어요" : "불러오는 중…")
-                            .font(.app(13))
-                            .foregroundStyle(AppTheme.secondaryText)
-                            .padding(.top, 60)
-                    }
-                    ForEach(rows, id: \.id) { row in
-                        HStack(spacing: 12) {
-                            CachedAsyncImage(url: row.profilePhotoURL.flatMap(URL.init(string:))) { image in
-                                image.resizable().scaledToFill()
-                            } placeholder: {
-                                Color.black
-                            }
-                            .frame(width: 40, height: 40)
-                            .clipShape(Circle())
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(row.name ?? "")
-                                    .font(.app(13, weight: .semibold))
-                                    .foregroundStyle(AppTheme.primaryText)
-                                Text(row.description ?? "")
-                                    .font(.app(12))
-                                    .foregroundStyle(AppTheme.secondaryText)
-                                    .lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Text("캐릭터 정보")
-                                .font(.app(12, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 12)
-                                .frame(height: 30)
-                                .background(AppTheme.primaryText, in: Capsule())
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(height: 70)
-                        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1)
+                    if !loaded { ProgressView().padding(.top, 40) }
+                    else if filtered.isEmpty {
+                        Text(query.isEmpty ? "아직 관심있는 캐릭터가 없어요" : "검색 결과가 없어요")
+                            .foregroundStyle(AppTheme.secondaryText).padding(.top, 40)
+                        if query.isEmpty {
+                            Button("캐릭터 둘러보기", action: onExplore).padding()
                         }
                     }
-                }
-                .padding(16)
+                    ForEach(filtered) { row in
+                        Button { onProfile(row.asCharacter) } label: {
+                            HStack(spacing: 12) {
+                                RemoteCharacterImage(character: row.asCharacter, url: row.photoURL, isCircle: true)
+                                    .frame(width: 44, height: 44)
+                                Text(row.name).font(.app(14, weight: .semibold))
+                                Spacer()
+                                Text("캐릭터 정보").font(.app(12, weight: .semibold))
+                                    .foregroundStyle(.white).padding(10)
+                                    .background(AppTheme.primaryText, in: Capsule())
+                            }
+                            .foregroundStyle(AppTheme.primaryText)
+                            .padding(16)
+                            .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(16)
             }
         }
         .background(AppTheme.background)
-        .task {
-            do {
-                rows = try await FollowAPI.following()
-            } catch {
-                AppTrace.record(error, context: "팔로우 목록")
-                rows = []
-            }
-            loaded = true
-        }
+        .task { rows = await InterestedCharacter.loadAll(); loaded = true }
     }
 }
 

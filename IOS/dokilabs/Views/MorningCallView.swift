@@ -6,6 +6,7 @@ import SwiftUI
 /// MY 탭 높이는 그대로고, 바로 아래 '내 여자친구' 줄과 같은 얼굴이 두 번 나오지도 않는다.
 struct MorningCallView: View {
     let onBack: () -> Void
+    var onExplore: () -> Void = {}
 
     @ObservedObject private var morningCalls = MorningCallStore.shared
     @State private var girlfriends: [InterestedCharacter] = []
@@ -27,6 +28,7 @@ struct MorningCallView: View {
 
                     if girlfriends.isEmpty {
                         emptyState
+                        if isLoaded { Button("캐릭터 둘러보기", action: onExplore) }
                     } else {
                         list
                     }
@@ -89,7 +91,7 @@ struct MorningCallView: View {
                 Text("아침마다 여자친구가 깨워줘요")
                     .font(.app(15, weight: .bold))
                     .foregroundStyle(.white)
-                Text("캐릭터마다 따로 신청해요 · \(MorningCall.priceLabel)")
+                Text(AppConfig.paymentsEnabled ? "캐릭터마다 따로 신청해요 · \(MorningCall.priceLabel)" : "캐릭터마다 따로 신청해요")
                     .font(.app(12))
                     .foregroundStyle(.white.opacity(0.85))
             }

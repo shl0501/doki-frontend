@@ -17,15 +17,17 @@ private struct StageClearCelebration: View {
 
     var body: some View {
         ZStack {
+            RadialGradient(colors: [AppTheme.romancePink.opacity(0.38), .black.opacity(0.12), .clear], center: .center, startRadius: 20, endRadius: 340)
+                .allowsHitTesting(false)
             Circle()
                 .stroke(.white.opacity(0.88), lineWidth: 2)
-                .frame(width: 178, height: 178)
+                .frame(width: 280, height: 280)
                 .scaleEffect(active ? 1.45 : 0.2)
                 .opacity(active ? 0 : 1)
 
             Circle()
                 .stroke(AppTheme.romancePink.opacity(0.9), lineWidth: 3)
-                .frame(width: 136, height: 136)
+                .frame(width: 220, height: 220)
                 .scaleEffect(active ? 1.38 : 0.25)
                 .opacity(active ? 0 : 1)
 
@@ -33,24 +35,24 @@ private struct StageClearCelebration: View {
 
             VStack(spacing: 3) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 12, weight: .black))
+                    .font(.system(size: 18, weight: .black))
                     .foregroundStyle(.white.opacity(0.82))
 
                 Image(systemName: "checkmark")
-                    .font(.system(size: 22, weight: .black))
+                    .font(.system(size: 32, weight: .black))
                     .foregroundStyle(AppTheme.romancePink)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 52, height: 52)
                     .background(.white, in: Circle())
 
                 Text("STAGE \(stageIndex)")
-                    .font(.app(11, weight: .black))
+                    .font(.app(14, weight: .black))
                     .tracking(1.6)
 
                 Text("CLEAR!")
-                    .font(.app(28, weight: .black))
+                    .font(.app(40, weight: .black))
             }
             .foregroundStyle(.white)
-            .frame(width: 154, height: 154)
+            .frame(width: 224, height: 224)
             .background(
                 LinearGradient(
                     colors: [Color(red: 1, green: 0.42, blue: 0.67), AppTheme.romancePink, Color(red: 0.78, green: 0.12, blue: 0.37)],
@@ -71,7 +73,7 @@ private struct StageClearCelebration: View {
                 active = true
             }
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(650))
+                try? await Task.sleep(for: .milliseconds(1000))
                 withAnimation(.easeOut(duration: 0.3)) { particlesFaded = true }
             }
         }
@@ -88,15 +90,17 @@ private struct StageUnlockCelebration: View {
 
     var body: some View {
         ZStack {
+            RadialGradient(colors: [AppTheme.romancePink.opacity(0.38), .black.opacity(0.12), .clear], center: .center, startRadius: 20, endRadius: 340)
+                .allowsHitTesting(false)
             Circle()
                 .fill(.white.opacity(active ? 0 : 0.9))
-                .frame(width: 54, height: 54)
+                .frame(width: 90, height: 90)
                 .scaleEffect(active ? 4.2 : 0.2)
                 .opacity(active ? 0 : 1)
 
             Circle()
                 .stroke(AppTheme.romancePink, lineWidth: 4)
-                .frame(width: 76, height: 76)
+                .frame(width: 130, height: 130)
                 .scaleEffect(active ? 2.8 : 0.2)
                 .opacity(active ? 0 : 1)
 
@@ -104,19 +108,19 @@ private struct StageUnlockCelebration: View {
 
             VStack(spacing: 5) {
                 Image(systemName: "lock.open.fill")
-                    .font(.system(size: 28, weight: .black))
+                    .font(.system(size: 48, weight: .black))
                     .symbolEffect(.bounce, value: active)
 
                 Text("STAGE \(stageIndex)")
-                    .font(.app(11, weight: .black))
+                    .font(.app(14, weight: .black))
                     .tracking(1.6)
 
                 Text("UNLOCK")
-                    .font(.app(24, weight: .black))
+                    .font(.app(36, weight: .black))
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 24)
-            .frame(height: 128)
+            .frame(width: 240, height: 190)
             .background(.black.opacity(0.68), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -131,7 +135,7 @@ private struct StageUnlockCelebration: View {
                 active = true
             }
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(560))
+                try? await Task.sleep(for: .milliseconds(1000))
                 withAnimation(.easeOut(duration: 0.28)) { particlesFaded = true }
             }
         }
@@ -145,9 +149,9 @@ private struct StageBurstParticles: View {
 
     var body: some View {
         ZStack {
-            ForEach(0..<12, id: \.self) { index in
-                let angle = Double(index) / 12 * Double.pi * 2
-                let radius = CGFloat(96 + (index % 3) * 13)
+            ForEach(0..<24, id: \.self) { index in
+                let angle = Double(index) / 24 * Double.pi * 2
+                let radius = CGFloat(155 + (index % 3) * 20)
                 let x = expanded ? CGFloat(cos(angle)) * radius : 0
                 let y = expanded ? CGFloat(sin(angle)) * radius : 0
 
@@ -378,7 +382,7 @@ struct CallStagePickerView: View {
             // 일회성 전달값을 소비한다.
             if unlockTransition != nil { onUnlockAnimationFinished() }
         }
-        .sheet(item: $storyStage) { stage in
+        .fullScreenCover(item: $storyStage) { stage in
             CallStorylineSheet(
                 character: character,
                 stage: stage,
@@ -394,8 +398,6 @@ struct CallStagePickerView: View {
                     onStart(stage)
                 }
             )
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
             // 카드가 이어진 것처럼 보여야 해서 시트도 카드와 같은 어두운 톤으로 고정한다.
             .preferredColorScheme(.dark)
         }
@@ -1038,7 +1040,7 @@ struct CallStagePickerView: View {
                 unlockPhase = .clearing
             }
 
-            try await Task.sleep(for: .milliseconds(1_380))
+            try await Task.sleep(for: .milliseconds(1_650))
 
             withAnimation(.spring(response: 0.86, dampingFraction: 0.88)) {
                 unlockPhase = .sliding
@@ -1051,7 +1053,7 @@ struct CallStagePickerView: View {
                 unlockPhase = .unlocking
             }
 
-            try await Task.sleep(for: .milliseconds(900))
+            try await Task.sleep(for: .milliseconds(1_400))
             withAnimation(.spring(response: 0.56, dampingFraction: 0.84)) {
                 unlockPhase = .revealed
             }

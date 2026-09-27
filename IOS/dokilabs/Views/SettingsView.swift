@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AuthManager.self) private var authManager
 
+    var onExplore: () -> Void = {}
     let onViewAllFollowing: () -> Void
     let onViewAllShorts: () -> Void
     let onPlayShort: (Int) -> Void
@@ -177,7 +178,7 @@ struct SettingsView: View {
 
             Spacer(minLength: 8)
 
-            creditChip
+            if AppConfig.paymentsEnabled { creditChip }
 
             Button(action: onOpenAppSettings) {
                 Image(systemName: "gearshape")
@@ -345,7 +346,7 @@ struct SettingsView: View {
 
             Spacer(minLength: 8)
 
-            Text(MorningCall.priceLabel)
+            Text(AppConfig.paymentsEnabled ? MorningCall.priceLabel : "모닝콜")
                 .font(.app(13, weight: .bold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
@@ -391,6 +392,7 @@ struct SettingsView: View {
                     .font(.app(12))
                     .foregroundStyle(AppTheme.secondaryText.opacity(0.8))
                     .padding(.vertical, 10)
+                Button("캐릭터 둘러보기", action: onExplore)
             } else {
                 characterRow(others, tint: AppTheme.secondaryText)
             }
@@ -450,6 +452,7 @@ struct SettingsView: View {
 
             if likedShorts.isEmpty {
                 emptyLine("아직 좋아요한 숏츠가 없어요")
+                Button("숏츠 둘러보기", action: onViewAllShorts)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
@@ -471,7 +474,7 @@ struct SettingsView: View {
         )) {
             LikedMediaViewer(
                 items: likedShorts.map {
-                    .init(url: $0.thumb, full: $0.thumb, isVideo: true, title: $0.characterName)
+                    .init(url: $0.thumb, full: nil, isVideo: true, title: $0.characterName, shortID: $0.id, characterID: $0.characterID)
                 },
                 startIndex: shortsViewerIndex ?? 0,
                 onClose: { shortsViewerIndex = nil }
@@ -490,6 +493,7 @@ struct SettingsView: View {
 
             if likedGallery.isEmpty {
                 emptyLine("아직 좋아요한 게시물이 없어요")
+                Button("캐릭터 둘러보기", action: onExplore)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {

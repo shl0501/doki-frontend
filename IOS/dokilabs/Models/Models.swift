@@ -143,6 +143,7 @@ struct ShortItem: Identifiable {
     /// 영상이 아니라 사진인지. 사진 게시글도 쇼츠로 나오는데, 그걸 영상 재생기에
     /// 넣으면 검은 화면만 뜬다. 이 값이 참이면 화면이 그림 한 장을 그린다.
     var isPhoto: Bool = false
+    var isLiked: Bool = false
     /// 원본 가로/세로 비. 목록을 원본 비율대로 놓는 데 쓴다.
     /// 서버가 크기를 모르면 nil 이고, 그때는 화면이 세로 기본값으로 자리를 잡는다.
     var aspectRatio: Double? = nil
@@ -164,7 +165,8 @@ struct ShortItem: Identifiable {
         photoURL: URL? = nil,
         createdAt: Date? = nil,
         isPhoto: Bool = false,
-        aspectRatio: Double? = nil
+        aspectRatio: Double? = nil,
+        isLiked: Bool = false
     ) {
         self.id = id
         self.characterName = characterName
@@ -182,6 +184,7 @@ struct ShortItem: Identifiable {
         self.photoURL = photoURL
         self.createdAt = createdAt
         self.isPhoto = isPhoto
+        self.isLiked = isLiked
         self.aspectRatio = aspectRatio
     }
 
@@ -256,6 +259,7 @@ struct ShortItem: Identifiable {
                 return Double(w) / Double(h)
             }()
         )
+        self.isLiked = feed.liked
     }
 }
 

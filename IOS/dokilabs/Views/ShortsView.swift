@@ -261,6 +261,10 @@ struct ShortsPlayerView: View {
     /// 게스트가 볼 만큼 봤다. 재생기 위를 덮는다.
     @State private var guestWall = false
     @State private var likedIDs: Set<Int> = []
+    @State private var savingLikeIDs: Set<Int> = []
+    @State private var likeError = false
+    @State private var previewCharacter: Character?
+    @State private var previewChat = false
     @State private var activeItemID: Int?
     @State private var isMuted = false
     /// 현재 편 전체 다운로드와 그 뒤 다섯 편의 순차 선다운로드.
@@ -310,12 +314,12 @@ struct ShortsPlayerView: View {
                             ShortPageView(
                                 item: page.item,
                                 localVideoURL: preparedVideoURL(for: page.item),
-                                isActive: activeItemID == page.uid,
+                                isActive: activeItemID == page.uid && previewCharacter == nil,
                                 isLiked: likedIDs.contains(page.item.id),
                                 isMuted: isMuted,
                                 onLike: { toggleLike(page.item.id) },
                                 onToggleMute: { isMuted.toggle() },
-                                onProfile: { onProfile(page.item.character) },
+                                onProfile: { previewCharacter = page.item.character },
                                 onVideoCall: { onVideoCall(page.item.character) },
                                 onBlocked: {
                                     // 서버 목록이 이미 걸러 주므로 새로 받기만 하면 사라진다.
@@ -348,10 +352,29 @@ struct ShortsPlayerView: View {
         .ignoresSafeArea()
         .task {
             await feed.load()
+            likedIDs = Set(feed.items.filter(\.isLiked).map(\.id))
             // 목록에서 누른 항목이 없거나(설정에서 바로 들어옴) 서버 목록에 없으면 첫 편부터.
             // 첫 바퀴의 uid 는 item.id 와 같다.
             let wanted = startItemID.flatMap { id in items.first { $0.id == id }?.id }
-            activeItemID = wanted ?? pages.first?.uid
+            if activeItemID == nil { activeItemID = wanted ?? pages.first?.uid }
+        }
+        .onChange(of: feed.items.map { "\($0.id):\($0.isLiked)" }) { _, _ in
+            likedIDs = Set(feed.items.filter(\.isLiked).map(\.id))
+        }
+        .fullScreenCover(item: $previewCharacter, onDismiss: { previewChat = false }) { character in
+            if previewChat {
+                ChatRoomView(character: character, onBack: { previewChat = false },
+                    onVideoCall: { previewCharacter = nil; onVideoCall(character) })
+            } else {
+                ProfileView(character: character,
+                    onBack: { previewCharacter = nil },
+                    onChat: { previewChat = true },
+                    onVideoCall: { previewCharacter = nil; onVideoCall(character) },
+                    onProfile: { previewCharacter = $0 })
+            }
+        }
+        .alert("좋아요를 변경하지 못했어요", isPresented: $likeError) {
+            Button("확인", role: .cancel) {}
         }
         .onChange(of: activeItemID) { _, id in
             Task { await extendFeedIfNearEnd(at: id) }
@@ -572,12 +595,16 @@ struct ShortsPlayerView: View {
     /// 화면을 먼저 바꾸고 서버에 보낸다. 실패하면 되돌린다.
     /// 목업 항목(서버에 없는 것)은 서버 호출 없이 화면 상태만 바꾼다.
     private func toggleLike(_ id: Int) {
+        guard !savingLikeIDs.contains(id) else { return }
+        savingLikeIDs.insert(id)
         let willLike = !likedIDs.contains(id)
         if willLike { likedIDs.insert(id) } else { likedIDs.remove(id) }
 
-        guard feed.isLoaded else { return }
+        guard feed.isLoaded else { savingLikeIDs.remove(id); return }
         Task {
+            defer { savingLikeIDs.remove(id) }
             let ok = await ShortsAPI.setLiked(shortsID: id, liked: willLike)
+            if ok { feed.setLiked(id, liked: willLike) } else { likeError = true }
             if !ok {
                 await MainActor.run {
                     if willLike { likedIDs.remove(id) } else { likedIDs.insert(id) }

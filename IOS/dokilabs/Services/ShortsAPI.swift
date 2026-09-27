@@ -178,6 +178,11 @@ final class ShortsStore: ObservableObject {
         isLoaded = true
     }
 
+    func setLiked(_ id: Int, liked: Bool) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].isLiked = liked
+    }
+
     /// 목록 끝이 보이면 다음 장을 받는다.
     func loadMore() async {
         guard !loading, hasMore, nextCursor != nil else { return }

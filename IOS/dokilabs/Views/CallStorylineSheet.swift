@@ -26,6 +26,7 @@ struct CallStorylineSheet: View {
     var stageVideo: URL? = nil
     let onStart: () -> Void
 
+    @Environment(\.dismiss) private var dismiss
     @State private var page = 0
     /// 웹툰 인트로를 끝까지 읽었는지 — 시작 버튼은 이게 참이어야 열린다.
     @State private var panelsDone = false
@@ -55,6 +56,7 @@ struct CallStorylineSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            navigationBar
             // 소개 장은 사진이 화면을 채우는 연출이라 머리말을 얹지 않는다.
             if !hasIntro || isLastPage { stageHeader }
 
@@ -89,13 +91,13 @@ struct CallStorylineSheet: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .always))
                 .indexViewStyle(.page(backgroundDisplayMode: .always))
-                .overlay(alignment: .topTrailing) { skipButton }
                 }
             }
 
             ctaBar
         }
-        .background(Color(white: 0.1))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(white: 0.1).ignoresSafeArea())
     }
 
     /// 소개 장 뒤에 깔리는 것. 영상이 있으면 영상, 없으면 사진이다.
@@ -132,34 +134,31 @@ struct CallStorylineSheet: View {
         }
     }
 
-    /// 소개를 건너뛰고 규칙 장으로 간다.
-    ///
-    /// 바로 통화로 보내지는 않는다. 두 번째 도전부터는 이야기를 이미 읽었지만 규칙은
-    /// 매번 확인하는 자리고, 무엇보다 시작 단추가 그 장에 있다 — 건너뛰기가 곧 시작이
-    /// 되면 읽을 생각이 없던 사람도 통화에 들어가 있게 된다.
-    @ViewBuilder
-    private var skipButton: some View {
-        if hasIntro, !isLastPage {
-            Button {
-                withAnimation(.easeInOut(duration: 0.25)) { page = lastPage }
-            } label: {
-                HStack(spacing: 4) {
-                    Text("건너뛰기")
-                        .font(.app(12, weight: .semibold))
-                    Image(systemName: "forward.fill")
-                        .font(.system(size: 9, weight: .bold))
-                }
-                .foregroundStyle(.white.opacity(0.9))
-                .padding(.horizontal, 12)
-                .frame(height: 30)
-                .background(.black.opacity(0.4), in: Capsule())
-                .overlay { Capsule().stroke(.white.opacity(0.22), lineWidth: 1) }
+    private var navigationBar: some View {
+        HStack {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 20, weight: .semibold))
+                    .frame(width: 44, height: 44)
             }
-            .buttonStyle(.plain)
-            .padding(.top, 14)
-            .padding(.trailing, 16)
+            .accessibilityLabel("뒤로가기")
+            .accessibilityIdentifier("stage-intro-back")
+
+            Spacer()
+
+            Button(action: onStart) {
+                Text("스킵하고 바로 시작")
+                    .font(.app(14, weight: .semibold))
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+            }
+            .foregroundStyle(stage.isPlayable ? AppTheme.romancePink : .white.opacity(0.35))
+            .disabled(!stage.isPlayable)
             .accessibilityIdentifier("stage-intro-skip")
         }
+        .foregroundStyle(.white)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 12)
     }
 
     // MARK: - 고정 머리
@@ -328,7 +327,7 @@ struct CallStorylineSheet: View {
     /// 잠가 두면 왜 안 눌리는지 모른 채 화면을 노려보게 되므로, 잠그는 대신
     /// 다음 장으로 넘긴다 — 스와이프로 넘겨도 되고 이 버튼을 눌러도 된다.
     ///
-    /// 닫기 버튼은 두지 않는다. 위쪽 드래그 손잡이가 그 일을 한다.
+    /// 상단에서는 뒤로 가거나 이야기를 건너뛰고 바로 시작할 수 있다.
     private var ctaBar: some View {
         Button {
             if isLastPage {

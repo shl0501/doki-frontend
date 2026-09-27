@@ -11,6 +11,8 @@ struct ProfileView: View {
     let onProfile: (Character) -> Void
 
     @State private var isFollowing = false
+    @State private var savingFollow = false
+    @State private var followError = false
     @State private var followBurst = 0
     @State private var showCard = false
     // 서버 프로필 사진(GET /api/v1/characters/{id}). 못 받으면 nil로 두고 기존 폴백을 쓴다.
@@ -64,7 +66,7 @@ struct ProfileView: View {
                         VStack(spacing: 0) {
                             heroWithOverlay(height: heroHeight)
 
-                            if isFollowing {
+                            if isFollowing && !recommendedCharacters.isEmpty {
                                 recommendedSection
                                     .id("recommended")
                                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -77,14 +79,7 @@ struct ProfileView: View {
                     }
                     .coordinateSpace(name: "profileScroll")
                     .ignoresSafeArea(edges: .top)
-                    .onChange(of: isFollowing) { _, following in
-                        guard following else { return }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                            withAnimation(.easeInOut(duration: 0.55)) {
-                                proxy.scrollTo("recommended", anchor: .center)
-                            }
-                        }
-                    }
+
                 }
 
                 backButton
@@ -143,6 +138,9 @@ struct ProfileView: View {
             }
         }
         .background(Color.black)
+        .alert("관심 등록을 변경하지 못했어요", isPresented: $followError) {
+            Button("확인", role: .cancel) {}
+        } message: { Text("연결을 확인하고 다시 시도해 주세요.") }
         .task(id: character.id) { await loadProfileMedia() }
         .task(id: character.id) { await loadPosts() }
         .task(id: character.id) { await loadShorts() }
@@ -217,6 +215,7 @@ struct ProfileView: View {
         do {
             let detail = try await CharacterProfileAPI.fetch(characterID: cid)
             profileDetail = detail
+            if !savingFollow { isFollowing = detail.isFollowing ?? false }
             photoURL = detail.photoURL
             // 이 캐릭터의 단계를 서버 값으로 맞춘다. 잠금·뱃지·고백 버튼이 이걸 본다.
             RelationshipStage.apply(characterID: character.id, stage: detail.stage)
@@ -226,19 +225,20 @@ struct ProfileView: View {
     }
 
     private func toggleFollow() {
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) {
-            isFollowing.toggle()
-        }
+        guard !savingFollow, let id = Int(character.id) else { return }
+        let previous = isFollowing
+        savingFollow = true
+        isFollowing.toggle()
         if isFollowing { followBurst += 1 }
+        Task {
+            let saved = await FollowActionAPI.setFollowed(characterID: id, followed: !previous)
+            if !saved { isFollowing = previous; followError = true }
+            savingFollow = false
+        }
     }
 
     private func doubleTapLike() {
-        if !isFollowing {
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) {
-                isFollowing = true
-            }
-        }
-        followBurst += 1
+        if isFollowing { followBurst += 1 } else { toggleFollow() }
     }
 
     private func dismissCard() {

@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFAudio
 
 struct ContentView: View {
     @State private var screen: AppScreen = .explore
@@ -22,6 +23,9 @@ struct ContentView: View {
     @State private var callVoice: RtcVoiceSession?
     @State private var callStageReturnScreen: AppScreen = .chat
     @State private var showCallEntryError = false
+    @State private var showMicrophoneEntry = false
+    @State private var pendingMicrophoneCall: (Character, CallStage)?
+
     @State private var callEntryTask: Task<Void, Never>?
     @State private var callEntryAttemptID: UUID?
 
@@ -103,7 +107,23 @@ struct ContentView: View {
         // 화면에서 먼저 열릴 수 있다. 켤 때 한 번 채워 둔다.
         .task { await RelationshipStage.refresh() }
         .onChange(of: screen) {
+            pendingMicrophoneCall = nil
+            showMicrophoneEntry = false
             invalidateCallEntryAttempt()
+        }
+        .alert("마이크를 사용할까요?", isPresented: $showMicrophoneEntry) {
+            Button("설정으로 이동") {
+                pendingMicrophoneCall = nil
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            Button("마이크 없이 시작") {
+                guard let (character, stage) = pendingMicrophoneCall else { return }
+                pendingMicrophoneCall = nil
+                connectAfterMicrophoneCheck(character, stage: stage)
+            }
+            Button("취소", role: .cancel) { pendingMicrophoneCall = nil }
+        } message: {
+            Text("음성으로 대화하려면 설정에서 마이크 접근을 허용해 주세요. 마이크 없이 텍스트로도 통화할 수 있어요.")
         }
         .alert("통화를 준비하지 못했어요", isPresented: $showCallEntryError) {
             Button("닫기", role: .cancel) {}
@@ -147,6 +167,7 @@ struct ContentView: View {
 
         case .settings:
             SettingsView(
+                onExplore: { handleNav(.explore) },
                 onViewAllFollowing: {
                     followingReturnScreen = .settings
                     screen = .following
@@ -170,7 +191,7 @@ struct ContentView: View {
             PlansView(onBack: { screen = .settings })
 
         case .morningCall:
-            MorningCallView(onBack: { screen = .settings })
+            MorningCallView(onBack: { screen = .settings }, onExplore: { handleNav(.explore) })
 
         case .shortsPlayer(let startID):
             ShortsPlayerView(
@@ -191,6 +212,7 @@ struct ContentView: View {
 
         case .chat:
             ChatListView(
+                onExplore: { handleNav(.explore) },
                 onFollowing: {
                     followingReturnScreen = .chat
                     screen = .following
@@ -205,7 +227,8 @@ struct ContentView: View {
             )
 
         case .following:
-            FollowingListView(onBack: { screen = followingReturnScreen })
+            FollowingListView(onBack: { screen = followingReturnScreen },
+                onProfile: openProfile, onExplore: { handleNav(.explore) })
 
         case .chatRoom:
             ChatRoomView(
@@ -476,6 +499,32 @@ struct ContentView: View {
     /// 통화 화면으로 바로 넘기지 않고 연결 화면을 한 번 거친다.
     /// 실제 전화가 잠깐 울리는 그 시간에 첫 영상을 받아 두면 통화가 검은 화면으로 시작하지 않는다.
     private func beginConnecting(_ character: Character, stage: CallStage) {
+        guard pendingMicrophoneCall == nil else { return }
+        pendingMicrophoneCall = (character, stage)
+        Task { @MainActor in
+            // 이야기 전체 화면이 닫힌 뒤 시스템 권한/안내를 표시한다.
+            try? await Task.sleep(for: .milliseconds(350))
+            guard pendingMicrophoneCall != nil else { return }
+            let granted: Bool
+            switch AVAudioApplication.shared.recordPermission {
+            case .granted: granted = true
+            case .undetermined:
+                granted = await withCheckedContinuation { continuation in
+                    AVAudioApplication.requestRecordPermission { continuation.resume(returning: $0) }
+                }
+            default: granted = false
+            }
+            guard pendingMicrophoneCall != nil else { return }
+            if granted {
+                pendingMicrophoneCall = nil
+                connectAfterMicrophoneCheck(character, stage: stage)
+            } else {
+                showMicrophoneEntry = true
+            }
+        }
+    }
+
+    private func connectAfterMicrophoneCheck(_ character: Character, stage: CallStage) {
         chatRoomCharacter = character
         callStage = stage
         // 통화마다 새 회선이다. 지난 통화의 client_id 를 물려 쓰면 서버가 옛 세션으로

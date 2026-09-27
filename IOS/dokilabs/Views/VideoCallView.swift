@@ -257,6 +257,10 @@ struct VideoCallView: View {
     @State private var errorMessage: String?
     @State private var nextMessageID = 1
     /// 확정된 캐릭터 턴 뒤에만 보이는 다음 답변 후보. 누르면 입력창만 채운다.
+    @State private var showMicrophoneSettings = false
+    @State private var repliesExpanded = false
+    @State private var repliesLoading = false
+    @State private var replyTurnID: String?
     @State private var replySuggestions: [ReplySuggestionItem] = []
     @State private var replySuggestionTask: Task<Void, Never>?
     @State private var replySuggestionGeneration = 0
@@ -337,12 +341,14 @@ struct VideoCallView: View {
                 // STT는 최종 문장만 기존 전송 경로로 넘기고, 디버그 로그에서만 상태를 확인한다.
 
                 #if DEBUG
-                // 개발 빌드에서만 마이크 입력 경로를 화면으로 확인한다.
+                if ProcessInfo.processInfo.environment["DOKILABS_MIC_DIAGNOSTICS"] == "1" {
+                // 명시적으로 요청한 진단 실행에서만 표시한다.
                 Text("MIC tap \(gate.inputFrames) · peak \(Int(gate.inputPeak)) · \(gate.open ? "OPEN" : "CLOSED")")
                     .font(.system(size: 10, weight: .medium, design: .monospaced))
                     .foregroundStyle(gate.inputFrames == 0 ? .red : .yellow)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 6)
+                }
                 #endif
 
                 HStack(spacing: 8) {
@@ -490,7 +496,8 @@ struct VideoCallView: View {
         }
         .sheet(isPresented: $showActions) {
             actionSheet
-                .presentationDetents([.fraction(0.72), .large])
+                .presentationDetents([.large])
+                .presentationContentInteraction(.scrolls)
                 .presentationDragIndicator(.visible)
                 .presentationBackground(.ultraThinMaterial)
                 // 통화 UI는 다크 테마(흰 글씨) — 라이트 모드에서도 시트를 어둡게 고정해 가독성 확보
@@ -562,7 +569,7 @@ struct VideoCallView: View {
             Button("취소", role: .cancel) {}
             Button("나가기", role: .destructive) { leaveWithoutSettling() }
         } message: {
-            Text("지금 나가면 이번 도전은 여기서 끝나고, 쓴 도전은 돌아오지 않아요. 이어서 하려면 처음부터 다시 도전해야 해요.")
+            Text("진행 중인 도전은 여기서 끝나요. 다시 도전하면 새 대화를 시작해요.")
         }
         // alert 로 띄운다. confirmationDialog 는 iOS 26 에서 누른 자리에 붙는
         // 팝오버로 그려져 말꼬리가 엉뚱한 곳에 생기고 화면을 덮는다.
@@ -599,6 +606,14 @@ struct VideoCallView: View {
             Button("확인", role: .cancel) { actionAccessMessage = nil }
         } message: {
             Text(actionAccessMessage ?? "")
+        }
+        .alert("마이크 접근이 꺼져 있어요", isPresented: $showMicrophoneSettings) {
+            Button("설정으로 이동") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("설정에서 마이크 접근을 허용하면 음성으로 대화할 수 있어요.")
         }
         .alert("오류", isPresented: Binding(
             get: { errorMessage != nil },
@@ -791,6 +806,7 @@ struct VideoCallView: View {
         // 예전에는 좌우 버튼 사이에 Spacer 로 끼워 넣었는데, 뒤로가기(34pt)와
         // 고백 버튼의 폭이 달라 그 가운데가 화면 가운데가 아니었다 — 늘 왼쪽으로
         // 치우쳐 보였다. 오버레이로 얹으면 양옆 폭과 무관하게 정확히 중앙에 선다.
+        .frame(minHeight: RelationshipStage.isGirlfriend(character.id) ? 44 : 96)
         .overlay { stageIndicator }
     }
 
@@ -1452,7 +1468,7 @@ struct VideoCallView: View {
                     }
                 } label: {
                     VStack(spacing: 0) {
-                        Text(category.title)
+                        Text(category.title + (actions.contains { $0.actionCategory == category } ? "" : " · 준비 중"))
                             .font(.app(13, weight: .bold))
                             .foregroundStyle(
                                 selectedActionCategory == category
@@ -1647,8 +1663,8 @@ struct VideoCallView: View {
                         remoteURL: url,
                         hue: Double(action.id % 12) / 12
                     )
-                    .blur(radius: 16)
-                    .scaleEffect(1.3)   // 블러 가장자리 투명 방지
+                    .blur(radius: action.locked == true ? 16 : 0)
+                    .scaleEffect(action.locked == true ? 1.3 : 1)   // 블러 가장자리 투명 방지
                 } else {
                     LinearGradient(
                         colors: [.gray.opacity(0.5), .black.opacity(0.6)],
@@ -1951,18 +1967,13 @@ struct VideoCallView: View {
             // 전송 판단은 그때 한다 — 여기서는 구간만 닫는다.
         }
 
-        // 새 설치에서도 반드시 시스템 권한 절차를 거친 뒤 캡처 엔진을 연다.
-        // 권한 없이 엔진부터 열면 실패가 무음처럼 보여 원인을 알 수 없다.
-        AVAudioApplication.requestRecordPermission { granted in
-            Task { @MainActor in
-                guard granted else {
-                    errorMessage = "음성 입력을 사용하려면 설정에서 마이크 접근을 허용해 주세요."
-                    return
-                }
-                voice.beginListening()
-                gate.start()
-            }
+        // 권한은 통화 시작 전에 확인한다. 텍스트 모드 진입 시 반복 경고하지 않는다.
+        guard AVAudioApplication.shared.recordPermission == .granted else {
+            gate.setMuted(true)
+            return
         }
+        voice.beginListening()
+        gate.start()
     }
 
     private func scheduleAutoSendDictation() {
@@ -2184,6 +2195,11 @@ struct VideoCallView: View {
                 // 판정기(VoiceGate)가 하고, 이 버튼은 그 판정기를 통째로 껐다 켠다.
                 // 분홍이면 듣는 중, 회색 빗금이면 꺼둔 것이다.
                 Button {
+                    guard AVAudioApplication.shared.recordPermission == .granted else {
+                        showMicrophoneSettings = true
+                        return
+                    }
+                    if gate.muted { startVoiceGate() }
                     withAnimation(.easeOut(duration: 0.15)) { gate.setMuted(!gate.muted) }
                 } label: {
                     Image(systemName: gate.muted ? "mic.slash.fill" : "mic.fill")
@@ -2284,41 +2300,80 @@ struct VideoCallView: View {
         }
     }
 
-    @ViewBuilder
     private var replySuggestionBar: some View {
-        Group {
-            if !replySuggestions.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(replySuggestions) { suggestion in
-                            Button {
-                                input = suggestion.text
-                                inputFocused = true
-                            } label: {
-                                Text(suggestion.text)
-                                    .font(.app(12, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.leading)
-                                    .padding(.horizontal, 14)
-                                    .frame(minHeight: 38)
-                                    .background(.black.opacity(0.58), in: Capsule())
-                                    .overlay { Capsule().stroke(AppTheme.romancePink.opacity(0.8), lineWidth: 1) }
-                            }
-                            .buttonStyle(.plain)
-                        }
+        HStack {
+            if repliesLoading {
+                HStack(spacing: 7) {
+                    ProgressView().tint(.white)
+                    Text("답장 생각 중…").font(.app(12, weight: .medium))
+                }.foregroundStyle(.white.opacity(0.8))
+            } else if !replySuggestions.isEmpty {
+                Button { withAnimation(.easeOut(duration: 0.2)) { repliesExpanded.toggle() } } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "sparkles").foregroundStyle(Color(red: 1, green: 0.82, blue: 0.71))
+                        Text("추천 답장")
+                        Text("\(min(replySuggestions.count, 3))")
+                            .font(.app(10, weight: .bold)).foregroundStyle(.white.opacity(0.6))
+                        Image(systemName: repliesExpanded ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .bold))
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
+                        .font(.app(13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 13).frame(height: 36)
+                        .background(.black.opacity(0.65), in: Capsule())
+                        .overlay { Capsule().stroke(.white.opacity(0.2), lineWidth: 1) }
+                }.buttonStyle(.plain)
+            } else if let replyTurnID {
+                Button("다시 추천받기") { beginReplySuggestions(turnID: replyTurnID) }
+                    .font(.app(13, weight: .semibold)).foregroundStyle(.white)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 46)
+        .overlay(alignment: .bottom) {
+            if repliesExpanded, !replySuggestions.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("이렇게 답해볼까요?").font(.app(15, weight: .bold))
+                        Spacer()
+                        Button { repliesExpanded = false } label: {
+                            Image(systemName: "xmark").frame(width: 36, height: 36)
+                        }.accessibilityLabel("추천 답장 닫기")
+                    }
+                    ForEach(Array(replySuggestions.prefix(3).enumerated()), id: \.element.id) { index, suggestion in
+                        Button {
+                            input = suggestion.text
+                            repliesExpanded = false
+                            inputFocused = true
+                        } label: {
+                            HStack(alignment: .top, spacing: 10) {
+                                Text("0\(index + 1)").font(.app(11, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.4)).padding(.top, 2)
+                                Text(suggestion.text).font(.app(14, weight: .medium))
+                                    .lineLimit(2).multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .padding(12)
+                            .frame(minHeight: 54)
+                            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                            .overlay { RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.07), lineWidth: 1) }
+                        }
+                        .accessibilityLabel(suggestion.text)
+                    }
+                    Text("선택하면 입력창에 담겨요 · 수정 후 전송")
+                        .font(.app(11)).foregroundStyle(.white.opacity(0.55))
                 }
-                .transition(.opacity)
-            } else {
-                Color.clear
+                .buttonStyle(.plain).foregroundStyle(.white)
+                .padding(14)
+                .background(Color(white: 0.08).opacity(0.96), in: RoundedRectangle(cornerRadius: 20))
+                .overlay { RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.15), lineWidth: 1) }
+                .padding(.horizontal, 16)
+                .offset(y: -46)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        // 추천이 도착하거나 사라져도 영상 무대와 입력창의 위치는 그대로 둔다.
-        .frame(height: 46)
-        .clipped()
+        .zIndex(3)
     }
 
     /// **말하는 도중에도 보낼 수 있다.**
@@ -2976,15 +3031,21 @@ struct VideoCallView: View {
         replySuggestionTask?.cancel()
         replySuggestionTask = nil
         replySuggestions = []
+        repliesExpanded = false
+        repliesLoading = false
+        replyTurnID = nil
     }
 
     private func beginReplySuggestions(turnID: String?) {
         hideReplySuggestions()
         guard let turnID, !turnID.isEmpty else { return }
+        replyTurnID = turnID
+        repliesLoading = true
         let generation = replySuggestionGeneration
         replySuggestionTask = Task { @MainActor in
             let items = await ReplySuggestionsAPI.load(characterRef: character.id, turnID: turnID)
             guard !Task.isCancelled, generation == replySuggestionGeneration else { return }
+            repliesLoading = false
             replySuggestions = items
             replySuggestionTask = nil
         }
@@ -3555,8 +3616,8 @@ private struct CallResultView: View {
     let onProfile: () -> Void
     let onClose: () -> Void
 
+    @State private var advancing = false
     @State private var finished = false
-    @State private var burst = 0
     @State private var showFinalRelationshipReveal = false
     @State private var revealProfileURL: URL?
 
@@ -3580,11 +3641,27 @@ private struct CallResultView: View {
                     .transition(.opacity)
             }
 
-            HeartBurstEffect(trigger: burst)
+            if finished, outcome == .success { MissionSuccessHalo() }
 
             if finished {
                 resultCard
                     .transition(.scale(scale: 0.86).combined(with: .opacity))
+            }
+
+            if advancing {
+                ZStack {
+                    AppTheme.background.ignoresSafeArea()
+                    VStack(spacing: 16) {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 64, weight: .bold))
+                            .foregroundStyle(AppTheme.romancePink)
+                        Text(hasNextStage ? "새로운 이야기가 열려요" : "우리 이야기가 시작돼요")
+                            .font(.app(20, weight: .bold))
+                            .foregroundStyle(.black.opacity(0.85))
+                    }
+                }
+                .transition(.opacity.combined(with: .scale(scale: 1.06)))
+                .zIndex(5)
             }
 
             if showFinalRelationshipReveal {
@@ -3593,7 +3670,7 @@ private struct CallResultView: View {
                     .zIndex(10)
             }
         }
-        .overlay(alignment: .topLeading) { backButton }
+        .overlay(alignment: .topLeading) { if !showFinalRelationshipReveal { backButton } }
         .overlay(alignment: .bottomTrailing) {
             // 영상을 끝까지 안 보고도 결과를 볼 수 있는 길. 영상은 뒤에서 계속 흐른다.
             if !finished {
@@ -3606,20 +3683,18 @@ private struct CallResultView: View {
         .task(id: autoAdvanceKey) {
             guard finished, outcome == .success else { return }
 
-            if !hasNextStage {
-                // 마지막 스테이지는 다음 카드로 보내지 않고 별도의 관계 확정 화면으로 전환한다.
-                try? await Task.sleep(for: .milliseconds(1_250))
-                guard !Task.isCancelled else { return }
-                withAnimation(.easeInOut(duration: 0.5)) {
-                    showFinalRelationshipReveal = true
-                }
-                return
-            }
-
-            try? await Task.sleep(for: .milliseconds(1_550))
+            try? await Task.sleep(for: .milliseconds(1_900))
             guard !Task.isCancelled else { return }
-            onNextStage()
+            withAnimation(.easeInOut(duration: 0.65)) { advancing = true }
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            if hasNextStage {
+                onNextStage()
+            } else {
+                withAnimation(.easeInOut(duration: 0.5)) { showFinalRelationshipReveal = true }
+            }
         }
+
         .task {
             guard let id = Int(characterID) else { return }
             revealProfileURL = try? await CharacterProfileAPI.fetch(characterID: id).photoURL
@@ -3635,7 +3710,6 @@ private struct CallResultView: View {
     private func reveal() {
         guard !finished else { return }
         withAnimation(.spring(response: 0.5, dampingFraction: 0.75)) { finished = true }
-        if outcome == .success { burst += 1 }
     }
 
     private var skipButton: some View {
@@ -3683,13 +3757,13 @@ private struct CallResultView: View {
 
             VStack(spacing: 10) {
                 Image(systemName: outcome == .success ? "heart.fill" : "heart.slash.fill")
-                    .font(.system(size: 40, weight: .bold))
+                    .font(.system(size: outcome == .success ? 88 : 40, weight: .bold))
                     .foregroundStyle(outcome == .success ? Self.romance : .white.opacity(0.5))
                     .shadow(color: outcome == .success ? Self.romance.opacity(0.6) : .clear,
                             radius: 18)
 
                 Text(outcome == .success ? "미션 성공!" : "이번엔 아쉽게 됐어요")
-                    .font(.app(26, weight: .black))
+                    .font(.app(outcome == .success ? 36 : 26, weight: .black))
                     .foregroundStyle(.white)
 
                 // 실패는 '다음에 또 해보라'로 끝내면 배울 게 없다.
@@ -3769,290 +3843,132 @@ private struct CallResultView: View {
 private struct GirlfriendRevealView: View {
     let profileURL: URL?
     let onDone: () -> Void
-
-    @State private var appeared = false
-    @State private var showBenefits = false
-    @State private var visibleBenefits = 0
-    @State private var revealDoorOpen = false
-    @State private var revealCopyVisible = false
-
-    private let benefits: [(icon: String, title: String, detail: String)] = [
-        ("video.fill", "자유로운 영상 통화 및 음성 통화", "원할 때 언제든 편하게 통화해요."),
-        ("sparkles", "통화 속 특별 행동", "통화 중에만 볼 수 있는 상호작용을 즐겨요."),
-        ("sun.max.fill", "모닝콜 신청", "매일 아침 특별한 목소리로 깨워줄게요."),
-        ("heart.fill", "여자친구 전용 특별 영상", "우리 사이에서만 볼 수 있는 영상을 만나요.")
+    @State private var revealed = false
+    @State private var details = false
+    private let ink = Color(red: 0.055, green: 0.055, blue: 0.08)
+    private let warm = Color(red: 1, green: 0.82, blue: 0.71)
+    private let benefits = [
+        ("video", "언제든 통화", "더 편하게, 더 가까이"),
+        ("sparkles", "특별한 순간", "통화 속 새로운 모습"),
+        ("sun.max", "아침 인사", "모닝콜로 시작하는 하루"),
+        ("play.rectangle", "둘만의 영상", "우리 사이에만 열린 장면")
     ]
-
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.30, green: 0.06, blue: 0.25),
-                    Color(red: 0.62, green: 0.10, blue: 0.39),
-                    Color(red: 0.98, green: 0.30, blue: 0.49)
-                ],
-                startPoint: .bottomLeading,
-                endPoint: .topTrailing
-            )
-            .ignoresSafeArea()
-
-            Circle()
-                .fill(.white.opacity(0.10))
-                .frame(width: 280, height: 280)
-                .blur(radius: 18)
-                .offset(x: -150, y: -300)
-            Circle()
-                .fill(Color.purple.opacity(0.24))
-                .frame(width: 240, height: 240)
-                .blur(radius: 24)
-                .offset(x: 150, y: 330)
-
-            HeartBurstEffect(trigger: appeared ? 1 : 0)
-
-            if !showBenefits {
-                celebrationView
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
-            }
-
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 0) {
-                    Spacer(minLength: 28)
-
-                    HStack {
-                        Label("STAGE 03 COMPLETE", systemImage: "checkmark.seal.fill")
-                            .font(.app(11, weight: .black))
-                            .tracking(1.1)
-                            .foregroundStyle(.white.opacity(0.92))
-                        Spacer()
-                        Text("새로운 관계")
-                            .font(.app(11, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.7))
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(height: 38)
-                    .background(.white.opacity(0.13), in: Capsule())
-
-                    if showBenefits {
-                        VStack(alignment: .leading, spacing: 7) {
-                            Text("여자친구가 되었을 때의 혜택")
-                                .font(.app(29, weight: .black))
-                                .tracking(-1)
-                                .foregroundStyle(.white)
-                            Text("이제 이런 기능을 사용할 수 있어요")
-                                .font(.app(14, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.78))
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 26)
-
-                        HStack(spacing: 8) {
-                            Capsule().fill(.white).frame(height: 4)
-                            Capsule().fill(.white.opacity(0.32)).frame(height: 4)
-                            Capsule().fill(.white.opacity(0.32)).frame(height: 4)
-                            Capsule().fill(.white.opacity(0.32)).frame(height: 4)
-                        }
-                        .padding(.top, 9)
-
-                        VStack(spacing: 10) {
-                            ForEach(Array(benefits.enumerated()), id: \.offset) { index, benefit in
-                                benefitCard(benefit, index: index)
-                            }
-                        }
-                        .padding(.top, 22)
-                    }
-
-                    Button(action: onDone) {
-                        Text(showBenefits ? "우리 이야기 시작하기" : "잠시만요")
-                            .font(.app(16, weight: .bold))
-                            .foregroundStyle(AppTheme.romancePinkDark)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 54)
-                            .background(.white, in: Capsule())
-                    }
-                    .buttonStyle(SpringPressButtonStyle())
-                    .padding(.top, showBenefits ? 22 : 0)
-                    .padding(.bottom, 30)
-                }
-                .padding(.horizontal, 22)
-            }
-            .opacity(showBenefits ? 1 : 0)
-            .offset(y: showBenefits ? 0 : 34)
-            .scaleEffect(showBenefits ? 1 : 0.98)
-            .animation(.easeInOut(duration: 0.72), value: showBenefits)
-        }
-        .onAppear {
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.78)) {
-                appeared = true
-            }
-
-            // 최종 배지를 충분히 보여준 뒤, 같은 화면이 아래에서 올라오며 혜택으로 정리된다.
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(720))
-                withAnimation(.spring(response: 0.72, dampingFraction: 0.82)) {
-                    revealDoorOpen = true
-                }
-                try? await Task.sleep(for: .milliseconds(220))
-                withAnimation(.easeOut(duration: 0.38)) {
-                    revealCopyVisible = true
-                }
-            }
-
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(1_850))
-                guard !Task.isCancelled else { return }
-                withAnimation(.easeInOut(duration: 0.72)) {
-                    showBenefits = true
-                }
-            }
-
-            for index in benefits.indices {
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(2_050 + index * 125))
-                    guard !Task.isCancelled else { return }
-                    withAnimation(.spring(response: 0.44, dampingFraction: 0.82)) {
-                        visibleBenefits = max(visibleBenefits, index + 1)
-                    }
-                }
-            }
-        }
-    }
-
-    private var celebrationView: some View {
-        GeometryReader { proxy in
-            let cardWidth = proxy.size.width
-            let cardHeight = proxy.size.height
-
-            ZStack {
-                RoundedRectangle(cornerRadius: 32, style: .continuous)
-                    .fill(AppTheme.romancePink.opacity(revealDoorOpen ? 0.36 : 0.10))
-                    .frame(width: cardWidth + 24, height: cardHeight + 24)
-                    .blur(radius: revealDoorOpen ? 28 : 14)
-
-                RoundedRectangle(cornerRadius: 30, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(red: 0.18, green: 0.04, blue: 0.15), Color.black.opacity(0.88)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: cardWidth, height: cardHeight)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 30, style: .continuous)
-                            .stroke(.white.opacity(0.18), lineWidth: 1)
-                    }
-
+        GeometryReader { geometry in
+            ZStack(alignment: .top) {
+                ink.ignoresSafeArea()
                 AsyncImage(url: profileURL) { image in
                     image.resizable().scaledToFill()
                 } placeholder: {
                     Image("profile").resizable().scaledToFill()
                 }
-                    .frame(width: cardWidth, height: cardHeight)
-                    .scaleEffect(revealDoorOpen ? 1.04 : 1.0)
-                    .opacity(revealDoorOpen ? 0.88 : 0.42)
-                    .overlay {
-                        LinearGradient(
-                            colors: [
-                                .black.opacity(revealDoorOpen ? 0.08 : 0.56),
-                                .clear,
-                                .black.opacity(0.78)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+                .frame(width: geometry.size.width, height: geometry.size.height * 0.68)
+                .clipped()
+                .scaleEffect(revealed ? 1 : 1.08, anchor: .top)
+                .overlay {
+                    LinearGradient(colors: [.black.opacity(0.12), .clear, ink], startPoint: .top, endPoint: .bottom)
+                }
+                .ignoresSafeArea(edges: .top)
+
+                RelationshipBloom().allowsHitTesting(false)
+
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Spacer(minLength: geometry.size.height * (details ? 0.29 : 0.42))
+                        HStack(spacing: 8) {
+                            Capsule().fill(warm).frame(width: 22, height: 1)
+                            Text("우리의 첫날").font(.app(12, weight: .semibold)).tracking(2)
+                        }.foregroundStyle(warm)
+                        Text("오늘부터,\n우리.")
+                            .font(.app(46, weight: .bold)).tracking(-2).lineSpacing(-2)
+                            .foregroundStyle(.white).padding(.top, 14)
+                        Text("여자친구가 되었어요.\n서로의 하루에 조금 더 가까이.")
+                            .font(.app(15)).foregroundStyle(.white.opacity(0.72))
+                            .lineSpacing(5).padding(.top, 12)
+
+                        if details {
+                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                                ForEach(Array(benefits.enumerated()), id: \.offset) { index, benefit in
+                                    VStack(alignment: .leading, spacing: 7) {
+                                        Image(systemName: benefit.0).font(.system(size: 20, weight: .light)).foregroundStyle(warm)
+                                        Text(benefit.1).font(.app(14, weight: .semibold)).foregroundStyle(.white)
+                                        Text(benefit.2).font(.app(11)).foregroundStyle(.white.opacity(0.5)).fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 90, alignment: .leading)
+                                    .padding(14)
+                                    .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 18))
+                                    .overlay { RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.10), lineWidth: 1) }
+                                    .transition(.opacity.combined(with: .offset(y: 16)))
+                                }
+                            }.padding(.top, 26)
+
+                            Button(action: onDone) {
+                                HStack {
+                                    Text("우리 이야기 시작하기").font(.app(15, weight: .bold))
+                                    Spacer()
+                                    Image(systemName: "arrow.right")
+                                }
+                                .foregroundStyle(ink).padding(.horizontal, 22).frame(height: 56)
+                                .background(warm, in: Capsule())
+                            }.buttonStyle(.plain).padding(.top, 24)
+                        }
                     }
-
-                VStack(spacing: 8) {
-                    Text("STAGE 03 UNLOCKED")
-                        .font(.app(11, weight: .black))
-                        .tracking(1.4)
-                        .foregroundStyle(AppTheme.romancePink)
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 40, weight: .black))
-                        .foregroundStyle(.white)
-                        .shadow(color: AppTheme.romancePink.opacity(0.8), radius: 18)
-                    Text("여자친구가 되었어요")
-                        .font(.app(24, weight: .black))
-                        .tracking(-0.7)
-                        .multilineTextAlignment(.center)
+                    .padding(.horizontal, 26).padding(.bottom, 28)
+                    .frame(minHeight: geometry.size.height, alignment: .top)
                 }
-                .foregroundStyle(.white)
-                .opacity(revealCopyVisible ? 1 : 0)
-                .scaleEffect(revealCopyVisible ? 1 : 0.88)
+                .opacity(revealed ? 1 : 0)
+                .offset(y: revealed ? 0 : 20)
 
-                HStack(spacing: 2) {
-                    girlfriendDoorPanel(side: -1)
-                    girlfriendDoorPanel(side: 1)
-                }
-                .frame(width: cardWidth, height: cardHeight)
-                .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 62, height: 62)
-                    .background(AppTheme.romancePink, in: Circle())
-                    .shadow(color: AppTheme.romancePink.opacity(0.72), radius: 18)
-                    .scaleEffect(revealDoorOpen ? 0.72 : 1)
-                    .opacity(revealDoorOpen ? 0 : 1)
-
-                VStack(spacing: 6) {
-                    Text("이제 새로운 이야기가 시작돼요")
-                        .font(.app(16, weight: .bold))
-                        .tracking(-0.3)
-                    Text("여자친구 전용 혜택이 열렸어요")
-                        .font(.app(13, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.82))
-                }
-                .foregroundStyle(.white)
-                .offset(y: proxy.size.height * 0.34)
-                .opacity(revealCopyVisible ? 1 : 0)
+                HStack {
+                    Spacer()
+                    Button(action: onDone) {
+                        Image(systemName: "xmark").font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white).frame(width: 44, height: 44)
+                            .background(.black.opacity(0.25), in: Circle())
+                    }.accessibilityLabel("닫기")
+                }.padding(.horizontal, 16).padding(.top, 4)
             }
-            .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .ignoresSafeArea()
+        .task {
+            withAnimation(.easeOut(duration: 1.2)) { revealed = true }
+            try? await Task.sleep(for: .milliseconds(2_100))
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.85, dampingFraction: 0.9)) { details = true }
+        }
     }
+}
 
-    private func girlfriendDoorPanel(side: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 28, style: .continuous)
-            .fill(.ultraThinMaterial)
-            .overlay { Rectangle().fill(.white.opacity(0.14)).frame(width: 1) }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .offset(x: revealDoorOpen ? side * 170 : 0)
-    }
-
-    private func benefitCard(
-        _ benefit: (icon: String, title: String, detail: String),
-        index: Int
-    ) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: benefit.icon)
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 35, height: 35)
-                    .background(
-                        LinearGradient(colors: [Color.white.opacity(0.32), Color.white.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    )
-            Text("0\(index + 1)")
-                .font(.app(11, weight: .black))
-                .foregroundStyle(.white.opacity(0.56))
-            Text(benefit.title)
-                .font(.app(14, weight: .bold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-            Spacer(minLength: 0)
+/// 두 개의 빛 고리가 만나고 작은 별빛으로 퍼지는 관계 달성 연출.
+private struct RelationshipBloom: View {
+    @State private var bloom = false
+    private let glow = Color(red: 1, green: 0.82, blue: 0.71)
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                Circle().fill(glow.opacity(0.25)).frame(width: 260, height: 260).blur(radius: 70)
+                    .scaleEffect(bloom ? 2 : 0.3).opacity(bloom ? 0 : 1)
+                ForEach(0..<2, id: \.self) { index in
+                    Circle().trim(from: 0.08, to: 0.92)
+                        .stroke(glow.opacity(0.8), lineWidth: 1)
+                        .frame(width: 120, height: 120)
+                        .offset(x: bloom ? 0 : (index == 0 ? -65 : 65))
+                        .scaleEffect(bloom ? 2.8 : 0.6)
+                        .rotationEffect(.degrees(bloom ? Double(index * 120 + 70) : 0))
+                        .opacity(bloom ? 0 : 1)
+                }
+                ForEach(0..<24, id: \.self) { index in
+                    let angle = Double(index) / 24 * Double.pi * 2
+                    let radius = CGFloat(100 + index % 5 * 24)
+                    Circle().fill(index.isMultiple(of: 3) ? .white : glow)
+                        .frame(width: index.isMultiple(of: 3) ? 4 : 2, height: index.isMultiple(of: 3) ? 4 : 2)
+                        .offset(x: bloom ? cos(angle) * radius : 0, y: bloom ? sin(angle) * radius : 0)
+                        .opacity(bloom ? 0 : 1)
+                }
+            }
+            .position(x: proxy.size.width / 2, y: proxy.size.height * 0.40)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-        .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(.white.opacity(0.18), lineWidth: 1)
-        }
-        .opacity(visibleBenefits > index ? 1 : 0)
-        .offset(y: visibleBenefits > index ? 0 : 12)
+        .blendMode(.screen)
+        .onAppear { withAnimation(.easeOut(duration: 2.3)) { bloom = true } }
     }
 }
 
@@ -4190,3 +4106,35 @@ struct DebugCallStageSuccessScreen: View {
     }
 }
 #endif
+
+
+/// 양 플랫폼 성공 화면에 동일하게 사용하는 큰 파동과 하트 입자.
+private struct MissionSuccessHalo: View {
+    @State private var expanded = false
+    var body: some View {
+        ZStack {
+            RadialGradient(colors: [AppTheme.romancePink.opacity(0.4), .clear], center: .center, startRadius: 20, endRadius: 340)
+            ForEach(0..<3, id: \.self) { index in
+                Circle().stroke(AppTheme.romancePink.opacity(0.7), lineWidth: 2)
+                    .frame(width: 140, height: 140)
+                    .scaleEffect(expanded ? 4.5 : 0.3)
+                    .opacity(expanded ? 0 : 1)
+                    .animation(.easeOut(duration: 1.4).delay(Double(index) * 0.12), value: expanded)
+            }
+            ForEach(0..<24, id: \.self) { index in
+                let angle = Double(index) / 24 * Double.pi * 2
+                let radius = CGFloat(170 + index % 3 * 24)
+                Image(systemName: "heart.fill")
+                    .font(.system(size: CGFloat(14 + index % 3 * 4)))
+                    .foregroundStyle(index.isMultiple(of: 2) ? AppTheme.romancePink : .white)
+                    .offset(x: expanded ? cos(angle) * radius : 0, y: expanded ? sin(angle) * radius : 0)
+                    .scaleEffect(expanded ? 1.1 : 0.2)
+                    .opacity(expanded ? 0 : 1)
+                    .animation(.easeOut(duration: 1.5).delay(Double(index % 4) * 0.05), value: expanded)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .onAppear { expanded = true }
+    }
+}

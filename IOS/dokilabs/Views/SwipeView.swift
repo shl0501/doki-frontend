@@ -26,6 +26,8 @@ struct SwipeView: View {
     /// 좋아요한 캐릭터 id. 낙관적으로 먼저 뒤집고 서버 실패 시 되돌린다.
     @State private var likedIDs: Set<String> = []
     @State private var likeBurst = 0
+    @State private var savingLikeIDs: Set<String> = []
+    @State private var likeError = false
 
     private static let romance = AppTheme.romancePink
 
@@ -60,7 +62,9 @@ struct SwipeView: View {
     }
 
     private func toggleLike() {
-        guard let cid = Int(character.id) else { return }
+        let id = character.id
+        guard let cid = Int(id), !savingLikeIDs.contains(id) else { return }
+        savingLikeIDs.insert(id)
         let wasLiked = isLiked
         withAnimation(.spring(response: 0.3)) {
             if wasLiked { likedIDs.remove(character.id) } else { likedIDs.insert(character.id) }
@@ -69,9 +73,11 @@ struct SwipeView: View {
         Track.like(characterID: character.id, liked: !wasLiked)
 
         Task {
+            defer { savingLikeIDs.remove(id) }
             let ok = await FollowActionAPI.setFollowed(characterID: cid, followed: !wasLiked)
             if !ok {
-                if wasLiked { likedIDs.insert(character.id) } else { likedIDs.remove(character.id) }
+                if wasLiked { likedIDs.insert(id) } else { likedIDs.remove(id) }
+                likeError = true
             }
         }
     }
@@ -128,6 +134,11 @@ struct SwipeView: View {
         .task {
             imageIndex = storedIndex
             await loadFeed()
+            do { likedIDs = Set(try await FollowAPI.following().map { String($0.id) }) }
+            catch { AppTrace.record(error, context: "탐색 관심 상태") }
+        }
+        .alert("관심 등록을 변경하지 못했어요", isPresented: $likeError) {
+            Button("확인", role: .cancel) {}
         }
     }
 
