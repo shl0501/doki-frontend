@@ -1,5 +1,6 @@
 # Android 1.0.4 비공개 테스트 업데이트
 
+- 홈 화면 표시 이름: `핑 PING`
 - 패키지: `com.dokilabs.android`
 - versionName: `1.0.4`, versionCode: `5`
 - 포함 수정: `7fc1f51`까지의 main (모바일 UI 개선 `ef855c5` 포함)

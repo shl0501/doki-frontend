@@ -7,5 +7,9 @@
 - iOS 시뮬레이터 빌드 성공 및 설치 후 홈 화면 확인.
 - Android assembleDebug/bundleRelease 성공 및 기존 앱 데이터 유지 설치 후 원형 런처 아이콘 확인.
 - Android 1.0.4 (5) AAB 재생성 및 jarsigner 검증 성공. Play Console 업로드는 하지 않음.
-- AAB SHA256: `9be8da949019a88cb2b6f8865114915f52afe0caa7ef617de148b970fa705c9c`
+- AAB SHA256: `8005d87aaa4320361c40907cd6ac55d0704e0c336b4411ec746921bf695cc532`
 - 로컬 확인 이미지: 저장소 상위 `artifacts/ping-icon/ios-home.png`, `android-launcher.png`.
+
+## 앱 표시 이름 후속 수정
+
+iOS CFBundleDisplayName과 Android app_name을 `핑 PING`으로 설정했다. 두 플랫폼 재빌드·설치 완료. AAB도 새 이름으로 재생성했고 위 SHA256을 갱신했다.

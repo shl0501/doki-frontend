@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleDisplayName</key>
+	<string>핑 PING</string>
 	<!-- 수출 규정 답변을 여기 박아 둔다. 없으면 올릴 때마다 같은 질문에 답해야 한다.
 
 	     이 앱이 쓰는 암호화는 HTTPS(TLS)와 통화의 DTLS-SRTP 뿐이다. 둘 다 공개된
