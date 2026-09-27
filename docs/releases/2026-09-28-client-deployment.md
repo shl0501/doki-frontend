@@ -26,3 +26,13 @@
 - 1.1 (7) / Apple Distribution 서명으로 Release archive 성공.
 - Release에서 디버그 전용 prepareConfessionSuccessDemo를 참조하던 기존 오류 수정. DEBUG 컴파일 조건으로 데모 진입을 한정하고 Release는 실제 통화 시작으로 연결.
 - TestFlight 업로드 결과는 아래에 기록.
+
+### iOS 업로드 결과
+
+- 2026-09-28 KST 05:33경 App Store Connect 업로드 성공: `Uploaded dokilabs`, `EXPORT SUCCEEDED`, 종료 코드 0.
+- 아카이브 Info.plist로 1.1 (7), com.dokilabs.dokilabs 및 기존 Apple Distribution 서명 확인.
+- 테스트 빌드 업로드만 수행했으며 App Store 프로덕션 심사 제출은 하지 않았다.
+- TestFlight 처리 완료 및 테스터 제공 상태는 아직 확인하지 못했다. 브라우저 App Store Connect 세션은 로그인 만료 상태였고, 업로드는 기존 Xcode 계정 인증으로 성공했다.
+- 비차단 경고: GoogleAdsOnDeviceConversion, GoogleAppMeasurement, GoogleAppMeasurementIdentitySupport, WebRTC 프레임워크의 공급자 dSYM 누락. 앱 업로드는 성공했지만 해당 SDK 내부 크래시의 기호화에는 제한이 있다.
+- 업로드 증거 로그: 워크스페이스 artifacts/ios-release-1.1-7/upload-summary.txt
+- iOS Release 수정 커밋: `921f0ed` (원격 main 반영 완료).
