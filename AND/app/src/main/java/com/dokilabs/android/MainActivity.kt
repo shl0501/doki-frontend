@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import android.view.LayoutInflater
 import java.util.Locale
 import androidx.activity.ComponentActivity
@@ -215,6 +214,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -991,15 +991,6 @@ private fun LoginScreen(
     val context = LocalContext.current
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     var loginError by remember { mutableStateOf<String?>(null) }
-    /*
-     * 안드로이드의 구글 로그인은 앱이 창을 띄우는 게 아니라 **OS 가 가진 계정**을 고르게 한다
-     * (iOS 의 GoogleSignIn 브라우저 창과 다른 점이다). 그래서 기기에 계정이 하나도 없으면
-     * 고를 것이 없어 그대로 끝난다 — 문구만 띄우면 막다른 길이라 계정 추가 화면까지 열어 준다.
-     *
-     * Play 를 쓰는 폰은 계정이 반드시 있으므로 실사용자가 여기 닿는 일은 드물고,
-     * 새 기기·에뮬레이터처럼 비어 있는 경우를 위한 길이다.
-     */
-    var needsGoogleAccount by remember { mutableStateOf(false) }
     var signingIn by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     loginError?.let { message ->
@@ -1008,27 +999,6 @@ private fun LoginScreen(
             title = { Text(t("로그인하지 못했어요", "Sign-in failed")) },
             text = { Text(message) },
             confirmButton = { Button(onClick = { loginError = null }) { Text(t("확인", "OK")) } },
-        )
-    }
-    if (needsGoogleAccount) {
-        AlertDialog(
-            onDismissRequest = { needsGoogleAccount = false },
-            title = { Text(t("구글 계정이 필요해요", "A Google account is required")) },
-            text = { Text(t("이 기기에 로그인된 구글 계정이 없어요.\n계정을 추가한 뒤 다시 눌러 주세요.", "There is no Google account on this device.\nAdd an account and try again.")) },
-            confirmButton = {
-                Button(onClick = {
-                    needsGoogleAccount = false
-                    runCatching {
-                        context.startActivity(
-                            Intent(Settings.ACTION_ADD_ACCOUNT)
-                                .putExtra(Settings.EXTRA_ACCOUNT_TYPES, arrayOf("com.google")),
-                        )
-                    }
-                }) { Text(t("계정 추가하기", "Add account")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { needsGoogleAccount = false }) { Text(t("닫기", "Close")) }
-            },
         )
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -1067,7 +1037,7 @@ private fun LoginScreen(
                 modifier = Modifier.padding(top = 10.dp, bottom = 36.dp),
             )
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SocialButton(t("카카오로 계속하기", "Continue with Kakao"), Icons.Default.ChatBubble, DokiColors.KakaoYellow, Color.Black.copy(alpha = 0.85f)) {
+                SocialButton(t("카카오로 계속하기", "Continue with Kakao"), R.drawable.ic_auth_kakao, DokiColors.KakaoYellow, Color.Black.copy(alpha = 0.85f)) {
                     if (signingIn) return@SocialButton
                     signingIn = true
                     scope.launch {
@@ -1086,7 +1056,7 @@ private fun LoginScreen(
                         signingIn = false
                     }
                 }
-                SocialButton(t("Google로 계속하기", "Continue with Google"), Icons.Default.Language, Color.White, Color.Black.copy(alpha = 0.82f)) {
+                SocialButton(t("Google로 계속하기", "Continue with Google"), R.drawable.ic_auth_google, Color.White, Color.Black.copy(alpha = 0.82f)) {
                     if (signingIn) return@SocialButton
                     signingIn = true
                     scope.launch {
@@ -1098,7 +1068,6 @@ private fun LoginScreen(
                                     loginError = "로그인에 실패했습니다. 잠시 후 다시 시도해 주세요."
                                 }
                             GoogleLogin.Result.Cancelled -> Unit
-                            GoogleLogin.Result.NoAccount -> needsGoogleAccount = true
                             is GoogleLogin.Result.Failed -> loginError = result.message
                         }
                         signingIn = false
@@ -1161,7 +1130,7 @@ private fun LoginTermsLink(title: String, onClick: () -> Unit) {
 @Composable
 private fun SocialButton(
     label: String,
-    icon: ImageVector,
+    icon: Int,
     background: Color,
     content: Color,
     border: Color? = null,
@@ -1176,7 +1145,10 @@ private fun SocialButton(
         border = border?.let { BorderStroke(1.dp, it) },
         colors = ButtonDefaults.buttonColors(containerColor = background, contentColor = content),
     ) {
-        Icon(icon, null, modifier = Modifier.size(17.dp))
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(icon),
+            contentDescription = null, modifier = Modifier.size(20.dp),
+        )
         Spacer(Modifier.width(10.dp))
         Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
@@ -1283,7 +1255,6 @@ private fun ExploreScreen(
     val nextPost = posts.getOrNull((index + 1) % maxOf(posts.size, 1))
     val isGirlfriend = isGirlfriend(character)
     val isLiked = likedIds.contains(character.id)
-    val swipeRatio = (kotlin.math.abs(drag.x) / cardWidthPx).coerceIn(0f, 1f)
 
     /*
      * 넘김 확정. iOS `advance` 와 같은 연출이다 — 즉시 교체하지 않고 임계값 너머로
@@ -1367,33 +1338,35 @@ private fun ExploreScreen(
                 )
             }
     ) {
-        ExploreCardMedia(
-            character = nextCharacter,
-            imageUrl = nextPost?.imageUrl ?: nextCharacter.imageUrl,
-            isPlaying = false,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = 0.9f + 0.1f * swipeRatio
-                    scaleY = 0.9f + 0.1f * swipeRatio
-                    alpha = 0.55f + 0.45f * swipeRatio
-                },
-        )
-        ExploreCardMedia(
-            character = character,
-            imageUrl = post?.imageUrl ?: character.imageUrl,
-            isPlaying = true,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    translationX = drag.x
-                    translationY = drag.y * 0.15f
-                    val ratio = swipeRatio.coerceIn(0f, 0.95f)
-                    scaleX = 1f - 0.95f * ratio * ratio
-                    scaleY = 1f - 0.95f * ratio * ratio
-                    alpha = 1f - ratio * ratio * ratio
-                },
-        )
+        // Stable identity lets the prepared back card become the front card without
+        // releasing its decoder. Read drag state only in the render layer.
+        listOf(nextCharacter to nextPost, character to post).distinctBy { it.first.id }.forEach { (card, cardPost) ->
+            androidx.compose.runtime.key(card.id) {
+                val foreground = card.id == character.id
+                ExploreCardMedia(
+                    character = card,
+                    imageUrl = cardPost?.imageUrl ?: card.imageUrl,
+                    isPlaying = foreground,
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        val swipeRatio = (kotlin.math.abs(drag.x) / cardWidthPx).coerceIn(0f, 1f)
+                        if (foreground) {
+                            translationX = drag.x
+                            translationY = drag.y * 0.15f
+                            val ratio = swipeRatio.coerceIn(0f, 0.95f)
+                            scaleX = 1f - 0.95f * ratio * ratio
+                            scaleY = scaleX
+                            alpha = 1f - ratio * ratio * ratio
+                        } else {
+                            translationX = 0f
+                            translationY = 0f
+                            scaleX = 0.9f + 0.1f * swipeRatio
+                            scaleY = scaleX
+                            alpha = 0.55f + 0.45f * swipeRatio
+                        }
+                    },
+                )
+            }
+        }
 
         Column(
             Modifier
@@ -1571,15 +1544,10 @@ private fun ExploreCardMedia(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.background(Color.Black)) {
+        DokiImage(imageUrl, null, ContentScale.Crop, Modifier.fillMaxSize())
         if (!character.videoUrl.isNullOrBlank()) {
-            ResourceVideo(uri = character.videoUrl, isPlaying = isPlaying, modifier = Modifier.fillMaxSize())
-        } else {
-            DokiImage(
-                imageUrl = imageUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+            ResourceVideo(uri = character.videoUrl, isPlaying = isPlaying,
+                hideUntilFirstFrame = true, modifier = Modifier.fillMaxSize())
         }
         Box(
             Modifier
@@ -5808,7 +5776,9 @@ private fun CallStagePickerScreen(
                         .clip(RoundedCornerShape(26.dp))
                         // 옆 카드를 눌렀을 땐 이야기부터 펼치지 않는다. 걸쳐 보이던 걸 끌어오는 게 먼저다.
                         .clickable(enabled = unlockPhase == StageUnlockPhase.Idle) {
-                            if (selected) storyStage = stage
+                            if (selected) {
+                                if (!stage.locked || stage.cleared) storyStage = stage
+                            }
                             else scope.launch { pagerState.animateScrollToPage(page) }
                         }
                         .background(Color.Black)
@@ -5873,7 +5843,7 @@ private fun CallStagePickerScreen(
                             Text(if (isKorean) "${character.name}와 추억이 있는 곳이에요" else "A place filled with memories of ${character.name}", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
                         }
                         // 눌러야 나오는 걸 누를 수 있다고 알려주는 유일한 표시라, 가운데 카드에는 늘 붙여 둔다.
-                        if (selected) {
+                        if (selected && (!stage.locked || stage.cleared)) {
                             Row(Modifier.padding(top = 7.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)).border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape).padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Policy, null, tint = Color.White, modifier = Modifier.size(13.dp))
                                 Spacer(Modifier.width(5.dp))
@@ -5938,7 +5908,7 @@ private fun CallStagePickerScreen(
                 )
             }
         }
-        storyStage?.let { selected ->
+        storyStage?.takeIf { !it.locked || it.cleared }?.let { selected ->
             StageStorySheet(
                 character = character,
                 stage = selected,
@@ -6074,14 +6044,7 @@ private fun storylineOf(stageIndex: Int, name: String): StageStoryline = when (s
     )
 }
 
-/**
- * 단계를 고르고 통화에 들어가기 직전에 읽는 시트. iOS `CallStorylineSheet` 를 그대로 옮겼다.
- *
- * 서버가 넘겨 읽는 소개(`intro`)를 내려주면 [소개 n장 + 규칙], 없으면 [규칙 + 이야기] 두 장이다.
- * 소개 장 뒤에는 스테이지 영상 한 벌이 계속 돌고, 규칙 장에서 걷는다 — 글이 빽빽한 장이라
- * 뒤에서 사람이 움직이면 읽기 어렵다.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** 전체 화면으로 읽는 통화 직전 이야기. 마지막 줄에 도달해야 통화 버튼이 열린다. */
 @Composable
 private fun StageStorySheet(
     character: DokiCharacter,
@@ -6105,332 +6068,103 @@ private fun StageStorySheet(
             oldNavigation?.let { controller?.isAppearanceLightNavigationBars = it }
         }
     }
-    val introPages = art?.intro.orEmpty()
-    // 웹툰 인트로(독백+사진). 있으면 넘김 장 대신 이걸 그린다 — 웹·iOS 와 같은 규칙.
-    val introPanels = art?.introPanels.orEmpty()
-    val hasPanels = introPanels.isNotEmpty()
-    val hasIntro = !hasPanels && introPages.isNotEmpty()
-    var panelsDone by remember(stage.index) { mutableStateOf(false) }
-    var panelReveal by remember(stage.index) { mutableStateOf(0) }
-    // 소개가 있으면 [소개 n장 + 규칙], 없으면 예전처럼 [규칙 + 이야기] 두 장이다.
-    val lastPage = if (hasIntro) introPages.size else 1
-    val pagerState = rememberPagerState(pageCount = { lastPage + 1 })
-    val isLastPage = if (hasPanels) panelsDone else pagerState.currentPage >= lastPage
-    val playable = stage.playable
-    val story = remember(stage.index, character.name) { storylineOf(stage.index, character.name) }
-    val scope = rememberCoroutineScope()
-    val darkBase = Color(0xFF1A1A1A) // iOS Color(white: 0.1)
-
+    val panels = remember(art, character.id, stage.index) {
+        art?.introPanels?.takeIf { it.isNotEmpty() }?.sortedBy { it.no } ?: run {
+            val story = storylineOf(stage.index, character.name)
+            val lines = when {
+                !art?.intro.isNullOrEmpty() -> art!!.intro.map { listOfNotNull(it.title, it.body).filter { text -> text.isNotBlank() }.joinToString("\n") }
+                !art?.story.isNullOrBlank() -> art!!.story!!.split("\n\n").filter { it.isNotBlank() }
+                else -> listOf(story.logline) + story.beats
+            }
+            lines.mapIndexed { index, text -> DokiRepository.StageIntroPanel(index, "MONOLOGUE", text, null) }
+        }
+    }
+    var finished by remember(panels, character.id, stage.index) { mutableStateOf(false) }
+    val canStart = stage.playable && finished
     BackHandler(onBack = onDismiss)
-    Surface(modifier = Modifier.fillMaxSize(), color = darkBase) {
-        Column(Modifier.fillMaxSize().background(darkBase).statusBarsPadding().navigationBarsPadding()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.ArrowBack, t("뒤로가기", "Back"), tint = Color.White)
-                }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = onStart, enabled = playable) {
-                    Text(
-                        t("스킵하고 바로 시작", "Skip and start"),
-                        color = if (playable) DokiColors.RomancePink else Color.White.copy(alpha = 0.35f),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-            // 소개 장은 사진이 화면을 채우는 연출이라 머리말을 얹지 않는다.
-            if (!hasIntro || isLastPage) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 20.dp, bottom = 16.dp)) {
-                    Text(
-                        "STAGE ${stage.index}",
-                        color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
-                    Text(stage.title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-                }
-            }
-
-            Box(Modifier.weight(1f)) {
-                // 배경은 장을 넘겨도 갈리지 않는다. 한 벌을 계속 돌린다. 규칙 장에서는 걷는다.
-                if (hasIntro) {
-                    val backdropAlpha by animateFloatAsState(if (isLastPage) 0f else 1f, tween(250), label = "introBackdrop")
-                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = backdropAlpha }) {
-                        if (art?.previewUrl != null) {
-                            ResourceVideo(uri = art.previewUrl, modifier = Modifier.fillMaxSize(), isMuted = true, isPlaying = !isLastPage)
-                        } else {
-                            DokiImage(art?.photoUrl ?: character.imageUrl, null, ContentScale.Crop, Modifier.fillMaxSize())
-                        }
-                        Box(
-                            Modifier.fillMaxSize().background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color.Black.copy(alpha = 0.5f), Color.Black.copy(alpha = 0.05f),
-                                        Color.Black.copy(alpha = 0.7f), Color.Black.copy(alpha = 0.96f),
-                                    ),
-                                ),
-                            ),
-                        )
-                    }
-                }
-
-                if (hasPanels) {
-                    // 웹툰 인트로 — 내리는 동작마다 패널이 툭툭 나타난다. 시작은 다 읽어야 열린다.
-                    StageIntroPanelsPane(
-                        panels = introPanels,
-                        revealRequest = panelReveal,
-                        onProgress = { panelsDone = it },
-                    )
-                } else HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                    if (hasIntro && page < introPages.size) {
-                        // 넘겨 읽는 소개 한 장. 장마다 다른 것은 글자뿐이다.
-                        val item = introPages[page]
-                        val active = pagerState.currentPage == page
-                        Column(
-                            Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 56.dp),
-                            verticalArrangement = Arrangement.Bottom,
-                        ) {
-                            TypedText(item.title, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp, perCharacter = 0.04, isActive = active)
-                            if (!item.body.isNullOrEmpty()) {
-                                // 제목이 다 떨어진 뒤에 시작한다. 같이 흐르면 어디를 읽어야 할지 흩어진다.
-                                TypedText(
-                                    item.body, color = Color.White.copy(alpha = 0.88f), fontSize = 15.sp, lineHeight = 22.sp,
-                                    perCharacter = 0.026, startDelay = item.title.length * 0.04 + 0.24, isActive = active,
-                                    modifier = Modifier.padding(top = 14.dp),
-                                )
-                            }
-                        }
-                    } else if (hasIntro || page == 0) {
-                        // 소개 구성에서는 마지막 장, 소개가 없으면 앞장이 규칙이다.
-                        StageRulesPage(character, story)
-                    } else {
-                        StageStoryPage(story, serverStory = art?.story, isActive = pagerState.currentPage == page)
-                    }
-                }
-
-                // 페이지 점. iOS TabView 의 .page 인디케이터 자리다.
-                Row(
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp)
-                        .clip(CircleShape).background(Color.Black.copy(alpha = 0.25f)).padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    // 웹툰 인트로에는 장이 없다 — 점 표시는 넘김 구성에서만.
-                    repeat(if (hasPanels) 0 else lastPage + 1) { index ->
-                        Box(
-                            Modifier.size(7.dp).clip(CircleShape)
-                                .background(if (pagerState.currentPage == index) Color.White else Color.White.copy(alpha = 0.35f)),
-                        )
-                    }
-                }
-            }
-
-            // 아래 버튼은 마지막 장에 닿기 전까지 '다음 장'이다. 잠그는 대신 다음 장으로 넘긴다.
-            val isNextButton = playable && !isLastPage
-            val ctaTitle = when {
-                stage.cleared -> "클리어한 이야기예요"
-                stage.locked -> if (previousName != null) "'${previousName}'를 넘겨야 열려요" else "아직 잠긴 단계예요"
-                hasIntro || hasPanels -> if (isLastPage) "도전 시작하기" else "계속"
-                else -> if (isLastPage) "도전 시작하기" else "어떤 이야기인지 보기"
-            }
-            Row(
-                Modifier.padding(horizontal = 22.dp).padding(top = 10.dp, bottom = 12.dp)
-                    .fillMaxWidth().height(54.dp).clip(CircleShape)
-                    .background(if (playable) DokiColors.RomancePink else Color.White.copy(alpha = 0.08f))
-                    .then(if (playable) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape))
-                    .clickable(enabled = playable) {
-                        if (isLastPage) onStart()
-                        else if (hasPanels) panelReveal += 1
-                        else scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-                    },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val contentColor = if (playable) Color.White else Color.White.copy(alpha = 0.45f)
-                if (!isNextButton) {
-                    Icon(if (playable) Icons.Default.Videocam else Icons.Default.Lock, null, tint = contentColor, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(ctaTitle, color = contentColor, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                if (isNextButton) {
-                    // 다음 장으로 넘기는 버튼일 때는 꺾쇠가 글 뒤에 온다 — 앞에 두면 뒤로 가는 것처럼 읽힌다.
-                    Spacer(Modifier.width(8.dp))
-                    Icon(Icons.Default.ChevronRight, null, tint = contentColor.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
-                }
-            }
-        }
-    }
-}
-
-/**
- * 통화 직전 웹툰 인트로 — 카톡 대화 기록을 훑듯 독백(속마음 말풍선)과 장면 사진을
- * 아래로 내리며 읽는다. 웹 `StageIntroPanels.tsx` / iOS `StageIntroPanelsView` 와 같은 스펙.
- *
- *  - 채팅처럼 아래에서 시작한다(reverseLayout). 처음 열리면 한 개씩 도착한다(0.3s → 0.95s).
- *  - 내리는 동작마다 다음 패널이 툭(말풍선)/슉(사진) 나타나고, 기존 메시지는 밀려 올라간다.
- *    쿨다운 0.36s + 제스처 누적 90dp — 잠금 중의 관성 스크롤은 버린다.
- *  - **모르는 type 은 조용히 건너뛴다** — 서버가 종류를 늘려도 앱 재심사가 필요 없다.
- */
-@Composable
-private fun StageIntroPanelsPane(
-    panels: List<DokiRepository.StageIntroPanel>,
-    revealRequest: Int,
-    onProgress: (Boolean) -> Unit,
-) {
-    val known = remember(panels) {
-        panels.filter { it.type == "MONOLOGUE" || it.type == "PHOTO" || it.type == "TRANSITION" }
-    }
-    var shown by remember(panels) { mutableStateOf(0) }
-    var locked by remember(panels) { mutableStateOf(false) }
-    var accumulated by remember(panels) { mutableStateOf(0f) }
-    val scope = rememberCoroutineScope()
-    val threshold = with(LocalDensity.current) { 90.dp.toPx() }
-
-    fun reveal(cooldown: Boolean = true) {
-        if (shown >= known.size) return
-        if (cooldown) {
-            if (locked) return
-            locked = true
-            scope.launch { delay(360); locked = false }
-        }
-        accumulated = 0f
-        shown += 1
-        onProgress(shown >= known.size)
-    }
-
-    // 처음 열릴 때도 한 개씩 도착한다 — 빈 화면 → 툭, 잠시 뒤 하나 더. 이후는 스크롤 몫.
-    LaunchedEffect(panels) {
-        onProgress(known.isEmpty())
-        delay(300); reveal(cooldown = false)
-        delay(650); reveal(cooldown = false)
-    }
-    LaunchedEffect(revealRequest) { if (revealRequest > 0) reveal() }
-
-    // 사진은 열리는 순간 전부 미리 받는다 — 패널이 "툭" 뜰 때 이미 그려져 있어야 한다.
-    val context = LocalContext.current
-    LaunchedEffect(panels) {
-        known.forEach { panel ->
-            if (panel.type == "PHOTO" && panel.image != null) {
-                context.imageLoader.enqueue(ImageRequest.Builder(context).data(panel.image).build())
-            }
-        }
-    }
-
-    val connection = remember(panels) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                // 아래로 내리는 제스처만 센다. 잠금 중의 관성은 버린다.
-                if (shown < known.size && available.y < 0 && !locked) {
-                    accumulated += -available.y
-                    if (accumulated >= threshold) reveal()
-                }
-                return Offset.Zero
-            }
-        }
-    }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().nestedScroll(connection),
-        reverseLayout = true, // 채팅처럼 아래에서 시작해 위로 쌓인다
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp, Alignment.Bottom),
+    Column(
+        Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF1A1422), Color(0xFF0E0D13))))
+            .statusBarsPadding().navigationBarsPadding(),
     ) {
-        if (shown in 1 until known.size) {
-            item(key = "hint") {
-                Box(Modifier.fillParentMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
-                    Text("아래로 내려서 계속", color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp)
-                }
-            }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onDismiss) { Icon(Icons.Default.ArrowBack, t("뒤로가기", "Back"), tint = Color.White) }
+            Text(character.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(48.dp))
         }
-        items(known.take(shown).asReversed(), key = { it.no }) { panel ->
-            Box(Modifier.animateItem(placementSpec = tween(300, easing = CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)))) {
-                StageIntroPanelItem(panel)
+        Box(Modifier.weight(1f)) {
+            StageIntroPanelsPane(panels = panels, onProgress = { if (it) finished = true })
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 12.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (!finished) Text(t("아래로 내려 이야기를 끝까지 읽어보세요", "Scroll down to read the full story"),
+                color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
+            Button(
+                onClick = onStart, enabled = canStart,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = DokiColors.RomancePink, contentColor = Color.White,
+                    disabledContainerColor = Color.White.copy(alpha = 0.09f), disabledContentColor = Color.White.copy(alpha = 0.45f)),
+            ) {
+                Icon(if (stage.playable) Icons.Default.Videocam else Icons.Default.Lock, null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(9.dp))
+                Text(when {
+                    stage.playable -> t("통화하기", "Call")
+                    stage.cleared -> t("클리어한 이야기예요", "Story completed")
+                    previousName != null -> t("이전 이야기를 먼저 완료해 주세요", "Complete the previous story first")
+                    else -> t("아직 잠긴 이야기예요", "Story locked")
+                }, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+            TextButton(onClick = onStart, enabled = stage.playable, modifier = Modifier.heightIn(min = 44.dp)) {
+                Text(t("건너뛰고 통화하기", "Skip and call"), fontSize = 13.sp,
+                    color = Color.White.copy(alpha = if (stage.playable) 0.7f else 0.35f))
             }
         }
     }
 }
 
-/** 패널 한 칸. 등장은 스무스가 아니라 "툭"(말풍선 0.18s) / "슉"(사진 0.34s, 더 깊은 곳에서). */
+@Composable
+private fun StageIntroPanelsPane(panels: List<DokiRepository.StageIntroPanel>, onProgress: (Boolean) -> Unit) {
+    val known = remember(panels) { panels.filter { it.type in listOf("MONOLOGUE", "PHOTO", "TRANSITION") } }
+    val listState = rememberLazyListState()
+    val notify by rememberUpdatedState(onProgress)
+    LaunchedEffect(panels) {
+        listState.scrollToItem(0)
+        notify(false)
+        snapshotFlow {
+            val layout = listState.layoutInfo
+            val end = layout.visibleItemsInfo.firstOrNull { it.key == "story-end" }
+            end != null && end.offset >= layout.viewportStartOffset && end.offset + end.size <= layout.viewportEndOffset
+        }.collect { if (it) notify(true) }
+    }
+    LazyColumn(
+        state = listState, modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        items(known, key = { it.no }) { panel ->
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.widthIn(max = 520.dp)) { StageIntroPanelItem(panel) }
+            }
+        }
+        item(key = "story-end") { Spacer(Modifier.fillMaxWidth().height(2.dp)) }
+    }
+}
+
 @Composable
 private fun StageIntroPanelItem(panel: DokiRepository.StageIntroPanel) {
-    val photo = panel.type == "PHOTO"
-    val appeared = remember { MutableTransitionState(false).apply { targetState = true } }
-    AnimatedVisibility(
-        visibleState = appeared,
-        enter = fadeIn(tween(if (photo) 200 else 140)) +
-            slideInVertically(tween(if (photo) 340 else 180, easing = CubicBezierEasing(0.2f, 0.9f, 0.3f, 1.1f))) { it / 2 } +
-            scaleIn(tween(if (photo) 340 else 180), initialScale = 0.95f),
-    ) {
-        when (panel.type) {
-            "PHOTO" -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                // 카톡 사진 메시지 카드(가운데 큰 판형) + 카드 하단 캡션 바.
-                Column(
-                    Modifier
-                        .width(300.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.Black.copy(alpha = 0.5f))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp)),
-                ) {
-                    AsyncImage(
-                        model = panel.image,
-                        contentDescription = panel.text,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().height(375.dp),
-                    )
-                    if (!panel.text.isNullOrEmpty()) {
-                        Text(
-                            panel.text,
-                            color = Color.White.copy(alpha = 0.66f),
-                            fontSize = 11.5.sp,
-                            lineHeight = 16.sp,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-            }
-
-            "TRANSITION" -> Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                // 전환 라인 — "그녀가 돌아본다". 이 뒤에 통화가 열린다.
-                Text(
-                    panel.text.orEmpty(),
-                    color = Color.White.copy(alpha = 0.55f),
-                    fontSize = 11.5.sp,
-                    letterSpacing = 0.8.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                )
-            }
-
-            // 독백 — 오른쪽 정렬 점선 말풍선(속마음). 실선이면 보낸 메시지처럼 읽힌다.
-            else -> Column(
-                Modifier.fillMaxWidth().padding(start = 52.dp),
-                horizontalAlignment = Alignment.End,
-            ) {
-                Text(
-                    panel.text.orEmpty(),
-                    color = Color.White.copy(alpha = 0.86f),
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp,
-                    fontStyle = FontStyle.Italic,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier
-                        .drawBehind {
-                            drawRoundRect(
-                                color = Color.White.copy(alpha = 0.34f),
-                                style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))),
-                                cornerRadius = CornerRadius(14.dp.toPx()),
-                            )
-                        }
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                )
-                Text(
-                    "속마음",
-                    color = Color.White.copy(alpha = 0.42f),
-                    fontSize = 10.sp,
-                    fontStyle = FontStyle.Italic,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
-            }
+    when (panel.type) {
+        "PHOTO" -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.06f))) {
+            AsyncImage(model = panel.image, contentDescription = panel.text, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().aspectRatio(4f / 5f).background(Color(0xFF292232)))
+        }
+        "TRANSITION" -> Text(panel.text.orEmpty(), color = Color(0xFFFFC7D4), fontSize = 17.sp,
+            fontWeight = FontWeight.Medium, lineHeight = 29.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 20.dp))
+        else -> Column(Modifier.fillMaxWidth().padding(start = 18.dp), horizontalAlignment = Alignment.End) {
+            Text(panel.text.orEmpty(), color = Color.White.copy(alpha = 0.95f), fontSize = 19.sp,
+                fontWeight = FontWeight.Medium, lineHeight = 31.sp,
+                modifier = Modifier.clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp))
+                    .background(Color(0xFF332938)).padding(18.dp))
+            Text("속마음", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
         }
     }
 }
@@ -6594,7 +6328,6 @@ private fun CallConnectingScreen(
             }
             Text(character.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
             Text("${t("연결 중", "Connecting")}${".".repeat(dots)}", color = Color.White.copy(alpha = 0.65f), fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
-            Text(stage.title, color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.58f)).border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape).padding(horizontal = 11.dp, vertical = 7.dp))
         }
         IconButton(
             onClick = onCancel,
@@ -6641,12 +6374,15 @@ private fun VideoCallScreen(
     var hint by remember { mutableStateOf(if (isKorean) "${character.name}와 눈을 맞추고 대화를 시작해 보세요." else "Make eye contact with ${character.name} and start talking.") }
     var logExpanded by remember { mutableStateOf(false) }
     var showActions by remember { mutableStateOf(false) }
+    var selectedActionCategory by remember(character.id) { mutableStateOf<CallActionCategory?>(null) }
     var actions by remember { mutableStateOf<List<CallActionItem>>(emptyList()) }
     var pendingActionPurchase by remember { mutableStateOf<CallActionItem?>(null) }
     var actionAccessMessage by remember { mutableStateOf<String?>(null) }
     var purchasingAction by remember { mutableStateOf(false) }
     /** 지금 배경에 트는 행동 클립. null 이면 평소 대기 영상. */
     var actionClip by remember { mutableStateOf<String?>(null) }
+    var actionFrameReady by remember(actionClip) { mutableStateOf(false) }
+    var callIdleUrls by remember(character.id, stage?.index) { mutableStateOf(emptyList<String>()) }
     var showTranscript by remember { mutableStateOf(false) }
     /*
      * 옷장(갈아입기). 여자친구일 때만 — 아직 단계를 오르는 중이면 이 통화가 어느 단계에
@@ -6750,6 +6486,12 @@ private fun VideoCallScreen(
     // 갈아입으면 그 단계의 행동 세트로 다시 받는다.
     LaunchedEffect(character.id, stage?.index, wornStage) {
         actions = repository.fetchCallActions(character.id, wornStage ?: stage?.index)
+    }
+
+    LaunchedEffect(character.id, stage?.index, wornStage) {
+        callIdleUrls = emptyList()
+        callIdleUrls = repository.fetchCallIdleUrls(character.id, wornStage ?: stage?.index)
+            .ifEmpty { listOfNotNull(character.videoUrl) }
     }
 
     // 옷장 카탈로그. 여자친구일 때만 받는다 (iOS loadWardrobe).
@@ -6909,6 +6651,8 @@ private fun VideoCallScreen(
     if (showActions) {
         CallActionSheet(
             actions = actions,
+            selectedCategory = selectedActionCategory,
+            onCategoryChange = { selectedActionCategory = it },
             onDismiss = { showActions = false },
             onPick = { action ->
                 showActions = false
@@ -7002,11 +6746,15 @@ private fun VideoCallScreen(
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // 대기 영상은 새 클립의 첫 프레임이 뜰 때까지 아래에서 계속 돈다.
+        // The stage idle set matches iOS; retain a poster while the first frame loads.
+        DokiImage(character.imageUrl, null, ContentScale.Crop, Modifier.fillMaxSize())
         ResourceVideo(
-            uri = wornStage?.let { wardrobe[it]?.previewUrl } ?: character.videoUrl,
+            uri = callIdleUrls.firstOrNull(),
+            playlist = callIdleUrls,
+            hideUntilFirstFrame = true,
             modifier = Modifier.fillMaxSize(),
-            isMuted = false,
+            isPlaying = !actionFrameReady && outcome == null,
+            isMuted = actionClip != null,
         )
         actionClip?.let { selected ->
             ResourceVideo(
@@ -7015,8 +6763,17 @@ private fun VideoCallScreen(
                 isMuted = false,
                 repeat = false,
                 hideUntilFirstFrame = true,
+                onFirstFrame = { if (actionClip == selected) actionFrameReady = true },
                 onEnded = { if (actionClip == selected) actionClip = null },
                 onError = { if (actionClip == selected) actionClip = null },
+            )
+        }
+        if (actionClip != null && !actionFrameReady) {
+            CircularProgressIndicator(
+                color = Color.White,
+                modifier = Modifier.align(Alignment.Center).size(48.dp)
+                    .background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(12.dp),
+                strokeWidth = 2.dp,
             )
         }
         // 헤더 가독성용 그라데이션만. 하단은 덮지 않는다(iOS 와 같다).
@@ -7510,16 +7267,27 @@ private fun WardrobeSheet(
 @Composable
 private fun CallActionSheet(
     actions: List<CallActionItem>,
+    selectedCategory: CallActionCategory?,
+    onCategoryChange: (CallActionCategory) -> Unit,
     onDismiss: () -> Unit,
     onPick: (CallActionItem) -> Unit,
 ) {
     val categories = CallActionCategory.entries
-    val initialPage = categories.indexOf(actions.firstOrNull()?.category ?: CallActionCategory.Aegyo)
+    val initialPage = categories.indexOf(selectedCategory ?: actions.firstOrNull()?.category ?: CallActionCategory.Aegyo)
         .coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { categories.size })
+    val notifyCategory by rememberUpdatedState(onCategoryChange)
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.collect { notifyCategory(categories[it]) }
+    }
     val scope = rememberCoroutineScope()
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF16181D)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF16181D),
+    ) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -7572,7 +7340,8 @@ private fun CallActionSheet(
                             color = Color.White.copy(alpha = if (pagerState.currentPage == index) 1f else 0.4f),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f).wrapContentSize(Alignment.Center),
+                            textAlign = TextAlign.Center, maxLines = 2,
+                            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 3.dp).wrapContentSize(Alignment.Center),
                         )
                         Box(
                             Modifier.width(28.dp).height(2.dp).clip(CircleShape)
@@ -7586,7 +7355,7 @@ private fun CallActionSheet(
             }
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxWidth().height(390.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f),
             ) { page ->
                 val category = categories[page]
                 val categoryActions = actions.filter { it.category == category }
@@ -7640,67 +7409,49 @@ private fun CallActionSheet(
                             )
                         }
                         items(categoryActions, key = { it.id }) { action ->
-                            Column(
-                                Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color.White.copy(alpha = 0.08f))
-                                    .clickable { onPick(action) }
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    action.label,
-                                    color = Color.White,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        if (action.accessTier.equals("paid", ignoreCase = true)) "◆ ${action.creditPrice ?: "—"}" else "무료",
-                                        color = Color.White,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (action.accessTier.equals("paid", ignoreCase = true)) {
-                                                    Color.Black.copy(alpha = 0.55f)
-                                                } else {
-                                                    Color(0xFF258949).copy(alpha = 0.8f)
-                                                },
-                                            )
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    )
-                                    if (action.audienceRating.equals("ADULT", ignoreCase = true)) {
-                                        Text(
-                                            "19+",
-                                            color = Color.White,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(Color(0xFFC7304C).copy(alpha = 0.86f))
-                                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                                        )
-                                    }
-                                }
-                                if (action.description.isNotBlank()) {
-                                    Text(
-                                        action.description,
-                                        color = Color.White.copy(alpha = 0.6f),
-                                        fontSize = 12.sp,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
+                            CallActionPreviewCard(action, onClick = { onPick(action) })
                         }
                     }
                 }
             }
         }
+    }
+}
+}
+
+/** Match the iOS still-thumbnail cards without adding a video decoder per tile. */
+@Composable
+private fun CallActionPreviewCard(action: CallActionItem, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.35f).clip(RoundedCornerShape(17.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF45404E), Color(0xFF16131B))))
+            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(17.dp))) {
+            if (!action.videoUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current).data(action.videoUrl).build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().then(if (action.locked) Modifier.blur(16.dp).graphicsLayer {
+                        scaleX = 1.3f; scaleY = 1.3f
+                    } else Modifier),
+                )
+            }
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)))
+            if (action.audienceRating.equals("ADULT", ignoreCase = true)) {
+                Text("19+", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                        .background(Color(0xFFC7304C).copy(alpha = 0.78f), CircleShape).padding(horizontal = 8.dp, vertical = 4.dp))
+            }
+            val paid = action.accessTier.equals("paid", ignoreCase = true)
+            Text(if (paid) "◆ ${action.creditPrice ?: "—"}" else "무료",
+                color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                    .background(if (paid) Color.Black.copy(alpha = 0.5f) else Color(0xFF258949).copy(alpha = 0.8f), CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                    .padding(horizontal = 9.dp, vertical = 4.dp))
+        }
+        Text(action.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
     }
 }
 
@@ -8169,46 +7920,64 @@ private fun ResourceVideo(
     isMuted: Boolean = true,
     repeat: Boolean = true,
     hideUntilFirstFrame: Boolean = false,
+    playlist: List<String> = emptyList(),
+    onFirstFrame: (() -> Unit)? = null,
     onEnded: (() -> Unit)? = null,
     onError: (() -> Unit)? = null,
 ) {
     if (uri.isNullOrBlank()) {
-        Box(modifier.background(Color.Black))
+        Box(if (hideUntilFirstFrame) modifier else modifier.background(Color.Black))
         return
     }
-
     val context = LocalContext.current
     var firstFrameRendered by remember(uri) { mutableStateOf(false) }
-    val player = remember(uri, repeat) {
-        ExoPlayer.Builder(context).build().apply {
-            repeatMode = if (repeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-            volume = if (isMuted) 0f else 1f
-            playWhenReady = isPlaying
-            setMediaItem(MediaItem.fromUri(uri))
-            prepare()
-        }
+    val firstFrameCallback by rememberUpdatedState(onFirstFrame)
+    val endedCallback by rememberUpdatedState(onEnded)
+    val errorCallback by rememberUpdatedState(onError)
+    // Reuse the decoder across clips; repeated loops read cached bytes rather
+    // than downloading the same MP4 again. The cache is shared with shorts.
+    val player = remember(context) {
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(
+                androidx.media3.datasource.DefaultDataSource.Factory(context, ShortsMediaCache.dataSourceFactory(context)),
+            ))
+            .build()
     }
-    DisposableEffect(player) {
+    DisposableEffect(player, uri) {
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 firstFrameRendered = true
+                firstFrameCallback?.invoke()
             }
-
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) onEnded?.invoke()
+                if (playbackState == Player.STATE_ENDED) endedCallback?.invoke()
             }
-
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                onError?.invoke()
+                errorCallback?.invoke()
             }
         }
         player.addListener(listener)
-        onDispose {
-            player.removeListener(listener)
-            player.release()
-        }
+        onDispose { player.removeListener(listener) }
     }
-
+    DisposableEffect(player) { onDispose { player.release() } }
+    LaunchedEffect(player, uri, playlist) {
+        player.setMediaItems((playlist.ifEmpty { listOf(uri) }).map { MediaItem.fromUri(it) })
+        player.prepare()
+    }
+    val owner = LocalLifecycleOwner.current
+    var resumed by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            resumed = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(player, isPlaying, isMuted, repeat, playlist.size, resumed) {
+        player.repeatMode = if (!repeat) Player.REPEAT_MODE_OFF else if (playlist.size > 1) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_ONE
+        player.volume = if (isMuted) 0f else 1f
+        player.playWhenReady = isPlaying && resumed
+    }
     AndroidView(
         modifier = modifier.graphicsLayer {
             alpha = if (hideUntilFirstFrame && !firstFrameRendered) 0f else 1f
@@ -8216,18 +7985,10 @@ private fun ResourceVideo(
         factory = { viewContext ->
             (LayoutInflater.from(viewContext).inflate(R.layout.view_player_texture, null) as PlayerView).apply {
                 this.player = player
+                setKeepContentOnPlayerReset(true)
             }
         },
-        update = { view ->
-            if (view.player !== player) view.player = player
-            player.playWhenReady = isPlaying
-            player.volume = if (isMuted) 0f else 1f
-            if (isPlaying) {
-                player.play()
-            } else {
-                player.pause()
-            }
-        },
+        update = { view -> if (view.player !== player) view.player = player },
     )
 }
 

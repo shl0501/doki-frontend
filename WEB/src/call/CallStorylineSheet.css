@@ -1,112 +1,20 @@
-/* 웹 이야기 화면: 사진 / 읽는 영역을 나누고, 안내는 박스 대신 선과 간격으로 구분한다. */
 .storyline-dialog {
-  width: min(1120px, calc(100vw - 64px));
-  height: min(800px, calc(100dvh - 64px));
-  max-width: none;
-  max-height: none;
-  margin: auto;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--background);
-  color: var(--primary-text);
+  width: min(720px, 100vw); height: min(940px, 100dvh - 40px);
+  max-width: none; max-height: none; margin: auto; padding: 0; overflow: hidden;
+  border: 1px solid #ffffff12; border-radius: 28px; color: #fff;
+  background: linear-gradient(145deg, #1a1422, #0e0d13 75%);
 }
-.storyline-dialog--panels { width: min(760px, calc(100vw - 64px)); }
-
-.storyline-dialog[open] { animation: storyline-rise 260ms ease-out; }
-.storyline-dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(5px); }
-.storyline { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); height: 100%; min-height: 0; }
-.storyline__visual { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #151619; }
-.storyline__visual > img, .storyline__visual > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.storyline__visual-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(transparent 35%, rgba(0, 0, 0, 0.8)); }
-.storyline__visual-caption { position: absolute; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; gap: 12px; padding: clamp(24px, 4vw, 40px); color: #fff; }
-.storyline__visual-caption > span { font-size: 12px; font-weight: 750; letter-spacing: 0.15em; }
-.storyline__visual-caption strong { font-size: clamp(32px, 4vw, 48px); font-weight: 550; line-height: 1.1; letter-spacing: -0.05em; }
-.storyline__visual-caption p { font-size: 14px; color: rgba(255, 255, 255, 0.72); }
-.storyline__content { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.storyline__header { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 0 32px; padding: 32px 0 24px; border-bottom: 1px solid var(--border); }
-.storyline__badge { margin-bottom: 10px; color: var(--romance-soft); font-size: 12px; font-weight: 750; }
-.storyline__header h2 { font-size: clamp(24px, 3vw, 32px); font-weight: 550; letter-spacing: -0.04em; }
-.storyline__close, .storyline__previous { display: grid; flex: none; place-items: center; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--primary-text); }
-.storyline__close { width: 40px; height: 40px; }
-.storyline__reading-head { display: flex; flex: none; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 32px; color: var(--secondary-text); font-size: 12px; }
-.storyline__skip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; font-size: 12px; color: var(--secondary-text); }
-.storyline__skip:hover { color: var(--primary-text); }
-.storyline__pager-wrap { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
-.storyline__pager { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
-.storyline__pager::-webkit-scrollbar { display: none; }
-.storyline__page { display: flex; flex: 0 0 100%; flex-direction: column; min-width: 0; gap: 24px; padding: 8px 32px 24px; overflow-y: auto; overscroll-behavior: contain; scroll-snap-align: start; scrollbar-width: thin; }
-.storyline__objective { display: flex; flex: none; align-items: flex-start; gap: 14px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
-.storyline__objective-icon { padding-top: 5px; color: var(--romance); }
-.storyline__objective-text { display: flex; flex-direction: column; gap: 8px; }
-.storyline__objective-text small { color: var(--secondary-text); font-size: 12px; }
-.storyline__objective-text strong { font-size: 20px; line-height: 1.5; font-weight: 600; }
-.storyline__rule { display: flex; flex: none; align-items: flex-start; gap: 14px; }
-.storyline__rule-icon { display: grid; flex: none; width: 24px; height: 24px; place-items: center; color: var(--secondary-text); }
-.storyline__rule-text { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
-.storyline__rule-text strong { font-size: 15px; font-weight: 650; line-height: 1.5; }
-.storyline__rule-text > span { font-size: 13px; line-height: 1.8; color: var(--secondary-text); }
-.storyline__chips { display: flex; flex-wrap: wrap; gap: 16px; }
-.storyline__chip { display: inline-flex; align-items: center; gap: 6px; color: var(--secondary-text); font-size: 12px; }
-.storyline__paragraph { font-size: 17px; line-height: 1.9; white-space: pre-line; overflow-wrap: anywhere; }
-/* StageIntroPage의 영상 오버레이 스타일은 이 읽기 영역 안에서만 테마형 텍스트로 바꾼다. */
-.storyline .stage-intro { height: auto; min-height: 100%; justify-content: center; gap: 22px; padding: 12px 0 24px; color: var(--primary-text); }
-.storyline .stage-intro__title { font-size: clamp(25px, 3vw, 36px); line-height: 1.4; font-weight: 550; letter-spacing: -0.035em; }
-.storyline .stage-intro__body { font-size: 16px; line-height: 1.9; color: var(--secondary-text); }
-.storyline__dots { display: flex; flex: none; align-items: center; justify-content: center; gap: 4px; padding: 8px 24px; }
-.storyline__dot { position: relative; width: 28px; height: 24px; }
-.storyline__dot::after { content: ''; position: absolute; top: 10px; right: 3px; left: 3px; height: 3px; border-radius: 2px; background: var(--border); }
-.storyline__dot.is-on::after { background: var(--primary-text); }
-.storyline__cta-bar { display: flex; flex: none; gap: 10px; margin: 0 32px; padding: 20px 0 28px; border-top: 1px solid var(--border); }
-.storyline__previous { width: 54px; height: 54px; }
-.storyline__previous:disabled { opacity: 0.35; }
-.storyline__cta { display: flex; flex: 1 1 auto; min-width: 0; min-height: 54px; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; border-radius: 5px; background: var(--romance-rose); color: #fff; font-size: 15px; font-weight: 700; }
-.storyline__cta.is-locked { border: 1px solid var(--border); background: var(--muted-fill); color: var(--secondary-text); }
-.storyline button:focus-visible { outline: 2px solid var(--romance); outline-offset: 3px; }
-@keyframes storyline-rise { from { opacity: 0; transform: translateY(32px); } to { opacity: 1; transform: none; } }
-@media (max-width: 760px) {
-  .storyline-dialog { width: calc(100vw - 24px); height: calc(100dvh - 24px); }
-  .storyline { grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr); }
-  .storyline__header { margin-inline: 22px; padding-top: 24px; }
-  .storyline__reading-head { padding-inline: 22px; }
-  .storyline__page { padding-inline: 22px; }
-  .storyline__cta-bar { margin-inline: 22px; }
-}
-@media (max-width: 600px) {
-  .storyline-dialog { width: 100%; height: calc(100dvh - 16px); margin: auto 0 0; border-radius: 8px 8px 0 0; border-bottom: 0; }
-  .storyline { grid-template-columns: 1fr; grid-template-rows: 160px minmax(0, 1fr); }
-  .storyline__visual > img, .storyline__visual > video { object-position: center 30%; }
-  .storyline__visual-caption { gap: 6px; padding: 20px 24px; }
-  .storyline__visual-caption strong { font-size: 28px; }
-  .storyline__visual-caption p { font-size: 12px; }
-  .storyline__header { padding-block: 18px 14px; }
-  .storyline__header h2 { font-size: 24px; }
-  .storyline__badge { margin-bottom: 6px; }
-  .storyline__reading-head { min-height: 40px; }
-  .storyline__cta-bar { padding: 14px 0 max(16px, env(safe-area-inset-bottom)); }
-}
-@media (max-height: 600px) {
-  .storyline__header { padding-block: 16px 12px; }
-  .storyline__reading-head { min-height: 36px; }
-  .storyline__cta-bar { padding-block: 12px; }
-  .storyline__dots { padding-block: 0; }
-}
-@media (max-height: 600px) and (max-width: 600px) { .storyline { grid-template-rows: 100px minmax(0, 1fr); } }
-@media (prefers-reduced-motion: reduce) { .storyline-dialog[open] { animation: none; } }
-
-/* 웹툰 인트로 — 영상 패널 없이 채팅이 화면의 주인공이다. 넓은 창에서는 가운데로 모은다. */
-.storyline--panels {
-  grid-template-columns: minmax(0, 1fr);
-  /* 모바일용 일반 인트로가 위 사진 160px + 본문으로 나누는 규칙을 상속하면,
-   * 사진이 없는 패널형의 유일한 자식이 160px 행에 갇혀 본문 높이가 0이 된다. */
-  grid-template-rows: minmax(0, 1fr);
-}
-.storyline--panels .storyline__content { width: 100%; height: 100%; max-width: 680px; margin: 0 auto; }
-.storyline-dialog { grid-template-rows: auto minmax(0, 1fr); }
-.storyline-dialog[open] { display: grid; }
-.storyline__navigation { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(8px, env(safe-area-inset-top)) 16px 8px; border-bottom: 1px solid var(--border); }
-.storyline__navigation button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; font-size: 13px; font-weight: 650; }
-.storyline__navigation button:first-child { width: 44px; }
-.storyline__navigation button:disabled { opacity: .4; }
-@media (max-width: 639px) { .storyline-dialog, .storyline-dialog--panels { width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; } }
+.storyline-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.storyline-dialog::backdrop { background: #050408dd; backdrop-filter: blur(14px); }
+.storyline__navigation { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; padding: max(8px, env(safe-area-inset-top)) 12px 4px; }
+.storyline__navigation button { width: 44px; height: 44px; display: grid; place-items: center; color: white; }
+.storyline__navigation h2 { margin: 0; text-align: center; font-size: 17px; font-weight: 600; }
+.storyline__reading { min-height: 0; overflow: hidden; }
+.storyline__cta-bar { width: 100%; max-width: 600px; margin: auto; padding: 12px 22px max(4px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: stretch; }
+.storyline__hint { margin: 0 0 10px; color: #ffffffaa; text-align: center; font-size: 12px; }
+.storyline__cta { display: flex; justify-content: center; align-items: center; gap: 9px; min-height: 56px; padding: 12px; border-radius: 18px; background: #ef6b87; color: #fff; font-size: 17px; font-weight: 700; }
+.storyline__cta:disabled { background: #ffffff17; color: #ffffff73; cursor: default; }
+.storyline__skip { min-height: 44px; font-size: 13px; color: #ffffffb3; text-decoration: underline; text-underline-offset: 4px; }
+.storyline__skip:disabled { opacity: .35; }
+.storyline-dialog button:focus-visible { outline: 2px solid #ffb8c8; outline-offset: 3px; }
+@media (max-width: 760px) { .storyline-dialog { width: 100%; height: 100dvh; margin: 0; border: 0; border-radius: 0; } }

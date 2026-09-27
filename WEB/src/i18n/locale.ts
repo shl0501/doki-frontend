@@ -40,6 +40,11 @@ export function getLocale(): AppLocale {
 }
 
 const english: Record<string, string> = {
+  "건너뛰고 통화하기": "Skip and call",
+  "아래로 내려 이야기를 끝까지 읽어보세요": "Scroll down to read the full story",
+  "아직 잠긴 이야기예요": "Story locked",
+  "이전 이야기를 먼저 완료해 주세요": "Complete the previous story first",
+
   "마이크 설정 안내": "Microphone settings help",
   "마이크 접근이 꺼져 있어요": "Microphone access is off",
   "브라우저의 사이트 설정에서 마이크를 허용한 뒤 통화를 다시 시작해 주세요. 마이크 없이 메시지로도 대화할 수 있어요.": "Allow the microphone in your browser’s site settings, then restart the call. You can also keep chatting with messages without a microphone.",

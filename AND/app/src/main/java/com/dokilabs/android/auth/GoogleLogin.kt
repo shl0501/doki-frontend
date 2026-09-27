@@ -8,7 +8,9 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.dokilabs.android.BuildConfig
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.dokilabs.android.data.LocaleStore
+import kotlinx.coroutines.CancellationException
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 
 /**
@@ -25,27 +27,14 @@ object GoogleLogin {
     sealed interface Result {
         data class Success(val idToken: String) : Result
         data object Cancelled : Result
-        /** 이 기기에 쓸 계정이 없다. 범위를 넓혀 다시 물어볼 수 있는 경우다. */
-        data object NoAccount : Result
         data class Failed(val message: String) : Result
     }
 
     suspend fun login(context: Context): Result {
         if (!isConfigured) return Result.Failed("구글 로그인이 설정되지 않았습니다")
 
-        // 먼저 이 앱에 이미 쓰던 계정만 보여 준다 — 하나뿐이면 한 번에 끝난다.
-        // 없을 때만 계정 추가까지 열어 다시 묻는다. 첫판부터 전체를 열면 쓰던 계정이
-        // 있는 사람도 목록을 훑어야 한다.
-        val known = request(context, filterByAuthorizedAccounts = true)
-        if (known !is Result.NoAccount) return known
-        return request(context, filterByAuthorizedAccounts = false)
-    }
-
-    private suspend fun request(context: Context, filterByAuthorizedAccounts: Boolean): Result {
-        val option = GetGoogleIdOption.Builder()
-            .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
-            .setFilterByAuthorizedAccounts(filterByAuthorizedAccounts)
-            .setAutoSelectEnabled(false)
+        // 명시적인 로그인 버튼은 계정 선택·재인증·계정 추가를 지원하는 전용 흐름을 쓴다.
+        val option = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID)
             .build()
         val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
 
@@ -56,18 +45,18 @@ object GoogleLogin {
             // 시트를 내린 것이라 오류로 다루지 않는다.
             Result.Cancelled
         } catch (none: NoCredentialException) {
-            /*
-             * 구글은 두 가지를 같은 예외로 돌려준다: 기기에 계정이 없을 때와,
-             * 이 앱의 서명(SHA-1)이 OAuth 클라이언트에 등록되지 않아 요청 자체가
-             * 무시될 때다. 화면에는 둘 다 "계정이 없습니다"로 보이므로, 어느 쪽인지는
-             * 로그로만 갈린다 — 계정을 넣었는데도 같은 말이 나오면 등록 문제다.
-             */
-            Log.w("doki.google", "credential 없음 (계정 미등록 or SHA-1 미등록)", none)
-            Result.NoAccount
+            // 인증 정보가 없다는 응답만으로 기기에 계정이 없다고 판단할 수 없다.
+            Log.w("doki.google", "Google credential unavailable", none)
+            Result.Failed(LocaleStore.text(
+                "구글 로그인 정보를 가져오지 못했어요. 잠시 후 다시 시도해 주세요. 계속 실패하면 다른 로그인 방법을 이용해 주세요.",
+                "Couldn't get your Google sign-in information. Please try again shortly, or use another sign-in method.",
+            ))
         } catch (error: GetCredentialException) {
             Log.w("doki.google", "type=${error.type} msg=${error.errorMessage}", error)
             Result.Failed(error.errorMessage?.toString() ?: error.toString())
-        } catch (error: Throwable) {
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
             Result.Failed(error.message ?: error.toString())
         }
     }

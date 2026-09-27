@@ -1,4 +1,5 @@
 import SwiftUI
+import AuthenticationServices
 
 struct LoginView: View {
     @Environment(AuthManager.self) private var authManager
@@ -109,7 +110,7 @@ struct LoginView: View {
             authManager.clearLoginError()
             Task { await authManager.signInWithKakao() }
         } label: {
-            socialLabel(icon: "message.fill", title: "카카오로 계속하기", tint: .black.opacity(0.85))
+            socialLabel(icon: "AuthKakao", title: "카카오로 계속하기", tint: .black.opacity(0.85))
                 .background(Color(red: 254 / 255, green: 229 / 255, blue: 0), in: Capsule())
         }
         .buttonStyle(.plain)
@@ -121,7 +122,7 @@ struct LoginView: View {
             authManager.clearLoginError()
             Task { await authManager.signInWithGoogle(presenting: presenter) }
         } label: {
-            socialLabel(icon: "globe", title: "Google로 계속하기", tint: .black.opacity(0.8))
+            socialLabel(icon: "AuthGoogle", title: "Google로 계속하기", tint: .black.opacity(0.8))
                 .background(.white, in: Capsule())
         }
         .buttonStyle(.plain)
@@ -129,21 +130,25 @@ struct LoginView: View {
     }
 
     private var appleButton: some View {
-        Button {
+        OfficialAppleLoginButton(enabled: !authManager.isLoading && !isAppleAuthorizationInProgress) {
             Task { await signInWithApple() }
-        } label: {
-            socialLabel(icon: "apple.logo", title: "Apple로 계속하기", tint: .white)
-                .background(.black, in: Capsule())
-                .overlay { Capsule().stroke(.white.opacity(0.3), lineWidth: 1) }
         }
-        .buttonStyle(.plain)
-        .disabled(authManager.isLoading || isAppleAuthorizationInProgress)
+        .frame(height: 54)
+        .overlay { Capsule().stroke(.white.opacity(0.3), lineWidth: 1).allowsHitTesting(false) }
     }
 
     private func socialLabel(icon: String, title: String, tint: Color) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 17, weight: .semibold))
+            if icon == "AuthKakao" || icon == "AuthGoogle" {
+                Image(icon)
+                    .renderingMode(.original)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 20, height: 20)
+            } else {
+                Image(systemName: icon)
+                    .font(.system(size: 17, weight: .semibold))
+            }
             Text(title)
                 .font(.app(15, weight: .semibold))
         }
@@ -241,4 +246,31 @@ struct LoginView: View {
 #Preview {
     LoginView()
         .environment(AuthManager())
+}
+
+/// Apple supplies the logo, localized label and spacing; authentication keeps its existing coordinator.
+private struct OfficialAppleLoginButton: UIViewRepresentable {
+    var enabled: Bool
+    var action: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
+
+    func makeUIView(context: Context) -> ASAuthorizationAppleIDButton {
+        let button = ASAuthorizationAppleIDButton(type: .continue, style: .black)
+        button.cornerRadius = 27
+        button.addTarget(context.coordinator, action: #selector(Coordinator.pressed), for: .touchUpInside)
+        return button
+    }
+
+    func updateUIView(_ button: ASAuthorizationAppleIDButton, context: Context) {
+        context.coordinator.action = action
+        button.isEnabled = enabled
+        button.alpha = enabled ? 1 : 0.6
+    }
+
+    final class Coordinator: NSObject {
+        var action: () -> Void
+        init(action: @escaping () -> Void) { self.action = action }
+        @objc func pressed() { action() }
+    }
 }

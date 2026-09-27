@@ -6,7 +6,6 @@
 .connecting__details { min-width: 0; }
 .connecting__eyebrow { margin-bottom: 18px; color: var(--romance-soft); font-size: 12px; font-weight: 800; letter-spacing: .16em; }
 .connecting__name { font-size: clamp(32px, 5vw, 52px); line-height: 1.2; font-weight: 550; letter-spacing: -.055em; }
-.connecting__stage { display: block; margin-top: 14px; font-size: 13px; color: var(--secondary-text); }
 .connecting__progress { width: min(260px, 100%); height: 2px; margin-block: 34px 20px; overflow: hidden; background: var(--border); }
 .connecting__progress span { display: block; width: 45%; height: 100%; background: var(--romance-soft); animation: connecting-progress 1.6s ease-in-out infinite; }
 .connecting__status { font-size: 15px; font-weight: 600; }
@@ -22,7 +21,6 @@
   .connecting__details { text-align: center; }
   .connecting__eyebrow { margin-bottom: 10px; }
   .connecting__name { font-size: 32px; }
-  .connecting__stage { margin-top: 8px; }
   .connecting__progress { margin: 22px auto 16px; }
   .connecting__note { margin-top: 8px; }
   .connecting__cancel { margin-top: 22px; }

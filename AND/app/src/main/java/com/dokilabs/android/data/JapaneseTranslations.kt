@@ -3,6 +3,11 @@ package com.dokilabs.android.data
 /** 日本語UI翻訳。キーは既存UIの韓国語原文に合わせる。 */
 internal object JapaneseTranslations {
     val values: Map<String, String> = mapOf(
+        "건너뛰고 통화하기" to "スキップして通話する",
+        "아래로 내려 이야기를 끝까지 읽어보세요" to "下にスクロールして最後まで読んでください",
+        "아직 잠긴 이야기예요" to "まだロックされています",
+        "이전 이야기를 먼저 완료해 주세요" to "先に前のストーリーをクリアしてください",
+
         "스킵하고 바로 시작" to "スキップして開始",
     "캐릭터 둘러보기" to "キャラクターを見る",
         "캐릭터 검색" to "キャラクターを検索",

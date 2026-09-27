@@ -52,15 +52,6 @@ struct CallConnectingView: View {
                     .padding(.top, 6)
                     .animation(nil, value: dots)   // 점만 바뀌는데 글자가 흔들리면 산만하다
 
-                Text(stage.name)
-                    .font(.app(12, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .padding(.horizontal, 11)
-                    .frame(height: 26)
-                    .background(.white.opacity(0.14), in: Capsule())
-                    .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
-                    .padding(.top, 18)
-
                 Spacer()
 
                 cancelButton

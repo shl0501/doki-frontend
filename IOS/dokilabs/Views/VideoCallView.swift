@@ -2217,7 +2217,6 @@ struct VideoCallView: View {
                 // 고유 행동 바텀시트 열기 — 통화 화면 공통 컴포넌트라 등록된 행동 유무와 무관하게 항상 있다.
                 // (행동이 없는 캐릭터는 시트 안에서 빈 상태로 안내한다)
                 Button {
-                    selectedActionCategory = actions.first?.actionCategory ?? .aegyo
                     showActions = true
                 } label: {
                     Image(systemName: "wand.and.stars")

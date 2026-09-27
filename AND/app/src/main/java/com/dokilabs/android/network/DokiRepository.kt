@@ -807,6 +807,21 @@ class DokiRepository(
             }.orEmpty()
         }
 
+    /** Use the same stage-specific idle set as iOS, not the explore preview. */
+    suspend fun fetchCallIdleUrls(characterId: String, stage: Int?): List<String> =
+        withContext(Dispatchers.IO) {
+            runApi("call idle clips") {
+                val body = JSONObject(client.get("/api/v1/characters/$characterId/call-clips",
+                    mapOf("stage" to stage?.toString())))
+                val idle = body.optJSONObject("idle") ?: return@runApi emptyList()
+                fun urls(key: String): List<String> {
+                    val rows = idle.optJSONArray(key) ?: return emptyList()
+                    return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optStringOrNull("url") }
+                }
+                urls("good").ifEmpty { idle.keys().asSequence().flatMap { urls(it) }.toList() }.distinct()
+            }.orEmpty()
+        }
+
     private fun parseStageArtwork(row: JSONObject): StageArtwork {
         val introRows = row.optJSONArray("intro")
         val intro = (0 until (introRows?.length() ?: 0)).mapNotNull { j ->

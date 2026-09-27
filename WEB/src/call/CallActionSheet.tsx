@@ -38,12 +38,10 @@ export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSh
   )
 
   const close = () => {
-    setCategorySelection(null)
     onClose()
   }
 
   const pick = (action: CallAction) => {
-    setCategorySelection(null)
     onPick(action)
   }
 

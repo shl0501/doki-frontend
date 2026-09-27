@@ -305,7 +305,9 @@ export default function CallStagePickerPage() {
                     className={`stage-card${isCentered ? ' is-centered' : ''}${visuallyPlayable ? ' is-playable' : ''}`}
                     onClick={() => {
                       // 옆 카드를 눌렀을 땐 이야기부터 펼치지 않는다. 걸쳐 보이던 걸 끌어오는 게 먼저다.
-                      if (isCentered) setStoryStage(stage)
+                      if (isCentered) {
+                        if (stage.isUnlocked || stage.isCleared) setStoryStage(stage)
+                      }
                       else scrollToStage(stage.index)
                     }}
                   >
@@ -384,7 +386,7 @@ export default function CallStagePickerPage() {
                   <div className="stage-card__content">
                     <h2>{isGirlfriend ? callStoryline(stage.index, name).place : t(stage.name)}</h2>
                     {visuallyPlayable && isGirlfriend && <p>{locale === 'ko-KR' ? `${name}와 추억이 있는 곳이에요` : locale === 'ja-JP' ? `${name}との思い出がある場所です` : `A place filled with memories of ${name}`}</p>}
-                    {isCentered && (
+                    {isCentered && (stage.isUnlocked || stage.isCleared) && (
                       <span className="stage-card__story-hint">
                         <Icon name="menu_book" size={10} filled bold />
                         {t('어떤 이야기인지 보기')}

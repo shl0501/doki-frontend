@@ -708,6 +708,7 @@ struct CallStagePickerView: View {
         .onTapGesture {
             guard !stagesUnlocking else { return }
             if isCentered {
+                guard stage.isUnlocked || stage.isCleared else { return }
                 storyStage = stage
             } else {
                 // scrollID 를 움직여야 스크롤이 따라온다. centeredID 는 onChange 가 맞춘다.

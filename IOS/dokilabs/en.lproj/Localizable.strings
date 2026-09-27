@@ -280,3 +280,9 @@
 "둘만의 영상" = "Just for us";
 
 "우리 사이에만 열린 장면" = "Moments only we share";
+
+/* Story reader controls */
+"건너뛰고 통화하기" = "Skip and call";
+"아래로 내려 이야기를 끝까지 읽어보세요" = "Scroll down to read the full story";
+"아직 잠긴 이야기예요" = "Story locked";
+"이전 이야기를 먼저 완료해 주세요" = "Complete the previous story first";
