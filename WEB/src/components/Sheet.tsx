@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { useDragScroll } from '../hooks/useDragScroll'
 import { useLocale } from '../i18n/LocaleProvider'
 import './Sheet.css'
@@ -7,7 +8,10 @@ import './Sheet.css'
  * 아래에서 올라오는 시트. iOS `.sheet(...)` + `presentationDetents` 대응.
  *
  * 캔버스 안에 갇혀야 하므로(430px 셸) `position: absolute` 로 그린다 — fixed 를 쓰면
- * 데스크톱에서 시트만 화면 전체 폭으로 튀어나온다.
+ * 데스크톱에서 시트만 화면 전체 폭으로 튀어나온다. 다만 페이지 안에서 그대로 그리면
+ * 기준이 `.app-screen`(스크롤 컨테이너)이 되어, 스크롤을 내린 채 열었을 때 시트가
+ * 콘텐츠 최상단에 붙은 채 밀려 올라가 있다. 그래서 `.app-canvas` 로 포털한다 —
+ * 캔버스는 항상 뷰포트 크기라 스크롤 위치와 무관하게 화면을 덮는다.
  */
 interface SheetProps {
   open: boolean
@@ -41,7 +45,7 @@ export function Sheet({
 
   if (!open) return null
 
-  return (
+  const root = (
     <div className="sheet-root">
       <button
         type="button"
@@ -62,4 +66,7 @@ export function Sheet({
       </div>
     </div>
   )
+
+  const canvas = document.querySelector('.app-canvas')
+  return canvas ? createPortal(root, canvas) : root
 }

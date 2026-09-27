@@ -11,6 +11,8 @@
     flex: 0 0 var(--sidebar-width);
     width: var(--sidebar-width);
     height: 100dvh;
+    /* 낮은 창에서는 문서를 늘리는 대신 사이드바 스스로 스크롤한다. */
+    overflow-y: auto;
     padding: 24px 18px 18px;
     background: color-mix(in srgb, var(--surface) 94%, #edf6f3);
     border-right: 1px solid var(--border);
