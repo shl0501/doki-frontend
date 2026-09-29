@@ -12,6 +12,7 @@ import { useConsentStore } from './stores/consentStore'
 import { useRemoteConfigStore } from './stores/remoteConfigStore'
 import { useStageStore } from './stores/stageStore'
 import { useTermsStore } from './stores/termsStore'
+import { useMetaPixelPageView } from './hooks/useMetaPixelPageView'
 import ShortsGridPage from './pages/shorts/ShortsGridPage'
 import ShortsPlayerPage from './pages/shorts/ShortsPlayerPage'
 
@@ -69,6 +70,7 @@ function RootGate({ children }: { children: React.ReactNode }) {
   const status = useAuthStore((state) => state.status)
   const memberId = useAuthStore((state) => state.member?.id ?? null)
   const { locale, setLocale } = useLocale()
+  useMetaPixelPageView()
 
   // 세션 판정은 게이트 안이 아니라 여기서 한다. 공개 랜딩(`/home`)이 AuthGate 바깥에
   // 있어서, 아래에 두면 랜딩은 booting 에서 영영 안 벗어난다.
