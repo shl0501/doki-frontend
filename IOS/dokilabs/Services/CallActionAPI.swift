@@ -77,21 +77,28 @@ enum CallActionCategory: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// 화면에 띄우는 이름. **분류값(rawValue)과 따로 간다** — 서버·웹·DB 는 여전히
+    /// `allure`·`private` 로 주고받고, 바뀌는 것은 앱이 보여 주는 낱말뿐이다.
+    ///
+    /// 2026-09-29: '섹시'·'프라이빗'·'터치' 를 중립적인 말로 바꿨다. App Store 1.1.4
+    /// 재리젝 후 실제 클립을 받아 본 결과 내용은 카페에서 턱 괴고 머리 넘기는 포즈였다 —
+    /// 문제는 영상이 아니라 **탭에 적힌 낱말**이었다. 그래서 기능은 그대로 두고 이름만
+    /// 고친다. 지우면 행동 6 개가 앱에서 통째로 사라지는데, 그럴 이유가 없다.
     var title: String {
         switch self {
         case .aegyo: "애교"
-        case .touch: "터치"
-        case .allure: "섹시"
-        case .privateContent: "프라이빗"
+        case .touch: "장난"
+        case .allure: "포즈"
+        case .privateContent: "스페셜"
         }
     }
 
     var description: String {
         switch self {
         case .aegyo: "가볍고 귀여운 반응을 볼 수 있어요."
-        case .touch: "화면 가까이 다가오는 상호작용이에요."
-        case .allure: "분위기가 조금 더 가까워지는 순간이에요."
-        case .privateContent: "관계가 깊어지면 새로운 행동이 열려요."
+        case .touch: "장난스럽게 다가오는 반응이에요."
+        case .allure: "카메라를 보며 짓는 포즈예요."
+        case .privateContent: "더 많은 행동을 준비하고 있어요."
         }
     }
 

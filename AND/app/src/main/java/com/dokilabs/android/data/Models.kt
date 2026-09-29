@@ -207,12 +207,21 @@ data class CallActionItem(
     val creditPrice: Int?,
 )
 
-/** iOS `CallActionCategory`와 순서·분류 규칙을 공유하는 특별 행동의 네 구역. */
+/**
+ * iOS `CallActionCategory`와 순서·분류 규칙을 공유하는 특별 행동의 네 구역.
+ *
+ * **표시 이름은 분류값(enum 이름)과 따로 간다** — 서버·웹·DB 는 여전히 `allure`·`private`
+ * 로 주고받고, 바뀌는 것은 앱이 보여 주는 낱말뿐이다.
+ *
+ * 2026-09-29: '섹시'·'프라이빗'·'터치' 를 중립적인 말로 바꿨다. App Store 1.1.4 재리젝 후
+ * 실제 클립을 받아 본 결과 내용은 카페에서 턱 괴고 머리 넘기는 포즈였다 — 문제는 영상이
+ * 아니라 **탭에 적힌 낱말**이었다. 기능은 그대로 두고 이름만 고친다.
+ */
 enum class CallActionCategory(val title: String, val description: String) {
     Aegyo("애교", "가볍고 귀여운 반응을 볼 수 있어요."),
-    Touch("터치", "화면 가까이 다가오는 상호작용이에요."),
-    Allure("섹시", "분위기가 조금 더 가까워지는 순간이에요."),
-    Private("프라이빗", "관계가 깊어지면 새로운 행동이 열려요."),
+    Touch("장난", "장난스럽게 다가오는 반응이에요."),
+    Allure("포즈", "카메라를 보며 짓는 포즈예요."),
+    Private("스페셜", "더 많은 행동을 준비하고 있어요."),
     ;
 
     companion object {
