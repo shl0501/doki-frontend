@@ -219,7 +219,13 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
                     : formatCurrency(selected.priceWon, selected.currency, locale)}
                 </strong>
               </div>
+              <div><span>{t('이용기간')}</span><strong>{t('유효기간 없음 (소진 시까지)')}</strong></div>
             </div>
+            <p className="recharge__refund">
+              {t('사용하지 않은 크레딧은 구매 후 7일 이내 전액 환불되며, 일부 사용한 경우 사용분을 공제하고 환불됩니다.')}
+              {' '}
+              <button type="button" onClick={() => setPresentedDocument('paymentTerms')}>{t('환불 규정 보기')}</button>
+            </p>
 
             <fieldset className="recharge__customer" disabled={checkoutState === 'paying'}>
               <legend>{t('결제자 정보')}</legend>

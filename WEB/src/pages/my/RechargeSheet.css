@@ -61,6 +61,8 @@
 .recharge__order div { display: flex; justify-content: space-between; gap: 16px; padding: 13px 0; }
 .recharge__order div + div { border-top: 1px solid var(--border); }
 .recharge__order span { color: var(--secondary-text); }
+.recharge__refund { margin-top: 10px; color: var(--secondary-text); font-size: 11px; line-height: 1.6; }
+.recharge__refund button { padding: 0; color: var(--primary-text); font: inherit; text-decoration: underline; }
 .recharge__customer { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; padding: 16px; border: 1px solid var(--border); border-radius: var(--r-row); }
 .recharge__customer legend { padding: 0 5px; font-size: 13px; font-weight: 700; }
 .recharge__customer label { display: grid; grid-template-columns: 82px 1fr; align-items: center; gap: 10px; font-size: 12px; }

@@ -1,8 +1,14 @@
 import type { AppLocale } from '../i18n/locale'
 
+/** 사업자등록증(2026-09-06 발급)과 운영자가 확정한 대표 연락처. */
+const BUSINESS_NAME = '도키랩스'
+const BUSINESS_ADDRESS = '서울특별시 노원구 광운로15길 45, 2층 203호(월계동, 리치빌)'
+const BUSINESS_PHONE = '010-2308-6047'
+const COMPLAINT_MANAGER = '이상현'
+
 /**
  * 서버 운영 설정이 아직 비어 있어도 심사 페이지에서 숨기면 안 되는 확정 사업자 정보.
- * 대표전화처럼 확정되지 않은 값은 절대 임의로 만들지 않고 서버 company_info가
+ * 통신판매업 신고번호처럼 확정되지 않은 값은 절대 임의로 만들지 않고 서버 company_info가
  * 내려오는 즉시 그 전체 값을 우선한다.
  */
 export function confirmedBusinessInfo(locale: AppLocale): string {
@@ -11,7 +17,8 @@ export function confirmedBusinessInfo(locale: AppLocale): string {
       '상호명: 도키랩스',
       '대표자명: 이상현',
       '사업자등록번호: 459-10-03154',
-      '사업장 주소: 서울시 노원구 월계동 500-17',
+      `사업장 주소: ${BUSINESS_ADDRESS}`,
+      `전화: ${BUSINESS_PHONE}`,
       '고객지원: owner@example.com',
     ].join('\n')
   }
@@ -20,7 +27,8 @@ export function confirmedBusinessInfo(locale: AppLocale): string {
       '事業者名: 도키랩스',
       '代表者: 이상현',
       '事業者登録番号: 459-10-03154',
-      '事業所所在地: 서울시 노원구 월계동 500-17',
+      `事業所所在地: ${BUSINESS_ADDRESS}`,
+      `電話: ${BUSINESS_PHONE}`,
       'サポート: owner@example.com',
     ].join('\n')
   }
@@ -28,8 +36,29 @@ export function confirmedBusinessInfo(locale: AppLocale): string {
     'Business name: 도키랩스',
     'Representative: 이상현',
     'Business registration no.: 459-10-03154',
-    'Business address: 서울시 노원구 월계동 500-17',
+    `Business address: ${BUSINESS_ADDRESS}`,
+    `Phone: ${BUSINESS_PHONE}`,
     'Support: owner@example.com',
+  ].join('\n')
+}
+
+/** 카드사 심사가 요구하는 판매상품 책임 문구. 메인 하단과 앱 정보에 같은 글을 쓴다. */
+export function complaintNotice(locale: AppLocale): string {
+  if (locale === 'ko-KR') {
+    return [
+      `${BUSINESS_NAME}에서 운영하는 사이트에서 판매되는 모든 상품은 ${BUSINESS_NAME}에서 책임지고 있습니다.`,
+      `민원 담당자 ${COMPLAINT_MANAGER} / 연락처 ${BUSINESS_PHONE}`,
+    ].join('\n')
+  }
+  if (locale === 'ja-JP') {
+    return [
+      `${BUSINESS_NAME}が運営する本サイトで販売されるすべての商品は、${BUSINESS_NAME}が責任を負います。`,
+      `苦情担当 ${COMPLAINT_MANAGER} / 連絡先 ${BUSINESS_PHONE}`,
+    ].join('\n')
+  }
+  return [
+    `${BUSINESS_NAME} is responsible for all products sold on this site, which it operates.`,
+    `Complaints contact: ${COMPLAINT_MANAGER} / ${BUSINESS_PHONE}`,
   ].join('\n')
 }
 
