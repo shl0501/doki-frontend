@@ -748,6 +748,14 @@
   text-align: right;
 }
 
+.lp-foot__notice {
+  margin-top: 14px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--secondary-text);
+  white-space: pre-line;
+}
+
 .lp-foot a:hover,
 .lp-foot button:hover {
   color: var(--primary-text);

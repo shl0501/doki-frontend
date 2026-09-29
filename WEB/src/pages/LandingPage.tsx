@@ -19,7 +19,7 @@ import { useRemoteString } from '../stores/remoteConfigStore'
 import type { TermsDocumentId } from '../domain/termsDocuments'
 import { useLocale } from '../i18n/LocaleProvider'
 import './LandingPage.css'
-import { localizedBusinessInfo } from '../domain/businessInfo'
+import { complaintNotice, localizedBusinessInfo } from '../domain/businessInfo'
 
 const HOME_BANNERS = [
   {
@@ -731,6 +731,7 @@ export default function LandingPage() {
               </div>
               <div className="lp-foot__company">{displayedCompanyInfo}</div>
             </div>
+            <p className="lp-foot__notice">{complaintNotice(locale)}</p>
           </div>
         </footer>
       </div>
