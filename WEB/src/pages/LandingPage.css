@@ -657,6 +657,58 @@
   color: var(--secondary-text);
 }
 
+.lp-prices {
+  margin-top: 18px;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  list-style: none;
+  padding: 0;
+}
+
+.lp-price {
+  padding: 18px;
+  border-radius: var(--lp-radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.lp-price h3 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.lp-price strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.lp-price p {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--secondary-text);
+}
+
+.lp-prices__refund {
+  margin-top: 14px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--secondary-text);
+}
+
+.lp-prices__refund button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary-text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .lp-notice {
   margin-top: 16px;
   padding: 18px;

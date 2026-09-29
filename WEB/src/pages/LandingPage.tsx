@@ -20,6 +20,7 @@ import type { TermsDocumentId } from '../domain/termsDocuments'
 import { useLocale } from '../i18n/LocaleProvider'
 import './LandingPage.css'
 import { complaintNotice, localizedBusinessInfo } from '../domain/businessInfo'
+import { LandingPricing } from './LandingPricing'
 
 const HOME_BANNERS = [
   {
@@ -695,6 +696,8 @@ export default function LandingPage() {
           </div>
         </section>
 
+        <LandingPricing onShowRefundPolicy={() => setPresentedDocument('paymentTerms')} />
+
         <section id="notice" className="lp-section lp-section--notice">
           <div className="lp-wrap">
             <h2>{t('알아두실 것')}</h2>
@@ -727,6 +730,7 @@ export default function LandingPage() {
                 <span>© 핑 PING - AI 영상통화</span>
                 <button type="button" onClick={() => setPresentedDocument('termsOfService')}>{t('이용약관')}</button>
                 <button type="button" onClick={() => setPresentedDocument('privacyPolicy')}>{t('개인정보처리방침')}</button>
+                <button type="button" onClick={() => setPresentedDocument('paymentTerms')}>{t('취소·환불 규정')}</button>
                 <a href="mailto:owner@example.com">owner@example.com</a>
               </div>
               <div className="lp-foot__company">{displayedCompanyInfo}</div>
