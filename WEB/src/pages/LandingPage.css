@@ -89,8 +89,10 @@
 }
 
 .lp-bar__login {
+  flex: none;
   margin-left: auto;
   padding: 8px 12px;
+  white-space: nowrap;
   border-radius: var(--r-pill);
   font-size: 13px;
   font-weight: 600;
