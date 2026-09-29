@@ -543,7 +543,6 @@ struct ChatRoomView: View {
                 .onTapGesture { focused = false }
             }
 
-            quickRequestBar
             replySuggestionBar
             composerBar
         }
@@ -635,17 +634,13 @@ struct ChatRoomView: View {
         .zIndex(1)
     }
 
-    private var quickRequestBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                requestButton("이미지 요청")
-                requestButton("영상 요청")
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-        }
-        .background(AppTheme.background)
-    }
+    // '이미지 요청'·'영상 요청' 줄은 걷었다(2026-09-29).
+    //
+    // 두 버튼 모두 `Button {}` — 눌러도 아무 일이 없었다. 애플은 동작하지 않는 UI 를
+    // 미완성으로 본다(2.1 App Completeness). 이 앱은 9/3 에 이미 2.1 로 한 번 리젝당했고,
+    // 하필 이 줄이 제출용 채팅 스크린샷에도 찍혀 있어 심사원이 누를 자리에 있었다.
+    //
+    // 기능을 붙일 때 되살린다. 그때는 버튼에 실제 동작이 있어야 한다.
 
     private var composerBar: some View {
         HStack(alignment: .bottom, spacing: 10) {
@@ -903,18 +898,6 @@ struct ChatRoomView: View {
         return AppTheme.primaryText
     }
 
-    private func requestButton(_ title: String) -> some View {
-        Button {} label: {
-            Text(title)
-                .font(.app(12, weight: .semibold))
-                .foregroundStyle(AppTheme.primaryText)
-                .padding(.horizontal, 20)
-                .frame(height: 34)
-                .background(AppTheme.surface, in: Capsule())
-                .overlay { Capsule().stroke(AppTheme.border, lineWidth: 1) }
-        }
-        .buttonStyle(.plain)
-    }
 
     private func send() {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
