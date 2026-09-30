@@ -22,6 +22,12 @@ final class PushService: NSObject {
         FirebaseApp.configure()
         Messaging.messaging().delegate = self
         UNUserNotificationCenter.current().delegate = self
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: "MORNING_CALL", actions: [
+                UNNotificationAction(identifier: "MORNING_CALL_OPEN", title: "모닝콜 열기", options: [.foreground]),
+                UNNotificationAction(identifier: "MORNING_CALL_DECLINE", title: "거절", options: []),
+            ], intentIdentifiers: [], options: [])
+        ])
 
         // 여기서 권한 팝업을 띄우지 않는다 — 로그인 화면부터 다짜고짜 물으면
         // 거부율만 오른다. 이미 허용된 기기만 조용히 APNs 등록을 잇는다.
@@ -48,6 +54,12 @@ final class PushService: NSObject {
         }
     }
 
+    @MainActor
+    func registerForNotifications() {
+        guard FirebaseApp.app() != nil else { return }
+        UIApplication.shared.registerForRemoteNotifications()
+    }
+
     /// AppDelegate 훅이 없는 SwiftUI 앱이라, APNs 토큰은 dokilabsApp 의
     /// UIApplicationDelegateAdaptor 가 받아 이쪽으로 넘긴다.
     func setAPNSToken(_ token: Data) {
@@ -70,7 +82,21 @@ extension PushService: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+        if let call = MorningCallNotification(userInfo: notification.request.content.userInfo) {
+            try? await MorningCallAPI.acknowledge(call.id)
+        } else if notification.request.content.userInfo["type"] as? String == "morning_call" {
+            return []
+        }
+        return [.banner, .sound]
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let call = MorningCallNotification(userInfo: response.notification.request.content.userInfo) else { return }
+        if response.actionIdentifier == "MORNING_CALL_DECLINE" {
+            try? await MorningCallAPI.decline(call.id)
+        } else if response.actionIdentifier != UNNotificationDismissActionIdentifier {
+            await MorningCallInbox.shared.open(call)
+        }
     }
 }
 

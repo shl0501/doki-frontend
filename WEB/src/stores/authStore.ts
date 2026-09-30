@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { useMorningCallStore } from './morningCallStore'
 import { authApi } from '../api/authApi'
 import { guestSession } from '../api/guestSession'
 import { memberApi } from '../api/memberApi'
@@ -39,7 +40,7 @@ interface AuthState {
 function applySession(session: AuthSession, asGuest = false): void {
   const switched = tokenStore.member?.id !== session.member.id
   tokenStore.save(session, asGuest)
-  if (switched) useStageStore.getState().clear()
+  if (switched) { useStageStore.getState().clear(); useMorningCallStore.getState().reset() }
 }
 
 /** 로그인 성공 공통 — 게스트로 세어 둔 체험 분량을 지운다. 남겨 두면 계정을 만들고 들어와도 같은 벽이 선다. */
@@ -136,6 +137,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOut: () => {
+    useMorningCallStore.getState().reset()
     tokenStore.clear()
     useStageStore.getState().clear()
     set({ status: 'signedOut', member: null, isNewUser: false, errorMessage: null })
@@ -152,6 +154,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     // 같은 기기에서 재가입하면 새로 동의받아야 한다.
     if (memberId !== null) useConsentStore.getState().clear(memberId)
+    useMorningCallStore.getState().reset()
     tokenStore.clear()
     useStageStore.getState().clear()
     set({ status: 'signedOut', member: null, isNewUser: false, errorMessage: null })

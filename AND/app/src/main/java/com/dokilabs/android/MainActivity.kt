@@ -885,7 +885,7 @@ private fun DokiApp() {
                     onBack = { screen = AppScreen.SettingsDetail },
                 )
                 AppScreen.Plans -> PlansScreen(onBack = { screen = AppScreen.Settings })
-                AppScreen.MorningCall -> MorningCallScreen(characters = homeData.characters, onBack = { screen = AppScreen.Settings }, onExplore = { selectTab(NavTab.Explore) })
+                AppScreen.MorningCall -> MorningCallScreen(repository = repository, characters = homeData.characters, onBack = { screen = AppScreen.Settings }, onExplore = { selectTab(NavTab.Explore) })
                 is AppScreen.Profile -> ProfileScreen(
                     repository = repository,
                     character = current.character,
@@ -5463,7 +5463,7 @@ private fun TermsPoliciesScreen(
 }
 
 @Composable
-private fun MorningCallScreen(characters: List<DokiCharacter>, onBack: () -> Unit, onExplore: () -> Unit) {
+private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiCharacter>, onBack: () -> Unit, onExplore: () -> Unit) {
     /*
      * 모닝콜. iOS `MorningCallView` 이식.
      *
@@ -5471,31 +5471,51 @@ private fun MorningCallScreen(characters: List<DokiCharacter>, onBack: () -> Uni
      * iOS 는 **여자친구별로** 신청하고 시각을 정하는 화면이다 — 여자친구가 없으면
      * 신청할 대상 자체가 없으므로 그 사실을 말해 준다.
      */
-    val context = LocalContext.current
-    val store = remember { MorningCallStore(context) }
+    val scope = rememberCoroutineScope()
     val girlfriends = remember(characters) { characters.filter(::isGirlfriend) }
-    var revision by remember { mutableIntStateOf(0) }
+    var schedules by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var loading by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<DokiCharacter?>(null) }
-
-    // 여자친구에서 내려간 캐릭터의 신청은 걷어낸다.
-    LaunchedEffect(girlfriends) { store.prune(girlfriends.map { it.id }.toSet()) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reload) {
+        loading = true
+        val loaded = repository.loadMorningCalls()
+        if (loaded == null) error = "예약을 불러오지 못했어요. 다시 시도해 주세요."
+        else { schedules = loaded; error = null }
+        loading = false
+    }
 
     editing?.let { target ->
         MorningCallTimeSheet(
             character = target,
-            initialMinuteOfDay = store.minuteOfDay(target.id),
-            isOn = store.isOn(target.id),
+            initialMinuteOfDay = schedules[target.id] ?: 420,
+            isOn = schedules.containsKey(target.id),
+            busy = saving,
             onSave = { minute ->
-                store.setSchedule(target.id, minute)
-                revision += 1
-                editing = null
+                if (!saving) scope.launch {
+                    saving = true
+                    if (repository.saveMorningCall(target.id, minute)) {
+                        schedules = schedules + (target.id to minute)
+                        error = null
+                        editing = null
+                    } else { error = "예약을 저장하지 못했어요. 다시 시도해 주세요."; editing = null }
+                    saving = false
+                }
             },
             onCancel = {
-                store.clear(target.id)
-                revision += 1
-                editing = null
+                if (!saving) scope.launch {
+                    saving = true
+                    if (repository.removeMorningCall(target.id)) {
+                        schedules = schedules - target.id
+                        error = null
+                        editing = null
+                    } else { error = "예약을 해지하지 못했어요. 다시 시도해 주세요."; editing = null }
+                    saving = false
+                }
             },
-            onDismiss = { editing = null },
+            onDismiss = { if (!saving) editing = null },
         )
     }
 
@@ -5508,11 +5528,16 @@ private fun MorningCallScreen(characters: List<DokiCharacter>, onBack: () -> Uni
         ) {
             item {
                 Text(
-                    "캐릭터가 짧은 음성과 메시지로 하루를 시작하게 해줘요.",
+                    "예약은 계정에 저장돼요. 알림은 같은 계정으로 로그인하고 알림을 허용한 iPhone 앱에서 받아요.",
                     color = DokiColors.SecondaryText,
                     fontSize = 14.sp,
                 )
             }
+            if (loading) { item { CircularProgressIndicator() } }
+            error?.let { message -> item {
+                Text(message, color = DokiColors.SecondaryText)
+                TextButton(onClick = { reload += 1 }) { Text("다시 시도") }
+            } }
             if (girlfriends.isEmpty()) {
                 item {
                     Text(
@@ -5527,16 +5552,14 @@ private fun MorningCallScreen(characters: List<DokiCharacter>, onBack: () -> Uni
             } else {
                 items(girlfriends) { girlfriend ->
                     run {
-                        // revision 을 읽어 두면 저장 뒤 이 줄이 다시 그려진다.
-                        @Suppress("UNUSED_EXPRESSION") revision
-                        val on = store.isOn(girlfriend.id)
+                        val on = schedules.containsKey(girlfriend.id)
                         Row(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(DokiColors.Surface)
                                 .border(1.dp, DokiColors.Border, RoundedCornerShape(16.dp))
-                                .clickable { editing = girlfriend }
+                                .clickable(enabled = !loading && !saving) { editing = girlfriend }
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -5551,7 +5574,7 @@ private fun MorningCallScreen(characters: List<DokiCharacter>, onBack: () -> Uni
                                     maxLines = 1,
                                 )
                                 Text(
-                                    if (on) "매일 ${MorningCallStore.label(store.minuteOfDay(girlfriend.id))}"
+                                    if (on) "매일 ${MorningCallStore.label(schedules[girlfriend.id] ?: 420)}"
                                     else "아직 신청하지 않았어요",
                                     color = DokiColors.SecondaryText,
                                     fontSize = 12.sp,
@@ -5592,6 +5615,7 @@ private fun MorningCallTimeSheet(
     character: DokiCharacter,
     initialMinuteOfDay: Int,
     isOn: Boolean,
+    busy: Boolean,
     onSave: (Int) -> Unit,
     onCancel: () -> Unit,
     onDismiss: () -> Unit,
@@ -5614,23 +5638,8 @@ private fun MorningCallTimeSheet(
                 fontWeight = FontWeight.Bold,
             )
             TimePicker(state = state)
-            // 알림이 꺼져 있으면 신청해도 울리지 않는다. 감추지 말고 이유를 말한다 (iOS 와 같다).
-            val notifContext = LocalContext.current
-            val notificationsDenied = remember {
-                !androidx.core.app.NotificationManagerCompat.from(notifContext).areNotificationsEnabled()
-            }
-            if (notificationsDenied) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Warning, null, tint = DokiColors.MorningCallTint, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "알림이 꺼져 있어 모닝콜이 울리지 않아요. 설정 > 알림에서 켜주세요.",
-                        color = DokiColors.MorningCallTint,
-                        fontSize = 12.sp,
-                    )
-                }
-            }
             Button(
+                enabled = !busy,
                 onClick = { onSave(state.hour * 60 + state.minute) },
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = DokiColors.MorningCallTint),
@@ -5649,7 +5658,7 @@ private fun MorningCallTimeSheet(
                     color = DokiColors.SecondaryText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { onCancel() }.padding(8.dp),
+                    modifier = Modifier.clickable(enabled = !busy) { onCancel() }.padding(8.dp),
                 )
             }
         }

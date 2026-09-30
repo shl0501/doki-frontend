@@ -36,7 +36,11 @@ export default function MorningCallPage() {
   const subscribe = useMorningCallStore((state) => state.subscribe)
   const unsubscribe = useMorningCallStore((state) => state.unsubscribe)
   const setSchedule = useMorningCallStore((state) => state.setSchedule)
-  const prune = useMorningCallStore((state) => state.prune)
+  const refresh = useMorningCallStore((state) => state.refresh)
+  const loading = useMorningCallStore((state) => state.loading)
+  const saving = useMorningCallStore((state) => state.saving)
+  const error = useMorningCallStore((state) => state.error)
+  useEffect(() => { void refresh() }, [refresh])
 
   const [all, setAll] = useState<InterestedCharacter[]>([])
   const [isLoaded, setIsLoaded] = useState(false)
@@ -52,17 +56,11 @@ export default function MorningCallPage() {
         const merged = mergeInterested(followRows, talkRows)
         setAll(merged.characters)
         applyStages(merged.stages)
-        if (merged.characters.length === 0) return
-        const eligible = new Set(
-          merged.characters
-            .filter((character) => (merged.stages[character.id] ?? 0) === GIRLFRIEND_STAGE)
-            .map((character) => character.id),
-        )
-        prune(eligible)
+
       })
       .finally(() => setIsLoaded(true))
     return () => controller.abort()
-  }, [applyStages, prune])
+  }, [applyStages])
 
   const girlfriends = useMemo(
     () => all.filter((character) => stages[character.id] === GIRLFRIEND_STAGE),
@@ -88,6 +86,9 @@ export default function MorningCallPage() {
       />
 
       <div className="morning__body">
+        <p>{t('예약은 계정에 저장돼요. 알림은 같은 계정으로 로그인하고 알림을 허용한 iPhone 앱에서 받아요.')}</p>
+        {error && <p role="alert">{t(error)} <button type="button" onClick={() => void refresh()}>{t('다시 시도')}</button></p>}
+        {loading && <p role="status">{t('불러오는 중이에요')}</p>}
         <div className="morning__intro">
           <span className="morning__intro-icon">
             <Icon name="wb_twilight" size={20} filled bold />
@@ -156,6 +157,7 @@ export default function MorningCallPage() {
                 <span>{t('기상 시각')}</span>
                 <input
                   type="time"
+                  disabled={saving || loading}
                   value={scheduleToInputValue(targetSchedule)}
                   onChange={(event) =>
                     setSchedule(target.id, scheduleFromInputValue(event.target.value))
@@ -167,12 +169,12 @@ export default function MorningCallPage() {
             <button
               type="button"
               className={`morning-sheet__cta${targetIsOn ? ' is-off' : ''}`}
-              onClick={() => {
+              disabled={saving || loading}
+              onClick={async () => {
                 if (targetIsOn) {
-                  unsubscribe(target.id)
-                  setTarget(null)
+                  if (await unsubscribe(target.id)) setTarget(null)
                 } else {
-                  subscribe(target.id)
+                  await subscribe(target.id)
                 }
               }}
             >

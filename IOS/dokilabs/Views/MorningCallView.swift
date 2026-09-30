@@ -21,6 +21,9 @@ struct MorningCallView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if let notice = morningCalls.migrationNotice {
+                Text(notice).font(.app(12)).foregroundStyle(AppTheme.secondaryText).padding(.horizontal, 20)
+            }
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -39,7 +42,10 @@ struct MorningCallView: View {
             }
         }
         .background(AppTheme.background)
-        .task { await load() }
+        .task { await morningCalls.refresh(); await load() }
+        .alert("모닝콜", isPresented: Binding(get: { morningCalls.errorMessage != nil }, set: { if !$0 { morningCalls.errorMessage = nil } })) {
+            Button("확인", role: .cancel) { morningCalls.errorMessage = nil }
+        } message: { Text(morningCalls.errorMessage ?? "") }
         .sheet(item: $target) { girlfriend in
             MorningCallSheet(girlfriend: girlfriend, onClose: { target = nil })
         }
@@ -51,7 +57,7 @@ struct MorningCallView: View {
         guard !all.isEmpty else { return }
         girlfriends = all.filter { RelationshipStage.isGirlfriend($0.id) }
         // 여자친구에서 내려간 캐릭터의 구독은 여기서 걷어낸다.
-        morningCalls.prune(keeping: Set(girlfriends.map(\.id)))
+        await morningCalls.refresh()
     }
 
     private var header: some View {
@@ -206,9 +212,8 @@ private struct MorningCallSheet: View {
         let time = Binding(
             get: { morningCalls.schedule(for: girlfriend.id).asDate },
             set: {
-                morningCalls.setSchedule(
-                    MorningCallSchedule(from: $0), name: girlfriend.name, for: girlfriend.id
-                )
+                let schedule = MorningCallSchedule(from: $0)
+                Task { await morningCalls.setSchedule(schedule, name: girlfriend.name, for: girlfriend.id) }
             }
         )
 
@@ -265,18 +270,23 @@ private struct MorningCallSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
 
+            if let warning = morningCalls.deliveryWarning {
+                Text(warning).font(.app(12)).foregroundStyle(MorningCall.tint)
+            }
+            if let error = morningCalls.errorMessage {
+                Text(error).font(.app(12)).foregroundStyle(.red)
+            }
             Spacer(minLength: 0)
 
             Button {
                 if isOn {
                     Track.morningCall(characterID: girlfriend.id, subscribed: false)
-                    morningCalls.unsubscribe(girlfriend.id)
-                    onClose()
+                    Task { if await morningCalls.unsubscribe(girlfriend.id) { onClose() } }
                 } else {
                     Track.morningCall(characterID: girlfriend.id, subscribed: true)
-                    morningCalls.subscribe(
+                    Task { await morningCalls.subscribe(
                         girlfriend.id, name: girlfriend.name, at: MorningCall.defaultSchedule
-                    )
+                    ) }
                 }
             } label: {
                 Text(isOn
@@ -306,6 +316,8 @@ private struct MorningCallSheet: View {
                 .foregroundStyle(AppTheme.secondaryText.opacity(0.8))
                 .frame(maxWidth: .infinity, alignment: .center)
         }
+        .disabled(morningCalls.isSaving || morningCalls.isLoading)
+        .overlay { if morningCalls.isSaving { ProgressView() } }
         .padding(20)
         .background(AppTheme.background)
         // 신청 전에는 내용이 짧아 medium 이 휑하다. 시각 선택이 붙는 순간만 키운다.

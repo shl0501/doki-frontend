@@ -62,7 +62,8 @@ function MemberBody() {
   const applyStages = useStageStore((state) => state.apply)
   const stages = useStageStore((state) => state.stages)
   const schedules = useMorningCallStore((state) => state.schedules)
-  const prune = useMorningCallStore((state) => state.prune)
+  const refreshMorningCalls = useMorningCallStore((state) => state.refresh)
+  useEffect(() => { void refreshMorningCalls() }, [refreshMorningCalls])
 
   const [me, setMe] = useState<MemberMe | null>(null)
   const [creditBalance, setCreditBalance] = useState(0)
@@ -107,18 +108,10 @@ function MemberBody() {
       setInterested(merged.characters)
       applyStages(merged.stages)
 
-      // 목록을 못 받아 왔을 때는 손대지 않는다. 통신 한 번 실패한 걸 '여자친구가
-      // 아무도 없다'로 읽으면 멀쩡한 구독이 통째로 날아간다.
-      if (merged.characters.length === 0) return
-      const eligible = new Set(
-        merged.characters
-          .filter((character) => (merged.stages[character.id] ?? 0) === GIRLFRIEND_STAGE)
-          .map((character) => character.id),
-      )
-      prune(eligible)
+
     })
     return () => controller.abort()
-  }, [applyStages, prune])
+  }, [applyStages])
 
   useEffect(() => {
     const controller = new AbortController()

@@ -524,6 +524,35 @@ class DokiRepository(
         }
     }
 
+    /** 모닝콜 예약은 서버에서 읽으며, 조회 실패와 빈 목록을 구분한다. */
+    suspend fun loadMorningCalls(): Map<String, Int>? = withContext(Dispatchers.IO) {
+        runApi("morning call list") {
+            val rows = JSONObject(client.get("/api/v1/me/morning-calls")).getJSONArray("schedules")
+            buildMap {
+                for (index in 0 until rows.length()) {
+                    val row = rows.getJSONObject(index)
+                    if (row.getBoolean("enabled")) put(row.getInt("character_id").toString(), row.getInt("hour") * 60 + row.getInt("minute"))
+                }
+            }
+        }
+    }
+
+    suspend fun saveMorningCall(characterId: String, minute: Int): Boolean = withContext(Dispatchers.IO) {
+        if (characterId.toIntOrNull() == null || minute !in 0..1439) return@withContext false
+        runApi("morning call save") {
+            client.put("/api/v1/characters/$characterId/morning-call", JSONObject()
+                .put("hour", minute / 60).put("minute", minute % 60)
+                .put("timezone", java.util.TimeZone.getDefault().id)
+                .put("weekdays", org.json.JSONArray((0..6).toList())).put("enabled", true).toString())
+            true
+        } ?: false
+    }
+
+    suspend fun removeMorningCall(characterId: String): Boolean = withContext(Dispatchers.IO) {
+        if (characterId.toIntOrNull() == null) return@withContext false
+        runApi("morning call remove") { client.delete("/api/v1/characters/$characterId/morning-call"); true } ?: false
+    }
+
     suspend fun loadTerms(): List<TermsDocument> = withContext(Dispatchers.IO) {
         runApi("terms") {
             val response = JSONObject(client.get(localizedTermsPath()))

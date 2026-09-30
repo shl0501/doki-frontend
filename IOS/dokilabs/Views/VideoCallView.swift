@@ -14,6 +14,8 @@ struct VideoCallView: View {
     var stage: CallStage? = nil
     /// 연결 화면이 이미 연 음성 회선. 없으면 이 화면이 새로 만든다.
     var sharedVoice: RtcVoiceSession? = nil
+    /// 모닝콜 수락 API가 이미 만든 통화. 다시 시작 API를 호출하지 않는다.
+    var initialCallID: Int? = nil
     let onBack: () -> Void
     /// 결과 화면에서 프로필로 건너뛸 때 쓴다.
     var onProfile: () -> Void = {}
@@ -188,6 +190,7 @@ struct VideoCallView: View {
     @State private var showLeaveConfirm = false
     /// 서버에 기록 중인 통화. 끝낼 때 이 id 로 성패를 보낸다.
     @State private var callID: Int?
+    @State private var hasUsedInitialCall = false
     /// 통화 결과. 턴을 다 쓰거나 고백하면 서버 판정을 받아 재생한다.
     @State private var result: CallResult?
     /// 서버가 준 결말 영상. 캐릭터·단계마다 다르므로 번들 영상보다 이쪽이 우선이다.
@@ -1792,7 +1795,13 @@ struct VideoCallView: View {
         callRecovery = nil
         Track.callStart(characterID: character.id, stage: activeStage?.index ?? 0)
         do {
-            let startedID = try await CallSessionAPI.start(characterID: cid).callID
+            let startedID: Int
+            if let initialCallID, !hasUsedInitialCall {
+                startedID = initialCallID
+                hasUsedInitialCall = true
+            } else {
+                startedID = try await CallSessionAPI.start(characterID: cid).callID
+            }
             callID = startedID
             startVoiceGate()
             errorMessage = nil

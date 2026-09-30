@@ -276,6 +276,9 @@ final class AuthManager {
     }
 
     func signOut() {
+        PushTokenAPI.unregister()
+        MorningCallStore.shared.reset()
+        MorningCallInbox.shared.reset()
         GoogleAuthService.signOut()
         TokenStore.clear()
         currentMember = nil

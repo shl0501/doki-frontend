@@ -8,23 +8,16 @@ import { formatNumber } from '../domain/korean'
 import { timeOfDayLabel } from '../domain/dates'
 import { pricing, remoteConfig } from './remoteConfigStore'
 
-/**
- * 캐릭터별 모닝콜 구독. iOS `MorningCallStore` 대응.
- *
- * 서버에 구독 API 가 아직 없어 브라우저에 저장한다.
- * `POST /api/v1/characters/{id}/morning-call` 이 생기면 아래 persist/삭제만 그 호출로
- * 바꾸면 화면은 그대로 쓴다.
- *
- * **웹에는 알림이 없다.** iOS 는 `MorningCallNotifier` 로 로컬 알림을 예약하지만,
- * 브라우저는 앱이 닫혀 있으면 아침에 아무 일도 일어나지 않는다. 그래서 화면이 이 사실을
- * 명시한다(예약된 척하지 않는다).
- */
+import { morningCallApi } from '../api/morningCallApi'
+import { tokenStore } from '../api/tokenStore'
+
+/** 회원별 서버 예약. 웹에서는 예약을 관리하고 알림은 로그인된 앱에서 받는다. */
 export interface MorningCallSchedule {
   hour: number
   minute: number
 }
 
-const STORAGE_KEY = 'morningCall.schedules'
+let generation = 0
 
 /**
  * 기본 기상 시각(iOS MorningCall.defaultSchedule). 처음 켜는 사람에게 시각부터 고르게 하면 그 자리에서
@@ -37,72 +30,65 @@ export function defaultSchedule(): MorningCallSchedule {
   }
 }
 
-function readStored(): Record<string, MorningCallSchedule> {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw) as unknown
-    if (!parsed || typeof parsed !== 'object') return {}
-    return parsed as Record<string, MorningCallSchedule>
-  } catch {
-    return {}
-  }
-}
-
-function persist(schedules: Record<string, MorningCallSchedule>): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(schedules))
-  } catch {
-    /* 저장 실패는 세션 안에서만 유지된다 */
-  }
-}
-
 interface MorningCallState {
   schedules: Record<string, MorningCallSchedule>
-  subscribe: (characterId: string, schedule?: MorningCallSchedule) => void
-  unsubscribe: (characterId: string) => void
-  setSchedule: (characterId: string, schedule: MorningCallSchedule) => void
-  /**
-   * 여자친구였다가 아닌 상태로 내려간 캐릭터의 구독은 남겨 두지 않는다.
-   * 그대로 두면 목록에 안 보이면서 청구액만 오르는, 설명할 수 없는 상태가 된다.
-   */
-  prune: (eligibleIds: Set<string>) => void
+  owner: number | null
+  loading: boolean
+  saving: boolean
+  error: string | null
+  reset: () => void
+  refresh: () => Promise<void>
+  subscribe: (characterId: string, schedule?: MorningCallSchedule) => Promise<boolean>
+  unsubscribe: (characterId: string) => Promise<boolean>
+  setSchedule: (characterId: string, schedule: MorningCallSchedule) => Promise<boolean>
 }
 
-export const useMorningCallStore = create<MorningCallState>((set, get) => ({
-  schedules: readStored(),
-
-  subscribe: (characterId, schedule = defaultSchedule()) => {
-    const next = { ...get().schedules, [characterId]: schedule }
-    persist(next)
-    set({ schedules: next })
-  },
-
-  unsubscribe: (characterId) => {
-    const next = { ...get().schedules }
-    delete next[characterId]
-    persist(next)
-    set({ schedules: next })
-  },
-
-  setSchedule: (characterId, schedule) => {
-    // 구독 중일 때만 시각을 옮긴다. 꺼 둔 캐릭터의 시각을 붙들고 있어 봐야 쓸 데가 없다.
-    if (!get().schedules[characterId]) return
-    const next = { ...get().schedules, [characterId]: schedule }
-    persist(next)
-    set({ schedules: next })
-  },
-
-  prune: (eligibleIds) => {
-    const current = get().schedules
-    const stale = Object.keys(current).filter((id) => !eligibleIds.has(id))
-    if (stale.length === 0) return
-    const next = { ...current }
-    for (const id of stale) delete next[id]
-    persist(next)
-    set({ schedules: next })
-  },
-}))
+export const useMorningCallStore = create<MorningCallState>((set, get) => {
+  const mutate = async (id: string, schedule: MorningCallSchedule | null): Promise<boolean> => {
+    const owner = tokenStore.member?.id
+    if (!owner || tokenStore.isGuest || get().saving || get().loading) return false
+    if (get().owner !== owner) get().reset()
+    const current = ++generation
+    set({ saving: true, error: null, owner })
+    try {
+      const saved = schedule ? await morningCallApi.save(id, schedule.hour, schedule.minute) : (await morningCallApi.remove(id), null)
+      if (current !== generation || tokenStore.member?.id !== owner || tokenStore.isGuest) return false
+      const schedules = { ...get().schedules }
+      if (saved) schedules[id] = { hour: saved.hour, minute: saved.minute }
+      else delete schedules[id]
+      set({ schedules })
+      return true
+    } catch {
+      if (current === generation) set({ error: '모닝콜을 저장하지 못했어요. 다시 시도해 주세요.' })
+      return false
+    } finally {
+      if (current === generation) set({ saving: false })
+    }
+  }
+  return {
+    schedules: {}, owner: null, loading: false, saving: false, error: null,
+    reset: () => { generation++; set({ schedules: {}, owner: null, loading: false, saving: false, error: null }) },
+    refresh: async () => {
+      const owner = tokenStore.isGuest ? null : tokenStore.member?.id ?? null
+      if (get().owner !== owner) get().reset()
+      if (!owner || get().loading || get().saving) return
+      const current = ++generation
+      set({ owner, loading: true, error: null })
+      try {
+        const response = await morningCallApi.list()
+        if (current !== generation || tokenStore.member?.id !== owner || tokenStore.isGuest) return
+        set({ schedules: Object.fromEntries(response.schedules.filter(row => row.enabled).map(row => [String(row.character_id), { hour: row.hour, minute: row.minute }])) })
+      } catch {
+        if (current === generation) set({ error: '모닝콜 예약을 불러오지 못했어요. 다시 시도해 주세요.' })
+      } finally {
+        if (current === generation) set({ loading: false })
+      }
+    },
+    subscribe: (id, schedule = defaultSchedule()) => mutate(id, schedule),
+    unsubscribe: id => mutate(id, null),
+    setSchedule: (id, schedule) => get().schedules[id] ? mutate(id, schedule) : Promise.resolve(false),
+  }
+})
 
 /* ---------------------------- 표시용 ---------------------------- */
 

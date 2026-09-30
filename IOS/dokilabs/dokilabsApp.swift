@@ -47,6 +47,7 @@ struct dokilabsApp: App {
 
 private struct AppRootView: View {
     @Bindable var authManager: AuthManager
+    @ObservedObject private var morningInbox = MorningCallInbox.shared
     /// 서버 설정을 받은 뒤 결정된다. 구버전 차단은 로그인보다 앞선다.
     @State private var updateRequired = false
 
@@ -92,6 +93,22 @@ private struct AppRootView: View {
             #endif
         }
         .environment(authManager)
+        .fullScreenCover(isPresented: Binding(
+            get: { morningInbox.pending != nil && mayRequestPushPermission && authManager.isAuthenticated },
+            set: { if !$0 { morningInbox.dismiss() } }
+        )) {
+            if let notification = morningInbox.pending {
+                MorningCallIncomingView(notification: notification, onClose: { morningInbox.dismiss(completed: $0) })
+                    .environment(authManager)
+            }
+        }
+        .task(id: authManager.currentMember?.id) {
+            if authManager.isAuthenticated {
+                await PushTokenAPI.resend()
+                await MorningCallStore.shared.refresh()
+            }
+            else { MorningCallStore.shared.reset() }
+        }
         .animation(.easeInOut(duration: 0.2), value: authManager.canAccessApp)
         .animation(.easeInOut(duration: 0.2), value: authManager.needsTermsConsent)
         // 푸시 권한은 로그인 화면이 아니라 **앱에 실제로 들어온 순간** 묻는다.

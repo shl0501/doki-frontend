@@ -60,7 +60,7 @@ struct SettingsView: View {
         // 단, 목록을 못 받아 왔을 때는 손대지 않는다. 통신 한 번 실패한 걸
         // '여자친구가 아무도 없다'로 읽으면 멀쩡한 구독이 통째로 날아간다.
         guard !loaded.isEmpty else { return }
-        morningCalls.prune(keeping: Set(girlfriends.map(\.id)))
+        await morningCalls.refresh()
     }
 
     /// 여자친구가 된 캐릭터. 모닝콜 대상이자 '내 여자친구' 줄에 서는 사람들이다.
