@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "핑 PING - AI 영상통화",
+  "short_name": "핑 PING",
+  "description": "성격과 목소리가 다른 AI 캐릭터와 메시지하고 영상통화로 관계를 이어가세요.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "/home?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F8F9FB",
+  "theme_color": "#F8F9FB",
+  "categories": ["entertainment", "social"],
+  "icons": [
+    { "src": "/pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "/pwa/screen-1.jpg", "sizes": "540x1200", "type": "image/jpeg", "form_factor": "narrow", "label": "캐릭터 탐색" },
+    { "src": "/pwa/screen-2.jpg", "sizes": "540x1200", "type": "image/jpeg", "form_factor": "narrow", "label": "영상통화" },
+    { "src": "/pwa/screen-3.jpg", "sizes": "540x1200", "type": "image/jpeg", "form_factor": "narrow", "label": "숏츠" }
+  ]
+}

@@ -8,8 +8,12 @@ import { initTheme } from './theme/theme'
 import { installChunkRecovery } from './config/chunkRecovery'
 import { PageErrorBoundary } from './components/PageErrorBoundary'
 import { LocaleProvider } from './i18n/LocaleProvider'
+import { installAppInstallListeners, registerServiceWorker } from './stores/appInstallStore'
 
 installChunkRecovery()
+// 설치 신호는 화면이 뜨기 전에 한 번 오고 다시 오지 않는다. 먼저 귀를 댄다.
+installAppInstallListeners()
+registerServiceWorker()
 
 async function bootstrap(): Promise<void> {
   initTheme()

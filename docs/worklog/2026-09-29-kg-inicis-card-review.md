@@ -78,3 +78,24 @@ KG이니시스가 포트원 접수 건에 대해 "결제경로 PPT"를 요구했
   아직 실측하지 못했다.
 - 서버 환경값(`LEGAL_ADDRESS`·`LEGAL_PHONE`)은 `.env` 레포 `dev/api-svc/.env` 에 아직 없다.
   운영 하단 주소는 여전히 옛 주소다.
+
+## 2026-09-29 22:50 · 웹 배포, 서버 주소 변경 PR
+
+- `7fba299`·`2549435`·`6aa5a38` 을 푸시했고 운영(dev.dokilabs.com)에 반영된 것을 확인했다
+  (운영 번들에서 "취소·환불 규정" 문구 확인, 하단·요금 구역 재캡쳐).
+- PPT 의 공개 화면 6장을 운영 사이트에서 다시 찍어 교체했다. 이제 URL 표기와 캡쳐 출처가 일치한다.
+- `.env` 레포 PR #9 (`config/dev-legal-address`) — `dev/api-svc/.env` 에 `LEGAL_ADDRESS` 추가.
+  CI(env-files)는 통과했다. **머지와 api-svc 재배포는 하지 않았다** — 검토 없는 머지가 자동 승인
+  정책에 막혔다. 사람이 머지한 뒤 deployments `deploy.yml` 을 dev/api-svc 로 수동 실행해야 한다.
+- 전화는 아톡 070 번호를 새로 받기로 했다. 번호가 나오면 `LEGAL_PHONE` 과
+  웹 `businessInfo.ts` 의 `BUSINESS_PHONE`, PPT 를 함께 고친다.
+
+## 2026-09-29 23:10 · 서버 주소 반영 완료
+
+- `.env` PR #9 머지(`8f6769e`), 사용자가 deployments `deploy.yml` 을 dev/api-svc 로 실행
+  (run 36579305927, 성공).
+- 운영 `/api/v1/app/config` 의 `company_info` 가 새 주소를 내려주는 것을 확인했다.
+  하단 화면을 다시 찍어 PPT 에 반영했다.
+- 되돌리기: `.env` 레포에서 `8f6769e` 를 revert 하고 api-svc 재배포.
+- 아직 없는 것: 전화(`LEGAL_PHONE`, 아톡 070 대기), 통신판매업 신고번호. 하단에는
+  사업자정보 5가지 중 연락처가 이메일뿐이고, 전화는 민원책임문구에만 010 으로 나온다.

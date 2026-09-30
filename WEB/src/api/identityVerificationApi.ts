@@ -6,6 +6,8 @@ export interface IdentityVerificationResult {
   birth_date?: string | null
   gender?: string | null
   is_adult: boolean
+  /** 이번 인증으로 받은 앱 사전신청 보너스 크레딧. 받지 않았으면 0. */
+  preregister_bonus_credits?: number
 }
 
 export interface IdentityVerificationConfig {

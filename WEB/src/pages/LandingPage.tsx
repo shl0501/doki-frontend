@@ -15,14 +15,31 @@ import { toShortItem, type ShortItem } from '../domain/shortItem'
 import { useDragScroll } from '../hooks/useDragScroll'
 import { EXPLORE_PREFERRED_ORDER, STAGE_NAMES } from '../config/constants'
 import { useAuthStore } from '../stores/authStore'
-import { useRemoteString } from '../stores/remoteConfigStore'
+import { useRemoteString, useRemoteInt } from '../stores/remoteConfigStore'
 import type { TermsDocumentId } from '../domain/termsDocuments'
 import { useLocale } from '../i18n/LocaleProvider'
 import './LandingPage.css'
 import { complaintNotice, localizedBusinessInfo } from '../domain/businessInfo'
 import { LandingPricing } from './LandingPricing'
+import { AppInstallBar } from '../components/AppInstallBar'
+import { QuickLoginSheet } from '../components/QuickLoginSheet'
+import { PreregisterDialog } from '../components/PreregisterDialog'
+import { preregisterOffer } from '../domain/preregisterOffer'
 
-const HOME_BANNERS = [
+/** 누르면 화면을 옮기는 대신 앱 사전신청 창을 여는 배너. */
+const PREREGISTER_PATH = '#preregister'
+
+const PREREGISTER_BANNER = {
+  eyebrow: 'APP',
+  title: '핑 PING 앱으로 더 가깝게',
+  description: '지금 신청하면 신청자 전용 크레딧 특가가 열려요.',
+  action: '앱 다운로드 받기',
+  path: PREREGISTER_PATH,
+  icon: 'install_mobile',
+  tone: 'night',
+} as const
+
+const BASE_BANNERS = [
   {
     eyebrow: 'NEW',
     title: '오늘 새로 만날 캐릭터',
@@ -282,7 +299,7 @@ export default function LandingPage() {
   const [presentedDocument, setPresentedDocument] = useState<TermsDocumentId | null>(null)
   // 양끝에 복제 슬라이드를 하나씩 둔다. 실제 1번은 position 1에서 시작한다.
   // 3→1은 마지막 복제본까지 한 칸 이동한 뒤, 보이지 않게 실제 1번으로 되감는다.
-  const [bannerPosition, setBannerPosition] = useState(1)
+  const [storedBannerPosition, setBannerPosition] = useState(1)
   const [bannerDragX, setBannerDragX] = useState(0)
   const [bannerDragging, setBannerDragging] = useState(false)
   const [bannerJumping, setBannerJumping] = useState(false)
@@ -290,22 +307,43 @@ export default function LandingPage() {
   const bannerDidDrag = useRef(false)
   const chipsDrag = useDragScroll<HTMLDivElement>('x')
   const shortsDrag = useDragScroll<HTMLDivElement>('x')
-  const activeBanner = (bannerPosition - 1 + HOME_BANNERS.length) % HOME_BANNERS.length
-  const bannerSlides = [HOME_BANNERS[HOME_BANNERS.length - 1], ...HOME_BANNERS, HOME_BANNERS[0]]
+  // 사전신청 배너는 운영 스위치가 켜져 있을 때만 맨 앞에 선다. 꺼져 있으면 서버도 신청과
+  // 특가 결제를 받지 않으므로, 눌러도 되는 게 없는 배너를 걸어 두지 않는다.
+  const preregisterEnabled = useRemoteString('promo.preregister.enabled') === 'true'
+  const banners = useMemo(
+    () => (preregisterEnabled ? [PREREGISTER_BANNER, ...BASE_BANNERS] : [...BASE_BANNERS]),
+    [preregisterEnabled],
+  )
+  const bannerCount = banners.length
+  // 사전신청 보너스. 0 이면 주지 않기로 한 것이라 배너에도 적지 않는다.
+  const preregisterBonus = useRemoteInt('promo.preregister.bonus_credits', 0)
+  const preregisterBonusLine =
+    locale === 'ko-KR'
+      ? `지금 다운로드하면 ${preregisterBonus.toLocaleString(locale)} 크레딧을 드려요`
+      : locale === 'ja-JP'
+        ? `今ダウンロードすると ${preregisterBonus.toLocaleString(locale)} クレジットをプレゼント`
+        : `Download now and get ${preregisterBonus.toLocaleString(locale)} credits`
+  const [showPreregister, setShowPreregister] = useState(false)
+  const [showQuickLogin, setShowQuickLogin] = useState(false)
+  // 원격 설정이 늦게 도착해 배너 수가 줄면 저장된 위치가 범위를 벗어날 수 있다.
+  const bannerPosition = Math.min(storedBannerPosition, bannerCount + 1)
+  const activeBanner = (bannerPosition - 1 + bannerCount) % bannerCount
+  const bannerSlides = [banners[bannerCount - 1], ...banners, banners[0]]
 
   const moveBanner = useCallback((direction: -1 | 1) => {
     setBannerPosition((value) =>
-      Math.max(0, Math.min(HOME_BANNERS.length + 1, value + direction)),
+      Math.max(0, Math.min(bannerCount + 1, value + direction)),
     )
-  }, [])
+  }, [bannerCount])
 
   useEffect(() => {
-    if (bannerDragging) return undefined
+    // 창이 떠 있는 동안에는 뒤에서 배너를 넘기지 않는다.
+    if (bannerDragging || showPreregister) return undefined
     const timer = window.setInterval(() => {
       moveBanner(1)
     }, 5200)
     return () => window.clearInterval(timer)
-  }, [bannerDragging, moveBanner])
+  }, [bannerDragging, moveBanner, showPreregister])
 
   const beginBannerSwipe = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
@@ -343,8 +381,8 @@ export default function LandingPage() {
 
   const finishBannerTransition = useCallback(() => {
     let destination: number | null = null
-    if (bannerPosition === 0) destination = HOME_BANNERS.length
-    if (bannerPosition === HOME_BANNERS.length + 1) destination = 1
+    if (bannerPosition === 0) destination = bannerCount
+    if (bannerPosition === bannerCount + 1) destination = 1
     if (destination === null) return
 
     // 같은 프레임에서 transition을 끄고 실제 슬라이드로 순간 이동한 다음 다시 켠다.
@@ -353,7 +391,7 @@ export default function LandingPage() {
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => setBannerJumping(false))
     })
-  }, [bannerPosition])
+  }, [bannerCount, bannerPosition])
 
   const cancelBannerSwipe = useCallback(() => {
     bannerGesture.current = null
@@ -448,6 +486,36 @@ export default function LandingPage() {
   )
 
   const signedIn = authStatus === 'member' || authStatus === 'guest'
+
+  /** 고른 특가 상품으로 결제하러 간다. 결제는 회원만 할 수 있다. */
+  /**
+   * 고른 특가 상품으로 결제하러 간다. 결제는 회원만 할 수 있다.
+   *
+   * 로그인하지 않았으면 화면을 옮기지 않고 간이 로그인을 띄운다. 특가 창은 그 뒤에 그대로
+   * 남아 있어서 로그인을 그만두면 고르던 화면으로 돌아온다. 로그인이 끝나면 MY 화면이
+   * 고른 상품의 결제 화면을 바로 연다(`preregisterOffer.activeClaim`).
+   */
+  const goToCheckout = useCallback(() => {
+    setShowQuickLogin(false)
+    setShowPreregister(false)
+    navigate('/my')
+  }, [navigate])
+  const checkoutOffer = useCallback(() => {
+    if (authStatus === 'member') {
+      goToCheckout()
+      return
+    }
+    setShowQuickLogin(true)
+  }, [authStatus, goToCheckout])
+
+  const openPreregister = useCallback(() => {
+    // 상품을 고르고 로그인하러 갔다가 돌아온 사람은 창을 다시 거치지 않는다.
+    if (preregisterOffer.activeClaim() !== null) {
+      checkoutOffer()
+      return
+    }
+    setShowPreregister(true)
+  }, [checkoutOffer])
   const busy = enteringPath !== null || authStatus === 'booting'
 
   /** 홈 탭을 눌렀을 때. 이미 홈이므로 이동 대신 맨 위로 올린다(탭바의 관례). */
@@ -518,21 +586,55 @@ export default function LandingPage() {
                     aria-hidden={!isVisible}
                     onClick={() => {
                       if (bannerDidDrag.current) return
+                      if (banner.path === PREREGISTER_PATH) {
+                        openPreregister()
+                        return
+                      }
                       void enter(banner.path)
                     }}
                   >
-                    <span className="lp-promo__copy">
-                      <span className="lp-promo__eyebrow">{banner.eyebrow}</span>
-                      <strong>{t(banner.title)}</strong>
-                      <span className="lp-promo__description">{t(banner.description)}</span>
-                      <span className="lp-promo__action">
-                        {t(banner.action)}
-                        <Icon name="arrow_forward" size={15} bold />
-                      </span>
-                    </span>
-                    <span className="lp-promo__art" aria-hidden="true">
-                      <Icon name={banner.icon} size={54} filled />
-                    </span>
+                    {banner.path === PREREGISTER_PATH ? (
+                      <>
+                        <span className="lp-app__glow" aria-hidden="true" />
+                        <span className="lp-promo__copy lp-app__copy">
+                          <span className="lp-app__badge">
+                            <img src="/images/promo/app-icon.webp" alt="" width={34} height={34} />
+                            <span>PING APP</span>
+                          </span>
+                          <strong>{t(banner.title)}</strong>
+                          <span className="lp-promo__description">
+                            {preregisterBonus > 0 ? preregisterBonusLine : t(banner.description)}
+                          </span>
+                          <span className="lp-app__cta">
+                            <Icon name="download" size={17} bold />
+                            {t(banner.action)}
+                          </span>
+                        </span>
+                        <span className="lp-app__phones" aria-hidden="true">
+                          <span className="lp-app__phone lp-app__phone--back">
+                            <img src="/images/promo/app-explore.webp" alt="" loading="lazy" />
+                          </span>
+                          <span className="lp-app__phone lp-app__phone--front">
+                            <img src="/images/promo/app-call.webp" alt="" loading="lazy" />
+                          </span>
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="lp-promo__copy">
+                          <span className="lp-promo__eyebrow">{banner.eyebrow}</span>
+                          <strong>{t(banner.title)}</strong>
+                          <span className="lp-promo__description">{t(banner.description)}</span>
+                          <span className="lp-promo__action">
+                            {t(banner.action)}
+                            <Icon name="arrow_forward" size={15} bold />
+                          </span>
+                        </span>
+                        <span className="lp-promo__art" aria-hidden="true">
+                          <Icon name={banner.icon} size={54} filled />
+                        </span>
+                      </>
+                    )}
                   </button>
                   )
                 })}
@@ -556,7 +658,7 @@ export default function LandingPage() {
               </button>
 
               <div className="lp-promos__dots" aria-label={t('배너 선택')}>
-                {HOME_BANNERS.map((banner, bannerIndex) => (
+                {banners.map((banner, bannerIndex) => (
                   <button
                     key={banner.title}
                     type="button"
@@ -740,6 +842,20 @@ export default function LandingPage() {
         </footer>
       </div>
 
+      {/* 홈 화면 설치는 사전신청과 별개다. 창이 떠 있는 동안에는 겹치지 않게 치운다. */}
+      {!showPreregister && presentedDocument === null && <AppInstallBar />}
+      <QuickLoginSheet
+        open={showQuickLogin}
+        onClose={() => setShowQuickLogin(false)}
+        onSignedIn={goToCheckout}
+        returnTo="/my"
+      />
+      <PreregisterDialog
+        open={showPreregister}
+        onClose={() => setShowPreregister(false)}
+        onCheckout={checkoutOffer}
+        onShowDocument={setPresentedDocument}
+      />
       <TermsDocumentSheet document={presentedDocument} onClose={() => setPresentedDocument(null)} />
 
     </div>

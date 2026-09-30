@@ -1,0 +1,215 @@
+/* 화면 아래에 뜨는 설치 막대. 랜딩은 앱 캔버스 밖의 웹 페이지라 뷰포트에 붙인다. */
+@keyframes install-bar-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 18px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.install-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: min(calc(100vw - 24px), 440px);
+  padding: 11px 10px 11px 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 16px 44px rgba(7, 8, 10, 0.2);
+  transform: translateX(-50%);
+  animation: install-bar-rise 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+.install-bar img {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+
+.install-bar__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.install-bar__text strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.install-bar__text span {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--secondary-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.install-bar__install {
+  flex: none;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--romance);
+}
+
+.install-bar__install:disabled {
+  opacity: 0.6;
+}
+
+.install-bar__close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: -5px -5px -5px -6px;
+  border-radius: 50%;
+  color: var(--secondary-text);
+}
+
+.install-bar--done {
+  padding: 13px 16px;
+  color: var(--call-green);
+}
+
+.install-bar--done strong {
+  color: var(--primary-text);
+}
+
+/* ---- 설치 방법 안내 ---- */
+
+.install-guide-root {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.install-guide__scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(7, 8, 10, 0.6);
+  animation: fade-in 0.2s ease-out;
+}
+
+@keyframes install-guide-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.install-guide {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 440px;
+  padding: 30px 22px calc(18px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 24px 24px 0 0;
+  background: var(--background);
+  box-shadow: 0 -12px 48px rgba(0, 0, 0, 0.32);
+  animation: install-guide-rise 0.26s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.install-guide > img {
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18);
+}
+
+.install-guide h2 {
+  margin-top: 16px;
+  padding-right: 34px;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+}
+
+.install-guide > p {
+  margin-top: 8px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--secondary-text);
+  word-break: keep-all;
+}
+
+.install-guide__close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-pill);
+  color: var(--secondary-text);
+  background: var(--muted-fill);
+}
+
+.install-guide__later {
+  align-self: center;
+  margin-top: 12px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  color: var(--secondary-text);
+  text-decoration: underline;
+}
+
+@media (min-width: 720px) {
+  .install-bar {
+    left: auto;
+    right: 24px;
+    bottom: 24px;
+    transform: none;
+    animation-name: fade-in;
+  }
+
+  .install-guide-root {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .install-guide {
+    border-bottom: 1px solid var(--border);
+    border-radius: 24px;
+    padding-bottom: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .install-bar,
+  .install-guide,
+  .install-guide__scrim {
+    animation: none;
+  }
+}

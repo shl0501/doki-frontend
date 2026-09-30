@@ -26,7 +26,7 @@ function safeReturnTo(value: string | null): string {
 }
 
 export default function IdentityVerificationPage({ returning = false }: { returning?: boolean }) {
-  const { t } = useLocale()
+  const { locale, t } = useLocale()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const status = useAuthStore((state) => state.status)
@@ -139,6 +139,16 @@ export default function IdentityVerificationPage({ returning = false }: { return
             <span className="payment-result__icon is-success"><Icon name="check" size={30} bold /></span>
             <h1>{t('본인인증을 완료했어요')}</h1>
             <p>{t('확인된 생년월일과 인증 정보는 계정 보호와 연령 확인에만 사용됩니다.')}</p>
+            {(state.result.preregister_bonus_credits ?? 0) > 0 && (
+              <p className="identity-page__bonus" role="status">
+                <Icon name="bolt" size={18} filled bold color="#ff9f43" />
+                {locale === 'ko-KR'
+                  ? `사전신청 보너스 ${(state.result.preregister_bonus_credits ?? 0).toLocaleString(locale)} 크레딧이 지급됐어요`
+                  : locale === 'ja-JP'
+                    ? `事前登録ボーナス ${(state.result.preregister_bonus_credits ?? 0).toLocaleString(locale)} クレジットを付与しました`
+                    : `${(state.result.preregister_bonus_credits ?? 0).toLocaleString(locale)} pre-registration bonus credits added`}
+              </p>
+            )}
             <button type="button" className="payment-primary" onClick={finish}>{t('계속하기')}</button>
           </div>
         ) : (

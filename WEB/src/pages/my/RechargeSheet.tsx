@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ApiError } from '../../api/client'
+import { ApiError, isAbortError } from '../../api/client'
 import { consentApi } from '../../api/consentApi'
-import { paymentApi, type PaymentCompletion, type PaymentOrder } from '../../api/paymentApi'
+import {
+  paymentApi,
+  type CreditPackageOffer,
+  type PaymentCompletion,
+  type PaymentOrder,
+} from '../../api/paymentApi'
+import { preregisterApi } from '../../api/preregisterApi'
 import { Sheet } from '../../components/Sheet'
 import { TermsDocumentSheet } from '../../components/TermsDocumentSheet'
 import { buildCreditPackages, type CreditPackage } from '../../config/sampleData'
@@ -21,6 +27,13 @@ interface RechargeSheetProps {
   balance: number
   onClose: () => void
   onPurchased: (payment: PaymentCompletion) => void
+  /**
+   * 앱 사전신청 특가 창에서 고른 상품. 값이 있으면 상시 가격표 대신 특가 상품을 싣고
+   * 그 상품의 결제 확인 화면으로 바로 연다.
+   */
+  offerPackageId?: number | null
+  /** 특가가 닫혔거나 고른 상품이 사라졌을 때. 부른 쪽이 선택을 지운다. */
+  onOfferUnavailable?: () => void
 }
 
 type CheckoutState = 'selecting' | 'confirming' | 'paying' | 'success'
@@ -38,7 +51,14 @@ function formatPhoneNumber(value: string): string {
   return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`
 }
 
-export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeSheetProps) {
+export function RechargeSheet({
+  open,
+  balance,
+  onClose,
+  onPurchased,
+  offerPackageId = null,
+  onOfferUnavailable,
+}: RechargeSheetProps) {
   const { locale, t } = useLocale()
   const navigate = useNavigate()
   const memberEmail = useAuthStore((state) => state.member?.email ?? '')
@@ -58,12 +78,14 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
   const [customerEmail, setCustomerEmail] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null)
+  /** 오류는 아니지만 알려야 하는 말(특가가 닫혔다 등). */
+  const [notice, setNotice] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) return
     const controller = new AbortController()
-    void paymentApi.packages(controller.signal).then((packages) => {
-      setServerPackages(packages.map((pack, index) => ({
+    const toPackages = (packages: CreditPackageOffer[]): CreditPackage[] =>
+      packages.map((pack, index) => ({
         id: pack.id,
         productId: String(pack.id),
         credits: pack.credits,
@@ -71,12 +93,44 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
         price: formatCurrency(pack.price ?? 0, pack.currency, locale),
         currency: pack.currency,
         badge: index === 1 ? '인기' : index === packages.length - 1 ? '베스트' : null,
-      })))
-    }).catch(() => {
-      // 서버 가격표를 못 읽으면 유효한 app_config 폴백만 그대로 사용한다.
+      }))
+    const loadRegular = () =>
+      paymentApi.packages(controller.signal).then((packages) => {
+        setServerPackages(toPackages(packages))
+      }).catch(() => {
+        // 서버 가격표를 못 읽으면 유효한 app_config 폴백만 그대로 사용한다.
+      })
+
+    if (offerPackageId === null) {
+      void loadRegular()
+      return () => controller.abort()
+    }
+
+    void preregisterApi.offers(controller.signal).then((offers) => {
+      const packages = toPackages(offers).map((pack) => ({ ...pack, badge: null }))
+      const claimed = packages.find((pack) => pack.id === offerPackageId)
+      if (!claimed) {
+        // 특가가 닫혔거나 상품이 내려갔다. 상시 가격표로 돌아가고 선택은 지운다.
+        setNotice(t('고르신 특가 상품은 지금 구매할 수 없어요. 상시 상품으로 안내해 드릴게요.'))
+        onOfferUnavailable?.()
+        return loadRegular()
+      }
+      setServerPackages(packages)
+      setSelected(claimed)
+      setOrder(null)
+      setIdempotencyKey(crypto.randomUUID())
+      setCustomerEmail((current) => current || memberEmail)
+      setCheckoutState('confirming')
+      return undefined
+    }).catch((cause) => {
+      if (isAbortError(cause)) return undefined
+      setNotice(t('특가 상품을 불러오지 못했어요. 상시 상품으로 안내해 드릴게요.'))
+      return loadRegular()
     })
     return () => controller.abort()
-  }, [open, locale])
+    // 열릴 때 한 번 싣는다. 부모가 넘기는 콜백이 바뀌었다고 다시 싣지 않는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, locale, offerPackageId])
 
   const close = () => {
     if (checkoutState === 'paying') return
@@ -91,6 +145,8 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
     setCustomerEmail('')
     setCustomerPhone('')
     setIdempotencyKey(null)
+    setNotice(null)
+    setServerPackages(null)
     onClose()
   }
 
@@ -163,6 +219,9 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
       if (cause instanceof ApiError && cause.code === 'IDENTITY_VERIFICATION_REQUIRED') {
         setRequiresIdentity(true)
       }
+      if (cause instanceof ApiError && cause.code === 'OFFER_NOT_AVAILABLE') {
+        onOfferUnavailable?.()
+      }
       setError(cause instanceof Error ? cause.message : t('결제를 시작하지 못했습니다.'))
       setCheckoutState('confirming')
     }
@@ -179,6 +238,7 @@ export function RechargeSheet({ open, balance, onClose, onPurchased }: RechargeS
         {checkoutState === 'selecting' ? (
           <>
             <p className="recharge__balance">{t('보유')} {formatNumber(balance)} {t('크레딧')}</p>
+            {notice && <p className="recharge__notice">{notice}</p>}
             <div className="recharge__grid">
               {creditPackages.map((pack) => (
                 <button

@@ -8,6 +8,16 @@
   padding-bottom: 18px;
 }
 
+.recharge__notice {
+  margin: -6px 0 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--muted-fill);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--secondary-text);
+}
+
 .recharge__grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

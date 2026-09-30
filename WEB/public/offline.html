@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>핑 PING - 연결을 확인해 주세요</title>
+    <style>
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: grid; place-items: center; padding: 24px; box-sizing: border-box;
+        font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", sans-serif;
+        background: #f8f9fb; color: #07080a; text-align: center;
+      }
+      img { width: 84px; height: 84px; border-radius: 22px; }
+      h1 { margin: 22px 0 0; font-size: 20px; }
+      p { margin: 10px 0 0; font-size: 14px; line-height: 1.6; color: #7c8590; }
+      button {
+        margin-top: 26px; height: 50px; padding: 0 28px; border: 0; border-radius: 999px;
+        font: inherit; font-size: 15px; font-weight: 700; color: #f8f9fb; background: #07080a;
+      }
+      @media (prefers-color-scheme: dark) {
+        body { background: #0f1115; color: #f5f6f8; }
+        p { color: #9aa3ad; }
+        button { color: #0f1115; background: #f5f6f8; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/pwa/icon-192.png" alt="" />
+      <h1>인터넷에 연결되어 있지 않아요</h1>
+      <p>핑 PING은 연결된 상태에서 이용할 수 있어요.<br />연결을 확인한 뒤 다시 시도해 주세요.</p>
+      <button type="button" onclick="location.reload()">다시 시도</button>
+    </main>
+  </body>
+</html>

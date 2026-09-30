@@ -4,6 +4,7 @@ import { paymentApi, type PaymentCompletion } from '../../api/paymentApi'
 import { Icon } from '../../components/Icon'
 import { ScreenHeader } from '../../components/ScreenHeader'
 import { pendingFlow } from '../../payments/pendingFlow'
+import { preregisterOffer } from '../../domain/preregisterOffer'
 import { useLocale } from '../../i18n/LocaleProvider'
 import { formatCurrency } from '../../domain/money'
 import './PaymentPages.css'
@@ -35,7 +36,12 @@ export default function PaymentReturnPage() {
     void paymentApi
       .complete(paymentId, controller.signal)
       .then((payment) => {
-        if (payment.status === 'paid') pendingFlow.clearPayment(paymentId)
+        if (payment.status === 'paid') {
+        pendingFlow.clearPayment(paymentId)
+        // 특가 상품을 샀다면 그 선택은 끝났다. 상시 상품을 샀어도 지워서 손해 볼 일은 없다 —
+        // 결제창까지 다녀온 사람에게 특가 결제 화면을 다시 띄우지 않는다.
+        preregisterOffer.clearClaim()
+      }
         setState({ kind: 'done', payment })
       })
       .catch((error) => {
@@ -54,7 +60,12 @@ export default function PaymentReturnPage() {
     setState({ kind: 'checking' })
     try {
       const payment = await paymentApi.complete(paymentId)
-      if (payment.status === 'paid') pendingFlow.clearPayment(paymentId)
+      if (payment.status === 'paid') {
+        pendingFlow.clearPayment(paymentId)
+        // 특가 상품을 샀다면 그 선택은 끝났다. 상시 상품을 샀어도 지워서 손해 볼 일은 없다 —
+        // 결제창까지 다녀온 사람에게 특가 결제 화면을 다시 띄우지 않는다.
+        preregisterOffer.clearClaim()
+      }
       setState({ kind: 'done', payment })
     } catch (error) {
       setState({

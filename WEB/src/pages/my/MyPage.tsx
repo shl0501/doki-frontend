@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { LikedMediaViewer, type LikedMediaItem } from './LikedMediaViewer'
 import { RechargeSheet } from './RechargeSheet'
+import { preregisterOffer } from '../../domain/preregisterOffer'
 import { Avatar } from '../../components/Avatar'
 import { Icon } from '../../components/Icon'
 import { conversationApi } from '../../api/conversationApi'
@@ -68,7 +69,12 @@ function MemberBody() {
   const [interested, setInterested] = useState<InterestedCharacter[]>([])
   const [likedShorts, setLikedShorts] = useState<LikedShort[]>([])
   const [likedGallery, setLikedGallery] = useState<LikedGalleryMedia[]>([])
-  const [showRecharge, setShowRecharge] = useState(false)
+  // 특가 창에서 상품을 고르고 온 사람은 그 결제 화면부터 본다. 처음 그릴 때 한 번만 읽는다 —
+  // 닫은 뒤에 이 화면을 다시 그릴 때마다 시트가 튀어나오면 안 된다.
+  const [offerPackageId, setOfferPackageId] = useState<number | null>(() =>
+    PAYMENTS_ENABLED ? preregisterOffer.activeClaim() : null,
+  )
+  const [showRecharge, setShowRecharge] = useState(() => offerPackageId !== null)
   const [showSupport, setShowSupport] = useState(false)
   const [viewer, setViewer] = useState<{ items: LikedMediaItem[]; index: number } | null>(null)
 
@@ -382,8 +388,18 @@ function MemberBody() {
       <RechargeSheet
         open={showRecharge}
         balance={creditBalance}
-        onClose={() => setShowRecharge(false)}
+        offerPackageId={offerPackageId}
+        onOfferUnavailable={() => {
+          preregisterOffer.clearClaim()
+          setOfferPackageId(null)
+        }}
+        onClose={() => {
+          setShowRecharge(false)
+          // 결제 확인 화면을 닫아도 고른 상품은 기한까지 남는다. 본인인증을 다녀올 수 있다.
+          setOfferPackageId(null)
+        }}
         onPurchased={() => {
+          preregisterOffer.clearClaim()
           void memberApi.me().then((profile) => {
             setMe(profile)
             setCreditBalance(profile.credit_balance)

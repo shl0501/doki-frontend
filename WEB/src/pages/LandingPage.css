@@ -84,6 +84,26 @@
   flex: none;
 }
 
+/* 작은 안드로이드(360px)에서 로그인이 화면 밖으로 밀려나 가로 스크롤이 생겼다. */
+@media (max-width: 400px) {
+  .lp-bar__inner {
+    gap: 10px;
+  }
+
+  .lp-brand {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lp-bar__login {
+    padding: 8px 6px;
+  }
+}
+
 .lp-brand span {
   color: var(--romance);
 }
@@ -181,6 +201,281 @@
   background:
     radial-gradient(circle at 82% 28%, rgba(218, 202, 255, 0.4), transparent 25%),
     linear-gradient(120deg, #4c357f, #7859bb 62%, #a78de0);
+}
+
+.lp-promo[data-tone='night'] {
+  background: linear-gradient(118deg, #0d0b17 0%, #1b1333 46%, #3b1747 100%);
+}
+
+/* ---- 앱 사전신청 배너 ----
+   다른 배너는 아이콘 하나를 얹지만 이 배너는 앱 화면을 직접 보여 준다. */
+
+.lp-app__glow {
+  position: absolute;
+  inset: -40%;
+  z-index: 0;
+  background:
+    radial-gradient(38% 42% at 72% 46%, rgba(255, 87, 138, 0.62), transparent 70%),
+    radial-gradient(34% 40% at 94% 70%, rgba(133, 102, 240, 0.7), transparent 72%),
+    radial-gradient(30% 36% at 22% 92%, rgba(88, 110, 255, 0.38), transparent 70%);
+  filter: blur(18px);
+  animation: lp-app-drift 14s ease-in-out infinite alternate;
+}
+
+/* 별 가루. 점 몇 개를 큰 타일로 깔아 반복이 눈에 띄지 않게 한다. */
+.lp-promo[data-tone='night']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-image:
+    radial-gradient(1.4px 1.4px at 12% 22%, rgba(255, 255, 255, 0.85), transparent 60%),
+    radial-gradient(1.2px 1.2px at 31% 68%, rgba(255, 255, 255, 0.6), transparent 60%),
+    radial-gradient(1.6px 1.6px at 47% 14%, rgba(255, 214, 229, 0.85), transparent 60%),
+    radial-gradient(1.2px 1.2px at 58% 82%, rgba(255, 255, 255, 0.55), transparent 60%),
+    radial-gradient(1.4px 1.4px at 8% 84%, rgba(214, 203, 255, 0.8), transparent 60%),
+    radial-gradient(1.2px 1.2px at 40% 40%, rgba(255, 255, 255, 0.5), transparent 60%);
+  animation: lp-app-twinkle 3.6s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+.lp-app__copy {
+  max-width: min(62%, 560px);
+}
+
+.lp-app__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 14px;
+  padding: 4px 13px 4px 4px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(8px);
+}
+
+.lp-app__badge img {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.lp-app__badge span {
+  background: linear-gradient(100deg, #ffd0df 0%, #fff 38%, #cfc2ff 70%, #ffd0df 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: lp-app-shine 3.2s linear infinite;
+}
+
+.lp-app__copy strong {
+  text-shadow: 0 2px 22px rgba(12, 6, 28, 0.55);
+  word-break: keep-all;
+}
+
+.lp-app__copy .lp-promo__description {
+  color: rgba(255, 255, 255, 0.84);
+  word-break: keep-all;
+}
+
+.lp-app__cta {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 22px;
+  padding: 12px 20px 12px 16px;
+  border-radius: 999px;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 800;
+  color: #1b1030;
+  background: linear-gradient(100deg, #fff 0%, #ffe3ec 100%);
+  box-shadow:
+    0 10px 30px rgba(255, 87, 138, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.5) inset;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+/* 버튼 위를 지나가는 빛줄기 */
+.lp-app__cta::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -60%;
+  width: 46%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.95), transparent);
+  transform: skewX(-20deg);
+  animation: lp-app-sweep 3.4s ease-in-out infinite;
+}
+
+.lp-promo:hover .lp-app__cta {
+  transform: translateY(-2px);
+  box-shadow:
+    0 14px 38px rgba(255, 87, 138, 0.6),
+    0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+}
+
+.lp-app__phones {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 46%;
+  pointer-events: none;
+}
+
+.lp-app__phone {
+  position: absolute;
+  display: block;
+  aspect-ratio: 9 / 19.5;
+  padding: 5px;
+  border-radius: 26px;
+  background: linear-gradient(150deg, #3a3550, #0f0d1a 60%);
+  box-shadow:
+    0 24px 60px rgba(8, 3, 22, 0.62),
+    0 0 0 1px rgba(255, 255, 255, 0.16) inset;
+}
+
+.lp-app__phone img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 21px;
+  object-fit: cover;
+  object-position: top;
+}
+
+.lp-app__phone--front {
+  right: 9%;
+  top: 9%;
+  height: 118%;
+  transform: rotate(7deg);
+  animation: lp-app-float 5.6s ease-in-out infinite;
+}
+
+.lp-app__phone--back {
+  right: 46%;
+  top: 26%;
+  height: 100%;
+  opacity: 0.78;
+  transform: rotate(-8deg);
+  animation: lp-app-float-back 6.4s ease-in-out infinite;
+}
+
+@keyframes lp-app-float {
+  0%,
+  100% {
+    transform: rotate(7deg) translateY(0);
+  }
+  50% {
+    transform: rotate(5.5deg) translateY(-10px);
+  }
+}
+
+@keyframes lp-app-float-back {
+  0%,
+  100% {
+    transform: rotate(-8deg) translateY(0);
+  }
+  50% {
+    transform: rotate(-6.5deg) translateY(9px);
+  }
+}
+
+@keyframes lp-app-drift {
+  from {
+    transform: translate3d(-3%, -2%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(4%, 3%, 0) scale(1.12);
+  }
+}
+
+@keyframes lp-app-twinkle {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lp-app-shine {
+  to {
+    background-position: -220% 0;
+  }
+}
+
+@keyframes lp-app-sweep {
+  0%,
+  55% {
+    left: -60%;
+  }
+  100% {
+    left: 130%;
+  }
+}
+
+@media (max-width: 639px) {
+  .lp-app__copy {
+    max-width: 64%;
+  }
+
+  .lp-app__copy strong {
+    font-size: 23px;
+  }
+
+  .lp-app__copy .lp-promo__description {
+    font-size: 12px;
+  }
+
+  .lp-app__cta {
+    margin-top: 16px;
+    padding: 10px 16px 10px 13px;
+    font-size: 13px;
+  }
+
+  .lp-app__phones {
+    width: 44%;
+  }
+
+  .lp-app__phone {
+    border-radius: 20px;
+    padding: 4px;
+  }
+
+  .lp-app__phone img {
+    border-radius: 16px;
+  }
+
+  .lp-app__phone--front {
+    right: -14%;
+    top: 12%;
+    height: 96%;
+  }
+
+  .lp-app__phone--back {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-app__glow,
+  .lp-promo[data-tone='night']::after,
+  .lp-app__badge span,
+  .lp-app__cta::after,
+  .lp-app__phone {
+    animation: none;
+  }
 }
 
 .lp-promo[data-tone='mint'] {

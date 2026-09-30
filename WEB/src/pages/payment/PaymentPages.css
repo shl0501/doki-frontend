@@ -143,3 +143,19 @@
     gap: 14px;
   }
 }
+
+.identity-page__bonus {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--primary-text);
+  background: color-mix(in srgb, #ff9f43 18%, var(--surface));
+  border: 1px solid color-mix(in srgb, #ff9f43 38%, transparent);
+  word-break: keep-all;
+}

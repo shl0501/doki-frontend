@@ -1,0 +1,134 @@
+.app-install {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  text-align: left;
+}
+
+.app-install img {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.app-install__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.app-install strong {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+}
+
+.app-install__text span,
+.app-install p {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--secondary-text);
+  word-break: keep-all;
+}
+
+.app-install__button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 40px;
+  padding: 0 16px 0 13px;
+  border-radius: var(--r-pill);
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--romance);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--romance) 34%, transparent);
+}
+
+.app-install__button:disabled {
+  opacity: 0.6;
+}
+
+.app-install__button--wide {
+  width: 100%;
+  margin-top: 12px;
+  color: var(--background);
+  background: var(--primary-text);
+  box-shadow: none;
+}
+
+.app-install--steps {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+
+.app-install--steps p {
+  margin-top: 6px;
+}
+
+.app-install ol {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-install li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.app-install__step {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--romance);
+}
+
+.app-install__inline {
+  vertical-align: -3px;
+  color: var(--accent-blue, #2478ff);
+}
+
+.app-install--done {
+  color: var(--call-green);
+  border-color: color-mix(in srgb, var(--call-green) 40%, transparent);
+  background: color-mix(in srgb, var(--call-green) 8%, var(--surface));
+}
+
+.app-install--done strong {
+  color: var(--primary-text);
+}
+
+.app-install--hint {
+  gap: 8px;
+  padding: 12px 14px;
+  color: var(--secondary-text);
+  font-size: 12px;
+  line-height: 1.5;
+  background: var(--muted-fill);
+  border-color: transparent;
+}
