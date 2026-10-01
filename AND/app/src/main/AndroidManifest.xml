@@ -1,11 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- RECORD_AUDIO / CAMERA / POST_NOTIFICATIONS 는 뺐다.
-         셋 다 선언만 되어 있고 쓰는 코드가 없었다(마이크 캡처·카메라·FCM 미구현).
-         Play 는 실제로 쓰지 않는 민감 권한을 반려·정지 사유로 본다.
-         WebRTC 통화나 푸시를 실제로 붙이는 날 그때 다시 넣는다. -->
+    <!-- 통화는 음성 수신 전용이다. 카메라·마이크 권한은 요청하지 않는다. -->
 
     <!-- Android 11+ 에서는 다른 앱이 깔렸는지 보려면 먼저 물어봐야 한다.
          이게 없으면 카카오톡이 있어도 '없다'고 나와 항상 웹 로그인으로 떨어진다. -->
@@ -24,6 +22,7 @@
         android:theme="@style/Theme.Dokilabs">
         <activity
             android:name=".MainActivity"
+            android:launchMode="singleTop"
             android:exported="true"
             android:screenOrientation="portrait">
             <intent-filter>
@@ -31,6 +30,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service android:name=".push.MorningCallMessagingService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <!-- 카카오톡에서 로그인을 마치고 앱으로 돌아오는 문. 스킴은 빌드 때 네이티브 앱 키로 채운다. -->
         <activity

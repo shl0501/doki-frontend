@@ -22,6 +22,7 @@ class DokiApplication : Application(), coil.ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        com.dokilabs.android.push.PushRegistration.initialize(this, applicationScope)
         // 키가 없으면(local.properties 미설정) 초기화하지 않는다 — 앱은 정상 실행되고
         // 카카오 로그인만 비활성된다. iOS `AppConfig.kakaoNativeAppKey` 와 같은 규칙이다.
         BuildConfig.KAKAO_NATIVE_APP_KEY.takeIf { it.isNotBlank() }?.let { key ->

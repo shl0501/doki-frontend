@@ -40,7 +40,7 @@ class DokiApiClient(
 
     fun patch(path: String, body: String): String = execute("PATCH", path, body)
 
-    fun delete(path: String): String = execute("DELETE", path)
+    fun delete(path: String, body: String? = null): String = execute("DELETE", path, body)
 
     /**
      * SSE(text/event-stream) 를 줄 단위로 읽어 `(event, data)` 로 넘긴다.
@@ -146,7 +146,7 @@ class DokiApiClient(
             "POST" -> builder.post((body ?: "{}").toRequestBody(json)).build()
             "PUT" -> builder.put((body ?: "{}").toRequestBody(json)).build()
             "PATCH" -> builder.patch((body ?: "{}").toRequestBody(json)).build()
-            "DELETE" -> builder.delete().build()
+            "DELETE" -> builder.delete(body?.toRequestBody(json)).build()
             else -> error("Unsupported method $method")
         }
 

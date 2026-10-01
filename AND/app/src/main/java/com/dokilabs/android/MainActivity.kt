@@ -6,6 +6,12 @@ import androidx.compose.material.icons.filled.ArrowForward
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import com.dokilabs.android.push.MorningCallInbox
+import com.dokilabs.android.push.MorningCallNotifications
+import com.dokilabs.android.push.MorningCallIncomingDialog
+import com.dokilabs.android.push.PushRegistration
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -304,12 +310,23 @@ private data class StageUnlockTransition(
 private enum class StageUnlockPhase { Idle, Preparing, Clearing, Sliding, Unlocking, Revealed }
 
 class MainActivity : ComponentActivity() {
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        MorningCallNotifications.openIntent(this, intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        PushRegistration.refresh()
+    }
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleStore.wrap(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        MorningCallNotifications.openIntent(this, intent)
         enableEdgeToEdge()
         setContent {
             DokiTheme {
@@ -353,7 +370,7 @@ private sealed interface AppScreen {
         val transition: StageUnlockTransition? = null,
     ) : AppScreen
     data class CallConnecting(val character: DokiCharacter, val stage: CallStage) : AppScreen
-    data class VideoCall(val character: DokiCharacter, val stage: CallStage?) : AppScreen
+    data class VideoCall(val character: DokiCharacter, val stage: CallStage?, val initialCallId: Int? = null) : AppScreen
 }
 
 private enum class NavTab(val title: String, val icon: ImageVector) {
@@ -594,6 +611,35 @@ private fun DokiApp() {
         return
     }
 
+    val morningCall by MorningCallInbox.pending.collectAsState()
+    val sessionGeneration by DokiSession.changes.collectAsState()
+    LaunchedEffect(morningCall, sessionGeneration) {
+        if (morningCall != null && !DokiSession.isMember) screen = AppScreen.Login
+    }
+    val morningBearer = DokiSession.accessToken.takeIf { DokiSession.isMember }
+    morningCall?.takeIf {
+        morningBearer != null && screen !in setOf(AppScreen.Login, AppScreen.TermsConsent, AppScreen.ProfileSetup) &&
+            screen !is AppScreen.LoginPolicies && screen !is AppScreen.VideoCall && screen !is AppScreen.CallConnecting
+    }?.let { incoming ->
+        key(incoming.occurrenceId, sessionGeneration) {
+            MorningCallIncomingDialog(incoming, morningBearer!!,
+                onAccepted = { character, callId ->
+                    voiceSession.close()
+                    val session = RtcVoiceSession(context, appScope)
+                    voiceSession = session
+                    try {
+                        check(session.connect())
+                        check(DokiSession.isMember && DokiSession.accessToken == morningBearer)
+                        videoCallReturn = AppScreen.Chat
+                        screen = AppScreen.VideoCall(character, null, callId)
+                        MorningCallInbox.finish(incoming.occurrenceId)
+                    } catch (failure: Exception) { session.close(); throw failure }
+                },
+                onClose = { MorningCallInbox.finish(incoming.occurrenceId) },
+            )
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -742,6 +788,7 @@ private fun DokiApp() {
                     },
                     guestLimited = homeData.shortsGuestLimited && !DokiSession.isMember,
                     onLogin = {
+                        DokiSession.update(null)
                         sessionPreferences.edit().clear().apply()
                         appScope.launch { KakaoLogin.clearSession() }
                         screen = AppScreen.Login
@@ -770,6 +817,7 @@ private fun DokiApp() {
                     onProfile = ::openProfile,
                     onVideoCall = ::openVideoCall,
                     onSignOut = {
+                        DokiSession.update(null)
                         sessionPreferences.edit().clear().apply()
                         appScope.launch { KakaoLogin.clearSession() }
                         screen = AppScreen.Login
@@ -806,6 +854,7 @@ private fun DokiApp() {
                     onOpenPaymentHistory = { screen = AppScreen.PaymentHistory },
                     isGuest = sessionPreferences.getBoolean("guest", false),
                     onLogin = {
+                        DokiSession.update(null)
                         sessionPreferences.edit().clear().apply()
                         appScope.launch { KakaoLogin.clearSession() }
                         screen = AppScreen.Login
@@ -837,6 +886,7 @@ private fun DokiApp() {
                     onOpenSupport = { screen = AppScreen.Support },
                     isGuest = sessionPreferences.getBoolean("guest", false),
                     onSignOut = {
+                        DokiSession.update(null)
                         sessionPreferences.edit().clear().apply()
                         appScope.launch { KakaoLogin.clearSession() }
                         screen = AppScreen.Login
@@ -847,6 +897,7 @@ private fun DokiApp() {
                     isGuest = sessionPreferences.getBoolean("guest", false),
                     onBack = { screen = AppScreen.SettingsDetail },
                     onSignOut = {
+                        DokiSession.update(null)
                         sessionPreferences.edit().clear().apply()
                         appScope.launch { KakaoLogin.clearSession() }
                         screen = AppScreen.Login
@@ -932,6 +983,7 @@ private fun DokiApp() {
                 is AppScreen.VideoCall -> VideoCallScreen(
                     character = current.character,
                     stage = current.stage,
+                    initialCallId = current.initialCallId,
                     repository = repository,
                     voice = voiceSession,
                     onBack = {
@@ -5472,6 +5524,23 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
      * 신청할 대상 자체가 없으므로 그 사실을 말해 준다.
      */
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var notificationsAllowed by remember { mutableStateOf(androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) }
+    val pushRegistered by PushRegistration.registered.collectAsState()
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { allowed -> notificationsAllowed = allowed; if (allowed) PushRegistration.refresh() }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsAllowed = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+                PushRegistration.refresh()
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
     val girlfriends = remember(characters) { characters.filter(::isGirlfriend) }
     var schedules by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var loading by remember { mutableStateOf(true) }
@@ -5528,10 +5597,23 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
         ) {
             item {
                 Text(
-                    "예약은 계정에 저장돼요. 알림은 같은 계정으로 로그인하고 알림을 허용한 iPhone 앱에서 받아요.",
+                    "예약은 계정에 저장돼요. 같은 계정으로 로그인한 휴대폰에서 알림을 허용하면 모닝콜을 받아요.",
                     color = DokiColors.SecondaryText,
                     fontSize = 14.sp,
                 )
+                if (!notificationsAllowed) {
+                    Text("이 휴대폰의 알림이 꺼져 있어요. 예약을 저장해도 여기서는 알림이 울리지 않아요.")
+                    if (android.os.Build.VERSION.SDK_INT >= 33) TextButton(onClick = {
+                        permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }) { Text("알림 허용") }
+                    TextButton(onClick = {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+                    }) { Text("알림 설정 열기") }
+                } else if (!pushRegistered) {
+                    Text("알림 수신 등록을 확인하고 있어요. 연결되지 않으면 다시 시도해 주세요.")
+                    TextButton(onClick = { PushRegistration.refresh() }) { Text("수신 등록 다시 시도") }
+                }
             }
             if (loading) { item { CircularProgressIndicator() } }
             error?.let { message -> item {
@@ -6351,6 +6433,7 @@ private fun CallConnectingScreen(
 private fun VideoCallScreen(
     character: DokiCharacter,
     stage: CallStage?,
+    initialCallId: Int? = null,
     repository: DokiRepository,
     /** 연결 화면에서 열어 둔 음성 회선. 붙어 있으면 목소리가 이 회선으로 온다. */
     voice: RtcVoiceSession,
@@ -6488,7 +6571,7 @@ private fun VideoCallScreen(
 
     // 통화 한 판을 연다. 이 id 로 끝에 정산한다(iOS CallSessionAPI.start).
     LaunchedEffect(character.id, stage?.index) {
-        callId = repository.startCall(character.id)
+        callId = initialCallId ?: repository.startCall(character.id)
     }
 
     // 행동은 버튼을 누르는 즉시 떠야 하므로 통화에 들어올 때 미리 받아 둔다(iOS loadActions).

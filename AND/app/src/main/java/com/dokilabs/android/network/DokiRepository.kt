@@ -92,12 +92,17 @@ object DokiSession {
      * 토큰은 메모리에만 들고 있어서 앱을 껐다 켜면 사라진다. 그때 이 값도 false 로 돌아가고,
      * 화면이 그걸 보고 소셜 세션에서 다시 발급받는다.
      */
-    var isMember: Boolean = false
+    @Volatile var isMember: Boolean = false
         private set
 
-    fun update(token: String?, member: Boolean = false) {
+    val changes = kotlinx.coroutines.flow.MutableStateFlow(0L)
+
+    @Synchronized fun update(token: String?, member: Boolean = false) {
+        val previousMemberToken = accessToken.takeIf { isMember }
         accessToken = token?.takeIf { it.isNotBlank() }
         isMember = accessToken != null && member
+        changes.value += 1
+        com.dokilabs.android.push.PushRegistration.sessionChanged(previousMemberToken, accessToken.takeIf { isMember })
     }
 }
 

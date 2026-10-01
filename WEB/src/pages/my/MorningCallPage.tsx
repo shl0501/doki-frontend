@@ -86,7 +86,7 @@ export default function MorningCallPage() {
       />
 
       <div className="morning__body">
-        <p>{t('예약은 계정에 저장돼요. 알림은 같은 계정으로 로그인하고 알림을 허용한 iPhone 앱에서 받아요.')}</p>
+        <p>{t('예약은 계정에 저장돼요. 알림은 같은 계정으로 로그인하고 알림을 허용한 iPhone·Android 앱에서 받아요.')}</p>
         {error && <p role="alert">{t(error)} <button type="button" onClick={() => void refresh()}>{t('다시 시도')}</button></p>}
         {loading && <p role="status">{t('불러오는 중이에요')}</p>}
         <div className="morning__intro">
