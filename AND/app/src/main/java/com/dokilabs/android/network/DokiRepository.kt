@@ -89,18 +89,27 @@ object DokiSession {
     /**
      * 지금 토큰이 회원 것인가(게스트가 아닌가).
      *
-     * 토큰은 메모리에만 들고 있어서 앱을 껐다 켜면 사라진다. 그때 이 값도 false 로 돌아가고,
-     * 화면이 그걸 보고 소셜 세션에서 다시 발급받는다.
+     * 유효한 회원 토큰은 Keystore 암호화 저장소에서 복원한다. 게스트 토큰은 보존하지 않는다.
      */
     @Volatile var isMember: Boolean = false
         private set
 
     val changes = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    var restored = false
+
+    fun restore(token: String) { update(token, member = true); restored = true }
+
+    @Synchronized fun installGuestIfEmpty(token: String) {
+        // 로그인 전에 시작된 게스트 요청이 늦게 끝나도 회원 세션을 덮지 않는다.
+        if (accessToken == null) update(token)
+    }
 
     @Synchronized fun update(token: String?, member: Boolean = false) {
         val previousMemberToken = accessToken.takeIf { isMember }
         accessToken = token?.takeIf { it.isNotBlank() }
         isMember = accessToken != null && member
+        restored = false
+        com.dokilabs.android.auth.MemberSessionPersistence.save(accessToken.takeIf { isMember })
         changes.value += 1
         com.dokilabs.android.push.PushRegistration.sessionChanged(previousMemberToken, accessToken.takeIf { isMember })
     }
@@ -686,7 +695,7 @@ class DokiRepository(
     private fun ensureGuestSession() {
         if (!DokiSession.accessToken.isNullOrBlank()) return
         val response = JSONObject(client.post(DokiEndpoints.AUTH_GUEST))
-        DokiSession.update(response.optString("access_token"))
+        DokiSession.installGuestIfEmpty(response.optString("access_token"))
         Log.i(TAG, "guest session ready")
     }
 

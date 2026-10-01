@@ -407,7 +407,10 @@ private fun DokiApp() {
     var screen by remember {
         mutableStateOf<AppScreen>(
             // 게스트로 둘러보던 사람도, 로그인해 둔 사람도 로그인 화면을 다시 볼 이유가 없다.
-            if (sessionPreferences.getBoolean("guest", false) ||
+            if (DokiSession.restored) {
+                // 기존 로그인 완료 경로로 약관·프로필을 재확인하고 앱에 진입한다.
+                AppScreen.Login
+            } else if (sessionPreferences.getBoolean("guest", false) ||
                 sessionPreferences.getBoolean("signedIn", false)
             ) {
                 AppScreen.Explore
@@ -1045,6 +1048,13 @@ private fun LoginScreen(
     var loginError by remember { mutableStateOf<String?>(null) }
     var signingIn by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        if (DokiSession.restored && DokiSession.isMember) {
+            DokiSession.restored = false
+            signingIn = true
+            onSignedIn()
+        }
+    }
     loginError?.let { message ->
         AlertDialog(
             onDismissRequest = { loginError = null },
