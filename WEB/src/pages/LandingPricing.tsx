@@ -41,11 +41,13 @@ export function LandingPricing({ onShowRefundPolicy }: LandingPricingProps) {
             <li key={offer.id} className="lp-price">
               <h3>{offer.credits.toLocaleString(locale)} {t('크레딧')}</h3>
               <strong>{formatCurrency(offer.price ?? 0, offer.currency, locale)}</strong>
-              <p>{t('이용기간')}: {t('유효기간 없음 (소진 시까지)')}</p>
+              <p>{t('이용기간')}: {t('결제일로부터 1년 (이후 소멸)')}</p>
             </li>
           ))}
         </ul>
         <p className="lp-prices__refund">
+          {t('충전한 크레딧은 결제한 시점부터 1년 이내에 사용할 수 있으며, 기간 안에 사용하지 않은 크레딧은 소멸됩니다.')}
+          {' '}
           {t('사용하지 않은 크레딧은 구매 후 7일 이내 전액 환불되며, 일부 사용한 경우 사용분을 공제하고 환불됩니다.')}
           {' '}
           <button type="button" onClick={onShowRefundPolicy}>{t('환불 규정 보기')}</button>

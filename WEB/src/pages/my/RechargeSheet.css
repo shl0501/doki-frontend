@@ -65,6 +65,7 @@
   font-weight: 700;
 }
 
+.recharge__expiry { margin-top: 16px; color: var(--secondary-text); font-size: 12px; line-height: 1.6; }
 .recharge__checkout { display: flex; flex-direction: column; }
 .recharge__back { align-self: flex-start; margin-bottom: 18px; color: var(--secondary-text); font-size: 12px; text-decoration: underline; }
 .recharge__order { padding: 6px 16px; border: 1px solid var(--border); border-radius: var(--r-row); background: var(--surface); }

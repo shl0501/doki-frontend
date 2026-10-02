@@ -255,6 +255,7 @@ export function RechargeSheet({
                 </button>
               ))}
             </div>
+            <p className="recharge__expiry">{t('충전한 크레딧은 결제한 시점부터 1년 이내에 사용할 수 있으며, 기간 안에 사용하지 않은 크레딧은 소멸됩니다.')}</p>
           </>
         ) : checkoutState === 'success' && selected ? (
           <div className="recharge__success">
@@ -279,9 +280,11 @@ export function RechargeSheet({
                     : formatCurrency(selected.priceWon, selected.currency, locale)}
                 </strong>
               </div>
-              <div><span>{t('이용기간')}</span><strong>{t('유효기간 없음 (소진 시까지)')}</strong></div>
+              <div><span>{t('이용기간')}</span><strong>{t('결제일로부터 1년 (이후 소멸)')}</strong></div>
             </div>
             <p className="recharge__refund">
+              {t('충전한 크레딧은 결제한 시점부터 1년 이내에 사용할 수 있으며, 기간 안에 사용하지 않은 크레딧은 소멸됩니다.')}
+              {' '}
               {t('사용하지 않은 크레딧은 구매 후 7일 이내 전액 환불되며, 일부 사용한 경우 사용분을 공제하고 환불됩니다.')}
               {' '}
               <button type="button" onClick={() => setPresentedDocument('paymentTerms')}>{t('환불 규정 보기')}</button>

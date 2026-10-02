@@ -42,22 +42,22 @@ export function confirmedBusinessInfo(locale: AppLocale): string {
   ].join('\n')
 }
 
-/** 카드사 심사가 요구하는 판매상품 책임 문구. 메인 하단과 앱 정보에 같은 글을 쓴다. */
+/** 카드사 심사(포인트 충전 업종)가 요구하는 민원책임 고지. 메인 하단과 앱 정보에 같은 글을 쓴다. */
 export function complaintNotice(locale: AppLocale): string {
   if (locale === 'ko-KR') {
     return [
-      `${BUSINESS_NAME}에서 운영하는 사이트에서 판매되는 모든 상품은 ${BUSINESS_NAME}에서 책임지고 있습니다.`,
-      `민원 담당자 ${COMPLAINT_MANAGER} / 연락처 ${BUSINESS_PHONE}`,
+      `모든 거래에 대한 책임과 환불, 민원 등은 ${BUSINESS_NAME}에서 진행합니다.`,
+      `민원 담당자: ${COMPLAINT_MANAGER} / 연락처: ${BUSINESS_PHONE}`,
     ].join('\n')
   }
   if (locale === 'ja-JP') {
     return [
-      `${BUSINESS_NAME}が運営する本サイトで販売されるすべての商品は、${BUSINESS_NAME}が責任を負います。`,
-      `苦情担当 ${COMPLAINT_MANAGER} / 連絡先 ${BUSINESS_PHONE}`,
+      `すべての取引に関する責任、返金および苦情対応は${BUSINESS_NAME}が行います。`,
+      `苦情担当: ${COMPLAINT_MANAGER} / 連絡先: ${BUSINESS_PHONE}`,
     ].join('\n')
   }
   return [
-    `${BUSINESS_NAME} is responsible for all products sold on this site, which it operates.`,
+    `${BUSINESS_NAME} is responsible for all transactions on this site and handles all refunds and complaints.`,
     `Complaints contact: ${COMPLAINT_MANAGER} / ${BUSINESS_PHONE}`,
   ].join('\n')
 }

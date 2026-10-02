@@ -102,7 +102,11 @@ export default function PaymentHistoryPage() {
                 </div>
                 <div className="payment-history__item-foot">
                   <b>{amount > 0 ? '+' : ''}{amount.toLocaleString(locale)} {t('크레딧')}</b>
-                  <small>{formatDate(item.created_at, locale)} · {t('유효기간')} {item.expires_at ? formatDate(item.expires_at, locale) : t('없음')}</small>
+                  <small>
+                    {formatDate(item.created_at, locale)}
+                    {/* 유효기간은 크레딧이 들어온 내역에만 붙는다. 쓴 내역에 "없음"이 붙으면 뜻이 없다. */}
+                    {amount > 0 && <> · {t('유효기간')} {item.expires_at ? formatDate(item.expires_at, locale) : t('없음')}</>}
+                  </small>
                 </div>
               </article>
               )

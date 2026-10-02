@@ -71,6 +71,14 @@ export async function requestCreditPayment(
     // KG이니시스 원화 결제는 `KRW`이며 `CURRENCY_KRW`는 유효한 값이 아니다.
     currency: order.currency,
     payMethod: 'CARD',
+    // 포인트 충전 업종은 신용카드 단건 결제만 허용된다(KG이니시스 입점 조건).
+    // 카드 결제창 안의 간편결제 버튼을 PC·모바일 모듈 양쪽에서 숨긴다.
+    bypass: {
+      inicis_v2: {
+        acceptmethod: ['noeasypay'],
+        P_RESERVED: ['noeasypay=Y'],
+      },
+    },
     customer: portOneCustomer(customer),
     redirectUrl: sameOriginRedirect(order.redirect_url, '/payments/return'),
     // 콘솔의 테스트/실연동 웹훅 설정과 무관하게 이 거래의 결과는 현재 환경 API로 보낸다.
