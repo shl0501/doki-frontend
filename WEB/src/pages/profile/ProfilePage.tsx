@@ -17,7 +17,7 @@ import { openVideoCall } from '../../call/openVideoCall'
 import type { CharacterProfileDetail, GalleryPost } from '../../api/types'
 import { CHAT_LOCKED_TOAST, GIRLFRIEND_STAGE, STAGE_NAMES } from '../../config/constants'
 import { compareByRecency, parseDate } from '../../domain/dates'
-import { galleryThumbnail, isGirlfriendOnly } from '../../domain/galleryPost'
+import { galleryThumbnail, hasViewableMedia, isGirlfriendOnly } from '../../domain/galleryPost'
 import { AdultLockOverlay } from '../../components/AdultLockOverlay'
 import { classifyProfileFailure, type ProfileFailure } from '../../domain/profileAccess'
 import { parseCharacterId } from '../../domain/routeParams'
@@ -234,7 +234,7 @@ export default function ProfilePage() {
 
   /** 뷰어에 들어가는 목록 — 잠긴 게시물은 뺀다. 옆으로 넘겨서 닿는 길까지 막는다. */
   const viewablePosts = useMemo(
-    () => posts.filter((post) => !isAdultLocked(post.audience_rating)),
+    () => posts.filter((post) => !isAdultLocked(post.audience_rating) && hasViewableMedia(post)),
     [posts, isAdultLocked],
   )
 
@@ -245,7 +245,9 @@ export default function ProfilePage() {
       return
     }
     const index = viewablePosts.findIndex((post) => post.id === tile.post.id)
-    setViewerIndex(index >= 0 ? index : 0)
+    // 원본을 못 받은 글(아직 안 산 "너에게만" 글)은 열 것이 없다. 엉뚱한 글을 대신 열지 않는다.
+    if (index < 0) return
+    setViewerIndex(index)
   }
 
   /** 차단하면 이 캐릭터의 콘텐츠와 대화가 더 이상 보이지 않는다 — 프로필도 나간다(iOS onBack). */

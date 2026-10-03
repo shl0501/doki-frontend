@@ -26,10 +26,17 @@ export function galleryItems(post: GalleryPost): GalleryItem[] {
 export function galleryThumbnail(post: GalleryPost): GalleryItem | null {
   const items = galleryItems(post)
   const first = items[0]
-  if (!first) return null
   const small = post.thumb_urls?.[0]
+  // 잠긴 글(인증 전의 성인 글, 아직 안 산 "너에게만" 글)은 서버가 원본 주소를 주지 않는다.
+  // 그래도 축소본은 오므로 그것으로 칸을 채운다 — 그 위에 흐림·자물쇠를 얹는다.
+  if (!first) return small ? { url: small, isVideo: isVideoFile(small) } : null
   if (!small) return first
   return { url: small, isVideo: first.isVideo && isVideoFile(small) }
+}
+
+/** 원본을 받은 글인가. 잠긴 글은 뷰어에 넣지 않는다 — 넣어도 그릴 것이 없다. */
+export function hasViewableMedia(post: GalleryPost): boolean {
+  return (post.media_urls?.length ?? 0) > 0
 }
 
 /**
