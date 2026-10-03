@@ -48,6 +48,54 @@ data class DokiCharacter(
      * iOS `Character.callEnabled` 와 같다.
      */
     val callEnabled: Boolean = true,
+    /** 프로필 카드 뒷면에 쓰는 상세 정보. 목록 응답과 구버전 서버에는 없어서 기본값이 비어 있다. */
+    val profileCard: DokiProfileCard = DokiProfileCard(),
+)
+
+/**
+ * `GET /api/v1/characters/{id}` 가 내려주는 프로필 카드 정보.
+ *
+ * 전부 선택 필드다 — 구버전 서버는 키 자체를 안 보낸다. 직업(job)은 [DokiCharacter.job] 에 있다.
+ */
+data class DokiProfileCard(
+    val mbti: String? = null,
+    val height: String? = null,
+    val hobby: String? = null,
+    val likes: String? = null,
+    val favoriteFoods: String? = null,
+    val favoriteDrink: String? = null,
+    val dislikes: String? = null,
+    val idealDate: String? = null,
+    val everydayHabit: String? = null,
+    /** tmi_items 이전의 한 줄짜리 TMI. tmi_items 가 비었을 때만 쓴다. */
+    val tmi: String? = null,
+    val tmiItems: List<DokiTmiItem> = emptyList(),
+    /** 서버가 내려준 콘텐츠 언어("ko"|"en"|"ja"). 화면에는 쓰지 않는다. */
+    val contentLocale: String? = null,
+) {
+    /** 화면에 그릴 TMI 줄. tmi_items 가 없으면 예전 tmi 문자열 하나를 열린 줄로 보여 준다. */
+    val displayTmiItems: List<DokiTmiItem>
+        get() = tmiItems.ifEmpty {
+            tmi?.takeIf { it.isNotBlank() }
+                ?.let { listOf(DokiTmiItem(text = it, revealStage = 0, locked = false)) }
+                .orEmpty()
+        }
+
+    /** 키가 숫자만 오면 단위를 붙인다. 서버가 이미 "165cm" 처럼 주면 그대로 둔다. */
+    val displayHeight: String?
+        get() = height?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { if (it.all { c -> c.isDigit() || c == '.' }) "${it}cm" else it }
+
+    val isEmpty: Boolean
+        get() = listOf(mbti, height, hobby, likes, favoriteFoods, favoriteDrink, dislikes, idealDate, everydayHabit, tmi)
+            .all { it.isNullOrBlank() } && tmiItems.isEmpty()
+}
+
+/** 잠긴 항목은 [text] 가 null 이고, [revealStage] 스테이지를 완료해야 열린다. */
+data class DokiTmiItem(
+    val text: String?,
+    val revealStage: Int,
+    val locked: Boolean,
 )
 
 data class DokiPost(

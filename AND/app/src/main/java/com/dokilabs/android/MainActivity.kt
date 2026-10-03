@@ -244,6 +244,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -3514,13 +3515,18 @@ private fun ProfileIntroCard(character: DokiCharacter, modifier: Modifier = Modi
                     Spacer(Modifier.width(7.dp))
                     Text(LocaleStore.text("프로필 소개", "About"), color = DokiColors.RomancePink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
-                Text(
-                    character.description,
-                    color = Color.White.copy(alpha = 0.92f),
-                    fontSize = 16.sp,
-                    lineHeight = 24.sp,
-                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                )
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    Text(
+                        character.description,
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 16.sp,
+                        lineHeight = 24.sp,
+                    )
+                    ProfileCardDetails(character)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Sync, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(6.dp))
@@ -3529,6 +3535,91 @@ private fun ProfileIntroCard(character: DokiCharacter, modifier: Modifier = Modi
             }
         }
     }
+}
+
+/**
+ * 프로필 카드 뒷면의 상세 정보. 값이 있는 줄만 그리고, 아무것도 없으면 아무것도 그리지 않는다
+ * (구버전 서버에서는 카드가 예전과 똑같이 보여야 한다).
+ */
+@Composable
+private fun ProfileCardDetails(character: DokiCharacter) {
+    val card = character.profileCard
+    val infoRows = listOf(
+        "MBTI" to card.mbti,
+        LocaleStore.text("키", "Height") to card.displayHeight,
+        LocaleStore.text("직업", "Job") to character.job,
+        LocaleStore.text("취미", "Hobbies") to card.hobby,
+        LocaleStore.text("좋아하는 것", "Likes") to card.likes,
+        LocaleStore.text("좋아하는 음식", "Favorite foods") to card.favoriteFoods,
+        LocaleStore.text("좋아하는 음료", "Favorite drink") to card.favoriteDrink,
+        LocaleStore.text("싫어하는 것", "Dislikes") to card.dislikes,
+        LocaleStore.text("데이트 취향", "Ideal date") to card.idealDate,
+        LocaleStore.text("생활 습관", "Everyday habit") to card.everydayHabit,
+    ).mapNotNull { (label, value) -> value?.trim()?.takeIf { it.isNotEmpty() }?.let { label to it } }
+    val tmiItems = card.displayTmiItems
+
+    if (infoRows.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ProfileCardSectionTitle(LocaleStore.text("기본 정보", "Basics"))
+            infoRows.forEach { (label, value) ->
+                Row(verticalAlignment = Alignment.Top) {
+                    Text(
+                        label,
+                        color = Color.White.copy(alpha = 0.5f),
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        modifier = Modifier.width(92.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        value,
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+    if (tmiItems.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ProfileCardSectionTitle(LocaleStore.text("가까워지면 알게 되는 이야기", "Things you learn as you get closer"))
+            tmiItems.forEach { item ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = if (item.locked) 0.06f else 0.14f))
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (item.locked) {
+                        Icon(Icons.Default.Lock, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            LocaleStore.text("스테이지 %d 완료 시 공개", "Unlocks after Stage %d").format(item.revealStage),
+                            color = Color.White.copy(alpha = 0.5f),
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                        )
+                    } else {
+                        Text(
+                            item.text.orEmpty(),
+                            color = Color.White.copy(alpha = 0.92f),
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileCardSectionTitle(title: String) {
+    Text(title, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
 }
 
 private sealed interface ProfileFeedTile {
@@ -6217,91 +6308,77 @@ private fun StageStorySheet(
         }
     }
     var finished by remember(panels, character.id, stage.index) { mutableStateOf(false) }
-    val canStart = stage.playable && finished
-    BackHandler(onBack = onDismiss)
+    val arrival = panels.firstOrNull { it.type == "ARRIVAL" }
+    val presentation = panels.firstNotNullOfOrNull { it.presentation }
+    val prologue = storyProloguePanels(panels)
+    val feed = storyFeedPanels(panels)
+    var phase by remember(panels) { mutableStateOf("cover") }
+    var introIndex by remember(panels) { mutableIntStateOf(0) }
+    val currentPhase = if (presentation == null) "story" else phase
+    var started by remember(panels) { mutableStateOf(false) }
+    val canStart = stage.playable && finished && !started
+    fun startMeeting() { if (stage.playable && !started) { started = true; onStart() } }
+    fun backFromStory() {
+        when {
+            currentPhase == "arrival" -> phase = "story"
+            currentPhase == "story" && presentation != null && prologue.isNotEmpty() -> { introIndex = prologue.lastIndex; phase = "prologue" }
+            currentPhase == "prologue" && introIndex > 0 -> introIndex -= 1
+            currentPhase == "prologue" -> phase = "cover"
+            else -> onDismiss()
+        }
+    }
+    BackHandler(onBack = ::backFromStory)
     Column(
         Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF1A1422), Color(0xFF0E0D13))))
             .statusBarsPadding().navigationBarsPadding(),
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onDismiss) { Icon(Icons.Default.ArrowBack, t("뒤로가기", "Back"), tint = Color.White) }
-            Text(character.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+            IconButton(onClick = ::backFromStory) { Icon(Icons.Default.ArrowBack, t("뒤로가기", "Back"), tint = Color.White) }
+            Text(if (currentPhase == "prologue") presentation?.place ?: character.name else character.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(48.dp))
         }
         Box(Modifier.weight(1f)) {
-            StageIntroPanelsPane(panels = panels, onProgress = { if (it) finished = true })
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (currentPhase == "story") 1f else 0f }.then(if (currentPhase != "story") Modifier.clearAndSetSemantics {} else Modifier)) {
+                StageIntroPanelsPane(panels = feed, characterName = character.name, isActive = currentPhase == "story", onProgress = { finished = it })
+            }
+            if (presentation != null && currentPhase in setOf("cover", "prologue")) {
+                StageOpeningPane(presentation, panels.firstOrNull { it.type == "PHOTO" }?.image ?: art?.photoUrl,
+                    character.name, stage.index, if (currentPhase == "prologue") prologue.getOrNull(introIndex)?.text else null,
+                    introIndex, prologue.size, feed.none { it.type == "MESSAGE" },
+                    onNext = {
+                        if (currentPhase == "cover") { introIndex = 0; phase = if (prologue.isEmpty()) "story" else "prologue" }
+                        else if (introIndex + 1 < prologue.size) introIndex += 1
+                        else phase = "story"
+                    }, onSkip = { phase = "story" })
+            }
+            if (currentPhase == "arrival" && arrival != null) StoryArrivalPanel(arrival, panels.lastOrNull { it.type == "PHOTO" }?.image ?: art?.photoUrl)
         }
+        if (currentPhase == "story" || currentPhase == "arrival") {
         Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 12.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (!finished) Text(t("아래로 내려 이야기를 끝까지 읽어보세요", "Scroll down to read the full story"),
                 color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
             Button(
-                onClick = onStart, enabled = canStart,
+                onClick = { if (arrival != null && currentPhase == "story") phase = "arrival" else startMeeting() }, enabled = canStart,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = DokiColors.RomancePink, contentColor = Color.White,
+                colors = ButtonDefaults.buttonColors(containerColor = if (arrival != null) Color(0xFF587A45) else DokiColors.RomancePink, contentColor = Color.White,
                     disabledContainerColor = Color.White.copy(alpha = 0.09f), disabledContentColor = Color.White.copy(alpha = 0.45f)),
             ) {
-                Icon(if (stage.playable) Icons.Default.Videocam else Icons.Default.Lock, null, modifier = Modifier.size(20.dp))
+                if (arrival == null) Icon(if (stage.playable) Icons.Default.Videocam else Icons.Default.Lock, null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(9.dp))
                 Text(when {
+                    stage.playable && arrival != null -> if (currentPhase == "arrival") arrival.actionText.orEmpty() else t("만나러 가기", "Go meet her")
                     stage.playable -> t("통화하기", "Call")
                     stage.cleared -> t("클리어한 이야기예요", "Story completed")
                     previousName != null -> t("이전 이야기를 먼저 완료해 주세요", "Complete the previous story first")
                     else -> t("아직 잠긴 이야기예요", "Story locked")
                 }, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
-            TextButton(onClick = onStart, enabled = stage.playable, modifier = Modifier.heightIn(min = 44.dp)) {
-                Text(t("건너뛰고 통화하기", "Skip and call"), fontSize = 13.sp,
+            TextButton(onClick = ::startMeeting, enabled = stage.playable && !started, modifier = Modifier.heightIn(min = 44.dp)) {
+                Text(if (arrival != null) t("이야기 건너뛰고 만나기", "Skip story and meet") else t("건너뛰고 통화하기", "Skip and call"), fontSize = 13.sp,
                     color = Color.White.copy(alpha = if (stage.playable) 0.7f else 0.35f))
             }
         }
-    }
-}
-
-@Composable
-private fun StageIntroPanelsPane(panels: List<DokiRepository.StageIntroPanel>, onProgress: (Boolean) -> Unit) {
-    val known = remember(panels) { panels.filter { it.type in listOf("MONOLOGUE", "PHOTO", "TRANSITION") } }
-    val listState = rememberLazyListState()
-    val notify by rememberUpdatedState(onProgress)
-    LaunchedEffect(panels) {
-        listState.scrollToItem(0)
-        notify(false)
-        snapshotFlow {
-            val layout = listState.layoutInfo
-            val end = layout.visibleItemsInfo.firstOrNull { it.key == "story-end" }
-            end != null && end.offset >= layout.viewportStartOffset && end.offset + end.size <= layout.viewportEndOffset
-        }.collect { if (it) notify(true) }
-    }
-    LazyColumn(
-        state = listState, modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-    ) {
-        items(known, key = { it.no }) { panel ->
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(Modifier.widthIn(max = 520.dp)) { StageIntroPanelItem(panel) }
-            }
-        }
-        item(key = "story-end") { Spacer(Modifier.fillMaxWidth().height(2.dp)) }
-    }
-}
-
-@Composable
-private fun StageIntroPanelItem(panel: DokiRepository.StageIntroPanel) {
-    when (panel.type) {
-        "PHOTO" -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.06f))) {
-            AsyncImage(model = panel.image, contentDescription = panel.text, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(4f / 5f).background(Color(0xFF292232)))
-        }
-        "TRANSITION" -> Text(panel.text.orEmpty(), color = Color(0xFFFFC7D4), fontSize = 17.sp,
-            fontWeight = FontWeight.Medium, lineHeight = 29.sp, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 20.dp))
-        else -> Column(Modifier.fillMaxWidth().padding(start = 18.dp), horizontalAlignment = Alignment.End) {
-            Text(panel.text.orEmpty(), color = Color.White.copy(alpha = 0.95f), fontSize = 19.sp,
-                fontWeight = FontWeight.Medium, lineHeight = 31.sp,
-                modifier = Modifier.clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp))
-                    .background(Color(0xFF332938)).padding(18.dp))
-            Text("속마음", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
         }
     }
 }

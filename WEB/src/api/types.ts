@@ -86,6 +86,22 @@ export interface StageIntroPage {
  * 앱은 순서대로 그리는 렌더러다 — **모르는 `type` 은 조용히 건너뛴다**. 서버가 종류를
  * 늘려도(예: VIDEO) 구버전 앱이 깨지지 않게 하는 계약이라, 여기서 좁은 유니언으로 막지 않는다.
  */
+export interface StageIntroChoice {
+  id: string
+  text: string
+  response: string
+  response_type?: string
+}
+
+export interface StageIntroPresentation {
+  title: string
+  subtitle: string
+  relationship: string
+  place: string
+  time: string
+  prologue_panel_nos: number[]
+}
+
 export interface StageIntroPanel {
   no: number
   /** MONOLOGUE(속마음 말풍선) · PHOTO(사진+캡션) · TRANSITION(전환 라인). 늘어날 수 있다. */
@@ -93,6 +109,10 @@ export interface StageIntroPanel {
   /** 독백·전환의 본문, 사진의 캡션. 줄바꿈 `\n` 포함. */
   text?: string | null
   image?: string | null
+  presentation?: StageIntroPresentation | null
+  choices?: StageIntroChoice[] | null
+  label?: string | null
+  action_text?: string | null
 }
 
 /** CharacterProfileAPI.CallStageOption — 서버가 내려주는 스테이지 카드 한 장. */
@@ -113,6 +133,14 @@ export interface CallStageOption {
   intro_panels?: StageIntroPanel[] | null
 }
 
+/** 가까워지며 알게 되는 TMI 한 줄. 잠긴 줄은 `text` 없이 자리만 온다. */
+export interface ProfileTmiItem {
+  text?: string | null
+  /** 이 단계에 닿아야 열린다(0=처음부터). */
+  reveal_stage?: number
+  locked?: boolean
+}
+
 /** CharacterProfileAPI.CharacterProfileDetail */
 export interface CharacterProfileDetail {
   id: number
@@ -126,6 +154,17 @@ export interface CharacterProfileDetail {
   hobby: string | null
   likes: string | null
   tmi: string | null
+  // 프로필 카드 항목. 구버전 서버는 키 자체가 없다.
+  mbti?: string | null
+  favorite_foods?: string | null
+  favorite_drink?: string | null
+  dislikes?: string | null
+  ideal_date?: string | null
+  everyday_habit?: string | null
+  /** 단계별로 열리는 TMI. 비어 있으면 `tmi` 한 줄로 떨어진다. */
+  tmi_items?: ProfileTmiItem[]
+  /** 이 응답의 신상·만남 전 이야기를 고른 콘텐츠 언어. */
+  content_locale?: string
   gallery_count?: number
   is_following?: boolean | null
   profile_photo_url: string | null

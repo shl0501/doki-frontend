@@ -42,3 +42,69 @@ final class CharacterProfileAPITests: XCTestCase {
         XCTAssertEqual(store.items.filter(\.isLiked).map(\.id), [1])
     }
 }
+
+extension CharacterProfileAPITests {
+    func testInteractiveIntroDecodingAndChoiceGate() throws {
+        let data = #"[{"no":1,"type":"MONOLOGUE","text":"legacy","presentation":{"title":"Cover","subtitle":"Setup","relationship":"strangers","place":"hospital","time":"night","prologue_panel_nos":[1]}},{"no":2,"type":"CHOICE","text":"pick","choices":[{"id":"a","text":"first","response":"reply","response_type":"MONOLOGUE"},{"id":"b","text":"second","response":"another","response_type":"MESSAGE"}]},{"no":3,"type":"ARRIVAL","text":"here","label":"hospital","action_text":"say hello"}]"#.data(using: .utf8)!
+        let panels = try JSONDecoder().decode([StageIntroPanel].self, from: data)
+        XCTAssertEqual(panels[0].presentation?.title, "Cover")
+        XCTAssertEqual(StageIntroFlow.prologue(panels).map(\.no), [1])
+        XCTAssertEqual(StageIntroFlow.feed(panels).map(\.no), [2,3])
+        XCTAssertNil(panels[0].choices)
+        XCTAssertNil(panels[0].actionText)
+        XCTAssertEqual(panels[1].choices?.first?.responseType, "MONOLOGUE")
+        XCTAssertEqual(panels[2].label, "hospital")
+        XCTAssertEqual(panels[2].actionText, "say hello")
+        XCTAssertEqual(StageIntroFlow.available(panels, selected: [:]).map(\.no), [1,2])
+        XCTAssertEqual(StageIntroFlow.available(panels, selected: [2:"invalid"]).map(\.no), [1,2])
+        XCTAssertEqual(StageIntroFlow.available(panels, selected: [2:"b"]).map(\.no), [1,2,3])
+    }
+    func testIntroSkipsUnknownAndMalformedPanelsWithoutBlockingLegacy() throws {
+        let data = #"[{"no":3,"type":"TRANSITION","text":"go"},{"no":2,"type":"CHOICE","text":"broken"},{"no":1,"type":"MONOLOGUE","text":"old"},{"no":4,"type":"FUTURE","text":"unknown"}]"#.data(using: .utf8)!
+        let panels = try JSONDecoder().decode([StageIntroPanel].self, from: data)
+        XCTAssertEqual(StageIntroFlow.available(panels, selected: [:]).map(\.no), [1,3])
+    }
+}
+
+extension CharacterProfileAPITests {
+    func testProfileCardFieldsDefaultWhenServerOmitsThem() throws {
+        let data = #"{"id":7,"name":"채린","job":"대학생","tmi":" 비 오는 날을 좋아한다 "}"#.data(using: .utf8)!
+        let detail = try JSONDecoder().decode(CharacterProfileDetail.self, from: data)
+        XCTAssertNil(detail.mbti)
+        XCTAssertNil(detail.favoriteFoods)
+        XCTAssertNil(detail.favoriteDrink)
+        XCTAssertNil(detail.dislikes)
+        XCTAssertNil(detail.idealDate)
+        XCTAssertNil(detail.everydayHabit)
+        XCTAssertNil(detail.contentLocale)
+        XCTAssertEqual(detail.tmiItems, [])
+        // 예전 `tmi` 한 줄이 열린 줄 하나로 떨어진다.
+        XCTAssertEqual(
+            detail.tmiRows,
+            [CharacterTMIItem(text: "비 오는 날을 좋아한다", revealStage: 0, locked: false)]
+        )
+
+        let bare = try JSONDecoder().decode(CharacterProfileDetail.self, from: #"{"id":8}"#.data(using: .utf8)!)
+        XCTAssertEqual(bare.tmiRows, [])
+    }
+
+    func testProfileCardFieldsDecodeIncludingLockedTMI() throws {
+        let data = #"{"id":7,"mbti":"ENFJ","favorite_foods":"학교 앞 떡볶이, 청포도 젤리, 계란 샌드위치","favorite_drink":"아이스 바닐라 라떼","dislikes":"오이, 약속 어기기","ideal_date":"한강 산책","everyday_habit":"자기 전 일기 쓰기","tmi":"legacy","tmi_items":[{"text":"왼손잡이다","reveal_stage":1,"locked":false},{"text":null,"reveal_stage":2,"locked":true},{"reveal_stage":3,"locked":true}],"content_locale":"ko"}"#.data(using: .utf8)!
+        let detail = try JSONDecoder().decode(CharacterProfileDetail.self, from: data)
+        XCTAssertEqual(detail.mbti, "ENFJ")
+        XCTAssertEqual(detail.favoriteFoods, "학교 앞 떡볶이, 청포도 젤리, 계란 샌드위치")
+        XCTAssertEqual(detail.favoriteDrink, "아이스 바닐라 라떼")
+        XCTAssertEqual(detail.dislikes, "오이, 약속 어기기")
+        XCTAssertEqual(detail.idealDate, "한강 산책")
+        XCTAssertEqual(detail.everydayHabit, "자기 전 일기 쓰기")
+        XCTAssertEqual(detail.contentLocale, "ko")
+        XCTAssertEqual(detail.tmiItems.count, 3)
+        XCTAssertEqual(detail.tmiItems[0], CharacterTMIItem(text: "왼손잡이다", revealStage: 1, locked: false))
+        XCTAssertNil(detail.tmiItems[1].text)
+        XCTAssertTrue(detail.tmiItems[1].locked)
+        XCTAssertEqual(detail.tmiItems[1].revealStage, 2)
+        XCTAssertEqual(detail.tmiItems[2].revealStage, 3)
+        // `tmi_items` 가 있으면 예전 `tmi` 는 쓰지 않는다.
+        XCTAssertEqual(detail.tmiRows, detail.tmiItems)
+    }
+}

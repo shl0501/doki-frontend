@@ -825,7 +825,16 @@ class DokiRepository(
      * 앱은 패널을 순서대로 그리는 렌더러다 — **모르는 `type` 은 조용히 건너뛴다**.
      * 서버가 종류를 늘려도 구버전 앱이 깨지지 않게 하는 계약이라 enum 으로 좁히지 않는다.
      */
-    data class StageIntroPanel(val no: Int, val type: String, val text: String?, val image: String?)
+    data class StageIntroChoice(val id: String, val text: String, val response: String, val responseType: String = "MESSAGE")
+    data class StageIntroPresentation(
+        val title: String, val subtitle: String, val relationship: String,
+        val place: String, val time: String, val prologuePanelNos: List<Int>,
+    )
+    data class StageIntroPanel(
+        val no: Int, val type: String, val text: String?, val image: String?,
+        val choices: List<StageIntroChoice> = emptyList(),
+        val presentation: StageIntroPresentation? = null, val label: String? = null, val actionText: String? = null,
+    )
 
     /**
      * 스테이지 카드 한 장이 쓰는 그림과 이야기. 영상이 없으면 사진으로 떨어진다.
@@ -902,6 +911,25 @@ class DokiRepository(
                 type = type,
                 text = panelRow.optStringOrNull("text"),
                 image = panelRow.optStringOrNull("image"),
+                label = panelRow.optStringOrNull("label"),
+                actionText = panelRow.optStringOrNull("action_text"),
+                presentation = panelRow.optJSONObject("presentation")?.let { frame ->
+                    val numbers = frame.optJSONArray("prologue_panel_nos")
+                    StageIntroPresentation(
+                        frame.optString("title"), frame.optString("subtitle"), frame.optString("relationship"),
+                        frame.optString("place"), frame.optString("time"),
+                        (0 until (numbers?.length() ?: 0)).map { numbers!!.optInt(it) },
+                    )
+                },
+                choices = panelRow.optJSONArray("choices")?.let { choices ->
+                    (0 until choices.length()).mapNotNull choiceRow@ { k ->
+                        val choice = choices.optJSONObject(k) ?: return@choiceRow null
+                        val id = choice.optStringOrNull("id") ?: return@choiceRow null
+                        val text = choice.optStringOrNull("text") ?: return@choiceRow null
+                        val response = choice.optStringOrNull("response") ?: return@choiceRow null
+                        StageIntroChoice(id, text, response, choice.optStringOrNull("response_type") ?: "MESSAGE")
+                    }
+                } ?: emptyList(),
             )
         }.sortedBy { it.no }
         return StageArtwork(
@@ -1426,6 +1454,7 @@ class DokiRepository(
             }.orEmpty().ifEmpty { hobbyTags(optStringOrNull("hobby")) },
             isFollowing = optBoolean("is_following", false),
             callEnabled = optBoolean("call_enabled", true),
+            profileCard = parseProfileCard(this),
         )
     }
 
@@ -1486,6 +1515,7 @@ class DokiRepository(
             job = detail.job ?: base.job,
             tags = detail.tags.ifEmpty { base.tags },
             isFollowing = detail.isFollowing || base.isFollowing,
+            profileCard = if (detail.profileCard.isEmpty) base.profileCard else detail.profileCard,
         )
 
     private fun String.isVideoUrl(): Boolean {

@@ -18,3 +18,22 @@
 .storyline__skip:disabled { opacity: .35; }
 .storyline-dialog button:focus-visible { outline: 2px solid #ffb8c8; outline-offset: 3px; }
 @media (max-width: 760px) { .storyline-dialog { width: 100%; height: 100dvh; margin: 0; border: 0; border-radius: 0; } }
+.storyline-dialog--meeting{background:#202a23}.storyline-dialog--meeting .storyline__cta:not(:disabled){background:#bdcda9;color:#263b21}.storyline-dialog--meeting .storyline__navigation{background:#202a23;color:#dce7d2}.storyline-dialog--meeting .storyline__hint{color:#8da77a}.storyline__arrival{height:100%;position:relative;overflow:hidden;display:grid;place-items:center}.storyline__arrival>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(4px);transform:scale(1.05)}.storyline__arrival-shade{position:absolute;inset:0;background:#142419db}.storyline__arrival>div:last-child{position:relative;text-align:center;color:#e4ecdc;padding:30px}.storyline__arrival h3{font-size:22px;font-weight:400;line-height:2;white-space:pre-line;margin:25px 0;word-break:keep-all}.storyline__arrival span,.storyline__arrival p{font-size:12px;color:#b0c39b}
+
+.storyline__feed{height:100%;min-height:0}.storyline__feed[hidden]{display:none}
+
+/* Approved opening: a cover, then separate prologue cards before any messages. */
+.storyline__cover,.storyline__prologue{height:100%;position:relative;isolation:isolate;overflow:hidden;background:#203023}
+.storyline__cover>img,.storyline__prologue>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.storyline__cover-shade,.storyline__prologue-shade{position:absolute;inset:0;z-index:-1}
+.storyline__cover-shade{background:linear-gradient(180deg,#17261b24 0%,#15251a50 35%,#142719e8 70%,#142719 100%)}
+.storyline__cover-top{display:flex;justify-content:space-between;align-items:center;padding:20px 30px;color:#d9e6cb;font-size:10px;letter-spacing:1px}
+.storyline__brand{font-size:30px;font-weight:600;letter-spacing:-2px}.storyline__brand>span{color:#bad395}
+.storyline__cover-copy{position:absolute;left:0;bottom:0;width:100%;padding:35px 32px 30px;color:#edf2e6}
+.storyline__cover-copy>span{font-size:11px;letter-spacing:2px;color:#bbd09e}.storyline__cover-copy h3{font-size:34px;line-height:1.45;font-weight:400;word-break:keep-all;white-space:pre-line;margin:17px 0 13px;max-width:440px}.storyline__cover-copy p{font-size:12px;line-height:1.85;color:#b9c7ae;margin:0 0 29px;word-break:keep-all}.storyline__cover-copy small{display:block;font-size:10px;color:#8fa680;text-align:center;margin-top:17px}
+.storyline__opening-action{width:100%;min-height:54px;display:flex;align-items:center;justify-content:space-between;padding:15px 20px;border-radius:15px;background:#bace9f;color:#24351e;font-size:14px;font-weight:600}.storyline__opening-action span{font-size:20px;font-weight:400}
+.storyline__prologue{display:flex;flex-direction:column;justify-content:center}.storyline__prologue>img{filter:blur(7px);transform:scale(1.08);opacity:.35}.storyline__prologue-shade{background:linear-gradient(180deg,#1c2c21dd,#1c2c21ed 55%,#172a1f)}
+.storyline__prologue-copy{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:35px 30px;text-align:center;color:#dce8d2;animation:storyline-intro-enter .4s ease-out}.storyline__prologue-copy>span{font-size:10px;letter-spacing:2px;color:#9fb489}.storyline__prologue-copy>i{width:27px;height:1px;background:#90a87860;margin:25px 0}.storyline__prologue-copy>p{font-size:21px;line-height:2;white-space:pre-line;word-break:keep-all;margin:0;max-width:460px}.storyline__dots{display:flex;gap:7px;margin-top:32px}.storyline__dots i{width:5px;height:5px;border-radius:50%;background:#6f86534d}.storyline__dots i.is-active{background:#bed29e}.storyline__prologue footer{padding:18px 30px 25px}.storyline__opening-skip{min-height:44px;display:block;width:100%;font-size:11px;color:#8aa274;margin-top:7px}
+@keyframes storyline-intro-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:760px){.storyline__cover-copy{padding:28px 27px}.storyline__cover-copy h3{font-size:29px}.storyline__cover-top{padding:18px 26px}.storyline__prologue-copy{padding:26px}.storyline__prologue-copy>p{font-size:19px}}
+@media(prefers-reduced-motion:reduce){.storyline__prologue-copy{animation:none}}

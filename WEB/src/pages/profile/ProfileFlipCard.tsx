@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../../components/Icon'
 import { useDragScroll } from '../../hooks/useDragScroll'
+import type { ProfileTmiItem } from '../../api/types'
+import type { ProfileFact } from '../../domain/profileCard'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './ProfileFlipCard.css'
 
@@ -14,11 +16,15 @@ interface ProfileFlipCardProps {
   subtitle?: string | null
   description: string
   photoUrl: string | null
+  /** 뒷면의 기본 정보. 비어 있으면 섹션을 그리지 않는다. */
+  facts?: ProfileFact[]
+  /** 가까워지면 알게 되는 이야기. 잠긴 줄은 문장 없이 자리만 보인다. */
+  tmiItems?: ProfileTmiItem[]
   initialFace?: 'photo' | 'intro'
   onClose: () => void
 }
 
-export function ProfileFlipCard({ name, subtitle, description, photoUrl, initialFace = 'photo', onClose }: ProfileFlipCardProps) {
+export function ProfileFlipCard({ name, subtitle, description, photoUrl, facts = [], tmiItems = [], initialFace = 'photo', onClose }: ProfileFlipCardProps) {
   const { locale, t } = useLocale()
   const [flipped, setFlipped] = useState(initialFace === 'intro')
   const dialog = useRef<HTMLDialogElement>(null)
@@ -87,6 +93,38 @@ export function ProfileFlipCard({ name, subtitle, description, photoUrl, initial
             </header>
             <div className="profile-card__intro-body" {...introDrag}>
               <p>{description.trim() || t('아직 등록된 소개가 없어요.')}</p>
+              {facts.length > 0 && (
+                <section className="profile-card__section" aria-label={t('기본 정보')}>
+                  <h3>{t('기본 정보')}</h3>
+                  <dl className="profile-card__facts">
+                    {facts.map((fact) => (
+                      <div key={fact.label}>
+                        <dt>{t(fact.label)}</dt>
+                        <dd>{fact.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              )}
+              {tmiItems.length > 0 && (
+                <section className="profile-card__section" aria-label={t('가까워지면 알게 되는 이야기')}>
+                  <h3>{t('가까워지면 알게 되는 이야기')}</h3>
+                  <ol className="profile-card__tmi">
+                    {tmiItems.map((item, index) => (
+                      <li key={index} className={item.locked ? 'is-locked' : undefined}>
+                        {item.locked ? (
+                          <>
+                            <Icon name="lock" size={14} filled />
+                            <span>{t('스테이지 {n} 완료 시 공개').replace('{n}', String(item.reveal_stage ?? 1))}</span>
+                          </>
+                        ) : (
+                          <span>{item.text}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              )}
             </div>
             <button type="button" className="profile-card__return" onClick={() => turnCard(false)}>
               <Icon name="autorenew" size={18} /> {t('사진 보기')}

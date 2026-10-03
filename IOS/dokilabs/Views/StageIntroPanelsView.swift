@@ -1,82 +1,243 @@
 import SwiftUI
 
-/// 일반 스크롤로 읽는 장면 기록. 마지막 줄이 실제 화면 안에 들어왔을 때만 완료한다.
+/// Choices belong to this prelude only; they never create a real call turn.
 struct StageIntroPanelsView: View {
     let panels: [StageIntroPanel]
     @Binding var finished: Bool
+    var characterName: String = ""
+    var isActive = true
     @Namespace private var scrollSpace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var selected: [Int: String] = [:]
+    @State private var typed: [String: Int] = [:]
+    @State private var loadedPhotos: Set<Int> = []
+    @State private var delivered = 1
+    @State private var generation = 0
+    @State private var paused = false
+    @State private var follows = true
+    @State private var zoom: StageIntroPanel?
 
-    private var known: [StageIntroPanel] {
-        panels.filter { ["MONOLOGUE", "PHOTO", "TRANSITION"].contains($0.type) }
+    private var known: [StageIntroPanel] { StageIntroFlow.known(panels) }
+    private var available: [StageIntroPanel] { StageIntroFlow.available(panels, selected: selected) }
+    private var interactive: Bool { known.contains { ["MESSAGE", "CHOICE", "ARRIVAL"].contains($0.type) } }
+    private var visible: [StageIntroPanel] { Array(available.prefix(interactive ? delivered : available.count)) }
+    private var activeMessage: (key: String, text: String)? {
+        guard let last = visible.last else { return nil }
+        if last.type == "MESSAGE" { return ("message-\(last.no)", last.text ?? "") }
+        if last.type == "CHOICE", let answer = last.choices?.first(where: { $0.id == selected[last.no] }), answer.responseType != "MONOLOGUE" {
+            return ("response-\(last.no)", answer.response)
+        }
+        return nil
+    }
+    private var cursor: Int { activeMessage.map { typed[$0.key] ?? 0 } ?? 0 }
+    private var typing: Bool { activeMessage.map { cursor < $0.text.count } ?? false }
+    private var ready: Bool {
+        visible.count == known.count && !typing && known.allSatisfy { panel in panel.type != "CHOICE" || (panel.choices ?? []).contains { $0.id == selected[panel.no] } }
     }
 
     var body: some View {
-        GeometryReader { viewport in
-            ScrollView {
-                VStack(spacing: 24) {
-                    ForEach(known) { panel in
-                        panelView(panel)
-                    }
-                    Color.clear.frame(height: 2)
-                        .background(GeometryReader { end in
-                            Color.clear.preference(key: StoryEndPosition.self,
-                                                   value: end.frame(in: .named(scrollSpace)))
-                        })
-                }
-                .padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 14)
-                .frame(maxWidth: 560).frame(maxWidth: .infinity)
+        VStack(spacing: 0) {
+            if interactive {
+                HStack {
+                    Text(LocalizedStringKey(known.contains { $0.type == "MESSAGE" } ? "약속 전 연락" : "첫 인사 전 · 나의 시선"))
+                        .font(.app(11)).foregroundStyle(Color(red: 0.65, green: 0.74, blue: 0.59))
+                    Spacer()
+                    Button { paused.toggle() } label: {
+                        Image(systemName: paused ? "play" : "pause").frame(width: 44, height: 40)
+                    }.accessibilityLabel(Text(LocalizedStringKey(paused ? "계속 보기" : "잠시 멈춤")))
+                }.padding(.horizontal, 22).padding(.bottom, 8)
             }
-            .coordinateSpace(name: scrollSpace)
-            .scrollIndicators(.hidden)
-            .onPreferenceChange(StoryEndPosition.self) { frame in
-                if frame != .zero && frame.minY >= 0 && frame.maxY <= viewport.size.height {
-                    finished = true
+            GeometryReader { viewport in
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 28) {
+                            ForEach(visible) { panel in panelView(panel, photoHeight: min((viewport.size.width - 40) * 1.25, max(150, viewport.size.height - 140))).id("panel-\(panel.no)") }
+                            Color.clear.frame(height: 2).id("story-end")
+                                .background(GeometryReader { end in
+                                    Color.clear.preference(key: StoryEndPosition.self, value: end.frame(in: .named(scrollSpace)))
+                                })
+                        }
+                        .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 14)
+                        .frame(maxWidth: 560).frame(maxWidth: .infinity)
+                    }
+                    .coordinateSpace(name: scrollSpace).scrollIndicators(.hidden)
+                    .simultaneousGesture(DragGesture().onChanged { _ in follows = false })
+                    .onChange(of: delivered) { _, _ in
+                        guard follows else { return }
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.6)) {
+                            if let last = visible.last, last.type == "PHOTO" { proxy.scrollTo("panel-\(last.no)", anchor: .top) }
+                            else { proxy.scrollTo("story-end", anchor: .bottom) }
+                        }
+                    }
+                    .onChange(of: typed) { _, _ in if follows { proxy.scrollTo("story-end", anchor: .bottom) } }
+                    .onChange(of: selected) { _, _ in if follows { proxy.scrollTo("story-end", anchor: .bottom) } }
+                    .onPreferenceChange(StoryEndPosition.self) { frame in
+                        if isActive && ready && frame != .zero && frame.minY >= 0 && frame.maxY <= viewport.size.height { finished = true }
+                    }
                 }
+            }
+        }
+        .background(interactive ? Color(red: 0.125, green: 0.165, blue: 0.137) : .clear)
+        .task(id: "\(activeMessage?.key ?? "")-\(cursor)-\(paused)-\(isActive)-\(generation)") {
+            guard isActive, !paused, let message = activeMessage, typing else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(reduceMotion ? 0 : cursor == 0 ? 120 : 30))
+                while scenePhase != .active { try await Task.sleep(for: .milliseconds(50)) }
+                guard !Task.isCancelled else { return }
+                typed[message.key] = reduceMotion ? message.text.count : min(cursor + 1, message.text.count)
+            } catch { return }
+        }
+        .task(id: "\(available.count)-\(delivered)-\(paused)-\(generation)-\(isActive)-\(typing)-\(loadedPhotos.count)") {
+            guard isActive, interactive, !paused, !typing, delivered < available.count else { return }
+            do {
+                let last = visible.last
+                if let last, last.type == "PHOTO", !loadedPhotos.contains(last.no) {
+                    try await Task.sleep(for: .seconds(5))
+                    guard !Task.isCancelled else { return }
+                    loadedPhotos.insert(last.no)
+                    return
+                }
+                var remaining = last?.type == "PHOTO" ? 1000
+                    : last?.type == "MONOLOGUE" || last?.type == "TRANSITION" ? min(3600, max(2000, (last?.text?.count ?? 0) * 40 + 800)) : 1000
+                while remaining > 0 {
+                    let quantum = min(50, remaining)
+                    try await Task.sleep(for: .milliseconds(quantum))
+                    if scenePhase == .active { remaining -= quantum }
+                }
+                guard !Task.isCancelled else { return }
+                delivered += 1
+            } catch { return }
+        }
+        .onChange(of: panels) { _, _ in selected = [:]; typed = [:]; loadedPhotos = []; delivered = 1; generation += 1; finished = false; paused = false; follows = true }
+        .fullScreenCover(item: $zoom) { photo in
+            ZStack(alignment: .topTrailing) {
+                Color(red: 0.08, green: 0.13, blue: 0.10).ignoresSafeArea()
+                VStack(spacing: 18) {
+                    Spacer()
+                    CachedAsyncImage(url: photo.imageURL) { $0.resizable().scaledToFit() } placeholder: { ProgressView() }
+                    Text(photo.text ?? "").font(.app(13)).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center)
+                    Spacer()
+                }.padding(24)
+                Button { zoom = nil } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
+                    .accessibilityLabel("닫기").padding(15).foregroundStyle(.white)
             }
         }
     }
 
-    @ViewBuilder
-    private func panelView(_ panel: StageIntroPanel) -> some View {
+    @ViewBuilder private func panelView(_ panel: StageIntroPanel, photoHeight: CGFloat) -> some View {
         switch panel.type {
         case "PHOTO":
-            VStack(alignment: .leading, spacing: 0) {
-                CachedAsyncImage(url: panel.imageURL) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    Rectangle().fill(.white.opacity(0.06))
-                        .overlay { Image(systemName: "photo").foregroundStyle(.white.opacity(0.3)) }
+            VStack(alignment: .leading, spacing: 10) {
+                if interactive {
+                    Text(String(format: NSLocalizedString("그날의 장면 · %lld / %lld", comment: "Story photo ordinal"), known.filter { $0.type == "PHOTO" && $0.no <= panel.no }.count, known.filter { $0.type == "PHOTO" }.count))
+                        .font(.app(9)).foregroundStyle(.white.opacity(0.55)).padding(.horizontal, 14).padding(.top, 12)
                 }
-                .frame(maxWidth: .infinity)
-                .aspectRatio(4 / 5, contentMode: .fit)
-                .clipped()
-
+                Button { zoom = panel } label: {
+                    CachedAsyncImage(url: panel.imageURL) { image in
+                        image.resizable().scaledToFit()
+                            .opacity(loadedPhotos.contains(panel.no) ? 1.0 : 0.0)
+                            .offset(y: loadedPhotos.contains(panel.no) || reduceMotion ? 0 : 7)
+                            .onAppear { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.7)) { _ = loadedPhotos.insert(panel.no) } }
+                    } placeholder: {
+                        Rectangle().fill(.white.opacity(0.06)).overlay { Image(systemName: "photo").foregroundStyle(.white.opacity(0.3)) }
+                    }.frame(maxWidth: .infinity).frame(height: photoHeight).clipped()
+                }.buttonStyle(.plain).accessibilityLabel("사진 크게 보기")
+                if let caption = panel.text { Text(caption).font(.app(14)).lineSpacing(6).foregroundStyle(.white.opacity(0.85)).padding(.horizontal, 14).padding(.bottom, 13) }
+            }.background(Color(red: 1, green: 1, blue: 1, opacity: 0.06)).clipShape(RoundedRectangle(cornerRadius: 18))
+        case "MESSAGE": message(panel.text ?? "", sender: characterName, key: "message-\(panel.no)")
+        case "CHOICE":
+            if let answer = panel.choices?.first(where: { $0.id == selected[panel.no] }) {
+                VStack(alignment: .leading, spacing: 17) {
+                    Text(answer.text).font(.app(14)).lineSpacing(6).foregroundStyle(Color(red: 0.15, green: 0.23, blue: 0.12))
+                        .padding(14).background(Color(red: 0.69, green: 0.78, blue: 0.59), in: RoundedRectangle(cornerRadius: 15))
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    if answer.responseType == "MONOLOGUE" { thought(answer.response) } else { message(answer.response, sender: characterName, key: "response-\(panel.no)") }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 9) {
+                    Text(panel.text ?? "").font(.app(13)).foregroundStyle(.white.opacity(0.9))
+                    ForEach(panel.choices ?? []) { choice in
+                        Button {
+                            guard selected[panel.no] == nil else { return }
+                            follows = true; selected[panel.no] = choice.id
+                        } label: {
+                            HStack { Text(choice.text).font(.app(15)).multilineTextAlignment(.leading); Spacer(minLength: 10); Image(systemName: "arrow.up") }
+                                .padding(15).frame(maxWidth: .infinity).frame(minHeight: 56)
+                                .foregroundStyle(Color(red: 0.16, green: 0.24, blue: 0.12))
+                                .background(Color(red: 0.84, green: 0.89, blue: 0.78), in: RoundedRectangle(cornerRadius: 12))
+                        }.buttonStyle(.plain)
+                    }
+                }
             }
-            .background(.white.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 22))
+        case "ARRIVAL":
+            VStack(spacing: 13) { Text(panel.label ?? "").font(.app(11)); Text("이제, 같은 자리에서").font(.app(16)) }
+                .foregroundStyle(Color(red: 0.72, green: 0.82, blue: 0.64)).padding(25).frame(maxWidth: .infinity)
+                .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 13))
         case "TRANSITION":
-            Text(panel.text ?? "").font(.app(17, weight: .medium))
-                .foregroundStyle(Color(red: 1, green: 0.78, blue: 0.83))
-                .lineSpacing(7).multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity).padding(.vertical, 20)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("상황 설명").font(.app(11)).foregroundStyle(.white.opacity(0.75))
+                Text(panel.text ?? "").font(.app(17)).lineSpacing(8).foregroundStyle(.white.opacity(0.95))
+            }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 13))
         default:
-            VStack(alignment: .trailing, spacing: 7) {
-                Text(panel.text ?? "").font(.app(19, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.95)).lineSpacing(7)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(18)
-                    .background(Color(red: 0.20, green: 0.16, blue: 0.22),
-                                in: UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 22,
-                                                           bottomTrailingRadius: 6, topTrailingRadius: 22))
-                Text("속마음").font(.app(11)).foregroundStyle(.white.opacity(0.55))
+            if interactive { thought(panel.text ?? "") }
+            else {
+                VStack(alignment: .trailing, spacing: 7) {
+                    Text(panel.text ?? "").font(.app(19, weight: .medium)).foregroundStyle(.white.opacity(0.95)).lineSpacing(7)
+                        .fixedSize(horizontal: false, vertical: true).padding(18)
+                        .background(Color(red: 0.20, green: 0.16, blue: 0.22), in: RoundedRectangle(cornerRadius: 22))
+                    Text("속마음").font(.app(11)).foregroundStyle(.white.opacity(0.55))
+                }.padding(.leading, 18).frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .padding(.leading, 18).frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
-}
+    private func message(_ text: String, sender: String, key: String) -> some View {
+        let count = typed[key] ?? 0
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(sender).font(.app(12)).foregroundStyle(Color(red: 0.77, green: 0.83, blue: 0.71))
+            Text(count == 0 && !text.isEmpty ? "…" : String(text.prefix(count))).font(.app(16)).lineSpacing(7).fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(text)
+                .foregroundStyle(Color(red: 0.94, green: 0.96, blue: 0.92)).padding(17)
+                .background(Color(red: 0.22, green: 0.29, blue: 0.21), in: RoundedRectangle(cornerRadius: 16))
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private func thought(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("나의 독백").font(.app(11, weight: .semibold)).foregroundStyle(Color(red: 0.38, green: 0.45, blue: 0.32))
+            Text(text).font(.app(17)).lineSpacing(9).fixedSize(horizontal: false, vertical: true)
+        }.padding(21).frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(Color(red: 0.20, green: 0.26, blue: 0.18))
+            .background(Color(red: 0.92, green: 0.91, blue: 0.86), in: RoundedRectangle(cornerRadius: 13)).padding(.vertical, 8)
+    }
 
+}
 private struct StoryEndPosition: PreferenceKey {
     static let defaultValue: CGRect = .zero
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+}
+
+/// A pending choice keeps later content hidden; unsupported panels are skipped.
+enum StageIntroFlow {
+    static func prologue(_ panels: [StageIntroPanel]) -> [StageIntroPanel] {
+        let numbers = panels.compactMap(\.presentation).first?.prologuePanelNos ?? []
+        return numbers.compactMap { no in panels.first { $0.no == no && $0.type == "MONOLOGUE" } }
+    }
+    static func feed(_ panels: [StageIntroPanel]) -> [StageIntroPanel] {
+        let numbers = Set(prologue(panels).map(\.no))
+        return panels.filter { !numbers.contains($0.no) }
+    }
+    static func known(_ panels: [StageIntroPanel]) -> [StageIntroPanel] {
+        panels.sorted { $0.no < $1.no }.filter {
+            ["MONOLOGUE", "PHOTO", "TRANSITION", "MESSAGE", "CHOICE", "ARRIVAL"].contains($0.type)
+                && ($0.type != "CHOICE" || ($0.choices?.count ?? 0) >= 2)
+        }
+    }
+    static func available(_ panels: [StageIntroPanel], selected: [Int: String]) -> [StageIntroPanel] {
+        var result: [StageIntroPanel] = []
+        for panel in known(panels) {
+            result.append(panel)
+            if panel.type == "CHOICE" && !(panel.choices ?? []).contains(where: { $0.id == selected[panel.no] }) { break }
+        }
+        return result
+    }
 }

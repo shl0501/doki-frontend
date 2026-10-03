@@ -13,6 +13,26 @@ struct CallStorylineSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var finished = false
+    @State private var phase = "cover"
+    @State private var introIndex = 0
+    @State private var started = false
+    private var presentation: StageIntroPresentation? { panels.compactMap(\.presentation).first }
+    private var prologue: [StageIntroPanel] { StageIntroFlow.prologue(panels) }
+    private var feed: [StageIntroPanel] { StageIntroFlow.feed(panels) }
+    private var currentPhase: String { presentation == nil ? "story" : phase }
+    private var arrival: StageIntroPanel? { panels.first { $0.type == "ARRIVAL" } }
+    private var firstPhoto: URL? { panels.first { $0.type == "PHOTO" }?.imageURL ?? stagePhoto }
+    private var lastPhoto: URL? { panels.last { $0.type == "PHOTO" }?.imageURL ?? stagePhoto }
+    private func startMeeting() { guard stage.isPlayable, !started else { return }; started = true; onStart() }
+    private func goBack() {
+        switch currentPhase {
+        case "arrival": phase = "story"
+        case "story" where presentation != nil && !prologue.isEmpty: introIndex = prologue.count - 1; phase = "prologue"
+        case "prologue" where introIndex > 0: introIndex -= 1
+        case "prologue": phase = "cover"
+        default: dismiss()
+        }
+    }
 
     private var panels: [StageIntroPanel] {
         if !introPanels.isEmpty { return introPanels.sorted { $0.no < $1.no } }
@@ -31,53 +51,146 @@ struct CallStorylineSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button { dismiss() } label: {
+                Button(action: goBack) {
                     Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold))
                         .frame(width: 44, height: 44)
                 }
                 .accessibilityLabel("뒤로가기")
                 .accessibilityIdentifier("stage-intro-back")
                 Spacer()
-                Text(character.name).font(.app(17, weight: .semibold))
+                Text(currentPhase == "prologue" ? presentation?.place ?? character.name : character.name).font(.app(17, weight: .semibold))
                 Spacer()
                 Color.clear.frame(width: 44, height: 44)
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
 
-            StageIntroPanelsView(panels: panels, finished: $finished)
+            ZStack {
+                StageIntroPanelsView(panels: feed, finished: $finished, characterName: character.name, isActive: currentPhase == "story")
+                    .opacity(currentPhase == "story" ? 1 : 0).allowsHitTesting(currentPhase == "story").accessibilityHidden(currentPhase != "story")
+                if let presentation, currentPhase == "cover" || currentPhase == "prologue" {
+                    StageOpeningView(presentation: presentation, photo: firstPhoto, characterName: character.name, stageNo: stage.index,
+                        intro: currentPhase == "prologue" && prologue.indices.contains(introIndex) ? prologue[introIndex].text : nil,
+                        introIndex: introIndex, introCount: prologue.count, inner: !feed.contains { $0.type == "MESSAGE" },
+                        onNext: {
+                            if currentPhase == "cover" { introIndex = 0; phase = prologue.isEmpty ? "story" : "prologue" }
+                            else if introIndex + 1 < prologue.count { introIndex += 1 }
+                            else { phase = "story" }
+                        }, onSkip: { phase = "story" })
+                }
+                if currentPhase == "arrival", let arrival {
+                ZStack {
+                    if let lastPhoto {
+                        CachedAsyncImage(url: lastPhoto) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+                            .clipped().blur(radius: 4)
+                    }
+                    Color(red: 0.08, green: 0.14, blue: 0.10).opacity(0.9)
+                    VStack(spacing: 25) {
+                        Text(arrival.label ?? "").font(.app(12)).foregroundStyle(.white.opacity(0.65))
+                        Text(arrival.text ?? "").font(.app(22)).lineSpacing(10).multilineTextAlignment(.center)
+                        Text("이제, 같은 자리에서").font(.app(12)).foregroundStyle(.white.opacity(0.6))
+                    }.padding(30).foregroundStyle(.white)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+                }
+            }
 
+            if currentPhase == "story" || currentPhase == "arrival" {
             VStack(spacing: 2) {
                 if !finished {
                     Text("아래로 내려 이야기를 끝까지 읽어보세요")
                         .font(.app(12)).foregroundStyle(.white.opacity(0.65))
                         .padding(.bottom, 10)
                 }
-                Button(action: onStart) {
-                    Label(LocalizedStringKey(stage.isPlayable ? "통화하기" : (stage.isCleared ? "클리어한 이야기예요" : "아직 잠긴 이야기예요")),
-                          systemImage: stage.isPlayable ? "video.fill" : "lock.fill")
+                Button { if arrival != nil && currentPhase == "story" { phase = "arrival" } else { startMeeting() } } label: {
+                    Text(primaryActionTitle)
                         .font(.app(17, weight: .bold))
                         .frame(maxWidth: .infinity).frame(minHeight: 56)
                         .foregroundStyle(.white.opacity(canStart ? 1 : 0.45))
-                        .background(canStart ? AppTheme.romancePink : .white.opacity(0.09), in: RoundedRectangle(cornerRadius: 18))
+                        .background(canStart ? (arrival != nil ? Color(red: 0.35, green: 0.48, blue: 0.27) : AppTheme.romancePink) : .white.opacity(0.09), in: RoundedRectangle(cornerRadius: 18))
                 }
                 .buttonStyle(.plain)
-                .disabled(!canStart)
+                .disabled(!canStart || started)
                 .accessibilityIdentifier("stage-intro-call")
-                Button("건너뛰고 통화하기", action: onStart)
+                Button(LocalizedStringKey(arrival != nil ? "이야기 건너뛰고 만나기" : "건너뛰고 통화하기"), action: startMeeting)
                     .font(.app(13, weight: .medium))
                     .foregroundStyle(.white.opacity(0.7))
                     .frame(minHeight: 44)
-                    .disabled(!stage.isPlayable)
+                    .disabled(!stage.isPlayable || started)
                     .accessibilityIdentifier("stage-intro-skip")
             }
             .padding(.horizontal, 22).padding(.top, 12).padding(.bottom, 4)
+            }
         }
+        .onChange(of: panels) { _, _ in phase = "cover"; introIndex = 0; finished = false; started = false }
         .background {
             LinearGradient(colors: [Color(red: 0.10, green: 0.08, blue: 0.13), Color(red: 0.055, green: 0.05, blue: 0.075)],
                            startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
         }
     }
 
+    private var primaryActionTitle: String {
+        if stage.isPlayable, let arrival {
+            if currentPhase == "arrival", let action = arrival.actionText { return action }
+            return NSLocalizedString("만나러 가기", comment: "Story arrival")
+        }
+        return NSLocalizedString(stage.isPlayable ? "통화하기" : (stage.isCleared ? "클리어한 이야기예요" : "아직 잠긴 이야기예요"), comment: "Story action")
+    }
+
     private var canStart: Bool { stage.isPlayable && finished }
+}
+
+/// The approved cover and its prologue cards are separate from the message feed.
+private struct StageOpeningView: View {
+    let presentation: StageIntroPresentation
+    let photo: URL?
+    let characterName: String
+    let stageNo: Int
+    let intro: String?
+    let introIndex: Int
+    let introCount: Int
+    let inner: Bool
+    let onNext: () -> Void
+    let onSkip: () -> Void
+    private var green: Color { Color(red: 0.73, green: 0.81, blue: 0.63) }
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                if let photo {
+                    CachedAsyncImage(url: photo) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+                        .frame(width: geometry.size.width, height: geometry.size.height).clipped()
+                        .blur(radius: intro == nil ? 0 : 7).opacity(intro == nil ? 1 : 0.3)
+                }
+                LinearGradient(colors: intro == nil ? [.black.opacity(0.1), Color(red: 0.08, green: 0.16, blue: 0.10).opacity(0.55), Color(red: 0.08, green: 0.16, blue: 0.10)] : [Color(red: 0.11, green: 0.17, blue: 0.13).opacity(0.8), Color(red: 0.08, green: 0.16, blue: 0.10)], startPoint: .top, endPoint: .bottom)
+                VStack(alignment: .leading, spacing: 0) {
+                    if let intro {
+                        VStack(spacing: 25) {
+                            Text(presentation.time).font(.app(10)).tracking(2).foregroundStyle(green.opacity(0.75))
+                            Rectangle().fill(green.opacity(0.4)).frame(width: 28, height: 1)
+                            Text(intro).font(.app(20)).lineSpacing(12).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                            HStack(spacing: 7) { ForEach(0..<introCount, id: \.self) { i in Circle().fill(green.opacity(i <= introIndex ? 1 : 0.25)).frame(width: 5, height: 5) } }
+                        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        HStack { Text("ping.").font(.app(30, weight: .semibold)); Spacer(); Text("\(characterName) · \(String(format: "%02d", stageNo))").font(.app(10)) }
+                        Spacer(minLength: 30)
+                        Text(presentation.relationship).font(.app(11)).tracking(2).foregroundStyle(green)
+                        Text(presentation.title).font(.app(31)).lineSpacing(5).fixedSize(horizontal: false, vertical: true).padding(.top, 16)
+                        Text(presentation.subtitle).font(.app(12)).lineSpacing(6).foregroundStyle(green.opacity(0.8)).padding(.top, 13).padding(.bottom, 28)
+                    }
+                    Button(action: onNext) {
+                        HStack {
+                            Text(LocalizedStringKey(intro == nil ? "이야기 시작하기" : introIndex + 1 < introCount ? "계속 읽기" : inner ? "그날의 장면 보기" : "도착한 메시지 보기"))
+                            Spacer(); Image(systemName: intro == nil ? "arrow.up.right" : "arrow.right")
+                        }.font(.app(14, weight: .semibold)).padding(18).frame(maxWidth: .infinity)
+                            .foregroundStyle(Color(red: 0.14, green: 0.21, blue: 0.11)).background(green, in: RoundedRectangle(cornerRadius: 15))
+                    }.buttonStyle(.plain).accessibilityIdentifier(intro == nil ? "stage-intro-begin" : "stage-intro-continue")
+                    if intro != nil {
+                        Button(LocalizedStringKey(inner ? "장면으로 바로 가기" : "대화로 바로 가기"), action: onSkip)
+                            .font(.app(11)).foregroundStyle(green.opacity(0.7)).frame(maxWidth: .infinity).frame(minHeight: 44)
+                    } else {
+                        Text("그녀와 나 사이, 새로운 한 장면.").font(.app(10)).foregroundStyle(green.opacity(0.65)).frame(maxWidth: .infinity).padding(.top, 18)
+                    }
+                }.padding(28).foregroundStyle(Color(red: 0.89, green: 0.94, blue: 0.84))
+            }.frame(width: geometry.size.width, height: geometry.size.height).clipped()
+        }
+    }
 }

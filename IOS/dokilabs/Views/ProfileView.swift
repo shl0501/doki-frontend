@@ -113,7 +113,7 @@ struct ProfileView: View {
                             .ignoresSafeArea()
                             .onTapGesture { dismissCard() }
 
-                        ProfileFlipCard(character: character, photoURL: photoURL)
+                        ProfileFlipCard(character: character, photoURL: photoURL, detail: profileDetail)
 
                         VStack {
                             HStack {
@@ -890,6 +890,8 @@ struct ProfileView: View {
 private struct ProfileFlipCard: View {
     let character: Character
     let photoURL: URL?
+    /// 서버 프로필 상세. 못 받았으면 nil 이고 뒷면은 소개글만 보인다.
+    var detail: CharacterProfileDetail? = nil
 
     @State private var shown = false
     @State private var angle: Double = 0   // 0 = 사진 면, 180 = 소개 면
@@ -960,7 +962,99 @@ private struct ProfileFlipCard: View {
         .overlay { RoundedRectangle(cornerRadius: 26).stroke(.white.opacity(0.25), lineWidth: 1) }
     }
 
-    // 뒷면: 소개글만
+    /// "기본 정보" 줄. 값이 빈 항목은 뺀다.
+    private var facts: [(label: LocalizedStringKey, value: String)] {
+        guard let d = detail else { return [] }
+        let all: [(LocalizedStringKey, String?)] = [
+            ("MBTI", d.mbti),
+            ("키", d.height),
+            ("직업", d.job),
+            ("취미", d.hobby),
+            ("좋아하는 것", d.likes),
+            ("좋아하는 음식", d.favoriteFoods),
+            ("좋아하는 음료", d.favoriteDrink),
+            ("싫어하는 것", d.dislikes),
+            ("데이트 취향", d.idealDate),
+            ("생활 습관", d.everydayHabit),
+        ]
+        return all.compactMap { label, raw in
+            guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !value.isEmpty else { return nil }
+            return (label, value)
+        }
+    }
+
+    private func sectionTitle(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.app(12, weight: .bold))
+            .foregroundStyle(.white.opacity(0.5))
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var sectionDivider: some View {
+        Rectangle()
+            .fill(.white.opacity(0.12))
+            .frame(height: 1)
+    }
+
+    private func factsSection(_ rows: [(label: LocalizedStringKey, value: String)]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionTitle("기본 정보")
+
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(row.label)
+                        .font(.app(13, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
+                        .frame(width: 88, alignment: .leading)
+
+                    Text(row.value)
+                        .font(.app(14))
+                        .foregroundStyle(.white.opacity(0.92))
+                        .lineSpacing(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+
+    private func tmiSection(_ rows: [CharacterTMIItem]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("가까워지면 알게 되는 이야기")
+
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, item in
+                Group {
+                    if item.locked {
+                        HStack(spacing: 8) {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 11, weight: .bold))
+                            Text("스테이지 \(item.revealStage) 완료 시 공개")
+                                .font(.app(13, weight: .medium))
+                        }
+                        .foregroundStyle(.white.opacity(0.4))
+                    } else {
+                        Text(item.text ?? "")
+                            .font(.app(14))
+                            .foregroundStyle(.white.opacity(0.92))
+                            .lineSpacing(4)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .background(
+                    .white.opacity(item.locked ? 0.05 : 0.1),
+                    in: RoundedRectangle(cornerRadius: 14)
+                )
+            }
+        }
+    }
+
+    // 뒷면: 소개글 + (서버가 준 만큼) 기본 정보·TMI
     private var introFace: some View {
         VStack(alignment: .leading, spacing: 20) {
             Label("프로필 소개", systemImage: "sparkles")
@@ -968,11 +1062,26 @@ private struct ProfileFlipCard: View {
                 .foregroundStyle(AppTheme.romancePink)
 
             ScrollView(showsIndicators: false) {
-                Text(character.desc)
-                    .font(.app(16))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .lineSpacing(7)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                let factRows = facts
+                let tmiRows = detail?.tmiRows ?? []
+
+                VStack(alignment: .leading, spacing: 20) {
+                    Text(character.desc)
+                        .font(.app(16))
+                        .foregroundStyle(.white.opacity(0.92))
+                        .lineSpacing(7)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if !factRows.isEmpty {
+                        sectionDivider
+                        factsSection(factRows)
+                    }
+
+                    if !tmiRows.isEmpty {
+                        sectionDivider
+                        tmiSection(tmiRows)
+                    }
+                }
             }
 
             HStack(spacing: 6) {

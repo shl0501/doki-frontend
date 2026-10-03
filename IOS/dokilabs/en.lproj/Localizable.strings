@@ -290,3 +290,50 @@
 "크레딧 결제와 성인 콘텐츠 이용에 필요해요" = "Required for credit purchases and adult content";
 "본인인증 완료 · 성인 확인됨" = "Identity verified · Adult confirmed";
 "본인인증 완료" = "Identity verified";
+
+/* Interactive stage story */
+"약속 전 연락" = "Before we meet";
+"첫 인사 전 · 나의 시선" = "Before the first hello · My perspective";
+"잠시 멈춤" = "Pause story";
+"계속 보기" = "Continue story";
+"그날의 장면" = "Scene from that day";
+"사진 크게 보기" = "Enlarge photo";
+"내 생각" = "My thoughts";
+"이제, 같은 자리에서" = "Now, in the same place";
+"잠깐 멈췄어요" = "Story paused";
+"내 마음을 골라 주세요" = "Choose your response";
+"이야기를 따라가는 중" = "Following the story";
+"만남의 장소에 도착" = "At our meeting place";
+"만나러 가기" = "Go meet her";
+"이야기 건너뛰고 만나기" = "Skip story and meet";
+"그날의 장면 · %lld / %lld" = "Scene from that day · %lld / %lld";
+
+/* Stage cover and separate prologue */
+"이야기 표지" = "Story cover";
+"만남 전 이야기" = "Before we meet";
+"이야기 시작하기" = "Begin story";
+"그녀와 나 사이, 새로운 한 장면." = "A new scene between us.";
+"계속 읽기" = "Keep reading";
+"그날의 장면 보기" = "See the scene";
+"도착한 메시지 보기" = "See her messages";
+"장면으로 바로 가기" = "Go straight to the scene";
+"대화로 바로 가기" = "Go straight to messages";
+
+/* Clear story narration */
+"나의 독백" = "My inner voice";
+"상황 설명" = "Scene context";
+
+/* Profile card */
+"기본 정보" = "Basics";
+"MBTI" = "MBTI";
+"키" = "Height";
+"직업" = "Job";
+"취미" = "Hobbies";
+"좋아하는 것" = "Likes";
+"좋아하는 음식" = "Favorite foods";
+"좋아하는 음료" = "Favorite drink";
+"싫어하는 것" = "Dislikes";
+"데이트 취향" = "Ideal date";
+"생활 습관" = "Daily habit";
+"가까워지면 알게 되는 이야기" = "Things you learn as you get closer";
+"스테이지 %lld 완료 시 공개" = "Unlocks after clearing Stage %lld";

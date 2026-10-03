@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { GalleryViewer } from './GalleryViewer'
 import { ProfileFlipCard } from './ProfileFlipCard'
+import { profileFacts, profileTmiItems } from '../../domain/profileCard'
 import { BlockConfirmDialog } from '../../components/BlockConfirmDialog'
 import { HeartBurst } from '../../components/HeartBurst'
 import { Icon } from '../../components/Icon'
@@ -538,6 +539,8 @@ export default function ProfilePage() {
           subtitle={subtitle}
           description={detail?.description ?? ''}
           photoUrl={detail?.profile_photo_url ?? null}
+          facts={profileFacts(detail)}
+          tmiItems={profileTmiItems(detail)}
           initialFace={cardFace}
           onClose={() => setCardFace(null)}
         />

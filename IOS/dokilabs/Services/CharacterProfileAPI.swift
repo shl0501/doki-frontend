@@ -26,13 +26,46 @@ struct StageIntroPage: Decodable, Equatable, Identifiable {
 ///
 /// 앱은 패널을 순서대로 그리는 렌더러다 — **모르는 `type` 은 조용히 건너뛴다**.
 /// 서버가 종류를 늘려도 구버전 앱이 깨지지 않게 하는 계약이라, enum 으로 좁혀 두지 않는다.
+struct StageIntroChoice: Decodable, Equatable, Identifiable {
+    let id: String
+    let text: String
+    let response: String
+    let responseType: String?
+    enum CodingKeys: String, CodingKey {
+        case id, text, response
+        case responseType = "response_type"
+    }
+}
+
+struct StageIntroPresentation: Decodable, Equatable {
+    let title: String
+    let subtitle: String
+    let relationship: String
+    let place: String
+    let time: String
+    let prologuePanelNos: [Int]
+    enum CodingKeys: String, CodingKey {
+        case title, subtitle, relationship, place, time
+        case prologuePanelNos = "prologue_panel_nos"
+    }
+}
+
 struct StageIntroPanel: Decodable, Equatable, Identifiable {
     let no: Int
-    /// MONOLOGUE(속마음 말풍선) · PHOTO(사진+캡션) · TRANSITION(전환 라인). 늘어날 수 있다.
+    /// MONOLOGUE · PHOTO · TRANSITION · MESSAGE · CHOICE · ARRIVAL. 늘어날 수 있다.
     let type: String
     /// 독백·전환의 본문, 사진의 캡션. 줄바꿈 `\n` 포함.
     let text: String?
     let image: String?
+
+    var presentation: StageIntroPresentation? = nil
+    var choices: [StageIntroChoice]? = nil
+    var label: String? = nil
+    var actionText: String? = nil
+    enum CodingKeys: String, CodingKey {
+        case no, type, text, image, choices, label, presentation
+        case actionText = "action_text"
+    }
 
     var id: Int { no }
     var imageURL: URL? { image.flatMap(URL.init(string:)) }
@@ -75,6 +108,34 @@ struct CallStageOption: Decodable, Identifiable, Equatable {
     }
 }
 
+/// 프로필 카드의 "가까워지면 알게 되는 이야기" 한 줄.
+///
+/// 잠긴 항목은 서버가 글을 아예 안 준다(`text == nil`, `locked == true`).
+/// `revealStage`(1...3) 는 그 줄이 열리려면 끝내야 하는 관계 단계다.
+struct CharacterTMIItem: Decodable, Equatable {
+    let text: String?
+    let revealStage: Int
+    let locked: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case text, locked
+        case revealStage = "reveal_stage"
+    }
+
+    init(text: String?, revealStage: Int, locked: Bool) {
+        self.text = text
+        self.revealStage = revealStage
+        self.locked = locked
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        text = try c.decodeIfPresent(String.self, forKey: .text)
+        revealStage = try c.decodeIfPresent(Int.self, forKey: .revealStage) ?? 0
+        locked = try c.decodeIfPresent(Bool.self, forKey: .locked) ?? false
+    }
+}
+
 struct CharacterProfileDetail: Decodable, Equatable {
     let id: Int
     let name: String?
@@ -87,6 +148,18 @@ struct CharacterProfileDetail: Decodable, Equatable {
     let hobby: String?
     let likes: String?
     let tmi: String?
+    // 프로필 카드용 필드. 구버전 서버는 키를 안 주므로 전부 옵셔널/기본값이다.
+    let mbti: String?
+    /// 쉼표로 이어 붙인 한 줄("떡볶이, 젤리"). 그대로 보여 준다.
+    let favoriteFoods: String?
+    let favoriteDrink: String?
+    let dislikes: String?
+    let idealDate: String?
+    let everydayHabit: String?
+    /// 단계별로 열리는 TMI. 비어 있으면 예전 `tmi` 한 줄로 떨어진다(`tmiRows`).
+    let tmiItems: [CharacterTMIItem]
+    /// "ko" | "en" | "ja". 화면에는 쓰지 않는다.
+    let contentLocale: String?
     let galleryCount: Int
     let isFollowing: Bool?
     let profilePhotoURL: String?
@@ -109,7 +182,13 @@ struct CharacterProfileDetail: Decodable, Equatable {
     let callEnabled: Bool
 
     enum CodingKeys: String, CodingKey {
-        case id, name, handle, gender, age, job, height, description, hobby, likes, tmi
+        case id, name, handle, gender, age, job, height, description, hobby, likes, tmi, mbti, dislikes
+        case favoriteFoods = "favorite_foods"
+        case favoriteDrink = "favorite_drink"
+        case idealDate = "ideal_date"
+        case everydayHabit = "everyday_habit"
+        case tmiItems = "tmi_items"
+        case contentLocale = "content_locale"
         case galleryCount = "gallery_count"
         case isFollowing = "is_following"
         case profilePhotoURL = "profile_photo_url"
@@ -134,6 +213,14 @@ struct CharacterProfileDetail: Decodable, Equatable {
         hobby = try c.decodeIfPresent(String.self, forKey: .hobby)
         likes = try c.decodeIfPresent(String.self, forKey: .likes)
         tmi = try c.decodeIfPresent(String.self, forKey: .tmi)
+        mbti = try c.decodeIfPresent(String.self, forKey: .mbti)
+        favoriteFoods = try c.decodeIfPresent(String.self, forKey: .favoriteFoods)
+        favoriteDrink = try c.decodeIfPresent(String.self, forKey: .favoriteDrink)
+        dislikes = try c.decodeIfPresent(String.self, forKey: .dislikes)
+        idealDate = try c.decodeIfPresent(String.self, forKey: .idealDate)
+        everydayHabit = try c.decodeIfPresent(String.self, forKey: .everydayHabit)
+        tmiItems = try c.decodeIfPresent([CharacterTMIItem].self, forKey: .tmiItems) ?? []
+        contentLocale = try c.decodeIfPresent(String.self, forKey: .contentLocale)
         galleryCount = try c.decodeIfPresent(Int.self, forKey: .galleryCount) ?? 0
         isFollowing = try c.decodeIfPresent(Bool.self, forKey: .isFollowing)
         profilePhotoURL = try c.decodeIfPresent(String.self, forKey: .profilePhotoURL)
@@ -143,6 +230,22 @@ struct CharacterProfileDetail: Decodable, Equatable {
         availableStages = try c.decodeIfPresent([Int].self, forKey: .availableStages) ?? []
         stages = try c.decodeIfPresent([CallStageOption].self, forKey: .stages) ?? []
         callEnabled = try c.decodeIfPresent(Bool.self, forKey: .callEnabled) ?? true
+    }
+
+    /// 프로필 카드에 그릴 TMI 줄.
+    ///
+    /// `tmi_items` 가 있으면 그것을, 없으면 예전 `tmi` 한 줄을 열린 줄 하나로 쓴다.
+    /// 열려 있는데 글이 빈 줄은 그릴 게 없어 뺀다.
+    var tmiRows: [CharacterTMIItem] {
+        let rows = tmiItems.filter { item in
+            item.locked || !(item.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        if !rows.isEmpty { return rows }
+        if tmiItems.isEmpty,
+           let legacy = tmi?.trimmingCharacters(in: .whitespacesAndNewlines), !legacy.isEmpty {
+            return [CharacterTMIItem(text: legacy, revealStage: 0, locked: false)]
+        }
+        return []
     }
 
     var photoURL: URL? { profilePhotoURL.flatMap(URL.init(string:)) }
