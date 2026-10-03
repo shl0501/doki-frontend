@@ -95,12 +95,17 @@ struct SwipeView: View {
         var isFront: Bool { depth == 0 }
     }
 
-    // 현재 카드와 바로 다음 카드만 유지한다. 다음 카드는 미리 만들어 두되 재생하지 않는다.
+    // 현재 카드와 이웃 카드 한 장만 유지한다. 이웃은 미리 만들어 두되 재생하지 않는다.
+    //
+    // 스와이프는 순서 넘김이다 — 왼쪽으로 밀면 다음, 오른쪽으로 밀면 이전. 그래서 뒤 카드는
+    // 손이 가는 방향의 이웃이고, 손을 대기 전에는 다음 사람을 깔아 둔다(앞으로가 훨씬 잦다).
     private var cardSlots: [CardSlot] {
         guard cardCount > 0 else { return [] }
         let front = CardSlot(index: imageIndex % cardCount, depth: 0)
         guard cardCount > 1 else { return [front] }
-        return [front, CardSlot(index: (imageIndex + 1) % cardCount, depth: 1)]
+        let towardPrevious = dragOffset.width > 0
+        let back = towardPrevious ? (imageIndex - 1 + cardCount) % cardCount : (imageIndex + 1) % cardCount
+        return [front, CardSlot(index: back, depth: 1)]
     }
 
     // 방향별 강조 색상
@@ -464,8 +469,8 @@ struct SwipeView: View {
     }
 
     private func advance(_ direction: SwipeDirection, width: CGFloat) {
-        // 어느 쪽으로 넘겼는지 남긴다. 거절이 몰리는 캐릭터를 찾는 근거가 된다.
-        Track.swipe(direction == .left ? "pass" : "hold", characterID: character.id)
+        // 어느 쪽으로 넘겼는지 남긴다. 왼쪽은 다음으로, 오른쪽은 이전으로 간 것이다.
+        Track.swipe(direction == .left ? "next" : "previous", characterID: character.id)
 
         // 임계값 너머로 끝까지 밀어내 지수 축소를 완성 (scale→0.05, opacity→0)
         let targetX = direction == .left ? -width * 1.2 : width * 1.2
@@ -491,7 +496,10 @@ struct SwipeView: View {
             var tx = Transaction()
             tx.disablesAnimations = true
             withTransaction(tx) {
-                imageIndex = (imageIndex + 1) % max(cardCount, 1)
+                let count = max(cardCount, 1)
+                // 왼쪽으로 밀면 다음, 오른쪽으로 밀면 이전 — 예전에는 어느 쪽이든 다음이라
+                // 방금 지나친 사람에게 돌아갈 길이 없었다.
+                imageIndex = direction == .left ? (imageIndex + 1) % count : (imageIndex - 1 + count) % count
                 dragOffset = .zero
             }
             storedIndex = imageIndex

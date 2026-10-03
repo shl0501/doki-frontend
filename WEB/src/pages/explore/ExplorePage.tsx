@@ -118,19 +118,21 @@ export default function ExplorePage() {
     if (!currentLocked) toggleLike(true)
   }, [currentLocked, toggleLike])
 
-  const onAdvance = useCallback(
-    (direction: 'left' | 'right') => {
-      if (current) void exploreApi.swipe(current.id, direction === 'left' ? 'reject' : 'defer')
-      setIndex((value) => (feed.length > 0 ? (value + 1) % feed.length : 0))
-    },
-    [current, feed.length],
-  )
-
   const navigateCard = useCallback(
     (step: -1 | 1) => {
       setIndex((value) => (feed.length > 0 ? (value + step + feed.length) % feed.length : 0))
     },
     [feed.length],
+  )
+
+  /**
+   * 스와이프는 순서 넘김이다 — 왼쪽으로 밀면 다음, 오른쪽으로 밀면 이전. 예전에는 어느 쪽으로
+   * 밀어도 다음 사람이 나와서 방금 지나친 사람에게 돌아갈 길이 없었다. 좌우 화살표·키보드와 같은 규칙.
+   * 거절/보류 기록은 보내지 않는다 — 오른쪽이 "보류"가 아니라 "뒤로"가 됐으니 뜻이 맞지 않는다.
+   */
+  const onAdvance = useCallback(
+    (direction: 'left' | 'right') => navigateCard(direction === 'left' ? 1 : -1),
+    [navigateCard],
   )
 
   useEffect(() => {

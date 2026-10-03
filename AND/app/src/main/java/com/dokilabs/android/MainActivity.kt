@@ -1314,9 +1314,13 @@ private fun ExploreScreen(
     /** 시각 기준 폭(px). 드래그 비율과 날아가는 목표 지점이 이 값을 기준으로 정해진다. */
     var cardWidthPx by remember { mutableStateOf(1080f) }
     val character = characters[index % characters.size]
-    val nextCharacter = characters[(index + 1) % characters.size]
+    // 스와이프는 순서 넘김이다 — 왼쪽으로 밀면 다음, 오른쪽으로 밀면 이전. 그래서 뒤 카드는
+    // 손이 가는 방향의 이웃이고, 손을 대기 전에는 다음 사람을 깔아 둔다(앞으로가 훨씬 잦다).
+    val count = characters.size
+    val backIndex = if (drag.x > 0) (index - 1 + count) % count else (index + 1) % count
+    val nextCharacter = characters[backIndex]
     val post = posts.getOrNull(index % maxOf(posts.size, 1))
-    val nextPost = posts.getOrNull((index + 1) % maxOf(posts.size, 1))
+    val nextPost = posts.getOrNull(backIndex % maxOf(posts.size, 1))
     val isGirlfriend = isGirlfriend(character)
     val isLiked = likedIds.contains(character.id)
 
@@ -1325,11 +1329,9 @@ private fun ExploreScreen(
      * **끝까지 밀어내** 지수 축소를 완성한 뒤 바꾼다. 예전에는 손을 떼는 순간 바꿔서,
      * 반쯤 밀린 카드가 그 자리에서 사라지고 다음 인물이 툭 나타났다.
      */
-    fun advance(action: String) {
+    fun advance(step: Int) {
         if (flying) return
         flying = true
-        val currentId = character.id
-        scope.launch { repository.recordExploreSwipe(currentId, action) }
         scope.launch {
             val start = drag
             val targetX = if (start.x < 0) -cardWidthPx * 1.2f else cardWidthPx * 1.2f
@@ -1345,7 +1347,9 @@ private fun ExploreScreen(
                 drag = Offset(start.x + (targetX - start.x) * t, start.y + (targetY - start.y) * t)
             }
             // 교체 + 리셋은 애니메이션 없이 즉시 — 뒤 카드가 이미 1.0 으로 올라와 있어 그대로 이어진다.
-            index = (index + 1) % characters.size
+            // 왼쪽은 다음(+1), 오른쪽은 이전(-1). 예전에는 어느 쪽이든 다음이라 방금 지나친
+            // 사람에게 돌아갈 길이 없었다.
+            index = (index + step + characters.size) % characters.size
             drag = Offset.Zero
             flying = false
         }
@@ -1385,8 +1389,8 @@ private fun ExploreScreen(
                     onDragEnd = {
                         when {
                             flying -> Unit
-                            drag.x < -commit -> advance("pass")
-                            drag.x > commit -> advance("hold")
+                            drag.x < -commit -> advance(+1)
+                            drag.x > commit -> advance(-1)
                             // 기준에 못 미치면 스프링으로 제자리에 돌아온다 (iOS 와 같다).
                             else -> scope.launch {
                                 val start = drag

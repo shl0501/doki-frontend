@@ -119,10 +119,13 @@ export function SwipeDeck({ feed, index, onAdvance, onDoubleTap, overlay, isLock
 
   const count = feed.length
   const frontIndex = ((index % count) + count) % count
-  const backIndex = count > 1 ? (frontIndex + 1) % count : null
 
   // 날아가는 중에는 목표 지점으로 밀어 두고 transition 이 마무리한다.
   const dx = flyout ? (flyout === 'left' ? -width * 1.2 : width * 1.2) : state.dx
+  // 뒤 카드는 손이 가는 방향의 이웃이다 — 오른쪽으로 밀면 이전 사람, 아니면 다음 사람.
+  // 손을 대기 전에는 다음 사람을 깔아 둔다(앞으로 넘기는 쪽이 훨씬 잦다).
+  const towardPrevious = flyout ? flyout === 'right' : state.dx > 0
+  const backIndex = count > 1 ? (towardPrevious ? (frontIndex - 1 + count) % count : (frontIndex + 1) % count) : null
   const dy = flyout ? -width * 0.35 : state.dy
 
   const ratio = Math.min(Math.abs(dx) / Math.max(width, 1), 1)
