@@ -15,6 +15,7 @@ import com.dokilabs.android.data.DokiCharacter
 import com.dokilabs.android.data.DokiPost
 import com.dokilabs.android.data.LikedGalleryMedia
 import com.dokilabs.android.data.LikedShort
+import com.dokilabs.android.data.IdentityStatus
 import com.dokilabs.android.data.MemberProfile
 import com.dokilabs.android.data.NoticeItem
 import com.dokilabs.android.data.ShortItem
@@ -362,6 +363,21 @@ class DokiRepository(
             }
             listOf(sent) + received
         }
+
+    /**
+     * 본인인증 상태. 포트원 본인인증창은 웹에서만 열리므로 앱은 상태를 읽고 웹으로 보내는
+     * 데서 멈춘다. 인증은 회원 계정에 묶여서, 웹에서 끝내고 돌아오면 여기서 바로 완료로 읽힌다.
+     */
+    suspend fun loadIdentityStatus(): IdentityStatus? = withContext(Dispatchers.IO) {
+        ensureGuestSession()
+        runApi("identity status") {
+            val row = JSONObject(client.get("/api/v1/identity/me"))
+            IdentityStatus(
+                verified = row.optBoolean("verified"),
+                isAdult = row.optBoolean("is_adult"),
+            )
+        }
+    }
 
     suspend fun loadMemberProfile(): MemberProfile? = withContext(Dispatchers.IO) {
         ensureGuestSession()

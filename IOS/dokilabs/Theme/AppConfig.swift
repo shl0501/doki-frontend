@@ -24,6 +24,19 @@ enum AppConfig {
         return url
     }
 
+    /// 웹 서비스 주소. 앱에 없는 화면(본인인증)을 브라우저로 넘길 때 쓴다.
+    ///
+    /// Info.plist 에 `WebBaseURL` 이 없으면 **API 와 같은 호스트**로 본다 — 운영은 둘 다
+    /// dev.dokilabs.com 이다. 로컬 개발에서는 API 포트가 붙어 틀리지만, 거기서 본인인증을
+    /// 할 일은 없다.
+    static var webBaseURL: URL {
+        if let raw = optionalString(for: "WebBaseURL"), let parsed = URL(string: raw) { return parsed }
+        var parts = URLComponents(url: apiBaseURL, resolvingAgainstBaseURL: false)
+        parts?.path = ""
+        parts?.query = nil
+        return parts?.url ?? apiBaseURL
+    }
+
     /// WebRTC 게이트웨이. 음성이 이쪽으로 흘러온다.
     ///
     /// Info.plist 에 없으면 개발 기본값으로 떨어진다 — 시뮬레이터는 맥의 localhost 에

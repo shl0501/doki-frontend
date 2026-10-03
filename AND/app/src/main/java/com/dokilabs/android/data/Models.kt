@@ -138,6 +138,12 @@ data class MemberProfile(
     val preferredLocale: String?,
 )
 
+/** GET /api/v1/identity/me — 휴대폰 본인인증 상태. 인증 자체는 웹에서만 한다. */
+data class IdentityStatus(
+    val verified: Boolean,
+    val isAdult: Boolean,
+)
+
 data class CreditHistoryItem(
     val id: Int,
     val transactionType: String?,

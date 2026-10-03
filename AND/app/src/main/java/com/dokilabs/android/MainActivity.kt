@@ -1,5 +1,6 @@
 package com.dokilabs.android
 
+import androidx.compose.material.icons.filled.ArrowOutward
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.ArrowForward
@@ -279,6 +280,7 @@ import com.dokilabs.android.data.DokiCharacter
 import com.dokilabs.android.data.DokiPost
 import com.dokilabs.android.data.LikedGalleryMedia
 import com.dokilabs.android.data.LikedShort
+import com.dokilabs.android.data.IdentityStatus
 import com.dokilabs.android.data.MemberProfile
 import com.dokilabs.android.data.MessageKind
 import com.dokilabs.android.data.NoticeItem
@@ -3881,6 +3883,23 @@ private fun SettingsScreen(
     var memberProfile by remember { mutableStateOf<MemberProfile?>(null) }
     LaunchedEffect(Unit) { memberProfile = repository.loadMemberProfile() }
 
+    // 본인인증 상태. null 은 아직 모름 — 모르는 동안은 카드를 그리지 않는다. 인증한 사람에게
+    // "하세요"가 잠깐이라도 비치면 안 된다. 인증은 웹(브라우저)에서 하고 돌아오므로, 화면으로
+    // 돌아올 때마다 다시 읽어 바로 "완료"로 바뀌게 한다.
+    var identity by remember { mutableStateOf<IdentityStatus?>(null) }
+    val identityScope = rememberCoroutineScope()
+    val identityContext = LocalContext.current
+    val identityLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(identityLifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                identityScope.launch { repository.loadIdentityStatus()?.let { identity = it } }
+            }
+        }
+        identityLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { identityLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     /*
      * 좋아요한 것만 이어서 훑는 전체화면(iOS `LikedMediaViewer`). 숏츠와 게시물이
      * 같은 형태로 흐르므로 화면 하나로 합쳤다 — 둘 다 "내가 좋아한 것"이고,
@@ -3920,6 +3939,14 @@ private fun SettingsScreen(
                 profile = memberProfile,
                 onOpenSettings = onOpenSettings,
             )
+        }
+        identity?.let { status ->
+            item {
+                IdentityCard(status = status, onVerify = {
+                    // 앱에는 인증창이 없다. 웹의 본인인증 화면을 브라우저로 연다.
+                    identityContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${webBaseUrl()}/identity-verification")))
+                })
+            }
         }
         if (DokiConfig.PAYMENTS_ENABLED) {
             item {
@@ -8733,6 +8760,61 @@ private fun LikedMediaViewer(
                 Icon(Icons.Default.Close, "닫기", tint = Color.White, modifier = Modifier.size(18.dp))
             }
         }
+    }
+}
+
+/** 웹 서비스 주소. API 와 같은 호스트다(운영은 둘 다 dev.dokilabs.com). 로컬 개발은 포트가 틀리지만 거기서 본인인증을 할 일은 없다. */
+private fun webBaseUrl(): String {
+    val api = Uri.parse(BuildConfig.API_BASE_URL)
+    return "${api.scheme}://${api.authority}"
+}
+
+/**
+ * 본인인증 — 결제와 성인 콘텐츠의 관문이라 MY 맨 위에 둔다. 미인증이면 멤버십 카드와
+ * 같은 크기의 진한 카드, 인증했으면 얇은 상태 줄. iOS `SettingsView.identitySection` 과 같다.
+ */
+@Composable
+private fun IdentityCard(status: IdentityStatus, onVerify: () -> Unit) {
+    fun t(ko: String, en: String) = LocaleStore.text(ko, en)
+    if (status.verified) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(DokiColors.Surface)
+                .border(1.dp, DokiColors.Border, RoundedCornerShape(14.dp))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Default.Verified, null, tint = DokiColors.SecondaryText, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (status.isAdult) t("본인인증 완료 · 성인 확인됨", "Identity verified · Adult confirmed") else t("본인인증 완료", "Identity verified"),
+                color = DokiColors.SecondaryText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        return
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onVerify)
+            .background(DokiColors.PrimaryText)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(DokiColors.Background.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Verified, null, tint = DokiColors.Background, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(t("본인인증을 완료해 주세요", "Verify your identity"), color = DokiColors.Background, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(t("크레딧 결제와 성인 콘텐츠 이용에 필요해요", "Required for credit purchases and adult content"), color = DokiColors.Background.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1)
+        }
+        Icon(Icons.Default.ArrowOutward, null, tint = DokiColors.Background.copy(alpha = 0.9f), modifier = Modifier.size(18.dp))
     }
 }
 

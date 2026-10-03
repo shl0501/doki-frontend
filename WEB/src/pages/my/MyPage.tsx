@@ -7,6 +7,7 @@ import { Avatar } from '../../components/Avatar'
 import { Icon } from '../../components/Icon'
 import { conversationApi } from '../../api/conversationApi'
 import { followApi } from '../../api/followApi'
+import { identityVerificationApi, type IdentityVerificationResult } from '../../api/identityVerificationApi'
 import { likesApi } from '../../api/likesApi'
 import { memberApi } from '../../api/memberApi'
 import type { LikedGalleryMedia, LikedShort, MemberMe } from '../../api/types'
@@ -66,6 +67,8 @@ function MemberBody() {
   useEffect(() => { void refreshMorningCalls() }, [refreshMorningCalls])
 
   const [me, setMe] = useState<MemberMe | null>(null)
+  /** null 은 아직 모름. 모르는 동안은 카드를 그리지 않는다 — 인증한 사람에게 "하세요"가 깜빡이면 안 된다. */
+  const [identity, setIdentity] = useState<IdentityVerificationResult | null>(null)
   const [creditBalance, setCreditBalance] = useState(0)
   const [interested, setInterested] = useState<InterestedCharacter[]>([])
   const [likedShorts, setLikedShorts] = useState<LikedShort[]>([])
@@ -94,6 +97,19 @@ function MemberBody() {
       })
       .catch(() => {
         // 실패하면 잔액이 0 으로 남는다 — 정말 0 인 것과 구분이 안 된다.
+      })
+    return () => controller.abort()
+  }, [])
+
+  // 본인인증은 결제와 성인 콘텐츠의 관문이라 MY 맨 위에 둔다. 설정 메뉴 안에만 있으면
+  // 결제 직전에야 "인증이 필요하다"는 말을 처음 듣게 된다.
+  useEffect(() => {
+    const controller = new AbortController()
+    void identityVerificationApi
+      .me(controller.signal)
+      .then(setIdentity)
+      .catch(() => {
+        // 못 읽으면 카드를 그리지 않는다. 결제·성인 콘텐츠는 서버가 어차피 다시 막는다.
       })
     return () => controller.abort()
   }, [])
@@ -218,6 +234,30 @@ function MemberBody() {
           <Icon name="settings" size={16} bold />
         </button>
       </header>
+
+      {/* ---------- 본인인증 ---------- */}
+      {identity && !identity.verified && (
+        <button
+          type="button"
+          className="my__identity"
+          onClick={() => navigate('/identity-verification?returnTo=/my')}
+        >
+          <span className="my__membership-icon">
+            <Icon name="verified_user" size={20} filled bold />
+          </span>
+          <span className="my__membership-text">
+            <strong>{t('본인인증을 완료해 주세요')}</strong>
+            <span>{t('크레딧 결제와 성인 콘텐츠 이용에 필요해요')}</span>
+          </span>
+          <Icon name="chevron_right" size={14} bold />
+        </button>
+      )}
+      {identity?.verified && (
+        <div className="my__identity my__identity--done" role="status">
+          <Icon name="verified_user" size={16} filled bold />
+          <span>{t(identity.is_adult ? '본인인증 완료 · 성인 확인됨' : '본인인증 완료')}</span>
+        </div>
+      )}
 
       {/* ---------- 멤버십 ---------- */}
       {SUBSCRIPTIONS_ENABLED && (

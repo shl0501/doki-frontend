@@ -78,6 +78,34 @@
   box-shadow: 0 5px 12px rgba(224, 112, 90, 0.3);
 }
 
+/* 본인인증 — 미인증이면 멤버십 카드와 같은 크기의 진한 카드, 인증했으면 얇은 상태 줄. */
+.my__identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--r-bubble);
+  background: var(--primary-text);
+  color: var(--background);
+  text-align: left;
+}
+
+.my__identity .my__membership-text span {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.my__identity--done {
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--r-row);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--secondary-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .my__membership-icon {
   display: flex;
   align-items: center;
