@@ -321,62 +321,74 @@ struct CustomBottomBar: View {
     @Binding var activeTab: NavTab
     let isVisible: Bool
 
-    /// 사진 위에 띄워 쓸 때 콘텐츠가 비워 둬야 하는 높이.
-    /// 아이콘(29) + 라벨 + 안쪽 여백 + 바깥 아래 여백을 더한 값이다.
-    static let overlayHeight: CGFloat = 82
+    /// 사진 위에 띄워 쓸 때 콘텐츠가 비워 둬야 하는 높이. 바 높이(48) + 숨 쉴 틈.
+    static let overlayHeight: CGFloat = 50
+    /// 바 자체의 높이. 아이콘 한 줄이 전부다.
+    private static let barHeight: CGFloat = 48
     let onSelect: (NavTab) -> Void
-    /// 사진 위에 띄울 때는 바깥 배경판을 깐다. 캡슐 뒤에 불투명한 판이 같이
-    /// 따라오면 전면 사진이 그만큼 잘려 보이므로, 띄울 때는 캡슐만 남긴다.
+    /// 사진 위에 띄울 때는 불투명한 판을 깔지 않는다 — 전면 사진이 그만큼 잘려 보인다.
+    /// 대신 아래에서 올라오는 옅은 어둠만 깔아 흰 아이콘이 어떤 장면 위에서도 읽히게 한다.
     var floating: Bool = false
 
+    /*
+     * 납작한 한 줄짜리 바다. 예전에는 둥근 카드 안에 아이콘 + 글자 + 색 알약이 있어 82pt 를
+     * 차지했다. 탭이 넷뿐이고 아이콘만으로 뜻이 읽혀서 글자를 걷고, 지금 있는 자리는
+     * 색 대신 **채운 아이콘**으로 말한다(안 고른 탭은 선 아이콘). 화면 아래가 조용해지고
+     * 콘텐츠가 34pt 더 보인다.
+     */
     var body: some View {
         if isVisible {
             HStack(spacing: 0) {
                 ForEach(NavTab.allCases) { tab in
+                    let active = activeTab == tab
                     Button {
                         onSelect(tab)
                     } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 22, weight: .semibold))
-                                .foregroundStyle(activeTab == tab ? .white : AppTheme.secondaryText)
-                                .frame(width: 38, height: 29)
-                                .background(
-                                    activeTab == tab ? tabAccent(for: tab) : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 11)
-                                )
-
-                            Text(LocalizedStringKey(tab.title))
-                                .font(.app(11, weight: .semibold))
-                                .multilineTextAlignment(.center)
-                                .foregroundStyle(activeTab == tab ? tabAccent(for: tab) : AppTheme.secondaryText)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.9)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 2)
+                        Image(systemName: Self.symbol(for: tab, active: active))
+                            .font(.system(size: 23, weight: active ? .semibold : .regular))
+                            .foregroundStyle(tint(active: active))
+                            .frame(maxWidth: .infinity, minHeight: Self.barHeight, maxHeight: Self.barHeight)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(SpringPressButtonStyle(pressedScale: 0.94))
+                    .buttonStyle(SpringPressButtonStyle(pressedScale: 0.9))
+                    .accessibilityLabel(Text(LocalizedStringKey(tab.title)))
+                    .accessibilityAddTraits(active ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(AppTheme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 18))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18)
-                    .stroke(AppTheme.border, lineWidth: 1)
+            .padding(.horizontal, 12)
+            .background {
+                if floating {
+                    LinearGradient(
+                        colors: [.clear, .black.opacity(0.5)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    // 그라데이션은 바보다 조금 위에서 시작해야 경계가 보이지 않는다.
+                    .padding(.top, -28)
+                    .ignoresSafeArea(edges: .bottom)
+                    .allowsHitTesting(false)
+                } else {
+                    AppTheme.background.ignoresSafeArea(edges: .bottom)
+                }
             }
-            .shadow(color: .black.opacity(0.07), radius: 10, y: 4)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 6)
-            .padding(.top, 6)
-            .background(floating ? Color.clear : AppTheme.background)
+            .overlay(alignment: .top) {
+                if !floating {
+                    Rectangle().fill(AppTheme.border).frame(height: 0.5)
+                }
+            }
         }
     }
 
-    private func tabAccent(for tab: NavTab) -> Color {
-        AppTheme.romancePink
+    private func tint(active: Bool) -> Color {
+        if floating { return .white.opacity(active ? 1 : 0.62) }
+        return active ? AppTheme.primaryText : AppTheme.secondaryText
+    }
+
+    /// 고른 탭은 채운 아이콘, 나머지는 선 아이콘. `NavTab.icon` 은 탭마다 채움 여부가
+    /// 섞여 있어서 여기서 이름을 맞춘다.
+    private static func symbol(for tab: NavTab, active: Bool) -> String {
+        let base = tab.icon.replacingOccurrences(of: ".fill", with: "")
+        return active ? base + ".fill" : base
     }
 }
 

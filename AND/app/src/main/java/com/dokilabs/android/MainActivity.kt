@@ -144,6 +144,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.SmartDisplay
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.RemoveCircle
@@ -375,11 +379,12 @@ private sealed interface AppScreen {
     data class VideoCall(val character: DokiCharacter, val stage: CallStage?, val initialCallId: Int? = null) : AppScreen
 }
 
-private enum class NavTab(val title: String, val icon: ImageVector) {
-    Explore("탐색", Icons.Default.Explore),
-    Shorts("숏츠", Icons.Default.SmartDisplay),
-    Chat("통화", Icons.Default.Videocam),
-    Profile("MY", Icons.Default.Person),
+/** `icon` 은 고른 탭(채움), `outlinedIcon` 은 안 고른 탭(선). 하단 바가 색 대신 채움으로 현재 위치를 말한다. */
+private enum class NavTab(val title: String, val icon: ImageVector, val outlinedIcon: ImageVector) {
+    Explore("탐색", Icons.Filled.Explore, Icons.Outlined.Explore),
+    Shorts("숏츠", Icons.Filled.SmartDisplay, Icons.Outlined.SmartDisplay),
+    Chat("통화", Icons.Filled.Videocam, Icons.Outlined.Videocam),
+    Profile("MY", Icons.Filled.Person, Icons.Outlined.Person),
 }
 
 @Composable
@@ -7978,6 +7983,14 @@ private fun CallRoundButton(
     }
 }
 
+/*
+ * 납작한 한 줄짜리 하단 바. iOS `CustomBottomBar` 와 같다.
+ *
+ * 예전에는 둥근 카드 안에 아이콘 + 글자 + 색 알약이 있어 82dp 를 차지했다. 탭이 넷뿐이고
+ * 아이콘만으로 뜻이 읽혀서 글자를 걷고, 지금 있는 자리는 색 대신 **채운 아이콘**으로 말한다
+ * (안 고른 탭은 선 아이콘). 사진 위에 띄울 때는 불투명한 판 대신 아래에서 올라오는 옅은
+ * 어둠만 깔아 흰 아이콘이 어떤 장면 위에서도 읽히게 한다.
+ */
 @Composable
 private fun CustomBottomBar(
     activeTab: NavTab,
@@ -7987,58 +8000,59 @@ private fun CustomBottomBar(
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(visible = isVisible, modifier = modifier) {
-        Surface(color = if (floating) Color.Transparent else DokiColors.Background) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .shadow(10.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black.copy(alpha = 0.07f), spotColor = Color.Black.copy(alpha = 0.07f))
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(DokiColors.Surface)
-                    .border(1.dp, DokiColors.Border, RoundedCornerShape(18.dp))
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
-            ) {
-                NavTab.entries.forEach { tab ->
-                    val active = tab == activeTab
-                    val localizedTitle = when (tab) {
-                        NavTab.Explore -> LocaleStore.text("탐색", "Explore")
-                        NavTab.Shorts -> LocaleStore.text("숏츠", "Shorts")
-                        NavTab.Chat -> LocaleStore.text("통화", "Calls")
-                        NavTab.Profile -> "MY"
-                    }
-                    val interaction = remember { MutableInteractionSource() }
-                    val pressed by interaction.collectIsPressedAsState()
-                    val scale by animateFloatAsState(
-                        targetValue = if (pressed) 0.94f else 1f,
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-                        label = "bottomTabPress",
+        val plate = if (floating) {
+            Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.5f))))
+        } else {
+            Modifier
+                .background(DokiColors.Background)
+                .drawBehind {
+                    // 위쪽 실선 한 줄. 콘텐츠와 바를 가르는 유일한 장치다.
+                    drawLine(DokiColors.Border, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx() / 2)
+                }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(plate)
+                .navigationBarsPadding()
+                .height(48.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NavTab.entries.forEach { tab ->
+                val active = tab == activeTab
+                val localizedTitle = when (tab) {
+                    NavTab.Explore -> LocaleStore.text("탐색", "Explore")
+                    NavTab.Shorts -> LocaleStore.text("숏츠", "Shorts")
+                    NavTab.Chat -> LocaleStore.text("통화", "Calls")
+                    NavTab.Profile -> "MY"
+                }
+                val interaction = remember { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
+                val scale by animateFloatAsState(
+                    targetValue = if (pressed) 0.9f else 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    label = "bottomTabPress",
+                )
+                val tint = when {
+                    floating -> Color.White.copy(alpha = if (active) 1f else 0.62f)
+                    active -> DokiColors.PrimaryText
+                    else -> DokiColors.SecondaryText
+                }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .graphicsLayer { scaleX = scale; scaleY = scale }
+                        .clickable(interactionSource = interaction, indication = null) { onSelect(tab) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (active) tab.icon else tab.outlinedIcon,
+                        contentDescription = localizedTitle,
+                        tint = tint,
+                        modifier = Modifier.size(25.dp),
                     )
-                    val color = if (active) Color.White else DokiColors.SecondaryText
-                    val bg = if (active) DokiColors.RomancePink else Color.Transparent
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .weight(1f)
-                            .graphicsLayer { scaleX = scale; scaleY = scale }
-                            .clickable(
-                                interactionSource = interaction,
-                                indication = null,
-                            ) { onSelect(tab) }
-                            .padding(vertical = 2.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(width = 38.dp, height = 29.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(bg),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(tab.icon, contentDescription = localizedTitle, tint = color, modifier = Modifier.size(22.dp))
-                        }
-                        Text(localizedTitle, color = if (active) DokiColors.RomancePink else DokiColors.SecondaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    }
                 }
             }
         }

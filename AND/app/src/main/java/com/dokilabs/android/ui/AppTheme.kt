@@ -110,7 +110,7 @@ object DokiMetrics {
      * 하단 바가 없는 화면(숏츠 플레이어)에서도 이만큼을 비워 둬야 다른 화면과 눈높이가
      * 맞는다. iOS `CustomBottomBar.overlayHeight` 와 같은 값이다.
      */
-    val BottomBarOverlayHeight = 82.dp
+    val BottomBarOverlayHeight = 50.dp
 }
 
 data class DokiTextStyle(val size: TextUnit, val weight: FontWeight = FontWeight.Normal)
