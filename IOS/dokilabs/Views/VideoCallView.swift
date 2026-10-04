@@ -2680,7 +2680,8 @@ struct VideoCallView: View {
     /// 갈아입기는 **대기 영상이 손에 있어야** 화면이 그 단계가 된다. 진입 묶음에
     /// 넣어 두면 사용자가 언제 눌러도 즉시 바뀐다. 세트 전체(단계당 360MB)가
     /// 아니라 한 편씩이라 비용이 작다.
-    private func otherStageIdles(characterID cid: Int, except current: Int) async -> [URL] {
+    /// 다른 열린 단계에서 받을 것 — 단계마다 대기 영상 한 편(갈아입기용)을 먼저, 그다음 세트 전부.
+    private func otherStageDownloads(characterID cid: Int, except current: Int) async -> [URL] {
         // 옷장 목록이 아직 없으면(진입 직후) 프로필에서 바로 읽는다.
         let options: [CallStageOption]
         if !wardrobe.isEmpty {
@@ -2693,19 +2694,20 @@ struct VideoCallView: View {
         let others = options.filter { $0.unlocked && $0.index != current }
         guard !others.isEmpty else { return [] }
 
-        var urls: [URL] = []
-        await withTaskGroup(of: URL?.self) { group in
+        var sets: [(index: Int, clips: CallClips)] = []
+        await withTaskGroup(of: (Int, CallClips?).self) { group in
             for option in others {
-                group.addTask {
-                    let clips = try? await CallClipsAPI.fetch(characterID: cid, stage: option.index)
-                    return clips?.idleURLs(mood: "good").first
-                }
+                group.addTask { (option.index, try? await CallClipsAPI.fetch(characterID: cid, stage: option.index)) }
             }
-            for await url in group where url != nil {
-                urls.append(url!)
+            for await (index, clips) in group {
+                if let clips { sets.append((index, clips)) }
             }
         }
-        return urls
+        sets.sort { $0.index < $1.index }
+        let firstIdles = sets.compactMap { $0.clips.idleURLs(mood: "good").first }
+        let rest = sets.flatMap { $0.clips.idleURLs(mood: "good") + $0.clips.speakingURLs + $0.clips.backgroundURLs(mood: "good") }
+        var seen = Set<URL>()
+        return (firstIdles + rest).filter { seen.insert($0).inserted }
     }
 
     /// 다른 단계의 대기 영상을 한 편씩 미리 받아 둔다.
@@ -2776,9 +2778,11 @@ struct VideoCallView: View {
             // ② 붙은 뒤 뒤에서 받는 것. 다 받는 데 얼마나 걸리는지가 이 통화의 여유다.
             var background = clips.backgroundURLs(mood: mood)
             if RelationshipStage.isGirlfriend(character.id) {
-                // 갈아입기용 다른 단계 대기 영상. **배경 줄에 넣는다** — 급하지 않고,
-                // 급한 통로에 넣으면 지금 트는 클립과 회선을 다툰다.
-                background += await otherStageIdles(characterID: cid, except: clips.stage)
+                // 여자친구는 통화 중에 단계(옷)를 갈아입으므로 **열린 모든 단계**를 받는다.
+                // 갈아입기용 대기 영상 한 편씩이 먼저, 그다음 각 단계 세트 전부. **배경 줄에
+                // 넣는다** — 급하지 않고, 급한 통로에 넣으면 지금 트는 클립과 회선을 다툰다.
+                // 여자친구가 아니면 지금 단계 세트만 받는다(위 background).
+                background += await otherStageDownloads(characterID: cid, except: clips.stage)
             }
             // 이미 손에 있는 것은 줄에서 뺀다.
             background = background.filter { !CallMediaCache.shared.isCached($0) }

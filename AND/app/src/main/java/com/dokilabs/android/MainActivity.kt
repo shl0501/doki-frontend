@@ -305,6 +305,7 @@ import com.dokilabs.android.ui.DokiConfig
 import com.dokilabs.android.ui.DokiMetrics
 import com.dokilabs.android.ui.DokiTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private fun isGirlfriend(character: DokiCharacter): Boolean = (character.stage ?: 0) >= 3
@@ -6709,6 +6710,30 @@ private fun VideoCallScreen(
             .ifEmpty { listOfNotNull(character.videoUrl) }
     }
 
+    // 통화 영상을 뒤에서 **한 편씩** 계속 받아 둔다(iOS startDraining 과 같다). 턴마다 고른 감정
+    // 영상을 그때 받기 시작하면 첫 프레임까지 몇 초가 걸린다. 한꺼번에 걸면 지금 틀 영상과 회선을
+    // 다투므로 차례로 받는다. 통화를 나가거나 단계를 바꾸면 이 효과가 취소돼 멈춘다.
+    //
+    // 여자친구가 아니면 **지금 단계 세트만** 받는다. 여자친구는 통화 중에 단계(옷)를 갈아입으므로
+    // 지금 단계 다음에 **열린 다른 단계 세트 전부**를 이어서 받는다.
+    val prefetchContext = LocalContext.current
+    LaunchedEffect(character.id, stage?.index, wornStage) {
+        val current = wornStage ?: stage?.index
+        val urls = buildList {
+            addAll(repository.fetchCallClipUrls(character.id, current))
+            if (isGirlfriend(character)) {
+                val others = repository.fetchStageArtwork(character.id)
+                    .filter { (index, art) -> art.unlocked && index != (current ?: 1) }
+                    .keys.sorted()
+                for (index in others) addAll(repository.fetchCallClipUrls(character.id, index))
+            }
+        }.distinct()
+        for (url in urls) {
+            if (!isActive) break
+            ShortsMediaCache.prefetch(prefetchContext, url)
+        }
+    }
+
     // 옷장 카탈로그. 여자친구일 때만 받는다 (iOS loadWardrobe).
     LaunchedEffect(character.id) {
         if (isGirlfriend(character)) wardrobe = repository.fetchStageArtwork(character.id)
@@ -6741,6 +6766,21 @@ private fun VideoCallScreen(
              */
             val ttsId = voice.clientId.takeIf { voice.isConnected }
             val replyParts = mutableListOf<String>()
+            // 감정 영상은 대답이 확정되는 즉시 고르러 보낸다(iOS·웹과 같은 시점). 서버가 영상을
+            // 고른 즉시 URL을 상태에 넣고, 첫 프레임 전까지만 아래 idle 영상을 유지한다.
+            var clipRequested = false
+            fun requestClip(reply: String) {
+                if (clipRequested || reply.isBlank()) return
+                clipRequested = true
+                callScope.launch {
+                    repository.pickFollowupClip(
+                        characterId = character.id,
+                        replyText = reply,
+                        userMessage = text,
+                        stage = wornStage ?: stage?.index,
+                    )?.takeIf { it.kind == "emotion" }?.let { actionClip = it.url }
+                }
+            }
             val streamed = repository.streamChatTurn(
                 characterId = character.id,
                 message = text,
@@ -6750,6 +6790,7 @@ private fun VideoCallScreen(
                     affinity = update
                     affinityDelta = update.turnTotal
                 },
+                onReplyReady = { reply -> requestClip(reply) },
             ) { sentence ->
                 replyParts += sentence
                 callLog += CallLine(fromMe = false, text = sentence)
@@ -6772,16 +6813,8 @@ private fun VideoCallScreen(
             } else if (streamed.opened) {
                 beginReplySuggestions(streamed.turnId)
             }
-            if (failed == null) {
-                // 서버가 영상을 고른 즉시 URL을 상태에 넣는다. 다운로드 완료나 임의 타이머를
-                // 기다리지 않고, 첫 프레임 전까지만 아래 idle 영상을 유지한다.
-                repository.pickFollowupClip(
-                    characterId = character.id,
-                    replyText = replyParts.joinToString(" "),
-                    userMessage = text,
-                    stage = wornStage ?: stage?.index,
-                )?.takeIf { it.kind == "emotion" }?.let { actionClip = it.url }
-            }
+            // 스트림이 열리지 않아 예전 방식으로 대답을 받은 턴만 여기서 고른다.
+            if (failed == null) requestClip(replyParts.joinToString(" "))
             isSending = false
         }
     }

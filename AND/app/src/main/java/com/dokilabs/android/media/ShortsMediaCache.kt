@@ -23,8 +23,11 @@ import kotlinx.coroutines.withContext
  */
 @UnstableApi
 object ShortsMediaCache {
-    /** 클립이 1~2MB 대라 256MB 면 백 편 남짓 남는다. 오래된 것부터 버린다. */
-    private const val MAX_BYTES = 256L * 1024 * 1024
+    /**
+     * 숏츠(1~2MB)와 통화 영상(5~8MB, 한 단계 세트가 40~60편)이 함께 쓴다. 통화 한 단계 세트를
+     * 통째로 미리 받아도 숏츠가 밀려나지 않게 넉넉히 둔다. 오래된 것부터 버린다.
+     */
+    private const val MAX_BYTES = 768L * 1024 * 1024
 
     @Volatile
     private var cache: SimpleCache? = null

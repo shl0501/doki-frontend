@@ -875,6 +875,26 @@ class DokiRepository(
             }.orEmpty()
         }
 
+    /**
+     * 이번 단계 통화 영상 전부를 받을 순서대로. 대기 영상(좋음 → 나머지 무드) 다음에 감정·반응
+     * 영상이다. 통화가 붙은 뒤 뒤에서 한 편씩 미리 받아 두는 데 쓴다(iOS backgroundURLs 와 같은 순서).
+     */
+    suspend fun fetchCallClipUrls(characterId: String, stage: Int?): List<String> =
+        withContext(Dispatchers.IO) {
+            runApi("call clips") {
+                val body = JSONObject(client.get("/api/v1/characters/$characterId/call-clips",
+                    mapOf("stage" to stage?.toString())))
+                fun urls(rows: org.json.JSONArray?): List<String> =
+                    (0 until (rows?.length() ?: 0)).mapNotNull { rows?.optJSONObject(it)?.optStringOrNull("url") }
+                val idle = body.optJSONObject("idle")
+                val idleUrls = buildList {
+                    addAll(urls(idle?.optJSONArray("good")))
+                    idle?.keys()?.asSequence()?.filter { it != "good" }?.forEach { addAll(urls(idle.optJSONArray(it))) }
+                }
+                (idleUrls + urls(body.optJSONArray("reaction")) + urls(body.optJSONArray("followup"))).distinct()
+            }.orEmpty()
+        }
+
     /** Use the same stage-specific idle set as iOS, not the explore preview. */
     suspend fun fetchCallIdleUrls(characterId: String, stage: Int?): List<String> =
         withContext(Dispatchers.IO) {
@@ -1131,10 +1151,17 @@ class DokiRepository(
         ttsClientId: String? = null,
         awaitAffinity: Boolean = false,
         onAffinity: (AffinityUpdate) -> Unit = {},
+        /**
+         * 대답이 확정된 순간(output_ready) 전체 대답으로 한 번 불린다. 감정 영상 선택을 여기서
+         * 바로 보낸다 — 스트림이 끝나길 기다리면 호감도 평가(assessment_ready)까지 기다리게 돼
+         * 선택이 몇 초 늦는다. iOS·웹도 같은 시점에 보낸다.
+         */
+        onReplyReady: (String) -> Unit = {},
         onSentence: (String) -> Unit,
     ): ConversationStreamResult = withContext(Dispatchers.IO) {
         ensureGuestSession()
         var sawSentence = false
+        val sentences = mutableListOf<String>()
         var streamOpened = false
         var committed = false
         var turnId: String? = null
@@ -1159,6 +1186,7 @@ class DokiRepository(
                         val text = JSONObject(data).optString("text").trim()
                         if (text.isNotEmpty()) {
                             sawSentence = true
+                            sentences += text
                             onSentence(text)
                         }
                     }
@@ -1175,6 +1203,8 @@ class DokiRepository(
                                 }
                             }.getOrNull()
                         }
+                        val reply = if (sawSentence) sentences.joinToString(" ") else fullText.orEmpty()
+                        if (reply.isNotBlank()) runCatching { onReplyReady(reply) }
                     }
                     "assessment_ready" -> runCatching { parseAffinityUpdate(data) }
                         .onSuccess {
