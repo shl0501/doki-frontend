@@ -73,11 +73,17 @@ internal fun StageIntroPanelsPane(panels: List<DokiRepository.StageIntroPanel>, 
     val visible = if (interactive) available.take(delivered) else available
     val last = visible.lastOrNull()
     val response = if (last?.type == "CHOICE") last.choices.firstOrNull { it.id == selected[last.no] } else null
+    // 대화 화면의 글은 전부 한 글자씩 써진다 — 상대 메시지·내 생각·상황 설명·선택의 반응.
     val activeText = when {
-        last?.type == "MESSAGE" -> "message-${last.no}" to last.text.orEmpty()
-        response != null && response.responseType != "MONOLOGUE" -> "response-${last!!.no}" to response.response
+        !interactive || last == null -> null
+        last.type == "MESSAGE" -> "message-${last.no}" to last.text.orEmpty()
+        last.type == "MONOLOGUE" -> "thought-${last.no}" to last.text.orEmpty()
+        last.type == "TRANSITION" -> "context-${last.no}" to last.text.orEmpty()
+        response != null -> "response-${last.no}" to response.response
         else -> null
     }
+    // 써진 글자 수. 지나간 패널은 typed 에 끝까지 남아 있어 전문이 보인다.
+    fun typedCount(key: String, value: String) = typed[key] ?: if (interactive) 0 else value.codePointCount(0, value.length)
     val cursor = activeText?.let { typed[it.first] ?: 0 } ?: 0
     val length = activeText?.second?.let { it.codePointCount(0, it.length) } ?: 0
     val typing = activeText != null && cursor < length
@@ -99,7 +105,7 @@ internal fun StageIntroPanelsPane(panels: List<DokiRepository.StageIntroPanel>, 
     LaunchedEffect(panels) { listState.scrollToItem(0); notify(false) }
     LaunchedEffect(activeText, cursor, paused, isActive) {
         if (!isActive || paused || activeText == null || !typing) return@LaunchedEffect
-        delay(if (cursor == 0) 120 else 30)
+        delay(if (cursor == 0) 120L else STORY_TYPE_MS)
         while (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) delay(50)
         typed = typed + (activeText.first to (cursor + 1).coerceAtMost(length))
     }
@@ -110,7 +116,8 @@ internal fun StageIntroPanelsPane(panels: List<DokiRepository.StageIntroPanel>, 
         }
         var remaining = when (last?.type) {
             "PHOTO" -> 1000
-            "MONOLOGUE", "TRANSITION" -> ((last.text?.length ?: 0) * 40 + 800).coerceIn(2000, 3600)
+            // 글은 써지는 동안 이미 읽힌다. 다 써진 뒤에는 짧게만 머문다.
+            "MONOLOGUE", "TRANSITION" -> 1400
             else -> 1000
         }
         while (remaining > 0) {
@@ -155,7 +162,7 @@ internal fun StageIntroPanelsPane(panels: List<DokiRepository.StageIntroPanel>, 
                                 if (answer != null) {
                                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(17.dp)) {
                                         Text(answer.text, fontSize = 14.sp, lineHeight = 24.sp, color = Color(0xFF273D20), modifier = Modifier.align(Alignment.End).clip(RoundedCornerShape(15.dp)).background(Color(0xFFAFC797)).padding(14.dp))
-                                        if (answer.responseType == "MONOLOGUE") StoryThought(answer.response) else StoryMessage(answer.response, characterName, typed["response-${panel.no}"] ?: 0)
+                                        if (answer.responseType == "MONOLOGUE") StoryThought(answer.response, typedCount("response-${panel.no}", answer.response)) else StoryMessage(answer.response, characterName, typed["response-${panel.no}"] ?: 0)
                                     }
                                 } else Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Text(panel.text.orEmpty(), color = StoryText, fontSize = 13.sp)
@@ -172,9 +179,10 @@ internal fun StageIntroPanelsPane(panels: List<DokiRepository.StageIntroPanel>, 
                             }
                             "TRANSITION" -> Column(Modifier.fillMaxWidth().padding(vertical = 20.dp).clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = 0.08f)).padding(21.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(text("상황 설명", "Scene context"), color = Color(0xFFC3D3B6), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                Text(panel.text.orEmpty(), color = StoryText, fontSize = 17.sp, lineHeight = 31.sp)
+                                Text(typedPrefix(panel.text.orEmpty(), typedCount("context-${panel.no}", panel.text.orEmpty())), color = StoryText, fontSize = 17.sp, lineHeight = 31.sp,
+                                    modifier = Modifier.semantics { contentDescription = panel.text.orEmpty() })
                             }
-                            else -> StoryThought(panel.text.orEmpty())
+                            else -> StoryThought(panel.text.orEmpty(), typedCount("thought-${panel.no}", panel.text.orEmpty()))
                         }
                     }
                 }
@@ -202,10 +210,17 @@ internal fun StageIntroPanelsPane(panels: List<DokiRepository.StageIntroPanel>, 
             modifier = Modifier.semantics { contentDescription = value }.clip(RoundedCornerShape(16.dp)).background(Color(0xFF394B37)).padding(17.dp))
     }
 }
-@Composable private fun StoryThought(value: String) {
+/** 한 글자가 써지는 간격(ms). 대화가 '줄줄줄' 써지는 속도다. 웹·iOS 와 같다. */
+private const val STORY_TYPE_MS = 55L
+
+private fun typedPrefix(value: String, count: Int): String =
+    value.substring(0, value.offsetByCodePoints(0, count.coerceIn(0, value.codePointCount(0, value.length))))
+
+@Composable private fun StoryThought(value: String, count: Int = Int.MAX_VALUE) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFFEBE7DA)).padding(21.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(text("나의 독백", "My inner voice"), color = Color(0xFF637553), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        Text(value, color = Color(0xFF33432E), fontSize = 17.sp, lineHeight = 31.sp)
+        Text(typedPrefix(value, count), color = Color(0xFF33432E), fontSize = 17.sp, lineHeight = 31.sp,
+            modifier = Modifier.semantics { contentDescription = value })
     }
 }
 @Composable internal fun StoryArrivalPanel(panel: DokiRepository.StageIntroPanel, photo: String?) {

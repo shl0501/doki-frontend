@@ -9,6 +9,8 @@ struct StageIntroPanelsView: View {
     @Namespace private var scrollSpace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    /// 한 글자가 써지는 간격(ms). 대화가 '줄줄줄' 써지는 속도다. 웹·안드로이드와 같다.
+    private static let typeMilliseconds = 55
     @State private var selected: [Int: String] = [:]
     @State private var typed: [String: Int] = [:]
     @State private var loadedPhotos: Set<Int> = []
@@ -22,13 +24,18 @@ struct StageIntroPanelsView: View {
     private var available: [StageIntroPanel] { StageIntroFlow.available(panels, selected: selected) }
     private var interactive: Bool { known.contains { ["MESSAGE", "CHOICE", "ARRIVAL"].contains($0.type) } }
     private var visible: [StageIntroPanel] { Array(available.prefix(interactive ? delivered : available.count)) }
+    /// 대화 화면의 글은 전부 한 글자씩 써진다 — 상대 메시지·내 생각·상황 설명·선택의 반응.
     private var activeMessage: (key: String, text: String)? {
-        guard let last = visible.last else { return nil }
-        if last.type == "MESSAGE" { return ("message-\(last.no)", last.text ?? "") }
-        if last.type == "CHOICE", let answer = last.choices?.first(where: { $0.id == selected[last.no] }), answer.responseType != "MONOLOGUE" {
-            return ("response-\(last.no)", answer.response)
+        guard interactive, let last = visible.last else { return nil }
+        switch last.type {
+        case "MESSAGE": return ("message-\(last.no)", last.text ?? "")
+        case "MONOLOGUE": return ("thought-\(last.no)", last.text ?? "")
+        case "TRANSITION": return ("context-\(last.no)", last.text ?? "")
+        case "CHOICE":
+            if let answer = last.choices?.first(where: { $0.id == selected[last.no] }) { return ("response-\(last.no)", answer.response) }
+            return nil
+        default: return nil
         }
-        return nil
     }
     private var cursor: Int { activeMessage.map { typed[$0.key] ?? 0 } ?? 0 }
     private var typing: Bool { activeMessage.map { cursor < $0.text.count } ?? false }
@@ -82,7 +89,7 @@ struct StageIntroPanelsView: View {
         .task(id: "\(activeMessage?.key ?? "")-\(cursor)-\(paused)-\(isActive)-\(generation)") {
             guard isActive, !paused, let message = activeMessage, typing else { return }
             do {
-                try await Task.sleep(for: .milliseconds(reduceMotion ? 0 : cursor == 0 ? 120 : 30))
+                try await Task.sleep(for: .milliseconds(reduceMotion ? 0 : cursor == 0 ? 120 : Self.typeMilliseconds))
                 while scenePhase != .active { try await Task.sleep(for: .milliseconds(50)) }
                 guard !Task.isCancelled else { return }
                 typed[message.key] = reduceMotion ? message.text.count : min(cursor + 1, message.text.count)
@@ -99,7 +106,8 @@ struct StageIntroPanelsView: View {
                     return
                 }
                 var remaining = last?.type == "PHOTO" ? 1000
-                    : last?.type == "MONOLOGUE" || last?.type == "TRANSITION" ? min(3600, max(2000, (last?.text?.count ?? 0) * 40 + 800)) : 1000
+                    // 글은 써지는 동안 이미 읽힌다. 다 써진 뒤에는 짧게만 머문다.
+                    : last?.type == "MONOLOGUE" || last?.type == "TRANSITION" ? 1400 : 1000
                 while remaining > 0 {
                     let quantum = min(50, remaining)
                     try await Task.sleep(for: .milliseconds(quantum))
@@ -152,7 +160,7 @@ struct StageIntroPanelsView: View {
                     Text(answer.text).font(.app(14)).lineSpacing(6).foregroundStyle(Color(red: 0.15, green: 0.23, blue: 0.12))
                         .padding(14).background(Color(red: 0.69, green: 0.78, blue: 0.59), in: RoundedRectangle(cornerRadius: 15))
                         .frame(maxWidth: .infinity, alignment: .trailing)
-                    if answer.responseType == "MONOLOGUE" { thought(answer.response) } else { message(answer.response, sender: characterName, key: "response-\(panel.no)") }
+                    if answer.responseType == "MONOLOGUE" { thought(answer.response, key: "response-\(panel.no)") } else { message(answer.response, sender: characterName, key: "response-\(panel.no)") }
                 }
             } else {
                 VStack(alignment: .leading, spacing: 9) {
@@ -177,10 +185,11 @@ struct StageIntroPanelsView: View {
         case "TRANSITION":
             VStack(alignment: .leading, spacing: 12) {
                 Text("상황 설명").font(.app(11)).foregroundStyle(.white.opacity(0.75))
-                Text(panel.text ?? "").font(.app(17)).lineSpacing(8).foregroundStyle(.white.opacity(0.95))
+                Text(typedText(panel.text ?? "", key: "context-\(panel.no)")).font(.app(17)).lineSpacing(8).foregroundStyle(.white.opacity(0.95))
+                    .fixedSize(horizontal: false, vertical: true).accessibilityLabel(panel.text ?? "")
             }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 13))
         default:
-            if interactive { thought(panel.text ?? "") }
+            if interactive { thought(panel.text ?? "", key: "thought-\(panel.no)") }
             else {
                 VStack(alignment: .trailing, spacing: 7) {
                     Text(panel.text ?? "").font(.app(19, weight: .medium)).foregroundStyle(.white.opacity(0.95)).lineSpacing(7)
@@ -201,10 +210,15 @@ struct StageIntroPanelsView: View {
                 .background(Color(red: 0.22, green: 0.29, blue: 0.21), in: RoundedRectangle(cornerRadius: 16))
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
-    private func thought(_ text: String) -> some View {
+    /// 써진 만큼의 글. 지나간 패널은 typed 에 끝까지 남아 있어 전문이 보인다.
+    private func typedText(_ text: String, key: String) -> String {
+        String(text.prefix(typed[key] ?? (interactive ? 0 : text.count)))
+    }
+    private func thought(_ text: String, key: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("나의 독백").font(.app(11, weight: .semibold)).foregroundStyle(Color(red: 0.38, green: 0.45, blue: 0.32))
-            Text(text).font(.app(17)).lineSpacing(9).fixedSize(horizontal: false, vertical: true)
+            Text(typedText(text, key: key)).font(.app(17)).lineSpacing(9).fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(text)
         }.padding(21).frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(Color(red: 0.20, green: 0.26, blue: 0.18))
             .background(Color(red: 0.92, green: 0.91, blue: 0.86), in: RoundedRectangle(cornerRadius: 13)).padding(.vertical, 8)

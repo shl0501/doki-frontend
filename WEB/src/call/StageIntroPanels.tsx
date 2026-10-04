@@ -12,6 +12,9 @@ interface StageIntroPanelsProps {
   onProgress?: (done: boolean) => void
 }
 /** Local story choices never create chat turns, consume credit or settle a stage. */
+/** 한 글자가 써지는 간격(ms). 대화가 '줄줄줄' 써지는 속도다. */
+const TYPE_MS = 55
+
 export function StageIntroPanels({ panels, characterName = '', isActive = true, onProgress }: StageIntroPanelsProps) {
   const { t } = useLocale()
   const scroller = useRef<HTMLDivElement>(null)
@@ -35,8 +38,12 @@ export function StageIntroPanels({ panels, characterName = '', isActive = true, 
   const visible = available.slice(0, count)
   const last = visible.at(-1)
   const response = last?.type === 'CHOICE' ? last.choices?.find(c => c.id === selected[last.no]) : null
-  const activeText = last?.type === 'MESSAGE' ? { key: `message-${last.no}`, text: last.text ?? '' }
-    : response && response.response_type !== 'MONOLOGUE' ? { key: `response-${last!.no}`, text: response.response } : null
+  // 대화 화면의 글은 전부 한 글자씩 써진다 — 상대 메시지·내 생각·상황 설명·선택의 반응.
+  const activeText = !interactive || !last ? null
+    : last.type === 'MESSAGE' ? { key: `message-${last.no}`, text: last.text ?? '' }
+    : last.type === 'MONOLOGUE' ? { key: `thought-${last.no}`, text: last.text ?? '' }
+    : last.type === 'TRANSITION' ? { key: `context-${last.no}`, text: last.text ?? '' }
+    : response ? { key: `response-${last.no}`, text: response.response } : null
   // 효과가 객체가 아니라 값에 묶이도록 풀어 둔다(객체는 렌더마다 새로 만들어진다).
   const activeKey = activeText?.key ?? null
   const letters = Array.from(activeText?.text ?? '')
@@ -60,7 +67,7 @@ export function StageIntroPanels({ panels, characterName = '', isActive = true, 
       if (document.hidden) { timer = setTimeout(tick, 80); return }
       setTyped(previous => ({ ...previous, [key]: reduced ? length : Math.min((previous[key] ?? 0) + 1, length) }))
     }
-    timer = setTimeout(tick, reduced ? 0 : cursor === 0 ? 120 : 30)
+    timer = setTimeout(tick, reduced ? 0 : cursor === 0 ? 120 : TYPE_MS)
     return () => clearTimeout(timer)
   }, [isActive, paused, activeKey, typing, cursor, letters.length])
   useEffect(() => {
@@ -72,8 +79,9 @@ export function StageIntroPanels({ panels, characterName = '', isActive = true, 
       timer = setTimeout(() => setLoadedPhotos(previous => ({ ...previous, [last.no]: true })), 5000)
       return () => clearTimeout(timer)
     }
+    // 글은 써지는 동안 이미 읽힌다. 다 써진 뒤에는 짧게만 머문다.
     let remaining = last?.type === 'PHOTO' ? 1000
-      : last?.type === 'MONOLOGUE' || last?.type === 'TRANSITION' ? Math.min(3600, Math.max(2000, Array.from(last.text ?? '').length * 40 + 800))
+      : last?.type === 'MONOLOGUE' || last?.type === 'TRANSITION' ? 1400
       : last?.type === 'MESSAGE' || last?.type === 'CHOICE' ? 1000 : 800
     const interval = reduced ? 30 : 50
     // 시각은 타이머 안에서만 읽는다. 첫 틱은 기다린 간격만큼 흐른 것으로 친다.
@@ -131,13 +139,16 @@ export function StageIntroPanels({ panels, characterName = '', isActive = true, 
     follows.current = true
     setSelected(previous => previous[panel.no] ? previous : { ...previous, [panel.no]: id })
   }
-  const messageText = (key: string, text: string) => {
-    const n = typed[key] ?? 0
+  // 상대 메시지는 입력 중 표시(…)로 시작한다. 내 생각·상황 설명은 표시 없이 바로 써진다.
+  // 지나간 패널은 키가 활성이 아니어도 typed 에 끝까지 남아 있어 전문이 보인다.
+  const typedText = (key: string, text: string, dots: boolean) => {
+    const n = typed[key] ?? (interactive ? 0 : Infinity)
     const characters = Array.from(text)
     return <><span className="intro-panels__sr-text">{text}</span><span aria-hidden="true" data-typed-message={key} data-complete={n >= characters.length}>
-      {n === 0 && characters.length ? <span className="intro-panels__typing"><i/><i/><i/></span> : characters.slice(0, n).join('')}
+      {n === 0 && characters.length && dots ? <span className="intro-panels__typing"><i/><i/><i/></span> : characters.slice(0, n).join('')}
     </span></>
   }
+  const messageText = (key: string, text: string) => typedText(key, text, true)
   const photoCount = known.filter(p => p.type === 'PHOTO').length
   return <div className={`intro-story ${interactive ? 'intro-story--interactive' : ''}`}>
     {interactive && <div className="intro-story__status"><span>{known.some(p => p.type === 'MESSAGE') ? t('storyIntro.contact') : t('storyIntro.perspective')}</span><button aria-label={t(paused ? 'storyIntro.resume' : 'storyIntro.pause')} onClick={() => setPaused(v => !v)}>{paused ? '▷' : 'Ⅱ'}</button></div>}
@@ -151,11 +162,11 @@ export function StageIntroPanels({ panels, characterName = '', isActive = true, 
           if (panel.type === 'MESSAGE') return <div className="intro-panels__message" key={panel.no}><span>{characterName}</span><p>{messageText(`message-${panel.no}`, panel.text ?? '')}</p></div>
           if (panel.type === 'CHOICE') {
             const answer = panel.choices?.find(c => c.id === selected[panel.no])
-            return <div className="intro-panels__choice" key={panel.no}>{answer ? <><p className="intro-panels__reply">{answer.text}</p><div className={answer.response_type === 'MONOLOGUE' ? 'intro-panels__thought' : 'intro-panels__message'}><span>{answer.response_type === 'MONOLOGUE' ? t('storyIntro.thought') : characterName}</span><p>{answer.response_type === 'MONOLOGUE' ? answer.response : messageText(`response-${panel.no}`, answer.response)}</p></div></> : <><span>{panel.text}</span>{panel.choices?.map(c => <button key={c.id} disabled={paused} onClick={() => choose(panel, c.id)}>{c.text}<span>↑</span></button>)}</>}</div>
+            return <div className="intro-panels__choice" key={panel.no}>{answer ? <><p className="intro-panels__reply">{answer.text}</p><div className={answer.response_type === 'MONOLOGUE' ? 'intro-panels__thought' : 'intro-panels__message'}><span>{answer.response_type === 'MONOLOGUE' ? t('storyIntro.thought') : characterName}</span><p>{answer.response_type === 'MONOLOGUE' ? typedText(`response-${panel.no}`, answer.response, false) : messageText(`response-${panel.no}`, answer.response)}</p></div></> : <><span>{panel.text}</span>{panel.choices?.map(c => <button key={c.id} disabled={paused} onClick={() => choose(panel, c.id)}>{c.text}<span>↑</span></button>)}</>}</div>
           }
           if (panel.type === 'ARRIVAL') return <div className="intro-panels__destination" key={panel.no}><span>{panel.label}</span><p>{t('storyIntro.together')}</p></div>
-          if (panel.type === 'TRANSITION') return <div className="intro-panels__narrative" key={panel.no}><span>{t('storyIntro.sceneContext')}</span><p>{panel.text}</p></div>
-          return <div className={interactive ? 'intro-panels__thought' : 'intro-panels__mono'} key={panel.no}><span className="intro-panels__mono-tail">{t('storyIntro.innerMonologue')}</span><p className={interactive ? '' : 'intro-panels__mono-bubble'}>{panel.text}</p></div>
+          if (panel.type === 'TRANSITION') return <div className="intro-panels__narrative" key={panel.no}><span>{t('storyIntro.sceneContext')}</span><p>{typedText(`context-${panel.no}`, panel.text ?? '', false)}</p></div>
+          return <div className={interactive ? 'intro-panels__thought' : 'intro-panels__mono'} key={panel.no}><span className="intro-panels__mono-tail">{t('storyIntro.innerMonologue')}</span><p className={interactive ? '' : 'intro-panels__mono-bubble'}>{interactive ? typedText(`thought-${panel.no}`, panel.text ?? '', false) : panel.text}</p></div>
         })}
         {!ready && interactive && <div className="intro-panels__waiting">{paused ? t('storyIntro.paused') : !typing && available.length === count ? t('storyIntro.choose') : ''}</div>}
         <div ref={end} className="intro-panels__end" aria-hidden="true"/>
