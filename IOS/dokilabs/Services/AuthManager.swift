@@ -149,7 +149,9 @@ final class AuthManager {
 
         do {
             let session = try await AuthAPI.exchangeAppleIDToken(idToken)
-            await GuestSession.saveMemberSession(session)
+            guard await GuestSession.saveMemberSession(session) else {
+                throw AuthAPIError.server(message: "로그인 정보를 저장하지 못했습니다. 앱을 다시 설치하거나 서명 설정을 확인해 주세요.")
+            }
             currentMember = session.member
             isNewUser = session.isNewUser
             isAuthenticated = true
@@ -197,7 +199,9 @@ final class AuthManager {
             let idToken = try await GoogleAuthService.signIn(presenting: presenter)
             AuthLog.info("Google sign-in: SDK returned token | \(AuthLog.tokenFingerprint(idToken))")
             let session = try await AuthAPI.exchangeGoogleIDToken(idToken)
-            await GuestSession.saveMemberSession(session)
+            guard await GuestSession.saveMemberSession(session) else {
+                throw AuthAPIError.server(message: "로그인 정보를 저장하지 못했습니다. 앱을 다시 설치하거나 서명 설정을 확인해 주세요.")
+            }
             currentMember = session.member
             isNewUser = session.isNewUser
             isAuthenticated = true
@@ -236,7 +240,9 @@ final class AuthManager {
             let accessToken = try await KakaoAuthService.signIn()
             AuthLog.info("Kakao sign-in: SDK returned token | \(AuthLog.tokenFingerprint(accessToken))")
             let session = try await AuthAPI.exchangeKakaoToken(accessToken)
-            await GuestSession.saveMemberSession(session)
+            guard await GuestSession.saveMemberSession(session) else {
+                throw AuthAPIError.server(message: "로그인 정보를 저장하지 못했습니다. 앱을 다시 설치하거나 서명 설정을 확인해 주세요.")
+            }
             currentMember = session.member
             isNewUser = session.isNewUser
             isAuthenticated = true

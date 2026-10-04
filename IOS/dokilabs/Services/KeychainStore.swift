@@ -19,7 +19,10 @@ enum KeychainStore {
         attributes[kSecValueData as String] = data
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
 
-        SecItemAdd(attributes as CFDictionary, nil)
+        let status = SecItemAdd(attributes as CFDictionary, nil)
+        if status != errSecSuccess {
+            AuthLog.error("Keychain save failed | account=\(account) status=\(status)")
+        }
     }
 
     static func load(account: String) -> String? {

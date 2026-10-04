@@ -16,11 +16,12 @@ struct SettingsView: View {
     let onOpenAppSettings: () -> Void
 
     /// 서버 잔액. 목데이터를 쓰면 실제와 달라 결제·통화 비용 판단이 틀어진다.
-    @State private var creditBalance = 0
+    @State private var creditBalance: Int?
     @State private var me: MemberMe?
-    /// 본인인증 상태. nil 은 아직 모름 — 모르는 동안은 카드를 그리지 않는다.
-    /// 인증한 사람에게 "하세요"가 잠깐이라도 비치면 안 된다.
+    /// 서버 응답이 없어도 본인인증 진입점은 MY 화면에 남겨 둔다.
+    /// 확인 전에는 인증을 요구하거나 완료됐다고 단정하지 않는다.
     @State private var identity: IdentityAPI.Status?
+    @State private var identityLoadFailed = false
     @State private var showRecharge = false
     @State private var showPaymentHistory = false
     /// 고객문의. 설정 상세의 「고객센터」와 같은 화면을 연다 — 두 자리가 같은 일을
@@ -31,6 +32,8 @@ struct SettingsView: View {
     /// 좋아요한 것들. 목데이터가 아니라 서버에서 받는다.
     @State private var likedShorts: [LikedShort] = []
     @State private var likedGallery: [LikedGalleryMedia] = []
+    @State private var hasLoadedInterested = false
+    @State private var hasLoadedLikes = false
     /// 전체보기 — 좋아요한 것만 이어서 훑는 화면.
     @State private var shortsViewerIndex: Int?
     @State private var galleryViewerIndex: Int?
@@ -39,6 +42,7 @@ struct SettingsView: View {
     @ObservedObject private var morningCalls = MorningCallStore.shared
 
     private func loadLikes() async {
+        defer { hasLoadedLikes = true }
         async let shorts = try? LikesAPI.shorts()
         async let gallery = try? LikesAPI.gallery()
         likedShorts = (await shorts) ?? []
@@ -46,7 +50,13 @@ struct SettingsView: View {
     }
 
     private func loadIdentity() async {
-        identity = try? await IdentityAPI.me()
+        do {
+            identity = try await IdentityAPI.me()
+            identityLoadFailed = false
+        } catch {
+            identityLoadFailed = true
+            AppTrace.record(error, context: "본인인증 상태")
+        }
     }
 
     private func loadMe() async {
@@ -61,6 +71,7 @@ struct SettingsView: View {
     }
 
     private func loadInterested() async {
+        defer { hasLoadedInterested = true }
         let loaded = await InterestedCharacter.loadAll()
         interestedCharacters = loaded
         // 여자친구에서 내려온 캐릭터의 구독은 여기서 걷어낸다.
@@ -144,9 +155,17 @@ struct SettingsView: View {
                 }
                 morningCallSection
                 girlfriendSection
-                interestedCharactersSection
-                likedShortsSection
-                likedGallerySection
+                if !hasLoadedInterested || !hasLoadedLikes {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 30)
+                } else if interestedCharacters.isEmpty && likedShorts.isEmpty && likedGallery.isEmpty {
+                    discoveryEmptyState
+                } else {
+                    interestedCharactersSection
+                    likedShortsSection
+                    likedGallerySection
+                }
                 menuSection
             }
             .padding(.horizontal, 20)
@@ -192,7 +211,7 @@ struct SettingsView: View {
 
             Spacer(minLength: 8)
 
-            if AppConfig.paymentsEnabled { creditChip }
+            creditChip
 
             Button(action: onOpenAppSettings) {
                 Image(systemName: "gearshape")
@@ -212,14 +231,13 @@ struct SettingsView: View {
         Button {
             // 충전(=판매)이 없는 동안에는 열지 않는다. 잔액 표시는 그대로 둔다 —
             // 크레딧은 출석으로도 쌓이므로 잔액 자체는 지금도 의미가 있다.
-            guard AppConfig.paymentsEnabled else { return }
             showRecharge = true
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "bolt.fill")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Color.orange)
-                Text(creditBalance.formatted())
+                Text(creditBalance?.formatted() ?? "—")
                     .font(.app(13, weight: .bold))
                     .foregroundStyle(AppTheme.primaryText)
             }
@@ -229,6 +247,7 @@ struct SettingsView: View {
             .overlay { Capsule().stroke(AppTheme.border, lineWidth: 1) }
         }
         .buttonStyle(.plain)
+        .disabled(!AppConfig.paymentsEnabled)
     }
 
     // MARK: - 멤버십 배너
@@ -284,6 +303,30 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
             }
+        } else {
+            Button {
+                Task { await loadIdentity() }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "checkmark.shield")
+                        .font(.system(size: 20, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("본인인증")
+                            .font(.app(15, weight: .bold))
+                        Text(identityLoadFailed ? "상태를 확인하지 못했어요 · 다시 시도" : "상태 확인 중…")
+                            .font(.app(12))
+                    }
+                    Spacer()
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 14, weight: .semibold))
+                }
+                .foregroundStyle(AppTheme.primaryText)
+                .padding(16)
+                .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 18))
+                .overlay { RoundedRectangle(cornerRadius: 18).stroke(AppTheme.border, lineWidth: 1) }
+            }
+            .buttonStyle(.plain)
+            .disabled(!identityLoadFailed)
         }
     }
 
@@ -393,22 +436,23 @@ struct SettingsView: View {
 
     /// 아직 아무도 신청 안 했을 때. 요약 줄로는 상품이 뭔지 안 드러나므로 홍보를 겸한다.
     private var morningCallTeaser: some View {
-        HStack(spacing: 14) {
+        let isLocked = girlfriends.isEmpty
+        return HStack(spacing: 14) {
             Image(systemName: "sunrise.fill")
                 .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(isLocked ? MorningCall.tint : .white)
                 .frame(width: 44, height: 44)
-                .background(.white.opacity(0.2), in: Circle())
+                .background(isLocked ? MorningCall.tint.opacity(0.12) : .white.opacity(0.2), in: Circle())
 
             VStack(alignment: .leading, spacing: 3) {
                 Text("아침마다 여자친구가 깨워줘요")
                     .font(.app(15, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(isLocked ? AppTheme.primaryText : .white)
                 Text(girlfriends.isEmpty
                      ? "여자친구가 되면 신청할 수 있어요"
                      : "캐릭터마다 따로 신청해요")
                     .font(.app(12))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(isLocked ? AppTheme.secondaryText : .white.opacity(0.85))
                     .lineLimit(1)
             }
 
@@ -416,14 +460,22 @@ struct SettingsView: View {
 
             Text(AppConfig.paymentsEnabled ? MorningCall.priceLabel : "모닝콜")
                 .font(.app(13, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(isLocked ? MorningCall.tint : .white)
                 .padding(.horizontal, 12)
                 .frame(height: 32)
-                .background(.white.opacity(0.22), in: Capsule())
+                .background(isLocked ? MorningCall.tint.opacity(0.1) : .white.opacity(0.22), in: Capsule())
         }
         .padding(16)
-        .background(MorningCall.gradient, in: RoundedRectangle(cornerRadius: 18))
-        .shadow(color: MorningCall.tint.opacity(0.3), radius: 12, y: 5)
+        .background(
+            isLocked ? AnyShapeStyle(AppTheme.surface) : AnyShapeStyle(MorningCall.gradient),
+            in: RoundedRectangle(cornerRadius: 18)
+        )
+        .overlay {
+            if isLocked {
+                RoundedRectangle(cornerRadius: 18).stroke(AppTheme.border, lineWidth: 1)
+            }
+        }
+        .shadow(color: isLocked ? .clear : MorningCall.tint.opacity(0.3), radius: 12, y: 5)
     }
 
     private var activeMorningCalls: Int {
@@ -444,6 +496,44 @@ struct SettingsView: View {
     }
 
     // MARK: - 관심있는 캐릭터
+
+    private var discoveryEmptyState: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Image(systemName: "heart.text.square")
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(AppTheme.romancePinkAction)
+                .padding(.bottom, 2)
+
+            Text("아직 모아둔 콘텐츠가 없어요")
+                .font(.app(16, weight: .bold))
+                .foregroundStyle(AppTheme.primaryText)
+            Text("마음에 드는 캐릭터와 숏츠를 여기에서 다시 볼 수 있어요.")
+                .font(.app(13))
+                .foregroundStyle(AppTheme.secondaryText)
+
+            HStack(spacing: 10) {
+                Button("캐릭터 둘러보기", action: onExplore)
+                    .font(.app(13, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 42)
+                    .background(AppTheme.romancePinkAction, in: Capsule())
+                Button("숏츠 보기", action: onViewAllShorts)
+                    .font(.app(13, weight: .semibold))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 42)
+                    .background(AppTheme.surface, in: Capsule())
+                    .overlay { Capsule().stroke(AppTheme.border, lineWidth: 1) }
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 8)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 18))
+        .overlay { RoundedRectangle(cornerRadius: 18).stroke(AppTheme.border, lineWidth: 1) }
+    }
 
     /// 한 번이라도 대화한 캐릭터 + 좋아요만 눌러둔 캐릭터를 함께 담는다.
     /// 둘을 나누면 사용자 입장에서 구분할 이유가 없어 하나로 묶었다.
@@ -671,7 +761,7 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
             }
 
-            Text("보유 \(creditBalance.formatted()) 크레딧")
+            Text("보유 \(creditBalance?.formatted() ?? "—") 크레딧")
                 .font(.app(13))
                 .foregroundStyle(AppTheme.secondaryText)
 
@@ -794,7 +884,7 @@ struct SettingsView: View {
 
     private func creditPackageCard(_ package: CreditPackage) -> some View {
         Button {
-            creditBalance += package.credits
+            creditBalance = (creditBalance ?? 0) + package.credits
         } label: {
             ZStack(alignment: .topTrailing) {
                 VStack(spacing: 6) {

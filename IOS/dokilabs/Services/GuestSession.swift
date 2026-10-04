@@ -25,19 +25,22 @@ final class GuestSession {
     /// 회원 로그인을 게스트 발급과 같은 MainActor 직렬 구간에서 처리한다.
     /// 로그인 전에 시작된 게스트 요청이 아직 네트워크를 기다리는 중이라면 취소하고,
     /// 그 뒤 회원 세션을 저장해 늦은 게스트 응답이 회원 토큰 뒤에 올 수 없게 한다.
-    static func saveMemberSession(_ session: GoogleAuthResponse) async {
+    static func saveMemberSession(_ session: GoogleAuthResponse) async -> Bool {
         await shared.saveMemberSession(session)
     }
 
-    private func saveMemberSession(_ session: GoogleAuthResponse) {
+    private func saveMemberSession(_ session: GoogleAuthResponse) -> Bool {
         issueGeneration &+= 1
         issuing?.cancel()
         issuing = nil
-        TokenStore.save(session: session)
+        return TokenStore.save(session: session)
     }
 
     private func run(force: Bool, replacing observedToken: String?) async {
         if !force, let token = TokenStore.accessToken, !token.isEmpty { return }
+        // 로그인 회원의 토큰이 사라졌다고 새 게스트를 발급하면 화면과 계정이
+        // 조용히 바뀐다. 게스트 발급은 명시적으로 게스트로 들어온 경우에만 한다.
+        if !force, !TokenStore.isGuest { return }
         if force, TokenStore.accessToken != observedToken {
             AuthLog.info("session refresh skipped — request used an older token")
             return
@@ -64,15 +67,33 @@ final class GuestSession {
             // **예전에는 여기서 무조건 새 게스트를 받아 저장했다.** 로그인한 회원의
             // 액세스 토큰이 만료(7일)돼 401 이 나면, 회원 세션이 통째로 게스트로
             // 바뀌었다 — 로그인이 며칠마다 풀리고 관계 단계·동의까지 초기화되던 원인.
-            if force, await Self.rotateSession() { return }
+            if force {
+                do {
+                    if try await Self.rotateSession(replacing: observedToken) { return }
+                } catch AuthAPIError.sessionRejected {
+                    if TokenStore.accessToken != observedToken { return }
+                    if !TokenStore.isGuest, TokenStore.member != nil {
+                        Self.expireMemberSession()
+                        return
+                    }
+                } catch {
+                    // 네트워크 오류나 서버 장애는 세션 만료의 증거가 아니다.
+                    // 회원 토큰을 지우지 않고 다음 요청에서 다시 갱신한다.
+                    AuthLog.error("session rotation unavailable | \(error.localizedDescription)")
+                    if !TokenStore.isGuest { return }
+                }
+            }
+
+            if TokenStore.accessToken != observedToken { return }
 
             // 회원 세션은 게스트 발급으로 대체하지 않는다. 리프레시까지 실패했으면
             // 세션이 정말 끝난 것이므로 지워서 다음 실행에서 로그인 화면으로 보낸다.
             if force, !TokenStore.isGuest, TokenStore.member != nil {
-                AuthLog.warning("member session expired beyond refresh — clearing for re-login")
-                TokenStore.clear()
+                Self.expireMemberSession()
                 return
             }
+
+            if !TokenStore.isGuest { return }
 
             do {
                 let session = try await AuthAPI.signInAsGuest()
@@ -102,16 +123,26 @@ final class GuestSession {
     }
 
     /// 리프레시 토큰으로 세션을 회전시킨다. 성공하면 true — 회원이든 게스트든 그대로 이어진다.
-    private static func rotateSession() async -> Bool {
+    private static func rotateSession(replacing observedToken: String?) async throws -> Bool {
         guard let refresh = TokenStore.refreshToken, !refresh.isEmpty else { return false }
-        do {
-            let session = try await AuthAPI.refreshSession(refreshToken: refresh)
-            TokenStore.save(session: session, asGuest: TokenStore.isGuest)
-            AuthLog.info("session rotated | memberId=\(session.member.id)")
+        let session = try await AuthAPI.refreshSession(refreshToken: refresh)
+        // 네트워크를 기다리는 동안 다른 로그인에 성공했으면 오래된 갱신 응답을 버린다.
+        if TokenStore.accessToken != observedToken {
+            AuthLog.info("stale session rotation discarded after sign-in")
             return true
-        } catch {
-            AuthLog.error("session rotation failed | \(error.localizedDescription)")
-            return false
         }
+        TokenStore.save(session: session, asGuest: TokenStore.isGuest)
+        AuthLog.info("session rotated | memberId=\(session.member.id)")
+        return true
     }
+
+    private static func expireMemberSession() {
+        AuthLog.warning("member session expired — requesting re-login")
+        TokenStore.clear()
+        NotificationCenter.default.post(name: .memberSessionExpired, object: nil)
+    }
+}
+
+extension Notification.Name {
+    static let memberSessionExpired = Notification.Name("dokilabs.memberSessionExpired")
 }

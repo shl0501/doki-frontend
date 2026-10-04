@@ -143,7 +143,7 @@ struct ShortsView: View {
                         // 첫 프레임을 뽑으려 했는데, png 를 영상으로 열 수는 없으니 언제나
                         // 실패해서 색 배경만 남았다.
                         CachedAsyncImage(url: photo) { image in
-                            image.resizable().scaledToFit()
+                            image.resizable().scaledToFill()
                         } placeholder: {
                             Color.white.opacity(0.06)
                         }
@@ -154,8 +154,8 @@ struct ShortsView: View {
                             remoteURL: item.thumbnailURL == nil ? item.videoURL : nil,
                             thumbnailURL: item.thumbnailURL,
                             hue: item.hue,
-                            contentMode: .fit,
-                            usesBlackBackground: true
+                            contentMode: .fill,
+                            usesBlackBackground: false
                         )
                     }
                 }
@@ -561,24 +561,30 @@ struct ShortsPlayerView: View {
     }
 
     private var topBar: some View {
-        ZStack {
-            HStack {
-                if let onBack {
-                    Button(action: onBack) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 38, height: 38)
-                            .background(.black.opacity(0.35), in: Circle())
-                            .overlay { Circle().stroke(.white.opacity(0.2), lineWidth: 1) }
-                    }
-                    .buttonStyle(.plain)
+        HStack {
+            if let onBack {
+                Button(action: onBack) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(.black.opacity(0.55), in: Circle())
+                        .overlay { Circle().stroke(.white.opacity(0.22), lineWidth: 1) }
                 }
-                Spacer()
+                .buttonStyle(.plain)
+                .accessibilityLabel("닫기")
             }
+            Spacer()
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 64)
+        .padding(.horizontal, 16)
+        .padding(.top, playerSafeTopInset + 8)
+    }
+
+    /// 전체 화면 플레이어의 닫기 버튼을 기기별 상태 표시 영역 아래에 둔다.
+    private var playerSafeTopInset: CGFloat {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.top }
+            .first ?? 0
     }
 
     /// 화면을 먼저 바꾸고 서버에 보낸다. 실패하면 되돌린다.
@@ -704,7 +710,7 @@ private struct ShortPageView: View {
                 .background(Color.black)
                 .aspectRatio(Self.playerAspectRatio, contentMode: .fit)
                 .padding(.top, safeTopInset)
-                .padding(.bottom, safeBottomInset + bottomReserve)
+                .padding(.bottom, safeBottomInset)
                 .clipped()
                 .overlay {
                     LinearGradient(
@@ -737,7 +743,7 @@ private struct ShortPageView: View {
                 // 안전영역만큼 비워 둔다. 그 자리는 검은 배경(ZStack 의 Color.black)이
                 // 채우므로, 영상이 상태바·홈 인디케이터 밑으로 들어가지 않는다.
                 .padding(.top, safeTopInset)
-                .padding(.bottom, safeBottomInset + bottomReserve)
+                .padding(.bottom, safeBottomInset)
                 .clipped()
                 .overlay {
                     LinearGradient(
@@ -762,7 +768,7 @@ private struct ShortPageView: View {
                 .background(Color.black)
                 .aspectRatio(Self.playerAspectRatio, contentMode: .fit)
                 .padding(.top, safeTopInset)
-                .padding(.bottom, safeBottomInset + bottomReserve)
+                .padding(.bottom, safeBottomInset)
                 .clipped()
                 .overlay {
                     LinearGradient(
@@ -782,7 +788,7 @@ private struct ShortPageView: View {
                 )
                 .aspectRatio(Self.playerAspectRatio, contentMode: .fit)
                 .padding(.top, safeTopInset)
-                .padding(.bottom, safeBottomInset + bottomReserve)
+                .padding(.bottom, safeBottomInset)
                 .overlay {
                     LinearGradient(
                         colors: [.clear, .clear, .black.opacity(0.55)],
@@ -809,7 +815,7 @@ private struct ShortPageView: View {
                 }
 
 
-            // 하단바가 있던 자리 바로 위에 재생바를 두고, 그 위에 프로필을 얹는다.
+            // 홈 인디케이터 위에 재생바를 두고, 그 위에 프로필을 얹는다.
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                     .allowsHitTesting(false)
@@ -841,20 +847,12 @@ private struct ShortPageView: View {
         }
     }
 
-    /// 영상 아래에 비워 두는 자리.
-    ///
-    /// 쇼츠 재생기에는 하단바가 없지만, 하단바가 있던 만큼을 남겨 둔다. 그래야 영상과
-    /// 오버레이가 화면 맨 끝까지 내려가지 않고 다른 화면과 같은 눈높이에 선다.
-    /// **비율과 무관하게 항상 같은 자리**다 — 편마다 재생바 높이가 달라지면 넘길 때마다
-    /// 손가락이 쫓아다녀야 한다.
-    private var bottomReserve: CGFloat { CustomBottomBar.overlayHeight }
-
     /// 오버레이(프로필·좋아요·재생바)를 띄울 높이.
     ///
     /// 영상 밑변을 따라가게 하면 편마다(세로·가로·정사각) 재생바 높이가 달라져서, 빠르게
     /// 넘기며 보는 화면에서 손가락이 매번 새 자리를 찾아야 한다. 자리는 고정이 낫다.
     private var overlayBottomInset: CGFloat {
-        safeBottomInset + bottomReserve + 12
+        safeBottomInset + 12
     }
 
     private var bottomControls: some View {

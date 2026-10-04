@@ -323,19 +323,14 @@ struct CustomBottomBar: View {
 
     /// 사진 위에 띄워 쓸 때 콘텐츠가 비워 둬야 하는 높이. 바 높이(48) + 숨 쉴 틈.
     static let overlayHeight: CGFloat = 50
-    /// 바 자체의 높이. 아이콘 한 줄이 전부다.
+    /// 바 자체의 높이. 아이콘과 짧은 라벨을 48pt 안에 둔다.
     private static let barHeight: CGFloat = 48
     let onSelect: (NavTab) -> Void
     /// 사진 위에 띄울 때는 불투명한 판을 깔지 않는다 — 전면 사진이 그만큼 잘려 보인다.
     /// 대신 아래에서 올라오는 옅은 어둠만 깔아 흰 아이콘이 어떤 장면 위에서도 읽히게 한다.
     var floating: Bool = false
 
-    /*
-     * 납작한 한 줄짜리 바다. 예전에는 둥근 카드 안에 아이콘 + 글자 + 색 알약이 있어 82pt 를
-     * 차지했다. 탭이 넷뿐이고 아이콘만으로 뜻이 읽혀서 글자를 걷고, 지금 있는 자리는
-     * 색 대신 **채운 아이콘**으로 말한다(안 고른 탭은 선 아이콘). 화면 아래가 조용해지고
-     * 콘텐츠가 34pt 더 보인다.
-     */
+    /// 기존의 낮은 바 높이는 유지한다. 아이콘과 작은 라벨로 탭의 뜻을 함께 보여 준다.
     var body: some View {
         if isVisible {
             HStack(spacing: 0) {
@@ -344,11 +339,18 @@ struct CustomBottomBar: View {
                     Button {
                         onSelect(tab)
                     } label: {
-                        Image(systemName: Self.symbol(for: tab, active: active))
-                            .font(.system(size: 23, weight: active ? .semibold : .regular))
-                            .foregroundStyle(tint(active: active))
-                            .frame(maxWidth: .infinity, minHeight: Self.barHeight, maxHeight: Self.barHeight)
-                            .contentShape(Rectangle())
+                        VStack(spacing: 1) {
+                            Image(systemName: Self.symbol(for: tab, active: active))
+                                .font(.system(size: 20, weight: active ? .semibold : .regular))
+                                .frame(height: 23)
+                            Text(LocalizedStringKey(tab.title))
+                                .font(.app(11, weight: active ? .semibold : .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .foregroundStyle(tint(active: active))
+                        .frame(maxWidth: .infinity, minHeight: Self.barHeight, maxHeight: Self.barHeight)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(SpringPressButtonStyle(pressedScale: 0.9))
                     .accessibilityLabel(Text(LocalizedStringKey(tab.title)))
@@ -376,12 +378,13 @@ struct CustomBottomBar: View {
                     Rectangle().fill(AppTheme.border).frame(height: 0.5)
                 }
             }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
     private func tint(active: Bool) -> Color {
-        if floating { return .white.opacity(active ? 1 : 0.62) }
-        return active ? AppTheme.primaryText : AppTheme.secondaryText
+        if active { return AppTheme.romancePinkAction }
+        return floating ? .white.opacity(0.72) : AppTheme.secondaryText
     }
 
     /// 고른 탭은 채운 아이콘, 나머지는 선 아이콘. `NavTab.icon` 은 탭마다 채움 여부가

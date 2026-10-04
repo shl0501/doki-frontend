@@ -201,10 +201,10 @@ struct ProfileView: View {
         VStack(spacing: 6) {
             Image(systemName: icon)
                 .font(.system(size: 26))
-                .foregroundStyle(.white.opacity(0.3))
+                .foregroundStyle(.white.opacity(0.65))
             Text(text)
-                .font(.app(12))
-                .foregroundStyle(.white.opacity(0.5))
+                .font(.app(13, weight: .medium))
+                .foregroundStyle(.white.opacity(0.85))
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 32)
@@ -341,10 +341,17 @@ struct ProfileView: View {
 
                     if callEnabled {
                         HStack(spacing: 4) {
-                            Image(systemName: "diamond.fill")
-                                .font(.system(size: 10, weight: .bold))
-                            Text("\(Self.callCreditCost)")
-                                .font(.app(13, weight: .bold))
+                            if Self.callCreditCost > 0 {
+                                Image(systemName: "diamond.fill")
+                                    .font(.system(size: 10, weight: .bold))
+                                Text("\(Self.callCreditCost)")
+                                    .font(.app(12, weight: .bold))
+                                Text("크레딧")
+                                    .font(.app(12, weight: .bold))
+                            } else {
+                                Text("무료")
+                                    .font(.app(12, weight: .bold))
+                            }
                         }
                         .foregroundStyle(.white.opacity(0.92))
                         .padding(.horizontal, 9)
@@ -362,7 +369,7 @@ struct ProfileView: View {
                     // 초록은 이 앱에서 '기능으로서의 통화' 색이다. 여기서 거는 건
                     // 관계를 한 칸 올리려는 시도라, 탐색 카드와 같은 장미빛을 쓴다.
                     if callEnabled {
-                        Capsule().fill(AppTheme.romancePink)
+                        Capsule().fill(AppTheme.romancePinkAction)
                     } else {
                         Capsule().fill(.white.opacity(0.08))
                     }
@@ -680,12 +687,12 @@ struct ProfileView: View {
             if girlfriendOnlyTiles.isEmpty {
                 Text("통화로 관계를 올려보세요")
                     .font(.app(12))
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(.white.opacity(0.68))
             } else {
                 // 몇 개가 기다리는지 알려 준다. 빈 자물쇠보다 훨씬 당긴다.
                 Text("\(girlfriendOnlyTiles.count)개가 기다리고 있어요")
                     .font(.app(12))
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(.white.opacity(0.68))
             }
         }
         .frame(maxWidth: .infinity)
@@ -897,7 +904,7 @@ private struct ProfileFlipCard: View {
     @State private var angle: Double = 0   // 0 = 사진 면, 180 = 소개 면
 
     private let cardWidth: CGFloat = 345
-    private let cardHeight: CGFloat = 560
+    private let cardHeight: CGFloat = 500
 
     var body: some View {
         ZStack {

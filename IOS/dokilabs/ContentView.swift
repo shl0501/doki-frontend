@@ -103,6 +103,7 @@ struct ContentView: View {
             }
         }
         .background(AppTheme.background)
+        .animation(.easeInOut(duration: 0.2), value: showsBottomBar)
         // 관계 단계는 화면마다 흩어져 쓰이는데(잠금·뱃지·고백 버튼) 목록을 부르지 않는
         // 화면에서 먼저 열릴 수 있다. 켤 때 한 번 채워 둔다.
         .task { await RelationshipStage.refresh() }

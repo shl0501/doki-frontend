@@ -80,6 +80,11 @@ enum TokenStore {
         }
         member = session.member
         isNewUser = session.isNewUser
+        guard accessToken == session.accessToken, member?.id == session.member.id else {
+            AuthLog.error("session could not be persisted in Keychain")
+            clear()
+            return false
+        }
         if switched {
             Task { @MainActor in RelationshipStage.clear() }
         }

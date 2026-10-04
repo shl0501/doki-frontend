@@ -171,6 +171,7 @@
 "넣기" = "Insert";
 "통화로 관계 쌓으러 가기" = "Build your relationship through a call";
 "크레딧" = "Credits";
+"무료" = "Free";
 "dokilabs 문의" = "dokilabs support request";
 "통화 중에 목소리가 안 들려요" = "I can't hear the voice during a call";
 "무음 모드거나 볼륨이 내려가 있는 경우가 가장 많아요. 옆면 볼륨 버튼을 올려 보세요.\n\n그래도 안 들리면 통화를 나갔다 다시 들어와 주세요. 연결이 끊기면 자막만 나오는 상태가 될 수 있어요." = "First, check whether your device is muted or the volume is low. Try raising the volume with the side buttons.\n\nIf you still can't hear anything, leave the call and join again. If the connection drops, only captions may appear.";
@@ -290,6 +291,24 @@
 "크레딧 결제와 성인 콘텐츠 이용에 필요해요" = "Required for credit purchases and adult content";
 "본인인증 완료 · 성인 확인됨" = "Identity verified · Adult confirmed";
 "본인인증 완료" = "Identity verified";
+"본인인증" = "Identity verification";
+"상태를 확인하지 못했어요 · 다시 시도" = "Couldn't check status · Try again";
+"상태 확인 중…" = "Checking status…";
+"도전 중인 상대 %d명" = "%d people in progress";
+"이어보기" = "Continue";
+"아직 모아둔 콘텐츠가 없어요" = "Nothing saved yet";
+"마음에 드는 캐릭터와 숏츠를 여기에서 다시 볼 수 있어요." = "Characters and shorts you like will appear here.";
+"숏츠 보기" = "View shorts";
+"전체" = "All";
+"도전 중" = "In progress";
+"이름으로 찾기" = "Search by name";
+"검색어 지우기" = "Clear search";
+"이 관계에 해당하는 상대가 없어요" = "No contacts in this group";
+"아직 통화한 캐릭터가 없어요" = "No calls yet";
+"영상통화와 채팅을 시작해보세요" = "Start a video call or chat";
+"채팅: %@" = "Chat with %@";
+"영상통화: %@" = "Video call %@";
+"통화 도전: %@" = "Call %@";
 
 /* Interactive stage story */
 "약속 전 연락" = "Before we meet";

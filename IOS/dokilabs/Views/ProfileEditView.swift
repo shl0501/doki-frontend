@@ -54,7 +54,7 @@ struct ProfileEditView: View {
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 44)
                                         .background(
-                                            gender == option.id ? AppTheme.accentBlue : AppTheme.surface,
+                                            gender == option.id ? AppTheme.romancePinkAction : AppTheme.surface,
                                             in: Capsule()
                                         )
                                         .overlay {
@@ -83,7 +83,7 @@ struct ProfileEditView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("저장") { Task { await submit() } }
                         .font(.app(14, weight: .bold))
-                        .foregroundStyle(canSubmit ? AppTheme.accentBlue : AppTheme.secondaryText)
+                        .foregroundStyle(canSubmit ? AppTheme.romancePinkAction : AppTheme.secondaryText)
                         .disabled(!canSubmit)
                 }
             }

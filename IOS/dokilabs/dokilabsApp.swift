@@ -121,6 +121,10 @@ private struct AppRootView: View {
         .onChange(of: authManager.isAuthenticated) { _, isAuthenticated in
             if isAuthenticated { Task { await LocaleStore.syncWithServer() } }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .memberSessionExpired)) { _ in
+            // 저장소에서 세션이 만료됐는데 MY 만 이전 회원으로 남아 있는 상태를 막는다.
+            authManager.signOut()
+        }
         .task {
             #if DEBUG
             guard debugScreen == nil else { return }

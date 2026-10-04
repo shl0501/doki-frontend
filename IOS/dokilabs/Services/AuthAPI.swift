@@ -48,6 +48,7 @@ struct GoogleAuthResponse: Decodable {
 enum AuthAPIError: LocalizedError {
     case invalidResponse
     case server(message: String)
+    case sessionRejected
 
     var errorDescription: String? {
         switch self {
@@ -55,6 +56,8 @@ enum AuthAPIError: LocalizedError {
             return "서버 응답을 처리할 수 없습니다."
         case .server(let message):
             return message
+        case .sessionRejected:
+            return "로그인 세션이 만료됐습니다. 다시 로그인해 주세요."
         }
     }
 }
@@ -101,8 +104,13 @@ enum AuthAPI {
         request.timeoutInterval = 15
 
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse,
-              (200..<300).contains(http.statusCode) else {
+        guard let http = response as? HTTPURLResponse else {
+            throw AuthAPIError.server(message: "세션 갱신에 실패했습니다.")
+        }
+        if http.statusCode == 401 || http.statusCode == 403 {
+            throw AuthAPIError.sessionRejected
+        }
+        guard (200..<300).contains(http.statusCode) else {
             throw AuthAPIError.server(message: "세션 갱신에 실패했습니다.")
         }
         return try JSONDecoder().decode(GoogleAuthResponse.self, from: data)

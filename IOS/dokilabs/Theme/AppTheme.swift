@@ -16,6 +16,8 @@ enum AppTheme {
     static let callVioletDark = Color(red: 0.42, green: 0.32, blue: 0.82) // #6B52D1
     /// 관계를 나타내는 분홍. 여자친구 뱃지와 프로필 버튼이 같이 쓴다.
     static let romancePink = Color(red: 1.0, green: 0.34, blue: 0.54) // #FF578A
+    /// 흰색 작은 글자를 올리는 버튼·말풍선에는 대비가 높은 장미색을 쓴다.
+    static let romancePinkAction = Color(red: 0.851, green: 0.137, blue: 0.392) // #D92364
     /// 기존 이름을 쓰는 화면도 한 프라이머리를 보도록 둔 호환 별칭.
     static let romanceRose = romancePink
     static let romancePinkDark = Color(red: 0.91, green: 0.22, blue: 0.44) // #E83870

@@ -138,7 +138,7 @@ struct SupportView: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 48)
-                    .background(AppTheme.accentBlue, in: RoundedRectangle(cornerRadius: 14))
+                    .background(AppTheme.romancePinkAction, in: RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
         }

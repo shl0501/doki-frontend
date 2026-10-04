@@ -41,25 +41,44 @@ struct ChatListView: View {
     @State private var rows: [ConversationRow] = []
     @State private var isLoading = true
     @State private var loadError: String?
-    /// 여자친구 / 도전 중 — 두 성격이 달라 한 화면에 섞기보다 토글로 나눈다.
-    @State private var tab: RelationTab = .girlfriend
+    @State private var filter: RelationFilter = .all
+    @State private var searchText = ""
 
-    private enum RelationTab: String, CaseIterable {
+    private enum RelationFilter: String, CaseIterable {
+        case all = "전체"
         case girlfriend = "여자친구"
         case challenging = "도전 중"
-
-        var icon: String { self == .girlfriend ? "heart.fill" : "flame.fill" }
     }
 
-    private var recentRows: [ConversationRow] { rows }
-
-    /// 여자친구가 된 상대는 위로 따로 모은다 — 도전 중인 상대와 성격이 다르다.
     private var girlfriendRows: [ConversationRow] {
-        recentRows.filter { RelationshipStage.isGirlfriend(String($0.characterId)) }
+        rows.filter { RelationshipStage.isGirlfriend(String($0.characterId)) }
     }
 
     private var challengingRows: [ConversationRow] {
-        recentRows.filter { !RelationshipStage.isGirlfriend(String($0.characterId)) }
+        rows.filter { !RelationshipStage.isGirlfriend(String($0.characterId)) }
+    }
+
+    private var visibleRows: [ConversationRow] {
+        let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matching = term.isEmpty ? rows : rows.filter {
+            ($0.characterName ?? "").localizedCaseInsensitiveContains(term)
+                || ($0.handle ?? "").localizedCaseInsensitiveContains(term)
+        }
+        switch filter {
+        case .all: return matching
+        case .girlfriend:
+            return matching.filter { RelationshipStage.isGirlfriend(String($0.characterId)) }
+        case .challenging:
+            return matching.filter { !RelationshipStage.isGirlfriend(String($0.characterId)) }
+        }
+    }
+
+    private var visibleGirlfriends: [ConversationRow] {
+        visibleRows.filter { RelationshipStage.isGirlfriend(String($0.characterId)) }
+    }
+
+    private var visibleChallenges: [ConversationRow] {
+        visibleRows.filter { !RelationshipStage.isGirlfriend(String($0.characterId)) }
     }
 
     private func loadConversations() async {
@@ -78,13 +97,36 @@ struct ChatListView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // 타이틀 대신 토글이 이 화면의 머리 역할을 한다.
-            if !rows.isEmpty {
-                relationTabBar
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    .padding(.bottom, 16)
+            VStack(alignment: .leading, spacing: 16) {
+                Text("통화")
+                    .font(.app(28, weight: .bold))
+                    .foregroundStyle(AppTheme.primaryText)
+
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(AppTheme.secondaryText)
+                    TextField("이름으로 찾기", text: $searchText)
+                        .font(.app(15))
+                        .submitLabel(.search)
+                        .textInputAutocapitalization(.never)
+                    if !searchText.isEmpty {
+                        Button { searchText = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(AppTheme.secondaryText)
+                        }
+                        .accessibilityLabel("검색어 지우기")
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 46)
+                .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+                .overlay { RoundedRectangle(cornerRadius: 14).stroke(AppTheme.border) }
+
+                if !rows.isEmpty { filterBar }
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, 14)
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -94,220 +136,120 @@ struct ChatListView: View {
                             .padding(.vertical, 40)
                     } else if rows.isEmpty {
                         emptyState
-                    }
-
-                    if !rows.isEmpty {
-                        switch tab {
-                        case .girlfriend:
-                            if girlfriendRows.isEmpty {
-                                tabEmptyState("아직 여자친구가 된 상대가 없어요")
-                            } else {
-                                rowGroup(girlfriendRows)
-                            }
-                        case .challenging:
-                            if challengingRows.isEmpty {
-                                tabEmptyState("도전 중인 상대가 없어요")
-                            } else {
-                                LazyVStack(spacing: 10) {
-                                    ForEach(challengingRows) { row in
-                                        challengeCard(row)
-                                    }
-                                }
-                                .padding(.horizontal, 20)
-                                .padding(.bottom, 16)
-                            }
+                    } else if visibleRows.isEmpty {
+                        noResultsState
+                    } else {
+                        if !visibleGirlfriends.isEmpty {
+                            contactSection("여자친구", rows: visibleGirlfriends, isGirlfriend: true)
+                        }
+                        if !visibleChallenges.isEmpty {
+                            contactSection("도전 중", rows: visibleChallenges, isGirlfriend: false)
                         }
                     }
                 }
+                .padding(.bottom, 20)
             }
+            .scrollDismissesKeyboard(.interactively)
             .refreshable { await loadConversations() }
         }
         .background(AppTheme.background)
         .task { await loadConversations() }
     }
 
-    private static let romance = AppTheme.romancePink
     private static let challenge = Color(red: 1.0, green: 0.52, blue: 0.18)
 
-    private func count(for tab: RelationTab) -> Int {
-        tab == .girlfriend ? girlfriendRows.count : challengingRows.count
+    private func count(for item: RelationFilter) -> Int {
+        switch item {
+        case .all: rows.count
+        case .girlfriend: girlfriendRows.count
+        case .challenging: challengingRows.count
+        }
     }
 
-    /// 한 줄짜리 세그먼트. 선택된 쪽만 은은하게 색을 얹어 구분하고,
-    /// 나머지는 배경에 묻어 화면이 조용하게 유지되도록 했다.
-    private var relationTabBar: some View {
-        HStack(spacing: 0) {
-            ForEach(RelationTab.allCases, id: \.self) { item in
-                let selected = tab == item
-                let tint = item == .girlfriend ? Self.romance : Self.challenge
-
+    private var filterBar: some View {
+        HStack(spacing: 8) {
+            ForEach(RelationFilter.allCases, id: \.self) { item in
+                let selected = filter == item
                 Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { tab = item }
+                    withAnimation(.easeInOut(duration: 0.2)) { filter = item }
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: item.icon)
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(selected ? tint : AppTheme.secondaryText)
-
-                        Text(item.rawValue)
-                            .font(.app(15, weight: .bold))
-                            .foregroundStyle(selected ? AppTheme.primaryText : AppTheme.secondaryText)
-
+                    HStack(spacing: 5) {
+                        Text(LocalizedStringKey(item.rawValue))
                         Text("\(count(for: item))")
-                            .font(.app(12, weight: .bold))
-                            .foregroundStyle(selected ? tint : AppTheme.secondaryText.opacity(0.7))
-                            .padding(.horizontal, 6)
-                            .frame(height: 19)
-                            .background(
-                                (selected ? tint : AppTheme.secondaryText).opacity(0.16),
-                                in: Capsule()
-                            )
+                            .opacity(selected ? 0.8 : 0.65)
                     }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background {
-                        if selected {
-                            Capsule()
-                                .fill(AppTheme.surface)
-                                .overlay { Capsule().stroke(tint.opacity(0.45), lineWidth: 1) }
-                        }
-                    }
-                    .contentShape(Capsule())
+                    .font(.app(13, weight: .semibold))
+                    .foregroundStyle(selected ? Color.white : AppTheme.secondaryText)
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
+                    .background(selected ? AppTheme.romancePinkAction : AppTheme.surface, in: Capsule())
+                    .overlay { Capsule().stroke(selected ? Color.clear : AppTheme.border) }
                 }
                 .buttonStyle(.plain)
             }
+            Spacer(minLength: 0)
         }
-        .padding(4)
-        .background(AppTheme.surface.opacity(0.45), in: Capsule())
     }
 
-    private func tabEmptyState(_ message: String) -> some View {
-        VStack(spacing: 12) {
-            Text(message).font(.app(12)).foregroundStyle(AppTheme.secondaryText.opacity(0.8))
-            Button("캐릭터 둘러보기", action: onExplore)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 36)
-    }
-
-    private func rowGroup(_ group: [ConversationRow]) -> some View {
-        LazyVStack(spacing: 10) {
-            ForEach(group) { row in
-                recentConversationRow(row: row, character: row.asCharacter)
+    private func contactSection(_ title: LocalizedStringKey, rows group: [ConversationRow], isGirlfriend: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: isGirlfriend ? "heart.fill" : "flame.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(isGirlfriend ? AppTheme.romancePinkAction : Self.challenge)
+                Text(title)
+                    .font(.app(13, weight: .bold))
+                    .foregroundStyle(AppTheme.secondaryText)
             }
+            .padding(.horizontal, 4)
+
+            VStack(spacing: 0) {
+                ForEach(Array(group.enumerated()), id: \.element.id) { index, row in
+                    contactRow(row, isGirlfriend: isGirlfriend)
+                    if index < group.count - 1 {
+                        Rectangle()
+                            .fill(AppTheme.border)
+                            .frame(height: 1)
+                            .padding(.leading, 72)
+                    }
+                }
+            }
+            .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 18))
+            .overlay { RoundedRectangle(cornerRadius: 18).stroke(AppTheme.border) }
         }
         .padding(.horizontal, 20)
-        .padding(.bottom, 16)
+        .padding(.bottom, 22)
     }
 
-    /// 도전 중 상대는 대화 이력이 없다(텍스트 채팅이 잠겨 있으므로).
-    /// 그래서 미리보기 대신 지금 몇 단계인지와 다음 행동을 보여준다.
-    private func challengeCard(_ row: ConversationRow) -> some View {
-        let cid = String(row.characterId)
-        let step = RelationshipStage.index(for: cid) ?? 0
-
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                RemoteCharacterImage(character: row.asCharacter, url: row.photoURL, isCircle: true)
-                    .frame(width: 52, height: 52)
-
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(row.characterName ?? "")
-                        .font(.app(15, weight: .bold))
-                        .foregroundStyle(AppTheme.primaryText)
-
-                    HStack(spacing: 7) {
-                        HStack(spacing: 4) {
-                            ForEach(1...RelationshipStage.names.count, id: \.self) { i in
-                                Circle()
-                                    .fill(i <= step ? AppTheme.romancePink : AppTheme.secondaryText.opacity(0.3))
-                                    .frame(width: 8, height: 8)
-                            }
-                        }
-                        AppTagChip(
-                            text: RelationshipStage.shortLabel(for: cid),
-                            style: .light
-                        )
-                    }
-                }
-
-                Spacer()
-            }
-
-            HStack(spacing: 8) {
-                Button { onProfile(row.asCharacter) } label: {
-                    Text("프로필 보기")
-                        .font(.app(13, weight: .semibold))
-                        .foregroundStyle(AppTheme.primaryText)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 40)
-                        .background(AppTheme.surface, in: Capsule())
-                        .overlay { Capsule().stroke(AppTheme.border, lineWidth: 1) }
-                }
-                .buttonStyle(SpringPressButtonStyle())
-
-                Button { onVideoCall(row.asCharacter) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "video.fill")
-                            .font(.system(size: 12, weight: .bold))
-                        Text("통화 도전")
-                            .font(.app(13, weight: .bold))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 40)
-                    .background(AppTheme.callButtonGradient, in: Capsule())
-                }
-                .buttonStyle(SpringPressButtonStyle())
-            }
-        }
-        .padding(14)
-        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 18))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18).stroke(Self.challenge.opacity(0.25), lineWidth: 1)
-        }
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 30))
-                .foregroundStyle(AppTheme.secondaryText.opacity(0.5))
-            Text(loadError ?? "아직 대화한 캐릭터가 없어요")
-                .font(.app(13, weight: .semibold))
-                .foregroundStyle(AppTheme.secondaryText)
-            Button("캐릭터 둘러보기", action: onExplore)
-            Text("탐색에서 마음에 드는 캐릭터와 먼저 이야기해보세요")
-                .font(.app(12))
-                .foregroundStyle(AppTheme.secondaryText.opacity(0.7))
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 32)
-        .padding(.vertical, 40)
-    }
-
-    private func recentConversationRow(row: ConversationRow, character: Character) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Button { onRoom(character) } label: {
+    private func contactRow(_ row: ConversationRow, isGirlfriend: Bool) -> some View {
+        let character = row.asCharacter
+        return HStack(spacing: 8) {
+            Button {
+                if isGirlfriend { onRoom(character) } else { onProfile(character) }
+            } label: {
                 HStack(spacing: 12) {
                     RemoteCharacterImage(character: character, url: row.photoURL, isCircle: true)
-                        .frame(width: 52, height: 52)
-                        .overlay { Circle().stroke(Self.romance.opacity(0.5), lineWidth: 2) }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 7) {
-                            Text(row.characterName ?? "")
-                                .font(.app(16, weight: .bold))
-                                .foregroundStyle(AppTheme.primaryText)
-
-                            Text(row.displayTime)
-                                .font(.app(12))
-                                .foregroundStyle(AppTheme.secondaryText)
+                        .frame(width: 48, height: 48)
+                        .overlay {
+                            Circle().stroke(
+                                isGirlfriend ? AppTheme.romancePink.opacity(0.55) : Self.challenge.opacity(0.4),
+                                lineWidth: 1.5
+                            )
                         }
 
-                        Text(row.preview ?? "")
-                            .font(.app(13))
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(row.characterName ?? "")
+                                .font(.app(15, weight: .bold))
+                                .foregroundStyle(AppTheme.primaryText)
+                            if isGirlfriend {
+                                Image(systemName: "heart.fill")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(AppTheme.romancePinkAction)
+                            }
+                        }
+                        Text(isGirlfriend ? (row.preview ?? "영상통화와 채팅을 시작해보세요") : RelationshipStage.shortLabel(for: String(row.characterId)))
+                            .font(.app(12))
                             .foregroundStyle(AppTheme.secondaryText)
                             .lineLimit(1)
                     }
@@ -317,64 +259,69 @@ struct ChatListView: View {
             }
             .buttonStyle(.plain)
 
-            HStack(spacing: 8) {
-                Button { onRoom(character) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "message.fill")
-                            .font(.system(size: 12, weight: .bold))
-                        Text("채팅하기")
-                            .font(.app(13, weight: .semibold))
-                    }
-                    .foregroundStyle(AppTheme.primaryText)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 40)
-                    .background(AppTheme.surface, in: Capsule())
-                    .overlay { Capsule().stroke(AppTheme.border, lineWidth: 1) }
+            if isGirlfriend {
+                actionIcon("message.fill", label: String(format: NSLocalizedString("채팅: %@", comment: ""), row.characterName ?? ""), filled: false) {
+                    onRoom(character)
                 }
-                .buttonStyle(SpringPressButtonStyle())
-
-                Button { onVideoCall(character) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "video.fill")
-                            .font(.system(size: 12, weight: .bold))
-                        Text("영상통화")
-                            .font(.app(13, weight: .bold))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 40)
-                    .background(AppTheme.callButtonGradient, in: Capsule())
-                }
-                .buttonStyle(SpringPressButtonStyle())
+            }
+            actionIcon("video.fill", label: String(format: NSLocalizedString(isGirlfriend ? "영상통화: %@" : "통화 도전: %@", comment: ""), row.characterName ?? ""), filled: true) {
+                onVideoCall(character)
             }
         }
-        .padding(14)
-        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 18))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18).stroke(Self.romance.opacity(0.3), lineWidth: 1)
-        }
+        .padding(.leading, 14)
+        .padding(.trailing, 10)
+        .frame(minHeight: 76)
     }
 
-    private func videoCallActionButton(action: @escaping () -> Void) -> some View {
+    private func actionIcon(_ symbol: String, label: String, filled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: "video.fill")
-                    .font(.system(size: 14, weight: .bold))
-                Text("통화")
-                    .font(.app(13, weight: .bold))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .frame(height: 48)
-            .background(AppTheme.callButtonGradient, in: Capsule())
-            .overlay {
-                Capsule()
-                    .stroke(.white.opacity(0.28), lineWidth: 1)
-            }
-            .shadow(color: AppTheme.romancePink.opacity(0.30), radius: 12, y: 5)
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(filled ? Color.white : AppTheme.romancePinkAction)
+                .frame(width: 42, height: 42)
+                .background(filled ? AppTheme.romancePinkAction : AppTheme.romancePinkSoft, in: Circle())
         }
         .buttonStyle(SpringPressButtonStyle())
+        .accessibilityLabel(Text(label))
     }
+
+    private var noResultsState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 26))
+                .foregroundStyle(AppTheme.secondaryText.opacity(0.6))
+            Text(searchText.isEmpty ? "이 관계에 해당하는 상대가 없어요" : "검색 결과가 없어요")
+                .font(.app(14, weight: .semibold))
+                .foregroundStyle(AppTheme.secondaryText)
+            if searchText.isEmpty {
+                Button("캐릭터 둘러보기", action: onExplore)
+            } else {
+                Button("검색어 지우기") { searchText = "" }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 56)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "bubble.left.and.bubble.right")
+                .font(.system(size: 30))
+                .foregroundStyle(AppTheme.secondaryText.opacity(0.5))
+            Text(loadError ?? "아직 통화한 캐릭터가 없어요")
+                .font(.app(13, weight: .semibold))
+                .foregroundStyle(AppTheme.secondaryText)
+            if loadError == nil {
+                Button("캐릭터 둘러보기", action: onExplore)
+            } else {
+                Button("다시 시도") { Task { await loadConversations() } }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 32)
+        .padding(.vertical, 40)
+    }
+
 }
 
 struct FollowingListView: View {
@@ -421,8 +368,11 @@ struct FollowingListView: View {
                                 Text(row.name).font(.app(14, weight: .semibold))
                                 Spacer()
                                 Text("캐릭터 정보").font(.app(12, weight: .semibold))
-                                    .foregroundStyle(.white).padding(10)
-                                    .background(AppTheme.primaryText, in: Capsule())
+                                    .foregroundStyle(AppTheme.primaryText)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 34)
+                                    .background(AppTheme.mutedFill, in: Capsule())
+                                    .overlay { Capsule().stroke(AppTheme.border, lineWidth: 1) }
                             }
                             .foregroundStyle(AppTheme.primaryText)
                             .padding(16)
@@ -664,7 +614,7 @@ struct ChatRoomView: View {
                     }
                 }
                 .frame(width: 40, height: 40)
-                .background(canSend ? AppTheme.accentBlue : AppTheme.border, in: Circle())
+                .background(canSend ? AppTheme.romancePinkAction : AppTheme.border, in: Circle())
             }
             .buttonStyle(.plain)
             .disabled(!canSend)
@@ -886,7 +836,7 @@ struct ChatRoomView: View {
 
     private func bubbleBackground(_ message: ChatMessage, isCall: Bool) -> Color {
         if message.fromMe {
-            return isCall ? AppTheme.romancePink : AppTheme.accentBlue
+            return AppTheme.romancePinkAction
         }
         return isCall ? AppTheme.romancePink.opacity(0.14) : AppTheme.surface
     }
