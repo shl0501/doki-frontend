@@ -1,10 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../components/Icon'
 import type { StageIntroPage, StageIntroPanel } from '../api/types'
 import type { CallStage } from '../domain/callStage'
 import { callStoryline } from '../domain/callStoryline'
 import { StageIntroPanels } from './StageIntroPanels'
+import { PhotoChatStory } from './PhotoChatStory'
 import { useLocale } from '../i18n/LocaleProvider'
 import './CallStorylineSheet.css'
 
@@ -17,6 +18,8 @@ interface CallStorylineSheetProps {
   introPages?: StageIntroPage[]
   introPanels?: StageIntroPanel[]
   stagePhoto?: string | null
+  /** 그녀 프로필 사진 — photo_chat 의 알림·채팅 프로필 원형. */
+  avatarUrl?: string | null
   stageVideo?: string | null
   onStart: () => void
   onClose: () => void
@@ -57,12 +60,26 @@ function StorylineDialog(props: CallStorylineSheetProps & { stage: CallStage }) 
   const firstPhoto = panels.find(p => p.type === 'PHOTO')?.image ?? props.stagePhoto
   const lastPhoto = [...panels].reverse().find(p => p.type === 'PHOTO')?.image ?? props.stagePhoto
   const inner = !feed.some(p => p.type === 'MESSAGE')
+  // 서버가 스테이지별로 켠다. 값이 없거나 모르는 값이면 아래 기존 화면 그대로.
+  const photoChat = presentation?.layout === 'photo_chat'
+  // 표지 영상(photo_chat 만). '동작 줄이기'면 포스터(첫 사진)만 보이고, 영상이 깨지면 사진으로 돌아간다.
+  const [videoFailed, setVideoFailed] = useState(false)
+  const [reducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const coverVideo = photoChat && !videoFailed && props.stageVideo ? props.stageVideo : null
+  // onError 만으로는 React 가 듣기 전에 난 실패를 놓친다 — 붙는 순간 상태를 보고, 이후 실패는 직접 듣는다.
+  const watchCoverVideo = useCallback((node: HTMLVideoElement | null) => {
+    if (!node) return
+    if (node.error) { setVideoFailed(true); return }
+    node.addEventListener('error', () => setVideoFailed(true), { once: true })
+  }, [])
   const startMeeting = () => {
     if (!stage.isPlayable || started.current) return
     started.current = true
     onStart()
   }
   const goBack = () => {
+    // photo_chat 은 프롤로그부터 끝까지 한 번에 흐르는 연출이라, 뒤로 가면 표지로(다시 시작하면 처음부터).
+    if (photoChat) { if (phase === 'cover') onClose(); else setPhase('cover'); return }
     if (phase === 'arrival') setPhase('story')
     else if (phase === 'story' && presentation && prologue.length) { setIntroIndex(prologue.length - 1); setPhase('prologue') }
     else if (phase === 'prologue' && introIndex > 0) setIntroIndex(v => v - 1)
@@ -85,25 +102,32 @@ function StorylineDialog(props: CallStorylineSheetProps & { stage: CallStage }) 
     }
   }, [])
   return createPortal(
-    <dialog ref={dialog} data-phase={phase} className={`storyline-dialog ${arrival ? 'storyline-dialog--meeting' : ''}`} aria-labelledby={titleId}
+    <dialog ref={dialog} data-phase={phase} className={`storyline-dialog ${arrival && !photoChat ? 'storyline-dialog--meeting' : ''} ${photoChat ? 'storyline-dialog--photo-chat' : ''}`} aria-labelledby={titleId}
       onCancel={e => { e.preventDefault(); goBack() }}>
-      <nav className="storyline__navigation" aria-label={t('이야기')}>
+      <nav className="storyline__navigation" aria-label={t('이야기')} hidden={photoChat && phase !== 'cover'}>
         <button ref={back} type="button" aria-label={t('뒤로가기')} onClick={goBack}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
         <h2 id={titleId}>{phase === 'prologue' ? presentation?.place : characterName}</h2><span aria-hidden="true" />
       </nav>
       <div className="storyline__reading">
-        <div className="storyline__feed" hidden={phase !== 'story'}>
+        {!photoChat && <div className="storyline__feed" hidden={phase !== 'story'}>
           <StageIntroPanels panels={feed} characterName={characterName} isActive={phase === 'story'} onProgress={setFinished} />
-        </div>
+        </div>}
+        {photoChat && presentation && phase !== 'cover' && <PhotoChatStory prologue={prologue} feed={feed} presentation={presentation}
+          characterName={characterName} avatar={props.avatarUrl} fallbackPhoto={lastPhoto} canStart={stage.isPlayable}
+          blockedText={t(stage.isCleared ? '클리어한 이야기예요' : '아직 잠긴 이야기예요')}
+          onStart={startMeeting} onBack={goBack} onPhase={setPhase} />}
         {phase === 'cover' && presentation && <section className="storyline__cover" aria-label={t('storyIntro.cover')}>
-          {firstPhoto && <img src={firstPhoto} alt=""/>}<div className="storyline__cover-shade"/>
+          {coverVideo
+            ? <video className="storyline__cover-video" src={coverVideo} poster={firstPhoto ?? undefined} autoPlay={!reducedMotion} muted loop playsInline
+                preload={reducedMotion ? 'none' : 'auto'} aria-hidden="true" ref={watchCoverVideo}/>
+            : firstPhoto && <img src={firstPhoto} alt=""/>}<div className="storyline__cover-shade"/>
           <div className="storyline__cover-top"><span className="storyline__brand">ping<span>.</span></span><span>{characterName} · {String(stage.index).padStart(2, '0')}</span></div>
           <div className="storyline__cover-copy"><span>{presentation.relationship}</span><h3>{presentation.title}</h3><p>{presentation.subtitle}</p>
-            <button className="storyline__opening-action" onClick={beginStory}>{t('storyIntro.begin')}<span>↗</span></button>
+            <button className="storyline__opening-action" onClick={beginStory}>{t('storyIntro.begin')}<span>{photoChat ? '→' : '↗'}</span></button>
             <small>{t('storyIntro.newScene')}</small>
           </div>
         </section>}
-        {phase === 'prologue' && presentation && <section className="storyline__prologue" aria-label={t('storyIntro.prologue')}>
+        {!photoChat && phase === 'prologue' && presentation && <section className="storyline__prologue" aria-label={t('storyIntro.prologue')}>
           {firstPhoto && <img src={firstPhoto} alt=""/>}<div className="storyline__prologue-shade"/>
           <div className="storyline__prologue-copy" key={introIndex}><span>{presentation.time}</span><i/><p>{prologue[introIndex]?.text}</p>
             <div className="storyline__dots" aria-label={`${introIndex + 1} / ${prologue.length}`}>{prologue.map((p, i) => <i key={p.no} className={i <= introIndex ? 'is-active' : ''}/>)}</div>
@@ -113,12 +137,12 @@ function StorylineDialog(props: CallStorylineSheetProps & { stage: CallStage }) 
             <button className="storyline__opening-skip" onClick={() => setPhase('story')}>{t(inner ? 'storyIntro.skipToScene' : 'storyIntro.skipToMessages')}</button>
           </footer>
         </section>}
-        {phase === 'arrival' && arrival && <section className="storyline__arrival" aria-label={t('storyIntro.arrival')}>
+        {!photoChat && phase === 'arrival' && arrival && <section className="storyline__arrival" aria-label={t('storyIntro.arrival')}>
           {lastPhoto && <img src={lastPhoto} alt=""/>}<div className="storyline__arrival-shade"/>
           <div><span>{arrival.label}</span><h3>{arrival.text}</h3><p>{t('storyIntro.together')}</p></div>
         </section>}
       </div>
-      {(phase === 'story' || phase === 'arrival') && <footer className="storyline__cta-bar">
+      {!photoChat && (phase === 'story' || phase === 'arrival') && <footer className="storyline__cta-bar">
         {!finished && <p className="storyline__hint">{t('아래로 내려 이야기를 끝까지 읽어보세요')}</p>}
         <button type="button" className="storyline__cta" disabled={!stage.isPlayable || !finished} onClick={() => arrival && phase === 'story' ? setPhase('arrival') : startMeeting()}>
           {!arrival && <Icon name={stage.isPlayable ? 'videocam' : 'lock'} size={20} filled />}

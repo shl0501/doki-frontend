@@ -862,6 +862,12 @@ class DokiRepository(
     data class StageIntroPresentation(
         val title: String, val subtitle: String, val relationship: String,
         val place: String, val time: String, val prologuePanelNos: List<Int>,
+        /** `"photo_chat"` 이면 사진 채팅 화면(PhotoChatStory)으로 그린다. 없으면 기존 화면. */
+        val layout: String? = null,
+        /** 마지막에 그녀가 처음 건네는 한마디. 없으면 건너뛴다. */
+        val endingLine: String? = null,
+        /** 화면 속도 덮어쓰기 {키: ms}. 모르는 키는 무시한다. */
+        val timing: Map<String, Int> = emptyMap(),
     )
     data class StageIntroPanel(
         val no: Int, val type: String, val text: String?, val image: String?,
@@ -949,36 +955,7 @@ class DokiRepository(
                 image = pageRow.optStringOrNull("image"),
             )
         }.sortedBy { it.page }
-        val panelRows = row.optJSONArray("intro_panels")
-        val introPanels = (0 until (panelRows?.length() ?: 0)).mapNotNull { j ->
-            val panelRow = panelRows?.optJSONObject(j) ?: return@mapNotNull null
-            val type = panelRow.optStringOrNull("type") ?: return@mapNotNull null
-            StageIntroPanel(
-                no = panelRow.optInt("no", j + 1),
-                type = type,
-                text = panelRow.optStringOrNull("text"),
-                image = panelRow.optStringOrNull("image"),
-                label = panelRow.optStringOrNull("label"),
-                actionText = panelRow.optStringOrNull("action_text"),
-                presentation = panelRow.optJSONObject("presentation")?.let { frame ->
-                    val numbers = frame.optJSONArray("prologue_panel_nos")
-                    StageIntroPresentation(
-                        frame.optString("title"), frame.optString("subtitle"), frame.optString("relationship"),
-                        frame.optString("place"), frame.optString("time"),
-                        (0 until (numbers?.length() ?: 0)).map { numbers!!.optInt(it) },
-                    )
-                },
-                choices = panelRow.optJSONArray("choices")?.let { choices ->
-                    (0 until choices.length()).mapNotNull choiceRow@ { k ->
-                        val choice = choices.optJSONObject(k) ?: return@choiceRow null
-                        val id = choice.optStringOrNull("id") ?: return@choiceRow null
-                        val text = choice.optStringOrNull("text") ?: return@choiceRow null
-                        val response = choice.optStringOrNull("response") ?: return@choiceRow null
-                        StageIntroChoice(id, text, response, choice.optStringOrNull("response_type") ?: "MESSAGE")
-                    }
-                } ?: emptyList(),
-            )
-        }.sortedBy { it.no }
+        val introPanels = parseStageIntroPanels(row.optJSONArray("intro_panels"))
         return StageArtwork(
             photoUrl = row.optStringOrNull("photo_url"),
             previewUrl = row.optStringOrNull("preview_url"),

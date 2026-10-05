@@ -44,9 +44,35 @@ struct StageIntroPresentation: Decodable, Equatable {
     let place: String
     let time: String
     let prologuePanelNos: [Int]
+    /// `"photo_chat"` 이면 사진 채팅 화면(PhotoChatStoryView)으로 그린다. 없으면 예전 화면.
+    var layout: String? = nil
+    /// 마지막에 그녀가 처음 건네는 한마디. 없으면 건너뛴다.
+    var endingLine: String? = nil
+    /// 화면 속도(ms) 덮어쓰기. 모르는 키는 무시한다(PhotoChatTiming).
+    var timing: [String: Int]? = nil
     enum CodingKeys: String, CodingKey {
-        case title, subtitle, relationship, place, time
+        case title, subtitle, relationship, place, time, layout, timing
         case prologuePanelNos = "prologue_panel_nos"
+        case endingLine = "ending_line"
+    }
+}
+
+extension StageIntroPresentation {
+    /// 새로 붙은 선택 칸(layout·ending_line·timing)은 모양이 틀려도 디코딩 전체를 깨지 않는다
+    /// — 패널 하나가 깨지면 그 스테이지 인트로가 통째로 사라지기 때문이다.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = try c.decode(String.self, forKey: .title)
+        subtitle = try c.decode(String.self, forKey: .subtitle)
+        relationship = try c.decode(String.self, forKey: .relationship)
+        place = try c.decode(String.self, forKey: .place)
+        time = try c.decode(String.self, forKey: .time)
+        prologuePanelNos = try c.decode([Int].self, forKey: .prologuePanelNos)
+        layout = try? c.decodeIfPresent(String.self, forKey: .layout)
+        endingLine = try? c.decodeIfPresent(String.self, forKey: .endingLine)
+        if let raw = try? c.decodeIfPresent([String: Double].self, forKey: .timing) {
+            timing = raw.compactMapValues { $0.isFinite && $0 >= 0 ? Int($0) : nil }
+        }
     }
 }
 

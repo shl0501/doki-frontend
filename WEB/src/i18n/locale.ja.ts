@@ -27,6 +27,11 @@ export const japanese: Record<string, string> = {
   "storyIntro.arrival": "待ち合わせ場所に到着",
   "storyIntro.meet": "会いに行く",
   "storyIntro.skip": "ストーリーをスキップして会う",
+  "storyIntro.replyTo": "{name}への返事",
+  "storyIntro.send": "送る",
+  "storyIntro.startTalk": "話してみる",
+  "storyIntro.now": "今",
+  "storyIntro.skipShort": "スキップ",
 
   "AI 영상통화": "AIビデオ通話",
   "건너뛰고 통화하기": "スキップして通話する",

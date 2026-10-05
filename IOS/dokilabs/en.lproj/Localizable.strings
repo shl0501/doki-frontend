@@ -366,3 +366,13 @@
 "알림" = "Notifications";
 "모닝콜과 캐릭터의 새 소식을 알려 드려요." = "We'll notify you of morning calls and news from characters.";
 "권한은 언제든 기기 설정에서 바꿀 수 있어요." = "You can change permissions anytime in your device settings.";
+
+/* 만남 전 이야기 · 사진 채팅(photo_chat) — storyIntro.replyTo/send/accept/thought/now */
+"%@에게 보낼 말" = "Reply to %@";
+"보내기" = "Send";
+"받기" = "Answer";
+"속마음" = "Inner thought";
+"지금" = "now";
+"메시지 입력" = "Message";
+"클리어한 이야기예요" = "Story cleared";
+"대화 시작하기" = "Start talking";

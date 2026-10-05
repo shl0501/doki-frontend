@@ -328,7 +328,6 @@ struct CallStagePickerView: View {
     /// 단계별 사진. 도전 단계를 뺀 나머지 카드가 쓴다.
     @State private var photoURLs: [Int: URL] = [:]
     /// 캐시에 파일이 떨어질 때마다 올려 로컬 URL 로 다시 그리게 하는 트리거.
-    @State private var cacheGeneration = 0
     /// 이야기를 펼쳐 놓은 카드. 카드를 눌러야만 열린다.
     @State private var storyStage: CallStage?
     /// 성공 직후에는 완료 카드와 새 카드를 순서대로 보여 준다.
@@ -382,6 +381,9 @@ struct CallStagePickerView: View {
             // 일회성 전달값을 소비한다.
             if unlockTransition != nil { onUnlockAnimationFinished() }
         }
+        .onChange(of: storyStage) { _, stage in
+            if let stage, let url = clipURLs[stage.index] { CallMediaCache.shared.prefetch([url]) }
+        }
         .fullScreenCover(item: $storyStage) { stage in
             CallStorylineSheet(
                 character: character,
@@ -393,6 +395,7 @@ struct CallStagePickerView: View {
                 // 카드에서 돌던 그 클립을 그대로 넘긴다. 이미 받아 둔 파일이라
                 // 시트가 열리는 순간 기다림 없이 이어서 돈다.
                 stageVideo: clipURLs[stage.index],
+                profilePhoto: posterURL,
                 onStart: {
                     storyStage = nil
                     onStart(stage)
@@ -581,16 +584,14 @@ struct CallStagePickerView: View {
     }
 
     private func card(_ stage: CallStage, width: CGFloat, height: CGFloat) -> some View {
-        _ = cacheGeneration   // 캐시가 채워지면 다시 그린다
         let isCentered = stage.id == centeredID
         let isCompletedTransitionStage = stage.index == unlockTransition?.completedStageIndex
         let isUnlockedTransitionStage = stage.index == unlockTransition?.unlockedStageIndex
         let stagesUnlocking = unlockTransition != nil && unlockPhase != .revealed
         let visuallyLocked = isUnlockedTransitionStage && stagesUnlocking
-        let playsPreview = isCentered && !visuallyLocked
 
         return ZStack(alignment: .topLeading) {
-            clipLayer(stage, isPlaying: playsPreview)
+            clipLayer(stage)
                 .frame(width: width, height: height)
                 .clipped()
                 .scaleEffect(visuallyLocked ? 0.95 : 1)
@@ -721,24 +722,10 @@ struct CallStagePickerView: View {
         .animation(.easeOut(duration: 0.28), value: unlockPhase)
     }
 
-    /// 가운데 카드만 재생한다. 옆 카드도 플레이어는 살아 있어서(멈춘 채 버퍼링)
-    /// 가운데로 오는 순간 기다림 없이 첫 프레임부터 돈다.
-    @ViewBuilder
-    private func clipLayer(_ stage: CallStage, isPlaying: Bool) -> some View {
-        if let url = clipURLs[stage.index] {
-            // 원본 URL을 계속 넘긴다. 플레이어가 내부에서 캐시 파일을 고르므로,
-            // 다운로드 완료 시 SwiftUI 입력값이 원격 URL → 로컬 URL로 바뀌지 않는다.
-            // 입력값까지 바꾸면 같은 영상인데 AVPlayerLooper를 교체하게 되어 캐러셀
-            // 전환 중 이전 루퍼의 예약 삽입과 충돌할 수 있다.
-            RemoteVideoPlayerView(
-                videoURL: url,
-                isPlaying: isPlaying,
-                isMuted: true
-            )
-        } else {
-            // 도전하지 않는 단계는 사진이다. 그 단계 사진이 없으면 프로필 사진으로 떨어진다.
-            RemoteCharacterImage(character: character, url: photoURLs[stage.index] ?? posterURL)
-        }
+    /// 카드는 늘 그 단계 사진이다 — 영상은 틀지 않는다(2026-10-06 결정).
+    /// 단계 영상은 이야기 표지(photo_chat)에서만 돈다. 그 단계 사진이 없으면 프로필 사진으로 떨어진다.
+    private func clipLayer(_ stage: CallStage) -> some View {
+        RemoteCharacterImage(character: character, url: photoURLs[stage.index] ?? posterURL)
     }
 
     /// 카드 한가운데 도장. 고를 수 있는 단계에는 찍지 않는다.
@@ -996,23 +983,15 @@ struct CallStagePickerView: View {
             }
         )
 
-        var previewIndexes = Set<Int>()
-        if let challenge { previewIndexes.insert(challenge.index) }
-        if let unlockTransition {
-            previewIndexes.insert(unlockTransition.completedStageIndex)
-            previewIndexes.insert(unlockTransition.unlockedStageIndex)
-        }
-
+        // 단계 영상 주소만 들고 있는다. 카드에서는 틀지 않으므로 여기서 미리 받지 않고,
+        // 그 단계의 이야기 시트를 여는 순간(storyStage) 받기 시작한다.
         var urls: [Int: URL] = [:]
-        for index in previewIndexes {
-            if let url = detail.stagePreviewURL(stage: index) {
-                urls[index] = url
+        for option in detail.stages {
+            if let url = detail.stagePreviewURL(stage: option.index) {
+                urls[option.index] = url
             }
         }
         clipURLs = urls
-        CallMediaCache.shared.prefetch(Array(urls.values)) {
-            cacheGeneration += 1
-        }
     }
 
     /// 성공 결과 화면 다음에 이어지는 자동 연출.

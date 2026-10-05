@@ -4,8 +4,17 @@ import { CallStorylineSheet } from '../../call/CallStorylineSheet'
 import { profileFacts, profileTmiItems } from '../../domain/profileCard'
 import { ProfileFlipCard } from '../profile/ProfileFlipCard'
 import { PROFILE_CARD_SAMPLES } from './profileCardSamples'
-import { SAMPLE_CHARACTERS, SAMPLE_META, SAMPLE_PANELS } from './stageIntroSamples'
+import { SAMPLE_CHARACTERS, SAMPLE_META, SAMPLE_PANELS, SAMPLE_PHOTO_CHAT_PANELS } from './stageIntroSamples'
 import './StageIntroPreviewPage.css'
+
+/** 무대 영상 — dev 서버 /characters/{id} 의 stage_preview_urls 에서 옮겨 적었다(미리보기 전용). */
+const SAMPLE_STAGE_VIDEOS: Record<string, string> = {
+  'seoyeon-1': 'https://cdn.dev.dokilabs.com/api-svc/characters/2/profile/7401a1ac914848cf93ad19be231067cc/original.mp4',
+  'seoyeon-2': 'https://cdn.dev.dokilabs.com/api-svc/characters/2/profile/9fb8d1576b6e4ec1875ecf90794c564e/original.mp4',
+  'seoyeon-3': 'https://cdn.dev.dokilabs.com/api-svc/characters/2/profile/bad9b48f0a464dde8e078a71a062a20b/original.mp4',
+  'haeun-2': 'https://cdn.dev.dokilabs.com/api-svc/characters/5/profile/6c3ba98eb6cb450cb6e659b286c7d0d5/original.mp4',
+  'haeun-3': 'https://cdn.dev.dokilabs.com/api-svc/characters/5/profile/8a5cef5bed654545a821c4f7543d6af1/original.mp4',
+}
 
 const FLOW = [['cover', '표지'], ['prologue-1', '도입 1'], ['prologue-2', '도입 2'], ['story', '대화 · 선택 · 사진 3장'], ['arrival', '장소 도착'], ['meeting', '첫 인사']] as const
 /** Production story components, followed by an explicitly simulated first greeting. */
@@ -17,6 +26,8 @@ export default function StageIntroPreviewPage() {
   const [stageNo, setStageNo] = useState(() => [1,2,3].includes(requestedStage) ? requestedStage : 1)
   const [open, setOpen] = useState(() => query.get('open') === '1')
   const [locked, setLocked] = useState(false)
+  // photo_chat 레이아웃(서연 2·하은 2·세라 2). ?layout=photo_chat 으로 켠 채 열 수 있다.
+  const [photoChat, setPhotoChat] = useState(() => query.get('layout') === 'photo_chat')
   const [actionsOpen, setActionsOpen] = useState(false)
   const [status, setStatus] = useState('')
   const [phase, setPhase] = useState<string>('cover')
@@ -27,7 +38,8 @@ export default function StageIntroPreviewPage() {
   const [cardStage, setCardStage] = useState(0)
   const key = `${charId}-${stageNo}`
   const name = SAMPLE_CHARACTERS.find(([id]) => id === charId)![1]
-  const panels = SAMPLE_PANELS[key] ?? []
+  const photoChatPanels = SAMPLE_PHOTO_CHAT_PANELS[key]
+  const panels = (photoChat && photoChatPanels) || SAMPLE_PANELS[key] || []
   const meta = SAMPLE_META[key]
   const presentation = panels[0]?.presentation
   const meetingPhoto = [...panels].reverse().find(p => p.type === 'PHOTO')
@@ -48,6 +60,7 @@ export default function StageIntroPreviewPage() {
       <div><span>{name} · {String(stageNo).padStart(2,'0')}</span><h1>{presentation?.title ?? meta?.title}</h1><p>{presentation?.relationship}</p></div>
     </article>
     <label><input type="checkbox" checked={locked} onChange={e => setLocked(e.target.checked)} /> 잠긴 스테이지 확인</label>
+    <label><input type="checkbox" checked={photoChat} onChange={e => setPhotoChat(e.target.checked)} /> 사진 채팅(photo_chat) 화면 — {photoChatPanels ? '이 스테이지에 샘플 있음' : '샘플은 서연 2 · 하은 2 · 세라 2'}</label>
     <button className="sip-preview__cta" style={{ maxWidth: 360 }} onClick={startPreview}>스테이지 보기</button>
     <a className="sip-preview__gallery" href="http://127.0.0.1:5187/full-flow/index.html" target="_blank" rel="noreferrer">15개 스테이지 · 전체 화면 순서로 보기 ↗</a>
     {cardView && <>
@@ -62,7 +75,7 @@ export default function StageIntroPreviewPage() {
     <p role="status">{status}</p>
     <CallStorylineSheet open={open} characterName={name}
       stage={{ index: stageNo, name: meta?.title ?? '이야기', isUnlocked: !locked, isCleared: false, isPlayable: !locked }}
-      introPanels={panels} onPhaseChange={setPhase}
+      introPanels={panels} avatarUrl={meetingPhoto?.image} stageVideo={SAMPLE_STAGE_VIDEOS[key] ?? null} onPhaseChange={setPhase}
       onClose={() => { setOpen(false); setStatus('뒤로가기 완료') }}
       onStart={() => { setOpen(false); setMeeting(true); setPhase('meeting'); setStatus('통화 진입 조건 통과 · 실제 통화는 시작하지 않음') }} />
     {cardOpen && cardView && <ProfileFlipCard name={cardView.name} subtitle={cardView.subtitle} description={cardView.description}

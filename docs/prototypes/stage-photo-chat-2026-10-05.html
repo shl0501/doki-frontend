@@ -1,0 +1,472 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>사진 배경 채팅방</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* 레이아웃: 왼쪽 = 직접 재생하는 폰, 오른쪽 = 사진 세 장이 이야기 어디에 붙는지 */
+:root{
+  color-scheme:light;
+  --page:#eceef2; --card:#fff; --ink:#07080a; --muted:#7c8590; --line:#e8edf0; --chatbg:#f8f9fb;
+  --me:#2478ff; --pink:#ff578a; --pink-soft:#ffe6ee; --pink-ink:#7a2445;
+  --sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  --serif:"Gowun Batang","AppleMyungjo",serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font-family:var(--sans);padding-block:28px 80px;padding-inline:16px}
+.wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+header h1{font-size:23px;letter-spacing:-.5px;margin:0 0 6px}
+header p{margin:0;color:#4b535d;font-size:14px;line-height:1.75;max-width:72ch}
+.card{background:var(--card);border-radius:20px;padding:22px 20px 24px}
+.top{display:grid;grid-template-columns:auto minmax(0,1fr);gap:30px;align-items:start}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr);justify-items:center}}
+.side{display:flex;flex-direction:column;gap:16px;min-width:0}
+.side h2{margin:0;font-size:17px;letter-spacing:-.3px}
+.side button{align-self:flex-start;border:0;border-radius:10px;padding:9px 14px;font:inherit;font-size:13px;cursor:pointer;background:var(--ink);color:#fff}
+.side button:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+.beats{display:flex;flex-direction:column;gap:10px}
+.beat{display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;align-items:center;background:#f6f7f9;border-radius:14px;padding:10px}
+.beat .th{width:72px;height:90px;border-radius:10px;overflow:hidden}
+.beat .th img{width:100%;height:100%;object-fit:cover;object-position:50% 15%;display:block}
+.beat b{display:block;font-size:13.5px;margin-bottom:3px}
+.beat p{margin:0;font-size:12.5px;line-height:1.65;color:#4b535d}
+.beat q{display:block;margin-top:4px;font-size:12px;color:var(--pink-ink);quotes:none}
+.beat.todo .th{outline:2px dashed var(--pink);outline-offset:-2px}
+.note{font-size:12.5px;line-height:1.8;color:#4b535d;margin:0}
+.note b{color:var(--ink)}
+
+/* 폰 */
+.phone{width:320px;height:680px;max-width:100%;border-radius:36px;border:8px solid #121212;overflow:hidden;position:relative;background:var(--chatbg);flex:none}
+.bgwrap,.ui{position:absolute;inset:0}
+.bg{position:absolute;inset:0;background-size:cover;background-position:50% 18%;opacity:0;transition:opacity 1.6s ease}
+.bg.on{opacity:1}
+.bg.pov{background-size:175%;background-position:52% 20%}
+.ui{display:flex;flex-direction:column}
+
+/* 프롤로그 */
+.skipbar{display:flex;justify-content:flex-end;padding:14px 14px 0}
+.skipbar span{font-size:11px;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:20px;padding:4px 10px}
+.mono{margin:auto 16px 34px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px 18px;box-shadow:0 6px 20px #07080a14}
+.mono .when{font-size:10.5px;color:var(--muted);margin-bottom:8px}
+.mono .old{font-size:13px;line-height:1.65;color:#a0a7b0;margin-bottom:8px;white-space:pre-line}
+.mono .now{font-size:17px;line-height:1.7;font-weight:600;letter-spacing:-.3px;white-space:pre-line;word-break:keep-all;min-height:29px}
+.banner{position:absolute;left:8px;right:8px;top:8px;z-index:5;display:grid;grid-template-columns:48px 1fr;gap:12px;align-items:center;background:#f5f5f7;border-radius:22px;padding:14px;cursor:pointer;animation:slideDown .9s cubic-bezier(.22,1,.36,1) both,glow 1.1s .9s ease-in-out infinite}
+.banner .pic{width:48px;height:48px;border-radius:50%;overflow:hidden}
+.banner .pic img{width:100%;height:100%;object-fit:cover;object-position:50% 15%}
+.banner small{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}.banner small b{font-size:14.5px;color:var(--ink)}
+.banner p{margin:4px 0 0;font-size:14.5px}
+@keyframes slideDown{from{transform:translateY(-140%);opacity:0}}
+@keyframes glow{0%,100%{box-shadow:0 8px 24px #0000002e,0 0 0 2px #ff578a55,0 0 10px 2px #ff578a33}50%{box-shadow:0 8px 24px #0000002e,0 0 0 3px #ff578a,0 0 30px 9px #ff578aa6}}
+
+/* 채팅 */
+.hd{height:54px;flex:none;display:flex;align-items:center;gap:9px;padding:0 14px;background:#fff;border-bottom:1px solid var(--line);font-size:14px;font-weight:700;position:relative;z-index:2}
+.hd .pic,.av{width:30px;height:30px;border-radius:50%;overflow:hidden;flex:none;border:1px solid var(--line)}
+.hd img,.av img{width:100%;height:100%;object-fit:cover;object-position:50% 15%;display:block}
+.hd .call{margin-left:auto;width:30px;height:30px;border-radius:50%;background:#33a885;color:#fff;display:grid;place-items:center;font-size:11px}
+.msgs{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:7px;padding:10px 12px}
+.msgs.leaving{animation:leave 1.4s ease forwards}@keyframes leave{to{opacity:0;transform:translateY(-18px)}}
+.her{display:flex;gap:7px;align-items:flex-end}
+.b{background:#fff;border:1px solid var(--line);font-size:13.5px;line-height:1.5;padding:8px 12px;border-radius:18px 18px 18px 4px;max-width:212px;white-space:pre-line;word-break:keep-all}
+.t{font-size:9px;color:#4b535d;background:#ffffffd9;border-radius:6px;padding:1px 4px;white-space:nowrap}
+.me{align-self:flex-end;display:flex;gap:5px;align-items:flex-end}.me .b{background:var(--me);border-color:var(--me);color:#fff;border-radius:18px 18px 4px 18px}
+.shot{width:150px;border-radius:16px;overflow:hidden;border:1px solid var(--line)}.shot img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;object-position:50% 18%}
+.think{align-self:flex-end;max-width:232px;background:var(--pink-soft);border:1px solid #ffd0de;color:var(--pink-ink);font-size:13.5px;line-height:1.55;padding:8px 12px;border-radius:18px 18px 4px 18px;white-space:pre-line;margin-top:14px;position:relative}
+.think::before{content:"속마음";position:absolute;top:-15px;right:4px;font-size:9.5px;font-weight:700;color:#e83870}
+.sys{align-self:center;font-size:10.5px;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:20px;padding:3px 10px}
+.typing{margin-left:37px;align-self:flex-start;background:#fff;border:1px solid var(--line);border-radius:18px;padding:10px 12px;display:inline-flex;gap:4px}
+.typing i{width:5px;height:5px;border-radius:50%;background:#9aa1a9;animation:blink 1s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes blink{50%{opacity:.25}}
+.narr{align-self:stretch;background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px;font-family:var(--serif);font-size:15px;line-height:1.75;text-align:center;white-space:pre-line}
+.where{align-self:center;background:#fff;border:1px solid var(--line);border-radius:14px;padding:9px 16px;text-align:center;font-size:10.5px;color:var(--muted)}.where b{display:block;font-size:14px;color:var(--ink);margin-top:2px}
+.rise{animation:rise .45s ease both}@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+.bottom{flex:none;background:#fff;border-top:1px solid var(--line);padding:8px 12px 18px;display:flex;flex-direction:column;gap:7px}
+.in{background:#f7f8fa;border-radius:18px;padding:9px 13px;font-size:11.5px;color:#a0a7b0}
+.ask{font-size:11px;color:var(--muted);font-weight:600;margin-left:2px}
+.pick{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;font:inherit;font-size:13px;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:14px;padding:11px 13px;cursor:pointer}
+.pick:hover{background:#f4f7ff;border-color:var(--me)}.pick span{width:22px;height:22px;border-radius:50%;background:var(--me);color:#fff;display:grid;place-items:center;font-size:11px;flex:none}
+.cta{width:100%;border:0;border-radius:14px;background:var(--pink);color:#fff;font:inherit;font-weight:700;font-size:15px;padding:13px;cursor:pointer}
+@media(prefers-reduced-motion:reduce){.rise,.banner,.typing i,.msgs.leaving{animation:none}.bg{transition:none}}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:20px;padding:7px 13px;font:inherit;font-size:12.5px;cursor:pointer}
+.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.side .again{background:#eef0f3;color:var(--ink)}
+.why{margin:0;font-size:13px;line-height:1.75;color:#3a424c}
+.card h2.h{margin:0 0 12px;font-size:17px}
+.others{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.others div{background:#f6f7f9;border-radius:14px;padding:12px 14px}
+.others b{font-size:13px}.others p{margin:5px 0 0;font-size:12.5px;line-height:1.7;color:#4b535d}
+/* 프롤로그: 검은 화면 한가운데에 독백만. 사진이 깔릴 때만 흰 카드로 내려간다 */
+.pro{position:absolute;inset:0;display:flex;flex-direction:column;background:radial-gradient(120% 70% at 50% 110%,#3a1a2a 0,#14151a 55%,#0f1115 100%);transition:background .6s}
+.pro .skipbar span{background:transparent;border-color:#ffffff33;color:#ffffff99}
+.pro .mono{margin:auto 0;background:none;border:0;box-shadow:none;padding:0 22px;color:#fff}
+.pro .mono .now{font-size:18.5px;line-height:1.7;font-weight:600;letter-spacing:-.4px;min-height:72px}
+.pro .mono .old{color:#ffffff66;font-size:15px}
+.pro.onphoto{background:transparent}
+.pro.onphoto .skipbar span{background:#fff;border-color:var(--line);color:var(--muted)}
+.pro.onphoto .mono{margin:auto 16px 34px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px 18px;box-shadow:0 6px 20px #07080a14;color:var(--ink)}
+.pro.onphoto .mono .now{font-size:17px;min-height:29px}
+.pro.onphoto .mono .old{color:#a0a7b0;font-size:13px}
+/* 사진 위 자막: 사진에는 효과 없이, 글자 뒤에만 띠 */
+.subt{align-self:stretch;text-align:center;margin:0 4px 6px;min-height:58px;display:flex;align-items:flex-end;justify-content:center}
+.subt span{font-family:var(--serif);font-size:16px;line-height:2;color:#fff;background:#000000b8;padding:2px 9px;white-space:pre-line;word-break:keep-all;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.go{width:100%;border:0;border-radius:14px;background:var(--ink);color:#fff;font:inherit;font-weight:700;font-size:14.5px;padding:13px;cursor:pointer;animation:rise .45s ease both,breathe 1.6s .5s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.02);box-shadow:0 0 0 5px #07080a14}}
+/* 마지막 장면: 헤더·입력창 없이 사진 한 장 → 자막 → 그녀의 첫마디 → 영상통화 */
+.endui{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:18px;animation:fadeIn .6s ease both}
+.endui .msgs{flex:none;padding-bottom:6px}
+@keyframes fadeIn{from{opacity:0}}
+.say{align-self:center;text-align:center;margin-top:6px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.say b{font-size:10.5px;letter-spacing:.08em;color:#fff;background:var(--pink);border-radius:20px;padding:2px 9px}
+.say span{font-size:16.5px;font-weight:700;word-break:keep-all;line-height:1.6;color:#fff;background:#000000b8;padding:3px 11px;-webkit-box-decoration-break:clone;box-decoration-break:clone;min-height:1px}
+.callsheet{margin:10px 12px 0;background:#fff;border-radius:24px;padding:12px 12px 12px 14px;display:flex;align-items:center;gap:11px;box-shadow:0 10px 28px #07080a33;animation:sheetUp .6s cubic-bezier(.22,1,.36,1) both}
+.callsheet .pic{width:44px;height:44px;border-radius:50%;overflow:hidden;flex:none}.callsheet .pic img{width:100%;height:100%;object-fit:cover;object-position:50% 15%}
+.callsheet .who{flex:1}.callsheet b{display:block;font-size:15px}.callsheet small{font-size:11.5px;color:var(--muted)}
+.accept{width:54px;height:54px;border-radius:50%;border:0;background:#33a885;color:#fff;font-size:18px;cursor:pointer;animation:ringGreen 1.4s ease-out infinite}
+@keyframes sheetUp{from{transform:translateY(120%)}}
+@keyframes ringGreen{0%{box-shadow:0 0 0 0 #33a885aa}100%{box-shadow:0 0 0 14px #33a88500}}
+/* 프롤로그 가운데 정렬, 알림은 조금 더 아래까지 */
+.pro .mono{text-align:center}
+.banner{top:52px}
+/* 채팅창 = 불투명 패널. 장면으로 넘어갈 때 아래로 내려간다 */
+.panel{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--chatbg);transition:transform .9s cubic-bezier(.6,0,.3,1)}
+.panel.away{transform:translateY(102%)}
+/* 마지막 ① 걸려 오는 영상통화 */
+.inc{position:absolute;top:54px;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:4px;animation:fadeIn .6s ease both}
+.inc .pic{width:64px;height:64px;border-radius:50%;overflow:hidden;border:3px solid #fff;box-shadow:0 6px 18px #07080a40}.inc .pic img{width:100%;height:100%;object-fit:cover;object-position:50% 15%}
+.inc b{margin-top:6px;font-size:22px;color:#fff;background:#000000b8;padding:1px 10px}
+.inc small{font-size:11.5px;color:#fff;background:#000000b8;padding:1px 8px}
+.incBottom{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:14px;animation:sheetUp .6s cubic-bezier(.22,1,.36,1) both}
+.incBottom span{font-size:12px;font-weight:700;color:#fff;background:#000000b8;padding:1px 8px;border-radius:4px}
+.accept.big{width:70px;height:70px;font-size:22px}
+/* 마지막 ② 첫마디 + 얼굴 버튼 */
+.say span{font-size:17px}
+.lineBottom{display:flex;flex-direction:column;align-items:center;gap:7px;margin-top:16px;animation:sheetUp .6s cubic-bezier(.22,1,.36,1) both}
+.facebtn{position:relative;width:76px;height:76px;border-radius:50%;padding:0;border:3px solid #fff;overflow:visible;cursor:pointer;background:none;animation:ringGreen 1.4s ease-out infinite}
+.facebtn img{width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:50% 15%;display:block}
+.facebtn i{position:absolute;right:-4px;bottom:-4px;width:28px;height:28px;border-radius:50%;background:#33a885;color:#fff;font-style:normal;font-size:11px;display:grid;place-items:center;border:2px solid #fff}
+.lineBottom span{font-size:12px;font-weight:700;color:#fff;background:#000000b8;padding:1px 8px;border-radius:4px}
+.endsel{display:flex;flex-direction:column;gap:6px}.endsel>span{font-size:12px;font-weight:700;color:var(--muted)}
+/* 답장 고르기 */
+.replies{display:flex;flex-direction:column;gap:7px;align-items:flex-end}
+.rhead{align-self:flex-start;display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:var(--me);margin:0 0 2px 2px}
+.spark{font-size:11px}
+.reply{display:flex;align-items:center;gap:9px;max-width:92%;text-align:left;font:inherit;font-size:13.5px;line-height:1.45;color:var(--me);background:#eef4ff;border:1.5px solid #cfe0ff;border-radius:18px 18px 4px 18px;padding:9px 9px 9px 14px;cursor:pointer;animation:rise .4s ease both;transition:background .15s,color .15s,border-color .15s}
+.reply i{flex:none;width:24px;height:24px;border-radius:50%;background:var(--me);color:#fff;font-style:normal;font-size:12px;display:grid;place-items:center}
+.reply:hover{background:var(--me);color:#fff;border-color:var(--me)}.reply:hover i{background:#fff;color:var(--me)}
+/* 사진 메시지 로딩 → 펼침 */
+.shot{position:relative;width:168px}
+.shot .spin{display:none}
+.shot.loading img{filter:blur(12px);transform:scale(1.1)}
+.shot.loading .spin{display:block;position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:3px solid #ffffff66;border-top-color:#fff;animation:spin .8s linear infinite}
+.shot img{transition:filter .5s ease,transform .5s ease}
+@keyframes spin{to{transform:rotate(360deg)}}
+.grow{position:absolute;z-index:6;border-radius:16px;background-size:cover;background-position:50% 18%;transition:left .75s cubic-bezier(.6,0,.2,1),top .75s cubic-bezier(.6,0,.2,1),width .75s cubic-bezier(.6,0,.2,1),height .75s cubic-bezier(.6,0,.2,1),border-radius .75s}
+/* 사진 위 자막: 한 줄씩, 늘 같은 자리 */
+.scene2{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 22px 64px}
+.scene2.withbtn{padding-bottom:22px}
+.capbox{min-height:84px;display:flex;align-items:flex-end;justify-content:center}
+.cap{margin:0;text-align:center;color:#fff;font-size:15.5px;font-weight:600;line-height:1.65;letter-spacing:-.2px;white-space:pre-line;word-break:keep-all;text-shadow:0 1px 2px #000000e6,0 0 14px #0009;transition:opacity .6s}
+.cap.say2{font-size:18px;font-weight:700}
+.cap.out{opacity:0}
+.scene2 .incBottom,.scene2 .lineBottom,.scene2 .callsheet{margin-top:18px}
+.scene2 .callsheet{margin-left:-10px;margin-right:-10px}
+.incBottom span,.lineBottom span{background:none;text-shadow:0 1px 2px #000000e6,0 0 10px #0009}
+/* 알림은 더 아래까지 */
+.banner{top:96px}
+/* 프롤로그 '쿵' */
+.now.pop{animation:thump .35s cubic-bezier(.2,.9,.3,1.3)}
+@keyframes thump{0%{transform:scale(.94);opacity:.4}100%{transform:none;opacity:1}}
+/* 사진 위 자막: 글자 뒤에만 흐린 반투명 바탕을 작게 */
+.cap{display:inline-block;background:#0c0d1059;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:14px;padding:8px 14px;text-shadow:0 1px 2px #0009}
+.cap:empty{display:none}
+/* 답장 고르기 시트 */
+.panel.picking .msgs{opacity:.55;transition:opacity .3s}
+.panel.picking .bottom{padding:0;border-top:0;background:transparent}
+.sheet{background:#fff;border-radius:22px 22px 0 0;box-shadow:0 -8px 26px #07080a1f;padding:8px 12px 16px;display:flex;flex-direction:column;gap:8px;animation:sheetUp .45s cubic-bezier(.22,1,.36,1) both}
+.grab{align-self:center;width:36px;height:4px;border-radius:2px;background:#dfe3e8;margin-bottom:2px}
+.sheetHead{display:flex;align-items:center;gap:8px;margin:2px 2px 2px}
+.sheetHead .pic{width:24px;height:24px;border-radius:50%;overflow:hidden}.sheetHead img{width:100%;height:100%;object-fit:cover;object-position:50% 15%}
+.sheetHead b{font-size:13px}
+.opt{display:flex;align-items:center;gap:11px;width:100%;text-align:left;font:inherit;background:#f7f8fa;border:1.5px solid transparent;border-radius:16px;padding:12px 12px 12px 13px;cursor:pointer;color:var(--ink);animation:rise .4s ease both;transition:background .15s,border-color .15s,opacity .2s,transform .2s}
+.opt .radio{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid #c9ced6;transition:all .15s}
+.opt .txt{flex:1;font-size:14px;line-height:1.45;word-break:keep-all}
+.opt .send{flex:none;font-size:11.5px;font-weight:700;color:var(--me);opacity:0;transition:opacity .15s}
+.opt:hover{background:#eef4ff;border-color:#cfe0ff}.opt:hover .send{opacity:1}.opt:hover .radio{border-color:var(--me)}
+.opt.chosen{background:var(--me);border-color:var(--me);color:#fff;transform:scale(.98)}
+.opt.chosen .radio{border-color:#fff;background:radial-gradient(#fff 0 4px,transparent 5px)}
+.opt.chosen .send{opacity:1;color:#fff}
+.opt.dim{opacity:.35}
+</style>
+
+<div class="wrap">
+<header>
+  <h1>사진이 이야기에 스며드는 채팅방</h1>
+  <p>사진이 오면 채팅방 배경이 되고, 다음 사진이 오면 대화를 비우고 넘어갑니다. 스테이지마다 이미 있는 사진 세 장을 이야기 순서대로 놓았고, 사진 바로 앞이나 위의 문장이 그 사진을 설명합니다.</p>
+</header>
+
+<div class="card top">
+  <div class="phone" id="live"></div>
+  <div class="side">
+    <div class="tabs" id="tabs"></div>
+    <div class="endsel"><span>마지막 장면</span><div class="tabs" id="endTabs"><button type="button" data-end="call" class="on">걸려 오는 영상통화</button><button type="button" data-end="line">첫마디 + 얼굴 버튼</button><button type="button" data-end="card">첫마디 + 통화 카드</button></div></div>
+    <button type="button" id="restart" class="again">↺ 처음부터</button>
+    <h2 id="stageTitle"></h2>
+    <p class="why" id="why"></p>
+    <div class="beats" id="beats"></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2 class="h">다른 스테이지는</h2>
+  <div class="others">
+    <div><b>사진이 잘 맞는 편</b><p>서연 3 (밤 테라스: 뒷모습 → 기다리는 자리 → 마주 앉음) · 하은 3 (집 앞 → 먼저 들어가는 그녀 → 준비된 테이블) · 소민 3 (빈 무대 → 객석에서 본 노래 → 무대 끝에 앉음). 같은 방식으로 바로 만들 수 있습니다.</p></div>
+    <div><b>사진은 맞지만 형식이 다른 편</b><p>세라 1 · 하은 1 · 소민 1 · 지안 1은 메시지 없이 독백만 있는 첫 만남입니다. 채팅방 대신 프롤로그 화면에서 독백과 함께 사진이 바뀌는 방식이 어울립니다.</p></div>
+    <div><b>사진을 다시 고르면 좋은 편</b><p>지안 2 (승강장 사진 세 장이 거의 같은 자세) · 서연 1 (걷는 사진이 "먼저 도착"과 안 맞고, 내 시선 컷이 없음).</p></div>
+  </div>
+</div>
+</div>
+
+<script>
+/* 스테이지 대본: 지금 서버 대본의 문장을 순서만 바꿔 썼다. 새로 쓴 문장은 new:true */
+const STAGES = [
+  { id:'seoyeon-2', name:'이서연', title:'서연 2 · 전시장', avatar:'https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/2/stage_intro/7a0a84ac4b29495a91749a6d3bacd449/original.png',
+    why:'사진 세 장이 앞서 걷는 뒷모습 → 그림을 보는 옆모습 → 나를 돌아보는 얼굴 순서로 찍혀 있습니다. 내가 그녀에게 다가가는 걸음과 그대로 겹칩니다.',
+    bgs:['https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/2/stage_intro/ee36b36737714544a0470ce3fe85ad95/original.png','https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/2/stage_intro/ff3df70f4f3644739afb27dee5bbfe68/original.png','https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/2/stage_intro/7a0a84ac4b29495a91749a6d3bacd449/original.png'],
+    beats:['전시장에 들어서자 먼저 걸어가는 뒷모습','그림 앞에서 멈춘 옆모습','내 기척에 돌아보는 얼굴'],
+    script:[
+      {k:'type', t:'좋아하는 작가의 전시가\n이번 주까지라고 했다.'}, {k:'erase'},
+      {k:'type', t:'먼저 보자고 한 건 서연이었다.\n무엇을 보여주고 싶은 걸까.'},
+      {k:'noti', t:'오늘 전시, 같이 가는 거 기억하시죠?'},
+      {k:'her', t:'오늘 전시, 같이 가는 거 기억하시죠?'},
+      {k:'her', t:'제일 좋아하는 그림이 있어요.\n꼭 같이 보고 싶었어요.'},
+      {k:'pick', choices:[{text:'서연 씨가 좋아하는 이유가 궁금해요', res:'그 이유… 그림 앞에서 얘기해 드릴게요.'},{text:'같이 보면 다르게 보일 것 같아요', res:'저도요. 혼자 볼 때랑 다를 것 같아서 불렀어요.'}]},
+      {k:'her', t:'이 그림은 설명 먼저 안 읽으셨으면 좋겠어요.\n어떻게 보이는지 먼저 듣고 싶어서요.'},
+      {k:'bg', n:0}, {k:'think', t:'인사가 끝나기도 전에,\n그녀의 걸음이 빨라졌다.'},
+      {k:'bg', n:1}, {k:'think', t:'좋아하는 그림 앞에서 걸음이 느려진다.\n말보다 시선이 먼저 머문다.'},
+      {k:'bg', n:2}, {k:'end', arrive:'그림을 보던 그녀가\n내 기척에 돌아본다.', open:'이거예요, 제가 제일 좋아하는 그림.'},
+    ]},
+  { id:'haeun-2', name:'이하은', title:'하은 2 · 교내 서점', avatar:'https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/5/stage_intro/88485ad520864211843387be6a82e703/original.png',
+    why:'책장 앞에서 나를 발견한 얼굴 → 책을 고르는 옆모습 → 책을 읽다 고개를 드는 얼굴. 같은 서점 안에서 거리가 점점 좁혀집니다.',
+    bgs:['https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/5/stage_intro/d857b1d8e7304212b2185f807ba1f8c1/original.png','https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/5/stage_intro/8e54750bec6c4e01ab20e31e51b2296a/original.png','https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/5/stage_intro/88485ad520864211843387be6a82e703/original.png'],
+    beats:['서점에서 먼저 눈에 들어온 얼굴','같은 책장 앞에서 책을 고르는 그녀','책을 읽다 내 기척에 고개를 드는 그녀'],
+    script:[
+      {k:'type', t:'그날 이후로 연락이 이어지고 있다.\n먼저 오는 쪽은, 언제나 그녀다.'}, {k:'erase'},
+      {k:'type', t:'오늘은 교재를 사러 서점에 왔다.\n익숙한 이름이 다시 화면에 떴다.'},
+      {k:'noti', t:'오늘 학교 와요?'},
+      {k:'her', t:'오늘 학교 와요?'},
+      {k:'her', t:'저 교재 사러 서점 왔는데,\n혹시 그쪽도 필요한 책 있어요?'},
+      {k:'pick', choices:[{text:'저도 지금 서점인데요?', res:'진짜요? 우연이 너무 자주 겹치는데 ㅎㅎ'},{text:'필요한 책보다, 보고 싶은 사람이 있어요', res:'…그럼 책장 뒤쪽으로 와 볼래요?'}]},
+      {k:'her', t:'책만 고르고 바로 가지 말아요.\n오늘은 제가 물어보고 싶은 게 있어서요.'},
+      {k:'bg', n:0}, {k:'think', t:'과 사람들이 다 지나다니는 곳.\n그런데 심장이 먼저 그녀를 알아봤다.'},
+      {k:'bg', n:1}, {k:'think', t:'같은 책장 앞에서 잠깐,\n고르던 책을 잊었다.'},
+      {k:'bg', n:2}, {k:'end', arrive:'책을 내려다보던 그녀가\n내 기척에 고개를 든다.', open:'어, 또 만났네요?'},
+    ]},
+  { id:'sera-2', name:'박세라', title:'세라 2 · 호텔 라운지', avatar:'https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/4/stage_intro/1d8205980fff4f12841b93ecee20c793/original.png',
+    why:'"들어오면 왼쪽 봐" 다음에 휴대폰을 보며 나를 기다리는 세라가 나옵니다. 방금까지 나와 메시지를 주고받던 사람이 바로 그 자리에 있는 장면이라, 채팅에서 현실로 넘어가는 순간이 사진 한 장에 담깁니다.',
+    bgs:['https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/4/stage_intro/e7c61765f925419f817eb16f5a7b20f7/original.png','https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/4/stage_intro/86c859b46544494698bec594b811f3fc/original.png','https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/4/stage_intro/1d8205980fff4f12841b93ecee20c793/original.png'],
+    beats:['휴대폰을 보며 나를 기다리는 세라','자기 공간이라 편안한 얼굴','맞은편에서 몸을 기울이는 세라'],
+    script:[
+      {k:'type', t:'다시 만나자는 메시지 끝에\n주소 하나가 붙어 있었다.'}, {k:'erase'},
+      {k:'type', t:'지도에 찍힌 곳은 호텔이었다.\n약속 장소를 다시 확인했다.'},
+      {k:'noti', t:'주소 잘 받았지? 입구에서 헤매지 말고 ㅋㅋ'},
+      {k:'her', t:'주소 잘 받았지? 입구에서 헤매지 말고 ㅋㅋ'},
+      {k:'her', t:'나 먼저 와 있어. 들어오면 왼쪽 봐.'},
+      {k:'pick', choices:[{text:'여기 맞아? 생각보다 근사한데', res:'맞아. 너무 놀란 표정으로 들어오진 말고?'},{text:'세라가 있는 곳이면 잘 찾아갈게', res:'오, 그런 말도 할 줄 알아? 얼른 와.'}]},
+      {k:'her', t:'뭐 마실지는 오면 고르자.\n오늘은 네 얘기도 좀 듣고 싶네.'},
+      {k:'bg', n:0}, {k:'think', t:'들어서서 왼쪽을 봤다.\n휴대폰을 보며, 그녀가 나를 기다리고 있다.', new:true},
+      {k:'bg', n:1}, {k:'think', t:'자기 공간이라 그런지,\n오늘은 조금 더 편안한 얼굴이다.'},
+      {k:'bg', n:2}, {k:'end', arrive:'그녀가 빈 의자를\n손끝으로 가리킨다.', open:'잘 찾아왔네. 놀랐지?'},
+    ]},
+  { id:'seoyeon-1', name:'이서연', title:'서연 1 · 카페 (앞서 만든 안)', avatar:'https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/2/stage_intro/f674fa63cc304162adea5c71866d2f21/original.png',
+    why:'예전에 받은 사진 → 그녀가 보낸 사진 → 내 눈으로 보는 장면. 마지막 컷은 아직 없어서 카페 사진을 가까이 잘라 자리만 잡았습니다.',
+    bgs:['https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/2/stage_intro/ab7b487451794602a9a8c9206672f8f6/original.png','https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/2/stage_intro/f674fa63cc304162adea5c71866d2f21/original.png','https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/2/stage_intro/f674fa63cc304162adea5c71866d2f21/original.png'], povLast:true,
+    beats:['"선배가 보내준 사진을 다시 열었다"','"저 창가 자리에 있어요"와 함께 보낸 사진','문을 열고 들어가 보는 그녀 (새로 만들 컷)'],
+    script:[
+      {k:'type', t:'약속 시간까지 13분.\n평소보다 조금 일찍 집을 나섰다.'}, {k:'erase'},
+      {k:'type', t:'선배가 보내준 사진을 다시 열었다.'}, {k:'probg', n:0}, {k:'keep'},
+      {k:'type', t:'그때, 짧은 메시지가 도착했다.'},
+      {k:'noti', t:'안녕하세요, 서연이에요 :)'},
+      {k:'her', t:'안녕하세요, 서연이에요 :)'},
+      {k:'her', t:'저 조금 일찍 도착했어요.\n혹시 어디쯤 오셨어요?'},
+      {k:'pick', choices:[{text:'저도 거의 다 왔어요 :)', res:'다행이다. 저만 일찍 온 줄 알았어요 ㅎㅎ'},{text:'조금 긴장돼서 천천히 걷고 있어요', res:'사실 저도요… 그 말 들으니까 조금 편해졌어요.'}]},
+      {k:'her', t:'커피는 오시면 같이 고를까요?\n천천히 오셔도 괜찮아요.'},
+      {k:'her', t:'저 창가 자리에 있어요', new:true},
+      {k:'bg', n:1},
+      {k:'think', t:'문 앞에 섰다.\n사진으로 보던 사람이, 이 안에 있다.'},
+      {k:'bg', n:2}, {k:'end', arrive:'문이 열리는 소리에,\n창가에 앉아 있던 그녀가 고개를 든다.', open:'안녕하세요… 와 주셨네요.'},
+    ]},
+]
+
+let S = STAGES[0]
+// 받침이 있으면 '으로', 없거나 ㄹ이면 '로'
+const josa = w => { const c = w.charCodeAt(w.length - 1) - 0xac00; if (c < 0 || c > 11171) return '로'; const j = c % 28; return j === 0 || j === 8 ? '로' : '으로' }
+const av = () => `<div class="av"><img src="${S.avatar}" alt=""></div>`
+function item(it, fresh){
+  const r = fresh ? 'rise' : ''
+  if (it.k === 'sys') return `<div class="sys ${r}">${it.t}</div>`
+  if (it.k === 'her') return `<div class="her ${r}">${av()}<div class="b">${it.t}</div><span class="t">${it.time}</span></div>`
+  if (it.k === 'shot') return `<div class="her ${r}">${av()}<div class="shot ${it.loading ? 'loading' : ''}" data-shot><img src="${it.img}" alt=""><span class="spin"></span></div><span class="t">${it.time}</span></div>`
+  if (it.k === 'me') return `<div class="me ${r}"><span class="t">${it.time}</span><div class="b">${it.t}</div></div>`
+  if (it.k === 'think') return `<div class="think ${r}">${it.t}</div>`
+  if (it.k === 'sub') return `<div class="subt"><span>${it.t}</span></div>`
+  if (it.k === 'say') return `<div class="say"><span>${it.t ? `“${it.t}”` : ''}</span></div>`
+  if (it.k === 'narr') return `<div class="narr ${r}">${it.t}</div>`
+  if (it.k === 'where') return `<div class="where ${r}">📍 ${it.label}<b>${it.sub}</b></div>`
+  return ''
+}
+/* 마지막 장면 3안 */
+let endStyle = 'call'
+const quote = t => `“${t}”`
+function endTop(s){
+  if (s.mode !== 'end' || !s.call) return ''
+  return ''
+}
+function endBottom(s){
+  if (s.mode !== 'end' || !s.call) return ''
+  if (endStyle === 'card') return `<div class="callsheet"><div class="pic"><img src="${S.avatar}" alt=""></div><div class="who"><b>${S.name}</b><small>영상통화</small></div><button type="button" class="accept" aria-label="영상통화 시작">▶</button></div>`
+  if (endStyle === 'call') return `<div class="incBottom"><button type="button" class="accept big" aria-label="받기">▶</button><span>받기</span></div>`
+  return `<div class="lineBottom"><button type="button" class="facebtn" aria-label="${S.name}와 대화 시작"><img src="${S.avatar}" alt=""><i>▶</i></button><span>눌러서 대화 시작</span></div>`
+}
+function ui(s){
+  if (s.mode === 'pro') return `<div class="pro ${s.bg >= 0 ? 'onphoto' : ''}"><div class="skipbar"><span>건너뛰기</span></div>
+    <div class="mono">${s.old ? `<div class="old">${s.old}</div>` : ''}<div class="now ${s.pop ? 'pop' : ''}">${s.text}</div></div>
+    ${s.noti ? `<div class="banner" data-tap="noti"><div class="pic"><img src="${S.avatar}" alt=""></div><div><small><b>${S.name}</b>PING · 지금</small><p>${s.noti}</p></div></div>` : ''}</div>`
+  if (s.mode === 'scene' || s.mode === 'end') {
+    const cur = s.items[s.items.length - 1]
+    const line = cur ? `<p class="cap ${cur.k === 'say' ? 'say2' : ''} ${s.leaving ? 'out' : ''}">${cur.k === 'say' ? (cur.t ? `“${cur.t}”` : '') : cur.t}</p>` : ''
+    return `<div class="scene2 ${s.call ? 'withbtn' : ''}"><div class="capbox">${line}</div>${endBottom(s)}</div>`
+  }
+  const bottom = s.pick
+    ? `<div class="sheet"><div class="grab"></div><div class="sheetHead"><div class="pic"><img src="${S.avatar}" alt=""></div><b>${S.name}에게 보낼 말</b></div>${s.pick.map((c, i) => `<button type="button" class="opt ${s.chosen === i ? 'chosen' : ''} ${s.chosen != null && s.chosen !== i ? 'dim' : ''}" style="animation-delay:${120 + i * 90}ms" data-choice="${i}"><span class="radio"></span><span class="txt">${c.text}</span><span class="send">보내기</span></button>`).join('')}</div>`
+    : s.cta ? `<button type="button" class="cta rise">만나러 가기</button>` : s.go ? `<button type="button" class="go rise" data-tap="go">${s.go} ›</button>` : `<div class="in">메시지 입력</div>`
+  return `<div class="panel ${s.away ? 'away' : ''} ${s.pick ? 'picking' : ''}"><div class="hd"><div class="pic"><img src="${S.avatar}" alt=""></div>${S.name}<span class="call">▶</span></div>
+    <div class="msgs">${s.items.map((it, i) => item(it, s.fresh && i === s.items.length - 1)).join('')}${s.typing ? '<span class="typing"><i></i><i></i><i></i></span>' : ''}</div>
+    <div class="bottom">${bottom}</div></div>`
+}
+
+const live = document.getElementById('live')
+let st, run = 0, waiter = null
+function mount(){
+  live.innerHTML = `<div class="bgwrap">${S.bgs.map((b, i) => `<div class="bg ${S.povLast && i === 2 ? 'pov' : ''}" style="background-image:url('${b}')"></div>`).join('')}</div><div class="ui"></div>`
+}
+function paint(){
+  live.querySelectorAll('.bg').forEach((el, i) => el.classList.toggle('on', i === st.bg))
+  live.querySelector('.ui').innerHTML = ui(st)
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+// 말풍선 속 사진 자리에서 시작해 폰 화면 전체로 커진다
+async function expand(img, src){
+  if (!img) return
+  const P = live.getBoundingClientRect(), R = img.getBoundingClientRect()
+  const g = document.createElement('div'); g.className = 'grow'
+  Object.assign(g.style, { left:(R.left - P.left - 8) + 'px', top:(R.top - P.top - 8) + 'px', width:R.width + 'px', height:R.height + 'px', backgroundImage:`url('${src}')` })
+  live.appendChild(g); g.getBoundingClientRect()
+  Object.assign(g.style, { left:'0px', top:'0px', width:'100%', height:'100%', borderRadius:'0px' })
+  await sleep(750)
+}
+const waitTap = kind => new Promise(r => { waiter = { kind, r } })
+let skip = false, instant = false, tapWake = null
+const tapWait = ms => new Promise(r => { const t = setTimeout(() => { tapWake = null; r(false) }, ms); tapWake = () => { clearTimeout(t); tapWake = null; r(true) } })   // 글이 써지는 중에 화면을 누르면 그 글을 한 번에 보여 준다
+async function start(){
+  const id = ++run, alive = () => id === run
+  waiter = null; skip = false; instant = false; tapWake = null; mount()
+  st = { mode:'pro', bg:-1, text:'', old:'', noti:null }; paint()
+  let minute = 47
+  const time = () => `2:${minute++}`
+  const typeInto = async (set, str, speed = 45) => {
+    const cs = Array.from(str); skip = false
+    if (instant) { instant = false; set(str); st.pop = true; paint(); st.pop = false; return }
+    for (let i = 1; i <= cs.length; i++) {
+      if (!alive()) return
+      if (skip) { set(str); st.pop = true; paint(); st.pop = false; skip = false; return }
+      set(cs.slice(0, i).join('')); paint()
+      for (let w = cs[i - 1] === '\n' ? speed * 4 : speed; w > 0 && !skip; w -= 15) await sleep(Math.min(15, w))
+    }
+  }
+  const type = str => typeInto(v => { st.text = v }, str)
+  const push = async (it, wait = 800) => { if (!alive()) return; st.items.push(it); st.fresh = true; st.typing = false; paint(); await sleep(wait) }
+  const herMsg = async (it, wait = 900) => { if (!alive()) return; st.typing = true; st.fresh = false; paint(); await sleep(600); await push(it, wait) }
+  await sleep(400)
+  for (const [idx, step] of S.script.entries()) {
+    if (!alive()) return
+    if (step.k === 'type') { await type(step.t); if (await tapWait(1300)) { instant = true; skip = false } }
+    else if (step.k === 'erase') { if (instant) { st.text = ''; paint() } else { const cs = Array.from(st.text); for (let i = cs.length; i >= 0 && alive(); i--) { if (skip) { st.text = ''; paint(); skip = false; instant = true; break } st.text = cs.slice(0, i).join(''); paint(); await sleep(14) } await sleep(300) } }
+    else if (step.k === 'keep') { st.old = st.text; st.text = ''; paint() }
+    else if (step.k === 'probg') { st.bg = step.n; paint(); await sleep(2000) }
+    else if (step.k === 'noti') {
+      await sleep(300); st.noti = step.t; paint()
+      await waitTap('noti'); if (!alive()) return
+      st = { mode:'chat', bg:-1, items:[], typing:false, fresh:false }; paint(); await sleep(500)
+      await push({k:'sys', t:'오후 2:47'}, 300)
+    }
+    else if (step.k === 'her') { if (st.mode === 'chat' && st.items.some(x => x.k === 'her' && x.t === step.t)) continue; await herMsg({k:'her', t:step.t, time:time()}, step.new ? 400 : 900) }
+    else if (step.k === 'shot') await herMsg({k:'shot', img:step.img, time:time()}, 1600)
+    else if (step.k === 'pick') {
+      st.pick = step.choices; st.fresh = false; paint()
+      const c = await waitTap('choice'); if (!alive()) return
+      st.chosen = c; paint(); await sleep(320); if (!alive()) return
+      st.pick = null; st.chosen = null
+      await push({k:'me', t:step.choices[c].text, time:time()}, 500)
+      await herMsg({k:'her', t:step.choices[c].res, time:time()})
+    }
+    else if (step.k === 'bg') {
+      if (st.mode === 'chat') {
+        // 그녀가 사진을 보낸다: 입력 중 → 사진 받는 중(로딩) → 사진 → 그 사진이 화면 가득 펼쳐진다
+        const last = st.items[st.items.length - 1]
+        await sleep(Math.max(900, Array.from(last?.t ?? '').length * 30)); if (!alive()) return
+        const shot = {k:'shot', img:S.bgs[step.n], time:time(), loading:true}
+        st.typing = true; st.fresh = false; paint(); await sleep(600); if (!alive()) return
+        st.typing = false; st.items.push(shot); st.fresh = true; paint(); await sleep(1300); if (!alive()) return
+        shot.loading = false; st.fresh = false; paint(); await sleep(900); if (!alive()) return
+        await expand(live.querySelector('[data-shot] img'), S.bgs[step.n]); if (!alive()) return
+        st.bg = step.n; st.mode = S.script[idx + 1]?.k === 'end' ? 'end' : 'scene'; st.items = []; paint()
+        live.querySelector('.grow')?.remove()
+        await sleep(400)
+      } else {
+        await sleep(300); if (!alive()) return
+        st.leaving = true; st.bg = step.n; st.fresh = false
+        if (S.script[idx + 1]?.k === 'end') st.mode = 'end'
+        paint(); await sleep(900); if (!alive()) return
+        st.leaving = false; st.items = []; paint(); await sleep(600)
+      }
+    }
+    else if (step.k === 'think' && st.bg >= 0) {
+      const it = {k:'sub', t:''}; st.items.push(it); st.fresh = false; st.typing = false
+      await typeInto(v => { it.t = v }, step.t, 55)
+      await sleep(900)
+    }
+    else if (step.k === 'think') await push({k:'think', t:step.t}, 2200)
+    else if (step.k === 'end') {
+      st.mode = 'end'; st.items = []
+      const a = {k:'sub', t:''}; st.items.push(a)
+      await typeInto(v => { a.t = v }, step.arrive, 55); await sleep(1100); if (!alive()) return
+      st.leaving = true; paint(); await sleep(700); if (!alive()) return
+      st.leaving = false; st.items = []; paint(); await sleep(250)
+      const o = {k:'say', t:''}; st.items.push(o)
+      await typeInto(v => { o.t = v }, step.open, 60); await sleep(500); if (!alive()) return
+      st.call = step.open; paint()
+    }
+  }
+}
+live.addEventListener('click', e => {
+  if (!e.target.closest('button,[data-tap],[data-choice]')) { if (tapWake) tapWake(); else skip = true }
+  if (!waiter) return
+  const c = e.target.closest('[data-choice]')
+  if (waiter.kind === 'choice' && c) { const w = waiter; waiter = null; w.r(+c.dataset.choice); return }
+  if (waiter.kind === 'noti' && e.target.closest('[data-tap="noti"]')) { const w = waiter; waiter = null; w.r(); return }
+  if (waiter.kind === 'go' && e.target.closest('[data-tap="go"]')) { const w = waiter; waiter = null; w.r() }
+})
+function side(){
+  document.getElementById('stageTitle').textContent = S.title
+  document.getElementById('why').textContent = S.why
+  document.getElementById('beats').innerHTML = S.bgs.map((b, i) => {
+    const line = (() => { let n = -1; for (const s of S.script) { if (s.k === 'bg' || s.k === 'probg') n = s.n; else if (n === i && (s.k === 'think' || s.k === 'narr')) return s; } return null })()
+    const isNew = line?.new
+    return `<div class="beat ${S.povLast && i === 2 ? 'todo' : ''}"><div class="th"><img src="${b}" alt="" ${S.povLast && i === 2 ? 'style="object-position:52% 12%;transform:scale(1.5)"' : ''}></div><div><b>${S.beats[i]}</b>${line ? `<p>${line.t.replace(/\n/g, ' ')}</p>` : ''}${isNew ? '<q>새로 쓴 문장</q>' : ''}</div></div>`
+  }).join('')
+  document.getElementById('tabs').innerHTML = STAGES.map(x => `<button type="button" class="${x === S ? 'on' : ''}" data-stage="${x.id}">${x.title.split(' · ')[0]}</button>`).join('')
+}
+document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('[data-stage]'); if (!b) return; S = STAGES.find(x => x.id === b.dataset.stage); side(); start() })
+document.getElementById('restart').onclick = start
+document.getElementById('endTabs').addEventListener('click', e => { const b = e.target.closest('[data-end]'); if (!b) return; endStyle = b.dataset.end; document.querySelectorAll('#endTabs button').forEach(x => x.classList.toggle('on', x === b)); start() })
+side(); start()
+</script>

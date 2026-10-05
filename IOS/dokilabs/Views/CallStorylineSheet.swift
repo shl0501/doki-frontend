@@ -9,6 +9,8 @@ struct CallStorylineSheet: View {
     var introPanels: [StageIntroPanel] = []
     var stagePhoto: URL? = nil
     var stageVideo: URL? = nil
+    /// 사진 채팅 화면의 그녀 프로필 원형. 없으면 마지막 장면 사진을 쓴다.
+    var profilePhoto: URL? = nil
     let onStart: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -20,6 +22,8 @@ struct CallStorylineSheet: View {
     private var prologue: [StageIntroPanel] { StageIntroFlow.prologue(panels) }
     private var feed: [StageIntroPanel] { StageIntroFlow.feed(panels) }
     private var currentPhase: String { presentation == nil ? "story" : phase }
+    /// 서버가 스테이지별로 켜는 사진 채팅 화면. 값이 없으면 예전 화면 그대로다.
+    private var isPhotoChat: Bool { presentation?.layout == "photo_chat" }
     private var arrival: StageIntroPanel? { panels.first { $0.type == "ARRIVAL" } }
     private var firstPhoto: URL? { panels.first { $0.type == "PHOTO" }?.imageURL ?? stagePhoto }
     private var lastPhoto: URL? { panels.last { $0.type == "PHOTO" }?.imageURL ?? stagePhoto }
@@ -49,6 +53,24 @@ struct CallStorylineSheet: View {
     }
 
     var body: some View {
+        Group {
+            if isPhotoChat, phase == "photoChat", let presentation {
+                PhotoChatStoryView(
+                    characterName: character.name, presentation: presentation, panels: panels,
+                    avatar: profilePhoto, fallbackPhoto: stagePhoto,
+                    canStart: stage.isPlayable, isCleared: stage.isCleared, started: started,
+                    onStart: startMeeting,
+                    // 다시 들어오면 처음(표지)부터.
+                    onBack: { phase = "cover" }
+                )
+            } else {
+                legacyBody
+            }
+        }
+        .onChange(of: panels) { _, _ in phase = "cover"; introIndex = 0; finished = false; started = false }
+    }
+
+    private var legacyBody: some View {
         VStack(spacing: 0) {
             HStack {
                 Button(action: goBack) {
@@ -71,9 +93,11 @@ struct CallStorylineSheet: View {
                 if let presentation, currentPhase == "cover" || currentPhase == "prologue" {
                     StageOpeningView(presentation: presentation, photo: firstPhoto, characterName: character.name, stageNo: stage.index,
                         intro: currentPhase == "prologue" && prologue.indices.contains(introIndex) ? prologue[introIndex].text : nil,
-                        introIndex: introIndex, introCount: prologue.count, inner: !feed.contains { $0.type == "MESSAGE" },
+                        introIndex: introIndex, introCount: prologue.count, inner: !feed.contains { $0.type == "MESSAGE" }, pink: isPhotoChat,
+                        video: isPhotoChat ? stageVideo : nil,
                         onNext: {
-                            if currentPhase == "cover" { introIndex = 0; phase = prologue.isEmpty ? "story" : "prologue" }
+                            if currentPhase == "cover" && isPhotoChat { phase = "photoChat" }
+                            else if currentPhase == "cover" { introIndex = 0; phase = prologue.isEmpty ? "story" : "prologue" }
                             else if introIndex + 1 < prologue.count { introIndex += 1 }
                             else { phase = "story" }
                         }, onSkip: { phase = "story" })
@@ -121,7 +145,6 @@ struct CallStorylineSheet: View {
             .padding(.horizontal, 22).padding(.top, 12).padding(.bottom, 4)
             }
         }
-        .onChange(of: panels) { _, _ in phase = "cover"; introIndex = 0; finished = false; started = false }
         .background {
             LinearGradient(colors: [Color(red: 0.10, green: 0.08, blue: 0.13), Color(red: 0.055, green: 0.05, blue: 0.075)],
                            startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
@@ -149,9 +172,20 @@ private struct StageOpeningView: View {
     let introIndex: Int
     let introCount: Int
     let inner: Bool
+    /// photo_chat 스테이지의 표지는 초록 테마 대신 어두운 바탕 + 앱 분홍을 쓴다.
+    var pink = false
+    /// photo_chat 표지에서만: 그 단계 영상을 소리 없이 반복해 깐다. 사진은 포스터·실패 시 대체.
+    var video: URL? = nil
     let onNext: () -> Void
     let onSkip: () -> Void
-    private var green: Color { Color(red: 0.73, green: 0.81, blue: 0.63) }
+    @State private var videoPlaying = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var green: Color { pink ? .white : Color(red: 0.73, green: 0.81, blue: 0.63) }
+    private var night: Color { Color(red: 0.047, green: 0.051, blue: 0.063) } // #0C0D10
+    private var shade: [Color] {
+        if pink && intro == nil { return [.clear, night.opacity(0.8), night] }
+        return intro == nil ? [.black.opacity(0.1), Color(red: 0.08, green: 0.16, blue: 0.10).opacity(0.55), Color(red: 0.08, green: 0.16, blue: 0.10)] : [Color(red: 0.11, green: 0.17, blue: 0.13).opacity(0.8), Color(red: 0.08, green: 0.16, blue: 0.10)]
+    }
     var body: some View {
         GeometryReader { geometry in
             ZStack {
@@ -160,7 +194,17 @@ private struct StageOpeningView: View {
                         .frame(width: geometry.size.width, height: geometry.size.height).clipped()
                         .blur(radius: intro == nil ? 0 : 7).opacity(intro == nil ? 1 : 0.3)
                 }
-                LinearGradient(colors: intro == nil ? [.black.opacity(0.1), Color(red: 0.08, green: 0.16, blue: 0.10).opacity(0.55), Color(red: 0.08, green: 0.16, blue: 0.10)] : [Color(red: 0.11, green: 0.17, blue: 0.13).opacity(0.8), Color(red: 0.08, green: 0.16, blue: 0.10)], startPoint: .top, endPoint: .bottom)
+                if let video, intro == nil, !reduceMotion {
+                    // 첫 프레임이 실제로 돌기 전까지는 사진이 보인다. 못 받으면 사진 그대로.
+                    RemoteVideoPlayerView(videoURL: video, isPlaying: true, isMuted: true,
+                                          onProgress: { time, _ in if time > 0, !videoPlaying { videoPlaying = true } })
+                        .frame(width: geometry.size.width, height: geometry.size.height).clipped()
+                        .opacity(videoPlaying ? 1 : 0)
+                        .animation(.easeIn(duration: 0.4), value: videoPlaying)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                LinearGradient(colors: shade, startPoint: .top, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 0) {
                     if let intro {
                         VStack(spacing: 25) {
@@ -170,7 +214,7 @@ private struct StageOpeningView: View {
                             HStack(spacing: 7) { ForEach(0..<introCount, id: \.self) { i in Circle().fill(green.opacity(i <= introIndex ? 1 : 0.25)).frame(width: 5, height: 5) } }
                         }.frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        HStack { Text("ping.").font(.app(30, weight: .semibold)); Spacer(); Text("\(characterName) · \(String(format: "%02d", stageNo))").font(.app(10)) }
+                        HStack { (pink ? AnyView(HStack(spacing: 0) { Text(verbatim: "ping"); Text(verbatim: ".").foregroundStyle(AppTheme.romancePink) }) : AnyView(Text("ping."))).font(.app(30, weight: .semibold)); Spacer(); Text("\(characterName) · \(String(format: "%02d", stageNo))").font(.app(10)) }
                         Spacer(minLength: 30)
                         Text(presentation.relationship).font(.app(11)).tracking(2).foregroundStyle(green)
                         Text(presentation.title).font(.app(31)).lineSpacing(5).fixedSize(horizontal: false, vertical: true).padding(.top, 16)
@@ -179,9 +223,10 @@ private struct StageOpeningView: View {
                     Button(action: onNext) {
                         HStack {
                             Text(LocalizedStringKey(intro == nil ? "이야기 시작하기" : introIndex + 1 < introCount ? "계속 읽기" : inner ? "그날의 장면 보기" : "도착한 메시지 보기"))
-                            Spacer(); Image(systemName: intro == nil ? "arrow.up.right" : "arrow.right")
+                            Spacer(); Image(systemName: intro == nil && !pink ? "arrow.up.right" : "arrow.right")
                         }.font(.app(14, weight: .semibold)).padding(18).frame(maxWidth: .infinity)
-                            .foregroundStyle(Color(red: 0.14, green: 0.21, blue: 0.11)).background(green, in: RoundedRectangle(cornerRadius: 15))
+                            .foregroundStyle(pink ? Color.white : Color(red: 0.14, green: 0.21, blue: 0.11))
+                            .background(pink ? AppTheme.romancePink : green, in: RoundedRectangle(cornerRadius: pink ? 14 : 15))
                     }.buttonStyle(.plain).accessibilityIdentifier(intro == nil ? "stage-intro-begin" : "stage-intro-continue")
                     if intro != nil {
                         Button(LocalizedStringKey(inner ? "장면으로 바로 가기" : "대화로 바로 가기"), action: onSkip)
@@ -189,7 +234,7 @@ private struct StageOpeningView: View {
                     } else {
                         Text("그녀와 나 사이, 새로운 한 장면.").font(.app(10)).foregroundStyle(green.opacity(0.65)).frame(maxWidth: .infinity).padding(.top, 18)
                     }
-                }.padding(28).foregroundStyle(Color(red: 0.89, green: 0.94, blue: 0.84))
+                }.padding(28).foregroundStyle(pink ? Color.white : Color(red: 0.89, green: 0.94, blue: 0.84))
             }.frame(width: geometry.size.width, height: geometry.size.height).clipped()
         }
     }

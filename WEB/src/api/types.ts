@@ -100,6 +100,12 @@ export interface StageIntroPresentation {
   place: string
   time: string
   prologue_panel_nos: number[]
+  /** "photo_chat" 이면 사진 채팅 화면(docs/specs/2026-10-05-stage-photo-chat.md). 없거나 모르는 값이면 기존 화면. */
+  layout?: 'photo_chat' | (string & {}) | null
+  /** photo_chat 마지막에 그녀가 처음 건네는 한마디. 없으면 건너뛴다. */
+  ending_line?: string | null
+  /** photo_chat 연출 속도(ms). 명세의 기본값을 키별로 덮는다 — 모르는 키는 무시. */
+  timing?: Record<string, number> | null
 }
 
 export interface StageIntroPanel {

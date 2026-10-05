@@ -47,6 +47,11 @@ export const hindi: Record<string, string> = {
   "storyIntro.arrival": "मुलाकात की जगह पर पहुँच गए",
   "storyIntro.meet": "उससे मिलने जाएँ",
   "storyIntro.skip": "कहानी छोड़कर मिलने जाएँ",
+  "storyIntro.replyTo": "{name} को जवाब",
+  "storyIntro.send": "भेजें",
+  "storyIntro.startTalk": "बातचीत शुरू करें",
+  "storyIntro.now": "अभी",
+  "storyIntro.skipShort": "छोड़ें",
 
   "AI 영상통화": "AI वीडियो कॉल",
   "건너뛰고 통화하기": "छोड़ें और कॉल करें",

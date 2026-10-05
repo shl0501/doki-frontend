@@ -45,6 +45,8 @@ import kotlinx.coroutines.delay
 private val StoryGreen = Color(0xFF202A23)
 private val StoryText = Color(0xFFDCE5D2)
 private val StoryMuted = Color(0xFF8DA779)
+private val CoverInk = Color(0xFF0C0D10)
+private val CoverPink = Color(0xFFFF578A)
 private fun text(ko: String, en: String) = LocaleStore.text(ko, en)
 
 internal fun availableIntroPanels(panels: List<DokiRepository.StageIntroPanel>, selected: Map<Int, String>): List<DokiRepository.StageIntroPanel> {
@@ -247,23 +249,38 @@ internal fun storyFeedPanels(panels: List<DokiRepository.StageIntroPanel>): List
 @Composable internal fun StageOpeningPane(
     frame: DokiRepository.StageIntroPresentation, photo: String?, characterName: String, stageNo: Int,
     intro: String?, introIndex: Int, introCount: Int, inner: Boolean, onNext: () -> Unit, onSkip: () -> Unit,
+    /** photo_chat 스테이지의 표지: 초록 대신 어두운 바탕 + 분홍 버튼(명세 "0. 표지"). 다른 표지는 false 그대로. */
+    pinkCover: Boolean = false,
+    /** photo_chat 표지의 배경 영상(소리 없이 반복). 사진이 자리를 지키다 첫 프레임에서 바뀐다. 실패하면 사진. */
+    coverVideo: (@Composable (Modifier, () -> Unit) -> Unit)? = null,
+    hasCoverVideo: Boolean = false,
 ) {
-    Box(Modifier.fillMaxSize().background(StoryGreen).clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}) {
+    val pink = pinkCover && intro == null
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val reduced = remember { runCatching { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false) }
+    var videoFailed by remember { mutableStateOf(false) }
+    val ink = if (pink) Color.White else StoryText
+    Box(Modifier.fillMaxSize().background(if (pink) CoverInk else StoryGreen).clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}) {
         AsyncImage(model = photo, contentDescription = null, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().then(if (intro != null) Modifier.blur(7.dp) else Modifier))
+        if (pink && hasCoverVideo && coverVideo != null && !reduced && !videoFailed) coverVideo(Modifier.fillMaxSize()) { videoFailed = true }
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
-            if (intro == null) listOf(Color(0xFF142719).copy(alpha = 0.15f), Color(0xFF142719).copy(alpha = 0.55f), Color(0xFF142719))
+            if (pink) listOf(Color.Transparent, Color.Transparent, CoverInk.copy(alpha = 0.8f), CoverInk)
+            else if (intro == null) listOf(Color(0xFF142719).copy(alpha = 0.15f), Color(0xFF142719).copy(alpha = 0.55f), Color(0xFF142719))
             else listOf(Color(0xFF1C2C21).copy(alpha = 0.93f), Color(0xFF172A1F)))))
         Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (intro == null) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("ping.", fontSize = 30.sp, color = StoryText, modifier = Modifier.weight(1f))
-                    Text("$characterName · ${stageNo.toString().padStart(2, '0')}", fontSize = 10.sp, color = StoryText)
+                    Text(if (pink) androidx.compose.ui.text.buildAnnotatedString {
+                        append("ping")
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = CoverPink)); append("."); pop()
+                    } else androidx.compose.ui.text.AnnotatedString("ping."), fontSize = 30.sp, color = ink, modifier = Modifier.weight(1f))
+                    Text("$characterName · ${stageNo.toString().padStart(2, '0')}", fontSize = 10.sp, color = ink)
                 }
                 Spacer(Modifier.weight(1f))
-                Text(frame.relationship, fontSize = 11.sp, letterSpacing = 2.sp, color = Color(0xFFBBD09E))
-                Text(frame.title, fontSize = 31.sp, lineHeight = 43.sp, color = StoryText)
-                Text(frame.subtitle, fontSize = 12.sp, lineHeight = 22.sp, color = Color(0xFFB9C7AE), modifier = Modifier.padding(bottom = 14.dp))
+                Text(frame.relationship, fontSize = 11.sp, letterSpacing = 2.sp, color = if (pink) Color.White.copy(alpha = 0.75f) else Color(0xFFBBD09E))
+                Text(frame.title, fontSize = 31.sp, lineHeight = 43.sp, color = ink, fontWeight = if (pink) FontWeight.Bold else null)
+                Text(frame.subtitle, fontSize = 12.sp, lineHeight = 22.sp, color = if (pink) Color.White.copy(alpha = 0.8f) else Color(0xFFB9C7AE), modifier = Modifier.padding(bottom = 14.dp))
             } else {
                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(frame.time, fontSize = 10.sp, letterSpacing = 2.sp, color = StoryMuted)
@@ -274,18 +291,19 @@ internal fun storyFeedPanels(panels: List<DokiRepository.StageIntroPanel>): List
                     }
                 }
             }
-            Button(onClick = onNext, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBACE9F), contentColor = Color(0xFF24351E))) {
+            Button(onClick = onNext, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(if (pink) 14.dp else 15.dp),
+                colors = if (pink) ButtonDefaults.buttonColors(containerColor = CoverPink, contentColor = Color.White) else ButtonDefaults.buttonColors(containerColor = Color(0xFFBACE9F), contentColor = Color(0xFF24351E))) {
                 Text(when {
                     intro == null -> text("이야기 시작하기", "Begin story")
                     introIndex + 1 < introCount -> text("계속 읽기", "Keep reading")
                     inner -> text("그날의 장면 보기", "See the scene")
                     else -> text("도착한 메시지 보기", "See her messages")
-                }, modifier = Modifier.weight(1f), fontSize = 14.sp)
-                Text(if (intro == null) "↗" else "→", fontSize = 20.sp)
+                }, modifier = Modifier.weight(1f), fontSize = 14.sp, fontWeight = if (pink) FontWeight.Bold else null)
+                Text(if (intro == null && !pink) "↗" else "→", fontSize = 20.sp)
             }
             if (intro != null) TextButton(onClick = onSkip, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
                 Text(if (inner) text("장면으로 바로 가기", "Go straight to the scene") else text("대화로 바로 가기", "Go straight to messages"), fontSize = 11.sp, color = StoryMuted)
-            } else Text(text("그녀와 나 사이, 새로운 한 장면.", "A new scene between us."), fontSize = 10.sp, color = StoryMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            } else Text(text("그녀와 나 사이, 새로운 한 장면.", "A new scene between us."), fontSize = 10.sp, color = if (pink) Color.White.copy(alpha = 0.5f) else StoryMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
     }
 }

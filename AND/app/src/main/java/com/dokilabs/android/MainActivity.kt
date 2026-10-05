@@ -357,7 +357,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             DokiTheme {
                 val preview = if (BuildConfig.DEBUG) intent.getStringExtra("qa_success_preview") else null
-                if (preview in setOf("success", "clear", "unlock", "final")) DebugSuccessVisualPreview(preview!!) else DokiApp()
+                // 사진 채팅 인트로 미리보기(디버그 전용): --es qa_stage_intro seoyeon-2|haeun-2|sera-2 [--ez qa_stage_intro_locked true]
+                val storyPreview = if (BuildConfig.DEBUG) intent.getStringExtra("qa_stage_intro") else null
+                if (preview in setOf("success", "clear", "unlock", "final")) DebugSuccessVisualPreview(preview!!)
+                else if (storyPreview != null) DebugStageIntroPreview(storyPreview, intent.getBooleanExtra("qa_stage_intro_locked", false))
+                else DokiApp()
             }
         }
     }
@@ -6442,12 +6446,7 @@ private fun CallStagePickerScreen(
     val artwork = loaded.artwork
     val girlfriend = isGirlfriend(character)
     val scope = rememberCoroutineScope()
-    /*
-     * 시작 카드는 지금 도전할 단계다. 다 깼으면 마지막 열린 단계.
-     * 영상은 그 한 단계만 튼다 — 셋 다 틀면 디코더가 셋 열리고, 잠긴 단계를
-     * 미리 움직이는 영상으로 보여 주게 된다 (iOS applyArtwork).
-     */
-    val challengeIndex = stages.firstOrNull { it.playable }?.index
+    /* 시작 카드는 지금 도전할 단계다. 다 깼으면 마지막 열린 단계. 카드는 영상 없이 사진만 쓴다. */
     val transitionStartPage = transition?.let { target ->
         stages.indexOfFirst { it.index == target.completedStageIndex }.takeIf { it >= 0 }
     }
@@ -6526,14 +6525,10 @@ private fun CallStagePickerScreen(
                             RoundedCornerShape(26.dp),
                         ),
                 ) {
-                    // iOS `clipLayer` — 도전 단계는 영상, 나머지는 그 단계 사진.
+                    // 카드는 늘 그 단계 사진이다(가운데 카드·열린 단계·해금 연출 모두). 단계 영상은
+                    // 카드를 눌러 연 이야기 표지에서만 튼다 — 여기서 틀거나 미리 받지 않는다.
                     val art = artwork[stage.index]
-                    val clip = art?.previewUrl?.takeIf { stage.index == challengeIndex }
-                    if (clip != null) {
-                        ResourceVideo(uri = clip, modifier = Modifier.fillMaxSize(), isMuted = true, isPlaying = selected)
-                    } else {
-                        DokiImage(art?.photoUrl ?: character.imageUrl, null, ContentScale.Crop, Modifier.fillMaxSize())
-                    }
+                    DokiImage(art?.photoUrl ?: character.imageUrl, null, ContentScale.Crop, Modifier.fillMaxSize())
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.85f)))))
                     // 잠긴 단계도 클립·사진은 보인다. 무엇을 향해 올라가는지 보여야 오르고 싶어진다.
                     if (!visuallyPlayable) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)))
@@ -6827,9 +6822,15 @@ private fun StageStorySheet(
     val currentPhase = if (presentation == null) "story" else phase
     var started by remember(panels) { mutableStateOf(false) }
     val canStart = stage.playable && finished && !started
+    // 서버가 presentation.layout = "photo_chat" 을 준 스테이지만 사진 채팅 화면. 표지는 그대로 쓴다.
+    val photoChat = presentation != null && isPhotoChatLayout(panels)
+    // 단계 영상은 이 시트가 열릴 때부터 받는다(스테이지 카드에서는 받지 않는다). photo_chat 표지의 배경이다.
+    val storyContext = LocalContext.current
+    LaunchedEffect(art?.previewUrl) { art?.previewUrl?.let { ShortsMediaCache.prefetch(storyContext, it) } }
     fun startMeeting() { if (stage.playable && !started) { started = true; onStart() } }
     fun backFromStory() {
         when {
+            currentPhase == "photo" -> phase = "cover"
             currentPhase == "arrival" -> phase = "story"
             currentPhase == "story" && presentation != null && prologue.isNotEmpty() -> { introIndex = prologue.lastIndex; phase = "prologue" }
             currentPhase == "prologue" && introIndex > 0 -> introIndex -= 1
@@ -6838,6 +6839,19 @@ private fun StageStorySheet(
         }
     }
     BackHandler(onBack = ::backFromStory)
+    if (photoChat && currentPhase == "photo") {
+        PhotoChatStory(
+            panels = panels, characterName = character.name, avatarUrl = character.imageUrl,
+            stagePhoto = art?.photoUrl, canStart = stage.playable && !started,
+            lockedNotice = when {
+                stage.cleared -> t("클리어한 이야기예요", "Story completed")
+                previousName != null -> t("이전 이야기를 먼저 완료해 주세요", "Complete the previous story first")
+                else -> t("아직 잠긴 이야기예요", "Story locked")
+            },
+            onStart = ::startMeeting, onBack = ::backFromStory,
+        )
+        return
+    }
     Column(
         Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF1A1422), Color(0xFF0E0D13))))
             .statusBarsPadding().navigationBarsPadding(),
@@ -6857,10 +6871,13 @@ private fun StageStorySheet(
                     character.name, stage.index, if (currentPhase == "prologue") prologue.getOrNull(introIndex)?.text else null,
                     introIndex, prologue.size, feed.none { it.type == "MESSAGE" },
                     onNext = {
-                        if (currentPhase == "cover") { introIndex = 0; phase = if (prologue.isEmpty()) "story" else "prologue" }
+                        if (currentPhase == "cover" && photoChat) phase = "photo"
+                        else if (currentPhase == "cover") { introIndex = 0; phase = if (prologue.isEmpty()) "story" else "prologue" }
                         else if (introIndex + 1 < prologue.size) introIndex += 1
                         else phase = "story"
-                    }, onSkip = { phase = "story" })
+                    }, onSkip = { phase = "story" }, pinkCover = photoChat,
+                    coverVideo = if (photoChat) ({ modifier, onError -> ResourceVideo(uri = art?.previewUrl, modifier = modifier, isMuted = true, hideUntilFirstFrame = true, onError = onError) }) else null,
+                    hasCoverVideo = photoChat && !art?.previewUrl.isNullOrBlank())
             }
             if (currentPhase == "arrival" && arrival != null) StoryArrivalPanel(arrival, panels.lastOrNull { it.type == "PHOTO" }?.image ?: art?.photoUrl)
         }
@@ -10436,5 +10453,32 @@ private fun ShortsFeedStatus(loading: Boolean, failed: Boolean, onRetry: () -> U
                 Text(LocaleStore.text("다시 시도", "Retry"), color = Color.White)
             }
         }
+    }
+}
+
+/**
+ * 디버그 빌드 전용: 사진 채팅(photo_chat) 인트로를 샘플 데이터로 바로 연다.
+ * 샘플은 src/debug/assets 에만 있어 릴리스에는 들어가지 않는다(BuildConfig.DEBUG 로도 막는다).
+ */
+@Composable
+private fun DebugStageIntroPreview(sample: String, locked: Boolean) {
+    val context = LocalContext.current
+    val panels = remember(sample) {
+        runCatching {
+            val json = org.json.JSONObject(context.assets.open("stage-photo-chat-samples.json").bufferedReader().use { it.readText() })
+            com.dokilabs.android.network.parseStageIntroPanels(json.optJSONArray(sample))
+        }.getOrDefault(emptyList())
+    }
+    val name = mapOf("seoyeon-2" to "이서연", "haeun-2" to "이하은", "sera-2" to "박세라")[sample] ?: "Preview"
+    val character = DokiCharacter(id = "debug", name = name, handle = "debug", description = "", followers = "0", posts = 0, online = true, hue = 0f,
+        imageUrl = panels.lastOrNull { it.type == "PHOTO" }?.image)
+    val stage = CallStage(index = 2, title = "Stage 2", subtitle = "", locked = locked, previousName = if (locked) "Stage 1" else null)
+    var opened by remember { mutableIntStateOf(0) }
+    key(opened) {
+        StageStorySheet(character, stage, DokiRepository.StageArtwork(photoUrl = null, introPanels = panels,
+            // 서연 2 는 실제 단계 영상으로 표지 배경 영상을 확인한다.
+            previewUrl = if (sample == "seoyeon-2") "https://cdn.dev.dokilabs.com/api-svc/characters/2/profile/9fb8d1576b6e4ec1875ecf90794c564e/original.mp4" else null), stage.previousName,
+            onDismiss = { opened += 1 },
+            onStart = { android.widget.Toast.makeText(context, "onStart (debug)", android.widget.Toast.LENGTH_SHORT).show(); opened += 1 })
     }
 }

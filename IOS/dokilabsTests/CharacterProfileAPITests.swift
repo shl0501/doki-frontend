@@ -108,3 +108,17 @@ extension CharacterProfileAPITests {
         XCTAssertEqual(detail.tmiRows, detail.tmiItems)
     }
 }
+
+extension CharacterProfileAPITests {
+    func testPhotoChatPresentationFieldsDecodeAndStayOptional() throws {
+        let data = #"[{"no":1,"type":"MONOLOGUE","text":"a","presentation":{"title":"T","subtitle":"S","relationship":"R","place":"P","time":"오후 2:10","prologue_panel_nos":[1],"layout":"photo_chat","ending_line":"hi","timing":{"typing_ms":100,"future_ms":5},"future_key":true}},{"no":2,"type":"MONOLOGUE","text":"b","presentation":{"title":"T","subtitle":"S","relationship":"R","place":"P","time":"t","prologue_panel_nos":[],"timing":"broken"}}]"#.data(using: .utf8)!
+        let panels = try JSONDecoder().decode([StageIntroPanel].self, from: data)
+        XCTAssertEqual(panels[0].presentation?.layout, "photo_chat")
+        XCTAssertEqual(panels[0].presentation?.endingLine, "hi")
+        let timing = PhotoChatTiming(panels[0].presentation?.timing)
+        XCTAssertEqual(timing.typing, 100)
+        XCTAssertEqual(timing.messageGap, 900)
+        XCTAssertNil(panels[1].presentation?.layout)
+        XCTAssertNil(panels[1].presentation?.timing)
+    }
+}

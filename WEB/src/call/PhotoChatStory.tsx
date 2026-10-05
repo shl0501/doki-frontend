@@ -1,0 +1,407 @@
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import type { StageIntroChoice, StageIntroPanel, StageIntroPresentation } from '../api/types'
+import { useLocale } from '../i18n/LocaleProvider'
+import { knownStoryPanels } from './stageIntroFlow'
+import './PhotoChatStory.css'
+
+/**
+ * 만남 전 이야기 · 사진 채팅(photo_chat) — docs/specs/2026-10-05-stage-photo-chat.md.
+ * 승인 시안(docs/prototypes/stage-photo-chat-2026-10-05.html)의 `start()` 를 그대로 옮긴 렌더러다.
+ * 문구·사진·순서·속도는 전부 서버 패널이 정하고, 이 파일에는 화면 고정 문구만 있다.
+ */
+export const PHOTO_CHAT_TIMING = {
+  typing_ms: 600,
+  message_gap_ms: 900,
+  char_ms: 45,
+  sub_char_ms: 55,
+  prologue_hold_ms: 1300,
+  sub_hold_ms: 900,
+  photo_loading_ms: 1300,
+  photo_hold_ms: 900,
+  expand_ms: 750,
+  crossfade_ms: 1600,
+  choice_confirm_ms: 320,
+}
+export type PhotoChatTiming = typeof PHOTO_CHAT_TIMING
+
+/** 서버 `timing` 으로 기본값을 덮는다. 모르는 키·숫자가 아닌 값은 버린다. */
+export function photoChatTiming(override?: Record<string, number> | null): PhotoChatTiming {
+  const result = { ...PHOTO_CHAT_TIMING }
+  for (const key of Object.keys(result) as (keyof PhotoChatTiming)[]) {
+    const value = override?.[key]
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 0) result[key] = value
+  }
+  return result
+}
+
+/** 시안 고정값 — 명세에 timing 키가 없는 간격들. */
+const ERASE_MS = 14
+const THOUGHT_HOLD_MS = 2200
+const ENDING_CHAR_MS = 60
+
+type ItemKind = 'sys' | 'her' | 'me' | 'think' | 'shot'
+interface ChatItem { id: number; kind: ItemKind; text?: string; time?: string; image?: string; loading?: boolean }
+interface Caption { text: string; quote: boolean; ending: boolean; out: boolean }
+interface Grow { image: string; left: number; top: number; width: number; height: number; full: boolean }
+interface View {
+  mode: 'prologue' | 'chat' | 'scene'
+  proText: string
+  pop: number
+  banner: string | null
+  items: ChatItem[]
+  typing: boolean
+  sheet: { choices: StageIntroChoice[]; chosen: string | null } | null
+  bg: number
+  grow: Grow | null
+  caption: Caption | null
+  accept: boolean
+}
+const INITIAL: View = { mode: 'prologue', proText: '', pop: 0, banner: null, items: [], typing: false, sheet: null, bg: -1, grow: null, caption: null, accept: false }
+
+export type PhotoChatPhase = 'prologue' | 'story' | 'arrival'
+interface PhotoChatStoryProps {
+  prologue: StageIntroPanel[]
+  feed: StageIntroPanel[]
+  presentation: StageIntroPresentation
+  characterName: string
+  /** 그녀 프로필 원형. 없으면 마지막 사진을 쓴다. */
+  avatar?: string | null
+  /** 사진이 하나도 없는 스테이지의 마지막 장면(무대 사진). */
+  fallbackPhoto?: string | null
+  canStart: boolean
+  /** 통화 불가(잠김·클리어)일 때 받기 버튼 대신 보일 안내. */
+  blockedText: string
+  onStart: () => void
+  onBack: () => void
+  onPhase?: (phase: PhotoChatPhase) => void
+}
+
+const sleep = (ms: number) => new Promise<void>(resolve => { window.setTimeout(resolve, ms) })
+const nextFrame = () => new Promise<void>(resolve => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())) })
+
+/** "오후 2:47" → 2:47, 2:48 … 메시지마다 1분씩. 읽을 수 없으면 시간을 빼고 그린다. */
+function clockFrom(time: string | undefined) {
+  const match = time?.match(/(\d{1,2}):(\d{2})/)
+  let step = 0
+  return () => {
+    if (!match) return undefined
+    const total = Number(match[1]) * 60 + Number(match[2]) + step++
+    const hour = Math.floor(total / 60) % 24
+    return `${hour > 12 ? hour - 12 : hour}:${String(total % 60).padStart(2, '0')}`
+  }
+}
+
+export function PhotoChatStory(props: PhotoChatStoryProps) {
+  const { t } = useLocale()
+  const [view, setView] = useState<View>(INITIAL)
+  const root = useRef<HTMLDivElement>(null)
+  const tap = useRef<{ skip: boolean; wake: (() => void) | null; banner: (() => void) | null; choice: ((id: string) => void) | null }>({ skip: false, wake: null, banner: null, choice: null })
+  const tempo = useMemo(() => photoChatTiming(props.presentation.timing), [props.presentation.timing])
+  const storyPanels = useMemo(() => knownStoryPanels(props.feed), [props.feed])
+  /** 장면 배경 목록: 패널의 PHOTO 순서 그대로, 사진이 없으면 무대 사진 한 장. */
+  const scenePhotos = useMemo(() => {
+    const photos = storyPanels.filter(p => p.type === 'PHOTO' && p.image).map(p => p.image as string)
+    return photos.length ? photos : props.fallbackPhoto ? [props.fallbackPhoto] : []
+  }, [storyPanels, props.fallbackPhoto])
+  const face = props.avatar || scenePhotos.at(-1) || null
+  // 러너는 마운트 때 한 번만 돈다(부모가 스테이지마다 key 로 새로 마운트). 최신 값은 ref 로 읽는다.
+  const input = useRef({ props, timing: tempo, story: storyPanels, scenes: scenePhotos, avatar: face })
+  useEffect(() => { input.current = { props, timing: tempo, story: storyPanels, scenes: scenePhotos, avatar: face } })
+
+  useEffect(() => {
+    let alive = true
+    const { props: initial, timing, story, scenes, avatar } = input.current
+    const presentation = initial.presentation
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const prefetched: HTMLImageElement[] = []
+    let instant = false
+    let nextId = 0
+    let lastText = ''
+    const clock = clockFrom(presentation.time)
+    let captionOn = false
+    const patch = (next: Partial<View> | ((v: View) => Partial<View>)) => { if (alive) setView(v => ({ ...v, ...(typeof next === 'function' ? next(v) : next) })) }
+    const phase = (p: PhotoChatPhase) => { if (alive) input.current.props.onPhase?.(p) }
+    const tapWait = (ms: number) => new Promise<boolean>(resolve => {
+      const timer = window.setTimeout(() => { tap.current.wake = null; resolve(false) }, ms)
+      tap.current.wake = () => { window.clearTimeout(timer); tap.current.wake = null; resolve(true) }
+    })
+    /** 한 글자씩. 쓰는 중 화면을 누르면(skip) 그 글을 한 번에 보인다. */
+    const typeInto = async (set: (text: string) => void, text: string, speed: number, thump = false) => {
+      const letters = Array.from(text)
+      tap.current.skip = false
+      const finish = () => { set(text); if (thump && !reduced) patch(v => ({ pop: v.pop + 1 })) }
+      if (reduced) { set(text); return }
+      if (instant) { instant = false; finish(); return }
+      for (let i = 1; i <= letters.length; i++) {
+        if (!alive) return
+        if (tap.current.skip) { tap.current.skip = false; finish(); return }
+        set(letters.slice(0, i).join(''))
+        for (let wait = letters[i - 1] === '\n' ? speed * 4 : speed; wait > 0 && !tap.current.skip; wait -= 15) await sleep(Math.min(15, wait))
+      }
+    }
+    /** 말풍선 하나를 쌓는다. id 는 업데이트 함수 밖에서 정한다(StrictMode 가 업데이트를 두 번 돌려도 같은 값). */
+    const push = async (item: Omit<ChatItem, 'id'>, wait: number) => {
+      const id = nextId++
+      if (!alive) return id
+      if (item.text) lastText = item.text
+      patch(v => ({ items: [...v.items, { ...item, id }], typing: false }))
+      await sleep(wait)
+      return id
+    }
+    const herMessage = async (text: string) => {
+      patch({ typing: true }); await sleep(timing.typing_ms); if (!alive) return
+      await push({ kind: 'her', text, time: clock() }, timing.message_gap_ms)
+    }
+    const setCaption = (text: string, quote = false, ending = false) => { captionOn = true; patch({ caption: { text, quote, ending, out: false } }) }
+    const fadeCaption = () => { captionOn = false; patch(v => ({ caption: v.caption && { ...v.caption, out: true } })) }
+    /** 장면 자막 한 줄. 앞 자막이 떠 있으면 흐려진 뒤 바뀐다. */
+    const subtitle = async (text: string, quote = false) => {
+      if (captionOn) { fadeCaption(); await sleep(400); if (!alive) return }
+      setCaption('', quote)
+      await typeInto(s => setCaption(s, quote), text, timing.sub_char_ms)
+      await sleep(timing.sub_hold_ms)
+    }
+    const thought = async (text: string) => {
+      if (modeNow() === 'scene') await subtitle(text)
+      else await push({ kind: 'think', text }, THOUGHT_HOLD_MS)
+    }
+    const prefetch = () => {
+      for (const src of [...scenes, avatar]) {
+        if (!src) continue
+        const image = new Image()
+        image.decoding = 'async'
+        image.src = src
+        prefetched.push(image)
+      }
+    }
+    /** 사진 메시지가 말풍선 자리에서 화면 전체로 커진다. */
+    const expandFrom = async (id: number, image: string) => {
+      const frame = root.current?.getBoundingClientRect()
+      const shot = root.current?.querySelector(`[data-shot="${id}"] img`)?.getBoundingClientRect()
+      if (reduced || !frame || !shot) return
+      patch({ grow: { image, left: shot.left - frame.left, top: shot.top - frame.top, width: shot.width, height: shot.height, full: false } })
+      await nextFrame(); if (!alive) return
+      patch(v => ({ grow: v.grow && { ...v.grow, full: true } }))
+      await sleep(timing.expand_ms)
+    }
+    const at: { mode: View['mode'] } = { mode: 'prologue' }
+    const modeNow = (): View['mode'] => at.mode
+    const enterScene = (index: number) => { at.mode = 'scene'; patch({ mode: 'scene', bg: index, items: [], typing: false, sheet: null }) }
+    const choose = (choices: StageIntroChoice[]) => new Promise<StageIntroChoice | null>(resolve => {
+      patch({ sheet: { choices, chosen: null } })
+      tap.current.choice = id => { tap.current.choice = null; resolve(choices.find(c => c.id === id) ?? null) }
+    })
+    const ending = async (arrival?: StageIntroPanel) => {
+      phase('arrival')
+      if (modeNow() !== 'scene') {
+        enterScene(Math.max(0, scenes.length - 1))
+        await sleep(600); if (!alive) return
+      }
+      if (arrival?.text) {
+        await subtitle(arrival.text)
+        await sleep(Math.max(0, 1100 - timing.sub_hold_ms)); if (!alive) return
+      }
+      fadeCaption(); await sleep(700); if (!alive) return
+      patch({ caption: null }); await sleep(250); if (!alive) return
+      const line = presentation.ending_line?.trim()
+      if (line) {
+        setCaption('', true, true)
+        await typeInto(s => setCaption(s, true, true), line, ENDING_CHAR_MS)
+        await sleep(500); if (!alive) return
+      }
+      patch({ accept: true })
+    }
+
+    const run = async () => {
+      phase('prologue')
+      await sleep(400)
+      const lines = initial.prologue.filter(p => p.text)
+      for (const [index, line] of lines.entries()) {
+        if (!alive) return
+        await typeInto(s => patch({ proText: s }), line.text ?? '', timing.char_ms, true)
+        if (await tapWait(timing.prologue_hold_ms)) { instant = true; tap.current.skip = false }
+        if (!alive) return
+        if (index === lines.length - 1) break
+        if (instant || reduced) { patch({ proText: '' }); continue }
+        const letters = Array.from(line.text ?? '')
+        for (let i = letters.length; i >= 0; i--) {
+          if (!alive) return
+          if (tap.current.skip) { tap.current.skip = false; instant = true; break }
+          patch({ proText: letters.slice(0, i).join('') }); await sleep(ERASE_MS)
+        }
+        patch({ proText: '' })
+        if (!instant) await sleep(300)
+      }
+      instant = false
+      if (!alive) return
+      // 알림 배너: 본편 첫 MESSAGE. 눌러야 채팅으로 간다.
+      const first = story.find(p => p.type === 'MESSAGE')?.text
+      if (first) {
+        await sleep(300); if (!alive) return
+        patch({ banner: first })
+        await new Promise<void>(resolve => { tap.current.banner = () => { tap.current.banner = null; resolve() } })
+        if (!alive) return
+      }
+      at.mode = 'chat'
+      phase('story')
+      prefetch()
+      patch({ mode: 'chat', banner: null, proText: '' })
+      await sleep(500)
+      if (presentation.time) await push({ kind: 'sys', text: presentation.time }, 300)
+
+      let photoNo = 0
+      for (const panel of story) {
+        if (!alive) return
+        if (panel.type === 'MESSAGE') {
+          if (!panel.text) continue
+          if (modeNow() === 'scene') await subtitle(panel.text, true)
+          else await herMessage(panel.text)
+        } else if (panel.type === 'MONOLOGUE' || panel.type === 'TRANSITION') {
+          if (panel.text) await thought(panel.text)
+        } else if (panel.type === 'CHOICE') {
+          const choice = await choose(panel.choices ?? [])
+          if (!alive || !choice) return
+          patch(v => ({ sheet: v.sheet && { ...v.sheet, chosen: choice.id } }))
+          await sleep(timing.choice_confirm_ms); if (!alive) return
+          patch({ sheet: null })
+          const inner = choice.response_type === 'MONOLOGUE'
+          if (modeNow() === 'scene') {
+            await subtitle(choice.text, true)
+            if (choice.response) await subtitle(choice.response, !inner)
+          } else {
+            await push({ kind: 'me', text: choice.text, time: clock() }, 500)
+            if (choice.response) {
+              if (inner) await push({ kind: 'think', text: choice.response }, THOUGHT_HOLD_MS)
+              else await herMessage(choice.response)
+            }
+          }
+        } else if (panel.type === 'PHOTO') {
+          if (!panel.image) continue
+          const index = photoNo++
+          if (modeNow() !== 'scene') {
+            // 그녀가 사진을 보낸다: 입력 중 → 사진 받는 중 → 선명 → 화면 가득 펼침
+            await sleep(Math.max(900, Array.from(lastText).length * 30)); if (!alive) return
+            patch({ typing: true }); await sleep(timing.typing_ms); if (!alive) return
+            const id = await push({ kind: 'shot', image: panel.image, time: clock(), loading: true }, timing.photo_loading_ms); if (!alive) return
+            patch(v => ({ items: v.items.map(item => item.id === id ? { ...item, loading: false } : item) }))
+            await sleep(500 + timing.photo_hold_ms); if (!alive) return
+            patch({ bg: index })
+            await expandFrom(id, panel.image); if (!alive) return
+            enterScene(index)
+            await nextFrame(); patch({ grow: null })
+            await sleep(400)
+          } else {
+            await sleep(300); if (!alive) return
+            fadeCaption(); patch({ bg: index })
+            await sleep(900); if (!alive) return
+            patch({ caption: null }); await sleep(600)
+          }
+        } else if (panel.type === 'ARRIVAL') {
+          await ending(panel)
+          return
+        }
+      }
+      if (alive) await ending()
+    }
+    void run()
+    return () => {
+      alive = false
+      prefetched.length = 0
+      tap.current = { skip: false, wake: null, banner: null, choice: null }
+    }
+  }, [])
+
+  /** 글이 써지는 중 화면을 누르면 그 글이 바로 다 보인다(버튼·배너는 제외). */
+  const onTap = (event: MouseEvent<HTMLDivElement>) => {
+    if ((event.target as Element).closest('button,[data-tap]')) return
+    if (tap.current.wake) tap.current.wake()
+    else tap.current.skip = true
+  }
+  const name = props.characterName
+  const picture = (size: string) => face ? <span className={`pc-avatar ${size}`}><img src={face} alt="" /></span> : <span className={`pc-avatar ${size}`} />
+  const back = (light: boolean) => <button type="button" className={`pc-back ${light ? 'pc-back--light' : ''}`} aria-label={t('뒤로가기')} onClick={props.onBack}>
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  </button>
+  const sheet = view.sheet && <div className="pc-sheet" role="group" aria-label={t('storyIntro.replyTo').replace('{name}', name)}>
+    <span className="pc-sheet__grab" aria-hidden="true" />
+    <div className="pc-sheet__head">{picture('pc-avatar--24')}<b>{t('storyIntro.replyTo').replace('{name}', name)}</b></div>
+    {view.sheet.choices.map((choice, i) => {
+      const chosen = view.sheet?.chosen === choice.id
+      const dim = view.sheet?.chosen != null && !chosen
+      return <button key={choice.id} type="button" className={`pc-option ${chosen ? 'is-chosen' : ''} ${dim ? 'is-dim' : ''}`}
+        style={{ animationDelay: `${120 + i * 90}ms` }} disabled={view.sheet?.chosen != null}
+        onClick={() => tap.current.choice?.(choice.id)}>
+        <span className="pc-option__radio" aria-hidden="true" /><span className="pc-option__text">{choice.text}</span><span className="pc-option__send">{t('storyIntro.send')}</span>
+      </button>
+    })}
+  </div>
+  const caption = view.caption
+  const style = { '--pc-crossfade': `${tempo.crossfade_ms}ms`, '--pc-expand': `${tempo.expand_ms}ms` } as CSSProperties
+
+  return <div ref={root} className="photo-chat" data-mode={view.mode} style={style} onClick={onTap}>
+    <div className="pc-scenes" aria-hidden="true">
+      {scenePhotos.map((src, i) => <img key={`${i}-${src}`} src={src} alt="" className={i === view.bg ? 'is-on' : ''} />)}
+    </div>
+
+    {view.mode === 'prologue' && <section className="pc-prologue" aria-label={t('storyIntro.prologue')}>
+      <div className="pc-prologue__bar">{back(true)}
+        <button type="button" className="pc-skip" disabled={!props.canStart} onClick={props.onStart}>{t('storyIntro.skipShort')}</button>
+      </div>
+      <p key={view.pop} className={`pc-prologue__text ${view.pop ? 'is-pop' : ''}`} aria-live="polite">{view.proText}</p>
+      {view.banner && <button type="button" data-tap="banner" className="pc-banner" onClick={() => tap.current.banner?.()}>
+        {picture('pc-avatar--48')}
+        <span className="pc-banner__body">
+          <span className="pc-banner__meta"><b>{name}</b><span>PING · {t('storyIntro.now')}</span></span>
+          <span className="pc-banner__text">{view.banner}</span>
+        </span>
+      </button>}
+    </section>}
+
+    {view.mode === 'chat' && <section className={`pc-chat ${view.sheet ? 'is-picking' : ''}`} aria-label={name}>
+      <header className="pc-chat__head">{back(false)}{picture('pc-avatar--30')}<b>{name}</b>
+        <button type="button" className="pc-chat__skip" disabled={!props.canStart} onClick={props.onStart}>{t('storyIntro.skipShort')}</button>
+      </header>
+      <div className="pc-chat__messages" aria-live="polite">
+        {view.items.map(item => <ChatRow key={item.id} item={item} picture={picture('pc-avatar--30')} thoughtLabel={t('storyIntro.thought')} />)}
+        {view.typing && <span className="pc-typing" aria-hidden="true"><i /><i /><i /></span>}
+      </div>
+      <div className="pc-chat__bottom">{sheet || <div className="pc-chat__input">{t('메시지 입력...')}</div>}</div>
+    </section>}
+
+    {view.mode === 'scene' && <section className={`pc-scene ${view.accept || caption?.ending ? 'has-accept' : ''}`} aria-label={t('storyIntro.photo')}>
+      <div className="pc-scene__bar">{back(true)}</div>
+      <div className="pc-scene__bottom">
+        <div className="pc-caption-box" aria-live="polite">
+          {caption && caption.text && <p className={`pc-caption ${caption.ending ? 'pc-caption--ending' : ''} ${caption.out ? 'is-out' : ''}`}>
+            {caption.quote ? `“${caption.text}”` : caption.text}
+          </p>}
+        </div>
+        {view.accept && (props.canStart
+          ? <button type="button" className="pc-start" onClick={props.onStart}>
+              <span className="pc-start__icon" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z" /></svg></span>
+              {t('storyIntro.startTalk')}
+            </button>
+          : <p className="pc-blocked">{props.blockedText}</p>)}
+        {!view.accept && caption?.ending && <span className="pc-start-slot" aria-hidden="true" />}
+        {sheet}
+      </div>
+    </section>}
+
+    {view.grow && <div className={`pc-grow ${view.grow.full ? 'is-full' : ''}`} aria-hidden="true"
+      style={view.grow.full ? undefined : { left: view.grow.left, top: view.grow.top, width: view.grow.width, height: view.grow.height }}>
+      <img src={view.grow.image} alt="" />
+    </div>}
+  </div>
+}
+
+function ChatRow({ item, picture, thoughtLabel }: { item: ChatItem; picture: ReactNode; thoughtLabel: string }) {
+  if (item.kind === 'sys') return <div className="pc-sys">{item.text}</div>
+  if (item.kind === 'think') return <div className="pc-think"><small>{thoughtLabel}</small>{item.text}</div>
+  if (item.kind === 'me') return <div className="pc-me">{item.time && <span className="pc-time">{item.time}</span>}<div className="pc-bubble pc-bubble--me">{item.text}</div></div>
+  return <div className="pc-her">{picture}
+    {item.kind === 'shot'
+      ? <div className={`pc-shot ${item.loading ? 'is-loading' : ''}`} data-shot={item.id}><img src={item.image} alt="" /><span className="pc-shot__spin" /></div>
+      : <div className="pc-bubble">{item.text}</div>}
+    {item.time && <span className="pc-time">{item.time}</span>}
+  </div>
+}

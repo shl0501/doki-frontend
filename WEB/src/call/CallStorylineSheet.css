@@ -24,7 +24,7 @@
 
 /* Approved opening: a cover, then separate prologue cards before any messages. */
 .storyline__cover,.storyline__prologue{height:100%;position:relative;isolation:isolate;overflow:hidden;background:#203023}
-.storyline__cover>img,.storyline__prologue>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.storyline__cover>img,.storyline__cover>video,.storyline__prologue>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
 .storyline__cover-shade,.storyline__prologue-shade{position:absolute;inset:0;z-index:-1}
 .storyline__cover-shade{background:linear-gradient(180deg,#17261b24 0%,#15251a50 35%,#142719e8 70%,#142719 100%)}
 .storyline__cover-top{display:flex;justify-content:space-between;align-items:center;padding:20px 30px;color:#d9e6cb;font-size:10px;letter-spacing:1px}
@@ -37,3 +37,20 @@
 @keyframes storyline-intro-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:760px){.storyline__cover-copy{padding:28px 27px}.storyline__cover-copy h3{font-size:29px}.storyline__cover-top{padding:18px 26px}.storyline__prologue-copy{padding:26px}.storyline__prologue-copy>p{font-size:19px}}
 @media(prefers-reduced-motion:reduce){.storyline__prologue-copy{animation:none}}
+
+/* photo_chat: 표지 다음부터는 화면 전체가 PhotoChatStory 다. 데스크톱에서는 폰 크기로. */
+.storyline-dialog--photo-chat:not([data-phase='cover'])[open] { grid-template-rows: minmax(0, 1fr); background: #0f1115; }
+.storyline-dialog--photo-chat .storyline__navigation[hidden] { display: none; }
+@media (min-width: 761px) { .storyline-dialog--photo-chat { width: min(440px, 100vw); height: min(900px, 100dvh - 40px); } }
+
+/* photo_chat 표지: 초록 테마 대신 사진 아래를 어둡게 받치고 앱 분홍 버튼 하나(명세 §0). 다른 표지는 그대로. */
+.storyline-dialog--photo-chat .storyline__cover { background: #0c0d10; }
+.storyline-dialog--photo-chat .storyline__cover-shade { background: linear-gradient(180deg, #0c0d1000 0%, #0c0d1000 42%, #0c0d10cc 68%, #0c0d10 100%); }
+.storyline-dialog--photo-chat .storyline__cover-top { color: #ffffffcc; }
+.storyline-dialog--photo-chat .storyline__brand { color: #fff; }
+.storyline-dialog--photo-chat .storyline__brand > span { color: #ff578a; }
+.storyline-dialog--photo-chat .storyline__cover-copy { color: #fff; }
+.storyline-dialog--photo-chat .storyline__cover-copy > span { color: #ffffffb3; }
+.storyline-dialog--photo-chat .storyline__cover-copy p { color: #ffffffbf; }
+.storyline-dialog--photo-chat .storyline__cover-copy small { color: #ffffff80; }
+.storyline-dialog--photo-chat .storyline__opening-action { background: #ff578a; color: #fff; border-radius: 14px; }

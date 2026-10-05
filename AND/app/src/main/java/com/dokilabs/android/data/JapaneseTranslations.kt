@@ -730,5 +730,10 @@ internal object JapaneseTranslations {
         "알림" to "通知",
         "모닝콜과 캐릭터의 새 소식을 알려 드려요." to "モーニングコールやキャラクターの新着をお知らせします。",
         "권한은 언제든 기기 설정에서 바꿀 수 있어요." to "権限はいつでも端末の設定で変更できます。",
+        // 만남 전 이야기 · 사진 채팅(photo_chat). 키는 웹·iOS 와 같은 storyIntro.* 이름이다.
+        "storyIntro.replyTo" to "{name}への返事",
+        "storyIntro.send" to "送る",
+        "storyIntro.startTalk" to "話してみる",
+        "storyIntro.now" to "今",
     )
 }

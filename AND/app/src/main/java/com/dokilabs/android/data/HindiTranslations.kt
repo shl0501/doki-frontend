@@ -736,5 +736,10 @@ internal object HindiTranslations {
         "알림" to "सूचनाएँ",
         "모닝콜과 캐릭터의 새 소식을 알려 드려요." to "मॉर्निंग कॉल और किरदारों की नई खबरों की सूचना देते हैं।",
         "권한은 언제든 기기 설정에서 바꿀 수 있어요." to "आप डिवाइस सेटिंग्स में कभी भी अनुमतियाँ बदल सकते हैं।",
+        // 만남 전 이야기 · 사진 채팅(photo_chat). 키는 웹·iOS 와 같은 storyIntro.* 이름이다.
+        "storyIntro.replyTo" to "{name} को जवाब",
+        "storyIntro.send" to "भेजें",
+        "storyIntro.startTalk" to "बातचीत शुरू करें",
+        "storyIntro.now" to "अभी",
     )
 }

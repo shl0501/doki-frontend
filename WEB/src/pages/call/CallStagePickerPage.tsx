@@ -57,10 +57,11 @@ export default function CallStagePickerPage() {
   const [options, setOptions] = useState<CallStageOption[]>([])
   const [name, setName] = useState('')
   const [posterUrl, setPosterUrl] = useState<string | null>(null)
-  /** 단계별 미리보기 영상. 실제 video 요소는 가운데 선택된 카드 하나에만 만든다. */
+  /** 단계별 영상 주소. 카드는 늘 사진만 보이고(영상 재생 안 함), 영상은 이야기 표지(photo_chat)에서만 쓴다. */
   const [clipUrls, setClipUrls] = useState<Record<number, string>>({})
-  const [cacheGeneration, setCacheGeneration] = useState(0)
   const [storyStage, setStoryStage] = useState<CallStage | null>(null)
+  /** 이야기 시트를 열 때 정한 표지 영상 주소. 열려 있는 동안 바꾸지 않는다(캐시가 끝나도 영상이 처음부터 다시 돌지 않게). */
+  const [storyClip, setStoryClip] = useState<string | null>(null)
   const [centeredIndex, setCenteredIndex] = useState<number | null>(null)
   const [unlockPhase, setUnlockPhase] = useState<UnlockPhase>(transition ? 'preparing' : 'idle')
 
@@ -99,8 +100,7 @@ export default function CallStagePickerPage() {
           transitionStart ?? loaded.firstPlayable ?? [...loaded.stages].reverse().find((stage) => stage.isUnlocked) ?? loaded.stages[0] ?? null
         setCenteredIndex(start?.index ?? null)
 
-        // 서버가 준 단계별 미리보기 주소는 모두 보관한다. 다만 동시에 내려받지 않고,
-        // 현재 가운데 온 카드만 아래 effect에서 예열한다.
+        // 서버가 준 단계별 영상 주소는 보관만 한다. 피커에서는 받지 않고, 이야기 시트를 열 때 그 단계 것만 받는다.
         const urls: Record<number, string> = {}
         for (const stage of loaded.stages) {
           const raw = detail.stage_preview_urls?.[String(stage.index)]
@@ -108,7 +108,6 @@ export default function CallStagePickerPage() {
           else if (stage.index === 1 && detail.profile_video_url) urls[stage.index] = detail.profile_video_url
         }
         setClipUrls(urls)
-        if (start && urls[start.index]) callMediaCache.prefetch([urls[start.index]])
         setLoadState('loaded')
       })
       .catch(() => {
@@ -118,15 +117,14 @@ export default function CallStagePickerPage() {
     return () => controller.abort()
   }, [applyStage, characterId, numericId, reloadId, transition])
 
-  useEffect(() => callMediaCache.onChange(() => setCacheGeneration((v) => v + 1)), [])
-
-  // 옆 카드를 선택하면 그 단계의 영상만 받는다. 나머지 단계는 사진으로 남겨
-  // 동시에 여러 영상을 여는 비용 없이 선택한 카드가 바로 움직이게 한다.
-  useEffect(() => {
-    if (centeredIndex === null) return
-    const remote = clipUrls[centeredIndex]
+  /** 이야기 시트를 연다. 그 단계 영상만 이때 받기 시작해 photo_chat 표지 영상이 빨리 돈다. */
+  const openStory = useCallback((stage: CallStage) => {
+    const remote = clipUrls[stage.index]
     if (remote) callMediaCache.prefetch([remote])
-  }, [centeredIndex, clipUrls])
+    // 이미 받아 둔 게 있으면 그 사본을, 아니면 원격 주소를 바로 재생한다.
+    setStoryClip(remote ? callMediaCache.playbackUrl(remote) : null)
+    setStoryStage(stage)
+  }, [clipUrls])
 
   /* ------------------------- 가로 캐러셀 중심 ------------------------- */
 
@@ -280,13 +278,10 @@ export default function CallStagePickerPage() {
               className="stage-picker__track"
               ref={track}
               onScroll={onScroll}
-              data-cache-generation={cacheGeneration}
               {...trackDrag}
             >
               {stages.map((stage) => {
                 const isCentered = stage.index === centeredIndex
-                const remote = clipUrls[stage.index]
-                const src = isCentered && remote ? callMediaCache.playbackUrl(remote) : null
                 const photo = optionOf(stage.index)?.photo_url ?? posterUrl
                 const isCompletedTarget = transition?.completedStageIndex === stage.index
                 const isUnlockedTarget = transition?.unlockedStageIndex === stage.index
@@ -307,7 +302,7 @@ export default function CallStagePickerPage() {
                     onClick={() => {
                       // 옆 카드를 눌렀을 땐 이야기부터 펼치지 않는다. 걸쳐 보이던 걸 끌어오는 게 먼저다.
                       if (isCentered) {
-                        if (stage.isUnlocked || stage.isCleared) setStoryStage(stage)
+                        if (stage.isUnlocked || stage.isCleared) openStory(stage)
                       }
                       else scrollToStage(stage.index)
                     }}
@@ -320,22 +315,8 @@ export default function CallStagePickerPage() {
                   </div>
 
                   <div className="stage-card__visual">
-                    {src ? (
-                      <video
-                        className="stage-card__media"
-                        src={src}
-                        muted
-                        loop
-                        playsInline
-                        preload="metadata"
-                        autoPlay={isCentered}
-                        ref={(node) => {
-                          if (!node) return
-                          if (isCentered) void node.play().catch(() => {})
-                          else node.pause()
-                        }}
-                      />
-                    ) : photo ? (
+                    {/* 카드는 영상을 재생하지 않는다 — 가운데 카드·해금 연출 중에도 늘 단계 사진. */}
+                    {photo ? (
                       <img className="stage-card__media" src={photo} alt="" />
                     ) : (
                       <div className="stage-card__media stage-card__media--blank" />
@@ -439,7 +420,7 @@ export default function CallStagePickerPage() {
               onClick={() => {
                 if (!selected || !selected.isPlayable) return
                 if (isGirlfriend) start(selected)
-                else setStoryStage(selected)
+                else openStory(selected)
               }}
             >
               <Icon name={ctaIcon} size={15} filled bold />
@@ -457,8 +438,9 @@ export default function CallStagePickerPage() {
         introPages={storyStage ? (optionOf(storyStage.index)?.intro ?? []) : []}
         introPanels={storyStage ? (optionOf(storyStage.index)?.intro_panels ?? []) : []}
         stagePhoto={storyStage ? (optionOf(storyStage.index)?.photo_url ?? posterUrl) : posterUrl}
+        avatarUrl={posterUrl}
         // 카드가 틀던 그 클립을 그대로 넘긴다 — 대개 캐시에 있어 새로 받지 않는다(iOS c81d6ec).
-        stageVideo={storyStage ? (clipUrls[storyStage.index] ?? null) : null}
+        stageVideo={storyStage ? storyClip : null}
         onStart={() => storyStage && start(storyStage)}
         onClose={() => setStoryStage(null)}
       />

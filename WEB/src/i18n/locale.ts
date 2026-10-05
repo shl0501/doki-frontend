@@ -35,6 +35,11 @@ const korean: Record<string, string> = {
   "storyIntro.arrival": "만남의 장소에 도착",
   "storyIntro.meet": "만나러 가기",
   "storyIntro.skip": "이야기 건너뛰고 만나기",
+  "storyIntro.replyTo": "{name}에게 보낼 말",
+  "storyIntro.send": "보내기",
+  "storyIntro.startTalk": "대화 시작하기",
+  "storyIntro.now": "지금",
+  "storyIntro.skipShort": "건너뛰기",
 
   'affinity.category.interest': '관심',
   'affinity.category.care': '배려',
@@ -115,6 +120,11 @@ const english: Record<string, string> = {
   "storyIntro.arrival": "At our meeting place",
   "storyIntro.meet": "Go meet her",
   "storyIntro.skip": "Skip story and meet",
+  "storyIntro.replyTo": "Reply to {name}",
+  "storyIntro.send": "Send",
+  "storyIntro.startTalk": "Start talking",
+  "storyIntro.now": "now",
+  "storyIntro.skipShort": "Skip",
 
   "AI 영상통화": "AI video calls",
   "건너뛰고 통화하기": "Skip and call",
