@@ -71,6 +71,7 @@ struct SettingsDetailView: View {
                     Text("한국어").tag("ko-KR")
                     Text("English").tag("en-US")
                     Text("日本語").tag("ja-JP")
+                    Text("हिन्दी").tag("hi-IN")
                 }
                 .pickerStyle(.menu)
                 .onChange(of: preferredLocale) { _, next in

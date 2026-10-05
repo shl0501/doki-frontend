@@ -53,7 +53,7 @@ export function BlockedListSheet({ open, onClose }: BlockedListSheetProps) {
           )}
           {blocks.map((block) => (
             <div key={block.character_id} className="settings-sheet__card settings-sheet__toggle-row">
-              <strong className="settings-sheet__row-title">{block.name ?? (locale === 'ko-KR' ? `캐릭터 ${block.character_id}` : locale === 'ja-JP' ? `キャラクター ${block.character_id}` : `Character ${block.character_id}`)}</strong>
+              <strong className="settings-sheet__row-title">{block.name ?? (locale === 'ko-KR' ? `캐릭터 ${block.character_id}` : locale === 'ja-JP' ? `キャラクター ${block.character_id}` : locale === 'hi-IN' ? `किरदार ${block.character_id}` : `Character ${block.character_id}`)}</strong>
               <button type="button" className="settings-sheet__capsule" onClick={() => void unblock(block)}>
                 {t('차단 해제')}
               </button>

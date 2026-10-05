@@ -265,7 +265,7 @@ export interface MemberMe {
   birth_date?: string | null
   /** "female" | "male" | "other" 등 서버 문자열 그대로. */
   gender?: string | null
-  preferred_locale?: 'ko-KR' | 'en-US' | 'ja-JP' | null
+  preferred_locale?: 'ko-KR' | 'en-US' | 'ja-JP' | 'hi-IN' | null
   credit_balance: number
   following_count: number
 }
@@ -278,7 +278,7 @@ export interface MemberProfileUpdate {
 }
 
 export interface MemberPreferencesUpdate {
-  preferred_locale: 'ko-KR' | 'en-US' | 'ja-JP'
+  preferred_locale: 'ko-KR' | 'en-US' | 'ja-JP' | 'hi-IN'
 }
 
 /* ------------------------------- likes ------------------------------ */

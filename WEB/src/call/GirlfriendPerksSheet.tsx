@@ -29,7 +29,7 @@ export function GirlfriendPerksSheet({ open, characterName, onStartCall, onClose
       <div className="perks">
         <div className="perks__head">
           <Icon name="favorite" size={30} filled bold className="perks__heart" />
-          <h2>{locale === 'ko-KR' ? `${characterName}의 여자친구가 되면` : locale === 'ja-JP' ? `${characterName}の恋人になると` : `When you become ${characterName}'s partner`}</h2>
+          <h2>{locale === 'ko-KR' ? `${characterName}의 여자친구가 되면` : locale === 'ja-JP' ? `${characterName}の恋人になると` : locale === 'hi-IN' ? `${characterName} के पार्टनर बनने पर` : `When you become ${characterName}'s partner`}</h2>
         </div>
 
         <div className="perks__list">

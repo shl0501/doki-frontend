@@ -82,7 +82,7 @@ export default function LoginPage() {
         (idToken) => {
           void loginWithGoogle(idToken)
         },
-        locale === 'ko-KR' ? 'ko' : locale === 'ja-JP' ? 'ja' : 'en',
+        locale === 'ko-KR' ? 'ko' : locale === 'ja-JP' ? 'ja' : locale === 'hi-IN' ? 'hi' : 'en',
       )
       .then((cleanup) => {
         if (cancelled) cleanup()

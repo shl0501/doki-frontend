@@ -4444,7 +4444,7 @@ private fun SettingsDetailScreen(
             title = { Text(t("언어", "Language")) },
             text = {
                 Column {
-                    listOf("ko-KR" to "한국어", "en-US" to "English", "ja-JP" to "日本語").forEach { (code, label) ->
+                    listOf("ko-KR" to "한국어", "en-US" to "English", "ja-JP" to "日本語", "hi-IN" to "हिन्दी").forEach { (code, label) ->
                         Text(label, modifier = Modifier.fillMaxWidth().clickable {
                             preferredLocale = code
                             LocaleStore.set(context, code)
@@ -4467,7 +4467,7 @@ private fun SettingsDetailScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { SettingsGroupTitle(t("알림 및 계정", "Notifications & account")) }
-        item { SettingsRow(Icons.Default.Settings, t("언어", "Language"), when (preferredLocale) { "ko-KR" -> "한국어"; "ja-JP" -> "日本語"; else -> "English" }, { showLanguagePicker = true }) }
+        item { SettingsRow(Icons.Default.Settings, t("언어", "Language"), when (preferredLocale) { "ko-KR" -> "한국어"; "ja-JP" -> "日本語"; "hi-IN" -> "हिन्दी"; else -> "English" }, { showLanguagePicker = true }) }
         item { SettingsRow(Icons.Default.Notifications, t("알림 설정", "Notification settings"), t("마케팅 수신, 푸시 알림 관리", "Marketing and push notifications"), onOpenNotifications) }
         item { SettingsRow(Icons.Default.Person, t("계정 설정", "Account settings"), t("프로필 수정, 로그아웃, 회원 탈퇴", "Profile, sign out, and delete account"), onOpenAccount) }
         item { SettingsRow(Icons.Default.Policy, t("개인정보 보호", "Privacy"), t("개인정보처리방침 확인", "View the privacy policy"), onOpenPrivacy) }
@@ -4955,23 +4955,27 @@ private fun ProfileSetupScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(t("사용 언어", "Language"), color = DokiColors.SecondaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Text(t("앱에서 사용할 언어를 선택해 주세요", "Choose the language you want to use"), color = DokiColors.SecondaryText, fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("ko-KR" to "한국어", "en-US" to "English", "ja-JP" to "日本語").forEach { (code, label) ->
-                        val selected = preferredLocale == code
-                        Row(
-                            Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) DokiColors.AccentBlue.copy(alpha = 0.1f) else DokiColors.Surface)
-                                .border(1.dp, if (selected) DokiColors.AccentBlue else DokiColors.Border, RoundedCornerShape(14.dp))
-                                .clickable(enabled = !isSubmitting) { preferredLocale = code }
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(label, color = if (selected) DokiColors.AccentBlue else DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.weight(1f))
-                            if (selected) Icon(Icons.Default.Check, null, tint = DokiColors.AccentBlue, modifier = Modifier.size(15.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("ko-KR" to "한국어", "en-US" to "English", "ja-JP" to "日本語", "hi-IN" to "हिन्दी").chunked(2).forEach { languages ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            languages.forEach { (code, label) ->
+                                val selected = preferredLocale == code
+                                Row(
+                                    Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (selected) DokiColors.AccentBlue.copy(alpha = 0.1f) else DokiColors.Surface)
+                                        .border(1.dp, if (selected) DokiColors.AccentBlue else DokiColors.Border, RoundedCornerShape(14.dp))
+                                        .clickable(enabled = !isSubmitting) { preferredLocale = code }
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(label, color = if (selected) DokiColors.AccentBlue else DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Spacer(Modifier.weight(1f))
+                                    if (selected) Icon(Icons.Default.Check, null, tint = DokiColors.AccentBlue, modifier = Modifier.size(15.dp))
+                                }
+                            }
                         }
                     }
                 }
@@ -5423,6 +5427,10 @@ private fun AppInfoScreen(repository: DokiRepository, onBack: () -> Unit) {
                 "상호" to "事業者名", "상호명" to "事業者名", "대표자" to "代表者", "대표자명" to "代表者",
                 "사업자등록번호" to "事業者登録番号", "통신판매업 신고번호" to "通信販売業届出番号",
                 "사업장 주소" to "事業所所在地", "전화" to "電話", "대표전화번호" to "代表電話番号", "고객지원" to "サポート",
+            ) else if (locale == "hi-IN") mapOf(
+                "상호" to "व्यवसाय का नाम", "상호명" to "व्यवसाय का नाम", "대표자" to "प्रतिनिधि", "대표자명" to "प्रतिनिधि",
+                "사업자등록번호" to "व्यवसाय पंजीकरण नंबर", "통신판매업 신고번호" to "ऑनलाइन बिक्री पंजीकरण नंबर", "사업장 주소" to "व्यवसाय का पता",
+                "전화" to "फ़ोन", "대표전화번호" to "फ़ोन", "고객지원" to "सहायता",
             ) else mapOf(
                 "상호" to "Business name", "상호명" to "Business name", "대표자" to "Representative", "대표자명" to "Representative",
                 "사업자등록번호" to "Business registration no.", "통신판매업 신고번호" to "Mail-order business registration no.",
@@ -5434,9 +5442,10 @@ private fun AppInfoScreen(repository: DokiRepository, onBack: () -> Unit) {
             }
         }
     } ?: when (locale) {
-        "ko-KR" -> "상호명: 도키랩스\n대표자명: 이상현\n사업자등록번호: 459-10-03154\n사업장 주소: 서울시 노원구 월계동 500-17\n고객지원: owner@example.com"
-        "ja-JP" -> "事業者名: 도키랩스\n代表者: 이상현\n事業者登録番号: 459-10-03154\n事業所所在地: 서울시 노원구 월계동 500-17\nサポート: owner@example.com"
-        else -> "Business name: 도키랩스\nRepresentative: 이상현\nBusiness registration no.: 459-10-03154\nBusiness address: 서울시 노원구 월계동 500-17\nSupport: owner@example.com"
+        "ko-KR" -> "상호명: 도키랩스\n대표자명: 이상현\n사업자등록번호: 459-10-03154\n사업장 주소: 서울특별시 노원구 광운로15길 45, 2층 203호(월계동, 리치빌)\n고객지원: owner@example.com"
+        "hi-IN" -> "व्यवसाय का नाम: 도키랩스\nप्रतिनिधि: 이상현\nव्यवसाय पंजीकरण नंबर: 459-10-03154\nव्यवसाय का पता: 서울특별시 노원구 광운로15길 45, 2층 203호(월계동, 리치빌)\nसहायता: owner@example.com"
+        "ja-JP" -> "事業者名: 도키랩스\n代表者: 이상현\n事業者登録番号: 459-10-03154\n事業所所在地: 서울특별시 노원구 광운로15길 45, 2층 203호(월계동, 리치빌)\nサポート: owner@example.com"
+        else -> "Business name: 도키랩스\nRepresentative: 이상현\nBusiness registration no.: 459-10-03154\nBusiness address: 서울특별시 노원구 광운로15길 45, 2층 203호(월계동, 리치빌)\nSupport: owner@example.com"
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().background(DokiColors.Background)) {
         TopBar(t("앱 정보", "App information"), onBack)
@@ -5645,7 +5654,7 @@ private fun TermsPoliciesScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(documents, key = { it.key }) { document ->
-                    SettingsRow(Icons.Default.Policy, document.title, t("버전 ${document.version}", "Version ${document.version}")) { selected = document }
+                    SettingsRow(Icons.Default.Policy, document.title, "${t("버전", "Version")} ${document.version}") { selected = document }
                 }
             }
         }
@@ -6879,8 +6888,8 @@ private fun VideoCallScreen(
     if (showWrapUpConfirm) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text(when (callLocale) { "ko-KR" -> "마지막으로 고백할까요?"; "ja-JP" -> "最後に告白しますか？"; else -> "Ready to confess?" }) },
-            text = { Text(when (callLocale) { "ko-KR" -> "${DokiConfig.MAX_CALL_TURNS}번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요."; "ja-JP" -> "${DokiConfig.MAX_CALL_TURNS}回の会話をすべて使いました。\n今こそ気持ちを伝えましょう。"; else -> "You've used all ${DokiConfig.MAX_CALL_TURNS} turns.\nNow tell her how you feel." }) },
+            title = { Text(when (callLocale) { "ko-KR" -> "마지막으로 고백할까요?"; "ja-JP" -> "最後に告白しますか？"; "hi-IN" -> "अपने दिल की बात कहने के लिए तैयार हैं?"; else -> "Ready to confess?" }) },
+            text = { Text(when (callLocale) { "ko-KR" -> "${DokiConfig.MAX_CALL_TURNS}번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요."; "ja-JP" -> "${DokiConfig.MAX_CALL_TURNS}回の会話をすべて使いました。\n今こそ気持ちを伝えましょう。"; "hi-IN" -> "आपने बातचीत के सभी ${DokiConfig.MAX_CALL_TURNS} मौके इस्तेमाल कर लिए हैं।\nअब अपने दिल की बात कहें।"; else -> "You've used all ${DokiConfig.MAX_CALL_TURNS} turns.\nNow tell her how you feel." }) },
             confirmButton = {
                 Button(onClick = {
                     showWrapUpConfirm = false

@@ -1,9 +1,10 @@
 import { japanese } from './locale.ja'
+import { hindi } from './locale.hi'
 
-export type AppLocale = 'ko-KR' | 'en-US' | 'ja-JP'
+export type AppLocale = 'ko-KR' | 'en-US' | 'ja-JP' | 'hi-IN'
 
 const KEY = 'dokilabs.locale'
-const supported: AppLocale[] = ['ko-KR', 'en-US', 'ja-JP']
+const supported: AppLocale[] = ['ko-KR', 'en-US', 'ja-JP', 'hi-IN']
 
 /** 새 UI는 문장 자체 대신 안정적인 의미 키를 쓴다. 기존 한국어 키는 순차 이전 중이다. */
 const korean: Record<string, string> = {
@@ -48,6 +49,7 @@ export function detectLocale(): AppLocale {
   const language = navigator.language.toLowerCase()
   if (language.startsWith('ko')) return 'ko-KR'
   if (language.startsWith('ja')) return 'ja-JP'
+  if (language.startsWith('hi')) return 'hi-IN'
   return 'en-US'
 }
 
@@ -60,6 +62,7 @@ export function setLocale(locale: AppLocale): void {
 export function localeLabel(locale: AppLocale): string {
   if (locale === 'ko-KR') return '한국어'
   if (locale === 'ja-JP') return '日本語'
+  if (locale === 'hi-IN') return 'हिन्दी'
   return 'English'
 }
 
@@ -96,6 +99,7 @@ const english: Record<string, string> = {
   "storyIntro.meet": "Go meet her",
   "storyIntro.skip": "Skip story and meet",
 
+  "AI 영상통화": "AI video calls",
   "건너뛰고 통화하기": "Skip and call",
   "아래로 내려 이야기를 끝까지 읽어보세요": "Scroll down to read the full story",
   "아직 잠긴 이야기예요": "Story locked",
@@ -821,5 +825,6 @@ const english: Record<string, string> = {
 export function translate(locale: AppLocale, key: string): string {
   if (locale === 'ko-KR') return korean[key] ?? key
   if (locale === 'ja-JP') return japanese[key] ?? english[key] ?? key
+  if (locale === 'hi-IN') return hindi[key] ?? english[key] ?? key
   return english[key] ?? key
 }

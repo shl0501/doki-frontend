@@ -12,6 +12,9 @@ struct AppInfoView: View {
         if LocaleStore.preferred == "ko-KR" {
             return "상호명: 도키랩스\n대표자명: 이상현\n사업자등록번호: 459-10-03154\n사업장 주소: 서울시 노원구 월계동 500-17\n고객지원: owner@example.com"
         }
+        if LocaleStore.preferred == "hi-IN" {
+            return "व्यवसाय का नाम: 도키랩스\nप्रतिनिधि: 이상현\nव्यवसाय पंजीकरण नंबर: 459-10-03154\nव्यवसाय का पता: 서울특별시 노원구 광운로15길 45, 2층 203호(월계동, 리치빌)\nसहायता: owner@example.com"
+        }
         if LocaleStore.preferred == "ja-JP" {
             return "事業者名: 도키랩스\n代表者: 이상현\n事業者登録番号: 459-10-03154\n事業所所在地: 서울시 노원구 월계동 500-17\nサポート: owner@example.com"
         }
@@ -22,6 +25,8 @@ struct AppInfoView: View {
         guard LocaleStore.preferred != "ko-KR" else { return source }
         let labels: [String: String] = LocaleStore.preferred == "ja-JP"
             ? ["상호": "事業者名", "상호명": "事業者名", "대표자": "代表者", "대표자명": "代表者", "사업자등록번호": "事業者登録番号", "통신판매업 신고번호": "通信販売業届出番号", "사업장 주소": "事業所所在地", "전화": "電話", "대표전화번호": "代表電話番号", "고객지원": "サポート"]
+            : LocaleStore.preferred == "hi-IN"
+            ? ["상호": "व्यवसाय का नाम", "상호명": "व्यवसाय का नाम", "대표자": "प्रतिनिधि", "대표자명": "प्रतिनिधि", "사업자등록번호": "व्यवसाय पंजीकरण नंबर", "통신판매업 신고번호": "ऑनलाइन बिक्री पंजीकरण नंबर", "사업장 주소": "व्यवसाय का पता", "전화": "फ़ोन", "대표전화번호": "फ़ोन", "고객지원": "सहायता"]
             : ["상호": "Business name", "상호명": "Business name", "대표자": "Representative", "대표자명": "Representative", "사업자등록번호": "Business registration no.", "통신판매업 신고번호": "Mail-order business registration no.", "사업장 주소": "Business address", "전화": "Phone", "대표전화번호": "Phone", "고객지원": "Support"]
         return source.split(separator: "\n", omittingEmptySubsequences: false).map { line in
             guard let separator = line.firstIndex(of: ":") else { return String(line) }
@@ -123,7 +128,7 @@ struct AppInfoView: View {
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.app(12, weight: .semibold))
                 .foregroundStyle(AppTheme.secondaryText)
                 .padding(.leading, 4)
@@ -133,7 +138,7 @@ struct AppInfoView: View {
 
     private func row(_ title: String, value: String) -> some View {
         HStack {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.app(14, weight: .semibold))
                 .foregroundStyle(AppTheme.primaryText)
             Spacer()

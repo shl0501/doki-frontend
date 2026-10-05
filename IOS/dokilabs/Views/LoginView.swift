@@ -149,7 +149,7 @@ struct LoginView: View {
                 Image(systemName: icon)
                     .font(.system(size: 17, weight: .semibold))
             }
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.app(15, weight: .semibold))
         }
         .foregroundStyle(tint)
@@ -195,7 +195,7 @@ struct LoginView: View {
         Button {
             presentedDocument = document
         } label: {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.app(12, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.8))
                 .underline()

@@ -127,6 +127,7 @@ class DokiRepository(
     private fun selectedTermsLocale(): String = when (Locale.getDefault().language) {
         "ko" -> "ko-KR"
         "ja" -> "ja-JP"
+        "hi" -> "hi-IN"
         else -> "en-US"
     }
     suspend fun loadHome(): DokiHomeData = withContext(Dispatchers.IO) {

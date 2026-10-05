@@ -94,7 +94,7 @@ export default function PaymentHistoryPage() {
                 <div className="payment-history__item-head">
                   <div>
                     <strong>{transactionLabel(item.transaction_type, t)}</strong>
-                    <time>{locale === 'ko-KR' ? `내역 #${item.id}` : locale === 'ja-JP' ? `明細 #${item.id}` : `Entry #${item.id}`}</time>
+                    <time>{locale === 'ko-KR' ? `내역 #${item.id}` : locale === 'ja-JP' ? `明細 #${item.id}` : locale === 'hi-IN' ? `एंट्री #${item.id}` : `Entry #${item.id}`}</time>
                   </div>
                   <span className={`payment-status ${amount >= 0 ? 'is-paid' : 'is-cancelled'}`}>
                     {t(amount >= 0 ? '적립' : '사용')}

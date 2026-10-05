@@ -100,10 +100,11 @@ struct ProfileSetupView: View {
                             .font(.app(12))
                             .foregroundStyle(AppTheme.secondaryText)
 
-                        HStack(spacing: 8) {
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                             languageButton(code: "ko-KR", title: "한국어")
                             languageButton(code: "en-US", title: "English")
                             languageButton(code: "ja-JP", title: "日本語")
+                            languageButton(code: "hi-IN", title: "हिन्दी")
                         }
                     }
                 }

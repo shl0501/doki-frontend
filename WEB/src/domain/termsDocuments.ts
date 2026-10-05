@@ -32,6 +32,17 @@ const englishTitles: Record<TermsDocumentId, string> = {
   identityPrivacyConsent: 'Consent to Collection and Use for Identity Verification',
 }
 
+const hindiTitles: Record<TermsDocumentId, string> = {
+  termsOfService: 'सेवा की शर्तें',
+  privacyPolicy: 'गोपनीयता नीति',
+  privacyConsent: 'व्यक्तिगत जानकारी के संग्रह और उपयोग की सहमति',
+  marketing: 'प्रचार संबंधी पुश सूचनाएँ पाने की सहमति',
+  paymentTerms: 'भुगतान सेवा की शर्तें',
+  paymentPrivacyConsent: 'भुगतान संबंधी जानकारी के संग्रह और उपयोग की सहमति',
+  paymentThirdParty: 'भुगतान संबंधी जानकारी साझा करने की सहमति',
+  identityPrivacyConsent: 'पहचान सत्यापन के लिए जानकारी के संग्रह और उपयोग की सहमति',
+}
+
 const japaneseTitles: Record<TermsDocumentId, string> = {
   termsOfService: '利用規約',
   privacyPolicy: 'プライバシーポリシー',
@@ -46,6 +57,7 @@ const japaneseTitles: Record<TermsDocumentId, string> = {
 /** 요청 언어의 게시 문서가 없을 때 다른 언어의 법적 문서를 대신 보여 주지 않는다. */
 export function termsUnavailableBody(id: TermsDocumentId, locale: AppLocale): string {
   if (locale === 'ko-KR') return TERMS_DOCUMENTS[id].body
+  if (locale === 'hi-IN') return `नवीनतम ${hindiTitles[id]} लोड नहीं हो सका।\n\nइंटरनेट कनेक्शन जाँचें और फिर कोशिश करें। कानूनी दस्तावेज़ों में सर्वर पर प्रकाशित नवीनतम संस्करण दिखाया जाता है। आपकी चुनी हुई भाषा में ज़रूरी दस्तावेज़ उपलब्ध होने तक सहमति पूरी नहीं की जा सकती।`
   if (locale === 'ja-JP') return `最新の${japaneseTitles[id]}を読み込めませんでした。
 
 ネットワーク接続を確認して、もう一度お試しください。法的文書にはサーバーで公開された最新版が表示され、選択した言語の必須文書を利用できるまで同意を完了できません。`

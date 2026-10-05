@@ -236,6 +236,7 @@ export default function CallStagePickerPage() {
         ? (() => {
             const previous = previousStageName(selected)
             if (locale === 'en-US') return previous ? `Complete ${t(previous)} to unlock` : t('아직 잠긴 단계예요')
+            if (locale === 'hi-IN') return previous ? `${t(previous)} पूरा करने पर खुलेगा` : t('아직 잠긴 단계예요')
             if (locale === 'ja-JP') return previous ? `${t(previous)}をクリアすると解放されます` : t('아직 잠긴 단계예요')
             return previous ? `${withParticle(previous, '을', '를')} 넘겨야 열려요` : t('아직 잠긴 단계예요')
           })()
@@ -252,7 +253,7 @@ export default function CallStagePickerPage() {
         </button>
         <div className="stage-picker__heading">
           <h1>{t('도전 중인 스테이지')}</h1>
-          {name && <p>{locale === 'ko-KR' ? `${withParticle(name, '과', '와')} 이어질 이야기를 시작해 보세요` : locale === 'ja-JP' ? `${name}との次の物語を始めましょう` : `Start the next chapter with ${name}`}</p>}
+          {name && <p>{locale === 'ko-KR' ? `${withParticle(name, '과', '와')} 이어질 이야기를 시작해 보세요` : locale === 'ja-JP' ? `${name}との次の物語を始めましょう` : locale === 'hi-IN' ? `${name} के साथ अगला अध्याय शुरू करें` : `Start the next chapter with ${name}`}</p>}
         </div>
       </header>
 
@@ -371,6 +372,7 @@ export default function CallStagePickerPage() {
                           {(() => {
                             const previous = previousStageName(stage)
                             if (locale === 'en-US') return previous ? `Complete ${t(previous)} first to unlock` : t('아직 열리지 않은 이야기예요')
+                            if (locale === 'hi-IN') return previous ? `पहले ${t(previous)} पूरा करने पर खुलेगा` : t('아직 열리지 않은 이야기예요')
                             if (locale === 'ja-JP') return previous ? `${t(previous)}を先にクリアすると解放されます` : t('아직 열리지 않은 이야기예요')
                             return previous ? `${withParticle(previous, '을', '를')} 먼저 넘겨야 열려요` : t('아직 열리지 않은 이야기예요')
                           })()}
@@ -385,7 +387,7 @@ export default function CallStagePickerPage() {
 
                   <div className="stage-card__content">
                     <h2>{isGirlfriend ? callStoryline(stage.index, name).place : t(stage.name)}</h2>
-                    {visuallyPlayable && isGirlfriend && <p>{locale === 'ko-KR' ? `${name}와 추억이 있는 곳이에요` : locale === 'ja-JP' ? `${name}との思い出がある場所です` : `A place filled with memories of ${name}`}</p>}
+                    {visuallyPlayable && isGirlfriend && <p>{locale === 'ko-KR' ? `${name}와 추억이 있는 곳이에요` : locale === 'ja-JP' ? `${name}との思い出がある場所です` : locale === 'hi-IN' ? `${name} के साथ यादों से भरी जगह` : `A place filled with memories of ${name}`}</p>}
                     {isCentered && (stage.isUnlocked || stage.isCleared) && (
                       <span className="stage-card__story-hint">
                         <Icon name="menu_book" size={10} filled bold />

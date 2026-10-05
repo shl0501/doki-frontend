@@ -145,7 +145,7 @@ export function CallResultView({
                     <>프로필에서 {withParticle(characterName, '이', '가')} 좋아하는 걸 알아보고,<br />그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요</>
                   ) : locale === 'ja-JP' ? (
                     <>{characterName}のプロフィールで好きなものを確認して、<br />その話題から始めると距離を縮めやすくなります。</>
-                  ) : (
+                  ) : locale === 'hi-IN' ? (<>उनकी पसंद जानने के लिए {characterName} की प्रोफ़ाइल देखें।<br />इन बातों का ज़िक्र करने से करीब आना आसान होता है।</>) : (
                     <>Check {characterName}&apos;s profile for their interests.<br />Bringing them up makes it much easier to grow closer.</>
                   )}
                 </>

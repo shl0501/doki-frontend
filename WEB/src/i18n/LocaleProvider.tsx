@@ -18,6 +18,7 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   useEffect(() => {
+    document.title = `PING - ${translate(locale, 'AI 영상통화')}`
     document.documentElement.lang = locale.slice(0, 2)
     document.documentElement.dataset.locale = locale
   }, [locale])

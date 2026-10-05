@@ -141,14 +141,14 @@ export default function MorningCallPage() {
       <Sheet
         open={target !== null}
         onClose={() => setTarget(null)}
-        title={target ? (locale === 'ko-KR' ? `${target.name}의 모닝콜` : locale === 'ja-JP' ? `${target.name}のモーニングコール` : `${target.name}'s morning call`) : undefined}
+        title={target ? (locale === 'ko-KR' ? `${target.name}의 모닝콜` : locale === 'ja-JP' ? `${target.name}のモーニングコール` : locale === 'hi-IN' ? `${target.name} की वेक-अप कॉल` : `${target.name}'s morning call`) : undefined}
         detent={targetIsOn ? 'medium' : 'auto'}
       >
         {target && (
           <div className="morning-sheet">
             <div className="morning-sheet__head">
               <Avatar url={target.photoUrl} name={target.name} size={52} ring="border" />
-              <p>{locale === 'ko-KR' ? `매일 아침 ${withParticle(target.name, '이', '가')} 먼저 전화를 걸어요.` : locale === 'ja-JP' ? `毎朝、${target.name}から先に電話がかかってきます。` : `${target.name} will call you first every morning.`}</p>
+              <p>{locale === 'ko-KR' ? `매일 아침 ${withParticle(target.name, '이', '가')} 먼저 전화를 걸어요.` : locale === 'ja-JP' ? `毎朝、${target.name}から先に電話がかかってきます。` : locale === 'hi-IN' ? `हर सुबह ${target.name} पहले आपको कॉल करेंगी।` : `${target.name} will call you first every morning.`}</p>
             </div>
 
             {/* 신청 전에는 시각을 만져도 저장할 데가 없다. 켠 뒤에 고르게 순서를 잡는다. */}

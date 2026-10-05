@@ -14,16 +14,17 @@ object LocaleStore {
 
     fun get(context: Context): String {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-        if (saved == "ko-KR" || saved == "en-US" || saved == "ja-JP") return saved
+        if (saved == "ko-KR" || saved == "en-US" || saved == "ja-JP" || saved == "hi-IN") return saved
         return when (Locale.getDefault().language) {
             "ko" -> "ko-KR"
             "ja" -> "ja-JP"
+            "hi" -> "hi-IN"
             else -> "en-US"
         }
     }
 
     fun set(context: Context, locale: String) {
-        if (locale == "ko-KR" || locale == "en-US" || locale == "ja-JP") {
+        if (locale == "ko-KR" || locale == "en-US" || locale == "ja-JP" || locale == "hi-IN") {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, locale).apply()
             Locale.setDefault(Locale.forLanguageTag(locale))
             selectedLanguage.value = Locale.forLanguageTag(locale).language
@@ -44,12 +45,14 @@ object LocaleStore {
     fun text(korean: String, english: String): String = when (selectedLanguage.value) {
         "ko" -> korean
         "ja" -> JapaneseTranslations.values[korean] ?: english
+        "hi" -> HindiTranslations.values[korean] ?: english
         else -> english
     }
 
     fun text(locale: String, korean: String, english: String): String = when (locale) {
         "ko-KR" -> korean
         "ja-JP" -> JapaneseTranslations.values[korean] ?: english
+        "hi-IN" -> HindiTranslations.values[korean] ?: english
         else -> english
     }
 }

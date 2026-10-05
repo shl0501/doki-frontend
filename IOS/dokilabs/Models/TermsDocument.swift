@@ -11,6 +11,14 @@ enum TermsDocument: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     var title: String {
+        if LocaleStore.preferred == "hi-IN" {
+            switch self {
+            case .termsOfService: return "सेवा की शर्तें"
+            case .privacyPolicy: return "गोपनीयता नीति"
+            case .privacyConsent: return "व्यक्तिगत जानकारी के संग्रह और उपयोग की सहमति"
+            case .marketing: return "प्रचार संबंधी पुश सूचनाएँ पाने की सहमति"
+            }
+        }
         let english = LocaleStore.preferred == "en-US"
         let japanese = LocaleStore.preferred == "ja-JP"
         switch self {
@@ -24,6 +32,13 @@ enum TermsDocument: String, CaseIterable, Identifiable {
     /// 법정정보가 들어간 서버 게시본이 원본이다. 첫 실행 오프라인에서 과거 초안이나
     /// 임의의 사업자 정보를 보여 주지 않도록 안내만 표시하고 동의 완료는 막는다.
     var body: String {
+        if LocaleStore.preferred == "hi-IN" {
+            return """
+            नवीनतम \(title) लोड नहीं हो सका।
+
+            इंटरनेट कनेक्शन जाँचें और फिर कोशिश करें। कानूनी दस्तावेज़ों में सर्वर पर प्रकाशित नवीनतम संस्करण दिखाया जाता है। आपकी चुनी हुई भाषा में ज़रूरी दस्तावेज़ उपलब्ध होने तक सहमति पूरी नहीं की जा सकती।
+            """
+        }
         if LocaleStore.preferred == "ja-JP" {
             return """
             最新の\(title)を読み込めませんでした。

@@ -218,7 +218,7 @@ function ShortsPlayerInner({ storeKey, entryKey }: { storeKey: string | null; en
         <GuestGate
           variant="wall"
           title={t('여기까지가 미리보기예요')}
-          body={locale === 'ko-KR' ? `게스트는 ${GUEST_SHORTS_LIMIT}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.` : locale === 'ja-JP' ? `ゲストは${GUEST_SHORTS_LIMIT}本までショートを視聴できます。\nログインすると続きをすべて視聴できます。` : `Guests can open up to ${GUEST_SHORTS_LIMIT} shorts.\nSign in to keep watching all of them.`}
+          body={locale === 'ko-KR' ? `게스트는 ${GUEST_SHORTS_LIMIT}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.` : locale === 'ja-JP' ? `ゲストは${GUEST_SHORTS_LIMIT}本までショートを視聴できます。\nログインすると続きをすべて視聴できます。` : locale === 'hi-IN' ? `गेस्ट अधिकतम ${GUEST_SHORTS_LIMIT} शॉर्ट देख सकते हैं।\nसभी देखने के लिए लॉग इन करें।` : `Guests can open up to ${GUEST_SHORTS_LIMIT} shorts.\nSign in to keep watching all of them.`}
           secondary={{
             // 목록으로는 돌아갈 수 있다. 훑는 것까지 막으면 무엇을 놓치는지 볼 길이 없어진다.
             label: t('목록으로'),

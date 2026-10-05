@@ -322,7 +322,7 @@ export default function LandingPage() {
       ? `지금 다운로드하면 ${preregisterBonus.toLocaleString(locale)} 크레딧을 드려요`
       : locale === 'ja-JP'
         ? `今ダウンロードすると ${preregisterBonus.toLocaleString(locale)} クレジットをプレゼント`
-        : `Download now and get ${preregisterBonus.toLocaleString(locale)} credits`
+        : locale === 'hi-IN' ? `अभी डाउनलोड करें और ${preregisterBonus.toLocaleString(locale)} क्रेडिट पाएँ` : `Download now and get ${preregisterBonus.toLocaleString(locale)} credits`
   const [showPreregister, setShowPreregister] = useState(false)
   const [showQuickLogin, setShowQuickLogin] = useState(false)
   // 원격 설정이 늦게 도착해 배너 수가 줄면 저장된 위치가 범위를 벗어날 수 있다.
@@ -543,7 +543,7 @@ export default function LandingPage() {
               onNavigate={(path) => (path === '/home' ? scrollToTop() : void enter(path))}
             />
             <a className="lp-brand" href="#top">
-              핑 <span>PING</span> - AI 영상통화
+              핑 <span>PING</span> - {t('AI 영상통화')}
             </a>
             <ThemeToggle className="lp-bar__theme" />
             {!signedIn && (
@@ -668,7 +668,7 @@ export default function LandingPage() {
                         ? `${bannerIndex + 1}번째 배너`
                         : locale === 'ja-JP'
                           ? `${bannerIndex + 1}番目のバナー`
-                          : `Banner ${bannerIndex + 1}`
+                          : locale === 'hi-IN' ? `बैनर ${bannerIndex + 1}` : `Banner ${bannerIndex + 1}`
                     }
                     aria-current={bannerIndex === activeBanner ? 'true' : undefined}
                     onClick={() => setBannerPosition(bannerIndex + 1)}

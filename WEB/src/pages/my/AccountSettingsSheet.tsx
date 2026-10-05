@@ -131,7 +131,7 @@ export function AccountSettingsSheet({ open, onClose }: AccountSettingsSheetProp
                     <div className="settings-sheet__divider" />
                     <div className="settings-sheet__info-row">
                       <span>{t('팔로잉')}</span>
-                      <strong>{locale === 'ko-KR' ? `${me.following_count}명` : locale === 'ja-JP' ? `${me.following_count}人` : me.following_count}</strong>
+                      <strong>{locale === 'ko-KR' ? `${me.following_count}명` : locale === 'ja-JP' ? `${me.following_count}人` : locale === 'hi-IN' ? `${me.following_count} किरदार` : me.following_count}</strong>
                     </div>
                     <div className="settings-sheet__divider" />
                     <div className="settings-sheet__info-row">

@@ -39,7 +39,7 @@ export function DesktopSidebar({ onNavigate }: { onNavigate?: (path: string) => 
       <div className="sidebar__head">
         <div className="sidebar__brand-row">
           <button type="button" className="sidebar__brand" onClick={() => routerNavigate('/home')}>
-            핑 <span>PING</span> - AI 영상통화
+            핑 <span>PING</span> - {t('AI 영상통화')}
           </button>
           <span className="sidebar__web-badge">WEB</span>
         </div>

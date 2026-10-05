@@ -64,7 +64,7 @@ export function ProfileFlipCard({ name, subtitle, description, photoUrl, facts =
         backdropPressed.current = false
       }}
     >
-      <span id={labelId} className="profile-card__accessible-label">{locale === 'ko-KR' ? `${name} 프로필 카드` : locale === 'ja-JP' ? `${name}のプロフィールカード` : `${name} profile card`}</span>
+      <span id={labelId} className="profile-card__accessible-label">{locale === 'ko-KR' ? `${name} 프로필 카드` : locale === 'ja-JP' ? `${name}のプロフィールカード` : locale === 'hi-IN' ? `${name} का प्रोफ़ाइल कार्ड` : `${name} profile card`}</span>
       <div className="profile-card-stage">
         <div className={`profile-card${flipped ? ' is-flipped' : ''}`}>
           <button

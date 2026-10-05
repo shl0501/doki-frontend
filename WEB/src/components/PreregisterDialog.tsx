@@ -84,7 +84,7 @@ function PreregisterDialogBody({
       ? `휴대폰 번호로 신청하면 ${bonusAmount} 크레딧을 드려요`
       : locale === 'ja-JP'
         ? `携帯番号で登録すると ${bonusAmount} クレジットをプレゼント`
-        : `Sign up with your phone number and get ${bonusAmount} credits`
+        : locale === 'hi-IN' ? `मोबाइल नंबर से पंजीकरण करें और ${bonusAmount} क्रेडिट पाएँ` : `Sign up with your phone number and get ${bonusAmount} credits`
   /**
    * 신청 뒤 창 맨 위에 거는 말. 보너스는 신청한 번호로 본인인증을 마쳐야 나간다 —
    * 번호만 적어서 받게 하면 남의 번호를 적어 남의 보너스를 가져간다.
@@ -95,12 +95,12 @@ function PreregisterDialogBody({
       ? `나중에 ${maskedPhone} 번호로 본인인증하면 ${bonusAmount} 크레딧을 드려요`
       : locale === 'ja-JP'
         ? `あとで ${maskedPhone} の番号で本人確認すると ${bonusAmount} クレジットをプレゼント`
-        : `Verify your identity with ${maskedPhone} later and get ${bonusAmount} credits`
+        : locale === 'hi-IN' ? `बाद में ${maskedPhone} से पहचान सत्यापन करें और ${bonusAmount} क्रेडिट पाएँ` : `Verify your identity with ${maskedPhone} later and get ${bonusAmount} credits`
     : locale === 'ko-KR'
       ? `보너스 ${bonusAmount} 크레딧은 휴대폰 번호로 신청한 분께 드려요`
       : locale === 'ja-JP'
         ? `ボーナス ${bonusAmount} クレジットは携帯番号で登録した方が対象です`
-        : `The ${bonusAmount}-credit bonus is for sign-ups with a phone number`
+        : locale === 'hi-IN' ? `${bonusAmount} क्रेडिट का बोनस मोबाइल नंबर से पंजीकरण करने वालों के लिए है` : `The ${bonusAmount}-credit bonus is for sign-ups with a phone number`
 
   const showOffers = useCallback(async () => {
     try {
