@@ -627,6 +627,8 @@ private fun DokiApp() {
      *
      * 거절해도 통화는 막지 않는다. '마이크 없이 시작'으로 글만 쓰는 통화로 들어간다.
      */
+    /** 첫 실행 권한 안내를 이 기기에서 이미 봤는가. 봤으면 통화를 걸 때만 마이크를 묻는다. */
+    var permissionNoticeShown by remember { mutableStateOf(PermissionNotice.wasShown(context)) }
     var pendingMicrophoneCall by remember { mutableStateOf<(() -> Unit)?>(null) }
     var showMicrophoneEntry by remember { mutableStateOf(false) }
     val microphonePermission = rememberLauncherForActivityResult(
@@ -1271,6 +1273,14 @@ private fun DokiApp() {
                 floating = true,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
+        }
+        // 약관·프로필을 마치고 앱에 처음 들어온 순간 한 번 권한을 안내한다(iOS fullScreenCover).
+        // 모닝콜로 바로 통화에 들어온 경우엔 통화를 가리지 않고, 끝난 뒤에 띄운다.
+        if (!permissionNoticeShown && permissionNoticeAllowed(screen)) {
+            PermissionNoticeScreen(onFinish = {
+                PermissionNotice.markShown(context)
+                permissionNoticeShown = true
+            })
         }
     }
 }
@@ -8291,6 +8301,17 @@ private fun VideoCallScreen(
 }
 
 /** 이 앱의 시스템 설정 화면(권한을 켜는 곳)을 연다. iOS `UIApplication.openSettingsURLString`. */
+/** 권한 안내를 띄워도 되는 화면. 로그인·가입 단계와 통화 중에는 띄우지 않는다. */
+private fun permissionNoticeAllowed(screen: AppScreen): Boolean = when (screen) {
+    AppScreen.Login,
+    AppScreen.TermsConsent,
+    AppScreen.ProfileSetup,
+    is AppScreen.LoginPolicies,
+    is AppScreen.CallConnecting,
+    is AppScreen.VideoCall -> false
+    else -> true
+}
+
 private fun openAppSettings(context: android.content.Context) {
     runCatching {
         context.startActivity(
