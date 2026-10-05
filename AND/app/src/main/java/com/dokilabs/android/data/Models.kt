@@ -111,7 +111,15 @@ data class DokiPost(
     val isVideo: Boolean = false,
     val isGirlfriendOnly: Boolean = false,
     val createdAt: String? = null,
+    /**
+     * 게시글에 묶인 미디어 전부(서버 `media_urls` / `media_types` 순서 그대로).
+     * iOS `GalleryPost.items` 와 같다 — 뷰어가 가로로 넘기며 본다. 비어 있으면 [fullUrl] 한 장이다.
+     */
+    val media: List<PostMedia> = emptyList(),
 )
+
+/** 게시글 미디어 한 장. iOS `GalleryPost.Item`. */
+data class PostMedia(val url: String, val isVideo: Boolean)
 
 enum class MessageKind { Normal, Divider, Call, Photo }
 

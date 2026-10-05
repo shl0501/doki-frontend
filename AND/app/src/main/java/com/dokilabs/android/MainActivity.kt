@@ -87,6 +87,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Place
@@ -157,6 +159,7 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Diamond
+import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CallEnd
@@ -284,6 +287,7 @@ import com.dokilabs.android.data.ChatMessage
 import com.dokilabs.android.data.ChatRow
 import com.dokilabs.android.data.DokiCharacter
 import com.dokilabs.android.data.DokiPost
+import com.dokilabs.android.data.PostMedia
 import com.dokilabs.android.data.LikedGalleryMedia
 import com.dokilabs.android.data.LikedShort
 import com.dokilabs.android.data.IdentityStatus
@@ -297,6 +301,7 @@ import com.dokilabs.android.data.TermsDocument
 import com.dokilabs.android.network.DokiHomeData
 import com.dokilabs.android.network.DokiRepository
 import com.dokilabs.android.network.DokiSession
+import com.dokilabs.android.network.CallStartResult
 import com.dokilabs.android.network.ReplySuggestionItem
 import com.dokilabs.android.auth.GoogleLogin
 import com.dokilabs.android.auth.KakaoLogin
@@ -309,7 +314,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private fun isGirlfriend(character: DokiCharacter): Boolean = (character.stage ?: 0) >= 3
+private fun isGirlfriend(character: DokiCharacter): Boolean = isGirlfriendStage(character.stage)
 
 private data class StageUnlockTransition(
     val completedStageIndex: Int,
@@ -450,6 +455,11 @@ private fun DokiApp() {
     var previousScreen by remember { mutableStateOf<AppScreen>(AppScreen.Explore) }
     var policyDocumentKey by remember { mutableStateOf<String?>(null) }
     var activeTab by remember { mutableStateOf(NavTab.Explore) }
+    /**
+     * 단계 선택 화면에서 뒤로 가면 돌아갈 자리. 예전에는 `previousScreen` 을 덮어써서,
+     * 프로필·채팅방에서 통화로 들어갔다 나오면 그 화면의 '뒤로'가 자기 자신을 가리켰다.
+     */
+    var callStageReturn by remember { mutableStateOf<AppScreen>(AppScreen.Chat) }
 
     // 기기 뒤로가기.
     //
@@ -469,7 +479,9 @@ private fun DokiApp() {
         // 아래는 어디서 들어왔는지에 따라 돌아갈 곳이 달라서, 탭 기준으로 되돌린다.
         is AppScreen.ShortsPlayer -> AppScreen.Shorts
         is AppScreen.Profile -> previousScreen.takeUnless { it is AppScreen.Profile } ?: AppScreen.Explore
-        is AppScreen.ChatRoom, is AppScreen.CallStagePicker,
+        // 단계 선택은 통화를 걸었던 자리로 돌아간다(화면의 뒤로 버튼과 같다).
+        is AppScreen.CallStagePicker -> callStageReturn
+        is AppScreen.ChatRoom,
         is AppScreen.CallConnecting, is AppScreen.VideoCall,
         -> when (activeTab) {
             NavTab.Explore -> AppScreen.Explore
@@ -592,13 +604,71 @@ private fun DokiApp() {
     }
 
     var voiceSession by remember { mutableStateOf(RtcVoiceSession(context, appScope)) }
+    /** 여자친구 바로 걸기가 진행 중인 요청. 다시 누르면 앞 요청을 버린다(iOS `callEntryTask`). */
+    var callEntryJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    /** 진입에 실패한 상대. 있으면 '다시 시도'를 묻는다(iOS `showCallEntryError`). */
+    var callEntryFailed by remember { mutableStateOf<DokiCharacter?>(null) }
 
+    /*
+     * 통화 진입. 도전 중이면 만날 단계를 고르고, 여자친구면 최근과 다른 단계로 바로 건다
+     * (iOS `ContentView.openVideoCall`).
+     *
+     * 단계는 원래 '넘어야 할 관문'이라 고르는 행위 자체가 도전 선언이었다. 다 넘고 나면
+     * 그 의미가 사라지고 '오늘 어디서 만날까'만 남는데, 그걸 매번 통화 전에 묻는 건 사귀는
+     * 사이에 어울리지 않는다. 마음이 바뀌면 통화하다 바꾼다(통화 화면의 갈아입기).
+     */
     fun openVideoCall(character: DokiCharacter) {
-        previousScreen = screen
+        val source = screen
+        callEntryJob?.cancel()
+        callEntryJob = null
+        callEntryFailed = null
         // 이전 통화의 회선이 남아 있으면 접고 새로 만든다.
         voiceSession.close()
         voiceSession = RtcVoiceSession(context, appScope)
-        screen = AppScreen.CallStagePicker(character)
+        // 앞 통화에서 곧장 이어 거는 경우(통화·연결 화면)에는 앞 통화가 기억해 둔 자리를 유지한다.
+        if (source !is AppScreen.VideoCall && source !is AppScreen.CallConnecting && source !is AppScreen.CallStagePicker) {
+            callStageReturn = source
+        }
+        // 들고 있는 관계 단계가 여자친구 아래로 분명하면 묻지 않고 고르기로 간다.
+        // 모르면(null) 서버에 물어서 정한다(iOS `CallEntryPolicy.route`).
+        val cached = character.stage
+        if (cached != null && !isGirlfriendStage(cached)) {
+            screen = AppScreen.CallStagePicker(character)
+            return
+        }
+        callEntryJob = appScope.launch {
+            val catalog = repository.fetchStageCatalog(character.id)
+            // 기다리는 사이 다른 화면으로 갔으면 이 결과는 버린다. 엉뚱한 화면에서 통화가 뜨면 안 된다.
+            if (screen != source) return@launch
+            if (catalog == null) {
+                callEntryFailed = character
+                return@launch
+            }
+            val stage = maxOf(cached ?: 0, catalog.relationshipStage)
+            if (!isGirlfriendStage(stage)) {
+                screen = AppScreen.CallStagePicker(character.copy(stage = stage.takeIf { it > 0 } ?: cached))
+                return@launch
+            }
+            val unlocked = catalog.stages.filter { !it.locked }.map { it.index }
+            val picked = LastCallStage.pick(context, character.id, unlocked)
+                ?.let { index -> catalog.stages.firstOrNull { it.index == index && !it.locked } }
+            if (picked == null) {
+                callEntryFailed = character
+                return@launch
+            }
+            // 여자친구는 단계 목록을 거쳐 오지 않는다. 통화를 나왔더니 고른 적도 없는 단계 목록이
+            // 서 있으면 어디서 굴러온 화면인지 알 수 없다 — 온 자리로 돌려보낸다(iOS 와 같다).
+            if (source !is AppScreen.VideoCall && source !is AppScreen.CallConnecting) videoCallReturn = source
+            screen = AppScreen.CallConnecting(character.copy(stage = stage), picked)
+        }
+    }
+
+    /** 게스트 세션을 접고 로그인 화면으로 간다. 앱 곳곳의 '로그인' 버튼이 같은 길을 탄다. */
+    fun leaveToLogin() {
+        DokiSession.update(null)
+        sessionPreferences.edit().clear().apply()
+        appScope.launch { KakaoLogin.clearSession() }
+        screen = AppScreen.Login
     }
 
     fun openShortsPlayer(shortId: Int?) {
@@ -870,9 +940,12 @@ private fun DokiApp() {
                 )
 
                 AppScreen.Chat -> ChatListScreen(
+                    repository = repository,
+                    characters = homeData.characters,
+                    cachedRows = homeData.chatRows,
+                    // 탭이 새로 받은 목록을 홈에도 적어 둔다. 다른 화면이 낡은 단계를 보지 않게.
+                    onRowsLoaded = { loaded -> homeData = homeData.copy(chatRows = loaded) },
                     onExplore = { selectTab(NavTab.Explore) },
-                    chatRows = homeData.chatRows,
-                    fallbackCharacter = homeData.characters.firstOrNull(),
                     onRoom = ::openChat,
                     onProfile = ::openProfile,
                     onVideoCall = ::openVideoCall,
@@ -1003,7 +1076,7 @@ private fun DokiApp() {
                     character = current.character,
                     repository = repository,
                     transition = current.transition,
-                    onBack = { screen = previousScreen },
+                    onBack = { screen = callStageReturn },
                     onTransitionFinished = {
                         if (screen == current) screen = AppScreen.CallStagePicker(current.character)
                     },
@@ -1018,9 +1091,12 @@ private fun DokiApp() {
                     stage = current.stage,
                     voice = voiceSession,
                     onConnected = { screen = AppScreen.VideoCall(current.character, current.stage) },
+                    // 연결을 취소하면 통화를 나온 것과 같은 자리로 간다(iOS 와 같다). 예전에는 무조건
+                    // 단계 선택으로 보냈는데, 그 화면을 거치지 않고 들어온 경우(여자친구 바로 걸기)에는
+                    // 고른 적 없는 목록이 서 있었다.
                     onCancel = {
                         voiceSession.close()
-                        screen = AppScreen.CallStagePicker(current.character)
+                        screen = videoCallReturn
                     },
                 )
 
@@ -1037,8 +1113,18 @@ private fun DokiApp() {
                         screen = videoCallReturn
                     },
                     onProfile = {
-                        previousScreen = videoCallReturn
+                        voiceSession.close()
+                        // 통화를 끝내고 가는 길이라, 프로필에서 뒤로 가면 통화가 아니라 원래 화면으로
+                        // 돌아간다. 프로필에서 바로 걸었던 통화면 그 프로필의 원래 부모를 그대로 쓴다 —
+                        // 자기 자신을 뒤로 두면 뒤로가기가 멈춘다(iOS `openProfileAfterCall`).
+                        val profileParent = previousScreen.takeUnless { it is AppScreen.Profile } ?: AppScreen.Explore
+                        if (callStageReturn is AppScreen.Profile) callStageReturn = profileParent
+                        previousScreen = if (videoCallReturn is AppScreen.Profile) profileParent else videoCallReturn
                         screen = AppScreen.Profile(current.character)
+                    },
+                    onLogin = {
+                        voiceSession.close()
+                        leaveToLogin()
                     },
                     onRetryStage = { next ->
                         // 새 판이니 회선도 새로 연다 — clientId 가 같으면 이전 통화의
@@ -1063,6 +1149,22 @@ private fun DokiApp() {
 
         if (!overlaysBottomBar) {
             CustomBottomBar(activeTab, showsBottomBar, onSelect = ::selectTab)
+        }
+        callEntryFailed?.let { failed ->
+            AlertDialog(
+                onDismissRequest = { callEntryFailed = null },
+                title = { Text(LocaleStore.text("통화를 준비하지 못했어요", "Couldn't prepare the call")) },
+                text = { Text(LocaleStore.text("서버에서 스테이지 정보를 다시 불러와 주세요.", "Please reload the stage info from the server.")) },
+                confirmButton = {
+                    Button(onClick = {
+                        callEntryFailed = null
+                        openVideoCall(failed)
+                    }) { Text(LocaleStore.text("다시 시도", "Retry")) }
+                },
+                dismissButton = {
+                    OutlinedButton(onClick = { callEntryFailed = null }) { Text(LocaleStore.text("닫기", "Close")) }
+                },
+            )
         }
         }
         if (overlaysBottomBar) {
@@ -2415,231 +2517,454 @@ private object GuestShortsGate {
     }
 }
 
+/** 게스트 체험이 막힌 이유. iOS `VideoCallView.GuestBlock`. */
+private sealed interface GuestCallBlock {
+    /** 체험 통화 횟수를 다 썼다(서버가 판 열기를 거절했다). */
+    data class Calls(val limit: Int) : GuestCallBlock
+    /** 체험으로 나눌 수 있는 말을 다 썼다(앱이 센다). */
+    data class Turns(val limit: Int) : GuestCallBlock
+}
+
+/**
+ * 게스트가 앱 전체에서 나눌 수 있는 말을 센다. iOS `GuestCallGate` 와 같은 규칙·같은 값이다.
+ *
+ * **캐릭터별도 통화별도 아니다.** 앱을 통틀어 세 마디다 — 통화마다 세 마디씩 주면 캐릭터를
+ * 갈아타며 얼마든지 이어 할 수 있어서 한도가 한도가 아니게 된다.
+ *
+ * 세션 설정 파일에 둔다. 로그인 화면으로 갈 때 그 파일을 통째로 지우므로, 계정을 만들고
+ * 들어와도 벽이 그대로 서는 일이 없다(iOS 는 로그인할 때 `reset()` 한다).
+ */
+private object GuestCallGate {
+    const val LIMIT = 3
+    private const val PREFS = "dokilabs_session"
+    private const val KEY = "guest.call.turnsSpent"
+
+    private fun prefs(context: android.content.Context) =
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+
+    fun exhausted(context: android.content.Context): Boolean = prefs(context).getInt(KEY, 0) >= LIMIT
+
+    fun spend(context: android.content.Context) {
+        val p = prefs(context)
+        p.edit().putInt(KEY, p.getInt(KEY, 0) + 1).apply()
+    }
+}
+
+/**
+ * 캐릭터마다 마지막으로 통화한 단계. iOS `LastCallStage` 와 같은 키 모양이다.
+ *
+ * 여자친구는 단계를 고르지 않고 들어가므로 앱이 대신 뽑는다 — 고르는 규칙은 [pickCallStage].
+ * 로그아웃해도 남긴다(iOS 도 UserDefaults 에 그대로 둔다). 다음에 누가 들어오든
+ * '직전과 다른 세트'라는 뜻밖에 없어서 지울 이유가 없다.
+ */
+private object LastCallStage {
+    private const val PREFS = "dokilabs_call"
+    private fun key(characterId: String) = "lastCallStage.$characterId"
+
+    private fun prefs(context: android.content.Context) =
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+
+    fun get(context: android.content.Context, characterId: String): Int? =
+        prefs(context).getInt(key(characterId), 0).takeIf { it != 0 }
+
+    /** 직전 것을 뺀 나머지에서 하나를 뽑고, 뽑은 것을 적어 둔다. */
+    fun pick(context: android.content.Context, characterId: String, unlocked: List<Int>): Int? =
+        pickCallStage(unlocked, get(context, characterId))?.also {
+            prefs(context).edit().putInt(key(characterId), it).apply()
+        }
+}
+
+/*
+ * 통화 탭. iOS `ChatListView`(연락처 목록 디자인, PR #45)를 옮겼다.
+ *
+ * 제목 → 이름 검색 → 거르개(전체·여자친구·도전 중, 각자 수) → 한 목록을 '여자친구'와 '도전 중'
+ * 두 묶음으로 나눠 세운다. 예전 안드로이드는 두 칸짜리 탭으로 갈라 큰 카드를 늘어놓아서,
+ * 한쪽 탭에 있는 상대는 탭을 바꾸기 전까지 보이지 않았다.
+ *
+ * 목록은 이 탭이 직접 받는다(iOS `ConversationAPI.list()`). 홈을 받을 때 같이 받은 목록은
+ * 들어온 시점에 이미 낡았을 수 있어서다 — 방금 단계를 올렸거나 새로 통화했다.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatListScreen(
+    repository: DokiRepository,
+    characters: List<DokiCharacter>,
+    /** 홈이 이미 들고 있는 목록. 첫 응답 전까지 빈 화면 대신 이걸 세운다. */
+    cachedRows: List<ChatRow>,
+    onRowsLoaded: (List<ChatRow>) -> Unit,
     onExplore: () -> Unit,
-    chatRows: List<ChatRow>,
-    fallbackCharacter: DokiCharacter?,
     onRoom: (DokiCharacter) -> Unit,
     onProfile: (DokiCharacter) -> Unit,
     onVideoCall: (DokiCharacter) -> Unit,
 ) {
-    var tab by remember { mutableStateOf("girlfriend") }
-    val girlfriendRows = chatRows.filter { isGirlfriend(it.character) }
-    val challengingRows = chatRows.filter { !isGirlfriend(it.character) }
-    val visibleRows = if (tab == "girlfriend") girlfriendRows else challengingRows
+    fun t(ko: String, en: String) = LocaleStore.text(ko, en)
+    val locale = LocaleStore.get(LocalContext.current)
+    var rows by remember { mutableStateOf(cachedRows) }
+    var isLoading by remember { mutableStateOf(true) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf(CallsFilter.All) }
+    var searchText by rememberSaveable { mutableStateOf("") }
+    var reloadKey by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+
+    suspend fun load() {
+        isLoading = true
+        val loaded = repository.loadConversations(characters)
+        if (loaded != null) {
+            rows = loaded
+            loadFailed = false
+            onRowsLoaded(loaded)
+        } else {
+            loadFailed = true
+        }
+        isLoading = false
+    }
+    LaunchedEffect(reloadKey) { load() }
+
+    val gf: (ChatRow) -> Boolean = { isGirlfriend(it.character) }
+    val sections = callsTabSections(rows, searchText, filter, { it.character.name }, { it.character.handle }, gf)
 
     Column(
         Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .background(DokiColors.Background),
+            .background(DokiColors.Background)
+            .statusBarsPadding(),
     ) {
-        // 비어 있어도 세그먼트는 남긴다. 감추면 '여자친구'와 '도전 중'이 갈린다는 것을
-        // 알 길이 없어서, 첫 대화를 트기 전에는 이 탭이 무엇을 담는 곳인지 안 보인다.
-        RelationTabBar(
-            selected = tab,
-            girlfriendCount = girlfriendRows.size,
-            challengingCount = challengingRows.size,
-            onSelect = { tab = it },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-        )
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        Column(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (visibleRows.isEmpty()) {
-                item {
-                    EmptyStateContent(
-                        if (tab == "girlfriend") "아직 여자친구가 된 상대가 없어요" else "아직 도전 중인 상대가 없어요",
-                        "탐색에서 마음에 드는 캐릭터와 먼저 이야기해보세요",
-                        Modifier.fillMaxWidth().padding(top = 52.dp),
+            Text(t("통화", "Calls"), color = DokiColors.PrimaryText, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(DokiColors.Surface)
+                    .border(1.dp, DokiColors.Border, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(Icons.Default.Search, null, tint = DokiColors.SecondaryText, modifier = Modifier.size(18.dp))
+                BasicTextField(
+                    value = searchText,
+                    onValueChange = { searchText = it },
+                    singleLine = true,
+                    textStyle = LocalTextStyle.current.copy(color = DokiColors.PrimaryText, fontSize = 15.sp),
+                    cursorBrush = SolidColor(DokiColors.RomancePinkAction),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        if (searchText.isEmpty()) {
+                            Text(t("이름으로 찾기", "Search by name"), color = DokiColors.SecondaryText, fontSize = 15.sp, maxLines = 1)
+                        }
+                        inner()
+                    },
+                )
+                if (searchText.isNotEmpty()) {
+                    Icon(
+                        Icons.Default.Cancel,
+                        t("검색어 지우기", "Clear search"),
+                        tint = DokiColors.SecondaryText,
+                        modifier = Modifier.size(18.dp).clip(CircleShape).clickable { searchText = "" },
                     )
-                    TextButton(onClick = onExplore, modifier = Modifier.fillMaxWidth()) { Text(LocaleStore.text("캐릭터 둘러보기", "Explore characters")) }
-                }
-            } else if (visibleRows.isEmpty()) {
-                item {
-                    Text(
-                        if (tab == "girlfriend") "아직 여자친구가 된 상대가 없어요" else "도전 중인 상대가 없어요",
-                        color = DokiColors.SecondaryText.copy(alpha = 0.8f),
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp),
-                    )
-                }
-            } else {
-                items(visibleRows) { row ->
-                    if (tab == "girlfriend") {
-                        GirlfriendConversationCard(row = row, onRoom = { onRoom(row.character) }, onVideoCall = { onVideoCall(row.character) })
-                    } else {
-                        ChallengeConversationCard(row = row, onProfile = { onProfile(row.character) }, onVideoCall = { onVideoCall(row.character) })
-                    }
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun RelationTabBar(
-    selected: String,
-    girlfriendCount: Int,
-    challengingCount: Int,
-    onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clip(CircleShape)
-            .background(DokiColors.Surface.copy(alpha = 0.45f))
-            .padding(4.dp),
-    ) {
-        RelationTabButton("girlfriend", "여자친구", girlfriendCount, selected == "girlfriend", DokiColors.RomancePink, onSelect)
-        RelationTabButton("challenging", "도전 중", challengingCount, selected == "challenging", DokiColors.ChallengeOrange, onSelect)
-    }
-}
-
-@Composable
-private fun RowScope.RelationTabButton(
-    id: String,
-    label: String,
-    count: Int,
-    selected: Boolean,
-    tint: Color,
-    onSelect: (String) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .weight(1f)
-            .height(44.dp)
-            .clip(CircleShape)
-            .clickable { onSelect(id) }
-            .background(if (selected) DokiColors.Surface else Color.Transparent)
-            .border(if (selected) 1.dp else 0.dp, if (selected) tint.copy(alpha = 0.45f) else Color.Transparent, CircleShape),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            // 불꽃이다(iOS flame.fill). 번개는 크레딧에 쓰는 기호라 뜻이 겹친다.
-            if (id == "girlfriend") Icons.Default.Favorite else Icons.Default.LocalFireDepartment,
-            null,
-            tint = if (selected) tint else DokiColors.SecondaryText,
-            modifier = Modifier.size(14.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(label, color = if (selected) DokiColors.PrimaryText else DokiColors.SecondaryText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(6.dp))
-        Text(
-            "$count",
-            color = if (selected) tint else DokiColors.SecondaryText.copy(alpha = 0.7f),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.clip(CircleShape).background((if (selected) tint else DokiColors.SecondaryText).copy(alpha = 0.16f)).padding(horizontal = 6.dp, vertical = 2.dp),
-        )
-    }
-}
-
-@Composable
-private fun GirlfriendConversationCard(row: ChatRow, onRoom: () -> Unit, onVideoCall: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(DokiColors.Surface)
-            .border(1.dp, DokiColors.RomancePink.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(Modifier.clickable(onClick = onRoom), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(row.character, 52)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(row.character.name, color = DokiColors.PrimaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(7.dp))
-                    Text(row.time, color = DokiColors.SecondaryText, fontSize = 12.sp)
-                }
-                Text(row.preview, color = DokiColors.SecondaryText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CapsuleAction("채팅하기", Icons.Default.ChatBubble, light = true, modifier = Modifier.weight(1f), onClick = onRoom)
-            CapsuleAction("영상통화", Icons.Default.Videocam, light = false, modifier = Modifier.weight(1f), onClick = onVideoCall)
-        }
-    }
-}
-
-@Composable
-private fun ChallengeConversationCard(row: ChatRow, onProfile: () -> Unit, onVideoCall: () -> Unit) {
-    val step = (row.character.stage ?: 0).coerceIn(0, 3)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(DokiColors.Surface)
-            .border(1.dp, DokiColors.ChallengeOrange.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(row.character, 52)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(row.character.name, color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Row(
-                    Modifier
-                        .padding(top = 4.dp)
-                        .height(26.dp)
-                        .clip(CircleShape)
-                        .background(DokiColors.MutedFill)
-                        .border(1.dp, DokiColors.Border, CircleShape)
-                        .padding(horizontal = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        repeat(3) { i ->
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(if (i < step) DokiColors.RomancePink else DokiColors.SecondaryText.copy(alpha = 0.3f)))
+            // 거르개는 목록이 있을 때만 — 아무도 없는데 '여자친구 0'을 보여 줄 이유가 없다(iOS 와 같다).
+            if (rows.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CallsFilter.entries.forEach { item ->
+                        val selected = filter == item
+                        val label = when (item) {
+                            CallsFilter.All -> t("전체", "All")
+                            CallsFilter.Girlfriend -> t("여자친구", "Girlfriend")
+                            CallsFilter.Challenging -> t("도전 중", "Challenging")
+                        }
+                        Row(
+                            Modifier
+                                .height(36.dp)
+                                .clip(CircleShape)
+                                .background(if (selected) DokiColors.RomancePinkAction else DokiColors.Surface)
+                                .border(1.dp, if (selected) Color.Transparent else DokiColors.Border, CircleShape)
+                                .clickable { filter = item }
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            val tint = if (selected) Color.White else DokiColors.SecondaryText
+                            Text(label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${callsFilterCount(rows, item, gf)}",
+                                color = tint.copy(alpha = if (selected) 0.8f else 0.65f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
                     }
-                    Text(if (step == 0) "첫 만남 전" else "${step}단계 진행 중", color = DokiColors.SecondaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CapsuleAction("프로필 보기", Icons.Default.Person, light = true, modifier = Modifier.weight(1f), onClick = onProfile)
-            CapsuleAction("통화 도전", Icons.Default.Videocam, light = false, modifier = Modifier.weight(1f), onClick = onVideoCall)
+
+        // 당겨서 새로 고침(iOS `.refreshable`).
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = isLoading && rows.isNotEmpty(),
+            onRefresh = { scope.launch { load() } },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 20.dp),
+            ) {
+                when {
+                    isLoading && rows.isEmpty() -> item {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = DokiColors.RomancePink, modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                        }
+                    }
+                    rows.isEmpty() -> item {
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Default.Forum, null, tint = DokiColors.SecondaryText.copy(alpha = 0.5f), modifier = Modifier.size(30.dp))
+                            Text(
+                                if (loadFailed) t("목록을 불러오지 못했어요", "Couldn't load the list")
+                                else t("아직 통화한 캐릭터가 없어요", "No calls yet"),
+                                color = DokiColors.SecondaryText,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                            )
+                            if (loadFailed) {
+                                TextButton(onClick = { reloadKey += 1 }) { Text(t("다시 시도", "Retry"), color = DokiColors.AccentBlue) }
+                            } else {
+                                TextButton(onClick = onExplore) { Text(t("캐릭터 둘러보기", "Explore characters"), color = DokiColors.AccentBlue) }
+                            }
+                        }
+                    }
+                    sections.isEmpty -> item {
+                        Column(
+                            Modifier.fillMaxWidth().padding(vertical = 56.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(Icons.Default.Search, null, tint = DokiColors.SecondaryText.copy(alpha = 0.6f), modifier = Modifier.size(26.dp))
+                            Text(
+                                if (searchText.isBlank()) t("이 관계에 해당하는 상대가 없어요", "No one in this relationship yet")
+                                else t("검색 결과가 없어요", "No results"),
+                                color = DokiColors.SecondaryText,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (searchText.isBlank()) {
+                                TextButton(onClick = onExplore) { Text(t("캐릭터 둘러보기", "Explore characters"), color = DokiColors.AccentBlue) }
+                            } else {
+                                TextButton(onClick = { searchText = "" }) { Text(t("검색어 지우기", "Clear search"), color = DokiColors.AccentBlue) }
+                            }
+                        }
+                    }
+                    else -> {
+                        if (sections.girlfriends.isNotEmpty()) item(key = "section-girlfriend") {
+                            CallsContactSection(
+                                title = t("여자친구", "Girlfriend"),
+                                rows = sections.girlfriends,
+                                isGirlfriend = true,
+                                locale = locale,
+                                onRoom = onRoom,
+                                onProfile = onProfile,
+                                onVideoCall = onVideoCall,
+                            )
+                        }
+                        if (sections.challenges.isNotEmpty()) item(key = "section-challenging") {
+                            CallsContactSection(
+                                title = t("도전 중", "Challenging"),
+                                rows = sections.challenges,
+                                isGirlfriend = false,
+                                locale = locale,
+                                onRoom = onRoom,
+                                onProfile = onProfile,
+                                onVideoCall = onVideoCall,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
+/** 통화 탭의 한 묶음. 머리말 + 둥근 판 하나에 행을 잇고, 사이에 얇은 줄을 긋는다(iOS `contactSection`). */
 @Composable
-private fun CapsuleAction(label: String, icon: ImageVector, light: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun CallsContactSection(
+    title: String,
+    rows: List<ChatRow>,
+    isGirlfriend: Boolean,
+    locale: String,
+    onRoom: (DokiCharacter) -> Unit,
+    onProfile: (DokiCharacter) -> Unit,
+    onVideoCall: (DokiCharacter) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                // 불꽃이다(iOS flame.fill). 번개는 크레딧에 쓰는 기호라 뜻이 겹친다.
+                if (isGirlfriend) Icons.Default.Favorite else Icons.Default.LocalFireDepartment,
+                null,
+                tint = if (isGirlfriend) DokiColors.RomancePinkAction else DokiColors.ChallengeOrange,
+                modifier = Modifier.size(12.dp),
+            )
+            Text(title, color = DokiColors.SecondaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(DokiColors.Surface)
+                .border(1.dp, DokiColors.Border, RoundedCornerShape(18.dp)),
+        ) {
+            rows.forEachIndexed { index, row ->
+                CallsContactRow(row, isGirlfriend, locale, onRoom, onProfile, onVideoCall)
+                if (index < rows.size - 1) {
+                    Box(Modifier.padding(start = 72.dp).fillMaxWidth().height(1.dp).background(DokiColors.Border))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 통화 탭 한 줄(iOS `contactRow`). 48 동그라미 얼굴 + 이름 + 한 줄 설명, 오른쪽에 42 둥근 버튼.
+ *
+ * 여자친구는 채팅이 열려 있어 줄을 누르면 채팅방으로, 도전 중 상대는 채팅이 잠겨 있으므로
+ * 프로필로 보낸다. 채팅 버튼도 여자친구에게만 단다.
+ */
+@Composable
+private fun CallsContactRow(
+    row: ChatRow,
+    isGirlfriend: Boolean,
+    locale: String,
+    onRoom: (DokiCharacter) -> Unit,
+    onProfile: (DokiCharacter) -> Unit,
+    onVideoCall: (DokiCharacter) -> Unit,
+) {
+    val character = row.character
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 76.dp)
+            .padding(start = 14.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            Modifier
+                .weight(1f)
+                .heightIn(min = 76.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { if (isGirlfriend) onRoom(character) else onProfile(character) },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            DokiImage(
+                imageUrl = character.imageUrl,
+                contentDescription = character.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(DokiColors.MutedFill)
+                    .border(
+                        1.5.dp,
+                        if (isGirlfriend) DokiColors.RomancePink.copy(alpha = 0.55f) else DokiColors.ChallengeOrange.copy(alpha = 0.4f),
+                        CircleShape,
+                    ),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        character.name,
+                        color = DokiColors.PrimaryText,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (isGirlfriend) {
+                        Icon(Icons.Default.Favorite, null, tint = DokiColors.RomancePinkAction, modifier = Modifier.size(10.dp))
+                    }
+                }
+                Text(
+                    if (isGirlfriend) row.preview.ifBlank { LocaleStore.text("영상통화와 채팅을 시작해보세요", "Start a video call or chat") }
+                    else LocaleStore.text(locale, relationshipShortLabel(character.stage), relationshipShortLabelEnglish(character.stage)),
+                    color = DokiColors.SecondaryText,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (isGirlfriend) {
+            CallsRowIcon(
+                icon = Icons.Default.ChatBubble,
+                label = if (locale == "ko-KR") "채팅: ${character.name}" else "Chat: ${character.name}",
+                filled = false,
+            ) { onRoom(character) }
+        }
+        CallsRowIcon(
+            icon = Icons.Default.Videocam,
+            label = when {
+                locale != "ko-KR" -> if (isGirlfriend) "Video call: ${character.name}" else "Call challenge: ${character.name}"
+                isGirlfriend -> "영상통화: ${character.name}"
+                else -> "통화 도전: ${character.name}"
+            },
+            filled = true,
+        ) { onVideoCall(character) }
+    }
+}
+
+/** 관계 단계 짧은 말의 영어. 일본어는 [JapaneseTranslations] 가 한국어 원문으로 찾는다. */
+private fun relationshipShortLabelEnglish(stage: Int?): String = when (stage?.takeIf { it > 0 }) {
+    null -> "Before first chat"
+    1 -> "Getting to know"
+    2 -> "Something's there"
+    else -> "Girlfriend"
+}
+
+/** 행 오른쪽의 42 둥근 버튼. 채움(영상)과 연한 분홍(채팅) 두 가지다(iOS `actionIcon`). */
+@Composable
+private fun CallsRowIcon(icon: ImageVector, label: String, filled: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
+        targetValue = if (pressed) 0.94f else 1f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-        label = "capsuleActionPress",
+        label = "callsRowIconPress",
     )
-    Row(
-        modifier
-            .height(40.dp)
+    Box(
+        Modifier
+            .size(42.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .background(if (light) DokiColors.Surface else DokiColors.RomancePink)
-            .border(if (light) 1.dp else 0.dp, if (light) DokiColors.Border else Color.Transparent, CircleShape)
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+            .background(if (filled) DokiColors.RomancePinkAction else DokiColors.RomancePinkSoft)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, null, tint = if (light) DokiColors.PrimaryText else Color.White, modifier = Modifier.size(13.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(label, color = if (light) DokiColors.PrimaryText else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Icon(icon, label, tint = if (filled) Color.White else DokiColors.RomancePinkAction, modifier = Modifier.size(19.dp))
     }
 }
 
@@ -2813,10 +3138,11 @@ private fun ProfileScreen(
     val isKorean = LocaleStore.get(LocalContext.current) == "ko-KR"
     var profileCharacter by remember(character.id) { mutableStateOf(character) }
     var profilePosts by remember(character.id) { mutableStateOf(posts) }
-    var selectedPost by remember(character.id) { mutableStateOf<DokiPost?>(null) }
-    selectedPost?.let { post ->
-        GalleryPostViewer(post, repository, onClose = { selectedPost = null }, onLiked = { liked ->
-            profilePosts = profilePosts.map { if (it.id == post.id) it.copy(liked = liked) else it }
+    /** 열린 게시글 뷰어 — 눌렀던 격자의 목록과 그 안의 자리. */
+    var viewer by remember(character.id) { mutableStateOf<Pair<List<DokiPost>, Int>?>(null) }
+    viewer?.let { (list, index) ->
+        GalleryPostViewer(list, index, repository, onClose = { viewer = null }, onLiked = { postId, liked ->
+            profilePosts = profilePosts.map { if (it.id == postId) it.copy(liked = liked) else it }
         })
     }
     var isLoadingProfile by remember(character.id) { mutableStateOf(true) }
@@ -3087,7 +3413,10 @@ private fun ProfileScreen(
                         isLoading = isLoadingProfile,
                         emptyTitle = t("아직 올라온 게시물이 없어요", "No posts yet"),
                         onPlayShort = onPlayShort,
-                        onOpenPost = { selectedPost = it },
+                        onOpenPost = { post ->
+                            val list = feedTiles.mapNotNull { (it as? ProfileFeedTile.Post)?.post }
+                            viewer = list to list.indexOfFirst { it.id == post.id }.coerceAtLeast(0)
+                        },
                     )
                     ProfileFeedTab.OnlyYou -> {
                         if (!isGirlfriend) {
@@ -3098,7 +3427,10 @@ private fun ProfileScreen(
                                 isLoading = isLoadingProfile,
                                 emptyTitle = t("아직 너에게만 보여준 게 없어요", "No exclusive posts yet"),
                                 onPlayShort = onPlayShort,
-                        onOpenPost = { selectedPost = it },
+                                onOpenPost = { post ->
+                                    val list = girlfriendOnlyTiles.mapNotNull { (it as? ProfileFeedTile.Post)?.post }
+                                    viewer = list to list.indexOfFirst { it.id == post.id }.coerceAtLeast(0)
+                                },
                             )
                         }
                     }
@@ -6640,9 +6972,15 @@ private fun VideoCallScreen(
     /** 성공 뒤 단계 선택 화면에서 CLEAR → UNLOCK 전환을 보여 준다. */
     onStageCleared: (completedStage: Int, nextStage: CallStage, relationshipStage: Int) -> Unit,
     onResultClose: (relationshipStage: Int) -> Unit,
+    /** 게스트가 체험 벽에서 '로그인'을 눌렀다. 게스트 세션을 접고 로그인 화면으로 간다(iOS `signOut`). */
+    onLogin: () -> Unit,
 ) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     val callLocale = LocaleStore.get(LocalContext.current)
+    val gateContext = LocalContext.current
+    /** 게스트 체험 끝. 통화 화면 위를 덮는다 — 뒤에서 대기 영상이 계속 돌면 통화가 되는 줄 알고 기다린다. */
+    var guestBlock by remember { mutableStateOf<GuestCallBlock?>(null) }
+    var showGuestConfessPrompt by remember { mutableStateOf(false) }
     val isKorean = callLocale == "ko-KR"
     /*
      * 통화 화면. iOS `VideoCallView.swift` 의 배치를 그대로 옮겼다.
@@ -6693,6 +7031,12 @@ private fun VideoCallScreen(
     /** 다시 시도할 때마다 올려서 판 열기를 새로 돌린다. */
     var callStartAttempt by remember { mutableIntStateOf(0) }
     var outcome by remember { mutableStateOf<CallOutcome?>(null) }
+    // 다시 도전하는 값. 서버 운영 설정이 정본이고 못 받으면 0 이다(iOS `PricingConfig.value("call_retry_cost")`).
+    var retryCost by remember { mutableIntStateOf(0) }
+    // 결과가 뜬 뒤에 받으면 0 이 잠깐 보였다가 바뀐다. 통화에 들어올 때 미리 받아 둔다.
+    LaunchedEffect(Unit) {
+        retryCost = repository.loadAppConfig()["price.call_retry_cost"]?.toIntOrNull() ?: 0
+    }
     var finishing by remember { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
@@ -6724,11 +7068,17 @@ private fun VideoCallScreen(
         }
     }
 
+    /*
+     * 여자친구 통화는 미션이 아니라 그냥 전화다(iOS `turnsExhausted`·`canConfess`).
+     * 턴 개념도 고백할 것도 없다 — 여기서 10턴으로 잠그면 고백 버튼도 없는 화면이라
+     * 갈 곳이 없는 막다른 길이 된다.
+     */
+    val girlfriendCall = isGirlfriend(character)
     val remainingTurns = (DokiConfig.MAX_CALL_TURNS - usedTurns).coerceAtLeast(0)
-    val turnsExhausted = usedTurns >= DokiConfig.MAX_CALL_TURNS
+    val turnsExhausted = !girlfriendCall && usedTurns >= DokiConfig.MAX_CALL_TURNS
     val canSend = canSendCallTurn(draft, callId, turnsExhausted, didConfess)
-    // iOS canConfess: 판이 아직 없거나, 판정이 도는 중이거나, 이미 고백했으면 못 누른다.
-    val canConfess = callId != null && !didConfess && !isSending
+    // iOS canConfess: 판이 아직 없거나, 판정이 도는 중이거나, 이미 고백했으면 못 누른다. 여자친구는 고백할 게 없다.
+    val canConfess = !girlfriendCall && callId != null && !didConfess && !isSending
 
     LaunchedEffect(affinity?.turnNo) {
         if (affinityDelta == null) return@LaunchedEffect
@@ -6777,9 +7127,23 @@ private fun VideoCallScreen(
     // 이제는 열 때까지 보내기를 막고, 실패하면 다시 시도·나가기를 묻는다(iOS 와 같다).
     LaunchedEffect(character.id, stage?.index, callStartAttempt) {
         callStartFailed = false
-        val started = initialCallId ?: repository.startCall(character.id)
-        callId = started
-        callStartFailed = started == null
+        if (initialCallId != null) {
+            callId = initialCallId
+            return@LaunchedEffect
+        }
+        when (val started = repository.startCall(character.id)) {
+            is CallStartResult.Started -> callId = started.callId
+            // 재시도로 풀릴 일이 아니다. "다시 시도해 주세요"를 띄우면 눌러도 계속 같은 벽에
+            // 부딪힌다 — 무엇을 하면 되는지를 말해야 한다(iOS 와 같다).
+            is CallStartResult.GuestLimit -> {
+                callId = null
+                guestBlock = GuestCallBlock.Calls(started.limit)
+            }
+            CallStartResult.Failed -> {
+                callId = null
+                callStartFailed = true
+            }
+        }
     }
 
     // 행동은 버튼을 누르는 즉시 떠야 하므로 통화에 들어올 때 미리 받아 둔다(iOS loadActions).
@@ -6832,12 +7196,20 @@ private fun VideoCallScreen(
     }
 
     fun send() {
+        // 게스트는 여기까지다. 입력창을 미리 잠그지 않고 **보내는 순간** 막는다 — 잠가 두면
+        // 무엇 때문에 못 쓰게 됐는지 모른 채 화면만 굳는다. 쓴 말을 보내려던 참에 이유를
+        // 만나야 로그인이 그 자리에서 할 일이 된다(iOS sendMessage).
+        if (!DokiSession.isMember && GuestCallGate.exhausted(gateContext)) {
+            guestBlock = GuestCallBlock.Turns(GuestCallGate.LIMIT)
+            return
+        }
         val text = draft.trim()
         // 판(callId)이 아직 없으면 보내지 않는다. 보내면 정산할 데 없는 대화가 쌓인다.
         if (!canSendCallTurn(text, callId, turnsExhausted, didConfess) || isSending) return
         hideReplySuggestions()
         transcript.value = transcript.value + "나: $text"
         callLog += CallLine(fromMe = true, text = text)
+        if (!DokiSession.isMember) GuestCallGate.spend(gateContext)
         draft = ""
         usedTurns += 1
         isSending = true
@@ -6913,14 +7285,57 @@ private fun VideoCallScreen(
      *   - 결과를 본 뒤: 결과 화면의 닫기와 같다.
      *   - 통화 중: 고백했으면 바로 나가고, 아니면 종료를 묻는다.
      */
+    /*
+     * 판정 없이 나간다(iOS `leaveWithoutSettling`). 판이 열려 있으면 abandon 으로 닫는다 —
+     * 나간 판을 정산하면 나눈 이야기가 모자라 늘 실패가 되는데, 사용자는 "그만한다"고 했지
+     * "졌다"고 하지 않았다.
+     */
+    fun leaveWithoutSettling() {
+        callId?.let { id -> callScope.launch { repository.abandonCall(id) } }
+        onBack()
+    }
+
+    /*
+     * 뒤로(화면 버튼·기기 뒤로가기 공통). 미션 통화는 나가면 이번 도전이 끝나므로 한 번 묻는다.
+     * 여자친구 통화는 도전권이 아니라 그냥 전화라서 확인 없이 바로 끊는다(iOS headerBar).
+     */
+    fun requestLeave() {
+        when {
+            didConfess -> onBack()
+            girlfriendCall -> leaveWithoutSettling()
+            else -> confirmEnd = true
+        }
+    }
+
     BackHandler {
         val result = outcome
         when {
             finishing -> Unit
+            // 게스트 벽이 떠 있으면 그 화면의 '돌아가기'와 같다.
+            guestBlock != null -> { guestBlock = null; onBack() }
             result != null -> if (result.missionCleared && result.settled) onResultClose(result.stage) else onBack()
-            didConfess -> onBack()
-            else -> confirmEnd = true
+            else -> requestLeave()
         }
+    }
+    if (showGuestConfessPrompt) {
+        AlertDialog(
+            onDismissRequest = { showGuestConfessPrompt = false },
+            title = { Text(t("로그인하고 고백할까요?", "Sign in to confess?")) },
+            text = {
+                Text(t(
+                    "고백은 결과가 남는 일이라 계정이 필요해요.\n로그인하면 지금 이 자리에서 이어서 할 수 있어요.",
+                    "Confessing leaves a result, so it needs an account.\nSign in to pick up right where you left off.",
+                ))
+            },
+            confirmButton = {
+                // 게스트 세션을 접으면 앱이 로그인 화면으로 돌아간다.
+                Button(onClick = {
+                    showGuestConfessPrompt = false
+                    onLogin()
+                }) { Text(t("로그인하러 가기", "Sign in")) }
+            },
+            dismissButton = { OutlinedButton(onClick = { showGuestConfessPrompt = false }) { Text(t("나중에", "Later")) } },
+        )
     }
     if (callStartFailed && outcome == null) {
         AlertDialog(
@@ -6951,10 +7366,7 @@ private fun VideoCallScreen(
             confirmButton = {
                 Button(onClick = {
                     confirmEnd = false
-                    // 나간 판은 **정산하지 않는다.** 정산하면 나눈 이야기가 모자라 늘
-                    // 실패가 되는데, 사용자는 "그만한다"고 했지 "졌다"고 하지 않았다.
-                    callId?.let { id -> callScope.launch { repository.abandonCall(id) } }
-                    onBack()
+                    leaveWithoutSettling()
                 }) { Text(t("종료", "End")) }
             },
             dismissButton = { OutlinedButton(onClick = { confirmEnd = false }) { Text(t("계속 통화", "Keep talking")) } },
@@ -7155,6 +7567,19 @@ private fun VideoCallScreen(
                 ),
         )
 
+        // 게스트 체험 끝. 통화 화면 위를 덮는다(iOS guestWall).
+        guestBlock?.let { block ->
+            GuestCallWall(
+                block = block,
+                onLogin = onLogin,
+                onBack = {
+                    guestBlock = null
+                    onBack()
+                },
+            )
+            return@Box
+        }
+
         // 고백하면 판정이 돌고, 끝나면 이 층이 통화를 덮는다 (iOS resultCard).
         // 뒤에서 대기 영상이 계속 돌면 아직 통화 중인 줄 알고 기다리게 된다.
         outcome?.let { result ->
@@ -7169,6 +7594,11 @@ private fun VideoCallScreen(
                 onNextStage = { next -> onStageCleared(stage?.index ?: result.stage, next, result.stage) },
                 onRetry = { stage?.let { again -> voice.close(); onRetryStage(again) } },
                 canRetry = stage != null,
+                retryCost = retryCost,
+                onProfile = {
+                    voice.close()
+                    onProfile()
+                },
                 onClose = {
                     if (result.missionCleared && result.settled) onResultClose(result.stage) else onBack()
                 },
@@ -7202,14 +7632,16 @@ private fun VideoCallScreen(
                         .size(34.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.18f))
-                        .clickable { if (didConfess) onBack() else confirmEnd = true },  // 결과를 본 뒤엔 바로 나간다
+                        .clickable { requestLeave() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Default.ArrowBack, t("뒤로", "Back"), tint = Color.White, modifier = Modifier.size(17.dp))
                 }
                 Spacer(Modifier.weight(1f))
+                // 여자친구가 되면 고백할 일이 없다. 비활성으로 남겨 두면 '눌러야 하는데 안 눌리는
+                // 것'으로 읽히므로 아예 지운다(iOS 와 같다).
                 // 고백하기. 누를 수 없을 때는 잠그는 대신 흐리게 둬서 "아직"임을 보인다.
-                Row(
+                if (!girlfriendCall) Row(
                     Modifier
                         .height(34.dp)
                         .clip(CircleShape)
@@ -7223,7 +7655,13 @@ private fun VideoCallScreen(
                             },
                         )
                         .clickable(enabled = canConfess) {
-                            if (turnsExhausted) showWrapUpConfirm = true else confirmConfess = true
+                            // 게스트에게 고백은 결과 판정까지 가는 길이라 열어 줄 수 없다. 대신
+                            // 잠그지 않는다 — 눌러 봐야 무엇이 가입 너머에 있는지 알게 된다(iOS).
+                            when {
+                                !DokiSession.isMember -> showGuestConfessPrompt = true
+                                turnsExhausted -> showWrapUpConfirm = true
+                                else -> confirmConfess = true
+                            }
                         }
                         .padding(horizontal = if (canConfess) 14.dp else 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -7234,7 +7672,16 @@ private fun VideoCallScreen(
                 }
             }
             // 단계 표기는 **화면 정중앙**. 양옆 버튼 폭과 무관해야 해서 오버레이로 얹는다.
-            Column(
+            // 여자친구는 이미 단계도 미션도 끝난 얘기라 이름만 남긴다(iOS stageIndicator).
+            if (girlfriendCall) Text(
+                character.name,
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.Center).widthIn(max = 200.dp),
+            ) else Column(
                 Modifier
                     .align(Alignment.Center)
                     .widthIn(max = 180.dp)
@@ -7827,6 +8274,70 @@ private fun CallActionPreviewCard(action: CallActionItem, onClick: () -> Unit) {
  * 성공은 무엇이 열렸는지, 실패는 **다음에 무엇을 하면 되는지**를 말한다 —
  * "다음에 또 해보세요"로 끝내면 배울 게 없다.
  */
+/**
+ * 게스트가 체험 분량을 다 썼을 때 덮는 화면. iOS `VideoCallView.guestWall`.
+ *
+ * 재시도 버튼을 주지 않는다. 눌러도 같은 벽이라 "고장났다"로 읽힌다 — 무엇을 하면
+ * 이어서 할 수 있는지만 말한다.
+ */
+@Composable
+private fun GuestCallWall(block: GuestCallBlock, onLogin: () -> Unit, onBack: () -> Unit) {
+    fun t(ko: String, en: String) = LocaleStore.text(ko, en)
+    val locale = LocaleStore.get(LocalContext.current)
+    val title: String
+    val body: String
+    when (block) {
+        is GuestCallBlock.Calls -> {
+            title = t("체험 통화를 모두 썼어요", "You've used all trial calls")
+            body = when (locale) {
+                "ko-KR" -> "게스트는 ${block.limit}번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요."
+                "ja-JP" -> "ゲストは${block.limit}回まで通話できます。\nログインすると続けて会話できます。"
+                else -> "Guests can make up to ${block.limit} calls.\nSign in to keep talking."
+            }
+        }
+        is GuestCallBlock.Turns -> {
+            title = t("여기까지가 체험이에요", "That's the end of the trial")
+            body = t("로그인하면 이어서 대화하고 고백할 수 있어요.", "Sign in to keep talking and confess.")
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.94f)), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 40.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(Icons.Default.PersonAdd, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(bottom = 18.dp).size(44.dp))
+            Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(
+                body,
+                color = Color.White.copy(alpha = 0.65f),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 14.dp),
+            )
+            Box(
+                Modifier
+                    .padding(top = 24.dp)
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(DokiColors.AccentBlue)
+                    .clickable(onClick = onLogin),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(t("로그인", "Sign in"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(
+                t("돌아가기", "Go back"),
+                color = Color.White.copy(alpha = 0.5f),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 4.dp).clickable(onClick = onBack).padding(14.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun CallResultOverlay(
     outcome: CallOutcome,
@@ -7835,10 +8346,15 @@ private fun CallResultOverlay(
     completedStage: Int,
     nextStage: CallStage?,
     canRetry: Boolean,
+    /** 다시 도전하는 데 드는 크레딧(서버 `price.call_retry_cost`). iOS 처럼 버튼에 붙여 보인다. */
+    retryCost: Int,
     onNextStage: (CallStage) -> Unit,
     onRetry: () -> Unit,
+    /** 실패했을 때 프로필로 보낸다 — "좋아하는 걸 알아보라"는 안내와 짝이다(iOS `onProfile`). */
+    onProfile: () -> Unit,
     onClose: () -> Unit,
 ) {
+    fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     val success = outcome.missionCleared
     val unsettled = !outcome.settled
     var resultVisible by remember(outcome) { mutableStateOf(outcome.resultVideoUrl.isNullOrBlank()) }
@@ -7985,30 +8501,61 @@ private fun CallResultOverlay(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .height(52.dp)
                         .graphicsLayer { scaleX = retryScale; scaleY = retryScale }
+                        .shadow(10.dp, CircleShape, ambientColor = DokiColors.RomancePink.copy(alpha = 0.3f), spotColor = DokiColors.RomancePink.copy(alpha = 0.3f))
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                        .background(DokiColors.CallButtonGradient)
                         .clickable(interactionSource = retryInteraction, indication = null) { onRetry() }
                         .padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Default.Refresh, null, tint = Color.White, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("다시 도전하기", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(t("다시 도전하기", "Try again"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    // 다시 하는 데 드는 값. 누르기 전에 보여야 한다(iOS diamond 칩).
+                    Row(
+                        Modifier
+                            .height(24.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.22f))
+                            .padding(horizontal = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Default.Diamond, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(10.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("$retryCost", color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
             }
 
+            // 실패하면 그냥 내보내지 않고 위 안내대로 프로필로 보낸다(iOS '프로필 보러가기').
+            // 나가는 길은 왼쪽 위 뒤로 버튼 하나로 둔다 — iOS 에도 따로 '나가기'가 없다.
             if (!success || unsettled) {
-                Text(
-                    "나가기",
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { onClose() }.padding(10.dp),
+                val profileInteraction = remember { MutableInteractionSource() }
+                val profilePressed by profileInteraction.collectIsPressedAsState()
+                val profileScale by animateFloatAsState(
+                    targetValue = if (profilePressed) 0.97f else 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    label = "resultProfilePress",
                 )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .graphicsLayer { scaleX = profileScale; scaleY = profileScale }
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.2f))
+                        .clickable(interactionSource = profileInteraction, indication = null) { onProfile() },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Default.AccountBox, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(t("프로필 보러가기", "View profile"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
         if (advanceReveal.value > 0f) {
@@ -8903,28 +9450,187 @@ private fun LikedGalleryThumb(item: LikedGalleryMedia, onClick: () -> Unit) {
     }
 }
 
+/**
+ * 게시글 상세. iOS `GalleryViewer`(ProfileView.swift) 를 옮겼다 —
+ * **세로로 넘기면 다른 게시글, 가로로 넘기면 같은 게시글의 다음 미디어.**
+ *
+ * 한 게시글이 미디어 여러 장을 묶는 단위라, 가로 스와이프를 게시글 이동에 쓰면 두 축이
+ * 충돌한다. 그래서 가로는 묶음 안에서만 돌고 게시글 이동은 세로로 분리했다.
+ *
+ * [posts] 는 눌렀던 격자의 목록 그대로다(공개 탭이면 공개 글, "너에게만" 탭이면 그 글).
+ * 잠긴 탭은 격자부터 그려지지 않으므로, 여기서도 잠긴 글로 넘어갈 길이 없다.
+ *
+ * 영상은 지금 보고 있는 글의 지금 보고 있는 장 하나만 튼다. 여러 개가 동시에 소리를 내거나
+ * 지나간 글이 뒤에서 계속 도는 걸 막는다. 게시글은 눌러서 보는 콘텐츠라 기본은 소리를 켠다.
+ */
 @Composable
-private fun GalleryPostViewer(post: DokiPost, repository: DokiRepository, onClose: () -> Unit, onLiked: (Boolean) -> Unit) {
-    var liked by remember(post.id) { mutableStateOf(post.liked) }
-    var saving by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+private fun GalleryPostViewer(
+    posts: List<DokiPost>,
+    startIndex: Int,
+    repository: DokiRepository,
+    onClose: () -> Unit,
+    onLiked: (postId: Int, liked: Boolean) -> Unit,
+) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            ResolvedMedia(LikedViewerItem(post.fullUrl ?: post.imageUrl, post.isVideo, post.characterName), null, true, true)
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                IconButton(onClick = onClose) { Icon(Icons.Default.Close, "닫기", tint = Color.White) }
-                IconButton(enabled = !saving, onClick = {
-                    saving = true
-                    scope.launch {
-                        val next = !liked
-                        if (repository.setGalleryLiked(post.id, next)) { liked = next; onLiked(next); failed = false }
-                        else failed = true
-                        saving = false
-                    }
-                }) { Icon(if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "좋아요", tint = if (liked) DokiColors.RomancePink else Color.White) }
+        val pagerState = rememberPagerState(
+            initialPage = startIndex.coerceIn(0, (posts.size - 1).coerceAtLeast(0)),
+            pageCount = { posts.size },
+        )
+        var likedIds by remember { mutableStateOf(posts.filter { it.liked }.map { it.id }.toSet()) }
+        var burstTrigger by remember { mutableIntStateOf(0) }
+        /** 화면을 눌러 직접 멈춘 상태. 다른 글로 넘어가면 풀린다 — 멈춘 채 도착한 영상은 고장으로 읽힌다. */
+        var pausedByTap by remember { mutableStateOf(false) }
+        var muted by remember { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
+        LaunchedEffect(pagerState.currentPage) { pausedByTap = false }
+
+        // 좋아요는 낙관적으로 먼저 뒤집고 서버가 거절하면 되돌린다. 연출은 켤 때만 튄다(iOS `like`).
+        fun like(post: DokiPost) {
+            val wasLiked = post.id in likedIds
+            likedIds = if (wasLiked) likedIds - post.id else likedIds + post.id
+            if (!wasLiked) burstTrigger += 1
+            scope.launch {
+                if (repository.setGalleryLiked(post.id, !wasLiked)) {
+                    onLiked(post.id, !wasLiked)
+                } else {
+                    likedIds = if (wasLiked) likedIds + post.id else likedIds - post.id
+                }
             }
-            if (failed) Text(LocaleStore.text("좋아요를 저장하지 못했어요. 다시 시도해 주세요.", "Could not save your like. Try again."), color = Color.White, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp))
+        }
+
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            VerticalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                val post = posts[page]
+                val isCurrent = pagerState.currentPage == page
+                val items = post.media.ifEmpty {
+                    listOfNotNull((post.fullUrl ?: post.imageUrl)?.let { PostMedia(it, post.isVideo) })
+                }
+                val mediaPager = rememberPagerState(pageCount = { items.size })
+                // 화면을 벗어난 글은 첫 장으로 되돌린다. 다시 왔을 때 세 번째 사진부터 보이면 어디였는지 헷갈린다.
+                LaunchedEffect(isCurrent) { if (!isCurrent && mediaPager.currentPage != 0) mediaPager.scrollToPage(0) }
+                val currentItem = items.getOrNull(mediaPager.currentPage)
+                val currentIsVideo = currentItem?.isVideo == true
+
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        // 두 번 탭은 좋아요, 한 번 탭은 영상 멈춤/재생(영상일 때만).
+                        .pointerInput(post.id, currentIsVideo) {
+                            detectTapGestures(
+                                onDoubleTap = { like(post) },
+                                onTap = { if (currentIsVideo) pausedByTap = !pausedByTap },
+                            )
+                        },
+                ) {
+                    HorizontalPager(state = mediaPager, modifier = Modifier.fillMaxSize()) { index ->
+                        val item = items[index]
+                        if (item.isVideo) {
+                            ResourceVideo(
+                                uri = item.url,
+                                modifier = Modifier.fillMaxSize(),
+                                isPlaying = isCurrent && mediaPager.currentPage == index && !pausedByTap,
+                                isMuted = muted,
+                            )
+                        } else {
+                            DokiImage(item.url, null, ContentScale.Fit, Modifier.fillMaxSize())
+                        }
+                    }
+
+                    // 몇 장 중 몇 장째인지. 한 장뿐이면 알릴 것이 없다. 하트·음소거 줄 위, 어두운 판에 얹는다.
+                    if (items.size > 1) {
+                        Row(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(bottom = 100.dp)
+                                .height(18.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.35f))
+                                .padding(horizontal = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            items.indices.forEach { offset ->
+                                Box(
+                                    Modifier.size(6.dp).clip(CircleShape)
+                                        .background(Color.White.copy(alpha = if (mediaPager.currentPage == offset) 1f else 0.35f)),
+                                )
+                            }
+                        }
+                    }
+
+                    // 음소거는 지금 보고 있는 장이 영상일 때만 의미가 있다. 하트 바로 위에 둔다.
+                    if (currentIsVideo) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .navigationBarsPadding()
+                                .padding(end = 24.dp, bottom = 100.dp)
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.45f))
+                                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                                .clickable { muted = !muted },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                if (muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                                LocaleStore.text(if (muted) "소리 켜기" else "소리 끄기", if (muted) "Unmute" else "Mute"),
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+
+                    // 눌러서 멈췄을 때만 표시한다. 자동으로 멈춘 건 화면 밖이라 보일 일이 없다.
+                    if (isCurrent && currentIsVideo && pausedByTap) {
+                        Box(
+                            Modifier.align(Alignment.Center).size(72.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(34.dp)) }
+                    }
+
+                    // 글 없이 사진·영상만 보여 준다. 하트 하나만 오른쪽 아래에 얹는다(iOS 와 같다).
+                    val liked = post.id in likedIds
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .navigationBarsPadding()
+                            .padding(end = 24.dp, bottom = 44.dp)
+                            .size(44.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { like(post) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            LocaleStore.text("좋아요", "Like"),
+                            tint = if (liked) DokiColors.LikePink else Color.White,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                }
+            }
+
+            // 쇼츠와 같은 하트 연출.
+            HeartBurstEffect(burstTrigger)
+
+            // 쇼츠와 같은 자리·같은 모양의 뒤로가기(iOS 와 같다).
+            Box(
+                Modifier
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, top = 12.dp)
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.35f))
+                    .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                    .clickable(onClick = onClose),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.ArrowBack, LocaleStore.text("닫기", "Close"), tint = Color.White, modifier = Modifier.size(18.dp))
+            }
         }
     }
 }
@@ -9242,8 +9948,8 @@ private fun DebugSuccessVisualPreview(initial: String) {
     var previewPhoto by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { previewPhoto = DokiRepository().fetchStageCatalog("2")?.artwork?.get(1)?.photoUrl }
     if (phase == "success") {
-        CallResultOverlay(CallOutcome(true, 1, null, null), "이서연", null, 1, CallStage(2, "썸타는 중", ""), false,
-            onNextStage = { phase = "clear" }, onRetry = {}, onClose = { phase = "clear" })
+        CallResultOverlay(CallOutcome(true, 1, null, null), "이서연", null, 1, CallStage(2, "썸타는 중", ""), false, 0,
+            onNextStage = { phase = "clear" }, onRetry = {}, onProfile = {}, onClose = { phase = "clear" })
     } else if (phase == "final") {
         GirlfriendRevealAndroid("이서연", previewPhoto, onClose = { phase = "success" })
     } else {

@@ -13,6 +13,7 @@ import com.dokilabs.android.data.ChatRow
 import com.dokilabs.android.data.BlockedCharacter
 import com.dokilabs.android.data.DokiCharacter
 import com.dokilabs.android.data.DokiPost
+import com.dokilabs.android.data.PostMedia
 import com.dokilabs.android.data.LikedGalleryMedia
 import com.dokilabs.android.data.LikedShort
 import com.dokilabs.android.data.IdentityStatus
@@ -752,11 +753,17 @@ class DokiRepository(
      *
      * 이 판의 `callId` 가 있어야 끝낼 때 정산이 된다. 없으면 결과를 저장할 데가 없다.
      */
-    suspend fun startCall(characterId: String): Int? = withContext(Dispatchers.IO) {
-        ensureGuestSession()
-        runApi("call start") {
-            JSONObject(client.post("/api/v1/conversations/$characterId/calls")).optInt("call_id")
-        }?.takeIf { it > 0 }
+    suspend fun startCall(characterId: String): CallStartResult = withContext(Dispatchers.IO) {
+        try {
+            ensureGuestSession()
+            val id = JSONObject(client.post("/api/v1/conversations/$characterId/calls")).optInt("call_id")
+            if (id > 0) CallStartResult.Started(id) else CallStartResult.Failed
+        } catch (t: Throwable) {
+            Log.w(TAG, "call start API failed: ${t.message}", t)
+            // 게스트가 체험 분량을 다 썼다. 다른 실패와 섞으면 "통화가 안 된다"로 보이고,
+            // 정작 가입하면 된다는 것을 알릴 수 없다(iOS `CallSessionError.guestLimitReached`).
+            guestCallLimitFrom(t.message)?.let { CallStartResult.GuestLimit(it) } ?: CallStartResult.Failed
+        }
     }
 
     /**
@@ -964,7 +971,12 @@ class DokiRepository(
     }
 
     /** 스테이지 픽커가 쓰는 한 벌 — 서버가 준 단계 목록과 단계별 그림. */
-    data class StageCatalog(val stages: List<CallStage>, val artwork: Map<Int, StageArtwork>)
+    data class StageCatalog(
+        val stages: List<CallStage>,
+        val artwork: Map<Int, StageArtwork>,
+        /** 같은 응답의 관계 단계(`stage`). 여자친구 바로 걸기가 고르기를 건너뛸지 판단한다. */
+        val relationshipStage: Int = 0,
+    )
 
     /**
      * 통화 단계 카탈로그. iOS `CallStageCatalog(validating:)` 와 같은 규칙이다.
@@ -1006,7 +1018,7 @@ class DokiRepository(
                     if (!row.isBonus) previousRelationshipName = row.label
                     stage
                 }
-                StageCatalog(stages, parsed.associate { it.index to it.art })
+                StageCatalog(stages, parsed.associate { it.index to it.art }, relationshipStage)
             }
         }
 
@@ -1351,18 +1363,42 @@ class DokiRepository(
         }
     }
 
+    /**
+     * 통화 탭이 직접 부르는 대화 목록. iOS `ConversationAPI.list()` 와 같은 창구다.
+     *
+     * 홈을 받을 때 함께 받은 목록은 탭에 들어온 시점에 이미 낡았을 수 있다(방금 단계를
+     * 올렸거나 새로 통화했다). iOS 는 탭이 뜰 때마다·당겨서 새로 고칠 때마다 다시 받는다.
+     * 실패하면 null — 화면이 "없다"와 "못 받았다"를 나눠 말한다.
+     */
+    suspend fun loadConversations(characters: List<DokiCharacter>): List<ChatRow>? = withContext(Dispatchers.IO) {
+        runApi("conversations") {
+            ensureGuestSession()
+            fetchConversations(characters)
+        }
+    }
+
     private fun fetchConversations(characters: List<DokiCharacter>): List<ChatRow> {
         val body = client.get(DokiEndpoints.CONVERSATIONS)
         val rows = JSONObject(body).optJSONArray("conversations").orEmpty()
         return (0 until rows.length()).mapNotNull { index ->
             val row = rows.optJSONObject(index) ?: return@mapNotNull null
             val characterId = row.optInt("character_id", 0).toString()
-            val character = characters.firstOrNull { it.id == characterId }
-                ?: row.toCharacter(index)
+            val rowStage = if (row.has("stage") && !row.isNull("stage")) row.optInt("stage") else null
+            val known = characters.firstOrNull { it.id == characterId }
+            // 관계 단계는 이 응답이 정본이다(회원·캐릭터 쌍). 탐색 목록에서 가져온 캐릭터는
+            // 단계가 비어 있거나 낡았을 수 있어 덮어쓴다 — 단 내려가지는 않는다(iOS
+            // `RelationshipStage.apply` 와 같다. 낮은 값은 '내 응답이 아니다'라는 뜻이다).
+            val character = known?.let {
+                it.copy(
+                    stage = listOfNotNull(it.stage, rowStage).maxOrNull(),
+                    imageUrl = it.imageUrl ?: row.optStringOrNull("profile_photo_url"),
+                )
+            } ?: row.toCharacter(index)
             ChatRow(
                 id = row.optInt("character_id", index),
                 character = character,
-                preview = row.optString("preview").ifBlank { "대화를 시작해 보세요." },
+                // 미리보기가 없으면 비워 둔다. 무엇으로 채울지는 화면이 정한다(iOS 는 행마다 다르다).
+                preview = row.optStringOrNull("preview").orEmpty(),
                 time = "최근",
                 urgent = row.optBoolean("urgent", false),
             )
@@ -1435,6 +1471,10 @@ class DokiRepository(
             val fullUrl = mediaUrls.firstOrNull()
             val thumbUrl = thumbUrls.firstOrNull() ?: fullUrl
             val type = mediaTypes.firstOrNull().orEmpty()
+            // 미디어 전부. 종류가 빠진 자리는 이미지로 본다(iOS `GalleryPost.items`).
+            val media = mediaUrls.mapIndexedNotNull { offset, url ->
+                url.takeIf { it.isNotBlank() }?.let { PostMedia(it, mediaTypes.getOrNull(offset) == "video") }
+            }
             DokiPost(
                 id = row.optInt("id", index),
                 characterId = characterId,
@@ -1448,6 +1488,7 @@ class DokiRepository(
                 isVideo = type == "video" || fullUrl?.isVideoUrl() == true,
                 isGirlfriendOnly = row.optStringOrNull("visibility") == "girlfriend",
                 createdAt = row.optStringOrNull("created_at"),
+                media = media,
             )
         }
     }

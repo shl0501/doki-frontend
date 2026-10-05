@@ -73,3 +73,75 @@ internal fun confessionOutcome(ended: CallOutcome?, stage: Int): CallOutcome =
         finalDialogue = null,
         settled = false,
     )
+
+/**
+ * 여자친구인가. iOS `RelationshipStage.isGirlfriend` — 관계 단계가 3(마지막)이면 여자친구다.
+ * 화면 곳곳이 이 한 줄로 갈리므로(턴 제한·고백·단계 선택) 규칙을 한 곳에 둔다.
+ */
+internal fun isGirlfriendStage(stage: Int?): Boolean = (stage ?: 0) >= 3
+
+/**
+ * 여자친구 통화에 쓸 단계. iOS `LastCallStage.pick` 과 같은 규칙이다.
+ *
+ * 여자친구는 단계를 고르지 않고 들어가므로 앱이 대신 뽑는다. 순수 난수로 뽑으면 세트가
+ * 두세 벌뿐이라 같은 것이 연달아 나오기 쉽다 — "랜덤이라면서 왜 또 이거지"로 읽히므로
+ * 직전에 쓴 것([last])만 빼고 뽑는다. 뺐더니 남는 게 없으면(세트가 하나뿐) 그것을 쓴다.
+ * 열린 단계가 없으면 null.
+ */
+internal fun pickCallStage(unlocked: List<Int>, last: Int?, random: (Int) -> Int = { kotlin.random.Random.nextInt(it) }): Int? {
+    if (unlocked.isEmpty()) return null
+    val pool = if (unlocked.size > 1) unlocked.filter { it != last } else unlocked
+    val candidates = pool.ifEmpty { unlocked }
+    return candidates[random(candidates.size)]
+}
+
+/** 통화 탭 거르개. iOS `ChatListView.RelationFilter` 와 같은 셋이다. */
+internal enum class CallsFilter { All, Girlfriend, Challenging }
+
+/** 통화 탭이 그리는 두 묶음. 비어 있는 묶음은 화면이 머리말째 감춘다. */
+internal data class CallsSections<T>(val girlfriends: List<T>, val challenges: List<T>) {
+    val isEmpty: Boolean get() = girlfriends.isEmpty() && challenges.isEmpty()
+}
+
+/**
+ * 통화 탭에 세울 행. iOS `ChatListView.visibleRows` → `visibleGirlfriends` / `visibleChallenges`.
+ *
+ * 검색어는 앞뒤 공백을 떼고 이름·핸들에 대소문자 없이 걸어 본다. 거르개를 고른 뒤
+ * 여자친구와 도전 중으로 나눈다 — 한 목록을 두 묶음으로 나눠 세우는 게 iOS 의 배치다.
+ */
+internal fun <T> callsTabSections(
+    rows: List<T>,
+    query: String,
+    filter: CallsFilter,
+    name: (T) -> String,
+    handle: (T) -> String,
+    isGirlfriend: (T) -> Boolean,
+): CallsSections<T> {
+    val term = query.trim()
+    val matching = if (term.isEmpty()) rows else rows.filter {
+        name(it).contains(term, ignoreCase = true) || handle(it).contains(term, ignoreCase = true)
+    }
+    val visible = when (filter) {
+        CallsFilter.All -> matching
+        CallsFilter.Girlfriend -> matching.filter(isGirlfriend)
+        CallsFilter.Challenging -> matching.filterNot(isGirlfriend)
+    }
+    return CallsSections(visible.filter(isGirlfriend), visible.filterNot(isGirlfriend))
+}
+
+/** 거르개 옆에 붙는 수. 검색어와 무관하게 **전체 목록** 기준이다(iOS `count(for:)`). */
+internal fun <T> callsFilterCount(rows: List<T>, filter: CallsFilter, isGirlfriend: (T) -> Boolean): Int = when (filter) {
+    CallsFilter.All -> rows.size
+    CallsFilter.Girlfriend -> rows.count(isGirlfriend)
+    CallsFilter.Challenging -> rows.count { !isGirlfriend(it) }
+}
+
+/**
+ * 도전 중 상대 행에 적는 짧은 상태말. iOS `RelationshipStage.shortLabel` 과 같다 —
+ * 아직 첫 미션 전(0·null)이면 "첫 대화 전", 그 뒤로는 관계 단계 이름.
+ */
+internal fun relationshipShortLabel(stage: Int?): String {
+    val names = listOf("알아가는 중", "썸타는 중", "여자친구")
+    val step = stage?.takeIf { it > 0 } ?: return "첫 대화 전"
+    return names[(step - 1).coerceIn(0, names.size - 1)]
+}
