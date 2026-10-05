@@ -1278,7 +1278,7 @@ private fun DokiApp() {
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
-        // 약관·프로필을 마치고 앱에 처음 들어온 순간 한 번 권한을 안내한다(iOS fullScreenCover).
+        // 앱을 처음 연 순간(로그인 전 포함) 한 번 권한을 안내한다(iOS fullScreenCover).
         // 모닝콜로 바로 통화에 들어온 경우엔 통화를 가리지 않고, 끝난 뒤에 띄운다.
         if (!permissionNoticeShown && permissionNoticeAllowed(screen)) {
             PermissionNoticeScreen(onFinish = {
@@ -8385,12 +8385,11 @@ private fun VideoCallScreen(
 }
 
 /** 이 앱의 시스템 설정 화면(권한을 켜는 곳)을 연다. iOS `UIApplication.openSettingsURLString`. */
-/** 권한 안내를 띄워도 되는 화면. 로그인·가입 단계와 통화 중에는 띄우지 않는다. */
+/**
+ * 권한 안내를 띄워도 되는 화면. 서비스를 시작할 때 한 번 묻도록 **로그인 화면에서도** 띄운다.
+ * 통화 중(모닝콜로 바로 들어온 경우)에는 통화를 가리지 않고 끝난 뒤에 띄운다.
+ */
 private fun permissionNoticeAllowed(screen: AppScreen): Boolean = when (screen) {
-    AppScreen.Login,
-    AppScreen.TermsConsent,
-    AppScreen.ProfileSetup,
-    is AppScreen.LoginPolicies,
     is AppScreen.CallConnecting,
     is AppScreen.VideoCall -> false
     else -> true

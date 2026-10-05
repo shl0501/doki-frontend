@@ -67,6 +67,16 @@ private struct AppRootView: View {
             && !authManager.needsProfileSetup
     }
 
+    /// 첫 실행 접근권한 안내를 띄울 수 있는가. **로그인 전, 앱을 처음 연 순간**부터 띄운다 —
+    /// 서비스를 시작할 때 한 번 알리고 묻는다. 강제 업데이트 화면 위에는 띄우지 않는다.
+    /// 알림 권한은 로그인 전에 받아도 된다: 로그인하면 토큰을 다시 보낸다(PushTokenAPI.resend).
+    private var mayShowPermissionNotice: Bool {
+        #if DEBUG
+        if debugScreen != nil { return false }
+        #endif
+        return !updateRequired && !permissionNoticeShown && morningInbox.pending == nil
+    }
+
     #if DEBUG
     /// 디자인 검수 때 로그인·통화를 전부 거치지 않고 실제 화면을 여는 입구.
     /// `simctl launch` 환경변수로만 켜지므로 Release 사용자에게는 존재하지 않는다.
@@ -114,9 +124,9 @@ private struct AppRootView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: authManager.canAccessApp)
         .animation(.easeInOut(duration: 0.2), value: authManager.needsTermsConsent)
-        // 권한은 로그인 화면이 아니라 **앱에 실제로 들어온 순간** 묻는다. 처음 한 번은
-        // 접근권한 안내(PermissionNoticeView)가 필수/선택과 이유를 알린 뒤 마이크·알림을
-        // 묻는다. 안내를 이미 본 기기는 예전처럼 알림만 확인한다.
+        // 처음 한 번은 앱을 연 순간(로그인 전) 접근권한 안내(PermissionNoticeView)가
+        // 필수/선택과 이유를 알린 뒤 마이크·알림을 묻는다. 안내를 이미 본 기기는 앱에
+        // 들어온 순간 예전처럼 알림만 확인한다.
         .onAppear {
             if mayRequestPushPermission, permissionNoticeShown { PushService.shared.requestPermissionIfNeeded() }
         }
@@ -124,7 +134,7 @@ private struct AppRootView: View {
             if mayRequest, permissionNoticeShown { PushService.shared.requestPermissionIfNeeded() }
         }
         .fullScreenCover(isPresented: Binding(
-            get: { mayRequestPushPermission && !permissionNoticeShown && morningInbox.pending == nil },
+            get: { mayShowPermissionNotice },
             set: { _ in }
         )) {
             PermissionNoticeView { permissionNoticeShown = true }
