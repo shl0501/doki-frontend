@@ -9,14 +9,17 @@
 - 소스 PR: https://github.com/sm-doki-labs/api-svc/pull/64
 - main 커밋: `c9c2cbc8f056a567fe5b07b5231cc84ff525cdf0`
 - CI: https://github.com/sm-doki-labs/api-svc/actions/runs/37266478425 — 2432 passed, 80 skipped. 관련 PostgreSQL 검증 84개도 별도로 통과했다.
-- CD: https://github.com/sm-doki-labs/deployments/actions/runs/37267657814 — 진행 중.
+- CD: https://github.com/sm-doki-labs/deployments/actions/runs/37267657814 — 성공.
 - 실제 공개 API에서 힌디어 약관 8종이 `hi-IN/GLOBAL`로 제공되며 게시 파일의 본문·버전·필수 여부·시행일과 일치한다. `jurisdiction=IN`과 클라이언트 기본 `KR` 모두 확인했다.
 
 ## Web
 
 - 소스 PR: https://github.com/sm-doki-labs/frontend/pull/49
 - 번역 743개 키, 테스트 137개 통과, 원격 lint·TypeScript CI 통과.
-- 서버 롤아웃 완료 후 main에 반영한다.
+- main 커밋: `27e86c4486d96b9eb68a0947c917028fe22ec8a0`. 서버 롤아웃 성공 이후 PR을 병합하고 웹 배포도 성공했다.
+
+- CD: https://github.com/sm-doki-labs/deployments/actions/runs/37268981226 — 성공.
+- 실제 서빙 index가 `index-DvZdQnhQ.js`로 바뀌었고 번역 자산 `LocaleProvider-BL5zqxUw.js`에서 힌디어 선택·설정·최신 이야기 문구를 확인했다.
 
 ## iOS
 

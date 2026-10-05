@@ -2,7 +2,7 @@
 
 ## Scope
 
-기존 영어·일본어와 같은 방식으로 힌디어 UI 언어 `hi-IN`을 추가했다. 프론트엔드는 `frontend`의 `feat/hindi-ui`, 백엔드는 별도 `backend-hindi` 작업 트리의 `feat/hindi-ui`다. 사용자가 이어서 배포를 요청해 원격 게시·CI 검증·서버 배포와 클라이언트 릴리스를 진행 중이다.
+기존 영어·일본어와 같은 방식으로 힌디어 UI 언어 `hi-IN`을 추가했다. 프론트엔드는 `frontend`의 `feat/hindi-ui`, 백엔드는 별도 `backend-hindi` 작업 트리의 `feat/hindi-ui`다. 사용자가 이어서 배포를 요청해 원격 게시와 웹·서버 배포 및 iOS TestFlight 업로드를 완료했다. Android는 번들과 Alpha 출시 초안까지 준비했고 파일 접근 권한 설정 때문에 업로드가 남아 있다.
 
 - 웹: 743개 번역 키, 이름·횟수·금액 등의 동적 문구, 문서 미제공 안내, 사업자 정보 라벨.
 - iOS: 326개 번역 키로 최신 영어 리소스 전체와 앱 정보·로그인 약관 라벨을 제공한다. SwiftUI 문자열 키로 표시하고 Xcode 리소스에 `hi.lproj`를 포함한다.
@@ -35,3 +35,5 @@
 ## Deployment Integration
 
 배포 요청에 따라 원격 main에 최신 변경을 통합했다. 서버 마이그레이션을 113 뒤의 114로 연결했고 최신 이야기 화면·프로필·결제 UI 번역을 보완했다. iOS 1.1(10), Android 1.0.10(11)을 기존 TestFlight·Alpha 배포 경로로 준비한다.
+
+최종 배포 결과와 남은 Android 업로드 조건은 [Hindi Deployment](../releases/2026-10-05-hindi-deployment.md)에 기록했다.
