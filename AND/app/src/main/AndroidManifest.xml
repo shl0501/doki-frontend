@@ -6,6 +6,9 @@
     <!-- 통화 중 음성 입력(받아쓰기). 마이크 소리를 통화 회선(WebRTC)으로 올리면 게이트웨이가
          받아쓴다. 통화를 걸기 직전에 묻고, 거절해도 통화는 글로 이어진다(iOS 와 같다). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- RECORD_AUDIO 만 두면 Play 가 마이크 하드웨어를 **필수**로 보고 마이크 없는 태블릿
+         등에 설치를 막는다(1.0.11 검토에서 11대가 빠졌다). 음성은 선택 기능이다. -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- 통화 모드·스피커 전환. 없으면 setMode 가 조용히 무시돼 하드웨어 에코 제거가 안 걸린다. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- 카메라 권한은 요청하지 않는다. -->
