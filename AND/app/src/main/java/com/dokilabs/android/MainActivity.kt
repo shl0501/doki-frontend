@@ -131,6 +131,8 @@ import com.dokilabs.android.data.ConsentItem
 import com.dokilabs.android.data.ConsentStore
 import androidx.compose.runtime.mutableStateMapOf
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -311,6 +313,7 @@ import com.dokilabs.android.network.DokiHomeData
 import com.dokilabs.android.network.DokiRepository
 import com.dokilabs.android.network.DokiSession
 import com.dokilabs.android.network.CallStartResult
+import com.dokilabs.android.network.CallClipSet
 import com.dokilabs.android.network.ReplySuggestionItem
 import com.dokilabs.android.auth.GoogleLogin
 import com.dokilabs.android.auth.KakaoLogin
@@ -1153,6 +1156,7 @@ private fun DokiApp() {
                     character = current.character,
                     stage = current.stage,
                     voice = voiceSession,
+                    repository = repository,
                     onConnected = { screen = AppScreen.VideoCall(current.character, current.stage) },
                     // 연결을 취소하면 통화를 나온 것과 같은 자리로 간다(iOS 와 같다). 예전에는 무조건
                     // 단계 선택으로 보냈는데, 그 화면을 거치지 않고 들어온 경우(여자친구 바로 걸기)에는
@@ -6985,12 +6989,53 @@ private fun StageSettingChip(icon: androidx.compose.ui.graphics.vector.ImageVect
     }
 }
 
+/*
+ * 통화에 들어가기 전에 받을 영상을 **우선순위 순서대로 한 편씩** 받는다(iOS `prepareMedia`).
+ *
+ * 인사(붙고 처음 트는 것) → 대기(그 사이 도는 것) → 말하기 → 특별 행동(눌러서 바로 트는 것).
+ * 감정 클립은 턴마다 서버가 고르므로 여기서 기다리지 않는다 — 통화 화면이 뒤에서 받는다.
+ * 여자친구는 통화 중에 단계를 갈아입으므로 다른 열린 단계의 대기 영상까지 받는다.
+ *
+ * 한꺼번에 걸면 회선을 편수만큼 나눠 써서 마감까지 하나도 못 끝낸다. 차례로 받으면
+ * 앞의 몇 편은 확실히 손에 들어오고, 앞쪽이 먼저 필요한 것들이다.
+ */
+private suspend fun prepareCallMedia(
+    context: android.content.Context,
+    repository: DokiRepository,
+    characterId: String,
+    stage: Int,
+    girlfriend: Boolean,
+) {
+    val clips = repository.fetchCallClipSet(characterId, stage)
+    val actions = repository.fetchCallActions(characterId, stage).mapNotNull { it.videoUrl }
+    val wanted = buildList {
+        clips?.let {
+            addAll(it.greetingUrls)
+            addAll(it.idleUrls("good"))
+            addAll(it.speaking)
+        }
+        addAll(actions)
+        if (girlfriend) {
+            val others = repository.fetchStageArtwork(characterId)
+                .filter { (index, art) -> art.unlocked && index != stage }
+                .keys.sorted()
+            for (index in others) {
+                val set = repository.fetchCallClipSet(characterId, index) ?: continue
+                // 그 단계 세트가 없으면 서버가 아래 단계를 내려 준다 — 이미 받는 것과 같다.
+                if (set.stage == index) addAll(set.idleUrls("good"))
+            }
+        }
+    }.distinct()
+    for (url in wanted) ShortsMediaCache.prefetch(context, url)
+}
+
 @Composable
 private fun CallConnectingScreen(
     character: DokiCharacter,
     stage: CallStage,
     /** 이 통화의 음성 회선. 연결 화면에서 열고, 통화 화면이 이어받아 쓴다. */
     voice: RtcVoiceSession,
+    repository: DokiRepository,
     onConnected: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -7007,9 +7052,24 @@ private fun CallConnectingScreen(
      * **회선이 안 서도 통화로 넘어간다.** 목소리는 못 듣지만 자막과 대화는 그대로 돌아간다 —
      * 소리 하나 때문에 통화 자체를 막으면 잃는 게 더 크다(웹도 같은 판단이다).
      */
+    val mediaContext = LocalContext.current
     LaunchedEffect(character.id, stage.index) {
         val started = System.currentTimeMillis()
-        val ok = withTimeoutOrNull(DokiConfig.CONNECT_MAX_WAIT_MS) { voice.connect() } ?: false
+        /*
+         * 회선을 여는 동안 이 단계에서 **바로 쓰일 영상을 받는다**(iOS `prepareMedia`).
+         * 통화에 들어간 뒤 받기 시작하면 인사·대기 영상 자리에 검은 화면이나 버퍼링이 보인다.
+         *
+         * 받기는 이 화면과 따로 돈다 — 마감이 지나 통화로 넘어가도 남은 것을 계속 받는다.
+         * 마감은 지킨다. 느린 망에서 화면을 네트워크에 묶으면 앱이 멈춘 것처럼 보인다.
+         */
+        val girlfriend = isGirlfriend(character)
+        val media = CoroutineScope(Dispatchers.IO).launch {
+            prepareCallMedia(mediaContext, repository, character.id, stage.index, girlfriend)
+        }
+        val line = async { withTimeoutOrNull(DokiConfig.CONNECT_MAX_WAIT_MS) { voice.connect() } ?: false }
+        val mediaCap = if (girlfriend) DokiConfig.CONNECT_GIRLFRIEND_MEDIA_WAIT_MS else DokiConfig.CONNECT_MAX_WAIT_MS
+        withTimeoutOrNull(mediaCap) { media.join() }
+        val ok = line.await()
         if (!ok) Log.w("doki.call", "회선을 열지 못했습니다. 자막만으로 진행합니다.")
         val elapsed = System.currentTimeMillis() - started
         if (elapsed < DokiConfig.CONNECT_MIN_WAIT_MS) delay(DokiConfig.CONNECT_MIN_WAIT_MS - elapsed)
@@ -7112,7 +7172,20 @@ private fun VideoCallScreen(
     /** 지금 배경에 트는 행동 클립. null 이면 평소 대기 영상. */
     var actionClip by remember { mutableStateOf<String?>(null) }
     var actionFrameReady by remember(actionClip) { mutableStateOf(false) }
-    var callIdleUrls by remember(character.id, stage?.index) { mutableStateOf(emptyList<String>()) }
+    /** 이 단계의 클립 세트. 대기 영상을 무드별로 고른다. */
+    var callClipSet by remember(character.id, stage?.index) { mutableStateOf<CallClipSet?>(null) }
+    /*
+     * 지금 대기 영상의 무드(iOS `mood`). 감정 클립이 끝나면 그 클립의 무드로 잇는다 —
+     * 좋은 클립 뒤엔 좋은 대기, 나쁜 클립 뒤엔 나쁜 대기. 단계를 갈아입으면 good 으로 돌아간다.
+     */
+    var mood by remember(character.id, stage?.index) { mutableStateOf("good") }
+    /** 지금 트는 감정 클립의 무드. 클립이 끝날 때 `mood` 로 옮긴다. */
+    var actionClipMood by remember { mutableStateOf<String?>(null) }
+    var clipSetLoaded by remember(character.id, stage?.index) { mutableStateOf(false) }
+    val callIdleUrls = remember(callClipSet, mood, clipSetLoaded) {
+        val urls = callClipSet?.idleUrls(mood).orEmpty()
+        if (urls.isEmpty() && clipSetLoaded) listOfNotNull(character.videoUrl) else urls
+    }
     var showTranscript by remember { mutableStateOf(false) }
     /*
      * 옷장(갈아입기). 여자친구일 때만 — 아직 단계를 오르는 중이면 이 통화가 어느 단계에
@@ -7278,9 +7351,11 @@ private fun VideoCallScreen(
     }
 
     LaunchedEffect(character.id, stage?.index, wornStage) {
-        callIdleUrls = emptyList()
-        callIdleUrls = repository.fetchCallIdleUrls(character.id, wornStage ?: stage?.index)
-            .ifEmpty { listOfNotNull(character.videoUrl) }
+        clipSetLoaded = false
+        callClipSet = null
+        mood = "good"
+        callClipSet = repository.fetchCallClipSet(character.id, wornStage ?: stage?.index)
+        clipSetLoaded = true
     }
 
     // 통화 영상을 뒤에서 **한 편씩** 계속 받아 둔다(iOS startDraining 과 같다). 턴마다 고른 감정
@@ -7435,7 +7510,10 @@ private fun VideoCallScreen(
                         replyText = reply,
                         userMessage = text,
                         stage = wornStage ?: stage?.index,
-                    )?.takeIf { it.kind == "emotion" }?.let { actionClip = it.url }
+                    )?.takeIf { it.kind == "emotion" }?.let {
+                        actionClipMood = it.mood
+                        actionClip = it.url
+                    }
                 }
             }
             val streamed = repository.streamChatTurn(
@@ -7719,6 +7797,7 @@ private fun VideoCallScreen(
                 if (!action.locked && action.videoUrl != null) {
                     // 선택된 프레임에 오버레이 플레이어부터 시작한다. 시트 애니메이션을
                     // 기다리던 고정 350ms 지연은 영상 전환과 무관하므로 제거한다.
+                    actionClipMood = null
                     actionClip = action.videoUrl
                     callLog += CallLine(fromMe = true, text = action.label)
                 } else {
@@ -7750,6 +7829,7 @@ private fun VideoCallScreen(
                                 .onSuccess { unlocked ->
                                     actions = actions.map { if (it.assetRef == unlocked.assetRef) unlocked else it }
                                     pendingActionPurchase = null
+                                    actionClipMood = null
                                     actionClip = unlocked.videoUrl
                                     callLog += CallLine(fromMe = true, text = unlocked.label)
                                 }
@@ -7824,7 +7904,14 @@ private fun VideoCallScreen(
                 repeat = false,
                 hideUntilFirstFrame = true,
                 onFirstFrame = { if (actionClip == selected) actionFrameReady = true },
-                onEnded = { if (actionClip == selected) actionClip = null },
+                onEnded = {
+                    if (actionClip == selected) {
+                        actionClip = null
+                        // 좋은 클립 뒤엔 좋은 idle, 나쁜 클립 뒤엔 나쁜 idle 로 잇는다(iOS 와 같다).
+                        actionClipMood?.let { mood = it }
+                        actionClipMood = null
+                    }
+                },
                 onError = { if (actionClip == selected) actionClip = null },
             )
         }

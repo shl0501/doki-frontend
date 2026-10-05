@@ -105,6 +105,8 @@ object DokiConfig {
 
     const val CONNECT_MIN_WAIT_MS = 2500L
     const val CONNECT_MAX_WAIT_MS = 15_000L
+    /** 여자친구는 다른 단계 대기 영상까지 받으므로 더 기다린다(iOS `girlfriendWait`). */
+    const val CONNECT_GIRLFRIEND_MEDIA_WAIT_MS = 40_000L
 }
 
 /** 화면 밖에서 참조하는 치수. iOS 쪽 상수와 값을 맞춰 둔다. */

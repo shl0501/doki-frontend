@@ -76,7 +76,32 @@ data class ConversationStreamResult(
 data class FollowupClipPick(
     val url: String,
     val kind: String,
+    /** 고른 클립의 무드. 클립이 끝나면 대기 영상을 이 무드로 잇는다(iOS `followupMood`). */
+    val mood: String? = null,
 )
+
+/**
+ * 한 단계의 통화 클립 세트(iOS `CallClips`). `stage` 는 서버가 실제로 준 단계다 —
+ * 그 단계 세트가 없으면 아래 단계로 내려 준다(ADR-0015).
+ */
+data class CallClipSet(
+    val stage: Int?,
+    /** 무드(good/bad …)별 대기 영상. */
+    val idle: Map<String, List<String>>,
+    val speaking: List<String>,
+    /** (clip_key, url) */
+    val reaction: List<Pair<String, String>>,
+    val followup: List<Pair<String, String>>,
+) {
+    /** 그 무드의 대기 영상. 없으면 아무 무드나(iOS `idleURLs(mood:)`). */
+    fun idleUrls(mood: String): List<String> =
+        idle[mood].orEmpty().ifEmpty { idle.values.flatten() }
+
+    /** 통화가 붙고 처음 틀 만한 인사 클립. 어느 게 뽑힐지 모르니 인사 자리 후보를 앞에 세운다. */
+    val greetingUrls: List<String>
+        get() = reaction.filter { (key, _) -> listOf("greet", "wave", "bow").any { key.contains(it) } }
+            .map { it.second }
+}
 
 data class ReplySuggestionItem(
     val id: String,
@@ -903,19 +928,13 @@ class DokiRepository(
             }.orEmpty()
         }
 
-    /** Use the same stage-specific idle set as iOS, not the explore preview. */
-    suspend fun fetchCallIdleUrls(characterId: String, stage: Int?): List<String> =
+    /** 한 단계의 클립 세트 전체. 못 받으면 null. */
+    suspend fun fetchCallClipSet(characterId: String, stage: Int?): CallClipSet? =
         withContext(Dispatchers.IO) {
-            runApi("call idle clips") {
-                val body = JSONObject(client.get("/api/v1/characters/$characterId/call-clips",
-                    mapOf("stage" to stage?.toString())))
-                val idle = body.optJSONObject("idle") ?: return@runApi emptyList()
-                fun urls(key: String): List<String> {
-                    val rows = idle.optJSONArray(key) ?: return emptyList()
-                    return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optStringOrNull("url") }
-                }
-                urls("good").ifEmpty { idle.keys().asSequence().flatMap { urls(it) }.toList() }.distinct()
-            }.orEmpty()
+            runApi("call clip set") {
+                parseCallClipSet(JSONObject(client.get("/api/v1/characters/$characterId/call-clips",
+                    mapOf("stage" to stage?.toString()))))
+            }
         }
 
     private fun parseStageArtwork(row: JSONObject): StageArtwork {
@@ -1087,7 +1106,11 @@ class DokiRepository(
             ))
             val clip = root.optJSONObject("clip") ?: return@runCatching null
             val url = clip.optString("url").trim()
-            if (url.isEmpty()) null else FollowupClipPick(url, root.optString("kind", "emotion"))
+            if (url.isEmpty()) null else FollowupClipPick(
+                url,
+                root.optString("kind", "emotion"),
+                root.optStringOrNull("mood") ?: clip.optStringOrNull("mood"),
+            )
         }.onFailure { Log.w(TAG, "followup clip 선택 실패", it) }.getOrNull()
     }
 
@@ -1601,4 +1624,25 @@ class DokiRepository(
         /** 한 턴이 7~12초다. 기본 20초로는 정상 응답이 잘린다(웹 SEND_MESSAGE_TIMEOUT_MS 와 같은 값). */
         const val SEND_MESSAGE_TIMEOUT_SECONDS = 60L
     }
+}
+
+/** `/call-clips` 응답을 세트로 읽는다. 순서는 서버가 준 그대로다. */
+internal fun parseCallClipSet(body: JSONObject): CallClipSet {
+    fun rows(array: org.json.JSONArray?): List<Pair<String, String>> =
+        (0 until (array?.length() ?: 0)).mapNotNull { i ->
+            val row = array?.optJSONObject(i) ?: return@mapNotNull null
+            val url = row.optString("url").trim().takeIf { it.isNotEmpty() && it != "null" } ?: return@mapNotNull null
+            row.optString("clip_key") to url
+        }
+    val idle = body.optJSONObject("idle")
+    val idleByMood = idle?.keys()?.asSequence()
+        ?.associateWith { mood -> rows(idle.optJSONArray(mood)).map { it.second } }
+        .orEmpty()
+    return CallClipSet(
+        stage = if (body.has("stage") && !body.isNull("stage")) body.optInt("stage") else null,
+        idle = idleByMood,
+        speaking = rows(body.optJSONArray("speaking")).map { it.second },
+        reaction = rows(body.optJSONArray("reaction")),
+        followup = rows(body.optJSONArray("followup")),
+    )
 }
