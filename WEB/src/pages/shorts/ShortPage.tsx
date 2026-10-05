@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { moderationApi } from '../../api/moderationApi'
 import { AdultLockOverlay } from '../../components/AdultLockOverlay'
 import { AutoPlayVideo } from '../../components/AutoPlayVideo'
+import { PaidContentSheet } from '../../components/PaidContentSheet'
+import { PaidLockOverlay } from '../../components/PaidLockOverlay'
 import { Avatar } from '../../components/Avatar'
 import { BlockConfirmDialog } from '../../components/BlockConfirmDialog'
 import { HeartBurst } from '../../components/HeartBurst'
@@ -36,9 +38,11 @@ interface ShortPageProps {
   onToggleMute: () => void
   /** 차단 성공 후 부모가 피드를 새로 받게 한다 — 차단한 캐릭터가 화면에서 사라진다. */
   onBlocked: () => void
+  /** 유료 편을 산 뒤 — 부모가 그 편을 다시 받아 원본 주소를 채운다. */
+  onPurchased: () => void
 }
 
-export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onLike, onToggleMute, onBlocked }: ShortPageProps) {
+export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onLike, onToggleMute, onBlocked, onPurchased }: ShortPageProps) {
   const { t } = useLocale()
   const navigate = useNavigate()
   const [pausedByTap, setPausedByTap] = useState(false)
@@ -56,7 +60,11 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
 
   const { isAdultLocked, requestAdultVerification } = useAdultLock()
   /** 인증 전의 성인 편 — 미디어를 세우고 흐림 막으로 덮는다. 재생은 서버도 막는다. */
-  const locked = isAdultLocked(item.audienceRating)
+  const adultLocked = isAdultLocked(item.audienceRating)
+  /** 아직 안 산 유료 편 — 원본 주소가 없고 썸네일은 서버가 흐린 사본을 준다. 성인 잠금이 먼저다. */
+  const paidOffer = adultLocked ? null : item.paidOffer
+  const locked = adultLocked || paidOffer !== null
+  const [showPurchase, setShowPurchase] = useState(false)
 
   const src = shortPlaybackUrl(item)
   const hasVideo = !item.isPhoto && src !== null && !locked
@@ -155,7 +163,8 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
         </div>
 
         {/* 표면 탭(더블탭 좋아요)보다 위 — 잠긴 편의 유일한 행동은 인증이다. */}
-        {locked && <AdultLockOverlay onVerify={requestAdultVerification} />}
+        {adultLocked && <AdultLockOverlay onVerify={requestAdultVerification} />}
+        {paidOffer && <PaidLockOverlay price={paidOffer.price} onBuy={() => setShowPurchase(true)} />}
 
         {/* 하단 진행 막대 — 잡으면 멈추고, 놓은 자리로 이동해 이어 튼다 (iOS ShortsPlayerView). */}
         {isActive && hasVideo && time.duration > 0 && (
@@ -196,7 +205,7 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
             aria-label={t(isLiked ? '좋아요 취소' : '좋아요')}
             onClick={() => {
               // 잠긴 편의 좋아요는 서버가 거절한다 — 인증으로 안내한다.
-              if (locked) {
+              if (adultLocked) {
                 requestAdultVerification()
                 return
               }
@@ -250,6 +259,20 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
           )}
         </div>
       </Sheet>
+
+      <PaidContentSheet
+        open={showPurchase}
+        offer={paidOffer}
+        previewUrl={item.thumbnailUrl}
+        characterName={item.characterName}
+        characterPhotoUrl={item.photoUrl}
+        isVideo={!item.isPhoto}
+        onClose={() => setShowPurchase(false)}
+        onPurchased={() => {
+          setShowPurchase(false)
+          onPurchased()
+        }}
+      />
 
       <ReportSheet open={showReport} target="shorts" targetId={item.id} onClose={() => setShowReport(false)} />
       <BlockConfirmDialog

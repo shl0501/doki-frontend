@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AdultLockOverlay } from '../../components/AdultLockOverlay'
+import { PaidLockOverlay } from '../../components/PaidLockOverlay'
 import { Icon } from '../../components/Icon'
 import { VideoThumbnail } from '../../components/VideoThumbnail'
 import { prefetchHead, prefetchImage } from '../../api/mediaPrefetch'
@@ -221,7 +222,9 @@ export default function ShortsGridPage() {
                     />
                   )}
                   {/* 사진인지 영상인지. 격자에서는 둘이 똑같이 정지 화면이라 눌러 보기 전에는 구분이 안 된다. */}
-                  {!locked && (
+                  {/* 아직 안 산 유료 편 — 자물쇠와 가격. 누르면 플레이어에서 구매 안내가 뜬다. */}
+                  {!locked && tile.item.paidOffer && <PaidLockOverlay price={tile.item.paidOffer.price} compact />}
+                  {!locked && !tile.item.paidOffer && (
                     <span className="shorts-grid__badge">
                       <Icon name={tile.item.isPhoto ? 'photo' : 'play_arrow'} size={10} filled bold />
                     </span>

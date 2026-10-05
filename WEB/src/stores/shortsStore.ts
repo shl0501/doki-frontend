@@ -1,5 +1,6 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import { shortsApi } from '../api/shortsApi'
+import type { ShortsFeedItem, ShortsListResponse } from '../api/types'
 import { appendUniqueShorts, type ShortsGridPosition } from '../domain/shortsContinuity'
 import { SHORTS_PAGE_SIZE } from '../config/constants'
 import { toShortItem, type ShortItem } from '../domain/shortItem'
@@ -39,6 +40,11 @@ export interface ShortsState {
   /** 차단한 캐릭터의 편을 즉시 걷어낸다(seed 된 저장소용 — 서버 재조회가 없다). */
   removeCharacter: (characterId: number) => void
   toggleLike: (id: number) => void
+  /**
+   * 한 편만 다시 받는다 — 유료 편을 산 뒤처럼 그 편의 주소·잠금이 바뀌었을 때.
+   * 목록 전체를 다시 받으면 보던 자리가 흔들린다. 못 찾으면 그대로 둔다.
+   */
+  refreshItem: (id: number, characterId: number | null) => Promise<void>
 }
 
 export type ShortsStore = UseBoundStore<StoreApi<ShortsState>>
@@ -136,6 +142,24 @@ export function createShortsStore(): ShortsStore {
         set({ items: get().items.filter((item) => item.characterId !== characterId) })
       },
 
+      refreshItem: async (id, characterId) => {
+        let cursor: string | null = null
+        // 그 캐릭터의 편만 훑는다. 몇 장 안에 없으면 포기한다(목록은 그대로 둔다).
+        for (let page = 0; page < 5; page += 1) {
+          const response: ShortsListResponse | null = await shortsApi
+            .fetch({ limit: 50, cursor, characterId: characterId ?? undefined })
+            .catch(() => null)
+          if (!response) return
+          const found = (response.shorts ?? []).find((feed: ShortsFeedItem) => feed.id === id)
+          if (found) {
+            const fresh = toShortItem(found)
+            set({ items: get().items.map((item) => (item.id === id ? fresh : item)) })
+            return
+          }
+          cursor = response.next_cursor
+          if (!cursor) return
+        }
+      },
       toggleLike: (id) => {
         const liked = new Set(get().likedIds)
         const willLike = !liked.has(id)

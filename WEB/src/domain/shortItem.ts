@@ -1,6 +1,7 @@
 import type { ShortsFeedItem } from '../api/types'
 import { parseDate } from './dates'
 import { pickVariant } from './mediaVariants'
+import { paidOfferOf, type PaidOffer } from './paidContent'
 
 /**
  * 숏츠 한 편의 뷰모델. iOS `ShortItem` 대응(목업 전용 필드는 뺐다 — 웹에는 번들 영상이 없다).
@@ -30,6 +31,8 @@ export interface ShortItem {
   aspectRatio: number | null
   /** "ALL"(기본) | "ADULT" — 인증 전 웹에서는 흐림 + 성인인증 안내로 그린다. */
   audienceRating: string
+  /** 아직 안 산 유료 편의 상품. 무료거나 이미 샀으면 null. 잠긴 편의 썸네일은 서버가 흐린 사본을 준다. */
+  paidOffer: PaidOffer | null
 }
 
 export function toShortItem(feed: ShortsFeedItem): ShortItem {
@@ -54,6 +57,7 @@ export function toShortItem(feed: ShortsFeedItem): ShortItem {
     isPhoto: (feed.media_type ?? 'video') === 'image',
     aspectRatio: width > 0 && height > 0 ? width / height : null,
     audienceRating: feed.audience_rating ?? 'ALL',
+    paidOffer: paidOfferOf(feed),
   }
 }
 

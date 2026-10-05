@@ -65,6 +65,7 @@ function ShortsPlayerInner({ storeKey, entryKey }: { storeKey: string | null; en
   const load = useStore(shortsStore, (state) => state.load)
   const loadMore = useStore(shortsStore, (state) => state.loadMore)
   const reload = useStore(shortsStore, (state) => state.reload)
+  const refreshItem = useStore(shortsStore, (state) => state.refreshItem)
   const removeCharacter = useStore(shortsStore, (state) => state.removeCharacter)
   const toggleLike = useStore(shortsStore, (state) => state.toggleLike)
   const authStatus = useAuthStore((state) => state.status)
@@ -186,6 +187,7 @@ function ShortsPlayerInner({ storeKey, entryKey }: { storeKey: string | null; en
                   onLike={() => toggleLike(page.item.id)}
                   onToggleMute={() => setIsMuted((value) => !value)}
                   onBlocked={() => onBlocked(page.item.characterId)}
+                  onPurchased={() => void refreshItem(page.item.id, page.item.characterId)}
                 />
               )}
             </div>

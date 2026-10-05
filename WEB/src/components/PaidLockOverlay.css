@@ -1,0 +1,74 @@
+/* AdultLockOverlay 와 같은 자리. 밑 그림은 이미 서버가 흐린 사본이라 막은 옅게만 덮는다. */
+.paid-lock {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  background: linear-gradient(180deg, rgba(10, 10, 14, 0.2), rgba(10, 10, 14, 0.55));
+  color: #fff;
+  text-align: center;
+}
+
+.paid-lock--compact {
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 6px;
+  background: none;
+  /* 클릭은 밑의 타일 버튼이 받는다. */
+  pointer-events: none;
+}
+
+.paid-lock__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--romance, #d92364);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(217, 35, 100, 0.45);
+}
+
+.paid-lock strong {
+  font-size: 16px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+.paid-lock__sub {
+  font-size: 12.5px;
+  opacity: 0.85;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+.paid-lock__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  margin-top: 6px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--romance, #d92364);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.paid-lock__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(10, 10, 14, 0.62);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+}

@@ -197,6 +197,15 @@ export interface GalleryPost {
   created_at?: string | null
   /** 서버에 아직 없는 필드. 없으면 전체 공개로 읽는다(잠긴 탭에 가두지 않는다). */
   visibility?: 'public' | 'girlfriend'
+  /** 유료 콘텐츠인가. 사야 열린다(크레딧). */
+  is_paid?: boolean
+  /** 유료인데 아직 안 샀다. 원본 주소는 비어 오고 미리보기는 흐린 사본이다. */
+  locked?: boolean
+  /** 살 때 쓰는 상품. 없으면 지금은 살 수 없다. */
+  product_id?: number | null
+  /** 서버가 가격을 바꿨으면 구매가 409 로 막힌다 — 본 가격 그대로 사게 한다. */
+  price_version?: number | null
+  unlock_cost?: number | null
 }
 
 export interface GalleryListResponse {
@@ -229,6 +238,15 @@ export interface ShortsFeedItem {
   /** 원본 크기. 격자 칸 비율에 쓴다. 서버가 모르면 세로(9:16)로 본다. */
   width?: number | null
   height?: number | null
+  /** 유료 콘텐츠인가. 사야 열린다(크레딧). */
+  is_paid?: boolean
+  /** 유료인데 아직 안 샀다. 원본 주소는 비어 오고 미리보기는 흐린 사본이다. */
+  locked?: boolean
+  /** 살 때 쓰는 상품. 없으면 지금은 살 수 없다. */
+  product_id?: number | null
+  /** 서버가 가격을 바꿨으면 구매가 409 로 막힌다 — 본 가격 그대로 사게 한다. */
+  price_version?: number | null
+  unlock_cost?: number | null
 }
 
 export interface ShortsListResponse {
@@ -504,4 +522,14 @@ export interface GatewaySessionAnswer {
   type?: string
   session_id: string
   instance_url?: string
+}
+
+/** POST /api/v1/products/{id}/purchase */
+export interface ProductPurchaseResponse {
+  purchase_id: number
+  product_id: number
+  status: string
+  credit_price: number
+  balance: number
+  unlocked_shorts_ids: number[]
 }

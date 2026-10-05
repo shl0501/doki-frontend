@@ -20,6 +20,9 @@ import { CHAT_LOCKED_TOAST, GIRLFRIEND_STAGE, STAGE_NAMES } from '../../config/c
 import { compareByRecency, parseDate } from '../../domain/dates'
 import { galleryThumbnail, hasViewableMedia, isGirlfriendOnly } from '../../domain/galleryPost'
 import { AdultLockOverlay } from '../../components/AdultLockOverlay'
+import { PaidContentSheet } from '../../components/PaidContentSheet'
+import { PaidLockOverlay } from '../../components/PaidLockOverlay'
+import { paidOfferOf } from '../../domain/paidContent'
 import { classifyProfileFailure, type ProfileFailure } from '../../domain/profileAccess'
 import { parseCharacterId } from '../../domain/routeParams'
 import { useAdultLock } from '../../hooks/useAdultLock'
@@ -239,10 +242,18 @@ export default function ProfilePage() {
     [posts, isAdultLocked],
   )
 
+  /** 구매 시트를 띄운 글. 아직 안 산 "너에게만" 글을 누르면 여기로 온다. */
+  const [purchasePost, setPurchasePost] = useState<GalleryPost | null>(null)
+
   const openTile = (tile: Tile) => {
     // 인증 전의 성인 게시물은 뷰어 대신 성인인증으로 — 원본 열람은 서버도 막는다.
     if (isAdultLocked(tile.post.audience_rating)) {
       requestAdultVerification()
+      return
+    }
+    // 아직 안 산 유료 글 — 예전에는 눌러도 아무 일이 없었다. 무엇을 얼마에 사는지 보여 준다.
+    if (paidOfferOf(tile.post)) {
+      setPurchasePost(tile.post)
       return
     }
     const index = viewablePosts.findIndex((post) => post.id === tile.post.id)
@@ -485,6 +496,10 @@ export default function ProfilePage() {
                       <Icon name="play_arrow" size={11} filled bold className="profile__tile-play" />
                     )}
                     {isAdultLocked(tile.post.audience_rating) && <AdultLockOverlay compact />}
+                    {!isAdultLocked(tile.post.audience_rating) && (() => {
+                      const offer = paidOfferOf(tile.post)
+                      return offer ? <PaidLockOverlay price={offer.price} compact /> : null
+                    })()}
                   </button>
                 ))}
               </div>
@@ -545,6 +560,21 @@ export default function ProfilePage() {
           onClose={() => setCardFace(null)}
         />
       )}
+
+      <PaidContentSheet
+        open={purchasePost !== null}
+        offer={purchasePost ? paidOfferOf(purchasePost) : null}
+        previewUrl={purchasePost?.thumb_urls?.[0] ?? null}
+        characterName={name}
+        characterPhotoUrl={detail?.profile_photo_url ?? null}
+        isVideo={purchasePost?.media_types?.[0] === 'video'}
+        onClose={() => setPurchasePost(null)}
+        onPurchased={() => {
+          setPurchasePost(null)
+          // 산 글의 원본 주소를 다시 받는다 — 숏츠와 같은 권한이라 숏츠 쪽도 같이 열린다.
+          setReloadKey((value) => value + 1)
+        }}
+      />
 
       {viewerIndex !== null && (
         <GalleryViewer
