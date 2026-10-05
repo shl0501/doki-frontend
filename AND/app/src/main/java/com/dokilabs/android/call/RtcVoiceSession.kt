@@ -1,13 +1,21 @@
 package com.dokilabs.android.call
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Build
+import android.util.Log
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
+import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.DefaultVideoEncoderFactory
 import org.webrtc.IceCandidate
@@ -20,6 +28,7 @@ import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.audio.JavaAudioDeviceModule
+import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
@@ -27,9 +36,13 @@ import kotlin.coroutines.resume
 /**
  * 통화 음성을 WebRTC 로 받는 회선. iOS `RtcVoiceSession.swift` / 웹 `rtcVoiceSession.ts` 이식.
  *
- * **받기 전용이다.** 트랜시버를 `RECV_ONLY` 하나만 달고 마이크를 잡지 않는다 — 그래서
- * RECORD_AUDIO 권한도, 권한 팝업도 없다. 사용자 발화는 텍스트로 대화 API 를 타고,
- * 캐릭터 목소리만 이 회선으로 내려온다.
+ * **마이크를 실어 보낸다**(iOS 와 같다). 게이트웨이가 올라온 트랙을 받아쓰고, 받아쓴 글자를
+ * 데이터 채널 `ctrl` 로 되돌린다. 업로드도 새 연결도 없다 — 이미 서 있는 통화 회선 하나로
+ * 오간다. 다만 받아쓰기는 **말할 구간에만** 돈다([setDictating]). 늘 받아쓰면 옆사람 말이나
+ * TV 소리가 한 턴을 먹고, 요금도 통화 시간만큼 나간다.
+ *
+ * RECORD_AUDIO 권한이 없으면 예전처럼 받기 전용(`RECV_ONLY`)으로 연다. 게이트웨이는 offer 의
+ * 방향을 보고 답하므로 그 경우에도 목소리는 그대로 내려오고, 대화는 글로 이어진다.
  *
  * 세션은 **앱이 연다.** WebRTC 는 부르는 쪽이 offer 를 내야 하는데 게이트웨이는 그걸 만들 수
  * 없다. 대신 무엇을 말할지는 서버가 정하고, 앱은 회선만 열어 두고 기다린다.
@@ -55,6 +68,27 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
     private var sessionId: String? = null
     private var remoteAudio: AudioTrack? = null
     private val closedByUser = AtomicBoolean(false)
+
+    /** 올려 보내는 마이크. 말할 구간에만 켠다. */
+    private var micTrack: AudioTrack? = null
+    private var micSource: AudioSource? = null
+
+    /** 받아쓴 글자가 돌아오는 통로. 게이트웨이가 라벨 "ctrl" 만 받는다. */
+    private var ctrlChannel: DataChannel? = null
+
+    /** 받아쓴 문장이 갱신될 때마다 메인 스레드에서 불린다. (문장, 확정 여부) */
+    var onTranscript: ((String, Boolean) -> Unit)? = null
+
+    /** 게이트웨이가 받아쓰기에 실패했다고 알렸다. 화면에 보여도 되는 문장이 온다. */
+    var onTranscriptError: ((String) -> Unit)? = null
+
+    /**
+     * 이 회선이 마이크를 실어 보내는가. 권한이 없던 채로 연 회선은 false 다 — 통화 도중에
+     * 권한을 켜도 트랙을 새로 붙이려면 재협상이 필요해서, 다음 통화부터 음성이 된다.
+     */
+    @Volatile
+    var hasMicrophone: Boolean = false
+        private set
 
     private var onState: ((State) -> Unit)? = null
 
@@ -115,11 +149,36 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
         }
         pc = connection
 
-        // 받기 전용 오디오 하나. 마이크는 잡지 않는다.
-        connection.addTransceiver(
-            org.webrtc.MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO,
-            RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY),
-        )
+        /*
+         * **마이크를 실어 보낸다.** 예전에는 받기만 했다(`RECV_ONLY`) — 사용자 발화가 텍스트뿐이라
+         * 보낼 것이 없었다. 이제 게이트웨이가 이 트랙을 받아쓰기로 흘리므로 양방향으로 연다.
+         * 트랙은 꺼 둔 채 시작한다 — 말할 구간에만 켠다([setDictating]).
+         *
+         * 권한이 없으면 예전처럼 받기만 한다. 녹음 장치를 못 여는 트랙을 달면 WebRTC 가 녹음
+         * 시작에 실패하며 오류만 쌓는다.
+         */
+        val source = if (micGranted()) factory?.createAudioSource(micConstraints()) else null
+        if (source != null) {
+            val track = factory!!.createAudioTrack("mic0", source)
+            track.setEnabled(false)
+            micSource = source
+            micTrack = track
+            connection.addTransceiver(
+                track,
+                RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV),
+            )
+            hasMicrophone = true
+        } else {
+            connection.addTransceiver(
+                org.webrtc.MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO,
+                RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY),
+            )
+            hasMicrophone = false
+        }
+
+        // 받아쓴 글자가 이 통로로 돌아온다. offer 전에 만들어야 SDP 에 실린다.
+        ctrlChannel = connection.createDataChannel("ctrl", DataChannel.Init().apply { ordered = true })
+            ?.also { it.registerObserver(ctrlObserver(it)) }
 
         val offer = createOffer(connection) ?: run {
             moveTo(State.FAILED)
@@ -139,13 +198,101 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
         sessionId = answer.sessionId
         setRemote(connection, SessionDescription(SessionDescription.Type.ANSWER, answer.sdp))
 
-        // 스피커로 내보낸다. 통화 모드로 두면 이어피스로 나가서 안 들린다는 신고가 된다.
+        routeToSpeaker(communication = hasMicrophone)
+        return true
+    }
+
+    /**
+     * 스피커로 내보낸다. 통화 모드로 두고 스피커를 안 고르면 이어피스로 나가서 안 들린다는
+     * 신고가 된다.
+     *
+     * 마이크를 쓸 때는 **통화 모드(MODE_IN_COMMUNICATION)** 로 둔다. iOS 가 `.voiceChat` 으로
+     * 에코 제거를 켜는 것과 같은 자리다 — 많은 기기가 이 모드에서만 하드웨어 에코 제거를
+     * 건다. 없으면 스피커로 나간 캐릭터 목소리를 마이크가 도로 주워, 캐릭터가 방금 한 말을
+     * 자기가 받아 적는다. 마이크가 없으면 예전처럼 일반 모드로 둔다.
+     */
+    private fun routeToSpeaker(communication: Boolean) {
         runCatching {
             val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            audio.mode = AudioManager.MODE_NORMAL
-            audio.isSpeakerphoneOn = true
+            audio.mode = if (communication) AudioManager.MODE_IN_COMMUNICATION else AudioManager.MODE_NORMAL
+            if (communication && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                audio.availableCommunicationDevices
+                    .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                    ?.let { audio.setCommunicationDevice(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                audio.isSpeakerphoneOn = true
+            }
         }
-        return true
+    }
+
+    /** 통화를 나가면 오디오 모드를 되돌린다. 통화 모드가 남으면 다른 앱 소리까지 통화 음량을 탄다. */
+    private fun restoreAudioMode() {
+        if (!hasMicrophone) return
+        runCatching {
+            val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audio.clearCommunicationDevice()
+            audio.mode = AudioManager.MODE_NORMAL
+        }
+    }
+
+    /**
+     * 말할 구간을 연다/닫는다(iOS `setDictating`).
+     *
+     * 회선은 통화 내내 열려 있지만 **받아쓰기는 이 구간에만** 돈다. 한 통화가 열 턴뿐이라
+     * 잡음이 먹는 한 번이 판을 끝낸다.
+     */
+    fun setDictating(on: Boolean) {
+        micTrack?.setEnabled(on)
+        sendCtrl(asrCtrlPayload(on))
+    }
+
+    private fun sendCtrl(payload: String) {
+        // 조용히 실패하지 않는다. 채널이 아직 안 열렸으면 그 사실이 보여야
+        // "마이크는 켜지는데 아무 일도 안 난다"의 원인을 찾을 수 있다.
+        val channel = ctrlChannel
+        if (channel == null) {
+            Log.w(TAG, "ctrl 없음 — $payload")
+            return
+        }
+        if (channel.state() != DataChannel.State.OPEN) {
+            Log.w(TAG, "ctrl 안 열림(${channel.state()}) — $payload")
+            return
+        }
+        val bytes = payload.toByteArray(Charsets.UTF_8)
+        runCatching { channel.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), false)) }
+    }
+
+    private fun ctrlObserver(channel: DataChannel) = object : DataChannel.Observer {
+        override fun onBufferedAmountChange(previousAmount: Long) {}
+        override fun onStateChange() {}
+
+        /** 게이트웨이가 받아쓴 글자를 보낸다. 형식은 [parseAsrEvent]. */
+        override fun onMessage(buffer: DataChannel.Buffer) {
+            if (buffer.binary) return
+            val data = buffer.data
+            val bytes = ByteArray(data.remaining()).also { data.get(it) }
+            val event = parseAsrEvent(String(bytes, Charsets.UTF_8)) ?: return
+            scope.launch(Dispatchers.Main) {
+                if (ctrlChannel !== channel) return@launch
+                when (event) {
+                    is AsrEvent.Transcript -> onTranscript?.invoke(event.text, event.isFinal)
+                    is AsrEvent.Failed -> onTranscriptError?.invoke(event.message)
+                }
+            }
+        }
+    }
+
+    private fun micGranted(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+
+    /** 소프트웨어 에코 제거·잡음 억제를 켠다. 하드웨어 쪽이 없는 기기에서도 한 겹은 걸린다. */
+    private fun micConstraints() = MediaConstraints().apply {
+        mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
+        mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", "true"))
+        mandatory.add(MediaConstraints.KeyValuePair("googAutoGainControl", "true"))
+        mandatory.add(MediaConstraints.KeyValuePair("googHighpassFilter", "true"))
     }
 
     /** 캐릭터가 하던 말을 끊는다(사용자가 끼어들 때). */
@@ -162,8 +309,18 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
         val id = sessionId
         sessionId = null
         remoteAudio = null
+        runCatching { micTrack?.setEnabled(false) }
+        runCatching { ctrlChannel?.unregisterObserver() }
+        runCatching { ctrlChannel?.close() }
+        ctrlChannel = null
+        onTranscript = null
+        onTranscriptError = null
+        // 회선을 닫으면 송신 스트림이 사라지고 WebRTC 가 녹음을 멈춘다.
         runCatching { pc?.close() }
         pc = null
+        micTrack = null
+        micSource = null
+        restoreAudioMode()
         if (id != null) scope.launch { gateway.closeSession(id) }
         moveTo(State.CLOSED)
     }
@@ -176,10 +333,34 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
             PeerConnectionFactory.InitializationOptions.builder(context)
                 .createInitializationOptions(),
         )
-        // 마이크를 안 쓰므로 입력은 꺼 둔다. 켜 두면 쓰지도 않을 녹음 장치를 붙잡는다.
+        /*
+         * 하드웨어 에코 제거·잡음 억제를 켠다. 꺼 두면 스피커로 나간 캐릭터 목소리를 마이크가
+         * 도로 주워 받아 적는다(iOS `.voiceChat` 과 같은 이유). 기기가 지원하지 않으면 WebRTC 가
+         * 알아서 건너뛰고 소프트웨어 쪽(micConstraints)만 남는다.
+         *
+         * 녹음 원본의 크기는 여기서 잰다. 트랙이 꺼져(음소거) 있어도 WebRTC 는 녹음을 계속
+         * 돌리고 이 콜백을 부르므로, 받아쓰기 구간을 여는 판단(VoiceGate)이 늘 소리를 듣는다.
+         */
         val audioModule = JavaAudioDeviceModule.builder(context)
-            .setUseHardwareAcousticEchoCanceler(false)
-            .setUseHardwareNoiseSuppressor(false)
+            .setUseHardwareAcousticEchoCanceler(true)
+            .setUseHardwareNoiseSuppressor(true)
+            .setSamplesReadyCallback { samples ->
+                MicLevel.note(pcm16Rms(samples.data, samples.channelCount))
+            }
+            .setAudioRecordErrorCallback(object : JavaAudioDeviceModule.AudioRecordErrorCallback {
+                override fun onWebRtcAudioRecordInitError(errorMessage: String?) {
+                    Log.w(TAG, "녹음 초기화 실패: $errorMessage")
+                }
+                override fun onWebRtcAudioRecordStartError(
+                    errorCode: JavaAudioDeviceModule.AudioRecordStartErrorCode?,
+                    errorMessage: String?,
+                ) {
+                    Log.w(TAG, "녹음 시작 실패: $errorCode $errorMessage")
+                }
+                override fun onWebRtcAudioRecordError(errorMessage: String?) {
+                    Log.w(TAG, "녹음 오류: $errorMessage")
+                }
+            })
             .createAudioDeviceModule()
         val eglBase = org.webrtc.EglBase.create()
         factory = PeerConnectionFactory.builder()
@@ -274,6 +455,7 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
     }
 
     private companion object {
+        const val TAG = "doki.rtc"
         const val GATHER_GRACE_MS = 500L
         const val GATHER_MAX_MS = 5000L
     }

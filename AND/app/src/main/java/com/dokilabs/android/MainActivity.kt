@@ -19,6 +19,7 @@ import android.view.LayoutInflater
 import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -35,6 +36,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,7 +66,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import com.dokilabs.android.call.DictationAction
+import com.dokilabs.android.call.MicLevel
 import com.dokilabs.android.call.RtcVoiceSession
+import com.dokilabs.android.call.VoiceGate
+import com.dokilabs.android.call.decideDictation
 import android.util.Log
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.text.BasicTextField
@@ -181,6 +187,8 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Photo
@@ -270,6 +278,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -610,6 +619,54 @@ private fun DokiApp() {
     var callEntryFailed by remember { mutableStateOf<DokiCharacter?>(null) }
 
     /*
+     * 통화를 걸기 직전에 마이크를 묻는다(iOS `ContentView.beginConnecting`).
+     *
+     * 통화 화면에 들어간 뒤 물으면 캐릭터가 첫 마디를 하는 도중에 시스템 팝업이 얼굴을 덮는다.
+     * 연결 화면으로 넘어가기 **전에** 물어야 회선도 처음부터 마이크를 싣고 열린다 — 회선을 연
+     * 뒤에 권한을 받으면 재협상 없이는 마이크를 붙일 수 없다.
+     *
+     * 거절해도 통화는 막지 않는다. '마이크 없이 시작'으로 글만 쓰는 통화로 들어간다.
+     */
+    var pendingMicrophoneCall by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var showMicrophoneEntry by remember { mutableStateOf(false) }
+    val microphonePermission = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val pending = pendingMicrophoneCall ?: return@rememberLauncherForActivityResult
+        if (granted) {
+            pendingMicrophoneCall = null
+            pending()
+        } else {
+            // 한 번 거절했거나 '다시 묻지 않음'이면 시스템이 팝업 없이 바로 거절을 준다.
+            // iOS 의 .denied 와 같은 자리 — 설정으로 갈지, 글로만 할지 묻는다.
+            showMicrophoneEntry = true
+        }
+    }
+    // 다른 화면으로 넘어가면 묻던 것을 버린다. 엉뚱한 화면에서 통화가 열리면 안 된다(iOS onChange(of: screen)).
+    LaunchedEffect(screen) {
+        pendingMicrophoneCall = null
+        showMicrophoneEntry = false
+    }
+
+    fun beginConnecting(connect: () -> Unit) {
+        if (pendingMicrophoneCall != null) return
+        pendingMicrophoneCall = connect
+        appScope.launch {
+            // 이야기 전체 화면이 닫힌 뒤 시스템 권한/안내를 표시한다(iOS 와 같은 0.35초).
+            delay(350)
+            val pending = pendingMicrophoneCall ?: return@launch
+            val granted = ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                pendingMicrophoneCall = null
+                pending()
+            } else {
+                microphonePermission.launch(android.Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }
+
+    /*
      * 통화 진입. 도전 중이면 만날 단계를 고르고, 여자친구면 최근과 다른 단계로 바로 건다
      * (iOS `ContentView.openVideoCall`).
      *
@@ -658,8 +715,10 @@ private fun DokiApp() {
             }
             // 여자친구는 단계 목록을 거쳐 오지 않는다. 통화를 나왔더니 고른 적도 없는 단계 목록이
             // 서 있으면 어디서 굴러온 화면인지 알 수 없다 — 온 자리로 돌려보낸다(iOS 와 같다).
-            if (source !is AppScreen.VideoCall && source !is AppScreen.CallConnecting) videoCallReturn = source
-            screen = AppScreen.CallConnecting(character.copy(stage = stage), picked)
+            beginConnecting {
+                if (source !is AppScreen.VideoCall && source !is AppScreen.CallConnecting) videoCallReturn = source
+                screen = AppScreen.CallConnecting(character.copy(stage = stage), picked)
+            }
         }
     }
 
@@ -1081,8 +1140,10 @@ private fun DokiApp() {
                         if (screen == current) screen = AppScreen.CallStagePicker(current.character)
                     },
                     onStart = { stage ->
-                        videoCallReturn = AppScreen.CallStagePicker(current.character)
-                        screen = AppScreen.CallConnecting(current.character, stage)
+                        beginConnecting {
+                            videoCallReturn = AppScreen.CallStagePicker(current.character)
+                            screen = AppScreen.CallConnecting(current.character, stage)
+                        }
                     },
                 )
 
@@ -1163,6 +1224,41 @@ private fun DokiApp() {
                 },
                 dismissButton = {
                     OutlinedButton(onClick = { callEntryFailed = null }) { Text(LocaleStore.text("닫기", "Close")) }
+                },
+            )
+        }
+        // 마이크를 거절한 채 통화를 걸었다(iOS "마이크를 사용할까요?"). 설정으로 가거나, 글로만 통화한다.
+        if (showMicrophoneEntry) {
+            AlertDialog(
+                onDismissRequest = {
+                    showMicrophoneEntry = false
+                    pendingMicrophoneCall = null
+                },
+                title = { Text(LocaleStore.text("마이크를 사용할까요?", "Use your microphone?")) },
+                text = {
+                    Text(LocaleStore.text(
+                        "음성으로 대화하려면 설정에서 마이크 접근을 허용해 주세요. 마이크 없이 텍스트로도 통화할 수 있어요.",
+                        "Allow microphone access in Settings to speak. You can also start with text.",
+                    ))
+                },
+                confirmButton = {
+                    Column(horizontalAlignment = Alignment.End) {
+                        TextButton(onClick = {
+                            showMicrophoneEntry = false
+                            pendingMicrophoneCall = null
+                            openAppSettings(context)
+                        }) { Text(LocaleStore.text("설정으로 이동", "Open Settings")) }
+                        TextButton(onClick = {
+                            showMicrophoneEntry = false
+                            val pending = pendingMicrophoneCall
+                            pendingMicrophoneCall = null
+                            pending?.invoke()
+                        }) { Text(LocaleStore.text("마이크 없이 시작", "Start without microphone")) }
+                        TextButton(onClick = {
+                            showMicrophoneEntry = false
+                            pendingMicrophoneCall = null
+                        }) { Text(LocaleStore.text("취소", "Cancel")) }
+                    }
                 },
             )
         }
@@ -7040,6 +7136,23 @@ private fun VideoCallScreen(
     var finishing by remember { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
+    /** 말이 시작되고 끝나는 때를 스스로 보는 판정기(iOS `VoiceGate`). */
+    val voiceGate = remember { VoiceGate() }
+    /** 마이크 음소거. 기본은 켜짐 — 권한이 있으면 들어오자마자 자동 감지로 듣는다(iOS 와 같다). */
+    var micMuted by remember { mutableStateOf(false) }
+    var gateRunning by remember { mutableStateOf(false) }
+    /** 지금 받아쓰기 구간이 열려 있는가. */
+    var isDictating by remember { mutableStateOf(false) }
+    /**
+     * 받아쓴 글. **입력창과 따로 둔다** — 잘못 인식됐을 때 손으로 치던 글과 섞이지 않게.
+     * iOS 처럼 화면에는 띄우지 않는다(중간 결과가 통화 화면을 가리지 않게).
+     */
+    var dictated by remember { mutableStateOf("") }
+    /** 첫 마디를 받는 중. 판정기가 '곧 말한다'로 친다. */
+    var openingStreaming by remember { mutableStateOf(false) }
+    var showMicrophoneSettings by remember { mutableStateOf(false) }
+    /** 게이트웨이가 알린 받아쓰기 실패 문장. */
+    var transcriptError by remember { mutableStateOf<String?>(null) }
     var affinity by remember { mutableStateOf<AffinityUpdate?>(null) }
     var affinityDelta by remember { mutableStateOf<Int?>(null) }
     var replySuggestions by remember(character.id) { mutableStateOf(emptyList<ReplySuggestionItem>()) }
@@ -7108,12 +7221,17 @@ private fun VideoCallScreen(
      */
     LaunchedEffect(character.id) {
         hint = ""
-        val turnId = repository.streamOpening(
-            characterId = character.id,
-            ttsClientId = voice.clientId.takeIf { voice.isConnected },
-        ) { sentence ->
-            callLog += CallLine(fromMe = false, text = sentence)
-            transcript.value = transcript.value + "${character.name}: $sentence"
+        openingStreaming = true
+        val turnId = try {
+            repository.streamOpening(
+                characterId = character.id,
+                ttsClientId = voice.clientId.takeIf { voice.isConnected },
+            ) { sentence ->
+                callLog += CallLine(fromMe = false, text = sentence)
+                transcript.value = transcript.value + "${character.name}: $sentence"
+            }
+        } finally {
+            openingStreaming = false
         }
         beginReplySuggestions(turnId)
         // 한 문장도 못 받았으면 안내를 되돌린다 — 빈 화면으로 두면 고장으로 읽힌다.
@@ -7195,6 +7313,79 @@ private fun VideoCallScreen(
         }
     }
 
+    /*
+     * 판정기를 켜고, 그 판정으로 받아쓰기 구간을 여닫는다(iOS `startVoiceGate`).
+     *
+     * 받아쓰기는 **이미 서 있는 통화 회선**으로 간다 — 마이크 트랙을 실어 보내면 게이트웨이가
+     * 받아쓰고, 글자가 ctrl 채널로 돌아온다. 마이크 버튼은 받아쓰기 시작 버튼이 아니라
+     * 음소거다. 구간을 여닫는 손가락은 판정기가 대신한다.
+     *
+     * 회선이 아직 안 섰으면 열어 봐야 소리가 안 올라간다 — 그 순간은 건너뛰고 다음 판정을
+     * 기다린다(판정기는 0.1초마다 다시 본다).
+     */
+    fun micPermissionGranted() =
+        ContextCompat.checkSelfPermission(gateContext, android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    fun startVoiceGate() {
+        voiceGate.onOpen = {
+            if (voice.isConnected && !isDictating) {
+                dictated = ""
+                isDictating = true
+                voice.setDictating(true)
+            }
+        }
+        voiceGate.onClose = {
+            if (isDictating) {
+                isDictating = false
+                voice.setDictating(false)
+                // 확정 문장은 ctrl 채널로 곧 온다(onTranscript, final=true).
+                // 전송 판단은 그때 한다 — 여기서는 구간만 닫는다.
+            }
+        }
+        // 권한은 통화를 걸기 전에 물었다. 여기서 다시 묻거나 경고하지 않는다 — 글로만 하는
+        // 통화를 고른 사람에게 매번 팝업을 띄우면 통화가 방해받는다.
+        if (!micPermissionGranted() || !voice.hasMicrophone) {
+            voiceGate.setMuted(true)
+            micMuted = true
+            return
+        }
+        voiceGate.start()
+        gateRunning = true
+    }
+
+    // 판이 열린 뒤에 듣기 시작한다(iOS 는 callID 를 받은 직후 startVoiceGate 를 부른다).
+    LaunchedEffect(callId) {
+        if (callId != null) startVoiceGate()
+    }
+
+    /*
+     * 0.1초마다 판정한다. 캐릭터가 말하는 중이면 판정기가 여는 문턱을 높인다 — 스피커 잔향이
+     * 사용자 발화로 둔갑하지 않게.
+     *
+     * iOS 는 스피커로 나가는 PCM 을 직접 재서 '말하는 중'을 즉시 안다(SpeechActivity).
+     * 안드로이드 WebRTC 에는 재생 쪽 콜백이 없어서 게이트웨이 busy(0.4초 주기)를 쓰는데, 그만큼
+     * 늦게 안다. 그래서 대답을 받는 중(isSending)과 첫 마디를 받는 중도 '곧 말한다'로 친다 —
+     * iOS 가 발화를 요청하는 순간 입을 열어 두는 `expectSoon` 과 같은 자리다. 문턱만 올릴 뿐
+     * 막지는 않으므로 크게 말하면 끼어들 수 있다.
+     */
+    LaunchedEffect(gateRunning) {
+        if (!gateRunning) return@LaunchedEffect
+        MicLevel.drainPeak() // 앞 통화에서 남은 봉우리로 문이 열리지 않게 비운다.
+        while (isActive) {
+            voiceGate.step(
+                peak = MicLevel.drainPeak(),
+                now = System.nanoTime() / 1_000_000_000.0,
+                characterSpeaking = isSpeaking || isSending || openingStreaming,
+            )
+            if (!voiceGate.running) {
+                gateRunning = false
+                break
+            }
+            delay(VoiceGate.TICK_MS)
+        }
+    }
+
     fun send() {
         // 게스트는 여기까지다. 입력창을 미리 잠그지 않고 **보내는 순간** 막는다 — 잠가 두면
         // 무엇 때문에 못 쓰게 됐는지 모른 채 화면만 굳는다. 쓴 말을 보내려던 참에 이유를
@@ -7211,6 +7402,8 @@ private fun VideoCallScreen(
         callLog += CallLine(fromMe = true, text = text)
         if (!DokiSession.isMember) GuestCallGate.spend(gateContext)
         draft = ""
+        // 넣지 않고 보낸 받아쓴 글이 다음 턴까지 남으면 헷갈린다.
+        dictated = ""
         usedTurns += 1
         isSending = true
         hint = ""
@@ -7277,6 +7470,65 @@ private fun VideoCallScreen(
     }
 
     /*
+     * 확정된 받아쓰기를 자동으로 보낸다(iOS `autoSendDictation`). 판단은 [decideDictation].
+     *
+     * 보낼 때는 **기존 전송 경로(send)를 그대로 탄다.** 게스트 한도·턴 한도·여자친구 규칙·
+     * 감정 영상 고르기가 자판으로 칠 때와 똑같이 걸려야 한다. 보내기가 막히면(대답을 받는 중
+     * 등) 글은 입력창에 남는다 — iOS 도 입력창에 넣고 sendMessage 를 부른다.
+     */
+    fun autoSendDictation() {
+        when (val action = decideDictation(dictated, voiceGate.lastSpeechWasLongEnough(), draft)) {
+            DictationAction.Ignore -> Unit
+            // 반쯤 쓴 문장이 제멋대로 나가면 안 된다 — 뒤에 붙여만 둔다.
+            is DictationAction.Append -> {
+                draft = action.draft
+                dictated = ""
+            }
+            is DictationAction.Send -> {
+                dictated = ""
+                draft = action.text
+                send()
+            }
+        }
+    }
+
+    // 콜백은 한 번 걸고 오래 산다. 그 사이 화면이 다시 그려지면 send 가 붙든 값(턴 한도 등)이
+    // 낡으므로, 늘 최신 판의 함수를 부르게 한다.
+    val autoSendLatest by rememberUpdatedState(::autoSendDictation)
+    DisposableEffect(voice) {
+        voice.onTranscript = { said, isFinal ->
+            // 자라는 중이든 확정이든 같은 자리에 쓴다. 입력창은 건드리지 않는다 —
+            // 손으로 치던 글이 인식 결과에 덮이면 안 된다.
+            if (said.isNotEmpty()) dictated = said
+            if (isFinal) {
+                isDictating = false
+                // 최종 자막이 도착하면 즉시 기존 메시지 전송 경로로 넘긴다(iOS 와 같다).
+                autoSendLatest()
+            }
+        }
+        voice.onTranscriptError = { message ->
+            // 계속 열고 닫으며 실패 요청을 반복하지 않는다. 다음 통화에서 다시 시작하게 하고,
+            // 원인은 화면에 분명히 보여 준다.
+            voiceGate.stop()
+            gateRunning = false
+            isDictating = false
+            dictated = ""
+            transcriptError = message
+        }
+        onDispose {
+            voice.onTranscript = null
+            voice.onTranscriptError = null
+            voiceGate.stop()
+            gateRunning = false
+            // 마이크를 켠 채 나가면 다음 통화가 그 상태로 시작한다. 나가는 길이라 받아쓸
+            // 이유도 없으므로 구간을 닫는다.
+            if (isDictating) voice.setDictating(false)
+            isDictating = false
+            dictated = ""
+        }
+    }
+
+    /*
      * 기기 뒤로가기는 화면의 뒤로 버튼과 **같은 길**을 탄다.
      *
      * 앱 전체의 뒤로가기는 통화를 탭 화면으로 바로 돌려보내서, 확인도 없이 회선(voice)이
@@ -7316,6 +7568,29 @@ private fun VideoCallScreen(
             result != null -> if (result.missionCleared && result.settled) onResultClose(result.stage) else onBack()
             else -> requestLeave()
         }
+    }
+    // 마이크 버튼을 눌렀는데 권한이 없다(iOS showMicrophoneSettings).
+    if (showMicrophoneSettings) {
+        AlertDialog(
+            onDismissRequest = { showMicrophoneSettings = false },
+            title = { Text(t("마이크 접근이 꺼져 있어요", "Microphone access is off")) },
+            text = { Text(t("설정에서 마이크 접근을 허용하면 음성으로 대화할 수 있어요.", "Allow microphone access in Settings to speak.")) },
+            confirmButton = {
+                Button(onClick = {
+                    showMicrophoneSettings = false
+                    openAppSettings(gateContext)
+                }) { Text(t("설정으로 이동", "Open Settings")) }
+            },
+            dismissButton = { OutlinedButton(onClick = { showMicrophoneSettings = false }) { Text(t("취소", "Cancel")) } },
+        )
+    }
+    transcriptError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { transcriptError = null },
+            title = { Text(t("오류", "Error")) },
+            text = { Text(message) },
+            confirmButton = { Button(onClick = { transcriptError = null }) { Text(t("확인", "OK")) } },
+        )
     }
     if (showGuestConfessPrompt) {
         AlertDialog(
@@ -7894,6 +8169,12 @@ private fun VideoCallScreen(
                     Text("말하는 중", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
+            // 판이 선 뒤에만 띄운다(iOS 는 callID 가 있을 때만 그린다).
+            if (callId != null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+                    MicStatusPill(muted = micMuted, dictating = isDictating)
+                }
+            }
             ReplySuggestionBar(
                 items = replySuggestions,
                 loading = repliesLoading,
@@ -7913,6 +8194,38 @@ private fun VideoCallScreen(
                     activeBackground = Color.White.copy(alpha = 0.15f),
                     idleBackground = Color.White.copy(alpha = 0.06f),
                     onClick = { showChatLog = !showChatLog },
+                )
+                /*
+                 * 마이크 음소거. **받아쓰기 시작 버튼이 아니다** — 구간을 여닫는 것은 판정기(VoiceGate)가
+                 * 하고, 이 버튼은 그 판정기를 통째로 껐다 켠다. 분홍이면 듣는 중, 회색 빗금이면 꺼둔 것.
+                 */
+                val micScale by animateFloatAsState(if (isDictating) 1.06f else 1f, label = "micDictating")
+                CallRoundButton(
+                    icon = if (micMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                    label = if (micMuted) t("마이크 켜기", "Turn mic on") else t("마이크 끄기", "Turn mic off"),
+                    active = !micMuted,
+                    activeBackground = DokiColors.RomancePink,
+                    idleBackground = Color.White.copy(alpha = 0.15f),
+                    idleIconAlpha = 1f,
+                    enabled = !turnsExhausted,
+                    modifier = Modifier.graphicsLayer { scaleX = micScale; scaleY = micScale },
+                    onClick = {
+                        when {
+                            !micPermissionGranted() -> showMicrophoneSettings = true
+                            // 권한 없이 연 회선에는 마이크 트랙이 없다. 붙이려면 재협상이 필요해
+                            // 이번 통화에서는 켤 수 없다 — 아무 반응 없이 두면 고장으로 읽힌다.
+                            !voice.hasMicrophone -> transcriptError = t(
+                                "다음 통화부터 음성으로 대화할 수 있어요.",
+                                "Voice input will be available from your next call.",
+                            )
+                            else -> {
+                                if (micMuted) startVoiceGate()
+                                val next = !micMuted
+                                voiceGate.setMuted(next)
+                                micMuted = next
+                            }
+                        }
+                    },
                 )
                 CallRoundButton(
                     icon = Icons.Default.AutoAwesome,
@@ -7974,6 +8287,68 @@ private fun VideoCallScreen(
                 }
             }
         }
+    }
+}
+
+/** 이 앱의 시스템 설정 화면(권한을 켜는 곳)을 연다. iOS `UIApplication.openSettingsURLString`. */
+private fun openAppSettings(context: android.content.Context) {
+    runCatching {
+        context.startActivity(
+            Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+
+/**
+ * 마이크 상태 한 줄(iOS `microphoneStatus`).
+ *
+ * 마이크 버튼의 색만으로는 음소거인지, 자동 감지가 켜져 있는지 알기 어렵다. 통화 회선이 선
+ * 뒤에는 현재 상태를 한 줄로 함께 보여 준다.
+ */
+@Composable
+private fun MicStatusPill(muted: Boolean, dictating: Boolean) {
+    val tint by animateColorAsState(
+        if (muted) Color.White.copy(alpha = 0.62f) else DokiColors.RomancePink,
+        tween(160),
+        label = "micStatusTint",
+    )
+    val stroke by animateColorAsState(
+        if (muted) Color.White.copy(alpha = 0.14f) else DokiColors.RomancePink.copy(alpha = 0.45f),
+        tween(160),
+        label = "micStatusStroke",
+    )
+    Row(
+        Modifier
+            .height(30.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.5f))
+            .border(1.dp, stroke, CircleShape)
+            .padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            when {
+                muted -> Icons.Default.MicOff
+                dictating -> Icons.Default.GraphicEq
+                else -> Icons.Default.Mic
+            },
+            null,
+            tint = tint,
+            modifier = Modifier.size(11.dp),
+        )
+        Text(
+            when {
+                muted -> LocaleStore.text("마이크 꺼짐", "Mic off")
+                dictating -> LocaleStore.text("음성 인식 중", "Listening")
+                else -> LocaleStore.text("마이크 켜짐 · 자동 감지", "Mic on · Auto-detect")
+            },
+            color = tint,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
     }
 }
 
@@ -8727,6 +9102,10 @@ private fun CallRoundButton(
     activeBackground: Color,
     idleBackground: Color,
     onClick: () -> Unit,
+    /** 꺼진 상태의 아이콘 불투명도. 마이크처럼 꺼져도 흰 아이콘을 그대로 두는 버튼이 있다. */
+    idleIconAlpha: Float = 0.5f,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -8736,7 +9115,7 @@ private fun CallRoundButton(
         label = "callToolPress",
     )
     Box(
-        Modifier
+        modifier
             .size(44.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
@@ -8746,13 +9125,13 @@ private fun CallRoundButton(
                 if (active) Color.Transparent else Color.White.copy(alpha = 0.2f),
                 CircleShape,
             )
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon,
             label,
-            tint = Color.White.copy(alpha = if (active) 1f else 0.5f),
+            tint = Color.White.copy(alpha = if (active) 1f else idleIconAlpha),
             modifier = Modifier.size(17.dp),
         )
     }
