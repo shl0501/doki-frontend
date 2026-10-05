@@ -3216,10 +3216,7 @@ private fun ChatRoomScreen(
                 )
             }
         }
-        QuickRequestBar(
-            enabled = !isSending,
-            onRequest = { kind -> submitMessage("${kind} 보내줘") },
-        )
+        // 이미지/영상 요청 버튼은 두지 않는다 — iOS 채팅방에 없다.
         ReplySuggestionBar(replySuggestions, onSelect = { draft = it })
         ChatInput(
             value = draft,
@@ -9664,32 +9661,6 @@ private fun MessageBubble(
                 Spacer(Modifier.height(4.dp))
             }
             Text(message.text, color = if (message.fromMe) Color.White else DokiColors.PrimaryText, fontSize = 14.sp)
-        }
-    }
-}
-
-@Composable
-private fun QuickRequestBar(enabled: Boolean, onRequest: (String) -> Unit) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth().background(DokiColors.Background).padding(vertical = 10.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(listOf("이미지", "영상")) { kind ->
-            Row(
-                Modifier
-                    .height(36.dp)
-                    .clip(CircleShape)
-                    .clickable(enabled = enabled) { onRequest(kind) }
-                    .background(DokiColors.Surface)
-                    .border(1.dp, DokiColors.Border, CircleShape)
-                    .padding(horizontal = 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(if (kind == "이미지") Icons.Default.PersonPin else Icons.Default.SmartDisplay, null, tint = DokiColors.AccentBlue, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("${kind} 요청", color = DokiColors.PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            }
         }
     }
 }
