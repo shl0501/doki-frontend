@@ -3,11 +3,12 @@ import { Icon } from '../components/Icon'
 import { Sheet } from '../components/Sheet'
 import type { CallAction } from '../api/types'
 import {
-  CALL_ACTION_CATEGORIES,
-  callActionCategory,
+  callActionCategoryOptions,
+  callActionTab,
   type CallActionCategory,
 } from '../domain/callActionCategory'
 import { useLocale } from '../i18n/LocaleProvider'
+import { useActionCategories } from '../stores/remoteConfigStore'
 import './CallActionSheet.css'
 
 /**
@@ -27,14 +28,19 @@ interface CallActionSheetProps {
 }
 
 export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSheetProps) {
-  const { t } = useLocale()
-  const firstCategory = actions[0] ? callActionCategory(actions[0]) : 'aegyo'
+  const { locale, t } = useLocale()
+  // 탭 이름·설명·순서는 원격 설정 `action.categories`(현재 언어, 없으면 ko). 없으면 내장 네 구역.
+  const remoteCategories = useActionCategories(locale)
+  const categories = useMemo(() => callActionCategoryOptions(remoteCategories, t), [remoteCategories, t])
+  const tabIds = useMemo(() => categories.map((option) => option.id), [categories])
+  const firstCategory = actions[0] ? callActionTab(actions[0], tabIds) : tabIds[0]
   const [categorySelection, setCategorySelection] = useState<CallActionCategory | null>(null)
-  const selectedCategory = categorySelection ?? firstCategory
-  const selectedOption = CALL_ACTION_CATEGORIES.find((option) => option.id === selectedCategory)!
+  const selectedCategory =
+    categorySelection !== null && tabIds.includes(categorySelection) ? categorySelection : firstCategory
+  const selectedOption = categories.find((option) => option.id === selectedCategory) ?? categories[0]
   const visibleActions = useMemo(
-    () => actions.filter((action) => callActionCategory(action) === selectedCategory),
-    [actions, selectedCategory],
+    () => actions.filter((action) => callActionTab(action, tabIds) === selectedCategory),
+    [actions, selectedCategory, tabIds],
   )
 
   const close = () => {
@@ -63,7 +69,7 @@ export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSh
       ) : (
         <div className="action-sheet__content">
           <div className="action-sheet__tabs" role="tablist" aria-label={t('특별 행동 구역')}>
-            {CALL_ACTION_CATEGORIES.map((option) => (
+            {categories.map((option) => (
               <button
                 key={option.id}
                 type="button"
@@ -72,22 +78,22 @@ export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSh
                 className={selectedCategory === option.id ? 'is-selected' : undefined}
                 onClick={() => setCategorySelection(option.id)}
               >
-                <span>{t(option.title)}</span>
+                <span>{option.title}</span>
               </button>
             ))}
           </div>
-          <div className="action-sheet__page" role="tabpanel" aria-label={t(selectedOption.title)}>
+          <div className="action-sheet__page" role="tabpanel" aria-label={selectedOption.title}>
             {visibleActions.length === 0 ? (
               <div className="action-sheet__category-empty">
                 <span className="action-sheet__category-icon">
                   <Icon name={selectedCategory === 'private' ? 'favorite' : 'touch_app'} size={24} filled />
                 </span>
                 <p>{t('아직 준비 중이에요')}</p>
-                <span>{t(selectedOption.description)}</span>
+                <span>{selectedOption.description}</span>
               </div>
             ) : (
               <>
-                <p className="action-sheet__description">{t(selectedOption.description)}</p>
+                <p className="action-sheet__description">{selectedOption.description}</p>
                 <div className="action-sheet__grid">
                   {visibleActions.map((action) => {
                     const paid = action.access_tier === 'paid'

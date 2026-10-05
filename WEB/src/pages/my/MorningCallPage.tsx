@@ -5,7 +5,7 @@ import { ScreenHeader } from '../../components/ScreenHeader'
 import { Sheet } from '../../components/Sheet'
 import { conversationApi } from '../../api/conversationApi'
 import { followApi } from '../../api/followApi'
-import { GIRLFRIEND_STAGE, MORNING_CALL_PAYMENTS_ENABLED } from '../../config/constants'
+import { MORNING_CALL_PAYMENTS_ENABLED } from '../../config/constants'
 import { withParticle } from '../../domain/korean'
 import { mergeInterested, type InterestedCharacter } from '../../domain/interestedCharacters'
 import {
@@ -17,6 +17,7 @@ import {
   scheduleToInputValue,
   useMorningCallStore,
 } from '../../stores/morningCallStore'
+import { useGirlfriendStage } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './MorningCallPage.css'
@@ -32,6 +33,7 @@ export default function MorningCallPage() {
   const { locale, t } = useLocale()
   const applyStages = useStageStore((state) => state.apply)
   const stages = useStageStore((state) => state.stages)
+  const girlfriendStage = useGirlfriendStage()
   const schedules = useMorningCallStore((state) => state.schedules)
   const subscribe = useMorningCallStore((state) => state.subscribe)
   const unsubscribe = useMorningCallStore((state) => state.unsubscribe)
@@ -63,8 +65,8 @@ export default function MorningCallPage() {
   }, [applyStages])
 
   const girlfriends = useMemo(
-    () => all.filter((character) => stages[character.id] === GIRLFRIEND_STAGE),
-    [all, stages],
+    () => all.filter((character) => stages[character.id] === girlfriendStage),
+    [all, stages, girlfriendStage],
   )
   const activeCount = useMemo(
     () => girlfriends.filter((character) => schedules[character.id]).length,

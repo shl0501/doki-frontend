@@ -4,10 +4,10 @@ import { Icon } from '../../components/Icon'
 import { conversationApi } from '../../api/conversationApi'
 import { openVideoCall } from '../../call/openVideoCall'
 import type { ConversationRow } from '../../api/types'
-import { GIRLFRIEND_STAGE } from '../../config/constants'
 import { stageShortLabel } from '../../domain/callStage'
 import { conversationTimeLabel } from '../../domain/dates'
 import { useStageStore } from '../../stores/stageStore'
+import { useGirlfriendStage } from '../../stores/remoteConfigStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './ChatListPage.css'
 
@@ -19,6 +19,7 @@ export default function ChatListPage() {
   const navigate = useNavigate()
   const applyStages = useStageStore((state) => state.apply)
   const stages = useStageStore((state) => state.stages)
+  const girlfriendStage = useGirlfriendStage()
   const [rows, setRows] = useState<ConversationRow[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -43,12 +44,12 @@ export default function ChatListPage() {
   useEffect(() => { void load() }, [load])
 
   const girlfriendRows = useMemo(
-    () => rows.filter((row) => stages[String(row.character_id)] === GIRLFRIEND_STAGE),
-    [rows, stages],
+    () => rows.filter((row) => stages[String(row.character_id)] === girlfriendStage),
+    [rows, stages, girlfriendStage],
   )
   const challengingRows = useMemo(
-    () => rows.filter((row) => stages[String(row.character_id)] !== GIRLFRIEND_STAGE),
-    [rows, stages],
+    () => rows.filter((row) => stages[String(row.character_id)] !== girlfriendStage),
+    [rows, stages, girlfriendStage],
   )
   const visibleRows = tab === 'all' ? rows : tab === 'girlfriend' ? girlfriendRows : challengingRows
   const filters: { id: RelationTab; label: string; count: number }[] = [
@@ -128,7 +129,8 @@ function CallContact({ row, stage, onProfile, onHistory, onCall }: {
   onCall: () => void
 }) {
   const { locale, t } = useLocale()
-  const girlfriend = stage === GIRLFRIEND_STAGE
+  const girlfriendStage = useGirlfriendStage()
+  const girlfriend = stage === girlfriendStage
   const name = row.character_name ?? ''
   return (
     <article className="call-contact">

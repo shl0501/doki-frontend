@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { parseVoiceGateConfig } from '../../domain/remoteConfigValues.ts'
 import {
+  VOICE_GATE_DEFAULT_CONFIG,
   VOICE_GATE_MAX_SPEECH_MS,
   VOICE_GATE_OPEN_RMS,
   VOICE_GATE_OPEN_RMS_WHILE_CHARACTER_SPEAKS,
@@ -49,4 +51,25 @@ test('마지막으로 충분히 크게 말한 구간이 0.35초 이상인지 기
   enough.step(VOICE_GATE_OPEN_RMS, 1_000, false)
   enough.step(VOICE_GATE_OPEN_RMS, 1_350, false)
   assert.equal(enough.lastSpeechWasLongEnough(), true)
+})
+
+test('원격 설정(voice.gate.web)으로 받은 판정값을 쓴다', () => {
+  const config = {
+    openRms: 380 / 32767,
+    openRmsWhileCharacterSpeaks: 1800 / 32767,
+    silenceToCloseMs: 1000,
+    minSpeechMs: 200,
+    maxSpeechMs: 45_000,
+  }
+  const gate = new VoiceGateState(config)
+  assert.equal(gate.step(400 / 32767, 1_000, false), 'open')
+  gate.step(400 / 32767, 1_200, false)
+  assert.equal(gate.lastSpeechWasLongEnough(), true)
+  assert.equal(gate.step(0, 2_199, false), null)
+  assert.equal(gate.step(0, 2_200, false), 'close')
+})
+
+test('서버가 심는 voice.gate.web 초기값은 오늘 웹 상수와 똑같이 읽힌다', () => {
+  const seeded = '{"open_level":500,"open_level_speaking":1800,"silence_close_ms":1800,"min_speech_ms":350,"max_speech_ms":45000}'
+  assert.deepEqual(parseVoiceGateConfig(seeded, VOICE_GATE_DEFAULT_CONFIG), VOICE_GATE_DEFAULT_CONFIG)
 })

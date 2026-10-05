@@ -1,4 +1,5 @@
-import { GIRLFRIEND_STAGE, STAGE_NAMES } from '../config/constants.ts'
+import { STAGE_NAMES } from '../config/constants.ts'
+import { GIRLFRIEND_STAGE_FALLBACK } from './remoteConfigValues.ts'
 
 /**
  * 통화를 걸기 전에 고르는 관계 단계. iOS `CallStage.swift` 대응.
@@ -53,6 +54,7 @@ export function stageShortLabel(stage: number | null): string {
   return STAGE_NAMES[Math.min(Math.max(stage - 1, 0), STAGE_NAMES.length - 1)]
 }
 
-export function isGirlfriendStage(stage: number | null): boolean {
-  return stage === GIRLFRIEND_STAGE
+/** `girlfriendStage` 는 원격 설정 `game.girlfriend_stage`(폴백 3). */
+export function isGirlfriendStage(stage: number | null, girlfriendStage: number = GIRLFRIEND_STAGE_FALLBACK): boolean {
+  return stage === girlfriendStage
 }

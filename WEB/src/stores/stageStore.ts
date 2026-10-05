@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { conversationApi } from '../api/conversationApi'
-import { GIRLFRIEND_STAGE } from '../config/constants'
 import { stageShortLabel } from '../domain/callStage'
+import { useGirlfriendStage } from './remoteConfigStore'
 
 /**
  * 캐릭터와의 관계 단계. iOS `RelationshipStage.swift`(전역 캐시) 대응.
@@ -79,7 +79,8 @@ export function useStageOf(characterId: string): number | null {
 }
 
 export function useIsGirlfriend(characterId: string): boolean {
-  return useStageStore((state) => state.stages[characterId] === GIRLFRIEND_STAGE)
+  const girlfriendStage = useGirlfriendStage()
+  return useStageStore((state) => state.stages[characterId] === girlfriendStage)
 }
 
 export function useStageLabel(characterId: string): string {

@@ -11,7 +11,8 @@ import {
   SHORTS_PREFETCH_DELAY_MS,
   SHORTS_RENDER_WINDOW,
 } from '../../config/constants'
-import { GUEST_SHORTS_LIMIT, guestShortsGate } from '../../domain/guestGates'
+import { guestShortsGate } from '../../domain/guestGates'
+import { useGuestShortsLimit } from '../../stores/remoteConfigStore'
 import { prefetchDepth } from '../../domain/mediaVariants'
 import { shortsPlaybackPages } from '../../domain/shortsContinuity'
 import { shortPlaybackUrl } from '../../domain/shortItem'
@@ -71,6 +72,8 @@ function ShortsPlayerInner({ storeKey, entryKey }: { storeKey: string | null; en
   const authStatus = useAuthStore((state) => state.status)
   const memberId = useAuthStore((state) => state.member?.id ?? null)
   const isGuest = authStatus === 'guest'
+  // 게스트 숏츠 한도는 원격 설정 `guest.shorts_limit`(폴백 3).
+  const guestShortsLimit = useGuestShortsLimit()
   const [savedPlayback] = useState(() => {
     const saved = shortsStore.getState().playbackPosition
     return saved?.entryKey === entryKey ? saved : null
@@ -148,12 +151,12 @@ function ShortsPlayerInner({ storeKey, entryKey }: { storeKey: string | null; en
     // 게스트가 이 편을 펼쳐 본 것으로 적는다. 네 번째면 가입을 청한다.
     const item = pages[activeIndex]?.item
     if (item && activeId) shortsStore.getState().savePlaybackPosition({ entryKey, activeUid: activeId, cycles }, item.id)
-    if (isGuest && item && guestShortsGate.record(item.id, GUEST_SHORTS_LIMIT)) setGuestWall(true)
+    if (isGuest && item && guestShortsGate.record(item.id, guestShortsLimit)) setGuestWall(true)
 
     return () => {
       if (prefetchTimer.current !== null) window.clearTimeout(prefetchTimer.current)
     }
-  }, [activeIndex, activeId, isGuest, allItems.length, pages, hasMore, isLoading, loadError, loadMore, shortsStore, entryKey, cycles])
+  }, [activeIndex, activeId, isGuest, allItems.length, pages, hasMore, isLoading, loadError, loadMore, shortsStore, entryKey, cycles, guestShortsLimit])
 
   const onBlocked = useCallback(
     (characterId: number | null) => {
@@ -220,7 +223,7 @@ function ShortsPlayerInner({ storeKey, entryKey }: { storeKey: string | null; en
         <GuestGate
           variant="wall"
           title={t('여기까지가 미리보기예요')}
-          body={locale === 'ko-KR' ? `게스트는 ${GUEST_SHORTS_LIMIT}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.` : locale === 'ja-JP' ? `ゲストは${GUEST_SHORTS_LIMIT}本までショートを視聴できます。\nログインすると続きをすべて視聴できます。` : locale === 'hi-IN' ? `गेस्ट अधिकतम ${GUEST_SHORTS_LIMIT} शॉर्ट देख सकते हैं।\nसभी देखने के लिए लॉग इन करें।` : `Guests can open up to ${GUEST_SHORTS_LIMIT} shorts.\nSign in to keep watching all of them.`}
+          body={locale === 'ko-KR' ? `게스트는 ${guestShortsLimit}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.` : locale === 'ja-JP' ? `ゲストは${guestShortsLimit}本までショートを視聴できます。\nログインすると続きをすべて視聴できます。` : locale === 'hi-IN' ? `गेस्ट अधिकतम ${guestShortsLimit} शॉर्ट देख सकते हैं।\nसभी देखने के लिए लॉग इन करें।` : `Guests can open up to ${guestShortsLimit} shorts.\nSign in to keep watching all of them.`}
           secondary={{
             // 목록으로는 돌아갈 수 있다. 훑는 것까지 막으면 무엇을 놓치는지 볼 길이 없어진다.
             label: t('목록으로'),

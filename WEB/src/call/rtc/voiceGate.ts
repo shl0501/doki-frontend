@@ -3,13 +3,26 @@
  *
  * 브라우저 AnalyserNode 의 RMS 는 -1...1 float 이므로 iOS int16 RMS 문턱을 32767 로 나눴다.
  * 캐릭터가 말하는 동안에는 스피커 잔향이 사용자 말로 잡히지 않도록 시작 문턱만 높인다.
+ *
+ * 판정값은 원격 설정 `voice.gate.web`(JSON, int16 문턱)이 원본이다 — `voice.gate` 는 앱 전용이라 읽지 않는다. 아래 상수는 그 **폴백**이고,
+ * 빠졌거나 잘못된 필드만 이 값으로 채운다(`domain/remoteConfigValues.parseVoiceGateConfig`).
  */
+import type { VoiceGateConfig } from '../../domain/remoteConfigValues.ts'
+
 export const VOICE_GATE_OPEN_RMS = 500 / 32767
 export const VOICE_GATE_OPEN_RMS_WHILE_CHARACTER_SPEAKS = 1800 / 32767
 export const VOICE_GATE_SILENCE_TO_CLOSE_MS = 1800
 export const VOICE_GATE_MIN_SPEECH_MS = 350
 export const VOICE_GATE_MAX_SPEECH_MS = 45_000
 export const VOICE_GATE_TICK_MS = 100
+
+export const VOICE_GATE_DEFAULT_CONFIG: VoiceGateConfig = {
+  openRms: VOICE_GATE_OPEN_RMS,
+  openRmsWhileCharacterSpeaks: VOICE_GATE_OPEN_RMS_WHILE_CHARACTER_SPEAKS,
+  silenceToCloseMs: VOICE_GATE_SILENCE_TO_CLOSE_MS,
+  minSpeechMs: VOICE_GATE_MIN_SPEECH_MS,
+  maxSpeechMs: VOICE_GATE_MAX_SPEECH_MS,
+}
 
 export type VoiceGateTransition = 'open' | 'close' | null
 
@@ -20,15 +33,17 @@ export class VoiceGateState {
 
   private openedAt = 0
   private lastLoudAt = 0
+  private readonly config: VoiceGateConfig
+
+  constructor(config: VoiceGateConfig = VOICE_GATE_DEFAULT_CONFIG) {
+    this.config = config
+  }
 
   step(rms: number, now: number, characterSpeaking: boolean): VoiceGateTransition {
     if (this.muted) return null
 
-    const threshold = this.open
-      ? VOICE_GATE_OPEN_RMS
-      : characterSpeaking
-        ? VOICE_GATE_OPEN_RMS_WHILE_CHARACTER_SPEAKS
-        : VOICE_GATE_OPEN_RMS
+    const { openRms, openRmsWhileCharacterSpeaks } = this.config
+    const threshold = this.open ? openRms : characterSpeaking ? openRmsWhileCharacterSpeaks : openRms
 
     if (rms >= threshold) this.lastLoudAt = now
 
@@ -40,7 +55,7 @@ export class VoiceGateState {
       return 'open'
     }
 
-    if (now - this.openedAt >= VOICE_GATE_MAX_SPEECH_MS || now - this.lastLoudAt >= VOICE_GATE_SILENCE_TO_CLOSE_MS) {
+    if (now - this.openedAt >= this.config.maxSpeechMs || now - this.lastLoudAt >= this.config.silenceToCloseMs) {
       this.open = false
       return 'close'
     }
@@ -61,7 +76,7 @@ export class VoiceGateState {
   }
 
   lastSpeechWasLongEnough(): boolean {
-    return this.lastLoudAt - this.openedAt >= VOICE_GATE_MIN_SPEECH_MS
+    return this.lastLoudAt - this.openedAt >= this.config.minSpeechMs
   }
 }
 
@@ -70,13 +85,18 @@ export class VoiceGate {
   onOpen: (() => void) | null = null
   onClose: (() => void) | null = null
 
-  private readonly state = new VoiceGateState()
+  private readonly state: VoiceGateState
   private readonly analyser: () => AnalyserNode | null
   private readonly characterSpeaking: () => boolean
   private samples = new Float32Array(new ArrayBuffer(0))
   private timer: number | null = null
 
-  constructor(analyser: () => AnalyserNode | null, characterSpeaking: () => boolean) {
+  constructor(
+    analyser: () => AnalyserNode | null,
+    characterSpeaking: () => boolean,
+    config: VoiceGateConfig = VOICE_GATE_DEFAULT_CONFIG,
+  ) {
+    this.state = new VoiceGateState(config)
     this.analyser = analyser
     this.characterSpeaking = characterSpeaking
   }

@@ -23,6 +23,7 @@ import { classifyProfileFailure } from '../../domain/profileAccess'
 import { parseCharacterId } from '../../domain/routeParams'
 import { useAuthStore } from '../../stores/authStore'
 import { useStageStore } from '../../stores/stageStore'
+import { remoteConfig } from '../../stores/remoteConfigStore'
 import { showToast } from '../../stores/toastStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './ChatRoomPage.css'
@@ -104,7 +105,7 @@ export default function ChatRoomPage() {
     }
     const controller = new AbortController()
     const decide = (stage: number | undefined) =>
-      chatRoomAccess(stage, useStageStore.getState().stages[numericId] ?? null)
+      chatRoomAccess(stage, useStageStore.getState().stages[numericId] ?? null, remoteConfig.girlfriendStage())
     void characterApi
       .profile(numericId, controller.signal)
       .then(async (detail) => {

@@ -13,14 +13,14 @@ import { memberApi } from '../../api/memberApi'
 import type { LikedGalleryMedia, LikedShort, MemberMe } from '../../api/types'
 import { SupportSheet } from './SupportSheet'
 import { settingsMenuItems } from '../../config/sampleData'
-import { GIRLFRIEND_STAGE, PAYMENTS_ENABLED, SUBSCRIPTIONS_ENABLED } from '../../config/constants'
+import { PAYMENTS_ENABLED, SUBSCRIPTIONS_ENABLED } from '../../config/constants'
 import { formatNumber } from '../../domain/korean'
 import { mergeInterested, type InterestedCharacter } from '../../domain/interestedCharacters'
 import { GuestGate } from '../../components/GuestGate'
 import { useDragScroll } from '../../hooks/useDragScroll'
 import { useAuthStore } from '../../stores/authStore'
 import { morningCallTotalLabel, morningCallPriceLabel, useMorningCallStore } from '../../stores/morningCallStore'
-import { useRemoteConfigStore } from '../../stores/remoteConfigStore'
+import { useGirlfriendStage, useRemoteConfigStore } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './MyPage.css'
@@ -62,6 +62,7 @@ function MemberBody() {
   const member = useAuthStore((state) => state.member)
   const applyStages = useStageStore((state) => state.apply)
   const stages = useStageStore((state) => state.stages)
+  const girlfriendStage = useGirlfriendStage()
   const schedules = useMorningCallStore((state) => state.schedules)
   const refreshMorningCalls = useMorningCallStore((state) => state.refresh)
   useEffect(() => { void refreshMorningCalls() }, [refreshMorningCalls])
@@ -145,12 +146,12 @@ function MemberBody() {
   /* ------------------------------ 파생 ------------------------------ */
 
   const girlfriends = useMemo(
-    () => interested.filter((character) => stages[character.id] === GIRLFRIEND_STAGE),
-    [interested, stages],
+    () => interested.filter((character) => stages[character.id] === girlfriendStage),
+    [interested, stages, girlfriendStage],
   )
   const others = useMemo(
-    () => interested.filter((character) => stages[character.id] !== GIRLFRIEND_STAGE),
-    [interested, stages],
+    () => interested.filter((character) => stages[character.id] !== girlfriendStage),
+    [interested, stages, girlfriendStage],
   )
   const activeMorningCalls = useMemo(
     () => girlfriends.filter((character) => schedules[character.id]).length,
@@ -490,6 +491,7 @@ function CharacterRow({
   onOpen: (id: string) => void
 }) {
   const rowDrag = useDragScroll<HTMLDivElement>('x')
+  const girlfriendStage = useGirlfriendStage()
   return (
     <div className="my__strip my__strip--avatars" {...rowDrag}>
       {characters.map((character) => (
@@ -501,7 +503,7 @@ function CharacterRow({
         >
           <span className="my__character-avatar">
             <Avatar url={character.photoUrl} name={character.name} size={64} ring="border" />
-            {stages[character.id] === GIRLFRIEND_STAGE && (
+            {stages[character.id] === girlfriendStage && (
               <span className="my__character-badge">
                 <Icon name="favorite" size={9} filled bold />
               </span>

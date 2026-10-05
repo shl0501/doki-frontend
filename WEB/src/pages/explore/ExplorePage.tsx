@@ -7,9 +7,9 @@ import { characterApi } from '../../api/characterApi'
 import { exploreApi } from '../../api/exploreApi'
 import { openVideoCall } from '../../call/openVideoCall'
 import type { ExploreCharacter } from '../../api/types'
-import { EXPLORE_PREFERRED_ORDER } from '../../config/constants'
 import { displayTags, orderExplore } from '../../domain/exploreTags'
 import { useAdultLock } from '../../hooks/useAdultLock'
+import { remoteConfig } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './ExplorePage.css'
@@ -56,7 +56,8 @@ export default function ExplorePage() {
           if ((character.stage ?? 0) > 0) map[String(character.id)] = character.stage as number
         }
         applyStages(map)
-        setFeed(orderExplore(characters, EXPLORE_PREFERRED_ORDER))
+        // 노출 순서는 원격 설정 `explore.preferred_order` — 받은 순간 한 번만 정렬해 넘기던 카드가 뒤섞이지 않게 한다.
+        setFeed(orderExplore(characters, remoteConfig.explorePreferredOrder()))
         setLoadState('ready')
       })
       .catch(() => {

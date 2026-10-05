@@ -30,10 +30,6 @@ export const MORNING_CALL_PAYMENTS_ENABLED = false
 /** 한 통화의 턴 제한 (CallMission.turnLimit ← game.call_turn_limit, fallback 10) */
 export const MAX_TURNS = 10
 
-/** 재도전 비용·통화 1회 비용 — price.call_retry_cost / price.call_credit_cost (iOS 폴백 0). */
-export const RETRY_CREDIT_COST = 100
-export const CALL_CREDIT_COST = 100
-
 /** 엣지 스와이프 뒤로가기 (ContentView: minimumDistance 25, startX<30, dx>70, |dy|<90, easeInOut 0.22) */
 export const EDGE_BACK_START_X = 30
 export const EDGE_BACK_MIN_DISTANCE = 25
@@ -44,10 +40,15 @@ export const EDGE_BACK_ANIM_MS = 220
 /** 클립 배속 — 10초짜리 감정 클립이 늘어져 보여서 (VideoCallView.clipRate) */
 export const CLIP_RATE = 1.4
 
-/** 여자친구 단계 번호 (RelationshipStage.girlfriend) */
-export const GIRLFRIEND_STAGE = 3
+/**
+ * 여자친구 단계 번호는 원격 설정 `game.girlfriend_stage` 가 원본이다 — 폴백과 파서는
+ * `domain/remoteConfigValues.ts`, 읽는 쪽은 `useGirlfriendStage()`/`remoteConfig.girlfriendStage()`.
+ */
 
-/** 관계 단계 이름 (RelationshipStage.names) — 문구 그대로 */
+/**
+ * 관계 단계 이름 (RelationshipStage.names) — 문구 그대로.
+ * 캐릭터가 화면에 있으면 서버 카탈로그(`stages[].label`)가 우선이고, 이 값은 폴백·랜딩 문구다.
+ */
 export const STAGE_NAMES = ['알아가는 중', '썸타는 중', '여자친구'] as const
 
 /** 채팅 잠금 토스트 (SwipeView / ProfileView) */
@@ -101,8 +102,7 @@ export const THUMB_RETRY_BASE_MS = 1000
 export const LONG_PRESS_MS = 500
 export const LONG_PRESS_SLOP_PX = 10
 
-/** 탐색 노출 순서 — 이서연(2) → 이하은(5) → 서지안(8) (SwipeView.preferredOrder) */
-export const EXPLORE_PREFERRED_ORDER = [2, 5, 8]
+/** 탐색 노출 순서는 원격 설정 `explore.preferred_order` 가 원본이다 — `useExplorePreferredOrder()`. */
 
 /** 모닝콜 (MorningCall.swift) */
 export const MORNING_CALL_MONTHLY_PRICE = 4900

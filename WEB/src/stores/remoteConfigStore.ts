@@ -1,5 +1,17 @@
+import { useMemo } from 'react'
 import { create } from 'zustand'
 import { systemApi } from '../api/systemApi'
+import { GUEST_SHORTS_LIMIT_FALLBACK } from '../domain/guestGates'
+import { creditPolicyCopy, type CreditPolicyCopy } from '../domain/creditPolicyCopy'
+import type { AppLocale } from '../i18n/locale'
+import {
+  CREDIT_EXPIRE_MONTHS_FALLBACK,
+  SELF_CANCEL_DAYS_FALLBACK,
+  parseActionCategories,
+  parseExplorePreferredOrder,
+  parseGirlfriendStage,
+  type ResolvedActionCategory,
+} from '../domain/remoteConfigValues'
 
 /**
  * 서버 app_config 전체를 들고 있는 운영 설정 저장소 — iOS `RemoteConfig.swift` + `PricingConfig.swift` 대응.
@@ -67,6 +79,14 @@ export const remoteConfig = {
     const value = useRemoteConfigStore.getState().values[key] ?? ''
     return value.length === 0 ? fallback : value
   },
+  /** 여자친구 단계 번호 (`game.girlfriend_stage`, 폴백 3). 훅 밖(통화 진입·채팅 잠금 판정)용. */
+  girlfriendStage(): number {
+    return parseGirlfriendStage(useRemoteConfigStore.getState().values['game.girlfriend_stage'])
+  },
+  /** 탐색 노출 순서 (`explore.preferred_order`, 폴백 [2,5,8]). 목록을 받는 순간 한 번 정렬할 때. */
+  explorePreferredOrder(): number[] {
+    return parseExplorePreferredOrder(useRemoteConfigStore.getState().values['explore.preferred_order'])
+  },
 }
 
 /**
@@ -103,4 +123,36 @@ export function useRemoteInt(key: string, fallback = 0): number {
 
 export function usePrice(key: string): number {
   return useRemoteInt(`price.${key}`, 0)
+}
+
+/** 여자친구 단계 번호 (`game.girlfriend_stage`, 폴백 3). */
+export function useGirlfriendStage(): number {
+  return useRemoteConfigStore((state) => parseGirlfriendStage(state.values['game.girlfriend_stage']))
+}
+
+/** 게스트가 펼쳐 볼 수 있는 숏츠 수 (`guest.shorts_limit`, 폴백 3). */
+export function useGuestShortsLimit(): number {
+  return useRemoteInt('guest.shorts_limit', GUEST_SHORTS_LIMIT_FALLBACK)
+}
+
+/**
+ * 탐색 노출 순서 (`explore.preferred_order`, 폴백 [2,5,8]).
+ * 셀렉터가 새 배열을 돌려주면 매 렌더 다시 그리므로 원문 문자열만 구독하고 파싱은 메모한다.
+ */
+export function useExplorePreferredOrder(): number[] {
+  const raw = useRemoteConfigStore((state) => state.values['explore.preferred_order'])
+  return useMemo(() => parseExplorePreferredOrder(raw), [raw])
+}
+
+/** 행동 탭 목록 (`action.categories`). 없거나 깨졌으면 `null` — 호출부가 내장 목록을 쓴다. */
+export function useActionCategories(locale: string): ResolvedActionCategory[] | null {
+  const raw = useRemoteConfigStore((state) => state.values['action.categories'])
+  return useMemo(() => parseActionCategories(raw, locale), [raw, locale])
+}
+
+/** 크레딧 유효기간·환불 기간 문구 (`credit.paid_expire_months` 폴백 12 / `payment.self_cancel_days` 폴백 7). */
+export function useCreditPolicyCopy(locale: AppLocale): CreditPolicyCopy {
+  const months = useRemoteInt('credit.paid_expire_months', CREDIT_EXPIRE_MONTHS_FALLBACK)
+  const days = useRemoteInt('payment.self_cancel_days', SELF_CANCEL_DAYS_FALLBACK)
+  return useMemo(() => creditPolicyCopy(locale, months, days), [locale, months, days])
 }

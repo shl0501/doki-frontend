@@ -13,9 +13,9 @@ import { displayTags, orderExplore } from '../domain/exploreTags'
 import { pickVariant } from '../domain/mediaVariants'
 import { toShortItem, type ShortItem } from '../domain/shortItem'
 import { useDragScroll } from '../hooks/useDragScroll'
-import { EXPLORE_PREFERRED_ORDER, STAGE_NAMES } from '../config/constants'
+import { STAGE_NAMES } from '../config/constants'
 import { useAuthStore } from '../stores/authStore'
-import { useRemoteString, useRemoteInt } from '../stores/remoteConfigStore'
+import { useExplorePreferredOrder, useRemoteString, useRemoteInt } from '../stores/remoteConfigStore'
 import type { TermsDocumentId } from '../domain/termsDocuments'
 import { useLocale } from '../i18n/LocaleProvider'
 import './LandingPage.css'
@@ -441,13 +441,14 @@ export default function LandingPage() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
+  const preferredOrder = useExplorePreferredOrder()
   const tagged = useMemo(
     () =>
-      orderExplore(characters, EXPLORE_PREFERRED_ORDER).map((character) => ({
+      orderExplore(characters, preferredOrder).map((character) => ({
         character,
         tags: displayTags(character),
       })),
-    [characters],
+    [characters, preferredOrder],
   )
 
   const tags = useMemo(() => {

@@ -2,6 +2,7 @@ import type { NavigateFunction } from 'react-router-dom'
 import { characterApi } from '../api/characterApi'
 import { routeForCall } from '../domain/callEntryPolicy'
 import { buildCallStageCatalog } from '../domain/callStageCatalog'
+import { remoteConfig } from '../stores/remoteConfigStore'
 import { useStageStore } from '../stores/stageStore'
 import { useToastStore } from '../stores/toastStore'
 import { ensureAudioContext } from './rtc/audioContext'
@@ -32,7 +33,8 @@ export async function openVideoCall(navigate: NavigateFunction, characterId: str
 
   const cachedRaw = useStageStore.getState().stages[id]
   const cached = cachedRaw !== undefined ? cachedRaw : null
-  if (routeForCall(cached, null) === 'stagePicker') {
+  const girlfriendStage = remoteConfig.girlfriendStage()
+  if (routeForCall(cached, null, girlfriendStage) === 'stagePicker') {
     navigate(`/call/${id}/stage`)
     return
   }
@@ -43,7 +45,7 @@ export async function openVideoCall(navigate: NavigateFunction, characterId: str
     if (!alive()) return
 
     const latestCached = useStageStore.getState().stages[id] ?? null
-    const route = routeForCall(latestCached, detail.stage ?? null)
+    const route = routeForCall(latestCached, detail.stage ?? null, girlfriendStage)
     if (route === 'stagePicker' || route === null) {
       if (detail.stage !== undefined) useStageStore.getState().applyOne(id, detail.stage)
       navigate(`/call/${id}/stage`)

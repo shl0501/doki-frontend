@@ -1,6 +1,12 @@
 import type { CallAction } from '../api/types.ts'
+import type { ResolvedActionCategory } from './remoteConfigValues.ts'
 
-export type CallActionCategory = 'aegyo' | 'touch' | 'allure' | 'private'
+/**
+ * 행동 탭 id. 탭 목록·이름·설명·순서는 원격 설정 `action.categories` 가 원본이라 서버가 새 id 를
+ * 더할 수 있다 — 그래서 열린 문자열이다. 아래 네 개는 내장 폴백 목록의 id 다.
+ */
+export type CallActionCategory = string
+type BuiltInCategory = 'aegyo' | 'touch' | 'allure' | 'private'
 
 export interface CallActionCategoryOption {
   id: CallActionCategory
@@ -8,7 +14,10 @@ export interface CallActionCategoryOption {
   description: string
 }
 
-/** iOS `CallActionCategory.allCases`와 순서까지 같은 네 구역. */
+/**
+ * 원격 설정이 없을 때의 내장 목록 — iOS `CallActionCategory.allCases`와 순서까지 같은 네 구역.
+ * 문구는 한국어 원문이라 화면에서 `t()` 로 옮긴다(서버 목록은 이미 현재 언어로 풀려 온다).
+ */
 export const CALL_ACTION_CATEGORIES: readonly CallActionCategoryOption[] = [
   { id: 'aegyo', title: '애교', description: '가볍고 귀여운 반응을 볼 수 있어요.' },
   { id: 'touch', title: '터치', description: '화면 가까이 다가오는 상호작용이에요.' },
@@ -27,8 +36,8 @@ const ALLURE_KEYS = new Set([
   'shoulder_tease',
 ])
 
-function categoryFromServer(value: string | null | undefined): CallActionCategory | null {
-  switch (value?.trim().toLowerCase()) {
+function aliasCategory(value: string): BuiltInCategory | null {
+  switch (value) {
     case 'aegyo':
     case 'cute':
       return 'aegyo'
@@ -47,6 +56,13 @@ function categoryFromServer(value: string | null | undefined): CallActionCategor
     default:
       return null
   }
+}
+
+/** 서버 지정값 — 내장 별칭은 내장 id 로 모으고, 처음 보는 값은 그대로(서버 탭 목록에서 찾는다). */
+function categoryFromServer(value: string | null | undefined): CallActionCategory | null {
+  const normalized = value?.trim().toLowerCase()
+  if (!normalized) return null
+  return aliasCategory(normalized) ?? normalized
 }
 
 /**
@@ -71,7 +87,10 @@ export function callActionClipKey(action: Pick<CallAction, 'clip_key' | 'url'>):
     .replace(/_(good|bad)$/, '')
 }
 
-/** 서버 지정값이 정본이고, 구버전 응답만 현재 클립 카탈로그로 폴백한다. */
+/**
+ * 서버 지정값(`action_category`)이 정본이고, 값이 아예 없는 구버전 응답만 클립 키로 추측한다(최후 폴백).
+ * 돌려준 id 가 탭 목록에 없을 수 있다 — 화면은 `callActionTab` 으로 탭을 고른다.
+ */
 export function callActionCategory(
   action: Pick<CallAction, 'category' | 'action_category' | 'clip_key' | 'url'>,
 ): CallActionCategory {
@@ -82,4 +101,32 @@ export function callActionCategory(
   if (TOUCH_KEYS.has(key)) return 'touch'
   if (ALLURE_KEYS.has(key)) return 'allure'
   return 'aegyo'
+}
+
+/**
+ * 행동이 들어갈 탭. 탭 목록에 없는 id(서버가 새로 만든 구역·오타)는 **첫 탭**에 둔다 — 행동이
+ * 어느 탭에서도 안 보이는 일을 막는다.
+ */
+export function callActionTab(
+  action: Pick<CallAction, 'category' | 'action_category' | 'clip_key' | 'url'>,
+  tabIds: readonly string[],
+): CallActionCategory {
+  const id = callActionCategory(action)
+  return tabIds.includes(id) ? id : (tabIds[0] ?? id)
+}
+
+/**
+ * 화면에 그릴 탭 목록. 원격 설정(`action.categories`, 이미 현재 언어)이 있으면 그것, 없으면 내장 목록을
+ * `translate` 로 옮겨 쓴다.
+ */
+export function callActionCategoryOptions(
+  remote: readonly ResolvedActionCategory[] | null,
+  translate: (key: string) => string,
+): CallActionCategoryOption[] {
+  if (remote && remote.length > 0) return remote.map((option) => ({ ...option }))
+  return CALL_ACTION_CATEGORIES.map((option) => ({
+    id: option.id,
+    title: translate(option.title),
+    description: translate(option.description),
+  }))
 }

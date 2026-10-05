@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { buildCallStageCatalog, CallStageCatalogValidationError } from './callStageCatalog.ts'
+import { buildCallStageCatalog, CallStageCatalogValidationError, relationshipStageLabels } from './callStageCatalog.ts'
 
 // iOS CallStageTests 미러 (서버 카탈로그 부분)
 
@@ -95,4 +95,25 @@ test('nextPlayable 은 서버가 잠근 단계를 절대 돌려주지 않는다'
   )
   assert.equal(catalog.nextPlayable(1)?.index, 3)
   assert.equal(catalog.stage(2).isPlayable, false)
+})
+
+test('프로필 사다리는 서버 relationship 라벨을 쓰고, 없으면 로컬 이름표로 돈다', () => {
+  assert.deepEqual(
+    relationshipStageLabels([
+      option(2, '두근두근', 'relationship', false),
+      option(4, '보너스', 'bonus', true),
+      option(1, '처음 만남', 'relationship', true),
+      option(3, null, 'relationship', false),
+    ]),
+    [
+      { index: 1, label: '처음 만남' },
+      { index: 2, label: '두근두근' },
+      { index: 3, label: '여자친구' },
+    ],
+  )
+  assert.deepEqual(relationshipStageLabels(undefined), [
+    { index: 1, label: '알아가는 중' },
+    { index: 2, label: '썸타는 중' },
+    { index: 3, label: '여자친구' },
+  ])
 })

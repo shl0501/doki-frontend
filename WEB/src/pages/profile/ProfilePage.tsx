@@ -15,8 +15,9 @@ import { ApiError } from '../../api/client'
 import { galleryApi } from '../../api/galleryApi'
 import { moderationApi } from '../../api/moderationApi'
 import { openVideoCall } from '../../call/openVideoCall'
-import type { CharacterProfileDetail, GalleryPost } from '../../api/types'
-import { CHAT_LOCKED_TOAST, GIRLFRIEND_STAGE, STAGE_NAMES } from '../../config/constants'
+import type { CallStageOption, CharacterProfileDetail, GalleryPost } from '../../api/types'
+import { CHAT_LOCKED_TOAST } from '../../config/constants'
+import { relationshipStageLabels } from '../../domain/callStageCatalog'
 import { compareByRecency, parseDate } from '../../domain/dates'
 import { galleryThumbnail, hasViewableMedia, isGirlfriendOnly } from '../../domain/galleryPost'
 import { AdultLockOverlay } from '../../components/AdultLockOverlay'
@@ -28,7 +29,7 @@ import { parseCharacterId } from '../../domain/routeParams'
 import { useAdultLock } from '../../hooks/useAdultLock'
 import { useDragScroll } from '../../hooks/useDragScroll'
 import { useSafeBack } from '../../hooks/useSafeBack'
-import { usePrice } from '../../stores/remoteConfigStore'
+import { useGirlfriendStage, usePrice } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { showToast } from '../../stores/toastStore'
 import { useLocale } from '../../i18n/LocaleProvider'
@@ -129,7 +130,8 @@ export default function ProfilePage() {
   // 첫 렌더의 캐시가 비어 있어도 서버가 알려준 최신 단계로 즉시 판정한다.
   // 3단계까지 클리어했으면 스테이지 선택을 건너뛰고 바로 통화한다.
   const effectiveStage = Math.max(stage ?? 0, detail?.stage ?? 0)
-  const isGirlfriend = effectiveStage >= GIRLFRIEND_STAGE
+  const girlfriendStage = useGirlfriendStage()
+  const isGirlfriend = effectiveStage >= girlfriendStage
 
   // 통화 1회 비용은 서버 app_config(price.call_credit_cost)가 원본이다.
   const callCreditCost = usePrice('call_credit_cost')
@@ -384,7 +386,7 @@ export default function ProfilePage() {
             </div>
 
             <div className={`profile__call-card${isGirlfriend ? ' is-gf' : ''}`}>
-              {!isGirlfriend && <StageLadder stage={effectiveStage} />}
+              {!isGirlfriend && <StageLadder stage={effectiveStage} options={detail?.stages} />}
               <button
                 type="button"
                 className="profile__call-cta pressable"
@@ -619,18 +621,19 @@ function FeedTabButton({
  * 3단계 사다리. 지나온 단계는 채워지고 마지막 칸은 채팅 해금 지점이라 말풍선이 붙는다.
  * 진행 중인 단계까지 색이 차되, 체크는 '끝낸' 단계에만 붙는다(iOS 와 같은 규칙).
  */
-function StageLadder({ stage }: { stage: number | null }) {
+function StageLadder({ stage, options }: { stage: number | null; options: CallStageOption[] | undefined }) {
   const current = stage ?? 0
+  // 이름표는 서버 카탈로그(stages[].label)가 원본, 없으면 로컬 STAGE_NAMES.
+  const steps = useMemo(() => relationshipStageLabels(options), [options])
   return (
     <div className="stage-ladder">
-      {STAGE_NAMES.map((label, offset) => {
-        const step = offset + 1
+      {steps.map(({ index: step, label }, offset) => {
         const reached = step <= current
         const completed = step < current
         const isCurrent = step === current
         return (
-          <div key={label} className="stage-ladder__step">
-            {step < STAGE_NAMES.length && (
+          <div key={step} className="stage-ladder__step">
+            {offset < steps.length - 1 && (
               <span
                 className={`stage-ladder__line${step < current ? ' is-on' : ''}`}
               />

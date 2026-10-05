@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { paymentApi, type CreditPackageOffer } from '../api/paymentApi'
 import { formatCurrency } from '../domain/money'
 import { useLocale } from '../i18n/LocaleProvider'
+import { useCreditPolicyCopy } from '../stores/remoteConfigStore'
 
 interface LandingPricingProps {
   onShowRefundPolicy: () => void
@@ -15,6 +16,8 @@ interface LandingPricingProps {
  */
 export function LandingPricing({ onShowRefundPolicy }: LandingPricingProps) {
   const { locale, t } = useLocale()
+  // 유효기간·환불 기간은 원격 설정(credit.paid_expire_months / payment.self_cancel_days)으로 만든다.
+  const policy = useCreditPolicyCopy(locale)
   const [packages, setPackages] = useState<CreditPackageOffer[]>([])
 
   useEffect(() => {
@@ -41,14 +44,14 @@ export function LandingPricing({ onShowRefundPolicy }: LandingPricingProps) {
             <li key={offer.id} className="lp-price">
               <h3>{offer.credits.toLocaleString(locale)} {t('크레딧')}</h3>
               <strong>{formatCurrency(offer.price ?? 0, offer.currency, locale)}</strong>
-              <p>{t('이용기간')}: {t('결제일로부터 1년 (이후 소멸)')}</p>
+              <p>{t('이용기간')}: {policy.validity}</p>
             </li>
           ))}
         </ul>
         <p className="lp-prices__refund">
-          {t('충전한 크레딧은 결제한 시점부터 1년 이내에 사용할 수 있으며, 기간 안에 사용하지 않은 크레딧은 소멸됩니다.')}
+          {policy.expiry}
           {' '}
-          {t('사용하지 않은 크레딧은 구매 후 7일 이내 전액 환불되며, 일부 사용한 경우 사용분을 공제하고 환불됩니다.')}
+          {policy.refund}
           {' '}
           <button type="button" onClick={onShowRefundPolicy}>{t('환불 규정 보기')}</button>
         </p>

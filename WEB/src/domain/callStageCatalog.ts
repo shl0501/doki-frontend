@@ -1,5 +1,6 @@
 import type { CallStageOption, CharacterProfileDetail } from '../api/types.ts'
 import type { CallStage } from './callStage.ts'
+import { STAGE_NAMES } from '../config/constants.ts'
 
 /**
  * 서버 스테이지 카탈로그 — iOS `CallStageCatalog.swift` 대응.
@@ -79,4 +80,23 @@ export function buildCallStageCatalog(detail: Pick<CharacterProfileDetail, 'stag
     nextPlayable: (index) => stages.find((stage) => stage.index > index && stage.isPlayable) ?? null,
     stage: (index) => stages.find((stage) => stage.index === index) ?? null,
   }
+}
+
+/**
+ * 관계 단계 사다리(프로필)에 찍을 이름표 — 서버 `stages[]` 중 relationship 만 index 순으로.
+ * 라벨이 빈 칸은 로컬 `STAGE_NAMES` 로 채우고, 카탈로그가 아직 없거나 relationship 이 하나도 없으면
+ * 통째로 로컬 1..3 이름표로 돈다(프로필이 늦게 와도 사다리가 비지 않게).
+ */
+export function relationshipStageLabels(
+  options: readonly CallStageOption[] | null | undefined,
+): { index: number; label: string }[] {
+  const fallbackLabel = (index: number) => STAGE_NAMES[index - 1] ?? `스테이지 ${index}`
+  const relationship = (options ?? [])
+    .filter((option) => !isBonus(option))
+    .sort((a, b) => a.index - b.index)
+  if (relationship.length === 0) return STAGE_NAMES.map((label, offset) => ({ index: offset + 1, label }))
+  return relationship.map((option) => ({
+    index: option.index,
+    label: option.label?.trim() || fallbackLabel(option.index),
+  }))
 }

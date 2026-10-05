@@ -11,7 +11,8 @@ import { CallVideoStage } from '../../call/media/CallVideoStage'
 import { callMediaCache } from '../../call/media/callMediaCache'
 import { RtcVoiceSession } from '../../call/rtc/rtcVoiceSession'
 import { SpeechActivity } from '../../call/rtc/speechActivity'
-import { VoiceGate } from '../../call/rtc/voiceGate'
+import { VOICE_GATE_DEFAULT_CONFIG, VoiceGate } from '../../call/rtc/voiceGate'
+import { parseVoiceGateConfig } from '../../domain/remoteConfigValues'
 import { peekAudioContext } from '../../call/rtc/audioContext'
 import { AffinityMeter } from '../../call/AffinityMeter'
 import { PROVISIONAL_SUBTITLE_ID, useCallTurn, type CallMessage } from '../../call/useCallTurn'
@@ -22,14 +23,14 @@ import { characterApi } from '../../api/characterApi'
 import { conversationApi } from '../../api/conversationApi'
 import { ApiError } from '../../api/client'
 import type { CallAction, CallClips, CallStageOption, ConversationMessage } from '../../api/types'
-import { GIRLFRIEND_STAGE, TURN_WRAPUP_PROMPT_DELAY_MS } from '../../config/constants'
+import { TURN_WRAPUP_PROMPT_DELAY_MS } from '../../config/constants'
 import type { CallStage } from '../../domain/callStage'
 import { canReplay, replayAnchors, replaySource, type ReplaySource } from '../../domain/callTurnVoice'
 import { buildCallStageCatalog, type CallStageCatalog } from '../../domain/callStageCatalog'
 import { guestTurnLimit, stageBadgeText, turnLimit } from '../../domain/callMission'
 import { guestCallGate } from '../../domain/guestGates'
 import { useAuthStore } from '../../stores/authStore'
-import { remoteConfig } from '../../stores/remoteConfigStore'
+import { remoteConfig, useGirlfriendStage } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './VideoCallPage.css'
@@ -95,7 +96,8 @@ export default function VideoCallPage() {
     const value = state.stages[characterId]
     return value !== undefined && value > 0 ? value : null
   })
-  const isGirlfriend = memberStage === GIRLFRIEND_STAGE
+  const girlfriendStage = useGirlfriendStage()
+  const isGirlfriend = memberStage === girlfriendStage
   const isGuest = useAuthStore((state) => state.status === 'guest')
 
   /* --------------------------- 실시간 층 --------------------------- */
@@ -107,7 +109,13 @@ export default function VideoCallPage() {
   )
   const speech = useMemo(() => new SpeechActivity(), [])
   const gate = useMemo(
-    () => new VoiceGate(() => voice.microphoneAnalyserNode, () => speech.isSpeaking),
+    () =>
+      new VoiceGate(
+        () => voice.microphoneAnalyserNode,
+        () => speech.isSpeaking,
+        // 발화 판정값은 원격 설정 `voice.gate.web`(앱의 `voice.gate` 와 따로 둔다) — 통화 시작 시점 값으로 고정한다.
+        parseVoiceGateConfig(remoteConfig.string('voice.gate.web'), VOICE_GATE_DEFAULT_CONFIG),
+      ),
     [speech, voice],
   )
 

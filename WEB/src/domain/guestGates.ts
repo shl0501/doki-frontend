@@ -14,7 +14,8 @@
  */
 
 export const GUEST_CALL_TURN_LIMIT_FALLBACK = 3
-export const GUEST_SHORTS_LIMIT = 3
+/** 원격 설정 `guest.shorts_limit` 폴백 — 읽는 쪽은 `useGuestShortsLimit()`. */
+export const GUEST_SHORTS_LIMIT_FALLBACK = 3
 
 const KEY_CALL_TURNS = 'guest.call.turnsSpent'
 const KEY_SHORTS_OPENED = 'guest.shorts.opened'
@@ -71,7 +72,7 @@ function openedShorts(): number[] {
 
 export const guestShortsGate = {
   /** 이 편을 본 것으로 적고, 한도를 넘었는지 알려 준다. */
-  record(id: number, limit: number = GUEST_SHORTS_LIMIT): boolean {
+  record(id: number, limit: number = GUEST_SHORTS_LIMIT_FALLBACK): boolean {
     const seen = openedShorts()
     if (!seen.includes(id)) {
       seen.push(id)

@@ -13,10 +13,10 @@ import {
   CONNECT_GIRLFRIEND_MAX_WAIT_MS,
   CONNECT_MAX_WAIT_MS,
   CONNECT_MIN_WAIT_MS,
-  GIRLFRIEND_STAGE,
 } from '../../config/constants'
 import { buildCallStageCatalog } from '../../domain/callStageCatalog'
 import { useStageStore } from '../../stores/stageStore'
+import { useGirlfriendStage } from '../../stores/remoteConfigStore'
 import { useSafeBack } from '../../hooks/useSafeBack'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './CallConnectingPage.css'
@@ -48,7 +48,8 @@ export default function CallConnectingPage() {
   const directSuffix = searchParams.get('direct') === '1' ? '&direct=1' : ''
   const safeBack = useSafeBack(directSuffix ? '/chat' : `/call/${characterId}/stage`)
 
-  const isGirlfriend = useStageStore((state) => state.stages[characterId] === GIRLFRIEND_STAGE)
+  const girlfriendStage = useGirlfriendStage()
+  const isGirlfriend = useStageStore((state) => state.stages[characterId] === girlfriendStage)
 
   const [name, setName] = useState('')
   const [photoUrl, setPhotoUrl] = useState<string | null>(null)

@@ -28,3 +28,8 @@ test('콜드 스타트에서 서버가 도전 단계를 주면 픽커로 간다'
 test('캐시된 여자친구는 서버가 낮은 값을 줘도 내려가지 않는다', () => {
   assert.equal(routeForCall(3, 0), 'girlfriend')
 })
+
+test('여자친구 단계 번호는 원격 설정으로 바뀔 수 있다', () => {
+  assert.equal(routeForCall(null, 3, 4), 'stagePicker')
+  assert.equal(routeForCall(4, null, 4), 'girlfriend')
+})

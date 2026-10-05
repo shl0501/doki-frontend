@@ -10,10 +10,10 @@ import { previousStageName, stageBadge, startStage, type CallStage } from '../..
 import { buildCallStageCatalog, type CallStageCatalog } from '../../domain/callStageCatalog'
 import { callStoryline } from '../../domain/callStoryline'
 import { withParticle } from '../../domain/korean'
-import { GIRLFRIEND_STAGE } from '../../config/constants'
 import { useDragScroll } from '../../hooks/useDragScroll'
 import { useSafeBack } from '../../hooks/useSafeBack'
 import { useStageStore } from '../../stores/stageStore'
+import { useGirlfriendStage } from '../../stores/remoteConfigStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './CallStagePickerPage.css'
 
@@ -49,7 +49,8 @@ export default function CallStagePickerPage() {
   const transition = (location.state as { stageUnlockTransition?: StageUnlockTransition } | null)?.stageUnlockTransition ?? null
 
   const applyStage = useStageStore((state) => state.applyOne)
-  const isGirlfriend = useStageStore((state) => state.stages[characterId] === GIRLFRIEND_STAGE)
+  const girlfriendStage = useGirlfriendStage()
+  const isGirlfriend = useStageStore((state) => state.stages[characterId] === girlfriendStage)
 
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const [reloadId, setReloadId] = useState(0)
