@@ -71,4 +71,22 @@ class PhotoChatPresentationTest {
         )
         assertEquals(listOf(2, 5, 6), photoChatFeed(panels).map { it.no })
     }
+
+    @Test fun allTwentyOneSampleStagesParseAsPhotoChat() {
+        // debug 자산과 같은 파일(docs/specs/stage-photo-chat-all.json). 테스트 작업 디렉터리는 app/.
+        val file = java.io.File("src/debug/assets/stage-photo-chat-all.json")
+        val json = org.json.JSONObject(file.readText())
+        assertEquals(21, json.length())
+        val chatless = mutableListOf<String>(); val photoless = mutableListOf<String>()
+        json.keys().forEach { key ->
+            val panels = parseStageIntroPanels(json.getJSONArray(key))
+            assertTrue(key, isPhotoChatLayout(panels))
+            val feed = photoChatFeed(panels)
+            assertEquals(key, "ARRIVAL", feed.last().type)
+            if (feed.none { it.type == "MESSAGE" }) chatless += key
+            if (feed.none { it.type == "PHOTO" }) photoless += key
+        }
+        assertEquals(setOf("sera-1", "haeun-1", "somin-1", "jian-1", "gyuri-1", "harin-1"), chatless.toSet())
+        assertEquals(setOf("gyuri-1", "gyuri-2", "gyuri-3", "harin-1", "harin-2", "harin-3"), photoless.toSet())
+    }
 }

@@ -360,10 +360,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             DokiTheme {
                 val preview = if (BuildConfig.DEBUG) intent.getStringExtra("qa_success_preview") else null
-                // 사진 채팅 인트로 미리보기(디버그 전용): --es qa_stage_intro seoyeon-2|haeun-2|sera-2 [--ez qa_stage_intro_locked true]
+                // 사진 채팅 인트로 미리보기(디버그 전용): --es qa_stage_intro <stage-photo-chat-all.json 의 키, 예: gyuri-1>
+                //   [--ez qa_stage_intro_locked true] [--ez qa_stage_intro_autoplay true] [--es qa_stage_intro_photo <무대 사진 URL>]
                 val storyPreview = if (BuildConfig.DEBUG) intent.getStringExtra("qa_stage_intro") else null
                 if (preview in setOf("success", "clear", "unlock", "final")) DebugSuccessVisualPreview(preview!!)
-                else if (storyPreview != null) DebugStageIntroPreview(storyPreview, intent.getBooleanExtra("qa_stage_intro_locked", false))
+                else if (storyPreview != null) DebugStageIntroPreview(storyPreview, intent.getBooleanExtra("qa_stage_intro_locked", false),
+                    intent.getBooleanExtra("qa_stage_intro_autoplay", false), intent.getStringExtra("qa_stage_intro_photo"))
                 else DokiApp()
             }
         }
@@ -6946,6 +6948,9 @@ private fun StageStorySheet(
     previousName: String?,
     onDismiss: () -> Unit,
     onStart: () -> Unit,
+    /** 디버그 미리보기 전용: 표지·배너·첫 선택지를 자동으로 넘기고 확인 지점을 로그로 남긴다. */
+    qaAutoplay: Boolean = false,
+    onQaMarker: ((String) -> Unit)? = null,
 ) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     val storyView = LocalView.current
@@ -6999,6 +7004,7 @@ private fun StageStorySheet(
         }
     }
     BackHandler(onBack = ::backFromStory)
+    if (qaAutoplay && photoChat) LaunchedEffect(Unit) { delay(2500); onQaMarker?.invoke("cover"); delay(3000); phase = "photo" }
     if (photoChat && currentPhase == "photo") {
         PhotoChatStory(
             panels = panels, characterName = character.name, avatarUrl = character.imageUrl,
@@ -7009,6 +7015,7 @@ private fun StageStorySheet(
                 else -> t("아직 잠긴 이야기예요", "Story locked")
             },
             onStart = ::startMeeting, onBack = ::backFromStory,
+            autoplay = qaAutoplay, onQaMarker = onQaMarker,
         )
         return
     }
@@ -10673,24 +10680,26 @@ private fun ShortsFeedStatus(loading: Boolean, failed: Boolean, onRetry: () -> U
  * 샘플은 src/debug/assets 에만 있어 릴리스에는 들어가지 않는다(BuildConfig.DEBUG 로도 막는다).
  */
 @Composable
-private fun DebugStageIntroPreview(sample: String, locked: Boolean) {
+private fun DebugStageIntroPreview(sample: String, locked: Boolean, autoplay: Boolean, stagePhoto: String?) {
     val context = LocalContext.current
     val panels = remember(sample) {
         runCatching {
-            val json = org.json.JSONObject(context.assets.open("stage-photo-chat-samples.json").bufferedReader().use { it.readText() })
+            val json = org.json.JSONObject(context.assets.open("stage-photo-chat-all.json").bufferedReader().use { it.readText() })
             com.dokilabs.android.network.parseStageIntroPanels(json.optJSONArray(sample))
         }.getOrDefault(emptyList())
     }
-    val name = mapOf("seoyeon-2" to "이서연", "haeun-2" to "이하은", "sera-2" to "박세라")[sample] ?: "Preview"
+    val name = mapOf("seoyeon" to "이서연", "haeun" to "이하은", "sera" to "박세라", "somin" to "한소민", "jian" to "서지안", "gyuri" to "규리", "harin" to "하린")[sample.substringBefore('-')] ?: "Preview"
     val character = DokiCharacter(id = "debug", name = name, handle = "debug", description = "", followers = "0", posts = 0, online = true, hue = 0f,
         imageUrl = panels.lastOrNull { it.type == "PHOTO" }?.image)
-    val stage = CallStage(index = 2, title = "Stage 2", subtitle = "", locked = locked, previousName = if (locked) "Stage 1" else null)
+    val stage = CallStage(index = sample.substringAfter('-').toIntOrNull() ?: 1, title = "Stage", subtitle = "", locked = locked, previousName = if (locked) "Stage 1" else null)
     var opened by remember { mutableIntStateOf(0) }
     key(opened) {
-        StageStorySheet(character, stage, DokiRepository.StageArtwork(photoUrl = null, introPanels = panels,
+        StageStorySheet(character, stage, DokiRepository.StageArtwork(photoUrl = stagePhoto, introPanels = panels,
             // 서연 2 는 실제 단계 영상으로 표지 배경 영상을 확인한다.
             previewUrl = if (sample == "seoyeon-2") "https://cdn.dev.dokilabs.com/api-svc/characters/2/profile/9fb8d1576b6e4ec1875ecf90794c564e/original.mp4" else null), stage.previousName,
             onDismiss = { opened += 1 },
-            onStart = { android.widget.Toast.makeText(context, "onStart (debug)", android.widget.Toast.LENGTH_SHORT).show(); opened += 1 })
+            onStart = { android.widget.Toast.makeText(context, "onStart (debug)", android.widget.Toast.LENGTH_SHORT).show(); opened += 1 },
+            qaAutoplay = autoplay && opened == 0,
+            onQaMarker = { android.util.Log.i("PhotoChatQA", "marker=$it stage=$sample") })
     }
 }

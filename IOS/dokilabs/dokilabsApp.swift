@@ -98,6 +98,8 @@ private struct AppRootView: View {
                 DebugStageUnlockConceptsScreen()
             } else if debugScreen == "relationship-stage" {
                 DebugRelationshipStageScreen()
+            } else if debugScreen == "photo-chat" {
+                DebugPhotoChatScreen(key: PhotoChatSamples.launchKey)
             } else if let screen = debugScreen, screen.hasPrefix("photo-chat-cover-") {
                 DebugPhotoChatCoverScreen(key: String(screen.dropFirst("photo-chat-cover-".count)))
             } else if let screen = debugScreen, screen.hasPrefix("photo-chat-") {

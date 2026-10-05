@@ -36,18 +36,23 @@ struct PhotoChatStoryView: View {
         let feed = StageIntroFlow.known(StageIntroFlow.feed(sorted))
         let photos = feed.filter { $0.type == "PHOTO" }.compactMap(\.imageURL)
         self.avatar = avatar ?? photos.last ?? fallbackPhoto
+        // 장면에 들어갈 사진: 마지막 PHOTO → 무대 사진 → 프로필 사진. 셋 다 없으면 어두운 배경.
+        let scenePhoto = photos.last ?? fallbackPhoto ?? avatar
         var urls = photos
-        if let fallbackPhoto, !urls.contains(fallbackPhoto) { urls.append(fallbackPhoto) }
+        if let scenePhoto, !urls.contains(scenePhoto) { urls.append(scenePhoto) }
         self.prefetch = urls
         _runner = State(initialValue: PhotoChatRunner(
             prologue: prologue, feed: feed, chipTime: presentation.time, endingLine: presentation.endingLine,
-            timing: PhotoChatTiming(presentation.timing), fallbackPhoto: photos.last ?? fallbackPhoto))
+            timing: PhotoChatTiming(presentation.timing), fallbackPhoto: scenePhoto))
     }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if runner.mode == .scene { SceneBackdrop(runner: runner) }
+            if runner.mode == .scene {
+                if runner.sceneURL == nil { DarkBackdrop().transition(.opacity) }
+                SceneBackdrop(runner: runner)
+            }
             switch runner.mode {
             case .prologue: PrologueLayer(runner: runner, characterName: characterName, avatar: avatar, canStart: canStart,
                                           started: started, onSkip: onStart, onBack: onBack)
@@ -59,6 +64,16 @@ struct PhotoChatStoryView: View {
                                     onStart: onStart, onBack: onBack)
             }
             ExpandingPhoto(runner: runner)
+            // 채팅방 밖(어두운 화면·장면)의 답장 시트. 채팅방 안 시트는 ChatLayer 가 아래 칸에 그린다.
+            if runner.mode != .chat, let choices = runner.choices {
+                VStack(spacing: 0) {
+                    Spacer()
+                    ReplySheet(runner: runner, choices: choices, name: characterName, avatar: avatar, title: runner.choiceTitle)
+                        .environment(\.colorScheme, .light)
+                }
+                .transition(.move(edge: .bottom))
+                .zIndex(2)
+            }
         }
         // 흰 채팅방에서는 상태 막대 글자가 어둡게 보여야 한다.
         .preferredColorScheme(runner.mode == .chat ? .light : .dark)
@@ -140,6 +155,8 @@ final class PhotoChatRunner {
     private(set) var items: [PhotoChatItem] = []
     private(set) var typingDots = false
     private(set) var choices: [StageIntroChoice]?
+    /// 채팅 없는 편의 답장 시트 머리말(패널 text). nil 이면 "{이름}에게 보낼 말".
+    private(set) var choiceTitle: String?
     private(set) var chosen: Int?
     private(set) var expandingURL: URL?
     private(set) var expanded = false
@@ -161,6 +178,8 @@ final class PhotoChatRunner {
     @ObservationIgnored private var nextID = 0
     @ObservationIgnored private var done = false
     @ObservationIgnored private var clock: (hour: Int, minute: Int)?
+    /// 본편에 MESSAGE 가 있는가. 없으면(서로 연락처를 모르는 첫 만남) 배너·채팅방 없이 어두운 화면에 머문다.
+    private var hasChat: Bool { feed.contains { $0.type == "MESSAGE" } }
     /// 채팅 속 속마음 말풍선이 머무는 시간. 승인 시안 값(서버 timing 키 없음).
     private let thinkHold = 2200
 
@@ -214,48 +233,41 @@ final class PhotoChatRunner {
 
     private func timeline() async throws {
         try await pause(400)
-        for (i, line) in prologue.enumerated() {
-            try await type(line, speed: timing.char, pop: true) { prologueText = $0 }
-            if try await tapWait(timing.prologueHold) { instant = true; skip = false }
-            guard i < prologue.count - 1 else { break }
-            if instant || reduceMotion {
-                prologueText = ""
-            } else {
-                var chars = Array(prologueText)
-                while !chars.isEmpty {
-                    if skip { skip = false; instant = true; break }
-                    chars.removeLast()
-                    prologueText = String(chars)
-                    try await pause(14)
-                }
-                prologueText = ""
-                if !instant { try await pause(300) }
-            }
-        }
+        for line in prologue { try await darkLine(line) }
 
-        if let first = feed.first(where: { $0.type == "MESSAGE" })?.text, !first.isEmpty {
+        if hasChat, let first = feed.first(where: { $0.type == "MESSAGE" })?.text, !first.isEmpty {
             try await pause(300)
             bannerTapped = false
             withAnimation(motion(.timingCurve(0.22, 1, 0.36, 1, duration: 0.9))) { banner = first }
             while !bannerTapped { try await pause(30) }
         }
-        withAnimation(motion(.easeInOut(duration: 0.35))) { mode = .chat; banner = nil }
-        try await pause(500)
-        if !chipTime.isEmpty { push(.time, chipTime); try await pause(300) }
+        if hasChat {
+            withAnimation(motion(.easeInOut(duration: 0.35))) { mode = .chat; banner = nil }
+            try await pause(500)
+            if !chipTime.isEmpty { push(.time, chipTime); try await pause(300) }
+        }
 
         for panel in feed {
             switch panel.type {
             case "MESSAGE":
                 guard let text = panel.text, !text.isEmpty else { continue }
-                if mode == .chat { try await her(text) } else { try await caption(text, quoted: true) }
+                if mode == .chat { try await her(text) }
+                else if mode == .prologue { try await darkLine("“\(text)”") }
+                else { try await caption(text, quoted: true) }
             case "MONOLOGUE", "TRANSITION":
                 guard let text = panel.text, !text.isEmpty else { continue }
-                if mode == .chat { push(.think, text); try await pause(thinkHold) } else { try await caption(text) }
+                if mode == .chat { push(.think, text); try await pause(thinkHold) }
+                else if mode == .prologue { try await darkLine(text) }
+                else { try await caption(text) }
             case "CHOICE":
                 guard let options = panel.choices, options.count >= 2 else { continue }
-                let answer = try await pick(options)
+                let answer = try await pick(options, title: hasChat ? nil : panel.text)
                 let inner = answer.responseType == "MONOLOGUE"
-                if mode == .chat {
+                if mode == .prologue {
+                    // 채팅 없는 편: 고른 문장과 반응을 가운데 글로 차례로 쓴다.
+                    try await darkLine(answer.text)
+                    try await darkLine(inner ? answer.response : "“\(answer.response)”")
+                } else if mode == .chat {
                     push(.me, answer.text, time: nextTime())
                     try await pause(500)
                     if inner { push(.think, answer.response); try await pause(thinkHold) } else { try await her(answer.response) }
@@ -264,7 +276,9 @@ final class PhotoChatRunner {
                 }
             case "PHOTO":
                 guard let url = panel.imageURL else { continue }
-                if mode == .chat { try await sendPhoto(url) } else { try await crossfade(to: url) }
+                if mode == .chat { try await sendPhoto(url) }
+                else if mode == .prologue { try await revealFromDark(url) }
+                else { try await crossfade(to: url) }
             case "ARRIVAL":
                 try await ending(arrival: panel.text)
                 return
@@ -282,9 +296,10 @@ final class PhotoChatRunner {
         try await pause(timing.messageGap)
     }
 
-    private func pick(_ options: [StageIntroChoice]) async throws -> StageIntroChoice {
+    private func pick(_ options: [StageIntroChoice], title: String? = nil) async throws -> StageIntroChoice {
         picked = nil
         chosen = nil
+        choiceTitle = title
         withAnimation(motion(.timingCurve(0.22, 1, 0.36, 1, duration: 0.45))) { choices = options }
         while picked == nil { try await pause(30) }
         let index = picked ?? 0
@@ -293,6 +308,40 @@ final class PhotoChatRunner {
         withAnimation(motion(.easeInOut(duration: 0.3))) { choices = nil }
         picked = nil
         return options[index]
+    }
+
+    /// 어두운 화면 가운데 글 한 문장. 앞 문장이 있으면 뒤에서부터 지우고 쓴다(프롤로그와 같다).
+    private func darkLine(_ text: String) async throws {
+        guard !text.isEmpty else { return }
+        try await clearDark()
+        try await type(text, speed: timing.char, pop: true) { prologueText = $0 }
+        if try await tapWait(timing.prologueHold) { instant = true; skip = false }
+    }
+
+    private func clearDark() async throws {
+        guard !prologueText.isEmpty else { return }
+        if instant || reduceMotion { prologueText = ""; return }
+        var chars = Array(prologueText)
+        while !chars.isEmpty {
+            if skip { skip = false; instant = true; break }
+            chars.removeLast()
+            prologueText = String(chars)
+            try await pause(14)
+        }
+        prologueText = ""
+        if !instant { try await pause(300) }
+    }
+
+    /// 채팅 없는 편의 첫 사진: 사진 메시지·펼치기 없이 어두운 화면에서 사진으로 밝아진다.
+    private func revealFromDark(_ url: URL) async throws {
+        try await clearDark()
+        instant = false
+        try await waitImage(url, upTo: 10_000)
+        withAnimation(motion(.easeInOut(duration: Double(timing.crossfade) / 1000))) {
+            mode = .scene; sceneURL = url
+        }
+        try await pause(timing.crossfade)
+        try await pause(400)
     }
 
     /// 입력 중 → 흐린 사진 메시지(로딩) → 선명 → 말풍선 자리에서 화면 가득 펼침 → 장면 모드.
@@ -357,6 +406,7 @@ final class PhotoChatRunner {
 
     private func ending(arrival: String?) async throws {
         withAnimation(motion(.easeInOut(duration: 0.3))) { choices = nil }
+        if mode == .prologue { try await clearDark(); instant = false }
         if mode != .scene {
             // 사진이 하나도 없던 스테이지 — 마지막 사진(없으면 무대 사진)으로 장면에 들어간다.
             try await waitImage(fallbackPhoto, upTo: 6000)
@@ -377,6 +427,9 @@ final class PhotoChatRunner {
         }
         if let line = endingLine?.trimmingCharacters(in: .whitespacesAndNewlines), !line.isEmpty {
             try await caption(line, quoted: true, large: true, speed: 60, hold: 500)
+        } else if let arrival = arrival?.trimmingCharacters(in: .whitespacesAndNewlines), !arrival.isEmpty {
+            // ending_line 이 없는 편(하린 1~3): 버튼만 덩그러니 남지 않게 도착 문장을 첫마디 자리에 다시 쓴다(따옴표 없이). WEB 과 같다.
+            try await caption(arrival, large: true, speed: 60, hold: 500)
         }
         withAnimation(motion(.timingCurve(0.22, 1, 0.36, 1, duration: 0.6))) { showAccept = true }
     }
@@ -508,6 +561,18 @@ private struct Avatar: View {
     }
 }
 
+/// 프롤로그·채팅 없는 편·사진 없는 장면의 어두운 바탕(아래쪽에 자주빛 번짐).
+private struct DarkBackdrop: View {
+    var body: some View {
+        EllipticalGradient(stops: [
+            .init(color: Color(red: 0.227, green: 0.102, blue: 0.165), location: 0),     // #3a1a2a
+            .init(color: Color(red: 0.078, green: 0.082, blue: 0.102), location: 0.55),  // #14151a
+            .init(color: Color(red: 0.059, green: 0.067, blue: 0.082), location: 1),     // #0f1115
+        ], center: UnitPoint(x: 0.5, y: 1.1), startRadiusFraction: 0, endRadiusFraction: 0.85)
+        .ignoresSafeArea()
+    }
+}
+
 // MARK: - 1. 프롤로그
 
 private struct PrologueLayer: View {
@@ -524,12 +589,7 @@ private struct PrologueLayer: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            EllipticalGradient(stops: [
-                .init(color: Color(red: 0.227, green: 0.102, blue: 0.165), location: 0),     // #3a1a2a
-                .init(color: Color(red: 0.078, green: 0.082, blue: 0.102), location: 0.55),  // #14151a
-                .init(color: Color(red: 0.059, green: 0.067, blue: 0.082), location: 1),     // #0f1115
-            ], center: UnitPoint(x: 0.5, y: 1.1), startRadiusFraction: 0, endRadiusFraction: 0.85)
-            .ignoresSafeArea()
+            DarkBackdrop()
 
             Text(runner.prologueText)
                 .font(.app(18.5, weight: .semibold))
@@ -693,7 +753,7 @@ private struct ChatLayer: View {
 
     @ViewBuilder private var bottom: some View {
         if let choices = runner.choices {
-            ReplySheet(runner: runner, choices: choices, name: characterName, avatar: avatar)
+            ReplySheet(runner: runner, choices: choices, name: characterName, avatar: avatar, title: runner.choiceTitle)
                 .transition(.move(edge: .bottom))
         } else {
             Text("메시지 입력").font(.app(11.5)).foregroundStyle(Color(red: 0.627, green: 0.655, blue: 0.690))
@@ -830,6 +890,8 @@ private struct ReplySheet: View {
     let choices: [StageIntroChoice]
     let name: String
     let avatar: URL?
+    /// 채팅 없는 편: 패널 text 를 머리말로 쓴다(그녀에게 보내는 답장이 아니라 이름을 쓰지 않는다).
+    var title: String? = nil
     @State private var shown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -837,10 +899,15 @@ private struct ReplySheet: View {
         VStack(spacing: 8) {
             Capsule().fill(Color(red: 0.875, green: 0.890, blue: 0.910)).frame(width: 36, height: 4).padding(.bottom, 2)
             HStack(spacing: 8) {
-                Avatar(url: avatar, size: 24)
-                Text("\(name)에게 보낼 말").font(.app(13, weight: .bold))
+                if let title {
+                    Text(verbatim: title).font(.app(13, weight: .bold))
+                } else {
+                    Avatar(url: avatar, size: 24)
+                    Text("\(name)에게 보낼 말").font(.app(13, weight: .bold))
+                }
                 Spacer()
             }
+            .foregroundStyle(PC.ink)
             .padding(.horizontal, 2)
             ForEach(Array(choices.enumerated()), id: \.offset) { index, choice in
                 Button { runner.choose(index) } label: { EmptyView() }

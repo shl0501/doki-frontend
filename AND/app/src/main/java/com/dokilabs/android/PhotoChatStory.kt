@@ -183,6 +183,8 @@ private class PhotoChatUi {
     var typing by mutableStateOf(false)
     var sheet by mutableStateOf<DokiRepository.StageIntroPanel?>(null)
     var chosen by mutableStateOf<Int?>(null)
+    /** 답장 시트 머리말. null 이면 "{name}에게 보낼 말"(그녀 프로필과 함께). */
+    var sheetTitle by mutableStateOf<String?>(null)
     var sceneImage by mutableStateOf<String?>(null)
     var sceneFadeMs by mutableIntStateOf(0)
     var caption by mutableStateOf("")
@@ -222,6 +224,10 @@ internal fun PhotoChatStory(
     lockedNotice: String?,
     onStart: () -> Unit,
     onBack: () -> Unit,
+    /** 디버그 자동 재생: 배너와 첫 선택지를 대신 누른다. 운영 경로에서는 false. */
+    autoplay: Boolean = false,
+    /** 디버그 확인용 지점 알림(prologue·chat·dark·scene·ending). 운영 경로에서는 null. */
+    onQaMarker: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val presentation = remember(panels) { panels.firstNotNullOfOrNull { it.presentation } }
@@ -252,9 +258,17 @@ internal fun PhotoChatStory(
             ui, gate, timing, reduced, prologue, feed,
             time = presentation?.time.orEmpty(),
             endingLine = presentation?.endingLine,
-            fallbackPhoto = photos.lastOrNull() ?: stagePhoto,
+            // 사진이 없는 편: 무대 사진 → 프로필 사진 → (없으면) 어두운 배경
+            fallbackPhoto = photos.lastOrNull() ?: stagePhoto ?: avatarUrl,
+            // 디버그 자동 재생: 확인 지점에서 잠깐 멈춰 화면을 찍을 시간을 준다. 운영 경로는 onQaMarker 가 null 이라 그냥 지나간다.
+            mark = { marker -> onQaMarker?.let { it(marker); if (autoplay) delay(2500) } },
             awaitImage = { url -> withTimeoutOrNull(4000) { context.imageLoader.execute(ImageRequest.Builder(context).data(url).build()) } },
         )
+    }
+
+    if (autoplay) {
+        LaunchedEffect(ui.banner) { if (ui.banner != null) { delay(1500); ui.bannerTap?.complete(Unit) } }
+        LaunchedEffect(ui.sheet) { if (ui.sheet != null) { delay(4000); ui.choiceTap?.complete(0) } }
     }
 
     Box(
@@ -300,8 +314,11 @@ private suspend fun runTimeline(
     time: String,
     endingLine: String?,
     fallbackPhoto: String?,
+    mark: suspend (String) -> Unit,
     awaitImage: suspend (String) -> Unit,
 ) {
+    // 채팅 없는 편(본편에 MESSAGE 가 없다): 배너·흰 채팅방 없이 어두운 화면에서 이어 간다.
+    val chatless = feed.none { it.type == "MESSAGE" && !it.text.isNullOrBlank() }
     // 말풍선 옆 작은 시간: "오후 2:47" → "2:47"
     val bubbleTime = time.substringAfterLast(' ').takeIf { it.isNotBlank() }.orEmpty()
 
@@ -342,65 +359,98 @@ private suspend fun runTimeline(
         ui.typing = false; ui.sheet = null
         ui.mode = Mode.Scene; ui.items.clear()
     }
+    var sheetMarked = false
     suspend fun pick(panel: DokiRepository.StageIntroPanel): DokiRepository.StageIntroChoice {
         val answer = CompletableDeferred<Int>()
-        ui.chosen = null; ui.choiceTap = answer; ui.sheet = panel
+        ui.chosen = null; ui.choiceTap = answer
+        // 채팅 없는 편의 선택은 그녀에게 보내는 답장이 아니다 — 머리말은 패널 글 그대로.
+        ui.sheetTitle = if (chatless) panel.text?.takeIf { it.isNotBlank() } else null
+        ui.sheet = panel
+        if (!sheetMarked) { sheetMarked = true; delay(700); mark("sheet") }
         val index = answer.await()
         ui.chosen = index; delay(timing.choiceConfirmMs)
         ui.sheet = null; ui.choiceTap = null
         return panel.choices[index]
     }
 
+    /** 어두운 화면 가운데 글: 앞 글을 뒤에서부터 지우고 한 글자씩 쓴 뒤 머문다(누르면 바로). */
+    suspend fun eraseCentered() {
+        if (ui.prologueText.isEmpty()) return
+        if (gate.instant || reduced) { ui.prologueText = ""; return }
+        val full = ui.prologueText
+        var end = full.length
+        while (end > 0) {
+            if (gate.skip) { gate.skip = false; gate.instant = true; break }
+            end = full.offsetByCodePoints(end, -1)
+            ui.prologueText = full.substring(0, end); delay(14)
+        }
+        ui.prologueText = ""
+        if (!gate.instant) delay(300)
+    }
+    suspend fun sayCentered(text: String, onTyped: suspend () -> Unit = {}) {
+        eraseCentered()
+        typeInto(text, timing.charMs) { ui.prologueText = it }
+        onTyped()
+        if (tapWait(timing.prologueHoldMs)) { gate.instant = true; gate.skip = false }
+    }
+    /** 어두운 화면에서 사진(또는 어두운 배경)으로 천천히 밝아지며 장면 모드로. */
+    suspend fun fadeIntoScene(url: String?) {
+        gate.instant = false
+        eraseCentered()
+        url?.let { awaitImage(it) }
+        enterScene(null, 0)
+        delay(60)
+        ui.sceneFadeMs = if (reduced) 0 else timing.crossfadeMs.toInt(); ui.sceneImage = url
+        delay(if (url == null || reduced) 300 else timing.crossfadeMs)
+    }
+
     // ── 1. 프롤로그 ──
     ui.mode = Mode.Prologue
     delay(400)
     prologue.forEachIndexed { index, panel ->
-        typeInto(panel.text.orEmpty(), timing.charMs) { ui.prologueText = it }
-        if (tapWait(timing.prologueHoldMs)) { gate.instant = true; gate.skip = false }
-        if (index < prologue.lastIndex) {
-            if (gate.instant || reduced) ui.prologueText = ""
-            else {
-                val full = ui.prologueText
-                var end = full.length
-                while (end > 0) {
-                    if (gate.skip) { gate.skip = false; gate.instant = true; break }
-                    end = full.offsetByCodePoints(end, -1)
-                    ui.prologueText = full.substring(0, end); delay(14)
-                }
-                ui.prologueText = ""
-                if (!gate.instant) delay(300)
-            }
-        }
+        sayCentered(panel.text.orEmpty()) { if (index == 0) mark("prologue") }
     }
-    gate.instant = false
-    val firstMessage = feed.firstOrNull { it.type == "MESSAGE" && !it.text.isNullOrBlank() }
-    if (firstMessage != null) {
+    if (!chatless) {
+        gate.instant = false
+        val firstMessage = feed.first { it.type == "MESSAGE" && !it.text.isNullOrBlank() }
         delay(300)
         val tapped = CompletableDeferred<Unit>()
         ui.bannerTap = tapped; ui.banner = firstMessage.text
         tapped.await()                      // 배너를 눌러야 채팅으로 간다
         ui.bannerTap = null
+
+        // ── 2. 채팅 ──
+        ui.banner = null; ui.mode = Mode.Chat
+        delay(500)
+        if (time.isNotBlank()) push(SysItem(ui.id(), time), 300)
     }
 
-    // ── 2. 채팅 ──
-    ui.banner = null; ui.mode = Mode.Chat
-    delay(500)
-    if (time.isNotBlank()) push(SysItem(ui.id(), time), 300)
-
     var finished = false
+    var sceneMarked = false
+    suspend fun markScene() { if (!sceneMarked) { sceneMarked = true; mark("scene") } }
+    var chatMarked = false
+    suspend fun markChat(kind: String) { if (!chatMarked) { chatMarked = true; mark(kind) } }
     suspend fun finish(arrival: DokiRepository.StageIntroPanel?) {
-        if (ui.mode != Mode.Scene) { enterScene(fallbackPhoto, 600); delay(600) }
+        when (ui.mode) {
+            Mode.Prologue -> fadeIntoScene(fallbackPhoto)
+            Mode.Chat -> { enterScene(fallbackPhoto, 600); delay(600) }
+            Mode.Scene -> Unit
+        }
         arrival?.text?.takeIf { it.isNotBlank() }?.let {
-            showCaption(it, timing.subCharMs); delay(1100)
+            showCaption(it, timing.subCharMs); markScene(); delay(1100)
             ui.captionOut = true; delay(700)
         }
         ui.caption = ""; ui.captionOut = false; delay(250)
         ui.ending = true
-        endingLine?.takeIf { it.isNotBlank() }?.let {
-            showCaption(it, 60, quoted = true, big = true); delay(500)
+        // 첫마디가 없는 편은 도착 문장을 같은 자리·같은 크기로 다시 쓴다(따옴표 없이) — 버튼만 덩그러니 남지 않게. 웹·iOS 와 같다.
+        val line = endingLine?.takeIf { it.isNotBlank() }
+        val lineText = line ?: arrival?.text?.takeIf { it.isNotBlank() }
+        lineText?.let {
+            showCaption(it, 60, quoted = line != null, big = true); delay(500)
         }
         ui.showAccept = true
         finished = true
+        delay(900); mark("ending")
     }
 
     for (panel in feed) {
@@ -409,12 +459,14 @@ private suspend fun runTimeline(
         when (panel.type) {
             "ARRIVAL" -> finish(panel)
             "MESSAGE" -> if (text.isNotBlank()) {
-                if (ui.mode == Mode.Chat) herMessage(text)
+                if (ui.mode == Mode.Chat) { herMessage(text); if (ui.items.count { it is HerItem } >= 2) markChat("chat") }
+                else if (ui.mode == Mode.Prologue) { sayCentered("\u201C$text\u201D") }
                 else { showCaption(text, timing.subCharMs, quoted = true); delay(timing.subHoldMs) }
             }
             "MONOLOGUE", "TRANSITION" -> if (text.isNotBlank()) {
                 if (ui.mode == Mode.Chat) push(ThinkItem(ui.id(), text), 2200)
-                else { showCaption(text, timing.subCharMs); delay(timing.subHoldMs) }
+                else if (ui.mode == Mode.Prologue) { sayCentered(text) { markChat("dark") } }
+                else { showCaption(text, timing.subCharMs); markScene(); delay(timing.subHoldMs) }
             }
             "CHOICE" -> {
                 val choice = pick(panel)
@@ -422,6 +474,10 @@ private suspend fun runTimeline(
                     push(MeItem(ui.id(), choice.text, bubbleTime), 500)
                     if (choice.responseType == "MONOLOGUE") push(ThinkItem(ui.id(), choice.response), 2200)
                     else herMessage(choice.response)
+                } else if (ui.mode == Mode.Prologue) {
+                    // 어두운 화면: 고른 문장 → 반응을 가운데 글로 차례로
+                    sayCentered(choice.text)
+                    sayCentered(if (choice.responseType == "MONOLOGUE") choice.response else "\u201C${choice.response}\u201D")
                 } else {
                     showCaption(choice.response, timing.subCharMs, quoted = choice.responseType != "MONOLOGUE")
                     delay(timing.subHoldMs)
@@ -429,7 +485,10 @@ private suspend fun runTimeline(
             }
             "PHOTO" -> {
                 val url = panel.image ?: continue
-                if (ui.mode == Mode.Chat) {
+                if (ui.mode == Mode.Prologue) {
+                    // 채팅 없는 편의 첫 사진: 사진 메시지·펼치기 없이 어두운 화면에서 밝아진다.
+                    fadeIntoScene(url)
+                } else if (ui.mode == Mode.Chat) {
                     // 그녀가 사진을 보낸다: 입력 중 → 로딩 → 선명 → 화면 가득
                     val last = when (val item = ui.items.lastOrNull()) {
                         is HerItem -> item.text; is MeItem -> item.text; is ThinkItem -> item.text; else -> ""
@@ -470,16 +529,7 @@ private suspend fun runTimeline(
 
 @Composable
 private fun PrologueLayer(ui: PhotoChatUi, name: String, avatar: String?, canStart: Boolean, reduced: Boolean, onStart: () -> Unit) {
-    Box(
-        Modifier.fillMaxSize().drawBehind {
-            // radial-gradient(120% 70% at 50% 110%, #3a1a2a, #14151a 55%, #0f1115)
-            drawRect(Color(0xFF0F1115))
-            drawRect(Brush.radialGradient(
-                0f to Color(0xFF3A1A2A), 0.55f to Color(0xFF14151A), 1f to Color(0xFF0F1115),
-                center = Offset(size.width / 2, size.height * 1.1f), radius = size.height * 0.7f,
-            ))
-        },
-    ) {
+    Box(Modifier.fillMaxSize().darkStage()) {
         if (canStart) Text(
             LocaleStore.text("건너뛰기", "Skip"), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp,
             modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(14.dp)
@@ -503,7 +553,18 @@ private fun PrologueLayer(ui: PhotoChatUi, name: String, avatar: String?, canSta
                 },
         )
         ui.banner?.let { NotificationBanner(it, name, avatar, reduced) { ui.bannerTap?.complete(Unit) } }
+        // 채팅 없는 편의 선택: 같은 답장 시트를 어두운 화면 위에.
+        ReplySheetHost(ui, name, avatar, reduced, Modifier.align(Alignment.BottomCenter))
     }
+}
+
+/** 프롤로그 배경: radial-gradient(120% 70% at 50% 110%, #3a1a2a, #14151a 55%, #0f1115). 사진 없는 장면도 이 위에. */
+private fun Modifier.darkStage(): Modifier = drawBehind {
+    drawRect(Color(0xFF0F1115))
+    drawRect(Brush.radialGradient(
+        0f to Color(0xFF3A1A2A), 0.55f to Color(0xFF14151A), 1f to Color(0xFF0F1115),
+        center = Offset(size.width / 2, size.height * 1.1f), radius = size.height * 0.7f,
+    ))
 }
 
 @Composable
@@ -692,9 +753,13 @@ private fun ReplySheet(panel: DokiRepository.StageIntroPanel, ui: PhotoChatUi, n
     ) {
         Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 2.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFDFE3E8)))
         Row(Modifier.padding(2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(avatar, 24.dp)
-            Spacer(Modifier.width(8.dp))
-            Text(chrome("storyIntro.replyTo", "{name}에게 보낼 말", "Reply to {name}").replace("{name}", name), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            val title = ui.sheetTitle
+            if (title != null) Text(title, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            else {
+                Avatar(avatar, 24.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(chrome("storyIntro.replyTo", "{name}에게 보낼 말", "Reply to {name}").replace("{name}", name), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
         }
         panel.choices.forEachIndexed { index, choice ->
             Rise(reduced, delayMs = 120 + index * 90) {
@@ -730,7 +795,7 @@ private fun ReplySheet(panel: DokiRepository.StageIntroPanel, ui: PhotoChatUi, n
 private fun SceneLayer(ui: PhotoChatUi, name: String, avatar: String?, canStart: Boolean, lockedNotice: String?, reduced: Boolean, onStart: () -> Unit) {
     var rootSize by remember { mutableStateOf(Size.Zero) }
     var rootPos by remember { mutableStateOf(Offset.Zero) }
-    Box(Modifier.fillMaxSize().background(Color.Black).onGloballyPositioned { rootSize = Size(it.size.width.toFloat(), it.size.height.toFloat()); rootPos = it.positionInWindow() }) {
+    Box(Modifier.fillMaxSize().darkStage().onGloballyPositioned { rootSize = Size(it.size.width.toFloat(), it.size.height.toFloat()); rootPos = it.positionInWindow() }) {
         // 사진에는 어떤 효과도 얹지 않는다 — 어둡게·흐리게 금지.
         Crossfade(targetState = ui.sceneImage, animationSpec = tween(ui.sceneFadeMs), label = "scene-photo") { url ->
             AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, alignment = SceneAlignment, modifier = Modifier.fillMaxSize())
