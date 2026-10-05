@@ -1,6 +1,8 @@
 package com.dokilabs.android
 
 import com.dokilabs.android.data.CallOutcome
+import com.dokilabs.android.data.CallStage
+import com.dokilabs.android.data.RemoteConfig
 import com.dokilabs.android.data.DokiPost
 import java.time.Instant
 import java.time.LocalDateTime
@@ -78,7 +80,29 @@ internal fun confessionOutcome(ended: CallOutcome?, stage: Int): CallOutcome =
  * 여자친구인가. iOS `RelationshipStage.isGirlfriend` — 관계 단계가 3(마지막)이면 여자친구다.
  * 화면 곳곳이 이 한 줄로 갈리므로(턴 제한·고백·단계 선택) 규칙을 한 곳에 둔다.
  */
-internal fun isGirlfriendStage(stage: Int?): Boolean = (stage ?: 0) >= 3
+internal fun isGirlfriendStage(
+    stage: Int?,
+    girlfriendStage: Int = RemoteConfig.current.girlfriendStage,
+): Boolean = (stage ?: 0) >= girlfriendStage
+
+/**
+ * 통화를 마친 뒤 열릴 다음 관계 단계. 없으면(여자친구가 됐다) null.
+ *
+ * 이름·잠금은 서버 단계 카탈로그([serverStages])가 정본이다. 카탈로그를 못 받았으면
+ * 앱에 박힌 목록([fallbackStages])으로 떨어진다. 특전 단계는 관계 단계가 아니므로
+ * [girlfriendStage] 를 넘는 자리는 다음 단계로 치지 않는다.
+ */
+internal fun nextRelationshipStage(
+    completed: Int,
+    serverStages: List<CallStage>?,
+    fallbackStages: List<CallStage>,
+    girlfriendStage: Int = RemoteConfig.current.girlfriendStage,
+): CallStage? {
+    val next = completed + 1
+    if (next > girlfriendStage) return null
+    return serverStages?.firstOrNull { it.index == next }
+        ?: fallbackStages.firstOrNull { it.index == next }
+}
 
 /**
  * 여자친구 통화에 쓸 단계. iOS `LastCallStage.pick` 과 같은 규칙이다.
@@ -140,8 +164,14 @@ internal fun <T> callsFilterCount(rows: List<T>, filter: CallsFilter, isGirlfrie
  * 도전 중 상대 행에 적는 짧은 상태말. iOS `RelationshipStage.shortLabel` 과 같다 —
  * 아직 첫 미션 전(0·null)이면 "첫 대화 전", 그 뒤로는 관계 단계 이름.
  */
-internal fun relationshipShortLabel(stage: Int?): String {
-    val names = listOf("알아가는 중", "썸타는 중", "여자친구")
+internal fun relationshipShortLabel(stage: Int?, serverLabels: Map<Int, String> = emptyMap()): String {
     val step = stage?.takeIf { it > 0 } ?: return "첫 대화 전"
+    // 서버 단계 이름이 있으면 그것. 마지막 관계 단계를 넘으면 마지막 이름(여자친구)이다.
+    if (serverLabels.isNotEmpty()) {
+        serverLabels[step]?.let { return it }
+        val last = serverLabels.keys.max()
+        if (step > last) return serverLabels.getValue(last)
+    }
+    val names = listOf("알아가는 중", "썸타는 중", "여자친구")
     return names[(step - 1).coerceIn(0, names.size - 1)]
 }

@@ -1,5 +1,7 @@
 package com.dokilabs.android.call
 
+import com.dokilabs.android.data.VoiceGateConfig
+
 /**
  * 말이 시작되고 끝나는 때를 스스로 판정해 **받아쓰기 구간을 여닫는다.** iOS `VoiceGate.swift` 이식.
  *
@@ -20,8 +22,9 @@ package com.dokilabs.android.call
  * 대칭으로 하면 문장 하나가 여러 토막으로 잘린다.
  *
  * 문턱·시간 값은 iOS 와 **같은 숫자**다. 크기 단위도 같은 int16 RMS 라서 그대로 옮겼다.
+ * 서버 설정(`voice.gate`)이 있으면 [config] 로 받아 쓰고, 없는 필드는 아래 상수 그대로다.
  */
-class VoiceGate {
+class VoiceGate(private val config: VoiceGateConfig = VoiceGateConfig.DEFAULT) {
 
     /** 지금 받아쓰기 구간이 열려 있는가. */
     var open = false
@@ -49,7 +52,7 @@ class VoiceGate {
      * 고정 RMS 하나만 쓰면 조용한 방에서는 작은 목소리를 놓치고, 시끄러운 방에서는 잡음을
      * 발화로 오인한다.
      */
-    var noiseFloor = INITIAL_NOISE_FLOOR
+    var noiseFloor = config.initialNoiseFloor
         private set
 
     /** 통화가 열릴 때 부른다. */
@@ -80,7 +83,7 @@ class VoiceGate {
 
         // 발화가 닫혀 있을 때만 소음 바닥을 천천히 따라간다. 말소리 봉우리를
         // 바닥으로 학습하지 않도록 큰 입력은 업데이트에서 제외한다.
-        if (!open && peak > 0 && peak < maxOf(OPEN_LEVEL, noiseFloor * 2.4)) {
+        if (!open && peak > 0 && peak < maxOf(config.openLevel, noiseFloor * 2.4)) {
             noiseFloor = noiseFloor * 0.92 + peak * 0.08
         }
 
@@ -89,7 +92,7 @@ class VoiceGate {
         // **이미 열려 있으면 올리지 않는다** — 끼어들기는 살아 있어야 한다.
         val threshold = when {
             open -> adaptiveClose()
-            characterSpeaking -> maxOf(OPEN_LEVEL_WHILE_CHARACTER_SPEAKS, adaptiveOpen())
+            characterSpeaking -> maxOf(config.openLevelWhileCharacterSpeaks, adaptiveOpen())
             else -> adaptiveOpen()
         }
 
@@ -104,9 +107,9 @@ class VoiceGate {
             return
         }
 
-        if (now - openedAt >= MAX_SPEECH) {
+        if (now - openedAt >= config.maxSpeechSec) {
             close()
-        } else if (peak < threshold && now - lastLoudAt >= SILENCE_TO_CLOSE) {
+        } else if (peak < threshold && now - lastLoudAt >= config.silenceToCloseSec) {
             // 짧은 잡음이었으면 조용히 닫는다. 서버는 빈 자막을 줄 것이고,
             // 빈 자막은 전송되지 않는다 — 소음이 한 턴을 먹지 않는 자리다.
             close()
@@ -114,10 +117,10 @@ class VoiceGate {
     }
 
     /** 방금 닫힌 구간이 전송할 만한 길이였는가. 확정 자막이 왔을 때 호출부가 본다. */
-    fun lastSpeechWasLongEnough(): Boolean = lastLoudAt - openedAt >= MIN_SPEECH
+    fun lastSpeechWasLongEnough(): Boolean = lastLoudAt - openedAt >= config.minSpeechSec
 
-    private fun adaptiveOpen() = minOf(1800.0, maxOf(OPEN_LEVEL, noiseFloor * 2.0))
-    private fun adaptiveClose() = minOf(1400.0, maxOf(OPEN_LEVEL * 0.75, noiseFloor * 1.25))
+    private fun adaptiveOpen() = minOf(1800.0, maxOf(config.openLevel, noiseFloor * 2.0))
+    private fun adaptiveClose() = minOf(1400.0, maxOf(config.openLevel * 0.75, noiseFloor * 1.25))
 
     private fun close() {
         open = false
@@ -126,7 +129,7 @@ class VoiceGate {
 
     companion object {
         // 크기 단위는 int16 RMS 다. 무음 바닥은 100 밑이고 말소리는 2000~8000 언저리라,
-        // 그 사이 넉넉한 곳에 둔다(iOS 와 같은 값).
+        // 그 사이 넉넉한 곳에 둔다(iOS 와 같은 값). [VoiceGateConfig] 의 기본값과 같아야 한다.
 
         /** 조용한 환경에서 문을 여는 최소 크기. 실제 문턱은 주변 소음에 맞춰 올라간다. */
         const val OPEN_LEVEL = 380.0

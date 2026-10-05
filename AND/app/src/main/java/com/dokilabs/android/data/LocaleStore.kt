@@ -42,6 +42,9 @@ object LocaleStore {
         return ContextWrapper(context.createConfigurationContext(config))
     }
 
+    /** 지금 앱 언어의 두 글자 코드("ko"·"en"·"ja"·"hi"). Compose 가 읽으면 언어가 바뀔 때 다시 그린다. */
+    fun language(): String = selectedLanguage.value
+
     fun text(korean: String, english: String): String = when (selectedLanguage.value) {
         "ko" -> korean
         "ja" -> JapaneseTranslations.values[korean] ?: english

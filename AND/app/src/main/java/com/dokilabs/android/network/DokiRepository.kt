@@ -3,6 +3,10 @@ package com.dokilabs.android.network
 import android.util.Log
 import com.dokilabs.android.data.CallActionItem
 import com.dokilabs.android.data.CallActionCategory
+import com.dokilabs.android.data.PaidFields
+import com.dokilabs.android.data.PaidOffer
+import com.dokilabs.android.data.StageLabels
+import com.dokilabs.android.data.purchaseRequestBody
 import com.dokilabs.android.data.CallOutcome
 import com.dokilabs.android.data.ChatMessage
 import com.dokilabs.android.data.CallStage
@@ -273,17 +277,52 @@ class DokiRepository(
             val rows = page.optJSONArray("shorts").orEmpty()
             for (i in 0 until rows.length()) {
                 val row = rows.optJSONObject(i) ?: continue
-                if (row.optInt("id") == item.id) return@withContext ShortItem(
-                    id = item.id, character = row.toCharacter(i), caption = item.caption,
-                    sound = "", likes = row.optInt("like_count"), comments = 0,
-                    videoUrl = row.bestVariantUrl() ?: row.optStringOrNull("video_url"),
-                    thumbnailUrl = row.optStringOrNull("thumbnail_url"), liked = true,
-                    isPhoto = row.optStringOrNull("media_type") == "image",
-                )
+                if (row.optInt("id") == item.id) return@withContext row.toShortItem(i, row.toCharacter(i))
+                    .copy(caption = item.caption, sound = "", comments = 0, liked = true)
             }
             cursor = page.optStringOrNull("next_cursor")
         } while (cursor != null && visited.add(cursor))
         null
+    }
+
+    /**
+     * 숏츠 한 편을 다시 받는다. 산 뒤 원본 주소를 얻는 데 쓴다 — 잠긴 편은 목록에 재생 주소가 없다.
+     * 그 캐릭터의 목록을 넘기며 같은 id 를 찾는다. 없으면 null.
+     */
+    suspend fun refetchShort(item: ShortItem): ShortItem? = withContext(Dispatchers.IO) {
+        runApi("short refetch") {
+            var cursor: String? = null
+            val visited = mutableSetOf<String>()
+            do {
+                val page = JSONObject(client.get(DokiEndpoints.SHORTS,
+                    mapOf("limit" to "50", "character_id" to item.character.id, "cursor" to cursor)))
+                val rows = page.optJSONArray("shorts").orEmpty()
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    if (row.optInt("id") == item.id) return@runApi row.toShortItem(i, item.character)
+                }
+                cursor = page.optStringOrNull("next_cursor")
+            } while (cursor != null && visited.add(cursor))
+            null
+        }
+    }
+
+    /**
+     * 유료 콘텐츠 상품 하나를 크레딧으로 산다(`POST /api/v1/products/{id}/purchase`).
+     *
+     * [idempotencyKey] 는 구매 시트를 열 때마다 새로 만든다 — 같은 시트에서 다시 눌러도 한 번만
+     * 산다. 실패는 `IOException("HTTP 402: …")` 그대로 던진다. 화면이
+     * [com.dokilabs.android.data.purchaseFailureOf] 로 읽는다. 성공하면 남은 잔액(모르면 null).
+     */
+    suspend fun purchaseProduct(offer: PaidOffer, idempotencyKey: String): Int? = withContext(Dispatchers.IO) {
+        ensureGuestSession()
+        val response = client.post(
+            "/api/v1/products/${offer.productId}/purchase",
+            purchaseRequestBody(offer),
+            headers = mapOf("Idempotency-Key" to idempotencyKey),
+        )
+        runCatching { JSONObject(response) }.getOrNull()
+            ?.let { if (it.has("balance") && !it.isNull("balance")) it.optInt("balance") else null }
     }
 
     suspend fun setShortLiked(shortId: Int, liked: Boolean): Boolean = withContext(Dispatchers.IO) {
@@ -742,14 +781,29 @@ class DokiRepository(
         Log.i(TAG, "guest session ready")
     }
 
+    /**
+     * 탐색 캐릭터 전부. 서버 한도(50)로 받고 `next_cursor` 를 따라간다.
+     *
+     * 예전에는 20명을 한 번 받고 끝이어서, 21번째 캐릭터부터는 앱에 영영 나오지 않았다.
+     */
     private fun fetchExplore(): List<DokiCharacter> {
-        val body = client.get(DokiEndpoints.EXPLORE, mapOf("limit" to "20"))
-        val characters = JSONObject(body).optJSONArray("characters").orEmpty()
-        return (0 until characters.length()).mapNotNull { index ->
-            characters.optJSONObject(index)?.toCharacter(index)
-        }.also {
-            Log.i(TAG, "explore loaded count=${it.size}")
-        }
+        val result = mutableListOf<DokiCharacter>()
+        val seenIds = mutableSetOf<String>()
+        val visited = mutableSetOf<String>()
+        var cursor: String? = null
+        var pages = 0
+        do {
+            val page = JSONObject(client.get(DokiEndpoints.EXPLORE, mapOf("limit" to "50", "cursor" to cursor)))
+            val characters = page.optJSONArray("characters").orEmpty()
+            for (index in 0 until characters.length()) {
+                val character = characters.optJSONObject(index)?.toCharacter(result.size) ?: continue
+                if (seenIds.add(character.id)) result += character
+            }
+            cursor = page.optStringOrNull("next_cursor")
+            pages += 1
+        } while (cursor != null && visited.add(cursor) && pages < EXPLORE_MAX_PAGES)
+        Log.i(TAG, "explore loaded count=${result.size} pages=$pages")
+        return result
     }
 
     /**
@@ -903,6 +957,7 @@ class DokiRepository(
             runApi("stage artwork") {
                 val stages = JSONObject(client.get("/api/v1/characters/$characterId"))
                     .optJSONArray("stages") ?: return@runApi emptyMap()
+                recordStageLabels(characterId, stages)
                 buildMap {
                     for (i in 0 until stages.length()) {
                         val row = stages.optJSONObject(i) ?: continue
@@ -1001,6 +1056,7 @@ class DokiRepository(
                     )
                 }.sortedBy { it.index }
                 if (parsed.isEmpty()) return@runApi null
+                recordStageLabels(characterId, rows)
                 var previousRelationshipName: String? = null
                 val stages = parsed.map { row ->
                     val stage = CallStage(
@@ -1044,7 +1100,7 @@ class DokiRepository(
                         description = row.optStringOrNull("description").orEmpty(),
                         videoUrl = url,
                         clipKey = clipKey,
-                        category = CallActionCategory.resolve(
+                        category = CallActionCategory.resolveId(
                             serverValue = row.optStringOrNull("action_category")
                                 ?: row.optStringOrNull("category"),
                             clipKey = clipKey,
@@ -1346,18 +1402,7 @@ class DokiRepository(
             val characterId = row.optInt("character_id", 0).toString()
             val character = characters.firstOrNull { it.id == characterId }
                 ?: row.toCharacter(index)
-            ShortItem(
-                id = row.optInt("id", index),
-                character = character,
-                caption = row.optStringOrNull("caption").orEmpty(),
-                sound = row.optStringOrNull("sound") ?: "dokilabs",
-                likes = row.optInt("like_count", 0),
-                comments = row.optInt("comment_count", 0),
-                thumbnailUrl = row.optStringOrNull("thumbnail_url"),
-                videoUrl = row.bestVariantUrl() ?: row.optStringOrNull("video_url"),
-                liked = row.optBoolean("liked", false),
-                isPhoto = row.optStringOrNull("media_type") == "image",
-            )
+            row.toShortItem(index, character)
         }.also {
             Log.i(TAG, "shorts loaded count=${it.size} hasMore=$shortsHasMore")
         }
@@ -1453,7 +1498,23 @@ class DokiRepository(
     }
 
     private fun fetchCharacterProfile(characterId: String): DokiCharacter {
-        return JSONObject(client.get("/api/v1/characters/$characterId")).toCharacter(0)
+        val body = JSONObject(client.get("/api/v1/characters/$characterId"))
+        body.optJSONArray("stages")?.let { recordStageLabels(characterId, it) }
+        return body.toCharacter(0)
+    }
+
+    /**
+     * 캐릭터 상세의 관계 단계 이름을 [StageLabels] 에 적어 둔다. 통화 탭 상태말·다음 단계 계산이
+     * 앱에 박힌 이름 대신 이것을 쓴다. 특전(bonus) 단계와 이름이 빈 단계는 적지 않는다.
+     */
+    private fun recordStageLabels(characterId: String, rows: JSONArray) {
+        val labels = (0 until rows.length()).mapNotNull { i ->
+            val row = rows.optJSONObject(i) ?: return@mapNotNull null
+            val index = row.optInt("index", 0)
+            if (index <= 0 || row.optString("kind") == "bonus") return@mapNotNull null
+            row.optStringOrNull("label")?.let { index to it }
+        }.toMap()
+        StageLabels.record(characterId, labels)
     }
 
     private fun fetchGallery(characterId: String, characterName: String): List<DokiPost> {
@@ -1489,9 +1550,39 @@ class DokiRepository(
                 isGirlfriendOnly = row.optStringOrNull("visibility") == "girlfriend",
                 createdAt = row.optStringOrNull("created_at"),
                 media = media,
+                paid = row.paidFields(),
+                audienceRating = row.optStringOrNull("audience_rating") ?: "ALL",
             )
         }
     }
+
+    private fun JSONObject.optIntOrNull(name: String): Int? =
+        if (has(name) && !isNull(name)) optInt(name) else null
+
+    /** 서버 유료 필드. 구버전 응답은 키가 없어 무료로 읽힌다. */
+    private fun JSONObject.paidFields(): PaidFields = PaidFields(
+        isPaid = optBoolean("is_paid", false),
+        locked = optBoolean("locked", false),
+        productId = optIntOrNull("product_id"),
+        priceVersion = optIntOrNull("price_version"),
+        unlockCost = optIntOrNull("unlock_cost"),
+    )
+
+    private fun JSONObject.toShortItem(index: Int, character: DokiCharacter): ShortItem = ShortItem(
+        id = optInt("id", index),
+        character = character,
+        caption = optStringOrNull("caption").orEmpty(),
+        sound = optStringOrNull("sound") ?: "dokilabs",
+        likes = optInt("like_count", 0),
+        comments = optInt("comment_count", 0),
+        // 잠긴 편이면 서버가 흐린 사본을 준다. 원본 썸네일로 떨어지지 않는다.
+        thumbnailUrl = optStringOrNull("thumbnail_url"),
+        videoUrl = bestVariantUrl() ?: optStringOrNull("video_url"),
+        liked = optBoolean("liked", false),
+        isPhoto = optStringOrNull("media_type") == "image",
+        paid = paidFields(),
+        audienceRating = optStringOrNull("audience_rating") ?: "ALL",
+    )
 
     private inline fun <T> runApi(label: String, block: () -> T): T? =
         try {
@@ -1600,6 +1691,9 @@ class DokiRepository(
 
         /** 한 턴이 7~12초다. 기본 20초로는 정상 응답이 잘린다(웹 SEND_MESSAGE_TIMEOUT_MS 와 같은 값). */
         const val SEND_MESSAGE_TIMEOUT_SECONDS = 60L
+
+        /** 탐색을 끝없이 따라가지 않게 거는 상한(50명 × 10장). */
+        const val EXPLORE_MAX_PAGES = 10
     }
 }
 

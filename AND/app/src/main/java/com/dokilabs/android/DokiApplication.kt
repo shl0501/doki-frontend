@@ -26,6 +26,8 @@ class DokiApplication : Application(), coil.ImageLoaderFactory {
             com.dokilabs.android.network.DokiSession.restore(it)
         }
         com.dokilabs.android.push.PushRegistration.initialize(this, applicationScope)
+        // 지난번 받은 서버 설정을 먼저 올린다. 새 값은 첫 화면이 받는다(DokiApp).
+        com.dokilabs.android.data.RemoteConfig.init(this)
         // 키가 없으면(local.properties 미설정) 초기화하지 않는다 — 앱은 정상 실행되고
         // 카카오 로그인만 비활성된다. iOS `AppConfig.kakaoNativeAppKey` 와 같은 규칙이다.
         BuildConfig.KAKAO_NATIVE_APP_KEY.takeIf { it.isNotBlank() }?.let { key ->

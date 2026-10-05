@@ -116,7 +116,14 @@ data class DokiPost(
      * iOS `GalleryPost.items` 와 같다 — 뷰어가 가로로 넘기며 본다. 비어 있으면 [fullUrl] 한 장이다.
      */
     val media: List<PostMedia> = emptyList(),
-)
+    /** 유료 필드(서버 `is_paid`·`locked`·`product_id`·`price_version`·`unlock_cost`). */
+    val paid: PaidFields = PaidFields(),
+    /** 서버가 준 이용 등급("ALL"|"ADULT"). */
+    val audienceRating: String = "ALL",
+) {
+    /** 아직 안 산 유료 글이면 그 상품. 잠겼어도 상품 정보가 없으면 null 이다. */
+    val paidOffer: PaidOffer? get() = paidOfferOf(paid)
+}
 
 /** 게시글 미디어 한 장. iOS `GalleryPost.Item`. */
 data class PostMedia(val url: String, val isVideo: Boolean)
@@ -164,7 +171,19 @@ data class ShortItem(
      * 그리고, 격자에서도 표시를 달리한다. iOS `ShortItem.isPhoto` 와 같다.
      */
     val isPhoto: Boolean = false,
-)
+    /** 유료 필드. 잠긴 편은 서버가 재생 주소를 안 주고 [thumbnailUrl] 에 흐린 사본을 준다. */
+    val paid: PaidFields = PaidFields(),
+    /** 서버가 준 이용 등급("ALL"|"ADULT"). */
+    val audienceRating: String = "ALL",
+) {
+    /** 아직 안 산 유료 편이면 그 상품. */
+    val paidOffer: PaidOffer? get() = paidOfferOf(paid)
+
+    /** 성인 인증 전이라 못 보는 편. 유료 잠금이 아닌데 볼 주소가 없는 성인 편이다. */
+    val adultLocked: Boolean
+        get() = audienceRating.equals("ADULT", ignoreCase = true) && paidOffer == null &&
+            videoUrl.isNullOrBlank()
+}
 
 data class LikedShort(
     val id: Int,
@@ -259,7 +278,8 @@ data class CallActionItem(
     val description: String,
     val videoUrl: String?,
     val clipKey: String?,
-    val category: CallActionCategory,
+    /** 분류 id(`aegyo`·`touch`·… 서버 `action_category`). 탭 이름은 [RemoteConfigValues.actionCategories] 가 정한다. */
+    val category: String,
     val accessTier: String,
     val audienceRating: String,
     val assetRef: String?,
@@ -268,63 +288,6 @@ data class CallActionItem(
     val owned: Boolean,
     val creditPrice: Int?,
 )
-
-/**
- * iOS `CallActionCategory`와 순서·분류 규칙을 공유하는 특별 행동의 네 구역.
- *
- * **표시 이름은 분류값(enum 이름)과 따로 간다** — 서버·웹·DB 는 여전히 `allure`·`private`
- * 로 주고받고, 바뀌는 것은 앱이 보여 주는 낱말뿐이다.
- *
- * 2026-09-29: '섹시'·'프라이빗'·'터치' 를 중립적인 말로 바꿨다. App Store 1.1.4 재리젝 후
- * 실제 클립을 받아 본 결과 내용은 카페에서 턱 괴고 머리 넘기는 포즈였다 — 문제는 영상이
- * 아니라 **탭에 적힌 낱말**이었다. 기능은 그대로 두고 이름만 고친다.
- */
-enum class CallActionCategory(val title: String, val description: String) {
-    Aegyo("애교", "가볍고 귀여운 반응을 볼 수 있어요."),
-    Touch("장난", "장난스럽게 다가오는 반응이에요."),
-    Allure("포즈", "카메라를 보며 짓는 포즈예요."),
-    Private("스페셜", "더 많은 행동을 준비하고 있어요."),
-    ;
-
-    companion object {
-        private val touchKeys = setOf("cheek_cup", "cheek_poke", "cheek_squish", "double_cheek_poke")
-        private val allureKeys = setOf(
-            "groove_sway", "hair_flip", "hip_pop_pose", "hip_sway",
-            "lip_touch_gaze", "over_shoulder_look", "shoulder_tease",
-        )
-
-        /** 서버 지정값이 정본이고, 구버전 응답만 현재 클립 카탈로그로 폴백한다. */
-        fun resolve(serverValue: String?, clipKey: String?, videoUrl: String?): CallActionCategory {
-            when (serverValue?.trim()?.lowercase()) {
-                "aegyo", "cute" -> return Aegyo
-                "touch", "interaction", "interactive" -> return Touch
-                "allure", "sexy", "flirt", "seductive" -> return Allure
-                "private", "mature" -> return Private
-            }
-
-            val key = normalizedKey(clipKey, videoUrl)
-            return when (key) {
-                in touchKeys -> Touch
-                in allureKeys -> Allure
-                // 모르는 이름만 보고 수위를 추측하지 않는다.
-                else -> Aegyo
-            }
-        }
-
-        private fun normalizedKey(clipKey: String?, videoUrl: String?): String {
-            val fromUrl = videoUrl.orEmpty()
-                .substringAfter("/calls/", "")
-                .substringBefore('/')
-                .substringBefore('?')
-                .substringBefore('#')
-            return (clipKey?.takeIf { it.isNotBlank() } ?: fromUrl)
-                .lowercase()
-                .replace(Regex("^s\\d+__"), "")
-                .removeSuffix("_good")
-                .removeSuffix("_bad")
-        }
-    }
-}
 
 data class CallStage(
     val index: Int,
@@ -340,6 +303,23 @@ data class CallStage(
     val playable: Boolean get() = !locked && !cleared
 }
 
+/**
+ * 캐릭터별 관계 단계 이름(서버 캐릭터 상세의 `stages[].label`). 상세를 받을 때마다 채워진다.
+ *
+ * 앱에 박힌 "알아가는 중·썸타는 중·여자친구" 대신 이것을 먼저 쓴다 — 단계 이름을 바꿔도 앱을
+ * 다시 낼 필요가 없다. 아직 상세를 안 받은 캐릭터는 비어 있고, 그때는 박힌 이름으로 떨어진다.
+ */
+object StageLabels {
+    private val labels = androidx.compose.runtime.mutableStateMapOf<String, Map<Int, String>>()
+
+    fun record(characterId: String, values: Map<Int, String>) {
+        if (values.isNotEmpty()) labels[characterId] = values
+    }
+
+    fun of(characterId: String): Map<Int, String> = labels[characterId].orEmpty()
+}
+
+/** 단계 목록(이름은 앱에 박힌 기본값). 서버 단계 카탈로그를 못 받았을 때만 쓴다. */
 object StaticData {
     val plans = listOf(
         SubscriptionPlan("free", "무료", formatCurrency(0), null, "가볍게 시작", 3, null, false, listOf("기본 채팅", "매일 3 크레딧", "일부 숏츠 감상")),

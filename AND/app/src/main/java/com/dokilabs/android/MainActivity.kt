@@ -309,6 +309,9 @@ import com.dokilabs.android.data.ShortItem
 import com.dokilabs.android.data.StaticData
 import com.dokilabs.android.data.SubscriptionPlan
 import com.dokilabs.android.data.TermsDocument
+import com.dokilabs.android.data.RemoteConfig
+import com.dokilabs.android.data.StageLabels
+import com.dokilabs.android.data.applyPreferredOrder
 import com.dokilabs.android.network.DokiHomeData
 import com.dokilabs.android.network.DokiRepository
 import com.dokilabs.android.network.DokiSession
@@ -778,11 +781,10 @@ private fun DokiApp() {
      * 낮은 버전은 여기서 막는다. 닫기가 없다 — 구버전이 서버와 어긋난 채 돌아다니는 걸
      * 끊는 게 목적이다. 평소에는 min_version 을 낮게 두어 아무도 안 걸린다.
      */
-    var updateRequired by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        val minimum = repository.loadAppConfig()["app.min_version"].orEmpty()
-        updateRequired = isVersionOlder(BuildConfig.VERSION_NAME, minimum)
-    }
+    // 서버 설정은 앱이 뜰 때 한 번 받는다(RemoteConfig). 그 전까지는 지난번에 받아 둔 값이다.
+    LaunchedEffect(Unit) { RemoteConfig.refresh(repository::loadAppConfig) }
+    val updateRequired = RemoteConfig.current.minVersion
+        ?.let { isVersionOlder(BuildConfig.VERSION_NAME, it) } == true
     if (updateRequired) {
         ForceUpdateScreen()
         return
@@ -935,7 +937,10 @@ private fun DokiApp() {
 
                 AppScreen.Explore -> ExploreScreen(
                     repository = repository,
-                    characters = homeData.characters,
+                    // 앞에 세울 캐릭터는 서버 설정(`explore.preferred_order`)이 정한다. 나머지는 서버 순서.
+                    characters = remember(homeData.characters, RemoteConfig.current) {
+                        applyPreferredOrder(homeData.characters, RemoteConfig.current.explorePreferredOrder) { it.id }
+                    },
                     posts = homeData.posts,
                     loading = homePending,
                     index = exploreIndex,
@@ -996,6 +1001,11 @@ private fun DokiApp() {
                         more.isNotEmpty()
                     } }.await().getOrThrow() },
                     guestLimited = homeData.shortsGuestLimited && !DokiSession.isMember,
+                    // 산 편을 다시 받은 값. 격자와 다음 재생에도 원본이 열리도록 홈 목록에 적는다.
+                    onItemUpdated = { fresh ->
+                        homeData = homeData.copy(shorts = homeData.shorts.map { if (it.id == fresh.id) fresh.copy(character = it.character) else it })
+                    },
+                    onRecharge = { selectTab(NavTab.Profile) },
                     onBack = { screen = shortsReturn },
                     onProfile = ::openProfile,
                     onVideoCall = ::openVideoCall,
@@ -1131,6 +1141,8 @@ private fun DokiApp() {
                     onChat = { openChat(current.character) },
                     onVideoCall = { openVideoCall(current.character) },
                     onPlayShort = ::openShortsPlayer,
+                    onLogin = ::leaveToLogin,
+                    onRecharge = { selectTab(NavTab.Profile) },
                 )
 
                 is AppScreen.ChatRoom -> ChatRoomScreen(
@@ -1993,6 +2005,10 @@ private fun ShortsGridScreen(
                         .fillMaxSize()
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.32f)))),
                 )
+                // 아직 안 산 유료 편. 서버가 흐린 사본을 썸네일로 주고, 칸에는 자물쇠와 가격을 단다.
+                item.paidOffer?.let { offer ->
+                    PaidLockChip(offer.price, Modifier.align(Alignment.BottomStart).padding(6.dp))
+                }
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
@@ -2072,6 +2088,10 @@ private fun ShortsPlayerScreen(
     onLoadMore: suspend () -> Boolean = { false },
     /** 서버가 게스트라 목록을 잘라 준 경우. 더 달라고 해 봐야 같은 편이 다시 온다. */
     guestLimited: Boolean = false,
+    /** 유료 편을 산 뒤 다시 받은 값. */
+    onItemUpdated: (ShortItem) -> Unit = {},
+    /** 크레딧 충전으로. 결제가 붙은 뒤에만 불린다. */
+    onRecharge: () -> Unit = {},
 ) {
     if (shorts.isEmpty()) {
         EmptyState("표시할 숏츠가 없습니다", "API 응답에 숏츠가 없습니다.")
@@ -2086,6 +2106,8 @@ private fun ShortsPlayerScreen(
             if (previewChat) {
                 ChatRoomScreen(target, repository, onBack = { previewChat = false }, onVideoCall = { profilePreview = null; onVideoCall(target) })
             } else ProfileScreen(repository, target, emptyList(),
+                onLogin = { profilePreview = null; onSignOut() },
+                onRecharge = { profilePreview = null; onRecharge() },
                 onBack = { profilePreview = null },
                 onChat = { previewChat = true },
                 onVideoCall = { profilePreview = null; onVideoCall(target) },
@@ -2099,8 +2121,12 @@ private fun ShortsPlayerScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var likedIds by remember(shorts) { mutableStateOf(shorts.filter { it.liked }.map { it.id }.toSet()) }
+    // 산 뒤 다시 받은 편. 부모 목록이 갱신되기 전에도 이 화면에서 바로 열린다.
+    var unlocked by remember { mutableStateOf<Map<Int, ShortItem>>(emptyMap()) }
+    /** 구매 시트를 띄운 편. */
+    var purchaseTarget by remember { mutableStateOf<ShortItem?>(null) }
     // iOS 재생기에는 필터가 없다 — 상단에는 뒤로가기 하나뿐이다.
-    val visibleShorts = shorts
+    val visibleShorts = shorts.map { unlocked[it.id] ?: it }
     val item = visibleShorts[index % visibleShorts.size]
     val liked = likedIds.contains(item.id)
     var drag by remember { mutableStateOf(Offset.Zero) }
@@ -2265,7 +2291,15 @@ private fun ShortsPlayerScreen(
             .wrapContentSize(Alignment.Center)
             .aspectRatio(SHORTS_ASPECT_RATIO)
             .background(Color.Black)
-        if (item.isPhoto) {
+        if (item.paidOffer != null || item.adultLocked) {
+            // 못 보는 편(안 산 유료·성인 인증 전). 재생 주소가 없고 서버가 흐린 사본만 준다.
+            DokiImage(
+                imageUrl = item.thumbnailUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = mediaModifier,
+            )
+        } else if (item.isPhoto) {
             // 사진 게시물도 쇼츠로 온다. 재생기에 넣으면 검은 화면만 뜨므로 그림 한 장을
             // 그린다. 세로가 아닌 사진도 잘리지 않게 전부 보여 준다.
             DokiImage(
@@ -2292,6 +2326,20 @@ private fun ShortsPlayerScreen(
                 // iOS 와 같은 그라데이션 — 위는 건드리지 않고 아래만 어둡게 받친다.
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.55f)))),
         )
+
+        item.paidOffer?.let { offer ->
+            PaidLockOverlay(
+                price = offer.price,
+                onBuy = { purchaseTarget = item },
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 40.dp),
+            )
+        }
+        if (item.adultLocked) {
+            AdultLockOverlay(
+                onVerify = { openIdentityVerification(context) },
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 40.dp),
+            )
+        }
 
         AnimatedVisibility(visible = paused && hasVideo, modifier = Modifier.align(Alignment.Center)) {
             Box(Modifier.size(56.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
@@ -2427,6 +2475,39 @@ private fun ShortsPlayerScreen(
         }
 
         HeartBurstEffect(trigger = burst)
+    }
+
+    purchaseTarget?.let { target ->
+        val offer = target.paidOffer
+        // 상품이 없으면(이미 열렸거나 무료로 바뀜) 시트를 세우지 않는다.
+        if (offer != null) {
+            /** 서버에서 이 편을 다시 받아 이 화면과 부모 목록에 적는다. */
+            suspend fun reload(): ShortItem? = repository.refetchShort(target)?.also { fresh ->
+                unlocked = unlocked + (fresh.id to fresh)
+                onItemUpdated(fresh)
+            }
+            PaidContentSheet(
+                offer = offer,
+                previewUrl = target.thumbnailUrl,
+                characterName = target.character.name,
+                characterPhotoUrl = target.character.imageUrl,
+                isVideo = !target.isPhoto,
+                repository = repository,
+                onDismiss = { purchaseTarget = null },
+                onPurchased = {
+                    scope.launch {
+                        // 산 뒤 원본 주소를 다시 받는다. 받은 편이 지금 자리라 바로 재생된다.
+                        reload()
+                        purchaseTarget = null
+                        paused = false
+                    }
+                },
+                onLogin = onSignOut,
+                onVerifyIdentity = { openIdentityVerification(context) },
+                onRecharge = onRecharge,
+                onPriceChanged = { scope.launch { reload()?.let { fresh -> purchaseTarget = fresh } } },
+            )
+        }
     }
 
     if (showMenu) {
@@ -2577,7 +2658,7 @@ private fun GuestShortsWall(onLogin: () -> Unit, onList: () -> Unit) {
             )
             Text("여기까지가 미리보기예요", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(
-                "게스트는 ${GuestShortsGate.LIMIT}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.",
+                "게스트는 ${RemoteConfig.current.guestShortsLimit}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.",
                 color = Color.White.copy(alpha = 0.65f),
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center,
@@ -2617,7 +2698,8 @@ private const val UPCOMING_PREFETCH = 3
 private const val SHORTS_ASPECT_RATIO = 9f / 16f
 
 private object GuestShortsGate {
-    const val LIMIT = 3
+    /** 한도는 서버 설정(`guest.shorts_limit`), 없으면 3. */
+    private val limit: Int get() = RemoteConfig.current.guestShortsLimit
     private const val PREFS = "dokilabs_session"
     private const val KEY = "guest.shorts.opened"
 
@@ -2627,7 +2709,7 @@ private object GuestShortsGate {
         if (!prefs.getBoolean("guest", false)) return false
         val seen = prefs.getStringSet(KEY, emptySet())?.toMutableSet() ?: mutableSetOf()
         if (seen.add(id.toString())) prefs.edit().putStringSet(KEY, seen).apply()
-        return seen.size > LIMIT
+        return seen.size > limit
     }
 }
 
@@ -2649,14 +2731,15 @@ private sealed interface GuestCallBlock {
  * 들어와도 벽이 그대로 서는 일이 없다(iOS 는 로그인할 때 `reset()` 한다).
  */
 private object GuestCallGate {
-    const val LIMIT = 3
+    /** 한도는 서버 설정(`game.guest_call_turn_limit`), 없으면 3. */
+    val limit: Int get() = RemoteConfig.current.guestCallTurnLimit
     private const val PREFS = "dokilabs_session"
     private const val KEY = "guest.call.turnsSpent"
 
     private fun prefs(context: android.content.Context) =
         context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
 
-    fun exhausted(context: android.content.Context): Boolean = prefs(context).getInt(KEY, 0) >= LIMIT
+    fun exhausted(context: android.content.Context): Boolean = prefs(context).getInt(KEY, 0) >= limit
 
     fun spend(context: android.content.Context) {
         val p = prefs(context)
@@ -3024,7 +3107,7 @@ private fun CallsContactRow(
                 }
                 Text(
                     if (isGirlfriend) row.preview.ifBlank { LocaleStore.text("영상통화와 채팅을 시작해보세요", "Start a video call or chat") }
-                    else LocaleStore.text(locale, relationshipShortLabel(character.stage), relationshipShortLabelEnglish(character.stage)),
+                    else callsRowStageLabel(locale, character),
                     color = DokiColors.SecondaryText,
                     fontSize = 12.sp,
                     maxLines = 1,
@@ -3049,6 +3132,22 @@ private fun CallsContactRow(
             filled = true,
         ) { onVideoCall(character) }
     }
+}
+
+/**
+ * 도전 중 행의 상태말. 서버 단계 이름([StageLabels])이 있으면 그것을 쓴다.
+ *
+ * 서버 이름은 한 언어로만 온다. 한국어가 아닌 화면에 한글 이름이 섞이면 읽을 수 없으므로,
+ * 그때만 앱에 박힌 번역으로 떨어진다(단계 고르기 화면은 서버 이름을 그대로 쓴다).
+ */
+@Composable
+private fun callsRowStageLabel(locale: String, character: DokiCharacter): String {
+    val serverLabels = StageLabels.of(character.id)
+    val korean = relationshipShortLabel(character.stage, serverLabels)
+    if (locale == "ko-KR") return korean
+    val hasHangul = korean.any { it in '\uAC00'..'\uD7A3' }
+    if (serverLabels.isNotEmpty() && (character.stage ?: 0) > 0 && !hasHangul) return korean
+    return LocaleStore.text(locale, relationshipShortLabel(character.stage), relationshipShortLabelEnglish(character.stage))
 }
 
 /** 관계 단계 짧은 말의 영어. 일본어는 [JapaneseTranslations] 가 한국어 원문으로 찾는다. */
@@ -3244,10 +3343,17 @@ private fun ProfileScreen(
     onChat: () -> Unit,
     onVideoCall: () -> Unit,
     onPlayShort: (Int) -> Unit,
+    /** 게스트가 유료 글을 사려 할 때 로그인으로. */
+    onLogin: () -> Unit = {},
+    /** 크레딧 충전으로. 결제가 붙은 뒤에만 불린다. */
+    onRecharge: () -> Unit = {},
 ) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
-    val isKorean = LocaleStore.get(LocalContext.current) == "ko-KR"
+    val profileContext = LocalContext.current
+    val isKorean = LocaleStore.get(profileContext) == "ko-KR"
     var profileCharacter by remember(character.id) { mutableStateOf(character) }
+    /** 구매 시트를 띄운 "너에게만" 글. */
+    var purchasePost by remember(character.id) { mutableStateOf<DokiPost?>(null) }
     var profilePosts by remember(character.id) { mutableStateOf(posts) }
     /** 열린 게시글 뷰어 — 눌렀던 격자의 목록과 그 안의 자리. */
     var viewer by remember(character.id) { mutableStateOf<Pair<List<DokiPost>, Int>?>(null) }
@@ -3261,16 +3367,20 @@ private fun ProfileScreen(
     // (iOS `PricingConfig.value("call_credit_cost")` 와 같다 — 정해지기 전의 표시가 0 이다).
     var callCreditCost by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
-        callCreditCost = repository.loadAppConfig()["price.call_credit_cost"]?.toIntOrNull() ?: 0
+        callCreditCost = RemoteConfig.ensureFresh(repository::loadAppConfig).int("price.call_credit_cost") ?: 0
     }
     var feedTab by remember(character.id) { mutableStateOf(ProfileFeedTab.Posts) }
-    LaunchedEffect(character.id) {
-        isLoadingProfile = true
+    /** 프로필을 다시 받는다. 처음 열 때와 유료 글을 산 뒤에 부른다. */
+    suspend fun reloadProfile() {
         runCatching { repository.loadProfile(character) }
             .onSuccess { data ->
                 profileCharacter = data.character
                 profilePosts = data.posts
             }
+    }
+    LaunchedEffect(character.id) {
+        isLoadingProfile = true
+        reloadProfile()
         isLoadingProfile = false
     }
 
@@ -3525,8 +3635,13 @@ private fun ProfileScreen(
                         emptyTitle = t("아직 올라온 게시물이 없어요", "No posts yet"),
                         onPlayShort = onPlayShort,
                         onOpenPost = { post ->
-                            val list = feedTiles.mapNotNull { (it as? ProfileFeedTile.Post)?.post }
-                            viewer = list to list.indexOfFirst { it.id == post.id }.coerceAtLeast(0)
+                            if (post.paidOffer != null) {
+                                purchasePost = post
+                            } else {
+                                val list = feedTiles.mapNotNull { (it as? ProfileFeedTile.Post)?.post }
+                                    .filter { it.paidOffer == null }
+                                viewer = list to list.indexOfFirst { it.id == post.id }.coerceAtLeast(0)
+                            }
                         },
                     )
                     ProfileFeedTab.OnlyYou -> {
@@ -3539,8 +3654,14 @@ private fun ProfileScreen(
                                 emptyTitle = t("아직 너에게만 보여준 게 없어요", "No exclusive posts yet"),
                                 onPlayShort = onPlayShort,
                                 onOpenPost = { post ->
-                                    val list = girlfriendOnlyTiles.mapNotNull { (it as? ProfileFeedTile.Post)?.post }
-                                    viewer = list to list.indexOfFirst { it.id == post.id }.coerceAtLeast(0)
+                                    if (post.paidOffer != null) {
+                                        // 아직 안 산 글은 뷰어 대신 구매 시트. 원본 주소가 없어 뷰어가 빈다.
+                                        purchasePost = post
+                                    } else {
+                                        val list = girlfriendOnlyTiles.mapNotNull { (it as? ProfileFeedTile.Post)?.post }
+                                            .filter { it.paidOffer == null }
+                                        viewer = list to list.indexOfFirst { it.id == post.id }.coerceAtLeast(0)
+                                    }
                                 },
                             )
                         }
@@ -3666,6 +3787,42 @@ private fun ProfileScreen(
             )
         }
         HeartBurstEffect(trigger = followBurst)
+    }
+
+    purchasePost?.let { post ->
+        val offer = post.paidOffer
+        // 상품이 없으면(이미 열렸거나 무료로 바뀜) 시트를 세우지 않는다.
+        if (offer != null) {
+            PaidContentSheet(
+                offer = offer,
+                previewUrl = post.imageUrl,
+                characterName = currentCharacter.name,
+                characterPhotoUrl = currentCharacter.imageUrl,
+                isVideo = post.isVideo,
+                repository = repository,
+                onDismiss = { purchasePost = null },
+                onPurchased = {
+                    scope.launch {
+                        // 산 글은 다시 받아야 원본 주소가 온다. 받은 뒤 그 글을 바로 펼친다.
+                        reloadProfile()
+                        purchasePost = null
+                        val list = profileGridPosts(profilePosts, girlfriendOnly = post.isGirlfriendOnly)
+                            .filter { it.paidOffer == null }
+                        val index = list.indexOfFirst { it.id == post.id }
+                        if (index >= 0) viewer = list to index
+                    }
+                },
+                onLogin = onLogin,
+                onVerifyIdentity = { openIdentityVerification(profileContext) },
+                onRecharge = onRecharge,
+                onPriceChanged = {
+                    scope.launch {
+                        reloadProfile()
+                        purchasePost = profilePosts.firstOrNull { it.id == post.id }
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -4210,6 +4367,9 @@ private fun ProfileFeedTileView(tile: ProfileFeedTile, onPlayShort: (Int) -> Uni
                 )
                 if (tile.post.isVideo) {
                     Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(28.dp))
+                }
+                tile.post.paidOffer?.let { offer ->
+                    PaidLockChip(offer.price, Modifier.align(Alignment.BottomStart).padding(6.dp))
                 }
             }
         }
@@ -4905,10 +5065,10 @@ private fun SettingsDetailScreen(
     fun t(korean: String, english: String) = LocaleStore.text(korean, english)
     var preferredLocale by remember { mutableStateOf(LocaleStore.get(context)) }
     var showLanguagePicker by remember { mutableStateOf(false) }
-    var supportEmail by remember { mutableStateOf("support@dokilabs.com") }
+    var supportEmail by remember { mutableStateOf(RemoteConfig.current.supportEmail) }
     var confirmSignOut by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        supportEmail = repository.loadAppConfig()["support_email"] ?: supportEmail
+        supportEmail = RemoteConfig.ensureFresh(repository::loadAppConfig).supportEmail
         if (!isGuest) {
             val serverLocale = repository.loadMemberProfile()?.preferredLocale
             when {
@@ -5923,7 +6083,7 @@ private fun AppInfoScreen(repository: DokiRepository, onBack: () -> Unit) {
     val licenseUriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     var companyInfo by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { companyInfo = repository.loadAppConfig()["company_info"].orEmpty() }
+    LaunchedEffect(Unit) { companyInfo = RemoteConfig.ensureFresh(repository::loadAppConfig).text("company_info").orEmpty() }
     val locale = LocaleStore.get(LocalContext.current)
     val displayedCompanyInfo = companyInfo.takeIf { it.isNotBlank() }?.let { source ->
         if (locale == "ko-KR") source else {
@@ -6003,9 +6163,9 @@ private fun AppInfoScreen(repository: DokiRepository, onBack: () -> Unit) {
 private fun SupportScreen(repository: DokiRepository, onBack: () -> Unit) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     val context = LocalContext.current
-    var email by remember { mutableStateOf("support@dokilabs.com") }
+    var email by remember { mutableStateOf(RemoteConfig.current.supportEmail) }
     LaunchedEffect(Unit) {
-        repository.loadAppConfig()["support_email"]?.takeIf { it.isNotBlank() }?.let { email = it }
+        email = RemoteConfig.ensureFresh(repository::loadAppConfig).supportEmail
     }
     var opened by remember { mutableStateOf<Int?>(null) }
 
@@ -6930,8 +7090,8 @@ private fun StageRulesPage(character: DokiCharacter, story: StageStoryline) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             StageRule(
                 Icons.Default.Forum,
-                "내가 말할 수 있는 건 ${DokiConfig.MAX_CALL_TURNS}번이에요",
-                "내가 보내는 말만 세요. ${character.name.withParticle("이", "가")} 하는 대답은 횟수에 들어가지 않아요. ${DokiConfig.MAX_CALL_TURNS}번을 다 쓰면 이번 도전은 거기서 끝나요.",
+                "내가 말할 수 있는 건 ${RemoteConfig.current.callTurnLimit}번이에요",
+                "내가 보내는 말만 세요. ${character.name.withParticle("이", "가")} 하는 대답은 횟수에 들어가지 않아요. ${RemoteConfig.current.callTurnLimit}번을 다 쓰면 이번 도전은 거기서 끝나요.",
             )
             StageRule(
                 Icons.Default.Favorite,
@@ -7181,7 +7341,7 @@ private fun VideoCallScreen(
     var hint by remember { mutableStateOf(if (isKorean) "${character.name}와 눈을 맞추고 대화를 시작해 보세요." else "Make eye contact with ${character.name} and start talking.") }
     var logExpanded by remember { mutableStateOf(false) }
     var showActions by remember { mutableStateOf(false) }
-    var selectedActionCategory by remember(character.id) { mutableStateOf<CallActionCategory?>(null) }
+    var selectedActionCategory by remember(character.id) { mutableStateOf<String?>(null) }
     var actions by remember { mutableStateOf<List<CallActionItem>>(emptyList()) }
     var pendingActionPurchase by remember { mutableStateOf<CallActionItem?>(null) }
     var actionAccessMessage by remember { mutableStateOf<String?>(null) }
@@ -7210,6 +7370,12 @@ private fun VideoCallScreen(
      */
     var showWardrobe by remember { mutableStateOf(false) }
     var wardrobe by remember { mutableStateOf<Map<Int, DokiRepository.StageArtwork>>(emptyMap()) }
+    /*
+     * 서버 단계 카탈로그. 통화를 마치고 '다음 단계'를 정할 때 앱에 박힌 목록 대신 쓴다.
+     * 결과가 뜬 뒤에 받으면 결과 화면의 다음 단계가 바뀌며 연출이 다시 돌므로 통화 시작에 받는다.
+     */
+    var stageCatalog by remember(character.id) { mutableStateOf<DokiRepository.StageCatalog?>(null) }
+    LaunchedEffect(character.id) { stageCatalog = repository.fetchStageCatalog(character.id) }
     /** 이번 통화에서 갈아입은 세트. null 이면 들어온 그대로. */
     var wornStage by remember { mutableStateOf<Int?>(null) }
     var confirmEnd by remember { mutableStateOf(false) }
@@ -7228,13 +7394,14 @@ private fun VideoCallScreen(
     var retryCost by remember { mutableIntStateOf(0) }
     // 결과가 뜬 뒤에 받으면 0 이 잠깐 보였다가 바뀐다. 통화에 들어올 때 미리 받아 둔다.
     LaunchedEffect(Unit) {
-        retryCost = repository.loadAppConfig()["price.call_retry_cost"]?.toIntOrNull() ?: 0
+        retryCost = RemoteConfig.ensureFresh(repository::loadAppConfig).int("price.call_retry_cost") ?: 0
     }
     var finishing by remember { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
     /** 말이 시작되고 끝나는 때를 스스로 보는 판정기(iOS `VoiceGate`). */
-    val voiceGate = remember { VoiceGate() }
+    // 문턱은 서버 설정(`voice.gate`). 통화 도중 값이 바뀌어도 이번 통화는 처음 값으로 간다.
+    val voiceGate = remember { VoiceGate(RemoteConfig.current.voiceGate) }
     /** 마이크 음소거. 기본은 켜짐 — 권한이 있으면 들어오자마자 자동 감지로 듣는다(iOS 와 같다). */
     var micMuted by remember { mutableStateOf(false) }
     var gateRunning by remember { mutableStateOf(false) }
@@ -7284,8 +7451,10 @@ private fun VideoCallScreen(
      * 갈 곳이 없는 막다른 길이 된다.
      */
     val girlfriendCall = isGirlfriend(character)
-    val remainingTurns = (DokiConfig.MAX_CALL_TURNS - usedTurns).coerceAtLeast(0)
-    val turnsExhausted = !girlfriendCall && usedTurns >= DokiConfig.MAX_CALL_TURNS
+    // 턴 제한은 서버 설정(`game.call_turn_limit`). 한 통화 안에서는 처음 값으로 고정한다.
+    val maxTurns = remember { RemoteConfig.current.callTurnLimit }
+    val remainingTurns = (maxTurns - usedTurns).coerceAtLeast(0)
+    val turnsExhausted = !girlfriendCall && usedTurns >= maxTurns
     val canSend = canSendCallTurn(draft, callId, turnsExhausted, didConfess)
     // iOS canConfess: 판이 아직 없거나, 판정이 도는 중이거나, 이미 고백했으면 못 누른다. 여자친구는 고백할 게 없다.
     val canConfess = !girlfriendCall && callId != null && !didConfess && !isSending
@@ -7490,7 +7659,7 @@ private fun VideoCallScreen(
         // 무엇 때문에 못 쓰게 됐는지 모른 채 화면만 굳는다. 쓴 말을 보내려던 참에 이유를
         // 만나야 로그인이 그 자리에서 할 일이 된다(iOS sendMessage).
         if (!DokiSession.isMember && GuestCallGate.exhausted(gateContext)) {
-            guestBlock = GuestCallBlock.Turns(GuestCallGate.LIMIT)
+            guestBlock = GuestCallBlock.Turns(GuestCallGate.limit)
             return
         }
         val text = draft.trim()
@@ -7787,7 +7956,7 @@ private fun VideoCallScreen(
         AlertDialog(
             onDismissRequest = {},
             title = { Text(when (callLocale) { "ko-KR" -> "마지막으로 고백할까요?"; "ja-JP" -> "最後に告白しますか？"; "hi-IN" -> "अपने दिल की बात कहने के लिए तैयार हैं?"; else -> "Ready to confess?" }) },
-            text = { Text(when (callLocale) { "ko-KR" -> "${DokiConfig.MAX_CALL_TURNS}번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요."; "ja-JP" -> "${DokiConfig.MAX_CALL_TURNS}回の会話をすべて使いました。\n今こそ気持ちを伝えましょう。"; "hi-IN" -> "आपने बातचीत के सभी ${DokiConfig.MAX_CALL_TURNS} मौके इस्तेमाल कर लिए हैं।\nअब अपने दिल की बात कहें।"; else -> "You've used all ${DokiConfig.MAX_CALL_TURNS} turns.\nNow tell her how you feel." }) },
+            text = { Text(when (callLocale) { "ko-KR" -> "${maxTurns}번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요."; "ja-JP" -> "${maxTurns}回の会話をすべて使いました。\n今こそ気持ちを伝えましょう。"; "hi-IN" -> "आपने बातचीत के सभी ${maxTurns} मौके इस्तेमाल कर लिए हैं।\nअब अपने दिल की बात कहें।"; else -> "You've used all ${maxTurns} turns.\nNow tell her how you feel." }) },
             confirmButton = {
                 Button(onClick = {
                     showWrapUpConfirm = false
@@ -7856,7 +8025,8 @@ private fun VideoCallScreen(
                                     actionAccessMessage = when {
                                         "IDENTITY_VERIFICATION_REQUIRED" in raw -> "성인 특별행동을 보려면 먼저 본인인증이 필요해요."
                                         "ADULT_REQUIRED" in raw -> "미성년 회원은 성인 특별행동을 이용할 수 없습니다."
-                                        "INSUFFICIENT_CREDIT" in raw -> "크레딧이 부족해요. MY에서 충전한 뒤 다시 시도해 주세요."
+                                        // 결제가 없는 동안은 충전하라고 보내지 않는다 — 갈 곳이 없다.
+                                        "INSUFFICIENT_CREDIT" in raw -> if (DokiConfig.PAYMENTS_ENABLED) "크레딧이 부족해요. MY에서 충전한 뒤 다시 시도해 주세요." else "크레딧이 부족해요."
                                         else -> "특별행동을 해금하지 못했습니다. 잠시 후 다시 시도해 주세요."
                                     }
                                 }
@@ -7969,14 +8139,14 @@ private fun VideoCallScreen(
         // 고백하면 판정이 돌고, 끝나면 이 층이 통화를 덮는다 (iOS resultCard).
         // 뒤에서 대기 영상이 계속 돌면 아직 통화 중인 줄 알고 기다리게 된다.
         outcome?.let { result ->
-            val allStages = StaticData.stagesFor(character)
+            val fallbackStages = StaticData.stagesFor(character)
             CallResultOverlay(
                 outcome = result,
                 characterName = character.name,
                 characterImageUrl = character.imageUrl,
                 completedStage = stage?.index ?: result.stage,
                 // 성공하면 다음 단계가 열린다. 마지막 단계였으면 없다.
-                nextStage = allStages.firstOrNull { it.index == (stage?.index ?: 0) + 1 },
+                nextStage = nextRelationshipStage(stage?.index ?: 0, stageCatalog?.stages, fallbackStages),
                 onNextStage = { next -> onStageCleared(stage?.index ?: result.stage, next, result.stage) },
                 onRetry = { stage?.let { again -> voice.close(); onRetryStage(again) } },
                 canRetry = stage != null,
@@ -8096,7 +8266,7 @@ private fun VideoCallScreen(
                     )
                 }
                 Text(
-                    "$usedTurns/${DokiConfig.MAX_CALL_TURNS}",
+                    "$usedTurns/${maxTurns}",
                     // 세 마디 남으면 색으로 알린다(iOS warmOrange).
                     color = if (remainingTurns <= 3) Color(0xFFFF8C52) else Color.White,
                     fontSize = 13.sp,
@@ -8376,7 +8546,7 @@ private fun VideoCallScreen(
                         if (draft.isEmpty()) {
                             Text(
                                 // 턴을 다 쓰면 왜 못 쓰는지를 자리표시자가 대신 말한다.
-                                if (turnsExhausted) "${DokiConfig.MAX_CALL_TURNS}턴을 모두 썼어요 · 고백만 남았어요"
+                                if (turnsExhausted) "${maxTurns}턴을 모두 썼어요 · 고백만 남았어요"
                                 else "메시지 입력...",
                                 color = Color.White.copy(alpha = 0.5f),
                                 fontSize = 14.sp,
@@ -8576,18 +8746,23 @@ private fun WardrobeSheet(
 @Composable
 private fun CallActionSheet(
     actions: List<CallActionItem>,
-    selectedCategory: CallActionCategory?,
-    onCategoryChange: (CallActionCategory) -> Unit,
+    /** 고른 탭의 분류 id. */
+    selectedCategory: String?,
+    onCategoryChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onPick: (CallActionItem) -> Unit,
 ) {
-    val categories = CallActionCategory.entries
-    val initialPage = categories.indexOf(selectedCategory ?: actions.firstOrNull()?.category ?: CallActionCategory.Aegyo)
-        .coerceAtLeast(0)
+    // 탭 이름·순서는 서버 설정(`action.categories`). 탭에 없는 분류의 행동은 첫 탭에 넣는다.
+    val categories = RemoteConfig.current.actionCategories
+    val language = LocaleStore.language()
+    fun tabOf(action: CallActionItem): Int = CallActionCategory.tabIndexOf(action.category, categories)
+    val initialPage = (selectedCategory?.let { CallActionCategory.tabIndexOf(it, categories) }
+        ?: actions.firstOrNull()?.let(::tabOf) ?: 0)
+        .coerceIn(0, categories.lastIndex)
     val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { categories.size })
     val notifyCategory by rememberUpdatedState(onCategoryChange)
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }.collect { notifyCategory(categories[it]) }
+        snapshotFlow { pagerState.currentPage }.collect { notifyCategory(categories[it].id) }
     }
     val scope = rememberCoroutineScope()
 
@@ -8645,7 +8820,7 @@ private fun CallActionSheet(
                         verticalArrangement = Arrangement.Bottom,
                     ) {
                         Text(
-                            category.title + if (actions.none { it.category == category }) " · 준비 중" else "",
+                            category.title(language) + if (actions.none { tabOf(it) == index }) " · " + LocaleStore.text("준비 중", "Coming soon") else "",
                             color = Color.White.copy(alpha = if (pagerState.currentPage == index) 1f else 0.4f),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
@@ -8667,7 +8842,7 @@ private fun CallActionSheet(
                 modifier = Modifier.fillMaxWidth().weight(1f),
             ) { page ->
                 val category = categories[page]
-                val categoryActions = actions.filter { it.category == category }
+                val categoryActions = actions.filter { tabOf(it) == page }
                 if (categoryActions.isEmpty()) {
                     Column(
                         Modifier.fillMaxSize().padding(horizontal = 32.dp),
@@ -8680,7 +8855,7 @@ private fun CallActionSheet(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                if (category == CallActionCategory.Private) Icons.Default.Favorite else Icons.Default.GpsFixed,
+                                if (category.id == "private") Icons.Default.Favorite else Icons.Default.GpsFixed,
                                 null,
                                 tint = Color(0xFFB59CFF),
                                 modifier = Modifier.size(24.dp),
@@ -8695,7 +8870,7 @@ private fun CallActionSheet(
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            category.description,
+                            category.description(language),
                             color = Color.White.copy(alpha = 0.42f),
                             fontSize = 12.sp,
                             textAlign = TextAlign.Center,
@@ -8711,7 +8886,7 @@ private fun CallActionSheet(
                     ) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
-                                category.description,
+                                category.description(language),
                                 color = Color.White.copy(alpha = 0.46f),
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
@@ -10218,6 +10393,43 @@ private fun LikedMediaViewer(
 }
 
 /** 웹 서비스 주소. API 와 같은 호스트다(운영은 둘 다 dev.dokilabs.com). 로컬 개발은 포트가 틀리지만 거기서 본인인증을 할 일은 없다. */
+/** 본인인증은 웹에서만 열린다(포트원). MY 의 본인인증 카드와 같은 길이다. */
+private fun openIdentityVerification(context: Context) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${webBaseUrl()}/identity-verification")))
+    }
+}
+
+/** 성인 인증 전이라 못 보는 숏츠를 덮는 막. 인증은 웹으로 보낸다. */
+@Composable
+private fun AdultLockOverlay(onVerify: () -> Unit, modifier: Modifier = Modifier) {
+    fun t(ko: String, en: String) = LocaleStore.text(ko, en)
+    Column(
+        modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color.Black.copy(alpha = 0.55f))
+            .padding(horizontal = 22.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("19+", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.background(Color(0xFFC7304C).copy(alpha = 0.85f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp))
+        Text(t("성인 인증이 필요한 콘텐츠예요", "Adult verification required"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        if (DokiSession.isMember) {
+            Button(
+                onClick = onVerify,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = DokiColors.AccentBlue),
+                modifier = Modifier.padding(top = 4.dp).height(40.dp),
+            ) {
+                Text(t("본인인증하기", "Verify identity"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        } else {
+            Text(t("로그인하고 본인인증한 뒤 볼 수 있어요", "Sign in and verify your identity to watch"), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, textAlign = TextAlign.Center)
+        }
+    }
+}
+
 private fun webBaseUrl(): String {
     val api = Uri.parse(BuildConfig.API_BASE_URL)
     return "${api.scheme}://${api.authority}"

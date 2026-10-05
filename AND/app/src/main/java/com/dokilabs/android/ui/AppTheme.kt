@@ -100,8 +100,7 @@ object DokiConfig {
      * 회선이 금방 서도 최소 2.5초는 보여 준다 — 0.3초 만에 지나가면 무슨 일이 일어났는지
      * 읽을 틈이 없다. 상한 15초를 넘기면 회선 없이 통화로 넘어간다(자막은 그대로 온다).
      */
-    /** 한 통화의 턴 제한 (iOS VideoCallView.maxTurns). */
-    const val MAX_CALL_TURNS = 10
+    // 한 통화의 턴 제한은 서버 설정(`game.call_turn_limit`)으로 옮겼다 — RemoteConfigValues.callTurnLimit.
 
     const val CONNECT_MIN_WAIT_MS = 2500L
     const val CONNECT_MAX_WAIT_MS = 15_000L
