@@ -3,7 +3,8 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import { callApi } from '../../api/callApi'
 import { characterApi } from '../../api/characterApi'
-import type { CallClips } from '../../api/types'
+import type { CallAction, CallClips } from '../../api/types'
+import { callConnectQueue } from '../../domain/callConnectQueue'
 import { callMediaCache } from '../../call/media/callMediaCache'
 import { RtcVoiceSession } from '../../call/rtc/rtcVoiceSession'
 import { voiceSessionHandoff } from '../../call/voiceSessionHandoff'
@@ -131,22 +132,18 @@ export default function CallConnectingPage() {
         /* 사진 없이 진행 */
       }
 
-      let clips: CallClips | null = null
-      try {
-        clips = await callApi.clips(numericId, stageIndex, controller.signal)
-      } catch {
-        /* 클립을 못 받아도 통화는 시작한다 — 화면이 포스터로 시작할 뿐이다 */
-      }
+      // 클립 세트와 특별 행동 목록은 서로 기다릴 이유가 없어 함께 받는다.
+      // 못 받아도 통화는 시작한다 — 화면이 포스터로 시작할 뿐이다.
+      const [clips, actions] = await Promise.all([
+        callApi.clips(numericId, stageIndex, controller.signal).catch((): CallClips | null => null),
+        callApi.actions(numericId, stageIndex, controller.signal).catch((): CallAction[] => []),
+      ])
       if (cancelled.current) return
 
-      // 실제 첫 화면에 필요한 대기 영상만 먼저 받는다. reaction 카탈로그 전체는 수십 편이라
-      // 연결 화면에서 받으면 통화 진입이 느려지고 수백 MB를 쓸 수 있다. 감정·행동 클립은
-      // 서버가 고른 한 편을 재생 직전에 fetchNow 한다.
-      const wanted: string[] = []
-      if (clips) {
-        const idles = clips.idle?.good ?? Object.values(clips.idle ?? {}).flat()
-        if (idles[0]?.url) wanted.push(idles[0].url)
-      }
+      // 이번 단계에서 **바로 쓰일 영상**을 받는다 — 인사 → 대기 → 말하기 → 특별 행동(iOS·앱과
+      // 같다). 감정 클립 카탈로그는 수십 편·수백 MB라 받지 않는다. 서버가 고른 한 편을 재생
+      // 직전에 fetchNow 한다.
+      const wanted = callConnectQueue(clips, actions)
       if (isGirlfriend) wanted.push(...(await otherStageIdles(unlockedOthers)))
       if (cancelled.current) return
 
