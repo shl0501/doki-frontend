@@ -26,8 +26,8 @@ export default function StageIntroPreviewPage() {
   const [stageNo, setStageNo] = useState(() => [1,2,3].includes(requestedStage) ? requestedStage : 1)
   const [open, setOpen] = useState(() => query.get('open') === '1')
   const [locked, setLocked] = useState(false)
-  // photo_chat 레이아웃(서연 2·하은 2·세라 2). ?layout=photo_chat 으로 켠 채 열 수 있다.
-  const [photoChat, setPhotoChat] = useState(() => query.get('layout') === 'photo_chat')
+  // photo_chat 레이아웃(21편 전부). 기본으로 켜져 있고, ?layout=legacy 면 옛 화면 샘플로 연다.
+  const [photoChat, setPhotoChat] = useState(() => query.get('layout') !== 'legacy')
   const [actionsOpen, setActionsOpen] = useState(false)
   const [status, setStatus] = useState('')
   const [phase, setPhase] = useState<string>('cover')
@@ -60,7 +60,7 @@ export default function StageIntroPreviewPage() {
       <div><span>{name} · {String(stageNo).padStart(2,'0')}</span><h1>{presentation?.title ?? meta?.title}</h1><p>{presentation?.relationship}</p></div>
     </article>
     <label><input type="checkbox" checked={locked} onChange={e => setLocked(e.target.checked)} /> 잠긴 스테이지 확인</label>
-    <label><input type="checkbox" checked={photoChat} onChange={e => setPhotoChat(e.target.checked)} /> 사진 채팅(photo_chat) 화면 — {photoChatPanels ? '이 스테이지에 샘플 있음' : '샘플은 서연 2 · 하은 2 · 세라 2'}</label>
+    <label><input type="checkbox" checked={photoChat} onChange={e => setPhotoChat(e.target.checked)} /> 사진 채팅(photo_chat) 화면 — {photoChatPanels ? '이 스테이지에 샘플 있음' : '이 스테이지는 photo_chat 샘플 없음'}</label>
     <button className="sip-preview__cta" style={{ maxWidth: 360 }} onClick={startPreview}>스테이지 보기</button>
     <a className="sip-preview__gallery" href="http://127.0.0.1:5187/full-flow/index.html" target="_blank" rel="noreferrer">15개 스테이지 · 전체 화면 순서로 보기 ↗</a>
     {cardView && <>

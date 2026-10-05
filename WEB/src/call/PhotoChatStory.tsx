@@ -41,7 +41,8 @@ const ENDING_CHAR_MS = 60
 
 type ItemKind = 'sys' | 'her' | 'me' | 'think' | 'shot'
 interface ChatItem { id: number; kind: ItemKind; text?: string; time?: string; image?: string; loading?: boolean }
-interface Caption { text: string; quote: boolean; ending: boolean; out: boolean }
+/** slot: 버튼 자리를 비워 둔 위치(버튼 위 30)에 놓는다 — 첫마디, 또는 첫마디가 없는 편의 도착 자막. */
+interface Caption { text: string; quote: boolean; ending: boolean; out: boolean; slot?: boolean }
 interface Grow { image: string; left: number; top: number; width: number; height: number; full: boolean }
 interface View {
   mode: 'prologue' | 'chat' | 'scene'
@@ -50,13 +51,16 @@ interface View {
   banner: string | null
   items: ChatItem[]
   typing: boolean
-  sheet: { choices: StageIntroChoice[]; chosen: string | null } | null
+  /** title 이 있으면 머리말에 그대로(채팅 없는 편 — 그녀에게 보내는 답장이 아니다). */
+  sheet: { choices: StageIntroChoice[]; chosen: string | null; title: string | null } | null
+  /** 채팅 없는 편: 어두운 화면이 걷히며 사진이 밝아지는 중. */
+  darkOut: boolean
   bg: number
   grow: Grow | null
   caption: Caption | null
   accept: boolean
 }
-const INITIAL: View = { mode: 'prologue', proText: '', pop: 0, banner: null, items: [], typing: false, sheet: null, bg: -1, grow: null, caption: null, accept: false }
+const INITIAL: View = { mode: 'prologue', proText: '', pop: 0, banner: null, items: [], typing: false, sheet: null, darkOut: false, bg: -1, grow: null, caption: null, accept: false }
 
 export type PhotoChatPhase = 'prologue' | 'story' | 'arrival'
 interface PhotoChatStoryProps {
@@ -98,12 +102,14 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
   const tap = useRef<{ skip: boolean; wake: (() => void) | null; banner: (() => void) | null; choice: ((id: string) => void) | null }>({ skip: false, wake: null, banner: null, choice: null })
   const tempo = useMemo(() => photoChatTiming(props.presentation.timing), [props.presentation.timing])
   const storyPanels = useMemo(() => knownStoryPanels(props.feed), [props.feed])
-  /** 장면 배경 목록: 패널의 PHOTO 순서 그대로, 사진이 없으면 무대 사진 한 장. */
+  /** 장면 배경 목록: 패널의 PHOTO 순서 그대로. 사진이 없는 편은 무대 사진 → 프로필 사진 한 장, 둘 다 없으면 비운다(어두운 배경). */
   const scenePhotos = useMemo(() => {
     const photos = storyPanels.filter(p => p.type === 'PHOTO' && p.image).map(p => p.image as string)
-    return photos.length ? photos : props.fallbackPhoto ? [props.fallbackPhoto] : []
-  }, [storyPanels, props.fallbackPhoto])
-  const face = props.avatar || scenePhotos.at(-1) || null
+    if (photos.length) return photos
+    const fallback = props.fallbackPhoto || props.avatar
+    return fallback ? [fallback] : []
+  }, [storyPanels, props.fallbackPhoto, props.avatar])
+  const face = props.avatar || storyPanels.filter(p => p.type === 'PHOTO' && p.image).at(-1)?.image || props.fallbackPhoto || null
   // 러너는 마운트 때 한 번만 돈다(부모가 스테이지마다 key 로 새로 마운트). 최신 값은 ref 로 읽는다.
   const input = useRef({ props, timing: tempo, story: storyPanels, scenes: scenePhotos, avatar: face })
   useEffect(() => { input.current = { props, timing: tempo, story: storyPanels, scenes: scenePhotos, avatar: face } })
@@ -163,6 +169,7 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
     }
     const thought = async (text: string) => {
       if (modeNow() === 'scene') await subtitle(text)
+      else if (modeNow() === 'prologue') await darkLine(text)
       else await push({ kind: 'think', text }, THOUGHT_HOLD_MS)
     }
     const prefetch = () => {
@@ -186,16 +193,28 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
     }
     const at: { mode: View['mode'] } = { mode: 'prologue' }
     const modeNow = (): View['mode'] => at.mode
-    const enterScene = (index: number) => { at.mode = 'scene'; patch({ mode: 'scene', bg: index, items: [], typing: false, sheet: null }) }
-    const choose = (choices: StageIntroChoice[]) => new Promise<StageIntroChoice | null>(resolve => {
-      patch({ sheet: { choices, chosen: null } })
+    const enterScene = (index: number) => { at.mode = 'scene'; patch({ mode: 'scene', bg: index, items: [], typing: false, sheet: null, darkOut: false, proText: '' }) }
+    /** 채팅·말풍선 없이 장면으로: 어두운 화면이면 걷히며 사진이 밝아지고(crossfade_ms), 채팅이면 바로 바뀐다. 사진이 없으면 어두운 배경 그대로. */
+    const revealScene = async (index: number) => {
+      if (modeNow() === 'prologue') {
+        await eraseDark(); if (!alive) return
+        patch({ bg: index, darkOut: true })
+        await sleep(reduced ? 0 : timing.crossfade_ms); if (!alive) return
+        enterScene(index)
+        await sleep(400)
+      } else {
+        enterScene(index)
+        await sleep(600)
+      }
+    }
+    const choose = (choices: StageIntroChoice[], title: string | null) => new Promise<StageIntroChoice | null>(resolve => {
+      patch({ sheet: { choices, chosen: null, title } })
       tap.current.choice = id => { tap.current.choice = null; resolve(choices.find(c => c.id === id) ?? null) }
     })
     const ending = async (arrival?: StageIntroPanel) => {
       phase('arrival')
       if (modeNow() !== 'scene') {
-        enterScene(Math.max(0, scenes.length - 1))
-        await sleep(600); if (!alive) return
+        await revealScene(scenes.length - 1); if (!alive) return
       }
       if (arrival?.text) {
         await subtitle(arrival.text)
@@ -204,6 +223,11 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
       fadeCaption(); await sleep(700); if (!alive) return
       patch({ caption: null }); await sleep(250); if (!alive) return
       const line = presentation.ending_line?.trim()
+      // 첫마디가 없는 편: 빈 화면에 버튼만 남지 않게, 도착 자막을 버튼 위 자리에 다시 둔다.
+      if (!line && arrival?.text) {
+        captionOn = true
+        patch({ caption: { text: arrival.text, quote: false, ending: false, out: false, slot: true } })
+      }
       if (line) {
         setCaption('', true, true)
         await typeInto(s => setCaption(s, true, true), line, ENDING_CHAR_MS)
@@ -212,28 +236,43 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
       patch({ accept: true })
     }
 
+    /** 어두운 화면 가운데 글(프롤로그, 그리고 채팅 없는 편의 첫 사진 전까지). */
+    let proShown = ''
+    const setPro = (text: string) => { proShown = text; patch({ proText: text }) }
+    /** 앞 문장을 뒤에서부터 빠르게 지운다. 지우는 중 누르면 바로 비우고 다음 문장을 한 번에. */
+    const eraseDark = async () => {
+      if (!proShown) return
+      if (instant || reduced) { setPro(''); return }
+      const letters = Array.from(proShown)
+      for (let i = letters.length; i >= 0; i--) {
+        if (!alive) return
+        if (tap.current.skip) { tap.current.skip = false; instant = true; break }
+        setPro(letters.slice(0, i).join('')); await sleep(ERASE_MS)
+      }
+      setPro('')
+      if (!instant) await sleep(300)
+    }
+    const darkLine = async (text: string) => {
+      await eraseDark(); if (!alive) return
+      await typeInto(setPro, text, timing.char_ms, true)
+      if (await tapWait(timing.prologue_hold_ms)) { instant = true; tap.current.skip = false }
+    }
+    const hasChat = story.some(p => p.type === 'MESSAGE')
+
     const run = async () => {
       phase('prologue')
       await sleep(400)
-      const lines = initial.prologue.filter(p => p.text)
-      for (const [index, line] of lines.entries()) {
+      for (const line of initial.prologue) {
         if (!alive) return
-        await typeInto(s => patch({ proText: s }), line.text ?? '', timing.char_ms, true)
-        if (await tapWait(timing.prologue_hold_ms)) { instant = true; tap.current.skip = false }
-        if (!alive) return
-        if (index === lines.length - 1) break
-        if (instant || reduced) { patch({ proText: '' }); continue }
-        const letters = Array.from(line.text ?? '')
-        for (let i = letters.length; i >= 0; i--) {
-          if (!alive) return
-          if (tap.current.skip) { tap.current.skip = false; instant = true; break }
-          patch({ proText: letters.slice(0, i).join('') }); await sleep(ERASE_MS)
-        }
-        patch({ proText: '' })
-        if (!instant) await sleep(300)
+        if (line.text) await darkLine(line.text)
       }
-      instant = false
       if (!alive) return
+      // 채팅 없는 편(본편에 MESSAGE 가 없다): 배너·채팅방 없이 어두운 화면에 머문다.
+      if (!hasChat) {
+        phase('story')
+        prefetch()
+      } else {
+      instant = false
       // 알림 배너: 본편 첫 MESSAGE. 눌러야 채팅으로 간다.
       const first = story.find(p => p.type === 'MESSAGE')?.text
       if (first) {
@@ -248,6 +287,7 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
       patch({ mode: 'chat', banner: null, proText: '' })
       await sleep(500)
       if (presentation.time) await push({ kind: 'sys', text: presentation.time }, 300)
+      }
 
       let photoNo = 0
       for (const panel of story) {
@@ -259,14 +299,18 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
         } else if (panel.type === 'MONOLOGUE' || panel.type === 'TRANSITION') {
           if (panel.text) await thought(panel.text)
         } else if (panel.type === 'CHOICE') {
-          const choice = await choose(panel.choices ?? [])
+          const choice = await choose(panel.choices ?? [], hasChat ? null : (panel.text ?? null))
           if (!alive || !choice) return
           patch(v => ({ sheet: v.sheet && { ...v.sheet, chosen: choice.id } }))
           await sleep(timing.choice_confirm_ms); if (!alive) return
           patch({ sheet: null })
           const inner = choice.response_type === 'MONOLOGUE'
-          if (modeNow() === 'scene') {
-            await subtitle(choice.text, true)
+          if (modeNow() === 'prologue') {
+            await darkLine(choice.text)
+            if (choice.response) await darkLine(choice.response)
+          } else if (modeNow() === 'scene') {
+            // 그녀에게 건넨 말(반응이 MESSAGE)일 때만 따옴표. 속마음 선택은 그대로.
+            await subtitle(choice.text, !inner)
             if (choice.response) await subtitle(choice.response, !inner)
           } else {
             await push({ kind: 'me', text: choice.text, time: clock() }, 500)
@@ -278,7 +322,9 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
         } else if (panel.type === 'PHOTO') {
           if (!panel.image) continue
           const index = photoNo++
-          if (modeNow() !== 'scene') {
+          if (modeNow() === 'prologue') {
+            await revealScene(index)
+          } else if (modeNow() !== 'scene') {
             // 그녀가 사진을 보낸다: 입력 중 → 사진 받는 중 → 선명 → 화면 가득 펼침
             await sleep(Math.max(900, Array.from(lastText).length * 30)); if (!alive) return
             patch({ typing: true }); await sleep(timing.typing_ms); if (!alive) return
@@ -322,9 +368,10 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
   const back = (light: boolean) => <button type="button" className={`pc-back ${light ? 'pc-back--light' : ''}`} aria-label={t('뒤로가기')} onClick={props.onBack}>
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
   </button>
-  const sheet = view.sheet && <div className="pc-sheet" role="group" aria-label={t('storyIntro.replyTo').replace('{name}', name)}>
+  const sheetTitle = view.sheet?.title || t('storyIntro.replyTo').replace('{name}', name)
+  const sheet = view.sheet && <div className="pc-sheet" role="group" aria-label={sheetTitle}>
     <span className="pc-sheet__grab" aria-hidden="true" />
-    <div className="pc-sheet__head">{picture('pc-avatar--24')}<b>{t('storyIntro.replyTo').replace('{name}', name)}</b></div>
+    <div className="pc-sheet__head">{!view.sheet.title && picture('pc-avatar--24')}<b>{sheetTitle}</b></div>
     {view.sheet.choices.map((choice, i) => {
       const chosen = view.sheet?.chosen === choice.id
       const dim = view.sheet?.chosen != null && !chosen
@@ -343,7 +390,7 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
       {scenePhotos.map((src, i) => <img key={`${i}-${src}`} src={src} alt="" className={i === view.bg ? 'is-on' : ''} />)}
     </div>
 
-    {view.mode === 'prologue' && <section className="pc-prologue" aria-label={t('storyIntro.prologue')}>
+    {view.mode === 'prologue' && <section className={`pc-prologue ${view.darkOut ? 'is-out' : ''} ${view.sheet ? 'is-picking' : ''}`} aria-label={t('storyIntro.prologue')}>
       <div className="pc-prologue__bar">{back(true)}
         <button type="button" className="pc-skip" disabled={!props.canStart} onClick={props.onStart}>{t('storyIntro.skipShort')}</button>
       </div>
@@ -355,6 +402,7 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
           <span className="pc-banner__text">{view.banner}</span>
         </span>
       </button>}
+      {view.sheet && <div className="pc-prologue__sheet">{sheet}</div>}
     </section>}
 
     {view.mode === 'chat' && <section className={`pc-chat ${view.sheet ? 'is-picking' : ''}`} aria-label={name}>
@@ -368,7 +416,7 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
       <div className="pc-chat__bottom">{sheet || <div className="pc-chat__input">{t('메시지 입력...')}</div>}</div>
     </section>}
 
-    {view.mode === 'scene' && <section className={`pc-scene ${view.accept || caption?.ending ? 'has-accept' : ''}`} aria-label={t('storyIntro.photo')}>
+    {view.mode === 'scene' && <section className={`pc-scene ${view.accept || caption?.ending || caption?.slot ? 'has-accept' : ''}`} aria-label={t('storyIntro.photo')}>
       <div className="pc-scene__bar">{back(true)}</div>
       <div className="pc-scene__bottom">
         <div className="pc-caption-box" aria-live="polite">
@@ -382,7 +430,7 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
               {t('storyIntro.startTalk')}
             </button>
           : <p className="pc-blocked">{props.blockedText}</p>)}
-        {!view.accept && caption?.ending && <span className="pc-start-slot" aria-hidden="true" />}
+        {!view.accept && (caption?.ending || caption?.slot) && <span className="pc-start-slot" aria-hidden="true" />}
         {sheet}
       </div>
     </section>}

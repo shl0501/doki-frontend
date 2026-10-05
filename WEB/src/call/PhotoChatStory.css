@@ -3,7 +3,8 @@
   --pc-ink: #07080a; --pc-muted: #7c8590; --pc-line: #e8edf0; --pc-chat-bg: #f8f9fb;
   --pc-me: var(--accent-blue, #2478ff); --pc-pink: #ff578a; --pc-pink-soft: #ffe6ee; --pc-pink-ink: #7a2445; --pc-green: var(--call-green, #33a885);
   position: relative; isolation: isolate; height: 100%; overflow: hidden;
-  background: #0f1115; color: var(--pc-ink);
+  /* 프롤로그와 같은 어두운 배경 — 사진이 하나도 없는 편은 이 위에 그대로 자막·첫마디·버튼이 놓인다. */
+  background: radial-gradient(120% 70% at 50% 110%, #3a1a2a 0, #14151a 55%, #0f1115 100%); color: var(--pc-ink);
   font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
   -webkit-tap-highlight-color: transparent; user-select: none;
 }
@@ -142,3 +143,10 @@
 }
 /* 대사가 써지는 동안 버튼 자리를 미리 비워 둔다 — 버튼이 떠오를 때 대사가 밀려 올라가지 않게. */
 .pc-start-slot { display: block; height: 52px; }
+
+/* 채팅 없는 편: 어두운 화면 위 답장 시트, 그리고 첫 사진이 밝아지며 장면으로 */
+.pc-prologue { transition: opacity var(--pc-crossfade, 1.6s) ease; }
+.pc-prologue.is-out { opacity: 0; }
+.pc-prologue.is-picking .pc-prologue__text { opacity: .55; transition: opacity .3s; }
+.pc-prologue__sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; }
+@media (prefers-reduced-motion: reduce) { .pc-prologue { transition: none; } }
