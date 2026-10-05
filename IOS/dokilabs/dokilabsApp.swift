@@ -53,6 +53,9 @@ private struct AppRootView: View {
 
     /// 실제 메인 앱까지 모든 게이트를 통과한 뒤에만 OS 푸시 권한을 묻는다.
     /// 마케팅 동의와 OS 알림 권한은 서로 다른 선택이므로 로그인 직후에는 요청하지 않는다.
+    /// 첫 실행 접근권한 안내를 이 기기에서 이미 보여 줬는가.
+    @AppStorage(PermissionNotice.shownKey) private var permissionNoticeShown = false
+
     private var mayRequestPushPermission: Bool {
         #if DEBUG
         if debugScreen != nil { return false }
@@ -111,12 +114,20 @@ private struct AppRootView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: authManager.canAccessApp)
         .animation(.easeInOut(duration: 0.2), value: authManager.needsTermsConsent)
-        // 푸시 권한은 로그인 화면이 아니라 **앱에 실제로 들어온 순간** 묻는다.
+        // 권한은 로그인 화면이 아니라 **앱에 실제로 들어온 순간** 묻는다. 처음 한 번은
+        // 접근권한 안내(PermissionNoticeView)가 필수/선택과 이유를 알린 뒤 마이크·알림을
+        // 묻는다. 안내를 이미 본 기기는 예전처럼 알림만 확인한다.
         .onAppear {
-            if mayRequestPushPermission { PushService.shared.requestPermissionIfNeeded() }
+            if mayRequestPushPermission, permissionNoticeShown { PushService.shared.requestPermissionIfNeeded() }
         }
         .onChange(of: mayRequestPushPermission) { _, mayRequest in
-            if mayRequest { PushService.shared.requestPermissionIfNeeded() }
+            if mayRequest, permissionNoticeShown { PushService.shared.requestPermissionIfNeeded() }
+        }
+        .fullScreenCover(isPresented: Binding(
+            get: { mayRequestPushPermission && !permissionNoticeShown && morningInbox.pending == nil },
+            set: { _ in }
+        )) {
+            PermissionNoticeView { permissionNoticeShown = true }
         }
         .onChange(of: authManager.isAuthenticated) { _, isAuthenticated in
             if isAuthenticated { Task { await LocaleStore.syncWithServer() } }
