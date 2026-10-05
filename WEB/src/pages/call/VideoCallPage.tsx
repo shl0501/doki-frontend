@@ -13,6 +13,7 @@ import { RtcVoiceSession } from '../../call/rtc/rtcVoiceSession'
 import { SpeechActivity } from '../../call/rtc/speechActivity'
 import { VoiceGate } from '../../call/rtc/voiceGate'
 import { peekAudioContext } from '../../call/rtc/audioContext'
+import { AffinityMeter } from '../../call/AffinityMeter'
 import { PROVISIONAL_SUBTITLE_ID, useCallTurn, type CallMessage } from '../../call/useCallTurn'
 import { useVoiceReplay } from '../../call/useVoiceReplay'
 import { voiceSessionHandoff } from '../../call/voiceSessionHandoff'
@@ -1038,61 +1039,63 @@ export default function VideoCallPage() {
       </div>
 
       <footer className="videocall__dock">
-      {turn.errorMessage && !callError && (
-        <div className="videocall__error" role="alert">
-          <span>{turn.errorMessage}</span>
-          <button type="button" onClick={turn.clearError}>
-            {t('확인')}
-          </button>
-        </div>
-      )}
-
-      {replay.error && !turn.errorMessage && !callError && (
-        <div className="videocall__error" role="alert">
-          <span>{replay.error}</span>
-          <button type="button" onClick={replay.stop}>{t('확인')}</button>
-        </div>
-      )}
-
-      {callError && (
-        <div className="videocall__error" role="alert">
-          <span>
-            {callError === 'start'
-              ? t('통화를 시작하지 못했어요. 다시 시도해 주세요.')
-              : t('결과 저장에 실패했어요. 다시 시도하면 같은 통화를 안전하게 정산해요.')}
-          </span>
-          {/* 시작 실패에는 "나가기"도 준다 — 재시도만 있으면 갇힌다(iOS callRecovery == .start). */}
-          {callError === 'start' && (
-            <button type="button" onClick={() => goBackFromCall()}>
-              {t('나가기')}
-            </button>
+        <div className="videocall__feedback">
+          {turn.errorMessage && !callError && (
+            <div className="videocall__error" role="alert">
+              <span>{turn.errorMessage}</span>
+              <button type="button" onClick={turn.clearError}>
+                {t('확인')}
+              </button>
+            </div>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              if (callError === 'start') {
-                setCallError(null)
-                void startCallSession().then((ok) => {
-                  if (ok) {
-                    openedOpening.current = false
+
+          {replay.error && !turn.errorMessage && !callError && (
+            <div className="videocall__error" role="alert">
+              <span>{replay.error}</span>
+              <button type="button" onClick={replay.stop}>{t('확인')}</button>
+            </div>
+          )}
+
+          {callError && (
+            <div className="videocall__error" role="alert">
+              <span>
+                {callError === 'start'
+                  ? t('통화를 시작하지 못했어요. 다시 시도해 주세요.')
+                  : t('결과 저장에 실패했어요. 다시 시도하면 같은 통화를 안전하게 정산해요.')}
+              </span>
+              {/* 시작 실패에는 "나가기"도 준다 — 재시도만 있으면 갇힌다(iOS callRecovery == .start). */}
+              {callError === 'start' && (
+                <button type="button" onClick={() => goBackFromCall()}>
+                  {t('나가기')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (callError === 'start') {
+                    setCallError(null)
+                    void startCallSession().then((ok) => {
+                      if (ok) {
+                        openedOpening.current = false
+                      }
+                    })
+                  } else {
+                    finishConversation(didConfessRef.current)
                   }
-                })
-              } else {
-                finishConversation(didConfessRef.current)
-              }
-            }}
-          >
-            {t('다시 시도')}
-          </button>
+                }}
+              >
+                {t('다시 시도')}
+              </button>
+            </div>
+          )}
+          {(isDictating || dictated) && (
+            <div className={'videocall__dictation' + (isDictating ? ' is-listening' : '')} aria-live="polite">
+              <div><Icon name={isDictating ? 'graphic_eq' : 'format_quote'} size={14} filled /><strong>{t(isDictating ? '듣는 중' : '이렇게 들었어요')}</strong></div>
+              <p>{dictated || t('말씀하세요')}</p>
+            </div>
+          )}
+          {micError && !isDictating && !dictated && <p className="videocall__mic-note">{micError}</p>}
         </div>
-      )}
-        {(isDictating || dictated) && (
-          <div className={'videocall__dictation' + (isDictating ? ' is-listening' : '')} aria-live="polite">
-            <div><Icon name={isDictating ? 'graphic_eq' : 'format_quote'} size={14} filled /><strong>{t(isDictating ? '듣는 중' : '이렇게 들었어요')}</strong></div>
-            <p>{dictated || t('말씀하세요')}</p>
-          </div>
-        )}
-        {micError && !isDictating && !dictated && <p className="videocall__mic-note">{micError}</p>}
 
         <div className="videocall__toolbar">
           <div className="videocall__tools" role="group" aria-label={t('통화 도구')}>
@@ -1152,7 +1155,9 @@ export default function VideoCallPage() {
             </button>
           )}
         </div>
-        <CallReplySuggestions key={turn.suggestionTurnId ?? 'hidden'} items={turn.suggestions} loading={turn.suggestionsLoading} onPick={text => { setInput(text); inputElement.current?.focus() }} />
+        <div className="videocall__reply-slot">
+          <CallReplySuggestions key={turn.suggestionTurnId ?? 'hidden'} items={turn.suggestions} loading={turn.suggestionsLoading} onPick={text => { setInput(text); inputElement.current?.focus() }} />
+        </div>
 
         <div className="videocall__input-row">
           <textarea
@@ -1337,52 +1342,6 @@ export default function VideoCallPage() {
       )}
 
 
-    </div>
-  )
-}
-
-const AFFINITY_CATEGORY_LABEL: Record<string, string> = {
-  INTEREST: 'affinity.category.interest',
-  CARE: 'affinity.category.care',
-  CHARM: 'affinity.category.charm',
-  SINCERITY: 'affinity.category.sincerity',
-  CERTAINTY: 'affinity.category.certainty',
-}
-
-function AffinityMeter({ affinity }: { affinity: import('../../domain/conversationTurnState').StreamAffinity | null }) {
-  const { locale, t } = useLocale()
-  const progress = affinity ? Math.max(0, Math.min(100, (affinity.score / affinity.target) * 100)) : 0
-  const delta = affinity?.lastTurn?.turnTotal ?? 0
-  const category = affinity?.lastTurn?.topCategory
-  const deltaLabel = delta === 0
-    ? t('변화 없음')
-    : `${category ? `${t(AFFINITY_CATEGORY_LABEL[category] ?? category)} ` : ''}${delta > 0 ? '+' : ''}${delta}`
-  return (
-    <div
-      className="videocall__affinity"
-      role="meter"
-      aria-label={affinity ? (locale === 'ko-KR' ? `호감도 ${affinity.score}, 목표 ${affinity.target}` : locale === 'ja-JP' ? `好感度 ${affinity.score}、目標 ${affinity.target}` : locale === 'hi-IN' ? `लगाव ${affinity.score}, लक्ष्य ${affinity.target}` : `Affinity ${affinity.score}, target ${affinity.target}`) : t('호감도, 대화 후 반영')}
-      aria-valuemin={0}
-      aria-valuemax={affinity?.target ?? 100}
-      aria-valuenow={affinity?.score}
-    >
-      <div className="videocall__affinity-value">
-        <Icon name="favorite" size={13} filled />
-        <span>{t('호감도')}</span>
-        {affinity ? <><strong>{affinity.score}</strong><small>/ {affinity.target}{locale === 'ko-KR' ? '점' : locale === 'ja-JP' ? '点' : locale === 'hi-IN' ? ' अंक' : ''}</small></> : <small>{t('대화 후 반영')}</small>}
-      </div>
-      <div className="videocall__affinity-track" aria-hidden="true">
-        <i style={{ width: `${progress}%` }} />
-        <span className="videocall__affinity-pointer" style={{ left: `clamp(9px, ${progress}%, calc(100% - 9px))` }}>
-          <Icon name="favorite" size={10} filled />
-        </span>
-        <span className="videocall__affinity-goal"><Icon name="favorite" size={11} filled /></span>
-      </div>
-      {affinity?.lastTurn && (
-        <span key={affinity.lastTurn.turnNo} className={`videocall__affinity-delta${delta < 0 ? ' is-negative' : ''}`}>
-          {deltaLabel}
-        </span>
-      )}
     </div>
   )
 }
