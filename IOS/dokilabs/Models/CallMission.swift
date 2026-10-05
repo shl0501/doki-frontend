@@ -87,7 +87,8 @@ enum CallMission {
 /// 들어오는 순간부터 반쪽짜리를 쓰는 기분이 되는데, 체험은 진짜를 보여 주는 자리다.
 /// 벽은 다 쓴 그 순간에만 선다.
 enum GuestCallGate {
-    static let limit = 3
+    /// 서버 app_config(game.guest_call_turn_limit). 통화 화면의 한도와 같은 값을 본다.
+    static var limit: Int { CallMission.guestTurnLimit }
     private static let key = "guest.call.turnsSpent"
 
     static var spent: Int { UserDefaults.standard.integer(forKey: key) }

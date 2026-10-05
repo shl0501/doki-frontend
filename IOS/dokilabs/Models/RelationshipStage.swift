@@ -12,8 +12,17 @@ import Foundation
 /// 화면이 뜰 때 `refresh` 로 채워 두고, 그 뒤로는 캐시에서 즉시 답한다.
 @MainActor
 enum RelationshipStage {
-    static let names = ["알아가는 중", "썸타는 중", "여자친구"]
-    static let girlfriend = 3
+    /// 서버 단계 이름(`stages[].label`)을 아직 못 받았을 때 쓰는 이름.
+    static let fallbackNames = ["알아가는 중", "썸타는 중", "여자친구"]
+
+    /// 여자친구가 되는 단계. 서버 app_config(game.girlfriend_stage)가 원본, 없으면 3.
+    static var girlfriend: Int { max(1, RemoteConfig.int("game.girlfriend_stage", fallback: 3)) }
+
+    /// 캐릭터를 모를 때의 관계 단계 이름(1...girlfriend).
+    static var names: [String] { (1...girlfriend).map { fallbackName(forStage: $0) } }
+
+    /// characterID -> (단계 번호 -> 서버 label). 프로필 상세를 받을 때 채운다.
+    private static var labels: [String: [Int: String]] = [:]
 
     /// characterID -> 서버가 준 단계(0..3). 0은 "아직 첫 미션 전"이라 nil 로 바꿔 내보낸다.
     private static var cache: [String: Int] = [:]
@@ -34,7 +43,39 @@ enum RelationshipStage {
     /// 목록에서 보여줄 짧은 상태말.
     static func shortLabel(for characterID: String) -> String {
         guard let step = index(for: characterID) else { return "첫 대화 전" }
-        return names[min(max(step - 1, 0), names.count - 1)]
+        return name(forStage: min(max(step, 1), girlfriend), characterID: characterID)
+    }
+
+    /// 이 캐릭터의 관계 단계 이름(1...girlfriend). 서버 label 이 우선이다.
+    static func names(for characterID: String) -> [String] {
+        (1...girlfriend).map { name(forStage: $0, characterID: characterID) }
+    }
+
+    /// `stage` 단계 이름. 서버 카탈로그 label → 앱 기본 이름 순.
+    static func name(forStage stage: Int, characterID: String?) -> String {
+        if let characterID, let label = labels[characterID]?[stage], !label.isEmpty {
+            return label
+        }
+        return fallbackName(forStage: stage)
+    }
+
+    private static func fallbackName(forStage stage: Int) -> String {
+        if stage >= girlfriend { return fallbackNames[fallbackNames.count - 1] }
+        if stage >= 1 && stage <= fallbackNames.count - 1 { return fallbackNames[stage - 1] }
+        return "스테이지 \(stage)"
+    }
+
+    /// 프로필 상세 응답을 반영한다 — 단계 값과 단계 이름(관계 단계만, 특전 제외)을 함께.
+    static func apply(characterID: String, detail: CharacterProfileDetail) {
+        let relationship = detail.stages.filter { !$0.isBonus && !$0.label.isEmpty }
+        if !relationship.isEmpty {
+            let map = Dictionary(relationship.map { ($0.index, $0.label) }, uniquingKeysWith: { first, _ in first })
+            if labels[characterID] != map {
+                labels[characterID] = map
+                generation += 1
+            }
+        }
+        apply(characterID: characterID, stage: detail.stage)
     }
 
     /// 서버가 준 값을 반영한다. 목록 응답처럼 여러 건을 한 번에 받은 경우에 쓴다.

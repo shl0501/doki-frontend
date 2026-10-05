@@ -34,9 +34,11 @@ struct CallAction: Decodable, Identifiable, Equatable {
         return components[callsIndex + 1].lowercased()
     }
 
+    /// 이 행동이 들어갈 탭. 서버 `action_category` 가 정본이고, 목록에 없는 값이면 첫 탭이다.
     var actionCategory: CallActionCategory {
         CallActionCategory.resolve(
-            serverValue: serverActionCategory ?? serverCategory,
+            actionCategory: serverActionCategory,
+            legacyCategory: serverCategory,
             clipKey: resolvedClipKey
         )
     }
@@ -66,51 +68,142 @@ struct CallAction: Decodable, Identifiable, Equatable {
     }
 }
 
-/// 특별 행동 선택창의 네 구역. 클라이언트 폴백은 현재 등록된 clip key 만 명시적으로
-/// 분류한다. 새 행동은 서버가 `category` 를 주기 전까지 애교에 들어가므로 영상 이름을
-/// 보고 임의로 수위를 추측하지 않는다.
-enum CallActionCategory: String, CaseIterable, Identifiable {
-    case aegyo
-    case touch
-    case allure
-    case privateContent = "private"
+/// 특별 행동 선택창의 탭 하나.
+///
+/// 탭 목록·순서·이름·설명은 **서버 app_config(`action.categories`)가 준다** — 탭을 더하거나
+/// 이름을 고치는 일이 앱 심사를 기다리지 않게 하려고. 키가 없거나 깨졌으면 아래 `builtIn`
+/// (서버 설정 전의 네 탭)으로 돈다.
+///
+/// 분류값(`id`)과 화면 낱말(`title`)은 따로 간다 — 서버·웹·DB 는 `allure`·`private` 로
+/// 주고받고, 바뀌는 것은 보여 주는 낱말뿐이다. (2026-09-29: '섹시'·'프라이빗'·'터치' 를
+/// 중립적인 말로 바꿨다. App Store 1.1.4 재리젝의 원인은 영상이 아니라 탭의 낱말이었다.)
+struct CallActionCategory: Decodable, Identifiable, Hashable {
+    let id: String
+    /// 언어 코드(ko·en·ja·hi) -> 문구.
+    let titles: [String: String]
+    let descriptions: [String: String]
 
-    var id: String { rawValue }
+    enum CodingKeys: String, CodingKey {
+        case id
+        case titles = "title"
+        case descriptions = "description"
+    }
 
-    /// 화면에 띄우는 이름. **분류값(rawValue)과 따로 간다** — 서버·웹·DB 는 여전히
-    /// `allure`·`private` 로 주고받고, 바뀌는 것은 앱이 보여 주는 낱말뿐이다.
+    init(id: String, titles: [String: String], descriptions: [String: String]) {
+        self.id = id
+        self.titles = titles
+        self.descriptions = descriptions
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id).lowercased()
+        titles = (try? c.decodeIfPresent([String: String].self, forKey: .titles)) ?? [:]
+        descriptions = (try? c.decodeIfPresent([String: String].self, forKey: .descriptions)) ?? [:]
+    }
+
+    /// 지금 앱 언어의 이름. 없으면 한국어, 그것도 없으면 id.
+    var title: String { Self.localized(titles) ?? id }
+    var description: String { Self.localized(descriptions) ?? "" }
+
+    /// 아직 행동이 없는 탭 이름 뒤에 붙는 꼬리.
+    static var comingSoonSuffix: String {
+        switch String(LocaleStore.preferred.prefix(2)) {
+        case "en": " · Coming soon"
+        case "ja": " · 準備中"
+        case "hi": " · जल्द आ रहा है"
+        default: " · 준비 중"
+        }
+    }
+
+    private static func localized(_ table: [String: String]) -> String? {
+        let language = String(LocaleStore.preferred.prefix(2))
+        if let text = table[language], !text.isEmpty { return text }
+        if let text = table["ko"], !text.isEmpty { return text }
+        return nil
+    }
+
+    /// 화면에 보여 줄 탭, 순서대로. 서버 목록이 우선이다.
+    static var all: [CallActionCategory] {
+        guard let remote = RemoteConfig.json("action.categories", as: [Failable].self) else { return builtIn }
+        var seen = Set<String>()
+        let list = remote.compactMap(\.value).filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
+        return list.isEmpty ? builtIn : list
+    }
+
+    /// 항목 하나가 깨져도 목록 전체를 버리지 않게 감싼다.
+    private struct Failable: Decodable {
+        let value: CallActionCategory?
+        init(from decoder: Decoder) throws {
+            value = try? CallActionCategory(from: decoder)
+        }
+    }
+
+    /// 서버 설정 전의 네 탭. `action.categories` 가 없을 때만 쓴다.
+    static let builtIn: [CallActionCategory] = [
+        CallActionCategory(
+            id: "aegyo",
+            titles: ["ko": "애교", "en": "Cute", "ja": "かわいい仕草", "hi": "प्यारी अदा"],
+            descriptions: [
+                "ko": "가볍고 귀여운 반응을 볼 수 있어요.", "en": "Light, cute reactions.",
+                "ja": "軽くてかわいい反応が見られます。", "hi": "हल्की, प्यारी प्रतिक्रियाएँ।",
+            ]
+        ),
+        CallActionCategory(
+            id: "touch",
+            titles: ["ko": "장난", "en": "Playful", "ja": "いたずら", "hi": "शरारत"],
+            descriptions: [
+                "ko": "장난스럽게 다가오는 반응이에요.", "en": "Playful reactions coming your way.",
+                "ja": "いたずらっぽく近づく反応です。", "hi": "शरारती अंदाज़ में पास आने वाली प्रतिक्रियाएँ।",
+            ]
+        ),
+        CallActionCategory(
+            id: "allure",
+            titles: ["ko": "포즈", "en": "Pose", "ja": "ポーズ", "hi": "पोज़"],
+            descriptions: [
+                "ko": "카메라를 보며 짓는 포즈예요.", "en": "Poses for the camera.",
+                "ja": "カメラを見ながらのポーズです。", "hi": "कैमरे की ओर देखते हुए पोज़।",
+            ]
+        ),
+        CallActionCategory(
+            id: "private",
+            titles: ["ko": "스페셜", "en": "Special", "ja": "スペシャル", "hi": "स्पेशल"],
+            descriptions: [
+                "ko": "더 많은 행동을 준비하고 있어요.", "en": "More actions are on the way.",
+                "ja": "もっと多くの動きを準備しています。", "hi": "और भी एक्शन जल्द आ रहे हैं।",
+            ]
+        ),
+    ]
+
+    /// 행동 하나를 탭에 넣는다.
     ///
-    /// 2026-09-29: '섹시'·'프라이빗'·'터치' 를 중립적인 말로 바꿨다. App Store 1.1.4
-    /// 재리젝 후 실제 클립을 받아 본 결과 내용은 카페에서 턱 괴고 머리 넘기는 포즈였다 —
-    /// 문제는 영상이 아니라 **탭에 적힌 낱말**이었다. 그래서 기능은 그대로 두고 이름만
-    /// 고친다. 지우면 행동 6 개가 앱에서 통째로 사라지는데, 그럴 이유가 없다.
-    var title: String {
-        switch self {
-        case .aegyo: "애교"
-        case .touch: "장난"
-        case .allure: "포즈"
-        case .privateContent: "스페셜"
-        }
-    }
+    /// 1. 서버 `action_category` 가 있으면 그것 — 목록에 없는 값이면 **첫 탭**.
+    /// 2. 서버가 아무것도 안 줬을 때만 예전 별칭(`category`)·clip key 표로 추측한다.
+    ///    표는 현재 등록된 clip key 만 명시적으로 분류하고, 모르는 것은 첫 탭이다.
+    static func resolve(
+        actionCategory: String?,
+        legacyCategory: String?,
+        clipKey: String,
+        in categories: [CallActionCategory] = all
+    ) -> CallActionCategory {
+        let list = categories.isEmpty ? builtIn : categories
+        let first = list[0]
+        func find(_ id: String) -> CallActionCategory? { list.first { $0.id == id } }
 
-    var description: String {
-        switch self {
-        case .aegyo: "가볍고 귀여운 반응을 볼 수 있어요."
-        case .touch: "장난스럽게 다가오는 반응이에요."
-        case .allure: "카메라를 보며 짓는 포즈예요."
-        case .privateContent: "더 많은 행동을 준비하고 있어요."
+        if let raw = actionCategory?.trimmingCharacters(in: .whitespaces).lowercased(), !raw.isEmpty {
+            return find(raw) ?? first
         }
-    }
 
-    static func resolve(serverValue: String?, clipKey: String) -> Self {
-        if let serverValue {
-            switch serverValue.lowercased() {
-            case "aegyo", "cute": return .aegyo
-            case "touch", "interaction", "interactive": return .touch
-            case "allure", "sexy", "flirt", "seductive": return .allure
-            case "private", "mature": return .privateContent
-            default: break
+        if let raw = legacyCategory?.trimmingCharacters(in: .whitespaces).lowercased(), !raw.isEmpty {
+            if let hit = find(raw) { return hit }
+            let alias: String? = switch raw {
+            case "aegyo", "cute": "aegyo"
+            case "touch", "interaction", "interactive": "touch"
+            case "allure", "sexy", "flirt", "seductive": "allure"
+            case "private", "mature": "private"
+            default: nil
             }
+            if let alias, let hit = find(alias) { return hit }
         }
 
         let touchKeys: Set<String> = [
@@ -120,9 +213,9 @@ enum CallActionCategory: String, CaseIterable, Identifiable {
             "groove_sway", "hair_flip", "hip_pop_pose", "hip_sway",
             "lip_touch_gaze", "over_shoulder_look", "shoulder_tease",
         ]
-        if touchKeys.contains(clipKey) { return .touch }
-        if allureKeys.contains(clipKey) { return .allure }
-        return .aegyo
+        if touchKeys.contains(clipKey), let hit = find("touch") { return hit }
+        if allureKeys.contains(clipKey), let hit = find("allure") { return hit }
+        return first
     }
 }
 

@@ -934,7 +934,7 @@ struct CallStagePickerView: View {
                 )
             }
 
-            RelationshipStage.apply(characterID: character.id, stage: detail.stage)
+            RelationshipStage.apply(characterID: character.id, detail: detail)
             catalog = loaded
             // 성공 직후에는 서버상 현재 단계(이미 다음 단계)가 아니라 방금 완료한
             // 카드에서 출발해야 CLEAR → 다음 카드 해금의 순서가 보인다.

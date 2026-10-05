@@ -29,9 +29,24 @@ struct ShortsFeedItem: Decodable, Identifiable, Equatable {
     let liked: Bool
     /// 올린 시각. 프로필에서 게시글과 한 줄로 섞어 세우는 데 쓴다.
     let createdAt: Date?
+    // 유료 콘텐츠. 앱은 이 값만 보고 잠금·가격·구매를 그린다 — 유료 편을 더하거나 빼거나
+    // 값을 바꿔도 앱을 고칠 일이 없게. 잠겨 있으면 video_url·variants 가 비어 오고
+    // thumbnail_url 은 흐린 미리보기다.
+    let isPaid: Bool
+    let locked: Bool
+    let productID: Int?
+    let priceVersion: Int?
+    let unlockCost: Int?
+    /// "ALL" | "ADULT".
+    let audienceRating: String
 
     enum CodingKeys: String, CodingKey {
-        case id, caption, sound, liked
+        case id, caption, sound, liked, locked
+        case isPaid = "is_paid"
+        case productID = "product_id"
+        case priceVersion = "price_version"
+        case unlockCost = "unlock_cost"
+        case audienceRating = "audience_rating"
         case createdAt = "created_at"
         case characterID = "character_id"
         case characterName = "character_name"
@@ -65,6 +80,18 @@ struct ShortsFeedItem: Decodable, Identifiable, Equatable {
         likeCount = try c.decodeIfPresent(Int.self, forKey: .likeCount) ?? 0
         commentCount = try c.decodeIfPresent(Int.self, forKey: .commentCount) ?? 0
         liked = try c.decodeIfPresent(Bool.self, forKey: .liked) ?? false
+        isPaid = (try? c.decodeIfPresent(Bool.self, forKey: .isPaid)) ?? false
+        locked = (try? c.decodeIfPresent(Bool.self, forKey: .locked)) ?? false
+        productID = try? c.decodeIfPresent(Int.self, forKey: .productID)
+        priceVersion = try? c.decodeIfPresent(Int.self, forKey: .priceVersion)
+        unlockCost = try? c.decodeIfPresent(Int.self, forKey: .unlockCost)
+        audienceRating = (try? c.decodeIfPresent(String.self, forKey: .audienceRating)) ?? "ALL"
+    }
+
+    /// 아직 안 산 유료 편을 사는 데 필요한 값. 무료·이미 산 편·상품 정보가 모자라면 nil.
+    var paidOffer: PaidOffer? {
+        PaidOffer(isPaid: isPaid, locked: locked, productID: productID,
+                  priceVersion: priceVersion, price: unlockCost)
     }
 }
 
@@ -189,6 +216,23 @@ final class ShortsStore: ObservableObject {
     func setLiked(_ id: Int, liked: Bool) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         items[index].isLiked = liked
+    }
+
+    /// 산 뒤 그 편만 다시 받아 바꿔 끼운다. 목록 위치는 그대로다.
+    ///
+    /// 캐릭터 단위로 다시 받아 id 로 찾는다(한 편 조회 API 가 없다). 못 찾으면 false.
+    @discardableResult
+    func refreshItem(id: Int, characterID: Int) async -> Bool {
+        do {
+            let response = try await ShortsAPI.fetch(limit: 50, characterID: characterID)
+            guard let fresh = response.shorts.first(where: { $0.id == id }),
+                  let index = items.firstIndex(where: { $0.id == id }) else { return false }
+            items[index] = ShortItem(feed: fresh)
+            return true
+        } catch {
+            AppTrace.record(error, context: "숏츠 한 편 다시 받기 id=\(id)")
+            return false
+        }
     }
 
     /// 목록 끝이 보이면 다음 장을 받는다.

@@ -49,8 +49,9 @@ struct ForceUpdateView: View {
 
     /// 지금 앱이 최소 지원 버전보다 낮은가. "1.2.3" 꼴을 자리별 숫자로 비교한다.
     static var isUpdateRequired: Bool {
-        let minimum = RemoteConfig.string("app.min_version")
-        guard !minimum.isEmpty,
+        // 플랫폼별 키(app.min_version.ios)가 먼저, 없으면 공용 키. "0" 은 막지 않는다는 뜻.
+        let minimum = RemoteConfig.string("app.min_version.ios", fallback: RemoteConfig.string("app.min_version"))
+        guard !minimum.isEmpty, minimum != "0",
               let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         else { return false }
         return compare(current, isOlderThan: minimum)

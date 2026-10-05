@@ -419,7 +419,7 @@ struct ContentView: View {
                 )
 
                 if route == .stagePicker {
-                    RelationshipStage.apply(characterID: character.id, stage: detail.stage)
+                    RelationshipStage.apply(characterID: character.id, detail: detail)
 
                     guard isCurrentCallEntryAttempt(
                         attemptID,
@@ -448,7 +448,7 @@ struct ContentView: View {
                     characterID: character.id,
                     sourceScreen: sourceScreen
                 ) else { return }
-                RelationshipStage.apply(characterID: character.id, stage: detail.stage)
+                RelationshipStage.apply(characterID: character.id, detail: detail)
 
                 guard isCurrentCallEntryAttempt(
                     attemptID,

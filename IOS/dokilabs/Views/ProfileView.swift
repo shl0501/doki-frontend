@@ -3,6 +3,9 @@ import SwiftUI
 
 struct ProfileView: View {
     let character: Character
+    @Environment(AuthManager.self) private var authManager
+    /// 구매 시트에 올린 유료 게시글. nil 이면 시트가 닫혀 있다.
+    @State private var purchaseTarget: PaidPurchaseTarget?
     @State private var showsReport = false
     @State private var showsBlockConfirm = false
     let onBack: () -> Void
@@ -167,6 +170,32 @@ struct ProfileView: View {
             )
             .preferredColorScheme(.dark)
         }
+        .sheet(item: $purchaseTarget) { target in
+            PaidContentSheet(
+                target: target,
+                isGuest: authManager.isGuest,
+                onSignIn: { authManager.signOut() },
+                onPurchased: {
+                    // 숏츠와 같은 상품이라 둘 다 다시 받는다.
+                    await loadPosts()
+                    await loadShorts()
+                },
+                onClose: { purchaseTarget = nil }
+            )
+            .preferredColorScheme(.dark)
+        }
+    }
+
+    /// 안 산 유료 게시글의 구매 시트를 연다.
+    private func openPurchase(_ post: GalleryPost, offer: PaidOffer) {
+        purchaseTarget = PaidPurchaseTarget(
+            id: "post-\(post.id)",
+            offer: offer,
+            previewURL: post.lockedPreviewURL,
+            characterName: character.name,
+            characterPhotoURL: photoURL,
+            isVideo: post.mediaTypes.first == "video"
+        )
     }
 
     private func loadPosts() async {
@@ -218,7 +247,7 @@ struct ProfileView: View {
             if !savingFollow { isFollowing = detail.isFollowing ?? false }
             photoURL = detail.photoURL
             // 이 캐릭터의 단계를 서버 값으로 맞춘다. 잠금·뱃지·고백 버튼이 이걸 본다.
-            RelationshipStage.apply(characterID: character.id, stage: detail.stage)
+            RelationshipStage.apply(characterID: character.id, detail: detail)
         } catch {
             // 실패 시 폴백(CharacterArtwork) 유지
         }
@@ -299,8 +328,9 @@ struct ProfileView: View {
 
     // MARK: - 관계 스테이지 + 통화 도전
 
-    /// 3단계 이름. 사용자가 "총 3단계구나"를 한눈에 알도록 전부 노출한다.
-    private static let stageNames = RelationshipStage.names
+    /// 관계 단계 이름. 사용자가 "총 몇 단계구나"를 한눈에 알도록 전부 노출한다.
+    /// 서버 카탈로그 label 이 우선이고, 못 받았으면 앱 기본 이름이다.
+    private var stageNames: [String] { RelationshipStage.names(for: character.id) }
 
     /// 통화 1회(도전) 비용. 과금이 아직 구현 전이라 임시값 —
     /// 서버가 가격을 내려주면 이 상수 대신 그 값을 쓴다.
@@ -319,7 +349,7 @@ struct ProfileView: View {
         return RelationshipStage.index(for: character.id)
     }
 
-    private var isGirlfriend: Bool { stageIndex == 3 }
+    private var isGirlfriend: Bool { stageIndex == RelationshipStage.girlfriend }
 
     /// 스테이지 사다리 + 도전 버튼을 한 덩어리로. 버튼은 '무엇을 하는가'만 말하고
     /// 관계 상태는 그 위에 둔다 — 버튼 하나가 두 가지 일을 하면 눌렀을 때가 흐려진다.
@@ -464,7 +494,7 @@ struct ProfileView: View {
     /// 바꿔 구분하고, 존재하지 않는 세부 퍼센트는 만들지 않는다.
     private var stageLadder: some View {
         HStack(spacing: 0) {
-            ForEach(Array(Self.stageNames.enumerated()), id: \.offset) { offset, name in
+            ForEach(Array(stageNames.enumerated()), id: \.offset) { offset, name in
                 let step = offset + 1
                 let current = stageIndex ?? 0
                 let reached = step <= current
@@ -495,7 +525,7 @@ struct ProfileView: View {
                         }
                     }
 
-                    Text(name)
+                    Text(LocalizedStringKey(name))
                         .font(.app(12, weight: reached ? .bold : .semibold))
                         .foregroundStyle(reached ? .white : .white.opacity(0.62))
                         .lineLimit(1)
@@ -504,7 +534,7 @@ struct ProfileView: View {
                 .overlay(alignment: .top) {
                     // 연결은 작은 점으로만 표현하되, 세 단계보다 더 많은 단위가
                     // 있는 것처럼 보이지 않도록 노드는 정확히 세 개만 둔다.
-                    if step < Self.stageNames.count {
+                    if step < stageNames.count {
                         Capsule()
                             .stroke(
                                 step < current ? AppTheme.romancePink : .white.opacity(0.18),
@@ -703,7 +733,11 @@ struct ProfileView: View {
         ProfileFeedGrid(tiles: tiles) { tile in
             switch tile {
             case .post(let post):
-                viewerIndex = posts.firstIndex(of: post) ?? 0
+                if let offer = post.paidOffer {
+                    openPurchase(post, offer: offer)
+                } else {
+                    viewerIndex = posts.firstIndex(of: post) ?? 0
+                }
             case .short(let item):
                 playingShortID = item.id
             }
@@ -1187,6 +1221,14 @@ enum ProfileTile: Identifiable {
         case .short(let s): s.createdAt
         }
     }
+
+    /// 아직 안 산 유료 칸이면 그 상품.
+    var paidOffer: PaidOffer? {
+        switch self {
+        case .post(let p): p.paidOffer
+        case .short(let s): s.paidOffer
+        }
+    }
 }
 
 /// 게시글과 숏츠를 한 그리드에 함께 놓는다.
@@ -1205,6 +1247,10 @@ struct ProfileFeedGrid: View {
                     Color.clear
                         .aspectRatio(1, contentMode: .fit)
                         .overlay { thumbnail(tile) }
+                        .overlay(alignment: .bottomLeading) {
+                            // 안 산 유료 칸 — 자물쇠와 가격.
+                            if let offer = tile.paidOffer { PaidPriceChip(price: offer.price) }
+                        }
                         .overlay(alignment: .topTrailing) {
                             // 영상인지 한눈에 보이게. 숏츠와 영상 게시글 둘 다 붙는다.
                             if tile.isVideo {
@@ -1226,6 +1272,13 @@ struct ProfileFeedGrid: View {
     @ViewBuilder
     private func thumbnail(_ tile: ProfileTile) -> some View {
         switch tile {
+        case .post(let post) where post.items.isEmpty:
+            // 잠긴 글은 원본 주소가 비어 온다. 서버가 준 흐린 미리보기를 깐다.
+            CachedAsyncImage(url: post.lockedPreviewURL) { image in
+                image.resizable().scaledToFill()
+            } placeholder: {
+                Color.white.opacity(0.06)
+            }
         case .post(let post):
             // 영상 게시글은 대표 프레임을 뽑아 쓴다. CachedAsyncImage 로 그리면
             // 이미지 디코딩에 실패해 빈칸이 된다.

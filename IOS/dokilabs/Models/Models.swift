@@ -147,6 +147,8 @@ struct ShortItem: Identifiable {
     /// 원본 가로/세로 비. 목록을 원본 비율대로 놓는 데 쓴다.
     /// 서버가 크기를 모르면 nil 이고, 그때는 화면이 세로 기본값으로 자리를 잡는다.
     var aspectRatio: Double? = nil
+    /// 아직 안 산 유료 편이면 그 상품. 있으면 화면이 재생 대신 잠금 막과 구매를 그린다.
+    var paidOffer: PaidOffer? = nil
 
     init(
         id: Int,
@@ -260,6 +262,7 @@ struct ShortItem: Identifiable {
             }()
         )
         self.isLiked = feed.liked
+        self.paidOffer = feed.paidOffer
     }
 }
 

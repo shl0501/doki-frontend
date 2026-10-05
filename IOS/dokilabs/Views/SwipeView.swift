@@ -150,11 +150,15 @@ struct SwipeView: View {
     /// 탐색에 보여줄 순서. 서버는 id 오름차순으로 주는데 노출 순서는 따로 정한다.
     /// 목록에 없는 캐릭터는 뒤에 id 순으로 붙는다.
     ///
-    /// 이서연(2) → 이하은(5) → 서지안(8).
-    private static let preferredOrder = [2, 5, 8]
+    /// 서버 app_config(explore.preferred_order, "2,5,8" 꼴)가 원본.
+    /// 없으면 이서연(2) → 이하은(5) → 서지안(8).
+    private static var preferredOrder: [Int] {
+        RemoteConfig.intList("explore.preferred_order", fallback: [2, 5, 8])
+    }
 
     private static func ordered(_ items: [ExploreCharacter]) -> [ExploreCharacter] {
-        items.sorted { a, b in
+        let preferredOrder = Self.preferredOrder
+        return items.sorted { a, b in
             let ra = preferredOrder.firstIndex(of: a.id) ?? preferredOrder.count + a.id
             let rb = preferredOrder.firstIndex(of: b.id) ?? preferredOrder.count + b.id
             return ra < rb

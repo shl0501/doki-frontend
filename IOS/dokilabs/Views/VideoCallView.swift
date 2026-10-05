@@ -164,7 +164,8 @@ struct VideoCallView: View {
     /// 발화로 선택이 두 번 나갔다. 그러면 클립이 연달아 두 개 뜬다.
     @State private var pickedFor: String?
     /// 한 통화의 턴 제한. 남은 턴이 줄어드는 게 고백 타이밍의 긴장을 만든다.
-    private static let maxTurns = CallMission.turnLimit
+    /// 매번 서버 설정을 다시 읽는다 — static let 이면 처음 읽은 값에 굳는다.
+    private static var maxTurns: Int { CallMission.turnLimit }
     /// 자막이 자랄 수 있는 최대 줄 수. 더 길어지면 앞이 밀려 나간다.
     private static let subtitleMaxLines = 4
     /// 내가 보낸 메시지 수 = 소모한 턴.
@@ -175,10 +176,14 @@ struct VideoCallView: View {
     /// 서버에 과금이 붙으면 그 값을 받아 쓴다.
     private static var retryCreditCost: Int { PricingConfig.value("call_retry_cost") }
 
-    /// 말하는 영상을 재생할지. 테스트 동안 꺼 둔다 —
+    /// 말하는 영상을 재생할지. 서버 app_config(call.play_speaking_clip), 없으면 false.
     /// 끄면 reaction -> followup 만 돌고 발화 구간은 대기 영상이 이어진다.
     /// 답변 말풍선은 영상과 무관하게 붙으므로 대화 자체는 그대로 된다.
-    private static let playsSpeakingClip = false
+    ///
+    /// 주의: 지금 재생 경로(pickFollowupClip)는 이 값을 보지 않는다 — 예전 상수 때부터
+    /// 읽는 곳이 없었다. 여기에 물리면 서버가 "false" 를 줄 때 말하기 클립이 멈추므로
+    /// 동작을 바꾸지 않으려고 연결하지 않았다.
+    private static var playsSpeakingClip: Bool { RemoteConfig.bool("call.play_speaking_clip", fallback: false) }
 
     /// 이번 통화에서 이미 고백했는지. 한 통화에 한 번만 시도할 수 있다.
     @State private var didConfess = false
@@ -270,7 +275,7 @@ struct VideoCallView: View {
     // 캐릭터 고유 행동(버튼으로 즉시 발동). 채팅/TTS 없이 영상만 재생.
     @State private var actions: [CallAction] = []
     @State private var showActions = false
-    @State private var selectedActionCategory: CallActionCategory = .aegyo
+    @State private var selectedActionCategory: String = CallActionCategory.all.first?.id ?? "aegyo"
     @State private var pendingActionPurchase: CallAction?
     @State private var actionAccessMessage: String?
     @State private var purchasingAction = false
@@ -552,7 +557,7 @@ struct VideoCallView: View {
                     // 다음 번호만 보존한다.
                     let next = nextStageAfterSuccess ?? CallStage(
                         index: completed + 1,
-                        name: RelationshipStage.names[min(completed, RelationshipStage.names.count - 1)],
+                        name: RelationshipStage.name(forStage: completed + 1, characterID: character.id),
                         isUnlocked: true,
                         isCleared: false,
                         previousName: activeStage?.name
@@ -1452,9 +1457,9 @@ struct VideoCallView: View {
                 actionCategoryTabs
 
                 TabView(selection: $selectedActionCategory) {
-                    ForEach(CallActionCategory.allCases) { category in
+                    ForEach(CallActionCategory.all) { category in
                         actionCategoryPage(category)
-                            .tag(category)
+                            .tag(category.id)
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
@@ -1466,17 +1471,17 @@ struct VideoCallView: View {
 
     private var actionCategoryTabs: some View {
         HStack(spacing: 0) {
-            ForEach(CallActionCategory.allCases) { category in
+            ForEach(CallActionCategory.all) { category in
                 Button {
                     withAnimation(.easeInOut(duration: 0.22)) {
-                        selectedActionCategory = category
+                        selectedActionCategory = category.id
                     }
                 } label: {
                     VStack(spacing: 0) {
-                        Text(category.title + (actions.contains { $0.actionCategory == category } ? "" : " · 준비 중"))
+                        Text(category.title + (actions.contains { $0.actionCategory.id == category.id } ? "" : CallActionCategory.comingSoonSuffix))
                             .font(.app(13, weight: .bold))
                             .foregroundStyle(
-                                selectedActionCategory == category
+                                selectedActionCategory == category.id
                                     ? .white
                                     : .white.opacity(0.4)
                             )
@@ -1484,7 +1489,7 @@ struct VideoCallView: View {
 
                         Capsule()
                             .fill(
-                                selectedActionCategory == category
+                                selectedActionCategory == category.id
                                     ? Color(red: 0.66, green: 0.55, blue: 1)
                                     : .clear
                             )
@@ -1494,7 +1499,7 @@ struct VideoCallView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(selectedActionCategory == category ? .isSelected : [])
+                .accessibilityAddTraits(selectedActionCategory == category.id ? .isSelected : [])
             }
         }
         .padding(.horizontal, 14)
@@ -1506,7 +1511,7 @@ struct VideoCallView: View {
     }
 
     private func actionCategoryPage(_ category: CallActionCategory) -> some View {
-        let categoryActions = actions.filter { $0.actionCategory == category }
+        let categoryActions = actions.filter { $0.actionCategory.id == category.id }
 
         return Group {
             if categoryActions.isEmpty {
@@ -1547,7 +1552,7 @@ struct VideoCallView: View {
     private func actionCategoryEmptyState(_ category: CallActionCategory) -> some View {
         VStack(spacing: 8) {
             Spacer()
-            Image(systemName: category == .privateContent ? "heart.fill" : "hand.tap.fill")
+            Image(systemName: category.id == "private" ? "heart.fill" : "hand.tap.fill")
                 .font(.system(size: 24, weight: .regular))
                 .foregroundStyle(Color(red: 0.71, green: 0.61, blue: 1))
                 .frame(width: 58, height: 58)
@@ -2157,7 +2162,7 @@ struct VideoCallView: View {
             let detail = try await CharacterProfileAPI.fetch(characterID: cid)
             let catalog = try CallStageCatalog(validating: detail)
             guard generation == nextStageRefreshGeneration else { return }
-            RelationshipStage.apply(characterID: character.id, stage: detail.stage)
+            RelationshipStage.apply(characterID: character.id, detail: detail)
             nextStageAfterSuccess = catalog.nextPlayable(after: completedStage)
         } catch {
             guard generation == nextStageRefreshGeneration else { return }
@@ -2269,7 +2274,9 @@ struct VideoCallView: View {
             //
             // axis: .vertical — 길게 치면 캡슐이 개행되며 위로 자란다(최대 5줄).
             TextField(
-                turnsExhausted ? "10턴을 모두 썼어요 · 고백만 남았어요" : "메시지 입력...",
+                turnsExhausted
+                    ? LocalizedStringKey("\(Self.maxTurns)턴을 모두 썼어요 · 고백만 남았어요")
+                    : LocalizedStringKey("메시지 입력..."),
                 text: $input,
                 axis: .vertical
             )
@@ -3581,7 +3588,7 @@ private struct WrapUpConfirmOverlay: View {
                     .foregroundStyle(AppTheme.primaryText)
                     .padding(.top, 16)
 
-                Text("10번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요.")
+                Text("\(CallMission.turnLimit)번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요.")
                     .font(.app(14, weight: .medium))
                     .foregroundStyle(AppTheme.secondaryText)
                     .multilineTextAlignment(.center)

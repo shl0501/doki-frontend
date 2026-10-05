@@ -160,6 +160,10 @@ struct ShortsView: View {
                     }
                 }
                 .overlay(alignment: .topTrailing) { mediaBadge(item) }
+                .overlay(alignment: .bottomLeading) {
+                    // 안 산 유료 편 — 자물쇠와 가격만. 누르면 플레이어에서 구매를 안내한다.
+                    if let offer = item.paidOffer { PaidPriceChip(price: offer.price) }
+                }
                 .clipped()
                 .contentShape(Rectangle())
         }
@@ -206,7 +210,8 @@ private struct ShortsStart: Identifiable {
 /// 같은 편을 다시 봐도 한 번으로 센다. 위아래로 오가며 같은 편을 두 번 지나는 일이
 /// 흔한데, 그걸 두 번으로 세면 두 편만 보고 벽을 만난다.
 enum GuestShortsGate {
-    static let limit = 3
+    /// 서버 app_config(guest.shorts_limit). 없으면 지금처럼 3편.
+    static var limit: Int { max(1, RemoteConfig.int("guest.shorts_limit", fallback: 3)) }
     private static let key = "guest.shorts.opened"
 
     private static var opened: [Int] {
@@ -255,6 +260,8 @@ struct ShortsPlayerView: View {
     @State private var downloadTask: Task<Void, Never>?
     /// 완전히 받은 파일만 재생기에 넘긴다. 원격 URL 이 들어갈 자리는 없다.
     @State private var localVideoURLs: [URL: URL] = [:]
+    /// 구매 시트에 올린 편. nil 이면 시트가 닫혀 있다.
+    @State private var purchaseTarget: PaidPurchaseTarget?
 
     private var feed: ShortsStore { store ?? ownStore }
 
@@ -307,7 +314,8 @@ struct ShortsPlayerView: View {
                                 onBlocked: {
                                     // 서버 목록이 이미 걸러 주므로 새로 받기만 하면 사라진다.
                                     Task { await feed.load() }
-                                }
+                                },
+                                onBuy: { openPurchase(page.item) }
                             )
                             .id(page.uid)
                             .frame(width: geo.size.width, height: geo.size.height)
@@ -365,6 +373,16 @@ struct ShortsPlayerView: View {
         .alert("좋아요를 변경하지 못했어요", isPresented: $likeError) {
             Button("확인", role: .cancel) {}
         }
+        .sheet(item: $purchaseTarget) { target in
+            PaidContentSheet(
+                target: target,
+                isGuest: authManager.isGuest,
+                onSignIn: { authManager.signOut() },
+                onPurchased: { await didPurchase(target) },
+                onClose: { purchaseTarget = nil }
+            )
+            .preferredColorScheme(.dark)
+        }
         .onChange(of: activeItemID) { _, id in
             Task { await extendFeedIfNearEnd(at: id) }
             prepareFullVideos(of: id)
@@ -373,6 +391,27 @@ struct ShortsPlayerView: View {
         .onDisappear {
             downloadTask?.cancel()
         }
+    }
+
+    /// 안 산 유료 편의 구매 시트를 연다. 상품 정보가 없는 편은 열지 않는다.
+    private func openPurchase(_ item: ShortItem) {
+        guard let offer = item.paidOffer else { return }
+        purchaseTarget = PaidPurchaseTarget(
+            id: "short-\(item.id)",
+            offer: offer,
+            previewURL: item.thumbnailURL,
+            characterName: item.characterName,
+            characterPhotoURL: item.photoURL,
+            isVideo: !item.isPhoto
+        )
+    }
+
+    /// 산 뒤 — 그 편만 다시 받아 원본 주소로 바꾸고, 보고 있던 자리에서 바로 받아 튼다.
+    private func didPurchase(_ target: PaidPurchaseTarget) async {
+        guard let item = feed.items.first(where: { "short-\($0.id)" == target.id }),
+              let characterID = item.characterID else { return }
+        await feed.refreshItem(id: item.id, characterID: characterID)
+        prepareFullVideos(of: activeItemID)
     }
 
     /// 게스트가 이 편을 펼쳐 본 것으로 적는다. 네 번째면 가입을 청한다.
@@ -627,6 +666,8 @@ private struct ShortPageView: View {
     let onVideoCall: () -> Void
     /// 차단 성공 후 부모가 피드를 새로 받게 한다 — 차단한 캐릭터가 화면에서 사라진다.
     let onBlocked: () -> Void
+    /// 안 산 유료 편에서 "N 크레딧으로 보기"를 눌렀을 때.
+    var onBuy: () -> Void = {}
 
     @State private var showsReport = false
     @State private var showsBlockConfirm = false
@@ -698,7 +739,21 @@ private struct ShortPageView: View {
         ZStack {
             Color.black
 
-            if item.isPhoto, let photo = item.playbackURL {
+            if item.paidOffer != nil {
+                // 안 산 유료 편. 서버가 준 흐린 미리보기만 깐다(원본 주소는 오지 않는다).
+                CachedAsyncImage(url: item.thumbnailURL) { image in
+                    image.resizable().scaledToFit()
+                } placeholder: {
+                    Color.white.opacity(0.06)
+                }
+                .blur(radius: 6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.black)
+                .aspectRatio(Self.playerAspectRatio, contentMode: .fit)
+                .padding(.top, safeTopInset)
+                .padding(.bottom, safeBottomInset)
+                .clipped()
+            } else if item.isPhoto, let photo = item.playbackURL {
                 // 사진 게시글도 쇼츠로 나온다. 재생기에 넣으면 검은 화면만 뜨므로
                 // 그림 한 장을 그린다. 세로가 아닌 사진도 잘리지 않게 전부 보여 준다.
                 CachedAsyncImage(url: photo) { image in
@@ -813,6 +868,10 @@ private struct ShortPageView: View {
                     guard isActive, hasVideo else { return }
                     isPausedManually.toggle()
                 }
+
+            if let offer = item.paidOffer {
+                PaidLockOverlay(price: offer.price, onBuy: onBuy)
+            }
 
 
             // 홈 인디케이터 위에 재생바를 두고, 그 위에 프로필을 얹는다.

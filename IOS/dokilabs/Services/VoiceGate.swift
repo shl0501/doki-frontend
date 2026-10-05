@@ -39,20 +39,24 @@ final class VoiceGate: ObservableObject {
     // 크기 단위는 int16 RMS 다. 무음 바닥은 컴포트 노이즈를 넣어도 100 밑이고
     // 말소리는 2000~8000 언저리라, 그 사이 넉넉한 곳에 둔다.
 
+    /// 문턱·시간 값. 서버 app_config(voice.gate)가 원본이고, 빠지거나 잘못된 필드는
+    /// 아래 기본값(지금까지의 상수)으로 떨어진다. 통화 하나 동안은 바뀌지 않는다.
+    private let tuning = VoiceGateTuning.current
+
     /// 조용한 환경에서 문을 여는 최소 크기. 실제 문턱은 주변 소음에 맞춰 올라간다.
-    private let openLevel: Double = 380
+    private var openLevel: Double { tuning.openLevel }
     /// **캐릭터가 말하는 동안** 문을 여는 크기. 스피커 잔향이 마이크로 돌아와 문을
     /// 열면 캐릭터의 말이 사용자 발화로 둔갑한다. 에코 제거(AEC)가 걸러 주지만
     /// 완전하지 않아 한 겹 더 둔다. **이미 열려 있으면 올리지 않는다** — 끼어들기는
     /// 살아 있어야 한다.
-    private let openLevelWhileCharacterSpeaks: Double = 1800
+    private var openLevelWhileCharacterSpeaks: Double { tuning.openLevelSpeaking }
     /// 이만큼 조용하면 말이 끝난 것으로 본다.
-    private let silenceToClose: TimeInterval = 1.0
+    private var silenceToClose: TimeInterval { tuning.silenceToClose }
     /// 이보다 짧게 끝난 구간은 열렸던 적이 없던 것으로 친다 — 기침·부딪힘.
     /// "응", "네"처럼 짧지만 유효한 발화를 버리지 않는다.
-    private let minSpeech: TimeInterval = 0.20
+    private var minSpeech: TimeInterval { tuning.minSpeech }
     /// 한 구간의 상한. 받아쓰기가 끝없이 도는 것을 막는다.
-    private let maxSpeech: TimeInterval = 45
+    private var maxSpeech: TimeInterval { tuning.maxSpeech }
     /// 판정 주기.
     private let tick: TimeInterval = 0.1
 
@@ -62,7 +66,7 @@ final class VoiceGate: ObservableObject {
     /// 닫혀 있을 때만 갱신하는 입력 소음 바닥(int16 RMS).
     /// 고정 RMS 하나만 쓰면 조용한 방에서는 작은 목소리를 놓치고,
     /// 시끄러운 방에서는 잡음을 발화로 오인한다.
-    private var noiseFloor: Double = 180
+    private lazy var noiseFloor: Double = tuning.noiseFloor
 
     // MARK: - 수명
 
@@ -146,5 +150,46 @@ final class VoiceGate: ObservableObject {
     /// 방금 닫힌 구간이 전송할 만한 길이였는가. 확정 자막이 왔을 때 호출부가 본다.
     func lastSpeechWasLongEnough() -> Bool {
         lastLoudAt - openedAt >= minSpeech
+    }
+}
+
+/// `VoiceGate` 의 문턱·시간 값. 서버 app_config `voice.gate` JSON 을 읽는다.
+///
+/// `{"open_level":380,"open_level_speaking":1800,"silence_close_ms":1000,
+///   "min_speech_ms":200,"max_speech_ms":45000,"noise_floor":180}`
+///
+/// 필드마다 따로 읽는다 — 하나가 빠지거나 타입이 틀려도 나머지는 살리고, 그 필드만
+/// 기본값(서버 설정 전의 상수)으로 돈다. 0 이하 값도 잘못된 것으로 본다.
+struct VoiceGateTuning: Equatable {
+    var openLevel: Double = 380
+    var openLevelSpeaking: Double = 1800
+    var silenceToClose: TimeInterval = 1.0
+    var minSpeech: TimeInterval = 0.20
+    var maxSpeech: TimeInterval = 45
+    var noiseFloor: Double = 180
+
+    static var current: VoiceGateTuning {
+        VoiceGateTuning(json: RemoteConfig.string("voice.gate"))
+    }
+
+    init() {}
+
+    init(json: String) {
+        guard let data = json.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return }
+        func positive(_ key: String) -> Double? {
+            guard let number = object[key] as? NSNumber,
+                  CFGetTypeID(number) != CFBooleanGetTypeID()
+            else { return nil }
+            let value = number.doubleValue
+            return value.isFinite && value > 0 ? value : nil
+        }
+        if let v = positive("open_level") { openLevel = v }
+        if let v = positive("open_level_speaking") { openLevelSpeaking = v }
+        if let v = positive("silence_close_ms") { silenceToClose = v / 1000 }
+        if let v = positive("min_speech_ms") { minSpeech = v / 1000 }
+        if let v = positive("max_speech_ms") { maxSpeech = v / 1000 }
+        if let v = positive("noise_floor") { noiseFloor = v }
     }
 }

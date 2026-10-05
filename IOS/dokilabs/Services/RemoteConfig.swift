@@ -23,6 +23,29 @@ enum RemoteConfig {
         return value.isEmpty ? fallback : value
     }
 
+    /// "true"/"false"(대소문자·1/0 허용). 알아볼 수 없는 값이면 fallback.
+    static func bool(_ key: String, fallback: Bool) -> Bool {
+        guard let raw = values[key]?.trimmingCharacters(in: .whitespaces).lowercased() else { return fallback }
+        switch raw {
+        case "true", "1", "yes": return true
+        case "false", "0", "no": return false
+        default: return fallback
+        }
+    }
+
+    /// "2,5,8" 꼴의 정수 목록. 비었거나 하나도 못 읽으면 fallback.
+    static func intList(_ key: String, fallback: [Int]) -> [Int] {
+        guard let raw = values[key] else { return fallback }
+        let list = raw.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        return list.isEmpty ? fallback : list
+    }
+
+    /// JSON 문자열 값을 디코딩한다. 없거나 깨졌으면 nil — 부르는 쪽이 지금 상수로 돈다.
+    static func json<T: Decodable>(_ key: String, as type: T.Type) -> T? {
+        guard let raw = values[key], !raw.isEmpty, let data = raw.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
+
     static func refresh() async {
         let config = await SystemAPI.config()
         guard !config.isEmpty else { return }

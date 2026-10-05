@@ -18,6 +18,16 @@ struct GalleryPost: Decodable, Identifiable, Equatable {
     /// 서버에 아직 이 필드가 없다. 없으면 전체 공개로 읽는다 — 못 받았다고 비공개로
     /// 취급하면 멀쩡한 글이 통째로 잠긴 탭에 갇힌다.
     let visibility: Visibility
+    // 유료 게시글. 숏츠와 같은 상품이라 한 번 사면 양쪽이 같이 열린다.
+    // 잠겨 있으면 media_urls 가 비어 오고 thumb_urls 는 흐린 미리보기다.
+    let isPaid: Bool
+    let locked: Bool
+    let productID: Int?
+    let priceVersion: Int?
+    let unlockCost: Int?
+    /// 같은 미디어의 숏츠 id. 산 뒤 숏츠 쪽도 다시 받을 때 쓴다.
+    let shortsID: Int?
+    let audienceRating: String
 
     enum Visibility: String, Decodable {
         /// 누구나.
@@ -27,7 +37,13 @@ struct GalleryPost: Decodable, Identifiable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, caption, liked, visibility
+        case id, caption, liked, visibility, locked
+        case isPaid = "is_paid"
+        case productID = "product_id"
+        case priceVersion = "price_version"
+        case unlockCost = "unlock_cost"
+        case shortsID = "shorts_id"
+        case audienceRating = "audience_rating"
         case createdAt = "created_at"
         case mediaURLs = "media_urls"
         case mediaTypes = "media_types"
@@ -48,7 +64,23 @@ struct GalleryPost: Decodable, Identifiable, Equatable {
         // 모르는 값이 와도 전체 공개로 떨어뜨린다. 새 등급이 생겼을 때 화면이 비는 것보다
         // 낫고, 어차피 잠긴 탭은 서버가 girlfriend 라고 명시한 것만 받는다.
         visibility = (try? c.decodeIfPresent(Visibility.self, forKey: .visibility)) ?? .published
+        isPaid = (try? c.decodeIfPresent(Bool.self, forKey: .isPaid)) ?? false
+        locked = (try? c.decodeIfPresent(Bool.self, forKey: .locked)) ?? false
+        productID = try? c.decodeIfPresent(Int.self, forKey: .productID)
+        priceVersion = try? c.decodeIfPresent(Int.self, forKey: .priceVersion)
+        unlockCost = try? c.decodeIfPresent(Int.self, forKey: .unlockCost)
+        shortsID = try? c.decodeIfPresent(Int.self, forKey: .shortsID)
+        audienceRating = (try? c.decodeIfPresent(String.self, forKey: .audienceRating)) ?? "ALL"
     }
+
+    /// 아직 안 산 유료 글을 사는 데 필요한 값. 무료·이미 산 글·상품 정보가 모자라면 nil.
+    var paidOffer: PaidOffer? {
+        PaidOffer(isPaid: isPaid, locked: locked, productID: productID,
+                  priceVersion: priceVersion, price: unlockCost)
+    }
+
+    /// 잠긴 글의 흐린 미리보기(서버가 만든 것). 원본 주소가 없을 때 격자·시트가 쓴다.
+    var lockedPreviewURL: URL? { thumbURLs.first.flatMap(URL.init(string:)) }
 
     var isGirlfriendOnly: Bool { visibility == .girlfriend }
 
