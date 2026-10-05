@@ -41,6 +41,11 @@ object DokiColors {
     /** 이전 이름을 참조하는 화면도 같은 프라이머리를 보게 하는 호환 별칭. */
     val RomanceRose = RomancePink
     val RomancePinkDark = Color(0xFFE83870)
+    /**
+     * 누르는 자리에 쓰는 진한 분홍(하단 바의 고른 탭). 밝은 배경 위 작은 글씨에서
+     * [RomancePink] 는 대비가 모자라서 iOS 가 따로 둔 값이다. iOS `AppTheme.romancePinkAction`.
+     */
+    val RomancePinkAction = Color(0xFFD92364)
     val RomancePinkSoft = Color(0xFFFFE6EE)
     /** 하트 버스트 중앙 하트 (웹 --romance). */
     val Romance = Color(0xFFFF5789)

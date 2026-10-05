@@ -228,6 +228,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -381,7 +382,7 @@ private sealed interface AppScreen {
     data class VideoCall(val character: DokiCharacter, val stage: CallStage?, val initialCallId: Int? = null) : AppScreen
 }
 
-/** `icon` 은 고른 탭(채움), `outlinedIcon` 은 안 고른 탭(선). 하단 바가 색 대신 채움으로 현재 위치를 말한다. */
+/** `icon` 은 고른 탭(채움), `outlinedIcon` 은 안 고른 탭(선). 하단 바가 채움과 분홍으로 현재 위치를 말한다. */
 private enum class NavTab(val title: String, val icon: ImageVector, val outlinedIcon: ImageVector) {
     Explore("탐색", Icons.Filled.Explore, Icons.Outlined.Explore),
     Shorts("숏츠", Icons.Filled.SmartDisplay, Icons.Outlined.SmartDisplay),
@@ -413,6 +414,24 @@ private fun DokiApp() {
             ),
         )
     }
+    /*
+     * 홈 데이터를 받는 중인가. 첫 응답 전에는 목록이 비어 있어도 "없다"가 아니라 "아직"이다.
+     * 이걸 구분하지 않으면 콜드 스타트마다 탐색·숏츠가 "캐릭터가 없습니다"를 잠깐 띄웠다가
+     * 실제 화면으로 바뀐다. iOS 는 이 사이 탐색을 검은 화면, 숏츠를 로딩으로 둔다.
+     */
+    var homeLoading by remember { mutableStateOf(false) }
+    var homeLoaded by remember { mutableStateOf(false) }
+    suspend fun reloadHome() {
+        homeLoading = true
+        try {
+            homeData = repository.loadHome()
+            homeLoaded = true
+        } finally {
+            homeLoading = false
+        }
+    }
+    /** 비어 있는 이유가 "아직 못 받아서"인가. 받기를 마친 뒤에 비면 그때 빈 안내를 띄운다. */
+    val homePending = !homeLoaded || homeLoading
     var screen by remember {
         mutableStateOf<AppScreen>(
             // 게스트로 둘러보던 사람도, 로그인해 둔 사람도 로그인 화면을 다시 볼 이유가 없다.
@@ -495,6 +514,14 @@ private fun DokiApp() {
     }
     var videoCallReturn by remember { mutableStateOf<AppScreen>(AppScreen.Chat) }
     var shortsGridIndex by remember { mutableIntStateOf(0) }
+    /*
+     * 탐색에서 보던 카드 자리. iOS `@SceneStorage("explore.cardIndex")` 와 같은 몫이다.
+     *
+     * 탐색 화면은 프로필로 가면 컴포지션에서 빠지므로 그 안의 상태는 함께 사라진다 — 돌아오면
+     * 첫 카드부터 다시 넘겨야 했다. 그래서 화면 밖(여기)에 두고, 회전·프로세스 재생성에도
+     * 남도록 rememberSaveable 로 든다.
+     */
+    var exploreIndex by rememberSaveable { mutableIntStateOf(0) }
     var shortsGridOffset by remember { mutableIntStateOf(0) }
     var shortsReturn by remember { mutableStateOf<AppScreen>(AppScreen.Shorts) }
     val view = LocalView.current
@@ -521,7 +548,7 @@ private fun DokiApp() {
             screen == AppScreen.Settings || screen == AppScreen.Chat || screen == AppScreen.Following ||
             screen == AppScreen.Shorts) {
             if (homeData.characters.isEmpty()) {
-                homeData = repository.loadHome()
+                reloadHome()
             } else {
                 val refreshed = repository.refreshMemberData(homeData)
                 val likedIds = refreshed.likedShorts.map { it.id }.toSet()
@@ -690,7 +717,7 @@ private fun DokiApp() {
                                 screen = AppScreen.Explore
                                 activeTab = NavTab.Explore
                                 // 동의를 거쳐 들어오는 길도 같다 — 여기가 첫 로그인의 주된 경로다.
-                                homeData = repository.loadHome()
+                                reloadHome()
                             }
                         }
                     },
@@ -705,7 +732,7 @@ private fun DokiApp() {
                         } else {
                             screen = AppScreen.Explore
                             activeTab = NavTab.Explore
-                            appScope.launch { homeData = repository.loadHome() }
+                            appScope.launch { reloadHome() }
                         }
                     },
                 )
@@ -751,7 +778,7 @@ private fun DokiApp() {
                                 activeTab = NavTab.Explore
                                 // 시작할 때 받아 둔 건 게스트 몫이다(숏츠 3편, 빈 팔로잉).
                                 // 회원이 됐으면 다시 받아야 그 사람의 화면이 된다.
-                                homeData = repository.loadHome()
+                                reloadHome()
                             }
                         }
                     },
@@ -772,6 +799,9 @@ private fun DokiApp() {
                     repository = repository,
                     characters = homeData.characters,
                     posts = homeData.posts,
+                    loading = homePending,
+                    index = exploreIndex,
+                    onIndexChange = { exploreIndex = it },
                     onProfile = ::openProfile,
                     onChat = ::openChat,
                     onVideoCall = ::openVideoCall,
@@ -793,6 +823,7 @@ private fun DokiApp() {
                         more.isNotEmpty()
                     } }.await().getOrThrow() },
                     shorts = homeData.shorts,
+                    loading = homePending,
                     onPlayShort = { id, index, offset ->
                         shortsGridIndex = index
                         shortsGridOffset = offset
@@ -809,9 +840,11 @@ private fun DokiApp() {
 
                 is AppScreen.ShortsPlayer -> ShortsPlayerScreen(
                     repository = repository,
-                    shorts = current.startId?.let { start ->
-                        homeData.shorts.sortedBy { if (it.id == start) 0 else 1 }
-                    } ?: homeData.shorts,
+                    // 목록은 격자 순서 그대로 넘기고 누른 편의 자리에서 시작한다(iOS `startItemID`).
+                    // 예전에는 누른 편을 맨 앞으로 끌어와서, 다음으로 넘기면 격자의 다음 칸이
+                    // 아니라 0번 편이 나왔다.
+                    shorts = homeData.shorts,
+                    startId = current.startId,
                     // 세로로 넘겨 볼 때도 격자와 같은 커서 페이지네이션으로 다음 장을 이어 붙인다.
                     // (iOS ShortsView.loadMore 와 같은 규칙 — 게스트는 서버가 이미 잘라 줬으니 부르지 않는다.)
                     onLoadMore = { appScope.async { runCatching {
@@ -953,7 +986,6 @@ private fun DokiApp() {
                     repository = repository,
                     character = current.character,
                     posts = homeData.posts.filter { it.characterId == current.character.id },
-                    shorts = homeData.shorts.filter { it.character.id == current.character.id },
                     onBack = { screen = previousScreen },
                     onChat = { openChat(current.character) },
                     onVideoCall = { openVideoCall(current.character) },
@@ -1297,19 +1329,29 @@ private fun ExploreScreen(
     repository: DokiRepository,
     characters: List<DokiCharacter>,
     posts: List<DokiPost>,
+    /** 홈 데이터를 아직 받는 중인가. 그동안은 빈 안내 대신 검은 화면을 둔다. */
+    loading: Boolean,
+    /** 지금 보는 카드 자리. 프로필을 다녀와도 이어지도록 화면 밖에서 든다. */
+    index: Int,
+    onIndexChange: (Int) -> Unit,
     onProfile: (DokiCharacter) -> Unit,
     onChat: (DokiCharacter) -> Unit,
     onVideoCall: (DokiCharacter) -> Unit,
 ) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     val isKorean = LocaleStore.get(LocalContext.current) == "ko-KR"
+    if (characters.isEmpty() && loading) {
+        // iOS `SwipeView` 와 같다 — 아직 못 받았으면 비워 둔다. 빈 안내를 깔면 실제 인물로
+        // 바뀔 때 화면이 튀고, 잠깐이라도 "캐릭터가 없다"는 거짓말을 하게 된다.
+        Box(Modifier.fillMaxSize().background(Color.Black))
+        return
+    }
     if (characters.isEmpty()) {
         EmptyState(t("탐색할 캐릭터가 없습니다", "No characters to explore"), t("API 응답에 캐릭터가 없습니다.", "No characters were returned."))
         return
     }
 
     val scope = rememberCoroutineScope()
-    var index by remember { mutableIntStateOf(0) }
     var drag by remember { mutableStateOf(Offset.Zero) }
     var likedIds by remember(characters) {
         mutableStateOf(characters.filter { it.isFollowing }.map { it.id }.toSet())
@@ -1356,7 +1398,7 @@ private fun ExploreScreen(
             // 교체 + 리셋은 애니메이션 없이 즉시 — 뒤 카드가 이미 1.0 으로 올라와 있어 그대로 이어진다.
             // 왼쪽은 다음(+1), 오른쪽은 이전(-1). 예전에는 어느 쪽이든 다음이라 방금 지나친
             // 사람에게 돌아갈 길이 없었다.
-            index = (index + step + characters.size) % characters.size
+            onIndexChange((index + step + characters.size) % characters.size)
             drag = Offset.Zero
             flying = false
         }
@@ -1645,6 +1687,8 @@ private fun ShortsGridScreen(
     restoreIndex: Int,
     restoreOffset: Int,
     shorts: List<ShortItem>,
+    /** 홈 데이터를 아직 받는 중인가. 그동안은 빈 안내 대신 로딩 표시를 둔다. */
+    loading: Boolean,
     onPlayShort: (Int, Int, Int) -> Unit,
     /** 다음 장을 받아 붙인다. 더 받았으면 true. */
     onLoadMore: suspend () -> Boolean,
@@ -1654,6 +1698,19 @@ private fun ShortsGridScreen(
 ) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     val isKorean = LocaleStore.get(LocalContext.current) == "ko-KR"
+    if (shorts.isEmpty() && loading) {
+        // iOS `ShortsView` 첫 로딩과 같다 — 어두운 바탕에 아래쪽 "쇼츠를 불러오는 중" 알약.
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color(0xFF0E0E12), Color(0xFF040406))),
+            ),
+        ) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)) {
+                ShortsFeedStatus(loading = true, failed = false, onRetry = {})
+            }
+        }
+        return
+    }
     if (shorts.isEmpty()) {
         EmptyState(t("표시할 숏츠가 없습니다", "No shorts to show"), t("API 응답에 숏츠가 없습니다.", "No shorts were returned."))
         return
@@ -1789,6 +1846,8 @@ private fun ShortsGridScreen(
 private fun ShortsPlayerScreen(
     repository: DokiRepository,
     shorts: List<ShortItem>,
+    /** 처음 띄울 편의 id. 목록에 없으면 첫 편부터. */
+    startId: Int?,
     onBack: () -> Unit,
     onProfile: (DokiCharacter) -> Unit,
     onVideoCall: (DokiCharacter) -> Unit,
@@ -1803,14 +1862,14 @@ private fun ShortsPlayerScreen(
         return
     }
 
-    var index by remember { mutableIntStateOf(0) }
+    var index by remember { mutableIntStateOf(shortsStartIndex(shorts.map { it.id }, startId)) }
     var profilePreview by remember { mutableStateOf<DokiCharacter?>(null) }
     var previewChat by remember { mutableStateOf(false) }
     profilePreview?.let { target ->
         Dialog(onDismissRequest = { profilePreview = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
             if (previewChat) {
                 ChatRoomScreen(target, repository, onBack = { previewChat = false }, onVideoCall = { profilePreview = null; onVideoCall(target) })
-            } else ProfileScreen(repository, target, emptyList(), shorts.filter { it.character.id == target.id },
+            } else ProfileScreen(repository, target, emptyList(),
                 onBack = { profilePreview = null },
                 onChat = { previewChat = true },
                 onVideoCall = { profilePreview = null; onVideoCall(target) },
@@ -2745,7 +2804,6 @@ private fun ProfileScreen(
     repository: DokiRepository,
     character: DokiCharacter,
     posts: List<DokiPost>,
-    shorts: List<ShortItem>,
     onBack: () -> Unit,
     onChat: () -> Unit,
     onVideoCall: () -> Unit,
@@ -2761,7 +2819,6 @@ private fun ProfileScreen(
             profilePosts = profilePosts.map { if (it.id == post.id) it.copy(liked = liked) else it }
         })
     }
-    var profileShorts by remember(character.id) { mutableStateOf(shorts) }
     var isLoadingProfile by remember(character.id) { mutableStateOf(true) }
     // 통화 한 번에 드는 크레딧. 서버 운영 설정이 정본이고, 값을 못 받으면 0 으로 둔다
     // (iOS `PricingConfig.value("call_credit_cost")` 와 같다 — 정해지기 전의 표시가 0 이다).
@@ -2776,16 +2833,20 @@ private fun ProfileScreen(
             .onSuccess { data ->
                 profileCharacter = data.character
                 profilePosts = data.posts
-                profileShorts = data.shorts
             }
         isLoadingProfile = false
     }
 
     val currentCharacter = profileCharacter
-    val publicPosts = profilePosts.filter { !it.isGirlfriendOnly }
-    val girlfriendOnlyPosts = profilePosts.filter { it.isGirlfriendOnly }
-    val feedTiles = publicPosts.map(ProfileFeedTile::Post) + profileShorts.map(ProfileFeedTile::Short)
-    val girlfriendOnlyTiles = girlfriendOnlyPosts.map(ProfileFeedTile::Post)
+    /*
+     * 격자에는 갤러리 게시글만, 최신 먼저 세운다(iOS `ProfileView.feedTiles`).
+     *
+     * 숏츠는 넣지 않는다. 한 영상을 게시글과 숏츠로 함께 올리면 둘이 같은 파일을 가리켜서,
+     * 합쳐 놓으면 프로필에 같은 영상이 두 번 뜬다. 숏츠는 숏츠 탭에서 본다.
+     * "너에게만" 탭도 같은 순서 규칙을 따른다 — 공개 범위만 다르다.
+     */
+    val feedTiles = profileGridPosts(profilePosts, girlfriendOnly = false).map(ProfileFeedTile::Post)
+    val girlfriendOnlyTiles = profileGridPosts(profilePosts, girlfriendOnly = true).map(ProfileFeedTile::Post)
     val heroHeight = (LocalConfiguration.current.screenHeightDp - 112).coerceAtLeast(620).dp
     val isGirlfriend = isGirlfriend(currentCharacter)
     var showIntroCard by remember(currentCharacter.id) { mutableStateOf(false) }
@@ -6519,6 +6580,9 @@ private fun CallConnectingScreen(
         if (elapsed < DokiConfig.CONNECT_MIN_WAIT_MS) delay(DokiConfig.CONNECT_MIN_WAIT_MS - elapsed)
         onConnected()
     }
+    // 기기 뒤로가기는 아래 취소 버튼과 같다. 앱 전체의 뒤로가기에 맡기면 회선을 접지 않은 채
+    // 탭으로 튀어서, 열어 둔 게이트웨이 자리가 유예 시간 동안 잡혀 있다.
+    BackHandler { onCancel() }
     LaunchedEffect(character.id) {
         while (true) {
             pulse.snapTo(0f)
@@ -6624,6 +6688,10 @@ private fun VideoCallScreen(
     var didConfess by remember { mutableStateOf(false) }
     /** 이 판의 id. 없으면 끝낼 때 정산할 데가 없다. */
     var callId by remember { mutableStateOf<Int?>(null) }
+    /** 판을 열지 못했다. 다시 시도하거나 나가기 전까지는 말을 보낼 수 없다(iOS `callRecovery == .start`). */
+    var callStartFailed by remember { mutableStateOf(false) }
+    /** 다시 시도할 때마다 올려서 판 열기를 새로 돌린다. */
+    var callStartAttempt by remember { mutableIntStateOf(0) }
     var outcome by remember { mutableStateOf<CallOutcome?>(null) }
     var finishing by remember { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
@@ -6658,9 +6726,9 @@ private fun VideoCallScreen(
 
     val remainingTurns = (DokiConfig.MAX_CALL_TURNS - usedTurns).coerceAtLeast(0)
     val turnsExhausted = usedTurns >= DokiConfig.MAX_CALL_TURNS
-    val canSend = draft.isNotBlank() && !turnsExhausted && !didConfess
-    // iOS canConfess: 판정이 도는 중이거나 이미 고백했으면 못 누른다.
-    val canConfess = !didConfess && !isSending
+    val canSend = canSendCallTurn(draft, callId, turnsExhausted, didConfess)
+    // iOS canConfess: 판이 아직 없거나, 판정이 도는 중이거나, 이미 고백했으면 못 누른다.
+    val canConfess = callId != null && !didConfess && !isSending
 
     LaunchedEffect(affinity?.turnNo) {
         if (affinityDelta == null) return@LaunchedEffect
@@ -6703,8 +6771,15 @@ private fun VideoCallScreen(
     }
 
     // 통화 한 판을 연다. 이 id 로 끝에 정산한다(iOS CallSessionAPI.start).
-    LaunchedEffect(character.id, stage?.index) {
-        callId = initialCallId ?: repository.startCall(character.id)
+    //
+    // 못 열면 그대로 두지 않는다. 예전에는 id 없이도 말이 오갔고, 고백하면 정산할 데가 없어
+    // 앱이 "성공"을 지어냈다 — 서버에는 아무 기록도 없는 거짓 "미션 성공!"이었다.
+    // 이제는 열 때까지 보내기를 막고, 실패하면 다시 시도·나가기를 묻는다(iOS 와 같다).
+    LaunchedEffect(character.id, stage?.index, callStartAttempt) {
+        callStartFailed = false
+        val started = initialCallId ?: repository.startCall(character.id)
+        callId = started
+        callStartFailed = started == null
     }
 
     // 행동은 버튼을 누르는 즉시 떠야 하므로 통화에 들어올 때 미리 받아 둔다(iOS loadActions).
@@ -6758,7 +6833,8 @@ private fun VideoCallScreen(
 
     fun send() {
         val text = draft.trim()
-        if (text.isEmpty() || turnsExhausted || isSending) return
+        // 판(callId)이 아직 없으면 보내지 않는다. 보내면 정산할 데 없는 대화가 쌓인다.
+        if (!canSendCallTurn(text, callId, turnsExhausted, didConfess) || isSending) return
         hideReplySuggestions()
         transcript.value = transcript.value + "나: $text"
         callLog += CallLine(fromMe = true, text = text)
@@ -6828,6 +6904,45 @@ private fun VideoCallScreen(
         }
     }
 
+    /*
+     * 기기 뒤로가기는 화면의 뒤로 버튼과 **같은 길**을 탄다.
+     *
+     * 앱 전체의 뒤로가기는 통화를 탭 화면으로 바로 돌려보내서, 확인도 없이 회선(voice)이
+     * 열린 채 남고 판도 닫히지 않았다(abandonCall 누락). 여기서 먼저 받아 버튼과 똑같이 처리한다.
+     *   - 판정 중: 무시한다. 결과가 곧 뜬다.
+     *   - 결과를 본 뒤: 결과 화면의 닫기와 같다.
+     *   - 통화 중: 고백했으면 바로 나가고, 아니면 종료를 묻는다.
+     */
+    BackHandler {
+        val result = outcome
+        when {
+            finishing -> Unit
+            result != null -> if (result.missionCleared && result.settled) onResultClose(result.stage) else onBack()
+            didConfess -> onBack()
+            else -> confirmEnd = true
+        }
+    }
+    if (callStartFailed && outcome == null) {
+        AlertDialog(
+            // 고르지 않고 닫으면 보내기가 막힌 채 남는다. 둘 중 하나를 고르게 한다.
+            onDismissRequest = {},
+            title = { Text(t("통화를 시작하지 못했어요", "Couldn't start the call")) },
+            text = { Text(t("연결 상태를 확인하고 다시 시도해 주세요.", "Check your connection and try again.")) },
+            confirmButton = {
+                Button(onClick = {
+                    callStartFailed = false
+                    callStartAttempt += 1
+                }) { Text(t("다시 시도", "Retry")) }
+            },
+            dismissButton = {
+                // 판이 열리지 않았으니 닫을 판도 없다. 회선만 접고 나간다.
+                OutlinedButton(onClick = {
+                    callStartFailed = false
+                    onBack()
+                }) { Text(t("나가기", "Leave")) }
+            },
+        )
+    }
     if (confirmEnd) {
         AlertDialog(
             onDismissRequest = { confirmEnd = false },
@@ -6862,16 +6977,10 @@ private fun VideoCallScreen(
                          * 고백해도 실패로 온다.
                          */
                         val id = callId
-                        outcome = if (id != null) {
-                            repository.endCall(id, missionCleared = true)
-                        } else {
-                            null
-                        }
-                        // 여기 오는 null 은 **망 오류**뿐이다(정산 거부는 repository 가
-                        // settled=false 로 접어 올린다). 그때만 앱의 추측을 쓴다.
-                        if (outcome == null) {
-                            outcome = CallOutcome(true, stage?.index ?: 0, null, null)
-                        }
+                        val ended = if (id != null) repository.endCall(id, missionCleared = true) else null
+                        // 서버가 판정하지 않았으면(판이 없거나 망 오류) 성공이라고 말하지 않는다.
+                        // 예전에는 여기서 앱이 "성공"을 지어냈다 — 서버 기록과 어긋나는 거짓이었다.
+                        outcome = confessionOutcome(ended, stage?.index ?: 0)
                         finishing = false
                     }
                 }) {
@@ -6897,8 +7006,8 @@ private fun VideoCallScreen(
                     finishing = true
                     callScope.launch {
                         val id = callId
-                        outcome = if (id != null) repository.endCall(id, missionCleared = true) else null
-                        if (outcome == null) outcome = CallOutcome(true, stage?.index ?: 0, null, null)
+                        val ended = if (id != null) repository.endCall(id, missionCleared = true) else null
+                        outcome = confessionOutcome(ended, stage?.index ?: 0)
                         finishing = false
                     }
                 }) { Text(t("고백하기", "Confess")) }
@@ -8105,10 +8214,12 @@ private fun CallRoundButton(
 /*
  * 납작한 한 줄짜리 하단 바. iOS `CustomBottomBar` 와 같다.
  *
- * 예전에는 둥근 카드 안에 아이콘 + 글자 + 색 알약이 있어 82dp 를 차지했다. 탭이 넷뿐이고
- * 아이콘만으로 뜻이 읽혀서 글자를 걷고, 지금 있는 자리는 색 대신 **채운 아이콘**으로 말한다
- * (안 고른 탭은 선 아이콘). 사진 위에 띄울 때는 불투명한 판 대신 아래에서 올라오는 옅은
- * 어둠만 깔아 흰 아이콘이 어떤 장면 위에서도 읽히게 한다.
+ * 높이는 48dp 그대로 두고, 그 안에 20dp 아이콘과 11sp 라벨을 함께 세운다. 아이콘만 두었더니
+ * iOS 와 생김새가 갈렸고, 처음 쓰는 사람에게 "통화"·"MY" 는 아이콘만으로 뜻이 덜 읽혔다.
+ * 지금 있는 자리는 채운 아이콘 + 진한 분홍(iOS `romancePinkAction`)으로 말한다 — 사진 위에
+ * 띄울 때도 같은 분홍이라, 어느 탭에서든 "여기"가 같은 색으로 보인다.
+ * 사진 위에 띄울 때는 불투명한 판 대신 아래에서 올라오는 옅은 어둠만 깔아 흰 아이콘이 어떤
+ * 장면 위에서도 읽히게 한다.
  */
 @Composable
 private fun CustomBottomBar(
@@ -8120,7 +8231,19 @@ private fun CustomBottomBar(
 ) {
     AnimatedVisibility(visible = isVisible, modifier = modifier) {
         val plate = if (floating) {
-            Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.5f))))
+            Modifier.drawBehind {
+                // 그라데이션은 바보다 28dp 위에서 시작해야 경계가 보이지 않는다(iOS `.padding(.top, -28)`).
+                val lift = 28.dp.toPx()
+                drawRect(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.5f)),
+                        startY = -lift,
+                        endY = size.height,
+                    ),
+                    topLeft = Offset(0f, -lift),
+                    size = androidx.compose.ui.geometry.Size(size.width, size.height + lift),
+                )
+            }
         } else {
             Modifier
                 .background(DokiColors.Background)
@@ -8153,24 +8276,38 @@ private fun CustomBottomBar(
                     animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
                     label = "bottomTabPress",
                 )
+                // iOS `tint(active:)` 와 같다 — 고른 탭은 어디서든 진한 분홍, 나머지는 판에 따라.
                 val tint = when {
-                    floating -> Color.White.copy(alpha = if (active) 1f else 0.62f)
-                    active -> DokiColors.PrimaryText
+                    active -> DokiColors.RomancePinkAction
+                    floating -> Color.White.copy(alpha = 0.72f)
                     else -> DokiColors.SecondaryText
                 }
-                Box(
+                Column(
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .graphicsLayer { scaleX = scale; scaleY = scale }
                         .clickable(interactionSource = interaction, indication = null) { onSelect(tab) },
-                    contentAlignment = Alignment.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
                 ) {
-                    Icon(
-                        if (active) tab.icon else tab.outlinedIcon,
-                        contentDescription = localizedTitle,
-                        tint = tint,
-                        modifier = Modifier.size(25.dp),
+                    // 아이콘 칸은 23dp — iOS 가 20pt 기호를 23pt 틀에 넣어 라벨 줄을 맞춘다.
+                    Box(Modifier.height(23.dp), contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (active) tab.icon else tab.outlinedIcon,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Text(
+                        localizedTitle,
+                        color = tint,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
