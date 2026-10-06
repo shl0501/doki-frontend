@@ -746,7 +746,11 @@ export default function VideoCallPage() {
   }, [canSubmit, guestLimit, isGuest, replay, turn])
 
   const send = useCallback(() => {
-    if (sendText(input)) setInput('')
+    if (!sendText(input)) return
+    setInput('')
+    // 모바일 웹은 보낸 뒤에도 입력칸에 포커스가 남아 키보드가 영상을 가린 채 떠 있었다.
+    // 터치 기기에서는 보내면 키보드를 내린다. PC 는 이어 치도록 포커스를 둔다.
+    if (window.matchMedia?.('(pointer: coarse)').matches) inputElement.current?.blur()
   }, [input, sendText])
 
   useEffect(() => {
@@ -1291,6 +1295,7 @@ export default function VideoCallPage() {
             aria-label={t('통화 메시지')}
             value={input}
             rows={1}
+            enterKeyHint="send"
             disabled={turnsExhausted || callState !== 'ready' || isFinishing || didConfess}
             placeholder={
               turnsExhausted
