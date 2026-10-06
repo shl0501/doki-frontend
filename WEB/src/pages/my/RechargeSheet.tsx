@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, isAbortError } from '../../api/client'
 import { consentApi } from '../../api/consentApi'
 import {
   paymentApi,
+  resolveOrderPaymentMethod,
   type CreditPackageOffer,
   type PaymentCompletion,
+  type PaymentMethod,
   type PaymentOrder,
 } from '../../api/paymentApi'
 import { preregisterApi } from '../../api/preregisterApi'
@@ -17,7 +19,12 @@ import { formatCurrency } from '../../domain/money'
 import type { TermsDocumentId } from '../../domain/termsDocuments'
 import { useLocale } from '../../i18n/LocaleProvider'
 import { pendingFlow } from '../../payments/pendingFlow'
-import { requestCreditPayment } from '../../payments/portOneClient'
+import {
+  isPortOneCancel,
+  loadPayPalButtons,
+  PORTONE_UI_CONTAINER_CLASS,
+  requestCreditPayment,
+} from '../../payments/portOneClient'
 import { useAuthStore } from '../../stores/authStore'
 import { useCreditPolicyCopy, useRemoteConfigStore } from '../../stores/remoteConfigStore'
 import './RechargeSheet.css'
@@ -82,6 +89,14 @@ export function RechargeSheet({
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null)
   /** 오류는 아니지만 알려야 하는 말(특가가 닫혔다 등). */
   const [notice, setNotice] = useState<string | null>(null)
+  /** 서버가 접속 국가로 정한 결제수단. 새 필드가 없는 옛 서버면 card. */
+  const [catalogMethod, setCatalogMethod] = useState<PaymentMethod>('card')
+  const [paymentAvailable, setPaymentAvailable] = useState(true)
+  /** PayPal 버튼을 그려 달라고 요청한 주문(paymentId). 같은 주문을 두 번 그리지 않는다. */
+  const [paypalOrderId, setPaypalOrderId] = useState<string | null>(null)
+  const paypalLoadedFor = useRef<string | null>(null)
+  const paymentMethod = resolveOrderPaymentMethod(order, catalogMethod)
+  const isPayPal = paymentMethod === 'paypal'
 
   useEffect(() => {
     if (!open) return
@@ -96,9 +111,14 @@ export function RechargeSheet({
         currency: pack.currency,
         badge: index === 1 ? '인기' : index === packages.length - 1 ? '베스트' : null,
       }))
+    const applyCatalogPolicy = (catalog: { paymentMethod: PaymentMethod; paymentAvailable: boolean }) => {
+      setCatalogMethod(catalog.paymentMethod)
+      setPaymentAvailable(catalog.paymentAvailable)
+    }
     const loadRegular = () =>
-      paymentApi.packages(controller.signal).then((packages) => {
-        setServerPackages(toPackages(packages))
+      paymentApi.catalog(controller.signal).then((catalog) => {
+        applyCatalogPolicy(catalog)
+        setServerPackages(toPackages(catalog.packages))
       }).catch(() => {
         // 서버 가격표를 못 읽으면 유효한 app_config 폴백만 그대로 사용한다.
       })
@@ -107,6 +127,9 @@ export function RechargeSheet({
       void loadRegular()
       return () => controller.abort()
     }
+
+    // 특가 경로도 결제수단·결제 가능 여부는 상시 가격표 응답에서 받는다.
+    void paymentApi.catalog(controller.signal).then(applyCatalogPolicy).catch(() => undefined)
 
     void preregisterApi.offers(controller.signal).then((offers) => {
       const packages = toPackages(offers).map((pack) => ({ ...pack, badge: null }))
@@ -149,12 +172,21 @@ export function RechargeSheet({
     setIdempotencyKey(null)
     setNotice(null)
     setServerPackages(null)
+    setCatalogMethod('card')
+    setPaymentAvailable(true)
+    resetPayPal()
     onClose()
+  }
+
+  const resetPayPal = () => {
+    setPaypalOrderId(null)
+    paypalLoadedFor.current = null
   }
 
   const choose = (pack: CreditPackage) => {
     setSelected(pack)
     setOrder(null)
+    resetPayPal()
     setIdempotencyKey(crypto.randomUUID())
     setCustomerEmail((current) => current || memberEmail)
     setAgreedDocuments(new Set())
@@ -168,7 +200,7 @@ export function RechargeSheet({
   }
 
   const pay = async () => {
-    if (!selected || !agreed || checkoutState === 'paying') return
+    if (!selected || !agreed || checkoutState === 'paying' || !paymentAvailable) return
     const name = customerName.trim()
     const email = customerEmail.trim()
     const phoneNumber = customerPhone.replace(/[^0-9]/g, '')
@@ -180,7 +212,8 @@ export function RechargeSheet({
       setError(t('결제 안내를 받을 이메일 주소를 확인해 주세요.'))
       return
     }
-    if (!/^0\d{9,10}$/.test(phoneNumber)) {
+    // 휴대폰 번호는 국내 카드 결제창(KG이니시스)에만 필요하다. PayPal 은 PayPal 계정 정보를 쓴다.
+    if (!isPayPal && !/^0\d{9,10}$/.test(phoneNumber)) {
       setError(t('휴대폰 번호를 010-1234-5678 형식으로 입력해 주세요.'))
       return
     }
@@ -201,6 +234,13 @@ export function RechargeSheet({
         setOrder(activeOrder)
       }
 
+      if (resolveOrderPaymentMethod(activeOrder, catalogMethod) === 'paypal') {
+        // PayPal 은 결제창을 바로 여는 대신 버튼을 그린다. 구매자가 버튼을 누르면 콜백으로 이어진다.
+        setPaypalOrderId(activeOrder.payment_id)
+        setCheckoutState('confirming')
+        return
+      }
+
       const result = await requestCreditPayment(activeOrder, {
         name,
         email,
@@ -208,15 +248,7 @@ export function RechargeSheet({
       })
       if (result === 'redirected') return
 
-      const completion = await paymentApi.complete(activeOrder.payment_id)
-      if (completion.status !== 'paid') {
-        setError(completion.message ?? t('결제를 확인하고 있습니다. 결제 내역에서 다시 확인해 주세요.'))
-        setCheckoutState('confirming')
-        return
-      }
-      pendingFlow.clearPayment(activeOrder.payment_id)
-      onPurchased(completion)
-      setCheckoutState('success')
+      await completeOrder(activeOrder.payment_id)
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === 'IDENTITY_VERIFICATION_REQUIRED') {
         setRequiresIdentity(true)
@@ -228,6 +260,50 @@ export function RechargeSheet({
       setCheckoutState('confirming')
     }
   }
+
+  async function completeOrder(paymentId: string) {
+    const completion = await paymentApi.complete(paymentId)
+    if (completion.status !== 'paid') {
+      setError(completion.message ?? t('결제를 확인하고 있습니다. 결제 내역에서 다시 확인해 주세요.'))
+      setCheckoutState('confirming')
+      return
+    }
+    pendingFlow.clearPayment(paymentId)
+    onPurchased(completion)
+    setCheckoutState('success')
+  }
+
+  // 해외 결제: 주문이 준비되면 컨테이너에 PayPal 버튼을 그린다.
+  useEffect(() => {
+    if (!paypalOrderId || !order || order.payment_id !== paypalOrderId) return
+    if (paypalLoadedFor.current === paypalOrderId) return
+    paypalLoadedFor.current = paypalOrderId
+    const customer = { name: customerName.trim(), email: customerEmail.trim() }
+    loadPayPalButtons(order, customer, {
+      onSuccess: (paymentId) => {
+        setCheckoutState('paying')
+        setError(null)
+        completeOrder(paymentId).catch((cause) => {
+          setError(cause instanceof Error ? cause.message : t('결제를 확인하고 있습니다. 결제 내역에서 다시 확인해 주세요.'))
+          setCheckoutState('confirming')
+        })
+      },
+      onFail: (failure) => {
+        setError(isPortOneCancel(failure)
+          ? t('PayPal 결제를 취소했어요. 다시 하려면 아래 PayPal 버튼을 눌러 주세요.')
+          : t('PayPal 결제를 완료하지 못했어요. 잠시 후 다시 시도해 주세요.'))
+        setCheckoutState('confirming')
+      },
+    }).catch(() => {
+      paypalLoadedFor.current = null
+      setPaypalOrderId(null)
+      setError(t('PayPal 버튼을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'))
+    })
+    // 주문이 바뀔 때만 다시 그린다. 입력값 변화로 버튼을 다시 그리지 않는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paypalOrderId, order])
+
+  const paypalShown = isPayPal && paypalOrderId !== null && order?.payment_id === paypalOrderId
 
   return (
     <Sheet
@@ -241,13 +317,16 @@ export function RechargeSheet({
           <>
             <p className="recharge__balance">{t('보유')} {formatNumber(balance)} {t('크레딧')}</p>
             {notice && <p className="recharge__notice">{notice}</p>}
+            {!paymentAvailable && (
+              <p className="recharge__unavailable" role="status">{t('현재 지역에서는 결제할 수 없어요')}</p>
+            )}
             <div className="recharge__grid">
               {creditPackages.map((pack) => (
                 <button
                   key={pack.id}
                   type="button"
                   className="recharge__card"
-                  disabled={pack.priceWon <= 0 || pack.credits <= 0}
+                  disabled={!paymentAvailable || pack.priceWon <= 0 || pack.credits <= 0}
                   onClick={() => choose(pack)}
                 >
                   <strong>{formatNumber(pack.credits)}</strong>
@@ -268,7 +347,7 @@ export function RechargeSheet({
           </div>
         ) : selected ? (
           <div className="recharge__checkout">
-            <button type="button" className="recharge__back" disabled={checkoutState === 'paying'} onClick={() => setCheckoutState('selecting')}>
+            <button type="button" className="recharge__back" disabled={checkoutState === 'paying'} onClick={() => { resetPayPal(); setCheckoutState('selecting') }}>
               {t('다른 상품 선택')}
             </button>
 
@@ -316,6 +395,7 @@ export function RechargeSheet({
                   placeholder="name@example.com"
                 />
               </label>
+              {!isPayPal && (
               <label>
                 <span>{t('휴대폰 번호')}</span>
                 <input
@@ -328,7 +408,12 @@ export function RechargeSheet({
                   placeholder={t('숫자만 입력')}
                 />
               </label>
-              <p>{t('KG이니시스 결제창을 여는 데 사용하며 도키랩스에는 별도로 저장하지 않습니다.')}</p>
+              )}
+              <p>
+                {isPayPal
+                  ? t('결제 안내에 사용하며 도키랩스에는 별도로 저장하지 않습니다.')
+                  : t('KG이니시스 결제창을 여는 데 사용하며 도키랩스에는 별도로 저장하지 않습니다.')}
+              </p>
             </fieldset>
 
             <section className="recharge__consents" aria-label={t('결제 필수 동의')}>
@@ -384,12 +469,34 @@ export function RechargeSheet({
               </button>
             )}
 
-            <button type="button" className="recharge__primary" disabled={!agreed || checkoutState === 'paying'} onClick={() => void pay()}>
-              {checkoutState === 'paying'
-                ? t('결제 확인 중…')
-                : `${formatCurrency(order?.total_amount ?? selected.priceWon, order?.currency ?? selected.currency, locale)} ${t('결제하기')}`}
-            </button>
-            <p className="recharge__secure">{t('결제 정보는 도키랩스에 저장되지 않으며 포트원·KG이니시스 보안창에서 처리됩니다.')}</p>
+            {!paymentAvailable && (
+              <p className="recharge__unavailable" role="status">{t('현재 지역에서는 결제할 수 없어요')}</p>
+            )}
+
+            {paypalShown ? (
+              <div className="recharge__paypal">
+                <p>{t('아래 PayPal 버튼을 눌러 결제를 마쳐 주세요.')}</p>
+                {checkoutState === 'paying' && <p>{t('결제 확인 중…')}</p>}
+                {/* 포트원 SDK 가 이 요소를 찾아 PayPal 버튼을 그린다. 화면에 하나만 있어야 한다. */}
+                <div className={PORTONE_UI_CONTAINER_CLASS} hidden={checkoutState === 'paying'} />
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="recharge__primary"
+                disabled={!agreed || checkoutState === 'paying' || !paymentAvailable}
+                onClick={() => void pay()}
+              >
+                {checkoutState === 'paying'
+                  ? t('결제 확인 중…')
+                  : `${formatCurrency(order?.total_amount ?? selected.priceWon, order?.currency ?? selected.currency, locale)} ${t(isPayPal ? 'PayPal로 결제하기' : '결제하기')}`}
+              </button>
+            )}
+            <p className="recharge__secure">
+              {isPayPal
+                ? t('결제 정보는 도키랩스에 저장되지 않으며 포트원·PayPal 보안창에서 처리됩니다.')
+                : t('결제 정보는 도키랩스에 저장되지 않으며 포트원·KG이니시스 보안창에서 처리됩니다.')}
+            </p>
           </div>
         ) : null}
       </div>

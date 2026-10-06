@@ -871,6 +871,14 @@ const english: Record<string, string> = {
   "paid.loginToBuy": "Sign in to buy",
   "paid.recharge": "Top up credits",
   "paid.buyButton": "credits · Buy",
+  "현재 지역에서는 결제할 수 없어요": "We can't take payments in your region right now",
+  "PayPal로 결제하기": "Pay with PayPal",
+  "아래 PayPal 버튼을 눌러 결제를 마쳐 주세요.": "Tap the PayPal button below to finish your payment.",
+  "PayPal 결제를 취소했어요. 다시 하려면 아래 PayPal 버튼을 눌러 주세요.": "PayPal payment was cancelled. Tap the PayPal button below to try again.",
+  "PayPal 결제를 완료하지 못했어요. 잠시 후 다시 시도해 주세요.": "We couldn't complete your PayPal payment. Please try again in a moment.",
+  "PayPal 버튼을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.": "We couldn't load the PayPal button. Please try again in a moment.",
+  "결제 안내에 사용하며 도키랩스에는 별도로 저장하지 않습니다.": "Used only to send you payment notices and not separately stored by dokilabs.",
+  "결제 정보는 도키랩스에 저장되지 않으며 포트원·PayPal 보안창에서 처리됩니다.": "Payment information is not stored by dokilabs and is handled in secure PortOne and PayPal windows.",
 }
 
 export function translate(locale: AppLocale, key: string): string {

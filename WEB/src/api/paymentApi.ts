@@ -10,17 +10,67 @@ export interface PaymentCustomer {
   phone_number?: string | null
 }
 
+/**
+ * 결제수단. 서버가 접속 국가로 정한다(KR → card, 해외 → paypal).
+ * 웹은 국가를 직접 판정하지 않고 이 값을 따른다.
+ */
+export type PaymentMethod = 'card' | 'paypal'
+
 /** 서버가 가격표를 검증하고 채번한 결제 주문. 브라우저가 금액을 정본으로 만들지 않는다. */
-export interface PaymentOrder {
+export interface PaymentOrder extends OverseasPaymentOrderFields {
   store_id: string
+  /** 국내는 KG이니시스 카드 채널, 해외는 PayPal 채널 키. */
   channel_key: string
   payment_id: string
   order_name: string
+  /** 화면 표시용 금액(원화 1000, 달러 0.99). */
   total_amount: number
   currency: CurrencyCode
   redirect_url: string
   customer_email?: string | null
   customer_name?: string | null
+}
+
+/**
+ * ─── 해외(PayPal) prepare 응답 추가 필드 ───────────────────────────────
+ * 서버 PR 이 필드명을 확정하면 **이 블록과 아래 resolve 함수만** 맞추면 된다.
+ * 옛 서버는 이 필드를 보내지 않으며, 그때는 카드 결제로 동작한다.
+ */
+export interface OverseasPaymentOrderFields {
+  /** 'paypal' 이면 PayPal 버튼(loadPaymentUI)을 그린다. 없으면 card. */
+  payment_method?: PaymentMethod | null
+  /** 포트원 loadPaymentUI 의 uiType. 없으면 'PAYPAL_SPB'. */
+  ui_type?: string | null
+  /** 카드 결제창(requestPayment)의 payMethod. 지금은 참고용. */
+  pay_method?: string | null
+  /**
+   * 포트원에 넘길 금액(통화 최소 단위 정수, USD 0.99 → 99).
+   * 없으면 total_amount 를 최소 단위로 환산한다.
+   */
+  portone_total_amount?: number | null
+  /** 서버가 정한 국가(ISO 3166-1 alpha-2). 포트원 country 로 넘긴다. */
+  country?: string | null
+}
+
+/** 주문의 결제수단. prepare 응답 → 가격표 응답 → card 순으로 정한다. */
+export function resolveOrderPaymentMethod(order: PaymentOrder | null, fallback: PaymentMethod): PaymentMethod {
+  return order?.payment_method === 'paypal' || order?.payment_method === 'card' ? order.payment_method : fallback
+}
+
+/** 가격표 응답 전체. 새 필드가 없으면 card·결제 가능으로 본다. */
+export interface CreditPackageCatalog {
+  packages: CreditPackageOffer[]
+  paymentMethod: PaymentMethod
+  paymentAvailable: boolean
+  /** 서버가 판정한 접속 국가("KR", "US" …). 화면 판단은 paymentMethod 로 한다. */
+  country: string | null
+}
+
+interface CreditPackagesResponse {
+  packages?: CreditPackageOffer[]
+  payment_method?: string | null
+  payment_available?: boolean | null
+  country?: string | null
 }
 
 export interface PaymentCompletion {
@@ -110,13 +160,22 @@ export interface SubscriptionSummary {
 
 export const paymentApi = {
   /** 로컬 backend2가 공개하는 가격표. 화면의 원격 설정값보다 이 응답을 우선한다. */
-  packages: async (signal?: AbortSignal): Promise<CreditPackageOffer[]> => {
-    const response = await apiFetch<{ packages: CreditPackageOffer[] }>('/api/v1/credits/packages', {
+  packages: async (signal?: AbortSignal): Promise<CreditPackageOffer[]> =>
+    (await paymentApi.catalog(signal)).packages,
+
+  /** 가격표와 함께 이 접속자의 결제수단·결제 가능 여부를 받는다. */
+  catalog: async (signal?: AbortSignal): Promise<CreditPackageCatalog> => {
+    const response = await apiFetch<CreditPackagesResponse>('/api/v1/credits/packages', {
       auth: 'none',
       cache: 'no-store',
       signal,
     })
-    return response.packages ?? []
+    return {
+      packages: response.packages ?? [],
+      paymentMethod: response.payment_method === 'paypal' ? 'paypal' : 'card',
+      paymentAvailable: response.payment_available !== false,
+      country: response.country ?? null,
+    }
   },
 
   /** 패키지 ID만 보낸다. 금액·주문명·PortOne 공개 설정은 서버가 만든다. */

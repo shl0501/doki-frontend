@@ -108,6 +108,11 @@ button.recharge__consent-view { padding: 5px 0 5px 8px; }
 .recharge__verify { align-self: flex-start; margin-top: 10px; color: var(--accent-blue); font-size: 12px; font-weight: 700; text-decoration: underline; }
 .recharge__primary { width: 100%; min-height: 50px; margin-top: 22px; border-radius: var(--r-pill); background: var(--primary-text); color: var(--background); font-size: 15px; font-weight: 700; }
 .recharge__primary:disabled { background: var(--muted-fill); color: var(--secondary-text); }
+.recharge__unavailable { margin-top: 14px; padding: 11px 13px; border-radius: 10px; background: var(--muted-fill); color: var(--secondary-text); font-size: 12px; font-weight: 600; text-align: center; }
+.recharge__paypal { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; }
+.recharge__paypal > p { color: var(--secondary-text); font-size: 12px; text-align: center; }
+/* PayPal 스마트 버튼은 흰 배경 iframe 이다. 폭만 시트에 맞춘다. */
+.recharge__paypal .portone-ui-container { width: 100%; min-height: 50px; }
 .recharge__secure { margin-top: 10px; color: var(--secondary-text); text-align: center; font-size: 12px; line-height: 1.5; }
 .recharge__success { min-height: 330px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .recharge__success > span { width: 58px; height: 58px; display: grid; place-items: center; border-radius: 50%; background: rgba(44, 185, 144, 0.14); color: var(--call-green); font-size: 26px; font-weight: 800; }

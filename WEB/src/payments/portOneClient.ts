@@ -1,6 +1,7 @@
 import * as PortOne from '@portone/browser-sdk/v2'
 import type { PaymentCustomer, PaymentOrder, SubscriptionSetup } from '../api/paymentApi'
 import type { IdentityVerificationConfig } from '../api/identityVerificationApi'
+import { toMinorUnits } from '../domain/money'
 import {
   PORTONE_PAYMENT_CHANNEL_KEY,
   PORTONE_STORE_ID,
@@ -69,7 +70,7 @@ export async function requestCreditPayment(
     totalAmount: order.total_amount,
     // PortOne V2 결제 통화 코드는 ISO 4217 값으로 전달한다.
     // KG이니시스 원화 결제는 `KRW`이며 `CURRENCY_KRW`는 유효한 값이 아니다.
-    currency: order.currency,
+    currency: order.currency as PortOne.Entity.Currency,
     payMethod: 'CARD',
     // 포인트 충전 업종은 신용카드 단건 결제만 허용된다(KG이니시스 입점 조건).
     // 카드 결제창 안의 간편결제 버튼을 PC·모바일 모듈 양쪽에서 숨긴다.
@@ -88,6 +89,62 @@ export async function requestCreditPayment(
   if (!response) return 'redirected'
   if (response.code) throw new PortOneFlowError(response.message ?? '결제가 완료되지 않았습니다.', response.code)
   return 'completed'
+}
+
+/** PayPal 버튼이 그려질 자리. 포트원 SDK 가 이 클래스를 가진 요소를 찾는다. */
+export const PORTONE_UI_CONTAINER_CLASS = 'portone-ui-container'
+
+export interface PayPalCallbacks {
+  /** 구매자가 PayPal 창에서 승인을 마쳤다. 이어서 서버 complete 를 부른다. */
+  onSuccess: (paymentId: string) => void
+  /** 구매자가 PayPal 창을 닫았거나 결제가 실패했다. */
+  onFail: (error: PortOneFlowError) => void
+}
+
+/** PortOne 오류 코드·메시지로 구매자 취소를 가려낸다. */
+export function isPortOneCancel(error: PortOneFlowError): boolean {
+  return /cancel/i.test(`${error.code ?? ''} ${error.message}`)
+}
+
+/**
+ * 해외 결제: 포트원 V2 를 거쳐 PayPal 스마트 결제 버튼을 `.portone-ui-container` 에 그린다.
+ * requestPayment 와 달리 리디렉션 없이 콜백으로 결과가 온다.
+ *
+ * totalAmount 는 통화 최소 단위 정수다(USD 0.99 → 99, JPY 120 → 120).
+ * 서버가 portone_total_amount 를 주면 그 값을, 아니면 표시 금액을 환산한다.
+ */
+export async function loadPayPalButtons(
+  order: PaymentOrder,
+  customer: PaymentCustomer,
+  callbacks: PayPalCallbacks,
+): Promise<void> {
+  const totalAmount = order.portone_total_amount ?? toMinorUnits(order.total_amount, order.currency)
+  await PortOne.loadPaymentUI(
+    {
+      uiType: (order.ui_type ?? 'PAYPAL_SPB') as PortOne.Entity.PaymentUIType,
+      storeId: order.store_id,
+      channelKey: order.channel_key,
+      paymentId: order.payment_id,
+      orderName: order.order_name,
+      totalAmount,
+      currency: order.currency as PortOne.Entity.Currency,
+      ...(order.country ? { country: order.country as PortOne.Entity.Country } : {}),
+      customer: portOneCustomer(customer),
+      noticeUrls: [new URL('/api/v1/payments/portone/webhook', window.location.origin).toString()],
+    },
+    {
+      onPaymentSuccess: (response) => {
+        if (response.code) {
+          callbacks.onFail(new PortOneFlowError(response.message ?? 'PayPal payment failed.', response.code))
+          return
+        }
+        callbacks.onSuccess(response.paymentId || order.payment_id)
+      },
+      onPaymentFail: (error) => {
+        callbacks.onFail(new PortOneFlowError(error.message ?? 'PayPal payment failed.', error.code))
+      },
+    },
+  )
 }
 
 export async function requestSubscriptionBillingKey(
