@@ -443,6 +443,7 @@ struct ChatRoomView: View {
             messages = history.compactMap { row in
                 // 사진 행은 content 가 제목뿐이라, 텍스트 말풍선이 아니라 사진으로 그린다.
                 if let photo = row.photo {
+                    guard !photo.isHiddenLocked else { return nil }
                     defer { id += 1 }
                     return ChatMessage(
                         id: id,
@@ -700,7 +701,7 @@ struct ChatRoomView: View {
         case .divider:
             callDivider(message.text)
         case .photo:
-            photoBubble(message)
+            if message.photo?.isHiddenLocked != true { photoBubble(message) }
         default:
             chatBubble(message)
         }
@@ -725,8 +726,17 @@ struct ChatRoomView: View {
                         .scaledToFill()
                         .blur(radius: locked ? 22 : 0)
                 } placeholder: {
+                    // 주소가 없으면 받을 것도 없다 — 끝나지 않는 로딩 대신 멈춘 자리표시.
                     Rectangle().fill(AppTheme.mutedFill)
-                        .overlay { ProgressView() }
+                        .overlay {
+                            if message.photo?.imageURL == nil {
+                                Image(systemName: "photo")
+                                    .font(.system(size: 22))
+                                    .foregroundStyle(AppTheme.secondaryText)
+                            } else {
+                                ProgressView()
+                            }
+                        }
                 }
                 .frame(width: 200, height: 267)
                 .clipped()
@@ -1110,6 +1120,7 @@ struct ChatRoomView: View {
     }
 
     private func appendPhoto(_ photo: ChatPhoto) {
+        guard !photo.isHiddenLocked else { return }
         messages.append(
             ChatMessage(
                 id: nextMessageID,

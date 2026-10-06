@@ -757,5 +757,12 @@ internal object JapaneseTranslations {
         "storyIntro.send" to "送る",
         "storyIntro.startTalk" to "話してみる",
         "storyIntro.now" to "今",
+        // Play 심사 대응 — 게스트 연령 확인·통화 중 신고
+        "만 18세 이상인가요?" to "18歳以上ですか？",
+        "PING 은 만 18세 이상만 이용할 수 있어요." to "PINGは18歳以上の方のみご利用いただけます。",
+        "예, 만 18세 이상이에요" to "はい、18歳以上です",
+        "아니요" to "いいえ",
+        "만 18세 미만은 PING 을 이용할 수 없어요." to "18歳未満の方はPINGをご利用いただけません。",
+        "신고가 접수되었습니다. 검토 후 조치할게요." to "通報を受け付けました。確認のうえ対応します。",
     )
 }

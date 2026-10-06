@@ -8,6 +8,9 @@ struct LoginView: View {
     @State private var appleSignInCoordinator = AppleSignInCoordinator()
     @State private var isAppleAuthorizationInProgress = false
     @State private var presentedDocument: TermsDocument?
+    // 게스트도 연령을 먼저 묻는다. 회원 가입의 "만 18세 이상" 동의와 같은 기준이다(Android 와 같은 문구).
+    @State private var asksGuestAge = false
+    @State private var showsGuestAgeBlocked = false
 
     var body: some View {
         ZStack {
@@ -58,6 +61,19 @@ struct LoginView: View {
             }
         } message: {
             Text(authManager.errorMessage ?? "")
+        }
+        .alert("만 18세 이상인가요?", isPresented: $asksGuestAge) {
+            Button("예, 만 18세 이상이에요") {
+                authManager.continueAsGuest()
+            }
+            Button("아니요", role: .cancel) {
+                showsGuestAgeBlocked = true
+            }
+        } message: {
+            Text("PING 은 만 18세 이상만 이용할 수 있어요.")
+        }
+        .alert("만 18세 미만은 PING 을 이용할 수 없어요.", isPresented: $showsGuestAgeBlocked) {
+            Button("확인", role: .cancel) {}
         }
     }
 
@@ -159,7 +175,7 @@ struct LoginView: View {
 
     private var guestButton: some View {
         Button {
-            authManager.continueAsGuest()
+            asksGuestAge = true
         } label: {
             Text("로그인 없이 둘러보기")
                 .font(.app(14, weight: .semibold))

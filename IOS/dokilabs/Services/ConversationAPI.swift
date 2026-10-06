@@ -60,6 +60,9 @@ struct ChatPhoto: Decodable, Equatable {
     let unlockCost: Int?
 
     var imageURL: URL? { url.flatMap(URL.init(string:)) }
+    /// 잠긴 사진은 서버가 앱에 주소를 주지 않는다(api-svc #77, `url: null`).
+    /// 그런 사진은 채팅에 아예 그리지 않는다 — Android StorePolicy 의 잠긴 사진 숨김과 같다.
+    var isHiddenLocked: Bool { locked && imageURL == nil }
 
     enum CodingKeys: String, CodingKey {
         case url, title, locked

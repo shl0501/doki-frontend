@@ -1,0 +1,30 @@
+/* 계정 삭제 안내(공개). 모바일 먼저 — 좌우 16, 데스크톱에서는 가운데 한 장의 카드. 앱 토큰(라이트/다크)을 그대로 쓴다. */
+.account-deletion {
+  min-height: 100dvh;
+  padding: max(20px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom));
+  background: var(--background);
+  color: var(--primary-text);
+}
+.account-deletion__card { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.account-deletion__head { padding: 8px 4px 4px; }
+.account-deletion__app { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--romance, #ff578a); letter-spacing: .02em; }
+.account-deletion h1 { margin: 0 0 10px; font-size: 24px; line-height: 1.35; letter-spacing: -.4px; }
+.account-deletion__lead { margin: 0; font-size: 14.5px; line-height: 1.7; color: var(--secondary-text); word-break: keep-all; }
+.account-deletion section { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 18px 18px 16px; }
+.account-deletion h2 { margin: 0 0 10px; font-size: 16px; line-height: 1.4; }
+.account-deletion p, .account-deletion li { font-size: 14px; line-height: 1.75; word-break: keep-all; overflow-wrap: anywhere; }
+.account-deletion p { margin: 0 0 8px; }
+.account-deletion p:last-child { margin-bottom: 0; }
+.account-deletion ul, .account-deletion ol { margin: 0 0 8px; padding-left: 20px; }
+.account-deletion ul { list-style: disc; }
+.account-deletion ol { list-style: decimal; }
+.account-deletion ul:last-child, .account-deletion ol:last-child { margin-bottom: 0; }
+.account-deletion li + li { margin-top: 4px; }
+.account-deletion a { color: var(--accent-blue, #2478ff); text-underline-offset: 3px; }
+.account-deletion__steps li::marker { font-weight: 700; color: var(--romance, #ff578a); }
+.account-deletion__note { font-size: 13px !important; color: var(--secondary-text); }
+.account-deletion__mail { display: flex; align-items: center; justify-content: center; min-height: 48px; margin-top: 12px; border-radius: 14px; background: var(--romance, #ff578a); color: #fff !important; font-size: 15px; font-weight: 700; text-decoration: none; }
+.account-deletion__mail:focus-visible { outline: 2px solid var(--primary-text); outline-offset: 2px; }
+.account-deletion__en { background: var(--muted-fill) !important; }
+.account-deletion__foot { padding: 4px; text-align: center; font-size: 12px; color: var(--secondary-text); }
+@media (min-width: 761px) { .account-deletion { padding-top: 48px; } .account-deletion h1 { font-size: 28px; } }

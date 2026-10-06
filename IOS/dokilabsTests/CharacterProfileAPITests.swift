@@ -122,3 +122,11 @@ extension CharacterProfileAPITests {
         XCTAssertNil(panels[1].presentation?.timing)
     }
 }
+
+extension CharacterProfileAPITests {
+    func testLockedChatPhotoWithoutURLIsHidden() throws {
+        let data = #"[{"message_id":1,"photo_id":1,"url":null,"locked":true,"unlock_cost":30},{"message_id":2,"photo_id":2,"url":"https://x.test/a.png","locked":true},{"message_id":3,"photo_id":3,"url":null,"locked":false}]"#.data(using: .utf8)!
+        let photos = try JSONDecoder().decode([ChatPhoto].self, from: data)
+        XCTAssertEqual(photos.map(\.isHiddenLocked), [true, false, false])
+    }
+}

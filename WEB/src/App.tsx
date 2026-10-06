@@ -23,6 +23,7 @@ import ShortsPlayerPage from './pages/shorts/ShortsPlayerPage'
 const LandingPage = lazy(() => import('./pages/LandingPage'))
 const LoginPage = lazy(() => import('./pages/LoginPage'))
 const ReviewLoginPage = lazy(() => import('./pages/ReviewLoginPage'))
+const AccountDeletionPage = lazy(() => import('./pages/AccountDeletionPage'))
 const TermsConsentPage = lazy(() => import('./pages/TermsConsentPage'))
 const ProfileSetupPage = lazy(() => import('./pages/ProfileSetupPage'))
 const ForceUpdatePage = lazy(() => import('./pages/ForceUpdatePage'))
@@ -231,6 +232,8 @@ export default function App() {
           <Route path="/home" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/review-login" element={<ReviewLoginPage />} />
+          {/* Google Play 계정 삭제 URL — 로그인 없이 열려야 한다(AuthGate 바깥). */}
+          <Route path="/account-deletion" element={<AccountDeletionPage />} />
           {import.meta.env.DEV && <Route path="/dev/call-visuals" element={<CallVisualPreviewPage />} />}
           {import.meta.env.DEV && <Route path="/dev/stage-intro" element={<StageIntroPreviewPage />} />}
 

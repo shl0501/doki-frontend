@@ -88,6 +88,7 @@ import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.HeartBroken
 import com.dokilabs.android.data.CallOutcome
 import com.dokilabs.android.data.LocaleStore
+import com.dokilabs.android.data.StorePolicy
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.FastForward
@@ -180,6 +181,7 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -1318,6 +1320,9 @@ private fun LoginScreen(
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     var loginError by remember { mutableStateOf<String?>(null) }
     var signingIn by remember { mutableStateOf(false) }
+    /** 게스트로 들어가기 전 연령 확인. 아니요면 막는다. */
+    var guestAgeAsk by remember { mutableStateOf(false) }
+    var guestAgeBlocked by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         if (DokiSession.restored && DokiSession.isMember) {
@@ -1419,8 +1424,29 @@ private fun LoginScreen(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().height(50.dp).clickable(onClick = onGuest).padding(top = 15.dp),
+                // 게스트도 연령을 먼저 묻는다. 회원 가입의 "만 18세 이상" 동의와 같은 기준이다(Play 연령 제한).
+                modifier = Modifier.fillMaxWidth().height(50.dp).clickable { guestAgeAsk = true }.padding(top = 15.dp),
             )
+            if (guestAgeAsk) {
+                AlertDialog(
+                    onDismissRequest = { guestAgeAsk = false },
+                    title = { Text(t("만 18세 이상인가요?", "Are you 18 or older?")) },
+                    text = { Text(t("PING 은 만 18세 이상만 이용할 수 있어요.", "PING is only for people aged 18 and over.")) },
+                    confirmButton = {
+                        Button(onClick = { guestAgeAsk = false; onGuest() }) { Text(t("예, 만 18세 이상이에요", "Yes, I'm 18 or older")) }
+                    },
+                    dismissButton = {
+                        OutlinedButton(onClick = { guestAgeAsk = false; guestAgeBlocked = true }) { Text(t("아니요", "No")) }
+                    },
+                )
+            }
+            if (guestAgeBlocked) {
+                AlertDialog(
+                    onDismissRequest = { guestAgeBlocked = false },
+                    text = { Text(t("만 18세 미만은 PING 을 이용할 수 없어요.", "You must be 18 or older to use PING.")) },
+                    confirmButton = { Button(onClick = { guestAgeBlocked = false }) { Text(t("확인", "OK")) } },
+                )
+            }
             // 문장 전체를 누르게 두면 어디를 눌러야 무엇이 열리는지 알 수 없다. 문장과
             // 링크를 나누고, 링크는 44dp 높이를 확보한다(작은 글씨는 손끝보다 좁다).
             Text(
@@ -2008,7 +2034,7 @@ private fun ShortsGridScreen(
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.32f)))),
                 )
                 // 아직 안 산 유료 편. 서버가 흐린 사본을 썸네일로 주고, 칸에는 자물쇠와 가격을 단다.
-                item.paidOffer?.let { offer ->
+                item.paidOffer?.takeIf { StorePolicy.sellsDigitalGoods }?.let { offer ->
                     PaidLockChip(offer.price, Modifier.align(Alignment.BottomStart).padding(6.dp))
                 }
                 Box(
@@ -2329,14 +2355,14 @@ private fun ShortsPlayerScreen(
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.55f)))),
         )
 
-        item.paidOffer?.let { offer ->
+        item.paidOffer?.takeIf { StorePolicy.sellsDigitalGoods }?.let { offer ->
             PaidLockOverlay(
                 price = offer.price,
                 onBuy = { purchaseTarget = item },
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 40.dp),
             )
         }
-        if (item.adultLocked) {
+        if (item.adultLocked && StorePolicy.ADULT_CONTENT_ENABLED) {
             AdultLockOverlay(
                 onVerify = { openIdentityVerification(context) },
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 40.dp),
@@ -2480,7 +2506,7 @@ private fun ShortsPlayerScreen(
     }
 
     purchaseTarget?.let { target ->
-        val offer = target.paidOffer
+        val offer = target.paidOffer?.takeIf { StorePolicy.sellsDigitalGoods }
         // 상품이 없으면(이미 열렸거나 무료로 바뀜) 시트를 세우지 않는다.
         if (offer != null) {
             /** 서버에서 이 편을 다시 받아 이 화면과 부모 목록에 적는다. */
@@ -3792,7 +3818,7 @@ private fun ProfileScreen(
     }
 
     purchasePost?.let { post ->
-        val offer = post.paidOffer
+        val offer = post.paidOffer?.takeIf { StorePolicy.sellsDigitalGoods }
         // 상품이 없으면(이미 열렸거나 무료로 바뀜) 시트를 세우지 않는다.
         if (offer != null) {
             PaidContentSheet(
@@ -4370,7 +4396,7 @@ private fun ProfileFeedTileView(tile: ProfileFeedTile, onPlayShort: (Int) -> Uni
                 if (tile.post.isVideo) {
                     Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(28.dp))
                 }
-                tile.post.paidOffer?.let { offer ->
+                tile.post.paidOffer?.takeIf { StorePolicy.sellsDigitalGoods }?.let { offer ->
                     PaidLockChip(offer.price, Modifier.align(Alignment.BottomStart).padding(6.dp))
                 }
             }
@@ -4659,7 +4685,7 @@ private fun SettingsScreen(
     val identityLifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(identityLifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
+            if (event == Lifecycle.Event.ON_RESUME && (StorePolicy.sellsDigitalGoods || StorePolicy.ADULT_CONTENT_ENABLED)) {
                 identityScope.launch { repository.loadIdentityStatus()?.let { identity = it } }
             }
         }
@@ -4707,7 +4733,9 @@ private fun SettingsScreen(
                 onOpenSettings = onOpenSettings,
             )
         }
-        identity?.let { status ->
+        // 본인인증은 크레딧 결제와 성인 콘텐츠에만 쓰인다. 둘 다 없는 안드로이드(Play) 빌드에서는 카드를
+        // 세우지 않는다 — 웹으로 내보내는 링크도, "결제·성인 콘텐츠에 필요" 문구도 두지 않는다.
+        identity?.takeIf { StorePolicy.sellsDigitalGoods || StorePolicy.ADULT_CONTENT_ENABLED }?.let { status ->
             item {
                 IdentityCard(status = status, onVerify = {
                     // 앱에는 인증창이 없다. 웹의 본인인증 화면을 브라우저로 연다.
@@ -7352,6 +7380,9 @@ private fun VideoCallScreen(
     var actions by remember { mutableStateOf<List<CallActionItem>>(emptyList()) }
     var pendingActionPurchase by remember { mutableStateOf<CallActionItem?>(null) }
     var actionAccessMessage by remember { mutableStateOf<String?>(null) }
+    /** 통화 중 신고. 통화를 끊지 않고 마지막 AI 발화를 신고한다. */
+    var showCallReport by remember { mutableStateOf(false) }
+    var callReportDone by remember { mutableStateOf(false) }
     var purchasingAction by remember { mutableStateOf(false) }
     /** 지금 배경에 트는 행동 클립. null 이면 평소 대기 영상. */
     var actionClip by remember { mutableStateOf<String?>(null) }
@@ -7994,19 +8025,17 @@ private fun VideoCallScreen(
                     actionClip = action.videoUrl
                     callLog += CallLine(fromMe = true, text = action.label)
                 } else {
-                    when (action.lockReason) {
-                        "identity_verification_required" -> actionAccessMessage =
-                            if (DokiSession.isMember) "성인 특별행동을 보려면 먼저 본인인증이 필요해요."
-                            else "성인 특별행동은 로그인하고 본인인증한 뒤 이용할 수 있어요."
-                        "adult_required" -> actionAccessMessage = "미성년 회원은 성인 특별행동을 이용할 수 없습니다."
-                        "purchase_required" -> pendingActionPurchase = action
+                    // 성인·유료 잠금은 목록에서 이미 빠진다(StorePolicy). 그래도 넘어오면 사유를 말하지 않는다 —
+                    // 성인 인증·구매로 보내는 길이 안드로이드에는 없다.
+                    when {
+                        action.lockReason == "purchase_required" && StorePolicy.sellsDigitalGoods -> pendingActionPurchase = action
                         else -> actionAccessMessage = "이 특별행동을 지금 열 수 없습니다. 잠시 후 다시 시도해 주세요."
                     }
                 }
             },
         )
     }
-    pendingActionPurchase?.let { pending ->
+    pendingActionPurchase?.takeIf { StorePolicy.sellsDigitalGoods }?.let { pending ->
         AlertDialog(
             onDismissRequest = { if (!purchasingAction) pendingActionPurchase = null },
             title = { Text("특별행동 영구 해금") },
@@ -8030,10 +8059,7 @@ private fun VideoCallScreen(
                                     pendingActionPurchase = null
                                     val raw = error.message.orEmpty()
                                     actionAccessMessage = when {
-                                        "IDENTITY_VERIFICATION_REQUIRED" in raw -> "성인 특별행동을 보려면 먼저 본인인증이 필요해요."
-                                        "ADULT_REQUIRED" in raw -> "미성년 회원은 성인 특별행동을 이용할 수 없습니다."
-                                        // 결제가 없는 동안은 충전하라고 보내지 않는다 — 갈 곳이 없다.
-                                        "INSUFFICIENT_CREDIT" in raw -> if (DokiConfig.PAYMENTS_ENABLED) "크레딧이 부족해요. MY에서 충전한 뒤 다시 시도해 주세요." else "크레딧이 부족해요."
+                                        "INSUFFICIENT_CREDIT" in raw -> "크레딧이 부족해요. MY에서 충전한 뒤 다시 시도해 주세요."
                                         else -> "특별행동을 해금하지 못했습니다. 잠시 후 다시 시도해 주세요."
                                     }
                                 }
@@ -8048,6 +8074,23 @@ private fun VideoCallScreen(
                     onClick = { pendingActionPurchase = null },
                 ) { Text("취소") }
             },
+        )
+    }
+    if (showCallReport) {
+        ReportDialog(
+            onDismiss = { showCallReport = false },
+            onComplete = { showCallReport = false; callReportDone = true },
+            submit = { reason, detail ->
+                val transcript = callLog.takeLast(12).joinToString("\n") { (if (it.fromMe) "나: " else "${character.name}: ") + it.text }
+                repository.reportCallUtterance(character.id, callLog.lastOrNull { !it.fromMe }?.text, transcript, reason, detail)
+            },
+        )
+    }
+    if (callReportDone) {
+        AlertDialog(
+            onDismissRequest = { callReportDone = false },
+            text = { Text(t("신고가 접수되었습니다. 검토 후 조치할게요.", "Your report was received. We'll review it.")) },
+            confirmButton = { Button(onClick = { callReportDone = false }) { Text(t("확인", "OK")) } },
         )
     }
     actionAccessMessage?.let { message ->
@@ -8199,6 +8242,18 @@ private fun VideoCallScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Default.ArrowBack, t("뒤로", "Back"), tint = Color.White, modifier = Modifier.size(17.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                // 신고 — 통화를 나가지 않고 AI 의 말을 신고한다(Play 생성형 AI 정책).
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.18f))
+                        .clickable { showCallReport = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Flag, t("신고하기", "Report"), tint = Color.White, modifier = Modifier.size(17.dp))
                 }
                 Spacer(Modifier.weight(1f))
                 // 여자친구가 되면 고백할 일이 없다. 비활성으로 남겨 두면 '눌러야 하는데 안 눌리는
@@ -8928,13 +8983,14 @@ private fun CallActionPreviewCard(action: CallActionItem, onClick: () -> Unit) {
                 )
             }
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)))
-            if (action.audienceRating.equals("ADULT", ignoreCase = true)) {
+            if (StorePolicy.ADULT_CONTENT_ENABLED && action.audienceRating.equals("ADULT", ignoreCase = true)) {
                 Text("19+", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
                         .background(Color(0xFFC7304C).copy(alpha = 0.78f), CircleShape).padding(horizontal = 8.dp, vertical = 4.dp))
             }
             val paid = action.accessTier.equals("paid", ignoreCase = true)
-            Text(if (paid) "◆ ${action.creditPrice ?: "—"}" else "무료",
+            // 가격표(◆ N / 무료)는 판매할 때만. Play 결제가 없으면 값을 매기는 표시 자체를 두지 않는다.
+            if (StorePolicy.sellsDigitalGoods) Text(if (paid) "◆ ${action.creditPrice ?: "—"}" else "무료",
                 color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
                     .background(if (paid) Color.Black.copy(alpha = 0.5f) else Color(0xFF258949).copy(alpha = 0.8f), CircleShape)
@@ -9192,8 +9248,8 @@ private fun CallResultOverlay(
                     Spacer(Modifier.width(8.dp))
                     Text(t("다시 도전하기", "Try again"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
-                    // 다시 하는 데 드는 값. 누르기 전에 보여야 한다(iOS diamond 칩).
-                    Row(
+                    // 다시 하는 데 드는 값. 누르기 전에 보여야 한다(iOS diamond 칩). Play 결제가 없으면 값을 보이지 않는다.
+                    if (StorePolicy.sellsDigitalGoods) Row(
                         Modifier
                             .height(24.dp)
                             .clip(CircleShape)
@@ -9878,7 +9934,7 @@ private fun MessageBubble(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(Icons.Default.Lock, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                            message.photo?.unlockCost?.let { cost ->
+                            message.photo?.unlockCost?.takeIf { StorePolicy.sellsDigitalGoods }?.let { cost ->
                                 Text("$cost 크레딧으로 보기", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -10402,6 +10458,8 @@ private fun LikedMediaViewer(
 /** 웹 서비스 주소. API 와 같은 호스트다(운영은 둘 다 dev.dokilabs.com). 로컬 개발은 포트가 틀리지만 거기서 본인인증을 할 일은 없다. */
 /** 본인인증은 웹에서만 열린다(포트원). MY 의 본인인증 카드와 같은 길이다. */
 private fun openIdentityVerification(context: Context) {
+    // Play 빌드에는 결제·성인 콘텐츠가 없어 본인인증으로 내보낼 일이 없다. 웹 결제로 유도하는 길이 되지 않게 막는다.
+    if (!StorePolicy.sellsDigitalGoods && !StorePolicy.ADULT_CONTENT_ENABLED) return
     runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${webBaseUrl()}/identity-verification")))
     }

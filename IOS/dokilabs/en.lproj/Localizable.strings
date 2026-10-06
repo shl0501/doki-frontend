@@ -397,3 +397,10 @@
 "메시지 입력" = "Message";
 "클리어한 이야기예요" = "Story cleared";
 "대화 시작하기" = "Start talking";
+
+/* 게스트 연령 확인 (LoginView) */
+"만 18세 이상인가요?" = "Are you 18 or older?";
+"PING 은 만 18세 이상만 이용할 수 있어요." = "PING is only for people aged 18 and over.";
+"예, 만 18세 이상이에요" = "Yes, I'm 18 or older";
+"아니요" = "No";
+"만 18세 미만은 PING 을 이용할 수 없어요." = "You must be 18 or older to use PING.";

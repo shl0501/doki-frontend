@@ -7,6 +7,7 @@ import com.dokilabs.android.data.PaidFields
 import com.dokilabs.android.data.PaidOffer
 import com.dokilabs.android.data.StageLabels
 import com.dokilabs.android.data.purchaseRequestBody
+import com.dokilabs.android.data.StorePolicy
 import com.dokilabs.android.data.CallOutcome
 import com.dokilabs.android.data.ChatMessage
 import com.dokilabs.android.data.CallStage
@@ -279,6 +280,7 @@ class DokiRepository(
                 val row = rows.optJSONObject(i) ?: continue
                 if (row.optInt("id") == item.id) return@withContext row.toShortItem(i, row.toCharacter(i))
                     .copy(caption = item.caption, sound = "", comments = 0, liked = true)
+                    .takeIf { StorePolicy.allows(it) }
             }
             cursor = page.optStringOrNull("next_cursor")
         } while (cursor != null && visited.add(cursor))
@@ -386,7 +388,7 @@ class DokiRepository(
                 text = row.optString("content").ifBlank { return@mapNotNull null },
                 createdAt = row.optString("created_at").ifBlank { null },
             )
-        }
+        }.filter { StorePolicy.allows(it) }
         // 시각이 하나라도 비어 오면(구버전 응답) 받은 순서를 그대로 둔다.
         if (rows.any { it.createdAt == null }) rows
         else rows.sortedWith(compareBy({ it.createdAt }, { it.id }))
@@ -700,11 +702,36 @@ class DokiRepository(
     suspend fun reportCharacter(characterId: Int, reason: String, detail: String): Boolean =
         reportContent("character", characterId, reason, detail)
 
+    /**
+     * 통화 중 AI 발화 신고. 통화 대답도 대화방과 같은 대화(`/conversations/{id}/messages`)에 쌓이므로,
+     * 마지막 대답 문장을 담은 AI 메시지를 찾아 그 메시지로 신고한다(서버 대상은 message·shorts·gallery·character
+     * 뿐이라 통화 자체를 가리킬 수 없다). 못 찾으면 캐릭터 신고로 접수하고 통화 기록을 detail·snapshot 에 싣는다.
+     */
+    suspend fun reportCallUtterance(
+        characterId: String,
+        utterance: String?,
+        transcript: String,
+        reason: String,
+        detail: String,
+    ): Boolean {
+        val spoken = utterance?.trim().orEmpty()
+        val messageId = if (spoken.isEmpty()) null else runCatching { fetchMessages(characterId) }.getOrNull()
+            ?.lastOrNull { !it.fromMe && it.kind == MessageKind.Normal && (it.text.contains(spoken) || spoken.contains(it.text)) }
+            ?.id
+        if (messageId != null) return reportContent("message", messageId, reason, detail, snapshot = spoken)
+        val id = characterId.toIntOrNull() ?: return false
+        val record = transcript.takeLast(1800)
+        return reportContent("character", id, reason,
+            listOf(detail.trim(), "[통화 중 신고] $record").filter { it.isNotBlank() }.joinToString("\n\n").take(2000),
+            snapshot = record)
+    }
+
     private suspend fun reportContent(
         targetType: String,
         targetId: Int,
         reason: String,
         detail: String,
+        snapshot: String? = null,
     ): Boolean =
         withContext(Dispatchers.IO) {
             ensureGuestSession()
@@ -716,6 +743,7 @@ class DokiRepository(
                         .put("target_id", targetId)
                         .put("reason", reason)
                         .apply { if (detail.isNotBlank()) put("detail", detail) }
+                        .apply { if (!snapshot.isNullOrBlank()) put("snapshot", snapshot.take(4000)) }
                         .toString(),
                 )
                 true
@@ -1114,7 +1142,7 @@ class DokiRepository(
                         owned = row.optBoolean("owned", false),
                         creditPrice = if (row.has("credit_price") && !row.isNull("credit_price")) row.optInt("credit_price") else null,
                     )
-                }
+                }.filter { StorePolicy.allows(it) }
             }.orEmpty()
         }
 
@@ -1403,7 +1431,7 @@ class DokiRepository(
             val character = characters.firstOrNull { it.id == characterId }
                 ?: row.toCharacter(index)
             row.toShortItem(index, character)
-        }.also {
+        }.filter { StorePolicy.allows(it) }.also {
             Log.i(TAG, "shorts loaded count=${it.size} hasMore=$shortsHasMore")
         }
     }
@@ -1553,7 +1581,7 @@ class DokiRepository(
                 paid = row.paidFields(),
                 audienceRating = row.optStringOrNull("audience_rating") ?: "ALL",
             )
-        }
+        }.filter { StorePolicy.allows(it) }
     }
 
     private fun JSONObject.optIntOrNull(name: String): Int? =
