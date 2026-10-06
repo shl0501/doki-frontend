@@ -383,6 +383,14 @@ export interface ConversationRow {
   profile_photo_url: string | null
   /** 이 회원과 이 캐릭터의 관계 단계(0..3). 서버가 유일한 출처다. */
   stage: number
+  /** 정산·포기 전인 열린 통화(api-svc 3ba5ad4). 있으면 그 판은 이어서 할 수 있다. 남은 턴은 `GET /calls/{id}`. */
+  active_call?: ActiveCallSummary | null
+}
+
+export interface ActiveCallSummary {
+  call_id: number
+  mission_stage: number | null
+  started_at: string | null
 }
 
 export interface ConversationListResponse {
@@ -479,6 +487,38 @@ export interface CallActionsResponse {
 export interface CallStartResponse {
   call_id: number
   mission_stage: number | null
+  /**
+   * 나갔던 지난 통화로 돌아왔고 그 판에 내 발화가 있다(이어하기, api-svc 3ba5ad4).
+   * 참이면 첫 마디를 다시 청하지 않고(서버도 409 OPENING_ALREADY_PLAYED 로 막는다)
+   * `GET /calls/{id}` 의 전사를 깐 뒤 입력부터 잇는다. 첫 마디만 듣고 나간 판은 false 다.
+   */
+  resumed?: boolean
+}
+
+/** chat-svc run 전사 한 줄. turn 0 은 캐릭터 첫 마디다. */
+export interface CallSessionMessage {
+  turn_no: number
+  role: 'user' | 'character'
+  text: string
+}
+
+/** 통화에 묶인 chat-svc run 의 현재 스냅샷. */
+export interface CallSession {
+  /** ACTIVE | RESOLVING | COMPLETED | ABANDONED (chat-svc 원문) */
+  run_status: string
+  turns_used: number | null
+  /** 0 이면 발화는 못 받고 정산(/end)만 남았다. FREE_CHAT 은 null. */
+  turns_remaining: number | null
+  turn_limit: number | null
+  messages: CallSessionMessage[]
+}
+
+/** GET /api/v1/calls/{id}. run 이 없거나 chat-svc 를 못 읽으면 session 은 null. */
+export interface CallDetailResponse {
+  call_id: number
+  status: string
+  mission_stage: number | null
+  session: CallSession | null
 }
 
 /** CallSessionAPI.Outcome */

@@ -4,7 +4,9 @@ import { Icon } from '../../components/Icon'
 import { CallStorylineSheet } from '../../call/CallStorylineSheet'
 import { callMediaCache } from '../../call/media/callMediaCache'
 import { ensureAudioContext } from '../../call/rtc/audioContext'
+import { callApi } from '../../api/callApi'
 import { characterApi } from '../../api/characterApi'
+import { conversationApi } from '../../api/conversationApi'
 import type { CallStageOption } from '../../api/types'
 import { previousStageName, stageBadge, startStage, type CallStage } from '../../domain/callStage'
 import { buildCallStageCatalog, type CallStageCatalog } from '../../domain/callStageCatalog'
@@ -27,12 +29,24 @@ import './CallStagePickerPage.css'
  * 단계마다 의상·장소가 통째로 다른 클립 세트가 한 벌씩 있다(ADR-0015). 가운데 온 카드가 그 단계의
  * 미리보기 영상을 튼다. **영상은 지금 도전하는 단계 하나만 받는다** — 옆 카드는 사진이면 충분하다.
  *
+ * ### 이어서 하기
+ * 고백·직접 끊기 없이 나간 판은 서버에 열려 있다(api-svc 3ba5ad4). 대화 목록의 `active_call` 로 그 판을
+ * 찾고 `GET /calls/{id}` 로 내 발화가 있는지·남은 턴을 확인해, 그 단계의 버튼을 "이어서 하기"로 바꾼다.
+ * 누르면 이야기를 다시 읽히지 않고 바로 연결한다 — 통화 화면이 같은 판을 받아 전사를 깐다.
+ * 확인에 실패하면 평소 버튼 그대로다. 어느 길로 들어가든 서버가 같은 판을 돌려주므로 이 표시는 안내일 뿐이다.
+ *
  * ### AudioContext 는 여기서 만든다
  * 통화 시작 버튼이 통화 흐름의 **첫 사용자 제스처**다. 여기서 만들지 않으면 통화 화면의
  * AudioContext 가 `suspended` 로 태어나 WebRTC 소리가 아예 안 난다.
  */
 type LoadState = 'loading' | 'failed' | 'loaded'
 type UnlockPhase = 'idle' | 'preparing' | 'clearing' | 'sliding' | 'unlocking' | 'revealed'
+
+/** 이어서 할 수 있는 열린 판. `stage` 는 그 통화가 도전 중인 단계(mission_stage). */
+interface ResumableCall {
+  stage: number | null
+  turnsRemaining: number | null
+}
 
 interface StageUnlockTransition {
   completedStageIndex: number
@@ -65,6 +79,7 @@ export default function CallStagePickerPage() {
   const [storyClip, setStoryClip] = useState<string | null>(null)
   const [centeredIndex, setCenteredIndex] = useState<number | null>(null)
   const [unlockPhase, setUnlockPhase] = useState<UnlockPhase>(transition ? 'preparing' : 'idle')
+  const [resumable, setResumable] = useState<ResumableCall | null>(null)
 
   const track = useRef<HTMLDivElement | null>(null)
   const trackDrag = useDragScroll<HTMLDivElement>('x')
@@ -117,6 +132,29 @@ export default function CallStagePickerPage() {
       })
     return () => controller.abort()
   }, [applyStage, characterId, numericId, reloadId, transition])
+
+  // 나갔다 돌아온 판이 있는가. 여자친구 자유 통화는 이어하기 대상이 아니다.
+  useEffect(() => {
+    setResumable(null)
+    if (!Number.isFinite(numericId) || isGirlfriend) return
+    const controller = new AbortController()
+    void (async () => {
+      try {
+        const rows = await conversationApi.list(controller.signal)
+        const active = rows.find((row) => row.character_id === numericId)?.active_call
+        if (!active) return
+        const detail = await callApi.detail(active.call_id, controller.signal)
+        const session = detail.session
+        // 서버가 `resumed` 로 돌려주는 조건과 같다 — 내 발화가 한 번이라도 있고 run 이 살아 있다.
+        // 첫 마디만 듣고 나간 판은 새로 시작하는 것과 같아 이야기부터 보여 준다.
+        if (!session || !session.turns_used || !['ACTIVE', 'RESOLVING'].includes(session.run_status)) return
+        setResumable({ stage: detail.mission_stage ?? active.mission_stage, turnsRemaining: session.turns_remaining })
+      } catch {
+        // 확인 못 하면 평소대로 — 통화 화면에 들어가면 서버가 어차피 같은 판을 돌려준다.
+      }
+    })()
+    return () => controller.abort()
+  }, [isGirlfriend, numericId, reloadId])
 
   /** 이야기 시트를 연다. 그 단계 영상만 이때 받기 시작해 photo_chat 표지 영상이 빨리 돈다. */
   const openStory = useCallback((stage: CallStage) => {
@@ -223,6 +261,11 @@ export default function CallStagePickerPage() {
 
   const selected = stages.find((stage) => stage.index === centeredIndex) ?? startStage(stages)
   const playable = selected?.isPlayable ?? false
+  // 단계를 못 받았으면(mission_stage null) 지금 도전 가능한 단계의 판으로 본다.
+  const resumesSelected = Boolean(
+    resumable && selected?.isPlayable &&
+      (resumable.stage === null ? selected.index === startStage(stages)?.index : resumable.stage === selected.index),
+  )
   const selectedPosition = selected ? stages.findIndex((stage) => stage.index === selected.index) : -1
   const previousStage = selectedPosition > 0 ? stages[selectedPosition - 1] : null
   const nextStage = selectedPosition >= 0 && selectedPosition < stages.length - 1 ? stages[selectedPosition + 1] : null
@@ -241,7 +284,15 @@ export default function CallStagePickerPage() {
           })()
         : isGirlfriend
           ? t('여기서 만나기')
-          : t('스테이지 도전하기')
+          : resumesSelected
+            ? (locale === 'ko-KR'
+                ? `이어서 하기${resumable?.turnsRemaining != null ? ` · ${resumable.turnsRemaining}턴 남음` : ''}`
+                : locale === 'ja-JP'
+                  ? `続きから${resumable?.turnsRemaining != null ? ` · 残り${resumable.turnsRemaining}回` : ''}`
+                  : locale === 'hi-IN'
+                    ? `जारी रखें${resumable?.turnsRemaining != null ? ` · ${resumable.turnsRemaining} मौके बाकी` : ''}`
+                    : `Continue${resumable?.turnsRemaining != null ? ` · ${resumable.turnsRemaining} turns left` : ''}`)
+            : t('스테이지 도전하기')
   const ctaIcon = !selected ? 'videocam' : selected.isCleared ? 'check_circle' : selected.isUnlocked ? 'videocam' : 'lock'
 
   return (
@@ -420,7 +471,8 @@ export default function CallStagePickerPage() {
               disabled={!playable || unlockPhase !== 'idle'}
               onClick={() => {
                 if (!selected || !selected.isPlayable) return
-                if (isGirlfriend) start(selected)
+                // 이어서 하는 판은 이미 읽은 이야기를 다시 펼치지 않는다.
+                if (isGirlfriend || resumesSelected) start(selected)
                 else openStory(selected)
               }}
             >

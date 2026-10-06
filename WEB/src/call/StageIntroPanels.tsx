@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import type { StageIntroPanel } from '../api/types'
 import { useDragScroll } from '../hooks/useDragScroll'
 import { useLocale } from '../i18n/LocaleProvider'
@@ -149,10 +149,37 @@ export function StageIntroPanels({ panels, characterName = '', isActive = true, 
     </span></>
   }
   const messageText = (key: string, text: string) => typedText(key, text, true)
+  /**
+   * 화면 누르기(버튼 제외) — 한 번에 한 걸음. 오른쪽: 써지는 글은 끝까지, 다 써졌으면 다음 글로
+   * (지난 글을 보던 중이면 지금 글로 돌아온다). 왼쪽: 위로 올려 지난 글을 본다 — 그동안 화면이
+   * 새 글을 따라 내려가지 않는다. 끌어서 스크롤한 것은 `useDragScroll` 이 클릭으로 치지 않는다.
+   */
+  const onTap = (event: MouseEvent<HTMLDivElement>) => {
+    const root = scroller.current
+    if (!interactive || !isActive || !root) return
+    if ((event.target as Element).closest('button,a')) return
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const frame = root.getBoundingClientRect()
+    if (event.clientX - frame.left < frame.width / 2) {
+      follows.current = false
+      scrollingUntil.current = performance.now() + (smooth ? 750 : 80)
+      root.scrollBy({ top: -Math.round(root.clientHeight * 0.6), behavior: smooth ? 'smooth' : 'instant' })
+      return
+    }
+    if (!follows.current) {
+      follows.current = true
+      scrollingUntil.current = performance.now() + (smooth ? 750 : 80)
+      root.scrollTo({ top: root.scrollHeight, behavior: smooth ? 'smooth' : 'instant' })
+      return
+    }
+    if (paused) return
+    if (typing && activeKey) { setTyped(previous => ({ ...previous, [activeKey]: letters.length })); return }
+    if (count < available.length) setRevealed(v => v + 1)
+  }
   const photoCount = known.filter(p => p.type === 'PHOTO').length
   return <div className={`intro-story ${interactive ? 'intro-story--interactive' : ''}`}>
     {interactive && <div className="intro-story__status"><span>{known.some(p => p.type === 'MESSAGE') ? t('storyIntro.contact') : t('storyIntro.perspective')}</span><button aria-label={t(paused ? 'storyIntro.resume' : 'storyIntro.pause')} onClick={() => setPaused(v => !v)}>{paused ? '▷' : 'Ⅱ'}</button></div>}
-    <div className="intro-panels" ref={scroller} {...drag} tabIndex={0} role="region" aria-label={t('이야기')} onWheel={() => { scrollingUntil.current = 0 }} onTouchStart={() => { scrollingUntil.current = 0 }} onScroll={() => { if (performance.now() < scrollingUntil.current) return; const n = scroller.current!; const photo = last?.type === 'PHOTO' ? n.querySelector(`[data-photo="${last.no}"]`) : null; const photoTop = photo ? photo.getBoundingClientRect().top - n.getBoundingClientRect().top : -100; follows.current = n.scrollHeight - n.scrollTop - n.clientHeight < 90 || (photoTop >= 0 && photoTop < 35) }}>
+    <div className="intro-panels" ref={scroller} {...drag} tabIndex={0} role="region" aria-label={t('이야기')} onClick={onTap} onWheel={() => { scrollingUntil.current = 0 }} onTouchStart={() => { scrollingUntil.current = 0 }} onScroll={() => { if (performance.now() < scrollingUntil.current) return; const n = scroller.current!; const photo = last?.type === 'PHOTO' ? n.querySelector(`[data-photo="${last.no}"]`) : null; const photoTop = photo ? photo.getBoundingClientRect().top - n.getBoundingClientRect().top : -100; follows.current = n.scrollHeight - n.scrollTop - n.clientHeight < 90 || (photoTop >= 0 && photoTop < 35) }}>
       <div className="intro-panels__list">
         {visible.map(panel => {
           if (panel.type === 'PHOTO') return <figure className="intro-panels__photo" data-photo={panel.no} data-loaded={!!loadedPhotos[panel.no]} key={panel.no}>

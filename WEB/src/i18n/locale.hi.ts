@@ -52,6 +52,7 @@ export const hindi: Record<string, string> = {
   "storyIntro.startTalk": "बातचीत शुरू करें",
   "storyIntro.now": "अभी",
   "storyIntro.skipShort": "छोड़ें",
+  "storyIntro.previousLine": "पिछली पंक्ति {n} / {total}",
 
   "AI 영상통화": "AI वीडियो कॉल",
   "건너뛰고 통화하기": "छोड़ें और कॉल करें",

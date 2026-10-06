@@ -97,6 +97,16 @@ interface Options {
   onReplyLanded?: () => void
   /** 미션 통화만 평가 칩을 기다린다. 자유 통화에는 공략도 계약이 없다. */
   awaitAffinity?: boolean
+  /**
+   * 첫 마디를 청했더니 서버가 "이 run 은 이미 대화가 오갔다"(409 OPENING_ALREADY_PLAYED)고 했다.
+   * 화면은 0턴인데 대화 엔진은 지난 판을 잇고 있다는 뜻이라, 부른 쪽이 서버 전사로 화면을 맞춘다.
+   */
+  onOpeningAlreadyPlayed?: () => void
+  /**
+   * 서버가 감정 클립을 못 골랐을 때(none·실패·타임아웃) 대신 틀 한 편. 한 턴에 최소 한 편은 움직이게
+   * 한다 — `domain/fallbackClip`. 직전에 대신 튼 키를 넘기면 그것은 피한다.
+   */
+  pickFallbackClip?: (avoidKey: string | null) => { clip_key: string; url: string; mood: string | null } | null
 }
 
 /** 흐르는 꼬리 버블의 가상 id (iOS -2). */
@@ -111,6 +121,8 @@ export function useCallTurn({
   onMoodChange,
   onReplyLanded,
   awaitAffinity = false,
+  onOpeningAlreadyPlayed,
+  pickFallbackClip: pickFallback,
 }: Options) {
   const [messages, setMessages] = useState<CallMessage[]>([])
   const [provisionalSubtitle, setProvisionalSubtitle] = useState<string | null>(null)
@@ -186,6 +198,15 @@ export function useCallTurn({
   useEffect(() => {
     onReplyLandedRef.current = onReplyLanded
   }, [onReplyLanded])
+  const onOpeningAlreadyPlayedRef = useRef(onOpeningAlreadyPlayed)
+  useEffect(() => {
+    onOpeningAlreadyPlayedRef.current = onOpeningAlreadyPlayed
+  }, [onOpeningAlreadyPlayed])
+  const pickFallbackRef = useRef(pickFallback)
+  useEffect(() => {
+    pickFallbackRef.current = pickFallback
+  }, [pickFallback])
+  const lastFallbackKey = useRef<string | null>(null)
   const onMoodChangeRef = useRef(onMoodChange)
   useEffect(() => {
     onMoodChangeRef.current = onMoodChange
@@ -439,15 +460,30 @@ export function useCallTurn({
             currentTurn: mine === turnSeq.current,
           })
         }
-        // 이 엔드포인트는 감정 영상만 쓴다. 구버전 서버가 speaking 을 돌려줘도
-        // 재생하지 않고 현재 대기 영상을 유지한다.
-        if (!pick?.clip || pick.kind !== 'emotion' || mine !== turnSeq.current) return
-        const remote = pick.clip.url
+        if (mine !== turnSeq.current) return
+        // 이 엔드포인트는 감정 영상만 쓴다. 구버전 서버가 speaking 을 돌려주거나, 고른 게 없거나
+        // (none·반복 금지에 다 걸림), 추론이 실패하면 예전에는 대기 영상만 돌았다 — 이번 턴에
+        // 아무 반응도 없는 셈이다. 한 턴에 최소 한 편은 틀도록 세트에서 무난한 것을 대신 고른다.
+        let chosen: { url: string; mood: string | null } | null = null
+        if (pick?.clip && pick.kind === 'emotion') {
+          chosen = { url: pick.clip.url, mood: pick.mood }
+        } else {
+          // 행동 시트에서 직접 튼 영상이 도는 중이면 대신 틀 것까지 얹지 않는다.
+          if (overlayRef.current?.kind === 'action') return
+          const fallback = pickFallbackRef.current?.(lastFallbackKey.current) ?? null
+          if (fallback) {
+            lastFallbackKey.current = fallback.clip_key
+            chosen = { url: fallback.url, mood: fallback.mood }
+          }
+          if (import.meta.env.DEV) console.info('[call:video-pick]', { fallback: fallback?.clip_key ?? null })
+        }
+        if (!chosen) return
+        const remote = chosen.url
         // 선택 결과를 받은 그 프레임에 새 플레이어를 시작한다. 같은 파일을 fetch와 video가
         // 중복 요청하지 않고, 원격 스트리밍 중에는 배경 캐시만 잠시 멈춘다.
         const playable = prepareOverlayUrl(remote)
         armedSpeaking.current = null
-        setOverlay({ url: playable, playing: true, rate: CLIP_RATE, kind: 'emotion', mood: pick.mood })
+        setOverlay({ url: playable, playing: true, rate: CLIP_RATE, kind: 'emotion', mood: chosen.mood })
       })()
     },
     [characterId, prepareOverlayUrl, stage],
@@ -805,8 +841,13 @@ export function useCallTurn({
         if (!controller.signal.aborted && openingGeneration.current.accepts(generation)) {
           beginReplySuggestions(turnId)
         }
-      } catch {
+      } catch (error) {
         // 첫 마디는 없어도 통화는 된다. 화면에 오류를 띄우지 않는다.
+        // 단 "이미 대화가 오간 run" 이면 화면이 서버와 어긋난 것이라 그대로 두면 안 된다.
+        if (error instanceof StreamError && error.code === 'OPENING_ALREADY_PLAYED' && openingGeneration.current.accepts(generation)) {
+          resetTurnSubtitle()
+          onOpeningAlreadyPlayedRef.current?.()
+        }
       } finally {
         if (openingAbort.current === controller) openingAbort.current = null
         setIsOpening(false)
@@ -837,6 +878,31 @@ export function useCallTurn({
       await presentCanonicalSubtitle(text, turn)
     },
     [beginSubtitleTurn, presentCanonicalSubtitle, setPresenting],
+  )
+
+  /**
+   * 이어하기 — 나갔다 돌아온 판의 전사(`GET /calls/{id}` session.messages)를 그대로 깐다.
+   *
+   * 내 발화 수가 곧 `usedTurns` 라 남은 턴도 같이 맞춰진다. 지난 소리는 이 화면이 받은 게 아니라
+   * 다시 듣기 대상이 아니다 — 턴 키를 -1(지난 통화 줄과 같은 값)로 둔다. 자막에는 마지막 턴만
+   * 보이도록 그 턴의 ID 만 펼치기 범위에 넣는다. 메시지가 깔리면 `startOpening` 은 알아서 건너뛴다.
+   */
+  const restore = useCallback(
+    (rows: readonly { fromMe: boolean; text: string; turnNo: number }[]) => {
+      invalidateOpening()
+      replyHistory.current.beginTurn()
+      const lastTurn = rows.at(-1)?.turnNo
+      const restored: CallMessage[] = []
+      for (const row of rows) {
+        const text = row.text.trim()
+        if (!text) continue
+        const id = nextId.current++
+        if (row.turnNo === lastTurn) replyHistory.current.record(id)
+        restored.push({ id, fromMe: row.fromMe, text, turnKey: -1 })
+      }
+      commitMessages(restored)
+    },
+    [commitMessages, invalidateOpening],
   )
 
   /** 재도전 — 턴과 자막·오프닝 상태를 비운다(iOS restartConversation 의 이 훅 몫). */
@@ -907,6 +973,7 @@ export function useCallTurn({
     hideSuggestions: hideReplySuggestions,
     presentFinalDialogue,
     stopSpeech,
+    restore,
     reset,
   }
 }

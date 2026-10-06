@@ -32,6 +32,7 @@ export const japanese: Record<string, string> = {
   "storyIntro.startTalk": "話してみる",
   "storyIntro.now": "今",
   "storyIntro.skipShort": "スキップ",
+  "storyIntro.previousLine": "前の文 {n} / {total}",
 
   "AI 영상통화": "AIビデオ通話",
   "건너뛰고 통화하기": "スキップして通話する",

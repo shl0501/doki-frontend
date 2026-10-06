@@ -62,6 +62,9 @@ export async function runConversationTurn(
     } catch (error) {
       if (isAbort(error, request.signal)) throw error
       if (error instanceof StreamError && error.shouldFallBack) throw error
+      // 이미 대화가 오간 run 이다(이어하기, api-svc 3ba5ad4). 다시 보내도 같은 409 라 바로 넘긴다 —
+      // 부른 쪽이 서버 전사로 화면을 맞춘다.
+      if (error instanceof StreamError && error.code === 'OPENING_ALREADY_PLAYED') throw error
       if (error instanceof StreamError && !error.shouldRetryStream && !(error instanceof ProtocolViolationError) && error.code === 'FAILED') {
         throw error
       }

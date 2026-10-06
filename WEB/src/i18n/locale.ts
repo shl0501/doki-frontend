@@ -40,6 +40,7 @@ const korean: Record<string, string> = {
   "storyIntro.startTalk": "대화 시작하기",
   "storyIntro.now": "지금",
   "storyIntro.skipShort": "건너뛰기",
+  "storyIntro.previousLine": "이전 글 {n} / {total}",
 
   'affinity.category.interest': '관심',
   'affinity.category.care': '배려',
@@ -125,6 +126,7 @@ const english: Record<string, string> = {
   "storyIntro.startTalk": "Start talking",
   "storyIntro.now": "now",
   "storyIntro.skipShort": "Skip",
+  "storyIntro.previousLine": "Previous line {n} / {total}",
 
   "AI 영상통화": "AI video calls",
   "건너뛰고 통화하기": "Skip and call",

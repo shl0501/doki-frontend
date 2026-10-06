@@ -14,7 +14,11 @@
 /* 장면 사진: 화면 가득, 효과 없이. 바뀔 때만 겹쳐 흐른다. */
 .pc-scenes { position: absolute; inset: 0; z-index: 0; }
 .pc-scenes img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; opacity: 0; transition: opacity var(--pc-crossfade, 1.6s) ease; }
-.pc-scenes img.is-on { opacity: 1; }
+.pc-scenes img.is-on { opacity: 1; z-index: 2; }
+/* 앞 사진은 새 사진이 다 밝아질 때까지 불투명하게 아래에 깔린다 — 둘이 함께 반투명해지면 잔상이 비친다. */
+.pc-scenes img.is-prev { opacity: 1; z-index: 1; transition: none; }
+/* 펼쳐진 사진이 덮고 있을 때는 서서히가 아니라 바로 깐다. */
+.pc-scenes.is-cut img.is-on { transition: none; }
 
 .pc-avatar { flex: none; display: block; border-radius: 50%; overflow: hidden; background: #dfe3e8; }
 .pc-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; display: block; }
@@ -150,3 +154,8 @@
 .pc-prologue.is-picking .pc-prologue__text { opacity: .55; transition: opacity .3s; }
 .pc-prologue__sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; }
 @media (prefers-reduced-motion: reduce) { .pc-prologue { transition: none; } }
+
+/* 왼쪽을 눌러 지나간 글을 다시 보는 중 — 지금 글이 아니라는 표시 */
+.pc-review { display: block; margin: 0 auto 6px; font-size: 11px; font-weight: 600; letter-spacing: 0; color: #ffffffb3; text-align: center; }
+.pc-prologue .pc-review { position: absolute; left: 0; right: 0; top: calc(max(6px, env(safe-area-inset-top)) + 44px); }
+.pc-prologue__text.is-review, .pc-caption.is-review { opacity: .72; }

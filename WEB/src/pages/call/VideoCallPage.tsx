@@ -29,6 +29,7 @@ import { canReplay, replayAnchors, replaySource, type ReplaySource } from '../..
 import { buildCallStageCatalog, type CallStageCatalog } from '../../domain/callStageCatalog'
 import { guestTurnLimit, stageBadgeText, turnLimit } from '../../domain/callMission'
 import { guestCallGate } from '../../domain/guestGates'
+import { pickFallbackClip } from '../../domain/fallbackClip'
 import { useAuthStore } from '../../stores/authStore'
 import { remoteConfig, useGirlfriendStage } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
@@ -54,9 +55,14 @@ import './VideoCallPage.css'
  *  둘 다 `navigate(-1)` — 픽커로 돌아간다(iOS videoCallReturnScreen = .callStagePicker). 재도전·다음
  *  단계를 바로 잇기 위해서다. 새로고침으로 히스토리가 비었으면 픽커(직행이면 채팅)로 replace.
  *
- *  결과가 나오기 전의 나가기는 한 번 묻는다 — 도전권은 들어온 순간 이미 나갔다(iOS bb517df). 나가면
- *  서버에도 판을 닫으라고 알린다(`abandon`, iOS aa36697). 라우터 blocker가 화면 버튼뿐 아니라
- *  브라우저 뒤로가기(POP)도 같은 확인창으로 모은다. 새로고침·탭 닫기는 브라우저 기본 경고를 쓴다.
+ *  ## 나가기와 이어하기 (api-svc 3ba5ad4)
+ *  스테이지 도전에서 판이 끝나는 길은 둘뿐이다 — **고백**(`end`, 정산)과 **"통화 종료"로 직접 끊기**
+ *  (`abandon`, 확인창을 한 번 거친다). 그 밖의 이탈(뒤로가기 버튼·브라우저 뒤로가기·새로고침·탭 닫기·
+ *  본인인증/충전으로 잠깐 나가기)은 `leave` 만 알리고 판을 열어 둔다. 다시 들어오면 서버가 같은 통화를
+ *  `resumed: true` 로 돌려주고, 화면은 첫 마디를 건너뛴 채 `GET /calls/{id}` 의 전사·남은 턴을 깔고
+ *  입력부터 잇는다. 라우터 blocker 가 화면 버튼뿐 아니라 브라우저 뒤로가기(POP)도 같은 길로 모은다.
+ *
+ *  여자친구 자유 통화는 미션이 아니라 예전처럼 어떤 이탈이든 `abandon` 으로 닫는다.
  */
 type GuestBlock = { kind: 'calls'; limit: number } | { kind: 'turns'; limit: number }
 
@@ -122,7 +128,6 @@ export default function VideoCallPage() {
   const [isConnected, setIsConnected] = useState(false)
   const [micMuted, setMicMuted] = useState(false)
   const [isDictating, setIsDictating] = useState(false)
-  const [dictated, setDictated] = useState('')
   const [micError, setMicError] = useState<string | null>(null)
   const [showMicHelp, setShowMicHelp] = useState(false)
   const [speakerOn, setSpeakerOn] = useState(true)
@@ -163,6 +168,11 @@ export default function VideoCallPage() {
   const [isFinishing, setIsFinishing] = useState(false)
   const [resultVideoUrl, setResultVideoUrl] = useState<string | null>(null)
   const [completedStage, setCompletedStage] = useState<number | null>(null)
+  /**
+   * 이어하기로 돌아온 판이 이미 발화를 더 받을 수 없다(남은 턴 0·정산 중·자동 정산 끝).
+   * 로컬 턴 한도(`maxTurns`, 원격 설정)와 서버 run 한도가 어긋나도 서버 쪽을 따른다.
+   */
+  const [runClosed, setRunClosed] = useState(false)
 
   /** 통화 중에 갈아입은 단계. null 이면 아직 시작값 그대로다. */
   const [liveStage, setLiveStage] = useState<CallStage | null>(null)
@@ -186,12 +196,20 @@ export default function VideoCallPage() {
   const wrappingUpRef = useRef(false)
   const usedTurnsRef = useRef(0)
   const finishRef = useRef<(guess: boolean) => void>(() => {})
+  const restartRef = useRef<() => void>(() => {})
+  const restoreCallRef = useRef<(id: number) => Promise<void>>(async () => {})
   const historyList = useRef<HTMLDivElement | null>(null)
   const transcriptToggle = useRef<HTMLButtonElement>(null)
   const openedOpening = useRef(false)
   const inputRef = useRef('')
   const dictatingRef = useRef(false)
+  /** 말은 끝났는데 아직 보낼 수 없는 차례(첫 마디·앞 턴 처리 중)에 들은 말. 보낼 수 있게 되면 바로 보낸다. */
+  const pendingVoiceRef = useRef('')
   const allowNavigation = useRef(false)
+  const isGirlfriendRef = useRef(isGirlfriend)
+  useEffect(() => {
+    isGirlfriendRef.current = isGirlfriend
+  }, [isGirlfriend])
 
   const blocker = useBlocker(
     useCallback(
@@ -205,9 +223,10 @@ export default function VideoCallPage() {
   )
 
   // SPA 경로 이동은 blocker가 맡고, 문서 자체가 사라지는 새로고침·탭 닫기는 브라우저 경고를 쓴다.
+  // 스테이지 도전은 묻지 않는다 — 새로고침해도 같은 판으로 돌아온다(이탈은 pagehide 의 leave).
   useBeforeUnload(
     useCallback((event) => {
-      if (resultRef.current !== null || callId.current === null) return
+      if (resultRef.current !== null || callId.current === null || !isGirlfriendRef.current) return
       event.preventDefault()
       event.returnValue = ''
     }, []),
@@ -218,7 +237,7 @@ export default function VideoCallPage() {
   const guestLimit = guestTurnLimit(remoteConfig.int)
 
   /**
-   * 정산 없이 나간다 — 서버에 판을 닫으라고 알리고 바로 떠난다(iOS leaveWithoutSettling).
+   * 정산 없이 판을 닫고 나간다 — "통화 종료"로 직접 끊은 경우(iOS leaveWithoutSettling).
    * 결과 화면을 본 뒤의 나가기(result !== null)는 이미 정산된 판이라 그냥 `goBackFromCall`.
    */
   const leaveWithoutSettling = useCallback(() => {
@@ -231,6 +250,24 @@ export default function VideoCallPage() {
     goBackFromCall()
   }, [blocker, goBackFromCall])
 
+  /**
+   * 판을 열어 둔 채 나간다 — 다음 진입이 같은 판으로 이어진다(`leave`). 묻지 않는다: 잃는 것이 없다.
+   * 여자친구 자유 통화는 이어하기 대상이 아니라 예전대로 닫는다.
+   */
+  const leaveForLater = useCallback(() => {
+    if (isGirlfriend) {
+      leaveWithoutSettling()
+      return
+    }
+    if (callId.current !== null) callApi.leave(callId.current)
+    if (blocker.state === 'blocked') {
+      blocker.proceed()
+      return
+    }
+    allowNavigation.current = true
+    goBackFromCall()
+  }, [blocker, goBackFromCall, isGirlfriend, leaveWithoutSettling])
+
   const leaveForLogin = useCallback(() => {
     if (callId.current !== null) callApi.abandon(callId.current)
     allowNavigation.current = true
@@ -241,11 +278,11 @@ export default function VideoCallPage() {
     })
   }, [characterId, navigate])
 
+  // 브라우저 뒤로가기·다른 화면으로의 이동은 "그냥 나가기"다 — 판을 닫지 않는다.
   useEffect(() => {
     if (blocker.state !== 'blocked') return
-    if (isGirlfriend) leaveWithoutSettling()
-    else setShowLeaveConfirm(true)
-  }, [blocker.state, isGirlfriend, leaveWithoutSettling])
+    leaveForLater()
+  }, [blocker.state, leaveForLater])
 
   useEffect(() => {
     resultRef.current = result
@@ -303,6 +340,15 @@ export default function VideoCallPage() {
     onMoodChange,
     onReplyLanded,
     awaitAffinity: !isGirlfriend,
+    // 새 통화인데 서버가 지난 판의 run 을 물려받은 경우(열린 run 재사용) — 서버 전사로 맞춘다.
+    onOpeningAlreadyPlayed: useCallback(() => {
+      if (callId.current !== null) void restoreCallRef.current(callId.current)
+    }, []),
+    // 서버가 감정 클립을 못 고른 턴에도 한 편은 튼다 — 지금 단계 세트·대기 무드 기준.
+    pickFallbackClip: useCallback(
+      (avoidKey: string | null) => pickFallbackClip(clips, { mood, avoidKey }),
+      [clips, mood],
+    ),
   })
 
   const replay = useVoiceReplay({ characterId: numericId, speech })
@@ -313,6 +359,34 @@ export default function VideoCallPage() {
 
   /* ------------------------------ 세션 ------------------------------ */
 
+  /**
+   * 이어하기 — `GET /calls/{id}` 의 run 전사와 남은 턴으로 화면을 되살린다.
+   * 전사를 못 받아도(chat-svc 일시 장애면 session 이 null) 통화는 이어진다 — 입력부터 받는다.
+   * run 이 더 받을 수 없으면(남은 턴 0·RESOLVING·자동 정산 끝) 입력을 닫고 고백(정산)만 남긴다.
+   */
+  const restoreTurns = turn.restore
+  const restoreCall = useCallback(async (id: number) => {
+    let detail
+    try {
+      detail = await callApi.detail(id)
+    } catch {
+      return
+    }
+    const session = detail.session
+    if (!session) return
+    restoreTurns(
+      session.messages.map((message) => ({
+        fromMe: message.role === 'user',
+        text: message.text,
+        turnNo: message.turn_no,
+      })),
+    )
+    if (session.turns_remaining === 0 || session.run_status !== 'ACTIVE') setRunClosed(true)
+  }, [restoreTurns])
+  useEffect(() => {
+    restoreCallRef.current = restoreCall
+  }, [restoreCall])
+
   /** 서버 통화 행을 만든 뒤에만 메시지와 고백을 허용한다. 성공하면 첫 마디를 요청한다. */
   const startCallSession = useCallback(async () => {
     if (startingCall.current || callId.current !== null) return
@@ -322,6 +396,12 @@ export default function VideoCallPage() {
     try {
       const session = await callApi.start(numericId)
       callId.current = session.call_id
+      if (session.resumed) {
+        // 나갔던 판으로 돌아왔다. 첫 마디는 이미 들었고(서버도 409 로 막는다) 지난 대화는
+        // 서버 전사가 정본이다 — 그걸 깔고 남은 턴부터 잇는다.
+        openedOpening.current = true
+        await restoreCall(session.call_id)
+      }
       setCallState('ready')
       return true
     } catch (error) {
@@ -338,7 +418,7 @@ export default function VideoCallPage() {
     } finally {
       startingCall.current = false
     }
-  }, [numericId])
+  }, [numericId, restoreCall])
 
   /* ------------------------------ 마운트 ------------------------------ */
 
@@ -451,6 +531,10 @@ export default function VideoCallPage() {
   useEffect(() => {
     const onPageHide = () => {
       voice.close({ keepalive: true })
+      // 탭을 닫거나 새로고침해도 판은 열어 둔다 — 서버 타임라인에 이탈만 남긴다.
+      if (!isGirlfriendRef.current && resultRef.current === null && callId.current !== null) {
+        callApi.leave(callId.current, { keepalive: true })
+      }
     }
     window.addEventListener('pagehide', onPageHide)
 
@@ -471,7 +555,7 @@ export default function VideoCallPage() {
   const usedTurns = turn.usedTurns
   const remainingTurns = Math.max(maxTurns - usedTurns, 0)
   /** 턴을 다 썼는가. 여자친구는 미션이 아니라 그냥 통화라 턴 개념이 없다. */
-  const turnsExhausted = !isGirlfriend && usedTurns >= maxTurns
+  const turnsExhausted = !isGirlfriend && (usedTurns >= maxTurns || runClosed)
   // 턴을 쌓아야 열리던 조건은 뺐다(iOS bb517df) — 잠긴 이유가 화면에 드러나지 않아 고장으로 읽혔고,
   // 몇 마디 만에 고백하는 것도 이 판의 선택이다.
   const canConfess =
@@ -492,6 +576,9 @@ export default function VideoCallPage() {
     !turnsExhausted &&
     !turn.isSending &&
     !turn.isOpening
+  // 음성 전사 콜백이 지금 차례인지 볼 때 쓴다(콜백은 효과 안에 묶여 있다).
+  const canSubmitRef = useRef(canSubmit)
+  canSubmitRef.current = canSubmit
   const canSend = input.trim().length > 0 && canSubmit
 
   const idleUrls = useMemo(() => {
@@ -594,10 +681,17 @@ export default function VideoCallPage() {
           setResult(cleared ? 'success' : 'fail')
           finishing.current = false
           setIsFinishing(false)
-        } catch {
-          // 같은 id 를 보존한다. 종료 API 가 멱등이라 재시도가 안전하다.
+        } catch (error) {
           finishing.current = false
           setIsFinishing(false)
+          if (error instanceof ApiError && error.code === 'CALL_RUN_CLOSED') {
+            // 서버가 이 판을 이미 접었다(run 소실 — 이어하기로 오래 열려 있던 판에서 생길 수 있다).
+            // 같은 id 로 다시 시도해도 같은 409 라 갇힌다. 새 판으로 처음부터 다시 연다.
+            callId.current = null
+            restartRef.current()
+            return
+          }
+          // 같은 id 를 보존한다. 종료 API 가 멱등이라 재시도가 안전하다.
           setCallError('finish')
         }
       })()
@@ -658,7 +752,6 @@ export default function VideoCallPage() {
   useEffect(() => {
     gate.onOpen = () => {
       if (!voice.isConnected || dictatingRef.current) return
-      setDictated('')
       dictatingRef.current = true
       setIsDictating(true)
       voice.setDictating(true)
@@ -689,27 +782,28 @@ export default function VideoCallPage() {
   }, [gate, isConnected, voice])
 
   useEffect(() => {
+    // 들은 말은 확인을 받지 않고 그대로 보낸다. 잘못 들었더라도 사용자가 고치게 하지 않는다 —
+    // 예전의 "이렇게 들었어요" 상자는 고칠 기회를 주려던 것인데, 통화 흐름만 끊었다.
     voice.onTranscript = (said, final) => {
-      const recognized = said.trim()
-      if (recognized) setDictated(recognized)
       if (!final) return
+      const recognized = said.trim()
 
       dictatingRef.current = false
       setIsDictating(false)
-      if (!recognized || !gate.lastSpeechWasLongEnough()) {
-        setDictated('')
-        return
-      }
+      if (!recognized || !gate.lastSpeechWasLongEnough()) return
 
+      // 타이핑하던 글이 있으면 이어 붙여 한 번에 보낸다.
       const manual = inputRef.current.trim()
+      const text = manual ? `${manual} ${recognized}` : recognized
       if (manual) {
-        const combined = `${manual} ${recognized}`
-        inputRef.current = combined
-        setInput(combined)
-        setDictated('')
-        return
+        inputRef.current = ''
+        setInput('')
       }
-      if (sendText(recognized)) setDictated('')
+      if (sendText(text)) return
+      // 지금 차례가 아니면 줄 세웠다가 보낼 수 있게 되는 순간 보낸다(아래 효과).
+      if (!canSubmitRef.current) {
+        pendingVoiceRef.current = pendingVoiceRef.current ? `${pendingVoiceRef.current} ${text}` : text
+      }
     }
     return () => {
       voice.onTranscript = null
@@ -722,9 +816,25 @@ export default function VideoCallPage() {
     gate.setMuted(true)
   }, [gate, turnsExhausted])
 
+  // 줄 세워 둔 음성 발화는 보낼 수 있게 되는 순간 보낸다.
+  useEffect(() => {
+    if (!canSubmit || !pendingVoiceRef.current) return
+    const text = pendingVoiceRef.current
+    pendingVoiceRef.current = ''
+    sendText(text)
+  }, [canSubmit, sendText])
+
+  // 이어하기로 돌아온 판이 턴을 다 쓴 상태면 마지막 턴 직후와 같은 자리 — 고백만 남았다.
+  useEffect(() => {
+    if (!runClosed || callState !== 'ready' || isGirlfriend) return
+    if (resultRef.current !== null || finishing.current || didConfessRef.current) return
+    setShowWrapUpConfirm(true)
+  }, [callState, isGirlfriend, runClosed])
+
   /** 재도전 — 턴과 고백 기록을 비우고 새 통화 세션으로 처음부터 다시(오프닝도 다시). */
   const restart = useCallback(() => {
     setCompletedStage(null)
+    setRunClosed(false)
     callId.current = null
     resultRef.current = null
     finishing.current = false
@@ -738,7 +848,7 @@ export default function VideoCallPage() {
     wrappingUpRef.current = false
     setInput('')
     inputRef.current = ''
-    setDictated('')
+    pendingVoiceRef.current = ''
     setIsDictating(false)
     dictatingRef.current = false
     setMicMuted(false)
@@ -748,6 +858,10 @@ export default function VideoCallPage() {
     void voice.connect()
     void startCallSession()
   }, [gate, startCallSession, turn, voice])
+
+  useEffect(() => {
+    restartRef.current = restart
+  }, [restart])
 
   /** 성공 — 단계 선택 화면이 CLEAR → UNLOCK 전환을 맡는다(iOS StageUnlockTransition). */
   const goNextStage = useCallback(() => {
@@ -867,17 +981,24 @@ export default function VideoCallPage() {
       leaveForLogin()
       return
     }
-    if (callId.current !== null) callApi.abandon(callId.current)
+    // 인증하고 돌아오면 같은 판을 잇는다 — 닫지 않는다.
+    if (callId.current !== null) {
+      if (isGirlfriend) callApi.abandon(callId.current)
+      else callApi.leave(callId.current)
+    }
     allowNavigation.current = true
     const returnTo = `${window.location.pathname}${window.location.search}`
     navigate(`/identity-verification?returnTo=${encodeURIComponent(returnTo)}`)
-  }, [isGuest, leaveForLogin, navigate])
+  }, [isGirlfriend, isGuest, leaveForLogin, navigate])
 
   const leaveForRecharge = useCallback(() => {
-    if (callId.current !== null) callApi.abandon(callId.current)
+    if (callId.current !== null) {
+      if (isGirlfriend) callApi.abandon(callId.current)
+      else callApi.leave(callId.current)
+    }
     allowNavigation.current = true
     navigate('/my')
-  }, [navigate])
+  }, [isGirlfriend, navigate])
 
   const badgeText = stageBadgeText(activeStage, memberStage)
   const localizedBadgeText = locale === 'ko-KR'
@@ -903,8 +1024,8 @@ export default function VideoCallPage() {
           className="videocall__back"
           aria-label={t('뒤로')}
           onClick={() => {
-            if (result === null && isGirlfriend) leaveWithoutSettling()
-            else if (result === null) setShowLeaveConfirm(true)
+            // 뒤로가기는 "잠깐 나가기"다 — 판은 열어 두고 다음에 이어서 한다.
+            if (result === null) leaveForLater()
             else goBackFromCall()
           }}
         >
@@ -1098,13 +1219,7 @@ export default function VideoCallPage() {
               </button>
             </div>
           )}
-          {(isDictating || dictated) && (
-            <div className={'videocall__dictation' + (isDictating ? ' is-listening' : '')} aria-live="polite">
-              <div><Icon name={isDictating ? 'graphic_eq' : 'format_quote'} size={14} filled /><strong>{t(isDictating ? '듣는 중' : '이렇게 들었어요')}</strong></div>
-              <p>{dictated || t('말씀하세요')}</p>
-            </div>
-          )}
-          {micError && !isDictating && !dictated && <p className="videocall__mic-note">{micError}</p>}
+          {micError && !isDictating && <p className="videocall__mic-note">{micError}</p>}
         </div>
 
         <div className="videocall__toolbar">
@@ -1255,7 +1370,7 @@ export default function VideoCallPage() {
       <ConfirmDialog
         open={showLeaveConfirm}
         title={t('통화를 끝낼까요?')}
-        message={locale === 'ko-KR' ? '지금 나가면 이번 도전은 여기서 끝나고, 쓴 도전은 돌아오지 않아요.\n이어서 하려면 처음부터 다시 도전해야 해요.' : locale === 'ja-JP' ? '今退出すると今回のチャレンジは終了し、使用した挑戦回数は戻りません。\n続けるには最初からやり直す必要があります。' : locale === 'hi-IN' ? 'अभी बाहर जाने पर यह चुनौती खत्म हो जाएगी और प्रयास वापस नहीं मिलेगा।\nजारी रखने के लिए स्टेज शुरू से दोबारा खेलना होगा।' : 'Leaving now ends this challenge, and the attempt cannot be restored.\nYou will need to restart the stage to continue.'}
+        message={locale === 'ko-KR' ? '지금 끊으면 이번 도전은 여기서 끝나고, 쓴 도전은 돌아오지 않아요.\n나중에 이어서 하려면 뒤로가기로 나가 주세요.' : locale === 'ja-JP' ? '今通話を切ると今回のチャレンジは終了し、使用した挑戦回数は戻りません。\n後で続けるには「戻る」で退出してください。' : locale === 'hi-IN' ? 'अभी कॉल काटने पर यह चुनौती खत्म हो जाएगी और प्रयास वापस नहीं मिलेगा।\nबाद में जारी रखने के लिए वापस जाएँ बटन से बाहर जाएँ।' : 'Hanging up now ends this challenge, and the attempt cannot be restored.\nTo continue later, leave with the back button instead.'}
         actions={[
           {
             label: t('취소'),
@@ -1307,8 +1422,9 @@ export default function VideoCallPage() {
             type="button"
             className="videocall__wrapup-later"
             onClick={() => {
+              // 정산은 서버가 이어서 끝낸다. 판을 닫지 않아야 다시 들어와 결과를 볼 수 있다.
               setWrappingUp(false)
-              leaveWithoutSettling()
+              leaveForLater()
             }}
           >
             {t('나중에 보기')}
@@ -1383,6 +1499,8 @@ function SubtitleBubble({ message, name, onTap }: { message: CallMessage; name: 
 }
 
 const PAST_CALL_DIVIDER_ID = -3
+
+/** 듣기가 끝난 뒤 확정 전사를 기다리며 "이렇게 들었어요"를 붙들어 두는 최대 시간. */
 
 function mapPastCallMessages(rows: ConversationMessage[], excludingCallID: number): CallMessage[] {
   let nextID = -100

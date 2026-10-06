@@ -5,6 +5,7 @@ import type {
   CallActionPurchase,
   CallActionsResponse,
   CallClips,
+  CallDetailResponse,
   CallEndResponse,
   CallStartResponse,
   FollowupPick,
@@ -92,11 +93,11 @@ export const callApi = {
     }),
 
   /**
-   * POST /api/v1/calls/{id}/abandon — 정산 없이 판을 닫는다(iOS aa36697).
+   * POST /api/v1/calls/{id}/abandon — 정산 없이 판을 닫는다(iOS aa36697). **"통화 종료"로 직접 끊었을
+   * 때만** 부른다 — 다음 진입은 새 판이다.
    *
-   * 나가기 확인창은 "이번 도전은 여기서 끝난다"고 알리는데, 화면만 닫으면 서버의 판은 열린 채 남아
-   * 다음 진입이 그것을 이어받는다 — 사흘 뒤 들어와도 여섯 턴째 한가운데로 떨어진다. `end` 로 대신할
-   * 수 없다: 그쪽은 정산 경로라 결과가 나오고, 이야기가 모자란 판은 언제나 실패로 판정된다.
+   * `end` 로 대신할 수 없다: 그쪽은 정산 경로라 결과가 나오고, 이야기가 모자란 판은 언제나 실패로
+   * 판정된다. 그냥 나가는 것(뒤로가기·탭 닫기)은 `leave` 다.
    *
    * 응답을 기다리지 않는다. 나가는 동작이 네트워크에 매달리면 안 되고, 닫히지 않아도 다음 진입에서
    * 이어질 뿐 데이터가 깨지지는 않는다. 오류는 삼킨다.
@@ -108,6 +109,31 @@ export const callApi = {
       auth: 'required',
     }).catch(() => {})
   },
+
+  /**
+   * POST /api/v1/calls/{id}/leave — 통화 화면을 떠난다. **판은 닫지 않는다**(api-svc 3ba5ad4).
+   *
+   * 서버는 통화를 active 로, run 을 열린 채로 두고 타임라인에 `call_leave` 마커만 남긴다. 다음
+   * `start` 가 같은 call_id·같은 run 으로 돌아와 남은 턴을 잇는다(이어하기). 판이 끝나는 길은
+   * 고백(`end`)과 직접 끊기(`abandon`)뿐이다.
+   *
+   * 멱등이고 응답을 기다리지 않는다 — 유실돼도 다음 진입은 어차피 같은 통화로 돌아간다.
+   * 탭을 닫는 중(pagehide)에도 나가도록 `keepalive` 를 실을 수 있다.
+   */
+  leave: (callId: number, options: { keepalive?: boolean } = {}): void => {
+    void apiFetch<unknown>(`/api/v1/calls/${callId}/leave`, {
+      method: 'POST',
+      auth: 'required',
+      keepalive: options.keepalive,
+    }).catch(() => {})
+  },
+
+  /**
+   * GET /api/v1/calls/{id} — 통화 하나와 그 run 의 전사·남은 턴. 이어하기로 돌아왔을 때
+   * 지난 대화를 다시 깔고, 단계 화면에서 "이어서 하기"를 그릴지 가르는 데 쓴다.
+   */
+  detail: (callId: number, signal?: AbortSignal) =>
+    apiFetch<CallDetailResponse>(`/api/v1/calls/${callId}`, { auth: 'required', signal }),
 
   /**
    * POST /api/v1/characters/{id}/followup-clip

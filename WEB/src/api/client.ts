@@ -30,6 +30,8 @@ export interface RequestOptions {
   cache?: RequestCache
   /** 추가 헤더(예: Cache-Control). */
   headers?: Record<string, string>
+  /** 문서가 사라지는 중(pagehide)에도 요청을 끝까지 보낸다. 통화 이탈 알림 같은 것. */
+  keepalive?: boolean
 }
 
 /** 화면에 그대로 띄울 수 있는 한국어 메시지를 들고 다니는 에러. */
@@ -143,6 +145,7 @@ async function sendOnce<T>(
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: controller.signal,
       cache: options.cache,
+      keepalive: options.keepalive,
     })
     // 본문 수신도 같은 타이머 안에서 끝나야 한다 — Response 를 그대로 넘기면 타이머가 먼저 풀린다.
     return { status: response.status, ok: response.ok, body: await consume(response) }

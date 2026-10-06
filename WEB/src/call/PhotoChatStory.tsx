@@ -8,6 +8,15 @@ import './PhotoChatStory.css'
  * 만남 전 이야기 · 사진 채팅(photo_chat) — docs/specs/2026-10-05-stage-photo-chat.md.
  * 승인 시안(docs/prototypes/stage-photo-chat-2026-10-05.html)의 `start()` 를 그대로 옮긴 렌더러다.
  * 문구·사진·순서·속도는 전부 서버 패널이 정하고, 이 파일에는 화면 고정 문구만 있다.
+ *
+ * ## 화면 누르기 — 한 번에 한 걸음
+ * 오른쪽(화면 오른쪽 절반): 글이 써지는 중이면 그 글을 끝까지, 다 써졌으면 다음 글로.
+ * 왼쪽: 지나간 글(어두운 화면의 글·장면 자막)을 거꾸로 다시 본다. 보는 동안 이야기는 멈추고,
+ * 오른쪽을 눌러 앞으로 넘기다 지금 글에 닿으면 멈춘 자리부터 다시 흐른다. 채팅 화면은 지난
+ * 말풍선이 이미 보이므로 왼쪽은 아무것도 하지 않는다.
+ *
+ * 예전에는 다 써진 글에서 누르면 다음 글이 타이핑 없이 한 번에 튀어나왔다("퍽"). 누름 하나가
+ * 두 걸음(넘기기 + 다 보이기)을 했기 때문이다.
  */
 export const PHOTO_CHAT_TIMING = {
   typing_ms: 600,
@@ -56,13 +65,35 @@ interface View {
   /** 채팅 없는 편: 어두운 화면이 걷히며 사진이 밝아지는 중. */
   darkOut: boolean
   bg: number
+  /**
+   * 바로 앞 장면 사진. 새 사진이 위에서 밝아지는 동안 **불투명하게 깔려 있는다** — 둘이 함께
+   * 반투명해지면 앞 사진이 새 사진에 비쳐 잔상처럼 보였다(이서연 2·3번 사진).
+   */
+  prevBg: number
+  /** 새 사진을 서서히가 아니라 바로 깐다. 말풍선 사진이 화면 가득 펼쳐져 덮고 있을 때. */
+  bgCut: boolean
+  /** 왼쪽을 눌러 다시 보는 지나간 글. null 이면 지금 글. */
+  review: { text: string; quote: boolean; index: number; total: number } | null
   grow: Grow | null
   caption: Caption | null
   accept: boolean
 }
-const INITIAL: View = { mode: 'prologue', proText: '', pop: 0, banner: null, items: [], typing: false, sheet: null, darkOut: false, bg: -1, grow: null, caption: null, accept: false }
+const INITIAL: View = { mode: 'prologue', proText: '', pop: 0, banner: null, items: [], typing: false, sheet: null, darkOut: false, bg: -1, prevBg: -1, bgCut: false, review: null, grow: null, caption: null, accept: false }
 
 export type PhotoChatPhase = 'prologue' | 'story' | 'arrival'
+
+/** 화면 누르기를 러너에 잇는 손잡이. 러너가 마운트 때 채우고 언마운트 때 비운다. */
+interface TapHandlers {
+  skip: boolean
+  wake: (() => void) | null
+  banner: (() => void) | null
+  choice: ((id: string) => void) | null
+  /** 왼쪽 — 지나간 글 하나 뒤로. */
+  back: (() => void) | null
+  /** 오른쪽 — 다시 보는 중이면 한 글 앞으로 가고 true. 아니면 false(평소 넘기기). */
+  forward: (() => boolean) | null
+}
+const NO_TAP: TapHandlers = { skip: false, wake: null, banner: null, choice: null, back: null, forward: null }
 interface PhotoChatStoryProps {
   prologue: StageIntroPanel[]
   feed: StageIntroPanel[]
@@ -80,7 +111,7 @@ interface PhotoChatStoryProps {
   onPhase?: (phase: PhotoChatPhase) => void
 }
 
-const sleep = (ms: number) => new Promise<void>(resolve => { window.setTimeout(resolve, ms) })
+const delay = (ms: number) => new Promise<void>(resolve => { window.setTimeout(resolve, ms) })
 const nextFrame = () => new Promise<void>(resolve => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())) })
 
 /** "오후 2:47" → 2:47, 2:48 … 메시지마다 1분씩. 읽을 수 없으면 시간을 빼고 그린다. */
@@ -99,7 +130,7 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
   const { t } = useLocale()
   const [view, setView] = useState<View>(INITIAL)
   const root = useRef<HTMLDivElement>(null)
-  const tap = useRef<{ skip: boolean; wake: (() => void) | null; banner: (() => void) | null; choice: ((id: string) => void) | null }>({ skip: false, wake: null, banner: null, choice: null })
+  const tap = useRef<TapHandlers>({ ...NO_TAP })
   const tempo = useMemo(() => photoChatTiming(props.presentation.timing), [props.presentation.timing])
   const storyPanels = useMemo(() => knownStoryPanels(props.feed), [props.feed])
   /** 장면 배경 목록: 패널의 PHOTO 순서 그대로. 사진이 없는 편은 무대 사진 → 프로필 사진 한 장, 둘 다 없으면 비운다(어두운 배경). */
@@ -120,24 +151,63 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
     const presentation = initial.presentation
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const prefetched: HTMLImageElement[] = []
-    let instant = false
     let nextId = 0
+    /** 지나간 글(어두운 화면의 글·장면 자막). 왼쪽을 누르면 거꾸로 다시 본다. */
+    const lines: { text: string; quote: boolean }[] = []
+    /** 지금 화면의 글이 다 써져 `lines` 의 마지막이 됐는가. */
+    let liveDone = false
+    /** 다시 보는 중인 `lines` 위치. null 이면 이야기가 흐르는 중. */
+    let review: number | null = null
+    /**
+     * 이야기의 모든 기다림은 여기를 지난다. 지난 글을 다시 보는 동안은 시간이 흐르지 않는다 —
+     * 돌아왔을 때 멈춘 자리에서 그대로 잇는다. `until` 이 참이 되면 바로 끝난다(누름으로 깨우기).
+     */
+    const sleep = async (ms: number, until?: () => boolean) => {
+      let left = ms
+      while (alive && left > 0 && !until?.()) {
+        const step = Math.min(15, left)
+        await delay(step)
+        if (review === null) left -= step
+      }
+    }
+    const liveIndex = () => (liveDone ? lines.length - 1 : lines.length)
+    const showReview = (index: number | null) => {
+      review = index
+      patch({ review: index === null ? null : { ...lines[index], index, total: lines.length } })
+    }
+    tap.current.back = () => {
+      const from = review ?? liveIndex()
+      if (from - 1 < 0) return
+      showReview(from - 1)
+    }
+    tap.current.forward = () => {
+      if (review === null) return false
+      showReview(review + 1 >= liveIndex() ? null : review + 1)
+      return true
+    }
+    /** 새 글이 써지기 시작한다. 다 써지면 `remember` 로 지나간 글에 넣는다. */
+    const begin = () => { liveDone = false }
+    const remember = (text: string, quote = false) => { lines.push({ text, quote }); liveDone = true }
     let lastText = ''
     const clock = clockFrom(presentation.time)
     let captionOn = false
     const patch = (next: Partial<View> | ((v: View) => Partial<View>)) => { if (alive) setView(v => ({ ...v, ...(typeof next === 'function' ? next(v) : next) })) }
     const phase = (p: PhotoChatPhase) => { if (alive) input.current.props.onPhase?.(p) }
-    const tapWait = (ms: number) => new Promise<boolean>(resolve => {
-      const timer = window.setTimeout(() => { tap.current.wake = null; resolve(false) }, ms)
-      tap.current.wake = () => { window.clearTimeout(timer); tap.current.wake = null; resolve(true) }
-    })
-    /** 한 글자씩. 쓰는 중 화면을 누르면(skip) 그 글을 한 번에 보인다. */
+    /** 다 써진 글을 잠시 둔다. 그동안 누르면(오른쪽) 바로 다음 글로 — 다음 글은 평소처럼 써진다. */
+    const tapWait = async (ms: number) => {
+      let woke = false
+      tap.current.skip = false
+      tap.current.wake = () => { woke = true }
+      await sleep(ms, () => woke)
+      tap.current.wake = null
+      return woke
+    }
+    /** 한 글자씩. 쓰는 중 화면을 누르면(skip) 그 글을 한 번에 보인다 — 그 글까지만. */
     const typeInto = async (set: (text: string) => void, text: string, speed: number, thump = false) => {
       const letters = Array.from(text)
       tap.current.skip = false
       const finish = () => { set(text); if (thump && !reduced) patch(v => ({ pop: v.pop + 1 })) }
       if (reduced) { set(text); return }
-      if (instant) { instant = false; finish(); return }
       for (let i = 1; i <= letters.length; i++) {
         if (!alive) return
         if (tap.current.skip) { tap.current.skip = false; finish(); return }
@@ -163,9 +233,12 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
     /** 장면 자막 한 줄. 앞 자막이 떠 있으면 흐려진 뒤 바뀐다. */
     const subtitle = async (text: string, quote = false) => {
       if (captionOn) { fadeCaption(); await sleep(400); if (!alive) return }
+      begin()
       setCaption('', quote)
       await typeInto(s => setCaption(s, quote), text, timing.sub_char_ms)
-      await sleep(timing.sub_hold_ms)
+      if (!alive) return
+      remember(text, quote)
+      await tapWait(timing.sub_hold_ms)
     }
     const thought = async (text: string) => {
       if (modeNow() === 'scene') await subtitle(text)
@@ -198,7 +271,7 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
     const revealScene = async (index: number) => {
       if (modeNow() === 'prologue') {
         await eraseDark(); if (!alive) return
-        patch({ bg: index, darkOut: true })
+        patch(v => ({ prevBg: v.bg, bg: index, bgCut: false, darkOut: true }))
         await sleep(reduced ? 0 : timing.crossfade_ms); if (!alive) return
         enterScene(index)
         await sleep(400)
@@ -239,23 +312,31 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
     /** 어두운 화면 가운데 글(프롤로그, 그리고 채팅 없는 편의 첫 사진 전까지). */
     let proShown = ''
     const setPro = (text: string) => { proShown = text; patch({ proText: text }) }
-    /** 앞 문장을 뒤에서부터 빠르게 지운다. 지우는 중 누르면 바로 비우고 다음 문장을 한 번에. */
+    /**
+     * 앞 문장을 뒤에서부터 빠르게 지운다. 지우는 중 누르면 바로 비우고 다음 문장으로 — 다음 문장은
+     * 평소처럼 써진다(예전에는 한 번에 튀어나왔다).
+     */
     const eraseDark = async () => {
       if (!proShown) return
-      if (instant || reduced) { setPro(''); return }
+      if (reduced) { setPro(''); return }
+      tap.current.skip = false
+      let skipped = false
       const letters = Array.from(proShown)
       for (let i = letters.length; i >= 0; i--) {
         if (!alive) return
-        if (tap.current.skip) { tap.current.skip = false; instant = true; break }
+        if (tap.current.skip) { tap.current.skip = false; skipped = true; break }
         setPro(letters.slice(0, i).join('')); await sleep(ERASE_MS)
       }
       setPro('')
-      if (!instant) await sleep(300)
+      if (!skipped) await sleep(300)
     }
     const darkLine = async (text: string) => {
       await eraseDark(); if (!alive) return
+      begin()
       await typeInto(setPro, text, timing.char_ms, true)
-      if (await tapWait(timing.prologue_hold_ms)) { instant = true; tap.current.skip = false }
+      if (!alive) return
+      remember(text)
+      await tapWait(timing.prologue_hold_ms)
     }
     const hasChat = story.some(p => p.type === 'MESSAGE')
 
@@ -272,7 +353,6 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
         phase('story')
         prefetch()
       } else {
-      instant = false
       // 알림 배너: 본편 첫 MESSAGE. 눌러야 채팅으로 간다.
       const first = story.find(p => p.type === 'MESSAGE')?.text
       if (first) {
@@ -331,14 +411,16 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
             const id = await push({ kind: 'shot', image: panel.image, time: clock(), loading: true }, timing.photo_loading_ms); if (!alive) return
             patch(v => ({ items: v.items.map(item => item.id === id ? { ...item, loading: false } : item) }))
             await sleep(500 + timing.photo_hold_ms); if (!alive) return
-            patch({ bg: index })
+            // 펼쳐지는 사진이 화면을 덮으니 배경은 바로 깐다. 서서히 깔면 덮개를 걷는 순간 아직
+            // 반투명한 배경 너머로 앞 화면이 비쳤다.
+            patch(v => ({ prevBg: v.bg, bg: index, bgCut: true }))
             await expandFrom(id, panel.image); if (!alive) return
             enterScene(index)
             await nextFrame(); patch({ grow: null })
             await sleep(400)
           } else {
             await sleep(300); if (!alive) return
-            fadeCaption(); patch({ bg: index })
+            fadeCaption(); patch(v => ({ prevBg: v.bg, bg: index, bgCut: false }))
             await sleep(900); if (!alive) return
             patch({ caption: null }); await sleep(600)
           }
@@ -353,13 +435,20 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
     return () => {
       alive = false
       prefetched.length = 0
-      tap.current = { skip: false, wake: null, banner: null, choice: null }
+      tap.current = { ...NO_TAP }
     }
   }, [])
 
-  /** 글이 써지는 중 화면을 누르면 그 글이 바로 다 보인다(버튼·배너는 제외). */
+  /**
+   * 화면 누르기(버튼·배너는 제외). 오른쪽 = 한 걸음 앞으로(써지는 글은 끝까지, 다 써진 글은 다음으로),
+   * 왼쪽 = 지나간 글 다시 보기. 채팅 화면은 지난 말풍선이 보이므로 어디를 눌러도 앞으로다.
+   */
   const onTap = (event: MouseEvent<HTMLDivElement>) => {
     if ((event.target as Element).closest('button,[data-tap]')) return
+    const frame = event.currentTarget.getBoundingClientRect()
+    const left = event.clientX - frame.left < frame.width / 2
+    if (left && view.mode !== 'chat') { tap.current.back?.(); return }
+    if (tap.current.forward?.()) return
     if (tap.current.wake) tap.current.wake()
     else tap.current.skip = true
   }
@@ -383,18 +472,22 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
     })}
   </div>
   const caption = view.caption
+  const reviewLabel = view.review
+    ? t('storyIntro.previousLine').replace('{n}', String(view.review.index + 1)).replace('{total}', String(view.review.total))
+    : ''
   const style = { '--pc-crossfade': `${tempo.crossfade_ms}ms`, '--pc-expand': `${tempo.expand_ms}ms` } as CSSProperties
 
   return <div ref={root} className="photo-chat" data-mode={view.mode} style={style} onClick={onTap}>
-    <div className="pc-scenes" aria-hidden="true">
-      {scenePhotos.map((src, i) => <img key={`${i}-${src}`} src={src} alt="" className={i === view.bg ? 'is-on' : ''} />)}
+    <div className={`pc-scenes ${view.bgCut ? 'is-cut' : ''}`} aria-hidden="true">
+      {scenePhotos.map((src, i) => <img key={`${i}-${src}`} src={src} alt="" className={i === view.bg ? 'is-on' : i === view.prevBg ? 'is-prev' : ''} />)}
     </div>
 
     {view.mode === 'prologue' && <section className={`pc-prologue ${view.darkOut ? 'is-out' : ''} ${view.sheet ? 'is-picking' : ''}`} aria-label={t('storyIntro.prologue')}>
       <div className="pc-prologue__bar">{back(true)}
         <button type="button" className="pc-skip" disabled={!props.canStart} onClick={props.onStart}>{t('storyIntro.skipShort')}</button>
       </div>
-      <p key={view.pop} className={`pc-prologue__text ${view.pop ? 'is-pop' : ''}`} aria-live="polite">{view.proText}</p>
+      {view.review && <span className="pc-review">{reviewLabel}</span>}
+      <p key={view.pop} className={`pc-prologue__text ${view.pop ? 'is-pop' : ''} ${view.review ? 'is-review' : ''}`} aria-live="polite">{view.review ? view.review.text : view.proText}</p>
       {view.banner && <button type="button" data-tap="banner" className="pc-banner" onClick={() => tap.current.banner?.()}>
         {picture('pc-avatar--48')}
         <span className="pc-banner__body">
@@ -420,9 +513,11 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
       <div className="pc-scene__bar">{back(true)}</div>
       <div className="pc-scene__bottom">
         <div className="pc-caption-box" aria-live="polite">
-          {caption && caption.text && <p className={`pc-caption ${caption.ending ? 'pc-caption--ending' : ''} ${caption.out ? 'is-out' : ''}`}>
-            {caption.quote ? `“${caption.text}”` : caption.text}
-          </p>}
+          {view.review
+            ? <p className="pc-caption is-review"><span className="pc-review">{reviewLabel}</span>{view.review.quote ? `“${view.review.text}”` : view.review.text}</p>
+            : caption && caption.text && <p className={`pc-caption ${caption.ending ? 'pc-caption--ending' : ''} ${caption.out ? 'is-out' : ''}`}>
+                {caption.quote ? `“${caption.text}”` : caption.text}
+              </p>}
         </div>
         {view.accept && (props.canStart
           ? <button type="button" className="pc-start" onClick={props.onStart}>
