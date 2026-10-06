@@ -121,6 +121,8 @@ export class RtcVoiceSession {
    */
   private generation = 0
 
+  private asrLanguage: string | null = null
+
   constructor() {
     this.clientId = `call-${crypto.randomUUID().slice(0, 8)}`
   }
@@ -207,7 +209,7 @@ export class RtcVoiceSession {
       // 받아쓰기를 같은 채널로 돌려받는다.
       const ctrl = pc.createDataChannel('ctrl', { ordered: true })
       ctrl.onopen = () => {
-        if (alive() && this.dictating) this.sendCtrl({ event: 'asr_start' })
+        if (alive() && this.dictating) this.sendCtrl(this.asrStartPayload())
       }
       ctrl.onmessage = (event) => this.receiveCtrl(event.data)
       this.ctrlChannel = ctrl
@@ -420,16 +422,29 @@ export class RtcVoiceSession {
     return this.microphoneSetup
   }
 
+  /**
+   * 받아쓰기 언어 — 이 통화의 대화 언어(계정 content_locale). `asr_start` 마다 실어 보낸다.
+   * 게이트웨이의 자동 감지는 "응", "진짜?" 같은 짧은 한국말을 영어·일본어·힌디어로 받아썼다.
+   * 대화 언어는 이미 정해져 있으니 알려 주면 추측할 필요가 없다. null 이면 보내지 않는다(자동 감지).
+   */
+  setAsrLanguage(language: string | null): void {
+    this.asrLanguage = language
+  }
+
   /** VoiceGate가 판정한 실제 발화 구간만 서버 STT에 연다. */
   setDictating(on: boolean): void {
     if (on && !this.hasMicrophone) return
     this.dictating = on
     const gain = this.microphoneGain
     if (gain) gain.gain.setValueAtTime(on ? 1 : 0, gain.context.currentTime)
-    this.sendCtrl({ event: on ? 'asr_start' : 'asr_stop' })
+    this.sendCtrl(on ? this.asrStartPayload() : { event: 'asr_stop' })
   }
 
-  private sendCtrl(payload: { event: 'asr_start' | 'asr_stop' }): void {
+  private asrStartPayload(): { event: 'asr_start'; language?: string } {
+    return this.asrLanguage ? { event: 'asr_start', language: this.asrLanguage } : { event: 'asr_start' }
+  }
+
+  private sendCtrl(payload: { event: 'asr_start' | 'asr_stop'; language?: string }): void {
     if (this.ctrlChannel?.readyState !== 'open') return
     this.ctrlChannel.send(JSON.stringify(payload))
   }

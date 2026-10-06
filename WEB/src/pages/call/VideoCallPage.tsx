@@ -378,6 +378,8 @@ export default function VideoCallPage() {
       .profile(numericId, controller.signal)
       .then((detail) => {
         setName(detail.name ?? '')
+        // 캐릭터가 말하는 언어 = 사용자가 답할 언어. 받아쓰기를 이 언어로 고정한다(자동 감지 오인식).
+        voice.setAsrLanguage(detail.content_locale ?? null)
         setProfilePhotoUrl(detail.profile_photo_url)
         setWardrobe(detail.stages ?? [])
         try {
