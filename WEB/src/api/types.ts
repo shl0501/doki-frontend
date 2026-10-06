@@ -457,7 +457,15 @@ export interface CallAction {
   clip_key?: string | null
   asset_ref?: string | null
   locked?: boolean
-  lock_reason?: 'identity_verification_required' | 'adult_required' | 'purchase_required' | null
+  lock_reason?:
+    | 'identity_verification_required'
+    | 'adult_required'
+    | 'purchase_required'
+    | 'platform_restricted'
+    // 해외 접속(2026-10-07): 18세 이상 자기 신고 필요 · 이 지역에서는 불가.
+    | 'self_declaration_required'
+    | 'region_restricted'
+    | null
   owned?: boolean
   credit_price?: number | null
 }

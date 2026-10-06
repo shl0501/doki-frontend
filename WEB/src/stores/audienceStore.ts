@@ -1,37 +1,80 @@
 import { create } from 'zustand'
-import { identityVerificationApi } from '../api/identityVerificationApi'
+import { identityVerificationApi, type AdultGate } from '../api/identityVerificationApi'
 
 /**
  * 성인 콘텐츠 노출 상태. 서버는 웹에 ADULT 항목을 목록까지는 내려 주되(플랫폼 축),
- * 재생·통화 같은 소비는 인증 성인에게만 연다. 이 저장소는 그 앞단 —
- * "이 사용자에게 ADULT 항목을 흐림 처리해야 하는가"만 답한다.
+ * 재생·통화 같은 소비는 성인 자격이 있는 회원에게만 연다. 이 저장소는 그 앞단 —
+ * "이 사용자에게 ADULT 항목을 흐림 처리해야 하는가"와 "잠금 위에 무엇을 그릴까"를 답한다.
+ *
+ * 성인 자격은 접속 지역마다 다르다(서버 `adult_gate`, 2026-10-07).
+ * - identity: 국내 — 휴대폰 본인인증
+ * - self_declare: 해외 — "18세 이상입니까?" 확인
+ * - blocked: 이 지역에서는 볼 수 없음
  *
  * 기본은 잠금(fail closed)이다. 게스트·미인증·조회 실패 전부 잠긴 쪽으로 떨어진다.
  * 어차피 소비는 서버가 다시 막으므로, 여기가 틀려도 화면이 흐릴 뿐 새지 않는다.
  */
 interface AudienceState {
   adultVerified: boolean
+  /** 잠금 안내 종류. adultVerified 이면 null. */
+  adultGate: AdultGate | null
+  /** 전역 안내 시트(자기 신고·지역 차단)가 열려 있으면 그 종류. */
+  gatePrompt: 'self_declare' | 'blocked' | null
+  /** 자기 신고가 끝났을 때 부를 것. 없으면 페이지를 다시 불러온다. */
+  onGateCleared: (() => void) | null
   /** 인증 주체가 바뀔 때(App.tsx) 서버 기록으로 다시 맞춘다. */
   refresh: (isMember: boolean) => Promise<void>
   /** 본인인증 완료 화면이 성공 직후 부른다 — 재조회 없이 즉시 풀린다. */
   markAdultVerified: () => void
+  openGatePrompt: (kind: 'self_declare' | 'blocked', onCleared?: () => void) => void
+  closeGatePrompt: () => void
+  /** "예"를 눌렀을 때 — 서버에 신고하고 상태를 다시 맞춘다. 열렸으면 true. */
+  declareAdult: () => Promise<boolean>
 }
 
-export const useAudienceStore = create<AudienceState>((set) => ({
+export const useAudienceStore = create<AudienceState>((set, get) => ({
   adultVerified: false,
+  adultGate: 'identity',
+  gatePrompt: null,
+  onGateCleared: null,
 
   refresh: async (isMember) => {
     if (!isMember) {
-      set({ adultVerified: false })
+      set({ adultVerified: false, adultGate: 'identity' })
       return
     }
     try {
       const identity = await identityVerificationApi.me()
-      set({ adultVerified: identity.verified && identity.is_adult })
+      if (identity.adult_gate !== undefined) {
+        const gate = identity.adult_gate ?? null
+        set({ adultVerified: gate === null, adultGate: gate })
+        return
+      }
+      // 옛 서버 — 본인인증만 본다.
+      const verified = identity.verified && identity.is_adult
+      set({ adultVerified: verified, adultGate: verified ? null : 'identity' })
     } catch {
-      set({ adultVerified: false })
+      set({ adultVerified: false, adultGate: 'identity' })
     }
   },
 
-  markAdultVerified: () => set({ adultVerified: true }),
+  markAdultVerified: () => set({ adultVerified: true, adultGate: null }),
+
+  openGatePrompt: (kind, onCleared) => set({ gatePrompt: kind, onGateCleared: onCleared ?? null }),
+
+  closeGatePrompt: () => set({ gatePrompt: null, onGateCleared: null }),
+
+  declareAdult: async () => {
+    const result = await identityVerificationApi.selfDeclareAdult()
+    const gate = result.adult_gate ?? null
+    const cleared = get().onGateCleared
+    set({ adultVerified: gate === null, adultGate: gate, gatePrompt: null, onGateCleared: null })
+    if (gate === null) {
+      // 잠긴 채 받은 목록(원본 주소 없음)을 다시 받아야 한다. 화면이 따로 할 일을 넘기지
+      // 않았으면 페이지를 다시 불러온다 — 통화 화면처럼 끊기면 안 되는 곳만 콜백을 준다.
+      if (cleared) cleared()
+      else window.location.reload()
+    }
+    return gate === null
+  },
 }))

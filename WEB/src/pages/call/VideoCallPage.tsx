@@ -31,6 +31,7 @@ import { guestTurnLimit, stageBadgeText, turnLimit } from '../../domain/callMiss
 import { guestCallGate } from '../../domain/guestGates'
 import { pickFallbackClip } from '../../domain/fallbackClip'
 import { useAuthStore } from '../../stores/authStore'
+import { useAudienceStore } from '../../stores/audienceStore'
 import { remoteConfig, useGirlfriendStage } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { useLocale } from '../../i18n/LocaleProvider'
@@ -925,6 +926,10 @@ export default function VideoCallPage() {
     turn.playActionClip(url)
   }, [turn])
 
+  const reloadActions = useCallback(() => {
+    void callApi.actions(numericId, activeIndex).then(setActions).catch(() => {})
+  }, [activeIndex, numericId])
+
   const pickAction = useCallback((action: CallAction) => {
     if (!action.locked && action.url) {
       playAction(action.url)
@@ -939,12 +944,25 @@ export default function VideoCallPage() {
       setActionNotice({ title: '이용할 수 없는 콘텐츠예요', message: '미성년 회원은 성인 특별행동을 이용할 수 없습니다.' })
       return
     }
+    // 해외 접속(2026-10-07): 통화를 끊지 않고 그 자리에서 18세 이상 확인 → 목록만 다시 받는다.
+    if (action.lock_reason === 'self_declaration_required') {
+      if (isGuest) {
+        setShowActionIdentityPrompt(true)
+        return
+      }
+      useAudienceStore.getState().openGatePrompt('self_declare', reloadActions)
+      return
+    }
+    if (action.lock_reason === 'region_restricted') {
+      useAudienceStore.getState().openGatePrompt('blocked')
+      return
+    }
     if (action.lock_reason === 'purchase_required') {
       setPendingActionPurchase(action)
       return
     }
     setActionNotice({ title: '영상을 열 수 없어요', message: '잠시 후 다시 시도해 주세요.' })
-  }, [playAction])
+  }, [isGuest, playAction, reloadActions])
 
   const buyPendingAction = useCallback(async () => {
     const action = pendingActionPurchase
@@ -968,6 +986,10 @@ export default function VideoCallPage() {
       setPendingActionPurchase(null)
       if (cause instanceof ApiError && cause.code === 'IDENTITY_VERIFICATION_REQUIRED') {
         setShowActionIdentityPrompt(true)
+      } else if (cause instanceof ApiError && cause.code === 'ADULT_SELF_DECLARATION_REQUIRED') {
+        useAudienceStore.getState().openGatePrompt('self_declare', reloadActions)
+      } else if (cause instanceof ApiError && cause.code === 'REGION_RESTRICTED') {
+        useAudienceStore.getState().openGatePrompt('blocked')
       } else if (cause instanceof ApiError && cause.code === 'ADULT_REQUIRED') {
         setActionNotice({ title: '이용할 수 없는 콘텐츠예요', message: '미성년 회원은 성인 특별행동을 이용할 수 없습니다.' })
       } else if (cause instanceof ApiError && cause.code === 'INSUFFICIENT_CREDIT') {
@@ -978,7 +1000,7 @@ export default function VideoCallPage() {
     } finally {
       setPurchasingAction(false)
     }
-  }, [numericId, pendingActionPurchase, playAction, purchasingAction])
+  }, [numericId, pendingActionPurchase, playAction, purchasingAction, reloadActions])
 
   const leaveForIdentity = useCallback(() => {
     if (isGuest) {

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
+import { AdultGatePrompt } from './components/AdultGatePrompt'
 import { APP_VERSION } from './config/appVersion'
 import { PAYMENTS_ENABLED, SUBSCRIPTIONS_ENABLED } from './config/constants'
 import { isUpdateRequired } from './domain/versionCompare'
@@ -280,6 +281,8 @@ export default function App() {
           </Route>
         </Routes>
       </Suspense>
+      {/* 해외 접속자의 "18세 이상" 확인·지역 차단 안내 — 어느 화면에서든 뜬다. */}
+      <AdultGatePrompt />
     </RootGate>
   )
 }

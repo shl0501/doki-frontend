@@ -50,6 +50,9 @@ export function purchaseFailureOf(error: unknown): PurchaseFailure {
       return { kind: 'insufficient', required: detail.required ?? null, available: detail.available ?? null }
     }
     case 'IDENTITY_VERIFICATION_REQUIRED':
+    // 해외 접속: 성인 잠금 안내(18세 이상 확인·지역 차단)로 보낸다 — useAdultLock 이 갈라 준다.
+    case 'ADULT_SELF_DECLARATION_REQUIRED':
+    case 'REGION_RESTRICTED':
       return { kind: 'verify' }
     case 'ADULT_REQUIRED':
       return { kind: 'minor' }

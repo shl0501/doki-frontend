@@ -22,6 +22,7 @@ import { relationshipStageLabels } from '../../domain/callStageCatalog'
 import { compareByRecency, parseDate } from '../../domain/dates'
 import { galleryThumbnail, hasViewableMedia, isGirlfriendOnly } from '../../domain/galleryPost'
 import { AdultLockOverlay } from '../../components/AdultLockOverlay'
+import { useAudienceStore } from '../../stores/audienceStore'
 import { PaidContentSheet } from '../../components/PaidContentSheet'
 import { PaidLockOverlay } from '../../components/PaidLockOverlay'
 import { paidOfferOf } from '../../domain/paidContent'
@@ -52,6 +53,18 @@ const PROFILE_FAILURE_VIEWS: Record<ProfileFailure, { icon: string; title: strin
     title: '본인인증이 필요한 캐릭터예요',
     body: '성인 전용 캐릭터는 본인인증을 마친 만 19세 이상만 볼 수 있어요.',
     action: '본인인증 하러 가기',
+  },
+  selfDeclareRequired: {
+    icon: 'lock',
+    title: 'adultGate.selfDeclare.profileTitle',
+    body: 'adultGate.selfDeclare.profileBody',
+    action: 'adultGate.selfDeclare.cta',
+  },
+  regionBlocked: {
+    icon: 'public_off',
+    title: 'adultGate.blocked.lockTitle',
+    body: 'adultGate.blocked.message',
+    action: '탐색으로 가기',
   },
   adultRequired: {
     icon: 'lock',
@@ -302,6 +315,9 @@ export default function ProfilePage() {
             onClick={() => {
               if (isError) setReloadKey((value) => value + 1)
               else if (profileState === 'identityRequired') navigate('/identity-verification')
+              else if (profileState === 'selfDeclareRequired') {
+                useAudienceStore.getState().openGatePrompt('self_declare')
+              }
               else navigate('/explore', { replace: true })
             }}
           >

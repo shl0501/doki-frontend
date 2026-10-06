@@ -1,5 +1,6 @@
 import { Icon } from './Icon'
 import { useLocale } from '../i18n/LocaleProvider'
+import { useAudienceStore } from '../stores/audienceStore'
 import './AdultLockOverlay.css'
 
 /**
@@ -18,6 +19,8 @@ interface AdultLockOverlayProps {
 
 export function AdultLockOverlay({ compact = false, onVerify }: AdultLockOverlayProps) {
   const { t } = useLocale()
+  // 접속 지역에 따라 안내가 다르다 — 국내 본인인증 · 해외 18세 이상 확인 · 차단 지역.
+  const gate = useAudienceStore((state) => state.adultGate)
 
   if (compact) {
     return (
@@ -30,11 +33,17 @@ export function AdultLockOverlay({ compact = false, onVerify }: AdultLockOverlay
   return (
     <div className="adult-lock">
       <span className="adult-lock__badge">19</span>
-      <strong>{t('성인 인증 후 볼 수 있어요')}</strong>
-      {onVerify && (
+      <strong>
+        {gate === 'blocked'
+          ? t('adultGate.blocked.lockTitle')
+          : gate === 'self_declare'
+            ? t('adultGate.selfDeclare.lockTitle')
+            : t('성인 인증 후 볼 수 있어요')}
+      </strong>
+      {onVerify && gate !== 'blocked' && (
         <button type="button" className="adult-lock__cta pressable" onClick={onVerify}>
           <Icon name="verified_user" size={14} filled bold />
-          {t('성인인증 하기')}
+          {gate === 'self_declare' ? t('adultGate.selfDeclare.cta') : t('성인인증 하기')}
         </button>
       )}
     </div>
