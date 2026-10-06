@@ -14,8 +14,8 @@ import com.dokilabs.android.ui.DokiConfig
  * 두 값 모두 키가 없거나 읽을 수 없으면 꺼짐 — 서버가 아무것도 안 보내면 Play 심사 때와 같다.
  * 정책이 바뀌어도 새 빌드·재심사 없이 서버 값만 바꾸면 된다.
  *
- * 돈을 받는 길(크레딧 충전·플랜·모닝콜 월 요금)은 여기가 아니라 [canTopUp] — 앱에 Play 결제가
- * 실제로 붙어야([DokiConfig.PAYMENTS_ENABLED]) 열 수 있어서 빌드 상수와 함께 묶는다.
+ * 돈을 받는 길은 따로 본다. 크레딧 충전은 [canTopUp](빌드 상수 + 서버 `payment.iap_enabled`),
+ * 플랜·모닝콜 월 요금은 [sellsPlans](구독 결제가 아직 없어 닫혀 있다).
  *
  * 서버도 같은 것을 거르지만, 구버전 서버·캐시된 응답에서도 새지 않게 앱에서 한 번 더 거른다.
  * 판정 함수는 sells·adult 를 인자로 받는 순수 함수라 JVM 단위 테스트에서 그대로 돈다.
@@ -31,10 +31,18 @@ object StorePolicy {
     val adultContentEnabled: Boolean get() = RemoteConfig.current.androidAdultContent
 
     /**
-     * 크레딧 충전·플랜·구독 요금처럼 실제 돈을 받는 진입점. 판매가 켜져 있어도 Play 결제가
-     * 앱에 붙지 않은 빌드([DokiConfig.PAYMENTS_ENABLED] false)에서는 갈 곳이 없으니 열지 않는다.
+     * 크레딧 충전(Play 인앱결제, 소모성 상품). 셋이 모두 켜져야 열린다.
+     * - [DokiConfig.PAYMENTS_ENABLED]: 이 빌드에 Play 결제가 붙었는가(컴파일 상수)
+     * - `payment.iap_enabled`: 서버 스위치. 재심사 없이 끄고 켠다
+     * - `android.store.sells_digital_goods`: 크레딧을 쓸 곳(유료 콘텐츠)과 잔액이 보이는가
      */
-    val canTopUp: Boolean get() = DokiConfig.PAYMENTS_ENABLED && sellsDigitalGoods
+    val canTopUp: Boolean get() = DokiConfig.PAYMENTS_ENABLED && RemoteConfig.current.iapEnabled && sellsDigitalGoods
+
+    /**
+     * 플랜(멤버십)·모닝콜 월 요금·무료 크레딧 이벤트. 아직 Play 결제(구독)도 연결 화면도 없어서
+     * 크레딧 충전이 열려도 따로 닫아 둔다 — 눌러서 아무 일도 없는 가격표는 심사에서 걸린다.
+     */
+    val sellsPlans: Boolean get() = DokiConfig.PLANS_ENABLED && canTopUp
 
     /** 성인·플랫폼 제한 잠금 사유. 성인 콘텐츠가 꺼져 있으면 이 사유로 잠긴 항목은 흔적도 남기지 않는다. */
     internal val adultLockReasons = setOf("platform_restricted", "adult_required", "identity_required", "identity_verification_required")

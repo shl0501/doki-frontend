@@ -28,8 +28,29 @@ class StorePolicyTest {
         // 서버 값이 없으면(앱 첫 실행·설정 받기 실패) Play 심사 때와 같이 팔지도, 성인 콘텐츠를 보이지도 않는다.
         assertFalse(RemoteConfigValues().androidSellsDigitalGoods)
         assertFalse(RemoteConfigValues().androidAdultContent)
-        // Play 결제가 붙지 않은 빌드에서는 서버가 판매를 켜도 충전 진입점은 열리지 않는다.
-        assertFalse(DokiConfig.PAYMENTS_ENABLED)
+        // 인앱결제 원격 스위치도 기본은 꺼짐 — 서버가 켜기 전까지 충전 진입점은 열리지 않는다.
+        assertFalse(RemoteConfigValues().iapEnabled)
+        // 플랜·월 요금은 Play 결제가 붙지 않았다. 크레딧 충전과 별개로 계속 닫혀 있어야 한다.
+        assertFalse(DokiConfig.PLANS_ENABLED)
+    }
+
+    @Test fun topUpNeedsBuildConstantAndBothRemoteFlags() {
+        val before = RemoteConfig.current
+        try {
+            RemoteConfig.setForTest(RemoteConfigValues(mapOf("android.store.sells_digital_goods" to "true")))
+            assertFalse(StorePolicy.canTopUp)
+            RemoteConfig.setForTest(RemoteConfigValues(mapOf("payment.iap_enabled" to "true")))
+            assertFalse(StorePolicy.canTopUp)
+            RemoteConfig.setForTest(RemoteConfigValues(mapOf(
+                "android.store.sells_digital_goods" to "true",
+                "payment.iap_enabled" to "true",
+            )))
+            assertTrue(StorePolicy.canTopUp == DokiConfig.PAYMENTS_ENABLED)
+            // 크레딧 충전이 열려도 플랜·월 요금은 열리지 않는다.
+            assertFalse(StorePolicy.sellsPlans)
+        } finally {
+            RemoteConfig.setForTest(before)
+        }
     }
 
     @Test fun runtimeFlagsFollowRemoteConfig() {
@@ -50,7 +71,7 @@ class StorePolicyTest {
             assertTrue(StorePolicy.allows(short(lockedPaid)))
             assertTrue(StorePolicy.allows(short(rating = "ADULT")))
             assertTrue(StorePolicy.allows(action(locked = true, reason = "purchase_required", price = 50)))
-            // 판매가 켜져도 결제가 붙지 않은 빌드에서는 충전 길을 열지 않는다.
+            // 판매가 켜져도 인앱결제 스위치(payment.iap_enabled)가 꺼져 있으면 충전 길을 열지 않는다.
             assertFalse(StorePolicy.canTopUp)
         } finally {
             RemoteConfig.setForTest(before)

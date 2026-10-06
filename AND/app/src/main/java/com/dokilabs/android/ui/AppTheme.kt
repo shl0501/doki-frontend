@@ -85,14 +85,17 @@ object DokiColors {
  */
 object DokiConfig {
     /**
-     * 인앱 결제가 붙었는가.
-     *
-     * 지금은 `false` — 플랜·크레딧 충전·모닝콜 요금은 화면만 있고 결제가 없다. 값이
-     * 붙은 버튼이 실제로 결제되지 않으면 스토어 심사에서 '동작하지 않는 기능'과
-     * '스토어 결제 외 판매'로 걸린다. 결제를 붙이는 날 `true` 로 바꾸면 가격 표시와
-     * 진입점이 한꺼번에 돌아온다. iOS `AppConfig.paymentsEnabled` 와 같은 값이다.
+     * 이 빌드에 Play 인앱결제(크레딧 소모성 상품, [com.dokilabs.android.billing.PlayBillingManager])가
+     * 붙었는가. 실제로 충전을 열지는 서버 스위치 `payment.iap_enabled` 와 AND 로 정한다
+     * ([com.dokilabs.android.data.StorePolicy.canTopUp]) — 문제가 생기면 재심사 없이 서버에서 끈다.
      */
-    const val PAYMENTS_ENABLED = false
+    const val PAYMENTS_ENABLED = true
+
+    /**
+     * 플랜(멤버십)·모닝콜 월 요금. 구독 결제가 아직 없다 — 가격만 보이고 결제되지 않으면
+     * 스토어 심사에서 '동작하지 않는 기능'으로 걸린다. 구독을 붙이는 날 켠다.
+     */
+    const val PLANS_ENABLED = false
 
     /**
      * 통화 연결 화면 대기 (iOS CallConnectingView).

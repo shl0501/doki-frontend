@@ -23,7 +23,8 @@ class DokiApiClient(
         path: String,
         query: Map<String, String?> = emptyMap(),
         timeoutSeconds: Long? = null,
-    ): String = execute("GET", path, query = query, timeoutSeconds = timeoutSeconds)
+        headers: Map<String, String> = emptyMap(),
+    ): String = execute("GET", path, query = query, timeoutSeconds = timeoutSeconds, headers = headers)
 
     /**
      * @param timeoutSeconds 이 요청만 다른 제한을 줄 때. 대화 한 턴이 7~12초라 기본 20초로는

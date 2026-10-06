@@ -800,6 +800,13 @@ private fun DokiApp() {
     LaunchedEffect(morningCall, sessionGeneration) {
         if (morningCall != null && !DokiSession.isMember) screen = AppScreen.Login
     }
+    // 결제만 되고 지급·소비가 안 된 Play 구매를 앱 시작·로그인 때 서버에 다시 보낸다.
+    LaunchedEffect(sessionGeneration) {
+        if (DokiConfig.PAYMENTS_ENABLED && DokiSession.isMember) {
+            com.dokilabs.android.billing.PlayBillingManager.init(context)
+            com.dokilabs.android.billing.PlayBillingManager.recoverUnconsumed()
+        }
+    }
     val morningBearer = DokiSession.accessToken.takeIf { DokiSession.isMember }
     morningCall?.takeIf {
         morningBearer != null && screen !in setOf(AppScreen.Login, AppScreen.TermsConsent, AppScreen.ProfileSetup) &&
@@ -4677,6 +4684,18 @@ private fun SettingsScreen(
     var memberProfile by remember { mutableStateOf<MemberProfile?>(null) }
     LaunchedEffect(Unit) { memberProfile = repository.loadMemberProfile() }
 
+    // 크레딧 충전(Play 인앱결제). 지급이 끝나면 잔액은 기존 경로(/members/me)로 다시 읽는다.
+    var showTopUp by remember { mutableStateOf(false) }
+    val topUpScope = rememberCoroutineScope()
+    if (showTopUp && StorePolicy.canTopUp) {
+        com.dokilabs.android.billing.CreditTopUpSheet(
+            repository = repository,
+            memberId = memberProfile?.id,
+            onGranted = { topUpScope.launch { repository.loadMemberProfile()?.let { memberProfile = it } } },
+            onDismiss = { showTopUp = false },
+        )
+    }
+
     // 본인인증 상태. null 은 아직 모름 — 모르는 동안은 카드를 그리지 않는다. 인증한 사람에게
     // "하세요"가 잠깐이라도 비치면 안 된다. 인증은 웹(브라우저)에서 하고 돌아오므로, 화면으로
     // 돌아올 때마다 다시 읽어 바로 "완료"로 바뀌게 한다.
@@ -4732,6 +4751,7 @@ private fun SettingsScreen(
                 avatarCharacter = characters.firstOrNull(),
                 profile = memberProfile,
                 onOpenSettings = onOpenSettings,
+                onTopUp = if (StorePolicy.canTopUp) ({ showTopUp = true }) else null,
             )
         }
         // 본인인증은 크레딧 결제와 성인 콘텐츠에만 쓰인다. 둘 다 없는 안드로이드(Play) 빌드에서는 카드를
@@ -4744,8 +4764,8 @@ private fun SettingsScreen(
                 })
             }
         }
-        // 플랜은 돈을 받는 자리다 — Play 결제가 붙은 빌드에서만(canTopUp).
-        if (StorePolicy.canTopUp) {
+        // 플랜은 구독 결제가 붙어야 열린다(sellsPlans). 크레딧 충전과 별개다.
+        if (StorePolicy.sellsPlans) {
             item {
                 MembershipBanner(onClick = onOpenPlans)
             }
@@ -4795,6 +4815,9 @@ private fun SettingsScreen(
                 // 눌러서 아무 데도 안 가는 줄은 넣지 않는다 — 심사자가 제일 먼저 누르는
                 // 자리이고, 반응 없는 메뉴는 동작하지 않는 기능으로 읽힌다.
                 if (StorePolicy.canTopUp) {
+                    SettingsRow(Icons.Default.Bolt, t("크레딧 충전", "Top up credits"), null, onClick = { showTopUp = true })
+                }
+                if (StorePolicy.sellsPlans) {
                     SettingsRow(Icons.Default.Bolt, "무료 크레딧 받기", "출석 체크, 이벤트 참여", onClick = {})
                 }
                 // 크레딧으로 산 것의 기록. 판매가 켜져 있으면(서버 설정) 충전이 없어도 사용 내역을 볼 수 있어야 한다.
@@ -4814,6 +4837,7 @@ private fun MyHeader(
     avatarCharacter: DokiCharacter?,
     profile: MemberProfile?,
     onOpenSettings: () -> Unit,
+    onTopUp: (() -> Unit)? = null,
 ) {
     // 서버 값이 최신이다. 이름이 비어 있으면 이메일 앞부분으로 대신한다 — iOS 와 같은 규칙.
     val displayName = profile?.nickname?.takeIf { it.isNotBlank() }
@@ -4837,7 +4861,7 @@ private fun MyHeader(
         // 결제가 없는 동안은 잔액도 보이지 않는다. 0 이 떠 있으면 "충전하는 곳이
         // 어딘가 있다"는 뜻이 되고, 사용자는 없는 화면을 찾게 된다.
         if (StorePolicy.sellsDigitalGoods) {
-            CreditChip(profile?.creditBalance ?: 0)
+            CreditChip(profile?.creditBalance ?: 0, onClick = onTopUp)
             Spacer(Modifier.width(8.dp))
         }
         IconButton(
@@ -4850,11 +4874,12 @@ private fun MyHeader(
 }
 
 @Composable
-private fun CreditChip(amount: Int) {
+private fun CreditChip(amount: Int, onClick: (() -> Unit)? = null) {
     Row(
         Modifier
             .height(34.dp)
             .clip(CircleShape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .background(DokiColors.Surface)
             .border(1.dp, DokiColors.Border, CircleShape)
             .padding(horizontal = 12.dp),
@@ -4925,8 +4950,8 @@ private fun MorningCallTeaser(onClick: () -> Unit, enabled: Boolean) {
                 Text(if (enabled) t("캐릭터마다 따로 신청해요", "Set it separately for each character") else t("여자친구가 되면 신청할 수 있어요", "Available once you become a couple"), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1)
             }
             // 결제가 붙기 전까지는 가격표 자리 자체를 비운다. "무료"라고 적는 것도
-            // 값을 매기는 일이라, 유료가 어딘가 있다는 인상을 남긴다. 월 요금은 실제 돈이라 Play 결제가 붙어야 한다.
-            if (StorePolicy.canTopUp) {
+            // 값을 매기는 일이라, 유료가 어딘가 있다는 인상을 남긴다. 월 요금은 구독 결제가 붙어야 한다(sellsPlans).
+            if (StorePolicy.sellsPlans) {
                 Text(
                     if (Locale.getDefault().language == "ko") {
                         "월 ${formatCurrency(4_900)}"

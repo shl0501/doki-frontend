@@ -545,6 +545,46 @@ class DokiRepository(
         }.orEmpty()
     }
 
+    /**
+     * 크레딧 상품 목록(`GET /api/v1/credits/packages`). 안드로이드라고 밝혀야(`X-Client-Platform`)
+     * 서버가 항목마다 Play 상품 ID(`store_product_id`)를 붙인다. 실패하면 빈 목록.
+     */
+    suspend fun loadCreditPackages(): List<com.dokilabs.android.billing.CreditPackage> = withContext(Dispatchers.IO) {
+        runApi("credit packages") {
+            val rows = JSONObject(client.get("/api/v1/credits/packages", headers = mapOf("X-Client-Platform" to "android")))
+                .optJSONArray("packages").orEmpty()
+            (0 until rows.length()).mapNotNull { index ->
+                val row = rows.optJSONObject(index) ?: return@mapNotNull null
+                com.dokilabs.android.billing.CreditPackage(
+                    id = row.optInt("id"),
+                    credits = row.optInt("credits"),
+                    storeProductId = row.optStringOrNull("store_product_id"),
+                )
+            }
+        }.orEmpty()
+    }
+
+    /**
+     * Play 구매 하나를 서버에 넘겨 크레딧을 받는다(`POST /api/v1/payments/iap/google`).
+     * 서버가 영수증을 Google 에 확인하고 지급한다. 같은 토큰을 다시 보내면 `already_granted`.
+     * 실패는 예외 그대로 던진다 — 부르는 쪽이 **소비하지 않고** 다음 복구 때 다시 보낸다.
+     */
+    suspend fun verifyGooglePurchase(productId: String, purchaseToken: String): com.dokilabs.android.billing.IapGrant =
+        withContext(Dispatchers.IO) {
+            val response = JSONObject(
+                client.post(
+                    "/api/v1/payments/iap/google",
+                    JSONObject().put("product_id", productId).put("purchase_token", purchaseToken).toString(),
+                    headers = mapOf("X-Client-Platform" to "android"),
+                ),
+            )
+            com.dokilabs.android.billing.IapGrant(
+                status = response.optString("status"),
+                creditsGranted = response.optInt("credits_granted"),
+                balance = if (response.has("balance") && !response.isNull("balance")) response.optInt("balance") else null,
+            )
+        }
+
     suspend fun loadAppConfig(): Map<String, String> = withContext(Dispatchers.IO) {
         runApi("app config") {
             val row = JSONObject(client.get("/api/v1/app/config"))

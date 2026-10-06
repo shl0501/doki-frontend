@@ -147,6 +147,10 @@ dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     // 카카오 로그인. 서버는 SDK 가 준 access token 을 /api/v1/auth/kakao 로 받아 검증한다.
     implementation 'com.kakao.sdk:v2-user:2.25.0'
+    // Google Play 인앱결제(크레딧 소모성 상품). com.android.vending.BILLING 권한은 이 라이브러리 매니페스트가 넣는다.
+    // billing-ktx 가 아니라 본체를 쓴다 — ktx 9.x 는 kotlin-stdlib 2.2 를 끌고 오는데 이 프로젝트 컴파일러는
+    // Kotlin 1.9 라 메타데이터를 못 읽는다. 콜백은 PlayBillingManager 가 코루틴으로 감싼다.
+    implementation 'com.android.billingclient:billing:9.1.0'
     // WebRTC. 통화 음성을 받는 회선용이다.
     //
     // 구글의 org.webrtc:google-webrtc 는 2019 년에 Maven 배포가 끊겼다. Stream 이 유지하는

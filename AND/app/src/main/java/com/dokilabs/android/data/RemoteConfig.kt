@@ -204,6 +204,13 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
     /** 안드로이드에서 성인(ADULT·19+) 콘텐츠와 성인 인증 안내를 보일지([StorePolicy.adultContentEnabled]). 기본은 꺼짐. */
     val androidAdultContent: Boolean get() = bool("android.store.adult_content", DEFAULT_ANDROID_ADULT_CONTENT)
 
+    /**
+     * 스토어 인앱결제(Play Billing)로 크레딧을 팔지(`payment.iap_enabled`). 빌드 상수
+     * [com.dokilabs.android.ui.DokiConfig.PAYMENTS_ENABLED] 와 AND 로 묶인다([StorePolicy.canTopUp]) —
+     * 재심사 없이 서버에서 끄고 켠다. 기본은 꺼짐.
+     */
+    val iapEnabled: Boolean get() = bool("payment.iap_enabled", DEFAULT_IAP_ENABLED)
+
     /** 통화 한 판의 턴 제한(iOS `VideoCallView.maxTurns`). */
     val callTurnLimit: Int get() = positiveInt("game.call_turn_limit", DEFAULT_CALL_TURN_LIMIT)
 
@@ -253,6 +260,7 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
         const val DEFAULT_SUPPORT_EMAIL = "owner@example.com"
         const val DEFAULT_ANDROID_SELLS_DIGITAL_GOODS = false
         const val DEFAULT_ANDROID_ADULT_CONTENT = false
+        const val DEFAULT_IAP_ENABLED = false
     }
 }
 
