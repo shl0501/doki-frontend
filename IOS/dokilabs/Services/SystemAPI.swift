@@ -29,11 +29,25 @@ enum SystemAPI {
     /// 운영 설정. 서버 실패 시 마지막 캐시 → 내장 기본값 순으로 떨어진다.
     static func config() async -> [String: String] {
         if let data = await get(path: "/api/v1/app/config"),
-           let decoded = try? JSONDecoder().decode([String: String].self, from: data) {
+           let decoded = try? JSONDecoder().decode([String: LooseString].self, from: data).mapValues(\.value) {
             UserDefaults.standard.set(decoded, forKey: configCacheKey)
             return decoded
         }
         return UserDefaults.standard.dictionary(forKey: configCacheKey) as? [String: String] ?? [:]
+    }
+
+    /// 설정 값은 문자열이 원칙이지만 bool·숫자가 섞여 와도 설정 전체를 버리지 않는다
+    /// (`payment.iap_enabled: true` 하나 때문에 가격·최소 버전까지 못 읽는 일을 막는다).
+    private struct LooseString: Decodable {
+        let value: String
+        init(from decoder: Decoder) throws {
+            let c = try decoder.singleValueContainer()
+            if let s = try? c.decode(String.self) { value = s }
+            else if let b = try? c.decode(Bool.self) { value = b ? "true" : "false" }
+            else if let i = try? c.decode(Int.self) { value = String(i) }
+            else if let d = try? c.decode(Double.self) { value = String(d) }
+            else { value = "" }
+        }
     }
 
     static let fallbackSupportEmail = "owner@example.com"

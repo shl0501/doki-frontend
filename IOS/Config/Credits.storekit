@@ -1,0 +1,119 @@
+{
+  "identifier": "6C1C9A3E-2B7F-4C55-9E7A-0D1F2C3B4A51",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "0.99",
+      "familyShareable": false,
+      "internalID": "6740000101",
+      "localizations": [
+        {
+          "description": "110 크레딧",
+          "displayName": "크레딧 110",
+          "locale": "ko"
+        },
+        {
+          "description": "110 credits",
+          "displayName": "110 Credits",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.dokilabs.credits.110",
+      "referenceName": "Credits 110",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "4.99",
+      "familyShareable": false,
+      "internalID": "6740000102",
+      "localizations": [
+        {
+          "description": "550 크레딧",
+          "displayName": "크레딧 550",
+          "locale": "ko"
+        },
+        {
+          "description": "550 credits",
+          "displayName": "550 Credits",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.dokilabs.credits.550",
+      "referenceName": "Credits 550",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "9.99",
+      "familyShareable": false,
+      "internalID": "6740000103",
+      "localizations": [
+        {
+          "description": "1200 크레딧",
+          "displayName": "크레딧 1200",
+          "locale": "ko"
+        },
+        {
+          "description": "1200 credits",
+          "displayName": "1200 Credits",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.dokilabs.credits.1200",
+      "referenceName": "Credits 1200",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "19.99",
+      "familyShareable": false,
+      "internalID": "6740000104",
+      "localizations": [
+        {
+          "description": "2500 크레딧",
+          "displayName": "크레딧 2500",
+          "locale": "ko"
+        },
+        {
+          "description": "2500 credits",
+          "displayName": "2500 Credits",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.dokilabs.credits.2500",
+      "referenceName": "Credits 2500",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "49.99",
+      "familyShareable": false,
+      "internalID": "6740000105",
+      "localizations": [
+        {
+          "description": "6500 크레딧",
+          "displayName": "크레딧 6500",
+          "locale": "ko"
+        },
+        {
+          "description": "6500 credits",
+          "displayName": "6500 Credits",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.dokilabs.credits.6500",
+      "referenceName": "Credits 6500",
+      "type": "Consumable"
+    }
+  ],
+  "settings": {
+    "_applicationInternalID": "6740000000",
+    "_developerTeamID": "",
+    "_failTransactionsEnabled": false,
+    "_locale": "en_US",
+    "_storefront": "USA",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 4,
+    "minor": 0
+  }
+}

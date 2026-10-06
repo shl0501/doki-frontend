@@ -125,6 +125,8 @@ private struct AppRootView: View {
             if authManager.isAuthenticated {
                 await PushTokenAPI.resend()
                 await MorningCallStore.shared.refresh()
+                // 로그인 전이라 못 보낸 인앱결제 거래가 있으면 지금 보낸다.
+                await CreditPurchaseStore.shared.resendUnfinished()
             }
             else { MorningCallStore.shared.reset() }
         }
@@ -164,6 +166,9 @@ private struct AppRootView: View {
             // 부트스트랩과 서버 동의 조회 순서를 고정한다. 서로 다른 .task 에 두면
             // 조회가 먼저 끝나 기존 로그인 세션이 영원히 로딩 상태로 남을 수 있다.
             authManager.bootstrap()
+            // 인앱결제 거래를 앱 시작부터 듣는다. 결제 화면을 열지 않아도 Ask to Buy 승인·
+            // 끊긴 결제가 들어오므로 원격 스위치와 무관하게 켠다.
+            CreditPurchaseStore.shared.start()
             if authManager.isAuthenticated { await LocaleStore.syncWithServer() }
             // 서버 운영 설정(약관·가격·게임 규칙·최소 버전)이 원본이다. 받아 온 뒤
             // 구버전 차단과 재동의 게이트를 한 번에 판정한다.

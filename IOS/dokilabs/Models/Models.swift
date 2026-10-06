@@ -453,6 +453,8 @@ enum SampleData {
         var items: [SettingsMenuItem] = []
         if AppConfig.paymentsEnabled {
             items.append(SettingsMenuItem(id: 2, title: "무료 크레딧 받기", subtitle: "출석 체크, 이벤트 참여", icon: "bolt.fill", destructive: false))
+        }
+        if AppConfig.paymentsEnabled || AppConfig.creditPurchaseEnabled {
             items.append(SettingsMenuItem(id: 0, title: "결제 내역", subtitle: "크레딧 충전 및 사용 내역", icon: "creditcard", destructive: false))
         }
         items.append(SettingsMenuItem(id: 3, title: "고객문의", subtitle: "문의하기 · 자주 묻는 질문", icon: "questionmark.circle", destructive: false))

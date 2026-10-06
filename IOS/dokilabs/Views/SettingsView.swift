@@ -23,6 +23,10 @@ struct SettingsView: View {
     @State private var identity: IdentityAPI.Status?
     @State private var identityLoadFailed = false
     @State private var showRecharge = false
+    /// 크레딧 충전(StoreKit). 상품·결제 상태는 저장소가 들고 있다.
+    @State private var purchases = CreditPurchaseStore.shared
+    /// 충전 시트 아래 한 줄 안내(취소·승인 대기·실패·완료).
+    @State private var rechargeNotice: LocalizedStringKey?
     @State private var showPaymentHistory = false
     /// 고객문의. 설정 상세의 「고객센터」와 같은 화면을 연다 — 두 자리가 같은 일을
     /// 하는데 한쪽만 열리면 눌러 본 사람은 고장으로 읽는다.
@@ -184,8 +188,12 @@ struct SettingsView: View {
         .sheet(isPresented: $showSupport) {
             SupportView()
         }
-        .sheet(isPresented: $showRecharge) {
+        .sheet(isPresented: $showRecharge, onDismiss: { rechargeNotice = nil }) {
             rechargeSheet
+        }
+        // 백그라운드 재전송(Transaction.updates·unfinished)으로 지급되면 잔액도 따라온다.
+        .onReceive(NotificationCenter.default.publisher(for: .creditBalanceChanged)) { note in
+            if let balance = note.object as? Int { creditBalance = balance }
         }
         .sheet(isPresented: $showPaymentHistory) {
             PaymentHistoryView()
@@ -247,7 +255,7 @@ struct SettingsView: View {
             .overlay { Capsule().stroke(AppTheme.border, lineWidth: 1) }
         }
         .buttonStyle(.plain)
-        .disabled(!AppConfig.paymentsEnabled)
+        .disabled(!AppConfig.creditPurchaseEnabled)
     }
 
     // MARK: - 멤버십 배너
@@ -765,14 +773,40 @@ struct SettingsView: View {
                 .font(.app(13))
                 .foregroundStyle(AppTheme.secondaryText)
 
-            LazyVGrid(columns: packageColumns, spacing: 10) {
-                ForEach(SampleData.creditPackages) { package in
-                    creditPackageCard(package)
+            if purchases.items.isEmpty {
+                Group {
+                    if purchases.isLoading {
+                        ProgressView()
+                    } else {
+                        Text(purchases.loadFailed
+                             ? "상품을 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
+                             : "지금은 구매할 수 있는 상품이 없어요.")
+                            .font(.app(13))
+                            .foregroundStyle(AppTheme.secondaryText)
+                            .multilineTextAlignment(.center)
+                    }
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 30)
+            } else {
+                LazyVGrid(columns: packageColumns, spacing: 10) {
+                    ForEach(purchases.items) { item in
+                        creditPackageCard(item)
+                    }
+                }
+            }
+
+            if let rechargeNotice {
+                Text(rechargeNotice)
+                    .font(.app(13))
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .frame(maxWidth: .infinity)
+                    .multilineTextAlignment(.center)
             }
 
             Spacer(minLength: 0)
         }
+        .task { await purchases.loadProducts() }
         .padding(20)
         .background(AppTheme.background)
         .presentationDetents([.medium, .large])
@@ -882,22 +916,46 @@ struct SettingsView: View {
         }
     }
 
-    private func creditPackageCard(_ package: CreditPackage) -> some View {
-        Button {
-            creditBalance = (creditBalance ?? 0) + package.credits
+    private func buy(_ item: CreditPurchaseStore.Item) async {
+        rechargeNotice = nil
+        switch await purchases.purchase(item) {
+        case .granted(let balance):
+            creditBalance = balance
+            rechargeNotice = "충전이 완료됐어요."
+            await loadMe()
+        case .cancelled:
+            break
+        case .pending:
+            rechargeNotice = "승인을 기다리고 있어요. 승인되면 크레딧이 들어와요."
+        case .failed:
+            rechargeNotice = "결제를 완료하지 못했어요. 결제된 경우 잠시 후 자동으로 반영돼요."
+        }
+    }
+
+    private func creditPackageCard(_ item: CreditPurchaseStore.Item) -> some View {
+        let busy = purchases.purchasingProductID != nil
+        let mine = purchases.purchasingProductID == item.productID
+        return Button {
+            Task { await buy(item) }
         } label: {
             ZStack(alignment: .topTrailing) {
                 VStack(spacing: 6) {
-                    Text("\(package.credits.formatted())")
+                    Text("\(item.credits.formatted())")
                         .font(.app(22, weight: .bold))
                         .foregroundStyle(AppTheme.primaryText)
                     Text("크레딧")
                         .font(.app(12))
                         .foregroundStyle(AppTheme.secondaryText)
-                    Text(package.price)
-                        .font(.app(13, weight: .semibold))
-                        .foregroundStyle(AppTheme.primaryText)
-                        .padding(.top, 4)
+                    Group {
+                        if mine {
+                            ProgressView()
+                        } else {
+                            Text(verbatim: item.displayPrice)
+                        }
+                    }
+                    .font(.app(13, weight: .semibold))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 20)
@@ -905,19 +963,11 @@ struct SettingsView: View {
                 .overlay {
                     RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1)
                 }
-
-                if let badge = package.badge {
-                    Text(badge)
-                        .font(.app(12, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(AppTheme.primaryText, in: Capsule())
-                        .padding(8)
-                }
             }
         }
         .buttonStyle(.plain)
+        .disabled(busy)
+        .opacity(busy && !mine ? 0.55 : 1)
     }
 
     private func settingsMenuRow(_ item: SettingsMenuItem) -> some View {
