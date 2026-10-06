@@ -3,6 +3,7 @@ import { paymentApi, type CreditPackageOffer } from '../api/paymentApi'
 import { formatCurrency } from '../domain/money'
 import { useLocale } from '../i18n/LocaleProvider'
 import { useCreditPolicyCopy } from '../stores/remoteConfigStore'
+import { useFreeAccess } from '../stores/pricingStore'
 
 interface LandingPricingProps {
   onShowRefundPolicy: () => void
@@ -19,6 +20,8 @@ export function LandingPricing({ onShowRefundPolicy }: LandingPricingProps) {
   // 유효기간·환불 기간은 원격 설정(credit.paid_expire_months / payment.self_cancel_days)으로 만든다.
   const policy = useCreditPolicyCopy(locale)
   const [packages, setPackages] = useState<CreditPackageOffer[]>([])
+  // 해외 무료 접속자에게는 가격표를 보이지 않는다(살 이유도, 살 길도 없다).
+  const freeAccess = useFreeAccess()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -30,7 +33,7 @@ export function LandingPricing({ onShowRefundPolicy }: LandingPricingProps) {
     return () => controller.abort()
   }, [])
 
-  if (packages.length === 0) return null
+  if (freeAccess || packages.length === 0) return null
 
   return (
     <section id="pricing" className="lp-section">

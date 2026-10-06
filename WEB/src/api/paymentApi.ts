@@ -64,6 +64,8 @@ export interface CreditPackageCatalog {
   paymentAvailable: boolean
   /** 서버가 판정한 접속 국가("KR", "US" …). 화면 판단은 paymentMethod 로 한다. */
   country: string | null
+  /** 해외 접속자 무료. true 면 충전·가격·결제 진입점을 감춘다. 옛 서버는 보내지 않는다(false). */
+  freeAccess: boolean
 }
 
 interface CreditPackagesResponse {
@@ -71,6 +73,7 @@ interface CreditPackagesResponse {
   payment_method?: string | null
   payment_available?: boolean | null
   country?: string | null
+  free_access?: boolean | null
 }
 
 export interface PaymentCompletion {
@@ -175,6 +178,7 @@ export const paymentApi = {
       paymentMethod: response.payment_method === 'paypal' ? 'paypal' : 'card',
       paymentAvailable: response.payment_available !== false,
       country: response.country ?? null,
+      freeAccess: response.free_access === true,
     }
   },
 

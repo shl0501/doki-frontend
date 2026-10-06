@@ -8,6 +8,7 @@ import { isUpdateRequired } from './domain/versionCompare'
 import { needsProfileSetup, useAuthStore } from './stores/authStore'
 import { memberApi } from './api/memberApi'
 import { useAudienceStore } from './stores/audienceStore'
+import { useFreeAccess } from './stores/pricingStore'
 import { useLocale } from './i18n/LocaleProvider'
 import { useConsentStore } from './stores/consentStore'
 import { useRemoteConfigStore } from './stores/remoteConfigStore'
@@ -262,7 +263,7 @@ export default function App() {
               <Route path="/my/morning-call" element={<MorningCallPage />} />
               <Route
                 path="/my/payments"
-                element={PAYMENTS_ENABLED ? <PaymentHistoryPage /> : <Navigate to="/my" replace />}
+                element={<PaymentHistoryRoute />}
               />
               <Route path="/payments/return" element={<PaymentReturnPage />} />
               <Route path="/payments/billing-return" element={<BillingReturnPage />} />
@@ -285,4 +286,10 @@ export default function App() {
       <AdultGatePrompt />
     </RootGate>
   )
+}
+
+/** 결제 내역. 결제를 긴급 중단했거나 해외 무료 접속자면 MY 로 돌려보낸다(딥링크도 막는다). */
+function PaymentHistoryRoute() {
+  const freeAccess = useFreeAccess()
+  return PAYMENTS_ENABLED && !freeAccess ? <PaymentHistoryPage /> : <Navigate to="/my" replace />
 }

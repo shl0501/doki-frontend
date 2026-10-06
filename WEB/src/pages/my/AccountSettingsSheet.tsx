@@ -8,6 +8,7 @@ import { useAuthStore } from '../../stores/authStore'
 import { locationPath } from '../../domain/navigation'
 import { ProfileEditSheet } from './ProfileEditSheet'
 import { useLocale } from '../../i18n/LocaleProvider'
+import { useFreeAccess } from '../../stores/pricingStore'
 import './SettingsSheets.css'
 
 /**
@@ -27,6 +28,8 @@ interface AccountSettingsSheetProps {
 
 export function AccountSettingsSheet({ open, onClose }: AccountSettingsSheetProps) {
   const { locale, t } = useLocale()
+  // 해외 무료 접속자에게는 크레딧 잔액이 의미가 없다 — 감춘다.
+  const freeAccess = useFreeAccess()
   const navigate = useNavigate()
   const location = useLocation()
   const status = useAuthStore((state) => state.status)
@@ -123,11 +126,15 @@ export function AccountSettingsSheet({ open, onClose }: AccountSettingsSheetProp
                 )}
                 {me && (
                   <>
-                    <div className="settings-sheet__divider" />
-                    <div className="settings-sheet__info-row">
-                      <span>{t('보유 크레딧')}</span>
-                      <strong>{me.credit_balance}</strong>
-                    </div>
+                    {!freeAccess && (
+                      <>
+                        <div className="settings-sheet__divider" />
+                        <div className="settings-sheet__info-row">
+                          <span>{t('보유 크레딧')}</span>
+                          <strong>{me.credit_balance}</strong>
+                        </div>
+                      </>
+                    )}
                     <div className="settings-sheet__divider" />
                     <div className="settings-sheet__info-row">
                       <span>{t('팔로잉')}</span>

@@ -35,6 +35,7 @@ import { useGirlfriendStage, usePrice } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { showToast } from '../../stores/toastStore'
 import { useLocale } from '../../i18n/LocaleProvider'
+import { useFreeAccess } from '../../stores/pricingStore'
 import './ProfilePage.css'
 
 /** 여자친구 전용 탭 이름. 탭 라벨·잠금 문구·빈 상태가 모두 이 값을 쓴다. */
@@ -149,6 +150,8 @@ export default function ProfilePage() {
 
   // 통화 1회 비용은 서버 app_config(price.call_credit_cost)가 원본이다.
   const callCreditCost = usePrice('call_credit_cost')
+  // 해외 무료 접속자에게는 통화 비용 표시를 감춘다.
+  const freeAccess = useFreeAccess()
 
   /* ------------------------------ 로드 ------------------------------ */
 
@@ -447,7 +450,7 @@ export default function ProfilePage() {
                   </strong>
                   <small>{t(isGirlfriend ? '지금 영상 통화를 시작해요' : '통화하며 관계를 이어가세요')}</small>
                 </span>
-                {callEnabled && (
+                {callEnabled && !freeAccess && (
                   <span className="profile__cost">
                     <Icon name="diamond" size={10} filled />
                     {callCreditCost}

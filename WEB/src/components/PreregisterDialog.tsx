@@ -9,6 +9,7 @@ import { discountPercent, preregisterOffer, viewFor } from '../domain/preregiste
 import type { TermsDocumentId } from '../domain/termsDocuments'
 import { useLocale } from '../i18n/LocaleProvider'
 import { useRemoteInt } from '../stores/remoteConfigStore'
+import { usePricingStore } from '../stores/pricingStore'
 import { Icon } from './Icon'
 import './PreregisterDialog.css'
 
@@ -104,6 +105,12 @@ function PreregisterDialogBody({
 
   const showOffers = useCallback(async () => {
     try {
+      // 해외 무료 접속자에게는 특가(결제)를 보이지 않는다 — 신청 완료로 끝낸다.
+      await usePricingStore.getState().load()
+      if (usePricingStore.getState().freeAccess) {
+        setStep('registered')
+        return
+      }
       const [offerList, regularList] = await Promise.all([
         preregisterApi.offers(),
         paymentApi.packages().catch(() => []),

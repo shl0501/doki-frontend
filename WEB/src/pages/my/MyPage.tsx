@@ -22,6 +22,7 @@ import { useAuthStore } from '../../stores/authStore'
 import { morningCallTotalLabel, morningCallPriceLabel, useMorningCallStore } from '../../stores/morningCallStore'
 import { useGirlfriendStage, useRemoteConfigStore } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
+import { useFreeAccess } from '../../stores/pricingStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './MyPage.css'
 
@@ -63,6 +64,9 @@ function MemberBody() {
   const applyStages = useStageStore((state) => state.apply)
   const stages = useStageStore((state) => state.stages)
   const girlfriendStage = useGirlfriendStage()
+  // 해외 무료 접속자: 크레딧 잔액·충전·결제 내역을 감춘다(크레딧이 드는 것이 없다).
+  const freeAccess = useFreeAccess()
+  const paymentsVisible = PAYMENTS_ENABLED && !freeAccess
   const schedules = useMorningCallStore((state) => state.schedules)
   const refreshMorningCalls = useMorningCallStore((state) => state.refresh)
   useEffect(() => { void refreshMorningCalls() }, [refreshMorningCalls])
@@ -215,17 +219,19 @@ function MemberBody() {
           <span className="my__handle truncate">{displayHandle}</span>
         </div>
         <div className="spacer" />
-        <button
-          type="button"
-          className="my__credit"
-          onClick={() => {
-            if (!PAYMENTS_ENABLED) return
-            setShowRecharge(true)
-          }}
-        >
-          <Icon name="bolt" size={12} filled bold color="#ff9f43" />
-          {formatNumber(creditBalance)}
-        </button>
+        {!freeAccess && (
+          <button
+            type="button"
+            className="my__credit"
+            onClick={() => {
+              if (!PAYMENTS_ENABLED) return
+              setShowRecharge(true)
+            }}
+          >
+            <Icon name="bolt" size={12} filled bold color="#ff9f43" />
+            {formatNumber(creditBalance)}
+          </button>
+        )}
         <button
           type="button"
           className="my__gear"
@@ -394,7 +400,9 @@ function MemberBody() {
       <section className="my__section">
         <SectionHeader icon="settings" title={t('설정')} tint="var(--primary-text)" />
         <div className="my__menu">
-          {settingsMenuItems.map((item) => (
+          {settingsMenuItems
+            .filter((item) => paymentsVisible || item.title !== '결제 내역')
+            .map((item) => (
             <button
               key={item.id}
               type="button"
@@ -420,7 +428,7 @@ function MemberBody() {
       </section>
 
       <RechargeSheet
-        open={showRecharge}
+        open={showRecharge && paymentsVisible}
         balance={creditBalance}
         offerPackageId={offerPackageId}
         onOfferUnavailable={() => {

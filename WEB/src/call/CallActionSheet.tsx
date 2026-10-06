@@ -96,7 +96,8 @@ export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSh
                 <p className="action-sheet__description">{selectedOption.description}</p>
                 <div className="action-sheet__grid">
                   {visibleActions.map((action) => {
-                    const paid = action.access_tier === 'paid'
+                    // 해외 무료 접속자는 서버가 가격 0 으로 준다 — 무료로 표시한다.
+                    const paid = action.access_tier === 'paid' && action.credit_price !== 0
                     const adult = action.audience_rating === 'ADULT'
                     return (
                       <button key={action.id} type="button" className="action-card" onClick={() => pick(action)}>
