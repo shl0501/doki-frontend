@@ -7,6 +7,8 @@ import com.dokilabs.android.data.DokiCharacter
 import com.dokilabs.android.data.DokiPost
 import com.dokilabs.android.data.MessageKind
 import com.dokilabs.android.data.PaidFields
+import com.dokilabs.android.data.RemoteConfig
+import com.dokilabs.android.data.RemoteConfigValues
 import com.dokilabs.android.data.ShortItem
 import com.dokilabs.android.data.StorePolicy
 import com.dokilabs.android.ui.DokiConfig
@@ -22,10 +24,53 @@ class StorePolicyTest {
     private fun action(locked: Boolean = false, reason: String? = null, rating: String = "ALL", price: Int? = null, owned: Boolean = false) =
         CallActionItem(1, "x", "", null, null, "aegyo", "free", rating, "ref", locked, reason, owned, price)
 
-    @Test fun androidBuildDoesNotSell() {
-        // Play 결제가 없는 동안 이 값이 켜지면 가격·구매가 다시 보인다.
+    @Test fun defaultsMatchPlayReview() {
+        // 서버 값이 없으면(앱 첫 실행·설정 받기 실패) Play 심사 때와 같이 팔지도, 성인 콘텐츠를 보이지도 않는다.
+        assertFalse(RemoteConfigValues().androidSellsDigitalGoods)
+        assertFalse(RemoteConfigValues().androidAdultContent)
+        // Play 결제가 붙지 않은 빌드에서는 서버가 판매를 켜도 충전 진입점은 열리지 않는다.
         assertFalse(DokiConfig.PAYMENTS_ENABLED)
-        assertFalse(StorePolicy.ADULT_CONTENT_ENABLED)
+    }
+
+    @Test fun runtimeFlagsFollowRemoteConfig() {
+        val before = RemoteConfig.current
+        try {
+            assertFalse(StorePolicy.sellsDigitalGoods)
+            assertFalse(StorePolicy.adultContentEnabled)
+            assertFalse(StorePolicy.allows(short(lockedPaid)))
+            assertFalse(StorePolicy.allows(short(rating = "ADULT")))
+
+            RemoteConfig.setForTest(RemoteConfigValues(mapOf(
+                "android.store.sells_digital_goods" to "true",
+                "android.store.adult_content" to "1",
+            )))
+            assertTrue(StorePolicy.sellsDigitalGoods)
+            assertTrue(StorePolicy.adultContentEnabled)
+            // 기본 인자도 같은 값을 따른다.
+            assertTrue(StorePolicy.allows(short(lockedPaid)))
+            assertTrue(StorePolicy.allows(short(rating = "ADULT")))
+            assertTrue(StorePolicy.allows(action(locked = true, reason = "purchase_required", price = 50)))
+            // 판매가 켜져도 결제가 붙지 않은 빌드에서는 충전 길을 열지 않는다.
+            assertFalse(StorePolicy.canTopUp)
+        } finally {
+            RemoteConfig.setForTest(before)
+        }
+    }
+
+    @Test fun flagsAreIndependent() {
+        // 판매만 켜면 유료는 보이지만 성인은 그대로 숨는다.
+        assertTrue(StorePolicy.allows(short(lockedPaid), sells = true, adult = false))
+        assertFalse(StorePolicy.allows(short(lockedPaid, rating = "ADULT"), sells = true, adult = false))
+        assertFalse(StorePolicy.allows(action(locked = true, reason = "identity_verification_required"), sells = true, adult = false))
+        // 성인만 켜면 성인 무료 항목은 보이지만 안 산 유료는 숨는다.
+        assertTrue(StorePolicy.allows(short(rating = "ADULT"), sells = false, adult = true))
+        assertFalse(StorePolicy.allows(short(lockedPaid, rating = "ADULT"), sells = false, adult = true))
+        assertTrue(StorePolicy.allows(action(locked = true, reason = "identity_verification_required"), sells = false, adult = true))
+        assertTrue(StorePolicy.allows(action(rating = "ADULT"), sells = false, adult = true))
+        assertFalse(StorePolicy.allows(action(locked = true, reason = "purchase_required", price = 50, rating = "ADULT"), sells = false, adult = true))
+        // 둘 다 켜면 iOS 와 같이 전부 보인다.
+        assertTrue(StorePolicy.allows(action(locked = true, reason = "purchase_required", price = 50, rating = "ADULT"), sells = true, adult = true))
+        assertTrue(StorePolicy.allows(action(locked = true, reason = "platform_restricted"), sells = true, adult = true))
     }
 
     @Test fun lockedPaidAndAdultShortsAreHidden() {
@@ -42,6 +87,8 @@ class StorePolicyTest {
         assertTrue(StorePolicy.allows(post, sells = false, adult = false))
         assertFalse(StorePolicy.allows(post.copy(paid = lockedPaid), sells = false, adult = false))
         assertFalse(StorePolicy.allows(post.copy(audienceRating = "ADULT"), sells = false, adult = false))
+        assertTrue(StorePolicy.allows(post.copy(paid = lockedPaid), sells = true, adult = false))
+        assertTrue(StorePolicy.allows(post.copy(audienceRating = "ADULT"), sells = false, adult = true))
     }
 
     @Test fun specialActionsWithoutPurchaseOrAdultGateStay() {
@@ -60,5 +107,6 @@ class StorePolicyTest {
         assertTrue(StorePolicy.allows(text, sells = false))
         assertTrue(StorePolicy.allows(open, sells = false))
         assertFalse(StorePolicy.allows(locked, sells = false))
+        assertTrue(StorePolicy.allows(locked, sells = true))
     }
 }

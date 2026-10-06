@@ -166,4 +166,33 @@ class RemoteConfigTest {
         assertEquals("연인", relationshipShortLabel(7, labels))
         assertEquals("썸타는 중", relationshipShortLabel(2))
     }
+
+    @Test
+    fun `스토어 정책 키가 없거나 틀리면 꺼짐이다`() {
+        val empty = config()
+        assertFalse(empty.androidSellsDigitalGoods)
+        assertFalse(empty.androidAdultContent)
+        for (bad in listOf("", " ", "yes", "on", "2", "null", "truee")) {
+            val values = config("android.store.sells_digital_goods" to bad, "android.store.adult_content" to bad)
+            assertFalse("sells '$bad'", values.androidSellsDigitalGoods)
+            assertFalse("adult '$bad'", values.androidAdultContent)
+        }
+    }
+
+    @Test
+    fun `스토어 정책 키는 true false 1 0 을 대소문자 없이 받는다`() {
+        for (on in listOf("true", "TRUE", "True", " true ", "1")) {
+            val values = config("android.store.sells_digital_goods" to on, "android.store.adult_content" to on)
+            assertTrue("sells '$on'", values.androidSellsDigitalGoods)
+            assertTrue("adult '$on'", values.androidAdultContent)
+        }
+        for (off in listOf("false", "FALSE", "0")) {
+            assertFalse(config("android.store.sells_digital_goods" to off).androidSellsDigitalGoods)
+            assertFalse(config("android.store.adult_content" to off).androidAdultContent)
+        }
+        // 두 키는 서로 독립이다.
+        val sellsOnly = config("android.store.sells_digital_goods" to "true")
+        assertTrue(sellsOnly.androidSellsDigitalGoods)
+        assertFalse(sellsOnly.androidAdultContent)
+    }
 }

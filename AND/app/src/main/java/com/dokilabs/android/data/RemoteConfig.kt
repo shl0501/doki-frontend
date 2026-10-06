@@ -188,6 +188,22 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
     private fun positiveInt(key: String, fallback: Int): Int =
         string(key)?.toIntOrNull()?.takeIf { it > 0 } ?: fallback
 
+    /** "true"/"false"(대소문자 무시)·"1"/"0" 만 받는다. 그 밖의 값은 [fallback]. */
+    private fun bool(key: String, fallback: Boolean): Boolean = when (string(key)?.lowercase()) {
+        "true", "1" -> true
+        "false", "0" -> false
+        else -> fallback
+    }
+
+    /**
+     * 안드로이드에서 디지털 상품(유료 숏츠·게시물·특별행동·채팅 사진)을 팔고 가격을 보일지([StorePolicy.sellsDigitalGoods]).
+     * 기본은 꺼짐 — Play 심사 때 그대로다.
+     */
+    val androidSellsDigitalGoods: Boolean get() = bool("android.store.sells_digital_goods", DEFAULT_ANDROID_SELLS_DIGITAL_GOODS)
+
+    /** 안드로이드에서 성인(ADULT·19+) 콘텐츠와 성인 인증 안내를 보일지([StorePolicy.adultContentEnabled]). 기본은 꺼짐. */
+    val androidAdultContent: Boolean get() = bool("android.store.adult_content", DEFAULT_ANDROID_ADULT_CONTENT)
+
     /** 통화 한 판의 턴 제한(iOS `VideoCallView.maxTurns`). */
     val callTurnLimit: Int get() = positiveInt("game.call_turn_limit", DEFAULT_CALL_TURN_LIMIT)
 
@@ -235,6 +251,8 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
         const val DEFAULT_GIRLFRIEND_STAGE = 3
         const val DEFAULT_EXPLORE_ORDER = "2,5,8"
         const val DEFAULT_SUPPORT_EMAIL = "owner@example.com"
+        const val DEFAULT_ANDROID_SELLS_DIGITAL_GOODS = false
+        const val DEFAULT_ANDROID_ADULT_CONTENT = false
     }
 }
 
@@ -264,6 +282,11 @@ object RemoteConfig {
     /** Compose 가 읽으면 값이 바뀔 때 다시 그린다. */
     var current: RemoteConfigValues by mutableStateOf(RemoteConfigValues())
         private set
+
+    /** 단위 테스트에서 서버 값을 흉내 낸다. 앱 코드는 [refresh] 로만 바꾼다. */
+    internal fun setForTest(values: RemoteConfigValues) {
+        current = values
+    }
 
     @Volatile private var fetchedAt = 0L
     private var preferences: android.content.SharedPreferences? = null

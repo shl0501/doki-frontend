@@ -55,7 +55,7 @@ import com.dokilabs.android.data.purchaseFailureOf
 import com.dokilabs.android.network.DokiRepository
 import com.dokilabs.android.network.DokiSession
 import com.dokilabs.android.ui.DokiColors
-import com.dokilabs.android.ui.DokiConfig
+import com.dokilabs.android.data.StorePolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -127,7 +127,8 @@ internal fun PaidLockOverlay(price: Int, onBuy: () -> Unit, modifier: Modifier =
  * 숏츠와 게시글은 같은 콘텐츠라 한 번 사면 양쪽이 같이 열린다(서버가 숏츠 권한으로 판단).
  * 구매 키는 시트를 열 때 한 번 만든다 — 같은 시트에서 다시 눌러도 한 번만 산다.
  *
- * 결제(충전)가 없는 동안([DokiConfig.PAYMENTS_ENABLED] false)에는 충전 버튼을 세우지 않는다.
+ * 충전할 수 없는 동안([StorePolicy.canTopUp] false — Play 결제가 없는 빌드)에는 충전 버튼을 세우지 않는다.
+ * 이 시트 자체는 판매가 켜졌을 때([StorePolicy.sellsDigitalGoods])만 열린다.
  * 크레딧은 무료로도 받을 수 있어서 가격과 구매 버튼은 그대로 둔다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -201,7 +202,7 @@ internal fun PaidContentSheet(
     val failureText = when (val current = failure) {
         null -> null
         is PurchaseFailure.Insufficient ->
-            if (DokiConfig.PAYMENTS_ENABLED) t("크레딧이 부족해요. 충전한 뒤 다시 구매해 주세요.", "Not enough credits. Top up and try again.")
+            if (StorePolicy.canTopUp) t("크레딧이 부족해요. 충전한 뒤 다시 구매해 주세요.", "Not enough credits. Top up and try again.")
             else t("크레딧이 부족해요.", "Not enough credits.")
         PurchaseFailure.Minor -> t("미성년 회원은 이 콘텐츠를 구매할 수 없어요.", "Members under 19 can't buy this content.")
         PurchaseFailure.PriceChanged -> t("가격이 바뀌었어요. 닫고 다시 열어 주세요.", "The price changed. Close and open it again.")
@@ -272,7 +273,7 @@ internal fun PaidContentSheet(
             val insufficient = short || failure is PurchaseFailure.Insufficient
             when {
                 !isMember -> PrimaryButton(t("로그인하고 구매하기", "Sign in to buy"), onClick = { onDismiss(); onLogin() })
-                insufficient && DokiConfig.PAYMENTS_ENABLED ->
+                insufficient && StorePolicy.canTopUp ->
                     PrimaryButton(t("크레딧 충전하기", "Top up credits"), onClick = { onDismiss(); onRecharge() })
                 // 결제가 없으면 충전하러 보낼 곳이 없다. 모자란 채로 누르면 서버가 402 로 거절할 뿐이다.
                 insufficient -> Unit
