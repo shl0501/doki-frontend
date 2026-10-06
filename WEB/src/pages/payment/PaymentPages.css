@@ -159,3 +159,17 @@
   border: 1px solid color-mix(in srgb, #ff9f43 38%, transparent);
   word-break: keep-all;
 }
+
+/* 잔여 크레딧 — 내역 맨 위. 포인트충전 입점조건(충전·차감 내역과 잔여 포인트). */
+.payment-history__balance {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 16px;
+  border-radius: var(--r-row);
+  background: var(--muted-fill);
+}
+.payment-history__balance span { color: var(--secondary-text); font-size: 13px; }
+.payment-history__balance b { font-size: 20px; }
+.payment-history__desc { color: var(--secondary-text); font-size: 13px; }
+.payment-history__after { color: var(--secondary-text); font-size: 12px; }

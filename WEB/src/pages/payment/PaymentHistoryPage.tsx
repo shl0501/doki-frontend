@@ -66,6 +66,14 @@ export default function PaymentHistoryPage() {
     <div className="payment-page">
       <ScreenHeader title={t('결제 내역')} />
       <main className="payment-history">
+        {/* 포인트충전 입점조건: 충전·사용 내역과 함께 잔여 크레딧이 보여야 한다. 가장 최근 내역의 거래 후 잔액이 지금 잔액이다. */}
+        {items[0]?.balance_after != null && (
+          <div className="payment-history__balance">
+            <span>{t('잔여 크레딧')}</span>
+            <b>{items[0].balance_after.toLocaleString(locale)} {t('크레딧')}</b>
+          </div>
+        )}
+
         <div className="payment-history__notice">
           <Icon name="info" size={18} />
           <p>{t('충전과 사용으로 변동된 크레딧 내역이에요. 환불은 고객센터로 문의해 주세요.')}</p>
@@ -94,6 +102,7 @@ export default function PaymentHistoryPage() {
                 <div className="payment-history__item-head">
                   <div>
                     <strong>{transactionLabel(item.transaction_type, t)}</strong>
+                    {item.description && <span className="payment-history__desc">{item.description}</span>}
                     <time>{locale === 'ko-KR' ? `내역 #${item.id}` : locale === 'ja-JP' ? `明細 #${item.id}` : locale === 'hi-IN' ? `एंट्री #${item.id}` : `Entry #${item.id}`}</time>
                   </div>
                   <span className={`payment-status ${amount >= 0 ? 'is-paid' : 'is-cancelled'}`}>
@@ -102,6 +111,11 @@ export default function PaymentHistoryPage() {
                 </div>
                 <div className="payment-history__item-foot">
                   <b>{amount > 0 ? '+' : ''}{amount.toLocaleString(locale)} {t('크레딧')}</b>
+                  {item.balance_after != null && (
+                    <span className="payment-history__after">
+                      {t('잔여')} {item.balance_after.toLocaleString(locale)} {t('크레딧')}
+                    </span>
+                  )}
                   <small>
                     {formatDate(item.created_at, locale)}
                     {/* 유효기간은 크레딧이 들어온 내역에만 붙는다. 쓴 내역에 "없음"이 붙으면 뜻이 없다. */}

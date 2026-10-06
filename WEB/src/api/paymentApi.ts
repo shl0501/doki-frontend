@@ -41,6 +41,10 @@ export interface PaymentHistoryItem {
   free_amount: number | null
   created_at: string
   expires_at: string | null
+  /** 무엇을 샀는지/어디에 썼는지("상품 구매: …", "사진 해금: …"). 옛 서버는 보내지 않는다. */
+  description?: string | null
+  /** 이 거래 직후의 잔여 크레딧. 잔액 기록 이전의 옛 내역은 null. */
+  balance_after?: number | null
 }
 
 export interface CreditPackageOffer {
