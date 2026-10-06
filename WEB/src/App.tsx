@@ -22,6 +22,7 @@ import ShortsPlayerPage from './pages/shorts/ShortsPlayerPage'
  */
 const LandingPage = lazy(() => import('./pages/LandingPage'))
 const LoginPage = lazy(() => import('./pages/LoginPage'))
+const ReviewLoginPage = lazy(() => import('./pages/ReviewLoginPage'))
 const TermsConsentPage = lazy(() => import('./pages/TermsConsentPage'))
 const ProfileSetupPage = lazy(() => import('./pages/ProfileSetupPage'))
 const ForceUpdatePage = lazy(() => import('./pages/ForceUpdatePage'))
@@ -229,6 +230,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/home" replace />} />
           <Route path="/home" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/review-login" element={<ReviewLoginPage />} />
           {import.meta.env.DEV && <Route path="/dev/call-visuals" element={<CallVisualPreviewPage />} />}
           {import.meta.env.DEV && <Route path="/dev/stage-intro" element={<StageIntroPreviewPage />} />}
 
