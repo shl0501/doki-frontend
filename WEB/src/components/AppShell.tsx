@@ -90,7 +90,8 @@ export function AppShell() {
       >
         {showsMobileNavigation && (
           <MobileNavigationDrawer
-            className={`${usesContextNavigation ? 'mobile-nav--context' : ''}${isCallMedia ? ' mobile-nav--full-canvas' : ''}`.trim()}
+            // 숏츠 플레이어도 폰 폭에서는 햄버거를 걷는다 — 앱 재생기 위에는 닫기 하나뿐이다(iOS topBar).
+            className={`${usesContextNavigation ? 'mobile-nav--context' : ''}${isCallMedia || isShortsPlayer ? ' mobile-nav--full-canvas' : ''}`.trim()}
           />
         )}
         <div

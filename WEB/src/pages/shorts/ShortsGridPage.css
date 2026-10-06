@@ -1,4 +1,4 @@
-/* 쇼츠 격자 (iOS ShortsView) — 3열 masonry, 칸 사이 1.5px 흰 줄, 인셋 0 */
+/* 쇼츠 격자 (iOS ShortsView·안드로이드 ShortsGridScreen) — 폰은 3열 9:16 같은 칸, 칸 사이 1.5px 흰 줄, 인셋 0 */
 
 .shorts-grid {
   position: relative;

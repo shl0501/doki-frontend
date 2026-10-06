@@ -107,7 +107,8 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
   }
 
   return (
-    <div className="short-page">
+    // 영상 편이면 재생바 자리를 늘 비워 둔다 — 길이를 읽은 뒤에 비우면 프로필 줄이 한 번 튄다(폰 폭 CSS).
+    <div className={`short-page${hasVideo ? ' short-page--video' : ''}`}>
       <div className="short-page__media">
         {locked ? (
           // 잠긴 편은 영상을 아예 세우지 않는다 — 흐림 막 뒤에 썸네일 한 장만 둔다.

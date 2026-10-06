@@ -17,12 +17,13 @@ import { useLocale } from '../../i18n/LocaleProvider'
 import './ShortsGridPage.css'
 
 /**
- * 쇼츠 탭 첫 화면 — 3열 masonry 격자. iOS `ShortsView` 대응.
+ * 쇼츠 탭 첫 화면 — 칸이 모두 같은 9:16 격자. iOS `ShortsView`·안드로이드 `ShortsGridScreen` 대응.
  *
- * 칸 높이는 원본 비율(서버 width/height)로 정한다(세로 영상은 0.82 배로 살짝 낮춘다). 칸 높이가
- * 저마다 달라 격자로는 줄이 안 맞으므로 열을 직접 나눠 **제일 짧은 열에 다음 칸**을 넣는다
- * (`domain/masonry.ts`). 칸은 1.5px 흰 줄만 두고 딱 붙인다 — 둥근 모서리·테두리·그림자는 실금처럼
- * 보여서 뺐다. 오른쪽 위 배지가 사진인지 영상인지 알린다.
+ * 원본 비율과 무관하게 모든 칸은 같은 9:16 크기다(iOS `cellHeight`, 안드로이드 `aspectRatio(9f / 16f)`).
+ * 예전 웹은 원본 비율 masonry 라 폰에서 칸 높이가 들쭉날쭉해 앱과 다르게 보였다. 배치는 여전히
+ * `domain/masonry.ts` 를 쓰지만 칸 높이가 모두 같아 iOS `index % columnCount` 와 같은 순서가 된다.
+ * 칸은 1.5px 흰 줄만 두고 딱 붙인다 — 둥근 모서리·테두리·그림자는 실금처럼 보여서 뺐다.
+ * 오른쪽 위 배지가 사진인지 영상인지 알린다(유료 편에도 단다 — 앱과 같다).
  *
  * 실제 masonry 최하단에 닿으면 서버의 다음 장을 먼저 받는다. 서버 목록을 끝까지 받은 뒤에는
  * iOS 와 같이 현재 전체 목록을 처음부터 한 바퀴 더 붙인다. 같은 칸은 바퀴마다 별도 uid 를 가져
@@ -39,7 +40,6 @@ interface GridMetrics {
   cellWidth: number
   columnCount: number
   gap: number
-  usesWebRatio: boolean
 }
 
 export default function ShortsGridPage() {
@@ -63,7 +63,6 @@ export default function ShortsGridPage() {
     cellWidth: 0,
     columnCount: SHORTS_GRID_COLUMNS,
     gap: SHORTS_GRID_GAP_PX,
-    usesWebRatio: false,
   })
   const root = useRef<HTMLDivElement | null>(null)
   const tailSentinel = useRef<HTMLDivElement | null>(null)
@@ -80,16 +79,16 @@ export default function ShortsGridPage() {
     void ensureAudience(audienceKey)
   }, [audienceKey, authStatus, ensureAudience])
 
-  // 모바일은 iOS와 같은 3열 masonry, 웹은 한 화면에 더 많이 보이는 4~5열 9:16 카드다.
+  // 모바일은 앱과 같은 3열, 웹은 한 화면에 더 많이 보이는 4~5열. 칸은 어느 쪽이든 9:16 이다.
   useEffect(() => {
     const node = root.current
     if (!node) return
     const measure = () => {
-      const usesWebRatio = node.clientWidth >= 680
-      const columnCount = node.clientWidth >= 900 ? 5 : usesWebRatio ? 4 : SHORTS_GRID_COLUMNS
-      const gap = usesWebRatio ? 3 : SHORTS_GRID_GAP_PX
+      const isWide = node.clientWidth >= 680
+      const columnCount = node.clientWidth >= 900 ? 5 : isWide ? 4 : SHORTS_GRID_COLUMNS
+      const gap = isWide ? 3 : SHORTS_GRID_GAP_PX
       const cellWidth = Math.floor((node.clientWidth - gap * (columnCount - 1)) / columnCount)
-      setMetrics({ cellWidth, columnCount, gap, usesWebRatio })
+      setMetrics({ cellWidth, columnCount, gap })
     }
     const observer = new ResizeObserver(measure)
     observer.observe(node)
@@ -112,9 +111,9 @@ export default function ShortsGridPage() {
             cellWidth: metrics.cellWidth,
             columnCount: metrics.columnCount,
             gap: metrics.gap,
-            // 데스크톱 목록은 원본 영상 크기와 무관하게 쇼츠 표준 세로 비율로 정돈한다.
-            heightScale: metrics.usesWebRatio ? 1 : undefined,
-            ratioOf: (tile) => metrics.usesWebRatio ? 9 / 16 : tile.item.aspectRatio,
+            // 원본 영상 크기와 무관하게 쇼츠 표준 세로 비율로 정돈한다 — 폰에서도 앱과 같은 9:16.
+            heightScale: 1,
+            ratioOf: () => 9 / 16,
           })
         : null,
     [metrics, tiles],
@@ -224,7 +223,7 @@ export default function ShortsGridPage() {
                   {/* 사진인지 영상인지. 격자에서는 둘이 똑같이 정지 화면이라 눌러 보기 전에는 구분이 안 된다. */}
                   {/* 아직 안 산 유료 편 — 자물쇠와 가격. 누르면 플레이어에서 구매 안내가 뜬다. */}
                   {!locked && tile.item.paidOffer && <PaidLockOverlay price={tile.item.paidOffer.price} compact />}
-                  {!locked && !tile.item.paidOffer && (
+                  {!locked && (
                     <span className="shorts-grid__badge">
                       <Icon name={tile.item.isPhoto ? 'photo' : 'play_arrow'} size={10} filled bold />
                     </span>

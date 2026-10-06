@@ -182,7 +182,7 @@
     left: max(60px, calc((100vw - var(--canvas-width)) / 2 + 60px));
   }
 
-  /* 실제 통화·연결 화면은 좁은 폭에서도 430px 캔버스 제한 없이 화면 전체를 쓴다. */
+  /* 실제 통화·연결 화면과 숏츠 플레이어는 좁은 폭에서 화면 전체를 쓴다 — 앱처럼 뒤로가기 하나만 둔다. */
   .mobile-nav--context.mobile-nav--full-canvas .mobile-nav__trigger {
     display: none;
   }
