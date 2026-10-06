@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { GalleryViewer } from './GalleryViewer'
+import { GirlfriendGateSheet } from './GirlfriendGateSheet'
 import { ProfileFlipCard } from './ProfileFlipCard'
 import { profileFacts, profileTmiItems } from '../../domain/profileCard'
 import { BlockConfirmDialog } from '../../components/BlockConfirmDialog'
@@ -246,11 +247,21 @@ export default function ProfilePage() {
 
   /** 구매 시트를 띄운 글. 아직 안 산 "너에게만" 글을 누르면 여기로 온다. */
   const [purchasePost, setPurchasePost] = useState<GalleryPost | null>(null)
+  /** 여자친구가 되기 전에 누른 "너에게만" 글 — 여는 조건과 관계 올리는 길을 안내한다. */
+  const [gatePost, setGatePost] = useState<GalleryPost | null>(null)
+
+  /** 여자친구 전이라 아직 못 여는 "너에게만" 글인가. 탭에는 흐린 미리보기로 보인다. */
+  const isGirlfriendGated = (post: GalleryPost) => !isGirlfriend && isGirlfriendOnly(post)
 
   const openTile = (tile: Tile) => {
     // 인증 전의 성인 게시물은 뷰어 대신 성인인증으로 — 원본 열람은 서버도 막는다.
     if (isAdultLocked(tile.post.audience_rating)) {
       requestAdultVerification()
+      return
+    }
+    // 여자친구 전 — 사는 것보다 관계가 먼저다. 구매 시트 대신 여는 조건을 알려 준다.
+    if (isGirlfriendGated(tile.post)) {
+      setGatePost(tile.post)
       return
     }
     // 아직 안 산 유료 글 — 예전에는 눌러도 아무 일이 없었다. 무엇을 얼마에 사는지 보여 준다.
@@ -451,7 +462,32 @@ export default function ProfilePage() {
           </div>
 
           <div className="profile__feed-body">
-            {tab === 'girlfriendOnly' && !isGirlfriend ? (
+            {tab === 'girlfriendOnly' && !isGirlfriend && lockedTiles.length > 0 && (
+              // 여자친구 전에도 무엇이 기다리는지는 보인다 — 아래 격자는 흐린 미리보기다.
+              <div className="profile__gf-banner">
+                <span className="profile__gf-banner-icon">
+                  <Icon name="lock" size={15} filled bold />
+                </span>
+                <span className="profile__gf-banner-copy">
+                  <strong>
+                    {locale === 'ko-KR' ? '여자친구 전용 게시물이에요' : locale === 'ja-JP' ? '恋人限定の投稿です' : locale === 'hi-IN' ? 'ये सिर्फ़ गर्लफ्रेंड के लिए पोस्ट हैं' : 'Girlfriend-only posts'}
+                  </strong>
+                  <small>
+                    {locale === 'ko-KR' ? `여자친구가 되면 ${lockedTiles.length}개를 볼 수 있어요` : locale === 'ja-JP' ? `恋人になると${lockedTiles.length}件見られます` : locale === 'hi-IN' ? `गर्लफ्रेंड बनने पर ${lockedTiles.length} पोस्ट देख सकेंगे` : `Become her girlfriend to see ${lockedTiles.length} posts`}
+                  </small>
+                </span>
+                {callEnabled && (
+                  <button
+                    type="button"
+                    className="profile__gf-banner-cta pressable"
+                    onClick={() => navigate(`/call/${characterId}/stage`)}
+                  >
+                    {locale === 'ko-KR' ? '통화하기' : locale === 'ja-JP' ? '通話する' : locale === 'hi-IN' ? 'कॉल करें' : 'Call'}
+                  </button>
+                )}
+              </div>
+            )}
+            {tab === 'girlfriendOnly' && !isGirlfriend && lockedTiles.length === 0 && !loadingPosts ? (
               <div className="profile__locked">
                 <Icon name="lock" size={26} filled />
                 <p className="profile__locked-title">
@@ -481,8 +517,8 @@ export default function ProfilePage() {
                   <button
                     key={tile.id}
                     type="button"
-                    className="profile__tile"
-                    aria-label={`${name} · ${t('게시물')} ${index + 1}${isAdultLocked(tile.post.audience_rating) ? ` · ${t('본인인증')}` : ''}`}
+                    className={`profile__tile${isGirlfriendGated(tile.post) ? ' is-gf-locked' : ''}`}
+                    aria-label={`${name} · ${t('게시물')} ${index + 1}${isAdultLocked(tile.post.audience_rating) ? ` · ${t('본인인증')}` : ''}${isGirlfriendGated(tile.post) ? ` · ${GIRLFRIEND_ONLY_TITLE}` : ''}`}
                     onClick={() => openTile(tile)}
                   >
                     {/* 영상 게시글은 대표 프레임 한 장만 뽑아 캐시한다 — 재생기를 세우지 않는다(iOS thumbnail). */}
@@ -494,7 +530,7 @@ export default function ProfilePage() {
                         <VideoThumbnail thumbnailUrl={first?.url ?? null} videoUrl={null} hue={(Math.abs(tile.post.id) % 12) / 12} />
                       )
                     })()}
-                    {tile.isVideo && !isAdultLocked(tile.post.audience_rating) && (
+                    {tile.isVideo && !isAdultLocked(tile.post.audience_rating) && !isGirlfriendGated(tile.post) && (
                       <Icon name="play_arrow" size={11} filled bold className="profile__tile-play" />
                     )}
                     {isAdultLocked(tile.post.audience_rating) && <AdultLockOverlay compact />}
@@ -502,6 +538,18 @@ export default function ProfilePage() {
                       const offer = paidOfferOf(tile.post)
                       return offer ? <PaidLockOverlay price={offer.price} compact /> : null
                     })()}
+                    {!isAdultLocked(tile.post.audience_rating) && isGirlfriendGated(tile.post) && (
+                      // 자물쇠 + "여자친구 전용". 클릭은 타일 버튼이 받는다.
+                      <div className="profile__gf-lock" aria-hidden="true">
+                        <span className="profile__gf-lock-badge">
+                          <Icon name="lock" size={14} filled bold />
+                        </span>
+                        <span className="profile__gf-lock-label">
+                          <Icon name="favorite" size={9} filled />
+                          {locale === 'ko-KR' ? '여자친구 전용' : locale === 'ja-JP' ? '恋人限定' : locale === 'hi-IN' ? 'गर्लफ्रेंड ओनली' : 'Girlfriend only'}
+                        </span>
+                      </div>
+                    )}
                   </button>
                 ))}
               </div>
@@ -575,6 +623,18 @@ export default function ProfilePage() {
           setPurchasePost(null)
           // 산 글의 원본 주소를 다시 받는다 — 숏츠와 같은 권한이라 숏츠 쪽도 같이 열린다.
           setReloadKey((value) => value + 1)
+        }}
+      />
+
+      <GirlfriendGateSheet
+        open={gatePost !== null}
+        previewUrl={gatePost?.thumb_urls?.[0] ?? null}
+        price={gatePost ? (paidOfferOf(gatePost)?.price ?? null) : null}
+        callEnabled={callEnabled}
+        onClose={() => setGatePost(null)}
+        onStartCall={() => {
+          setGatePost(null)
+          navigate(`/call/${characterId}/stage`)
         }}
       />
 

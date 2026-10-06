@@ -508,6 +508,209 @@
   color: rgba(255, 255, 255, 0.45);
 }
 
+/* ---------- "너에게만" — 여자친구 전 미리보기 ---------- */
+
+/* 탭 위 안내 줄. 격자가 흐린 미리보기라는 것과 여는 조건을 함께 말한다. */
+.profile__gf-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(217, 35, 100, 0.12);
+  border: 1px solid rgba(217, 35, 100, 0.28);
+  color: #fff;
+}
+
+.profile__gf-banner-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--romance, #d92364);
+}
+
+.profile__gf-banner-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profile__gf-banner-copy strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.profile__gf-banner-copy small {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.profile__gf-banner-cta {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--romance, #d92364);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+/* 밑 그림은 서버가 준 흐린 사본이다. 화면에서 한 번 더 흐려 칸마다 결을 맞춘다. */
+.profile__tile.is-gf-locked .video-thumb {
+  filter: blur(6px) brightness(0.8);
+  transform: scale(1.12);
+}
+
+.profile__gf-lock {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #fff;
+  pointer-events: none;
+}
+
+.profile__gf-lock-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--romance, #d92364);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.profile__gf-lock-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(10, 10, 14, 0.55);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ---------- "너에게만" 안내 시트 ---------- */
+
+.gf-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 20px 22px;
+  text-align: center;
+  color: #fff;
+}
+
+.gf-gate__preview {
+  position: relative;
+  width: 120px;
+  aspect-ratio: 1;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #1c1d22;
+}
+
+.gf-gate__preview img,
+.gf-gate__preview-fallback {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gf-gate__preview img {
+  filter: blur(6px) brightness(0.8);
+  transform: scale(1.12);
+}
+
+.gf-gate__preview-fallback {
+  background: linear-gradient(135deg, #3a1f2c, #121216);
+}
+
+.gf-gate__preview-lock {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--romance, #d92364);
+}
+
+.gf-gate__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(217, 35, 100, 0.18);
+  color: #ff7aa8;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.gf-gate__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.gf-gate__body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.gf-gate__cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 46px;
+  margin-top: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--romance, #d92364);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.gf-gate__cta:disabled {
+  opacity: 0.45;
+}
+
+.gf-gate__close {
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 13px;
+  padding: 6px 12px;
+}
+
 /* ---------- 플립 카드 ---------- */
 
 .flipcard-root {
