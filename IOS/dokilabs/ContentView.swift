@@ -24,6 +24,7 @@ struct ContentView: View {
     @State private var callStageReturnScreen: AppScreen = .chat
     @State private var showCallEntryError = false
     @State private var showMicrophoneEntry = false
+    @State private var isCallStoryPresented = false
     @State private var pendingMicrophoneCall: (Character, CallStage)?
 
     @State private var callEntryTask: Task<Void, Never>?
@@ -47,7 +48,9 @@ struct ContentView: View {
     /// nil 이면 스와이프를 받지 않는다: 탭 루트(갈 곳이 없다)와 통화 계열
     /// (스와이프 한 번에 통화가 끊기면 사고라, 명시적인 버튼만 받는다).
     private var edgeBackTarget: AppScreen? {
-        switch screen {
+        // 이야기 내부의 뒤로가기는 이야기 화면이 처리한다.
+        guard !isCallStoryPresented else { return nil }
+        return switch screen {
         case .search: .explore
         case .searchResults: .search
         case .settingsDetail, .plans, .morningCall: .settings
@@ -108,6 +111,7 @@ struct ContentView: View {
         // 화면에서 먼저 열릴 수 있다. 켤 때 한 번 채워 둔다.
         .task { await RelationshipStage.refresh() }
         .onChange(of: screen) {
+            isCallStoryPresented = false
             pendingMicrophoneCall = nil
             showMicrophoneEntry = false
             invalidateCallEntryAttempt()
@@ -243,6 +247,8 @@ struct ContentView: View {
                 character: chatRoomCharacter,
                 unlockTransition: stageUnlockTransition,
                 onUnlockAnimationFinished: { stageUnlockTransition = nil },
+                startRequestPending: pendingMicrophoneCall != nil,
+                onStoryVisibilityChanged: { isCallStoryPresented = $0 },
                 onBack: leaveCallStagePicker,
                 onStart: { stage in beginConnecting(chatRoomCharacter, stage: stage) }
             )
@@ -267,6 +273,8 @@ struct ContentView: View {
                     character: chatRoomCharacter,
                     unlockTransition: stageUnlockTransition,
                     onUnlockAnimationFinished: { stageUnlockTransition = nil },
+                    startRequestPending: pendingMicrophoneCall != nil,
+                    onStoryVisibilityChanged: { isCallStoryPresented = $0 },
                     onBack: leaveCallStagePicker,
                     onStart: { stage in beginConnecting(chatRoomCharacter, stage: stage) }
                 )
@@ -503,8 +511,7 @@ struct ContentView: View {
         guard pendingMicrophoneCall == nil else { return }
         pendingMicrophoneCall = (character, stage)
         Task { @MainActor in
-            // 이야기 전체 화면이 닫힌 뒤 시스템 권한/안내를 표시한다.
-            try? await Task.sleep(for: .milliseconds(350))
+            // 이야기를 닫지 않은 상태에서 권한을 확인하고 연결 화면으로 교체한다.
             guard pendingMicrophoneCall != nil else { return }
             let granted: Bool
             switch AVAudioApplication.shared.recordPermission {

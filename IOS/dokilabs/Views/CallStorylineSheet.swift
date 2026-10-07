@@ -11,6 +11,8 @@ struct CallStorylineSheet: View {
     var stageVideo: URL? = nil
     /// 사진 채팅 화면의 그녀 프로필 원형. 없으면 마지막 장면 사진을 쓴다.
     var profilePhoto: URL? = nil
+    var startRequestPending = false
+    var onClose: (() -> Void)? = nil
     let onStart: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -34,7 +36,7 @@ struct CallStorylineSheet: View {
         case "story" where presentation != nil && !prologue.isEmpty: introIndex = prologue.count - 1; phase = "prologue"
         case "prologue" where introIndex > 0: introIndex -= 1
         case "prologue": phase = "cover"
-        default: dismiss()
+        default: if let onClose { onClose() } else { dismiss() }
         }
     }
 
@@ -68,6 +70,10 @@ struct CallStorylineSheet: View {
             }
         }
         .onChange(of: panels) { _, _ in phase = "cover"; introIndex = 0; finished = false; started = false }
+        .onChange(of: startRequestPending) { _, pending in
+            // 마이크 안내에서 취소하면 같은 장면에서 다시 대화하기를 누를 수 있다.
+            if !pending { started = false }
+        }
     }
 
     private var legacyBody: some View {
@@ -174,12 +180,14 @@ private struct StageOpeningView: View {
     let inner: Bool
     /// photo_chat 스테이지의 표지는 초록 테마 대신 어두운 바탕 + 앱 분홍을 쓴다.
     var pink = false
-    /// photo_chat 표지에서만: 그 단계 영상을 소리 없이 반복해 깐다. 사진은 포스터·실패 시 대체.
+    /// photo_chat 표지에서만: 그 단계 영상을 소리 없이 반복해 깐다. 사진은 재생 실패 시에만 대체한다.
     var video: URL? = nil
     let onNext: () -> Void
     let onSkip: () -> Void
-    @State private var videoPlaying = false
+    @State private var videoReady = false
+    @State private var videoFailed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var usesCoverVideo: Bool { video != nil && intro == nil && !reduceMotion }
     private var green: Color { pink ? .white : Color(red: 0.73, green: 0.81, blue: 0.63) }
     private var night: Color { Color(red: 0.047, green: 0.051, blue: 0.063) } // #0C0D10
     private var shade: [Color] {
@@ -189,20 +197,27 @@ private struct StageOpeningView: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                if let photo {
+                if let photo, !usesCoverVideo || videoFailed {
                     CachedAsyncImage(url: photo) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
                         .frame(width: geometry.size.width, height: geometry.size.height).clipped()
                         .blur(radius: intro == nil ? 0 : 7).opacity(intro == nil ? 1 : 0.3)
                 }
-                if let video, intro == nil, !reduceMotion {
-                    // 첫 프레임이 실제로 돌기 전까지는 사진이 보인다. 못 받으면 사진 그대로.
-                    RemoteVideoPlayerView(videoURL: video, isPlaying: true, isMuted: true,
-                                          onProgress: { time, _ in if time > 0, !videoPlaying { videoPlaying = true } })
-                        .frame(width: geometry.size.width, height: geometry.size.height).clipped()
-                        .opacity(videoPlaying ? 1 : 0)
-                        .animation(.easeIn(duration: 0.4), value: videoPlaying)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                if let video, usesCoverVideo, !videoFailed {
+                    // 영상 첫 프레임이 표시될 때까지 중립 배경을 유지한다.
+                    // 이야기 사진을 포스터로 쓰면 사진 → 다른 영상 장면으로 한 번 튄다.
+                    RemoteVideoPlayerView(
+                        videoURL: video, isPlaying: true, isMuted: true,
+                        onReadyForDisplay: { ready in if videoReady != ready { videoReady = ready } },
+                        onPlaybackFailure: { videoFailed = true }
+                    )
+                    .frame(width: geometry.size.width, height: geometry.size.height).clipped()
+                    .opacity(videoReady ? 1 : 0)
+                    .animation(.easeIn(duration: 0.18), value: videoReady)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    if !videoReady {
+                        ProgressView().tint(.white.opacity(0.6)).accessibilityLabel("영상 준비 중")
+                    }
                 }
                 LinearGradient(colors: shade, startPoint: .top, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 0) {
@@ -236,6 +251,9 @@ private struct StageOpeningView: View {
                     }
                 }.padding(28).foregroundStyle(pink ? Color.white : Color(red: 0.89, green: 0.94, blue: 0.84))
             }.frame(width: geometry.size.width, height: geometry.size.height).clipped()
+                .background(night)
         }
+        .onChange(of: video) { _, _ in videoReady = false; videoFailed = false }
+        .onChange(of: intro) { _, _ in videoReady = false; videoFailed = false }
     }
 }

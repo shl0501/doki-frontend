@@ -96,6 +96,9 @@ struct RemoteVideoPlayerView: UIViewRepresentable {
     var videoGravity: AVLayerVideoGravity = .resizeAspectFill
     /// 재생 진행 상황(현재 시각, 전체 길이)을 밖으로 알린다. 플레이바가 이 값을 그린다.
     var onProgress: ((TimeInterval, TimeInterval) -> Void)? = nil
+    /// AVPlayerLayer에 첫 영상 프레임이 준비됐는지. 재생 시간과 구분한다.
+    var onReadyForDisplay: ((Bool) -> Void)? = nil
+    var onPlaybackFailure: (() -> Void)? = nil
     /// 이 영상에 소리가 들어 있는가. 무음 영상에서 음소거 버튼을 눕히는 데 쓴다.
     var onAudioAvailability: ((Bool) -> Void)? = nil
     /// 밖에서 구간 이동을 걸 때 쓰는 손잡이. 화면이 슬라이더를 놓는 순간 부른다.
@@ -120,6 +123,8 @@ struct RemoteVideoPlayerView: UIViewRepresentable {
             adaptiveGravity: adaptiveGravity
         )
         view.onProgress = onProgress
+        view.onReadyForDisplay = onReadyForDisplay
+        view.onPlaybackFailure = onPlaybackFailure
         view.onAudioAvailability = onAudioAvailability
         seeker?.bind(view)
         return view
@@ -127,6 +132,8 @@ struct RemoteVideoPlayerView: UIViewRepresentable {
 
     func updateUIView(_ uiView: RemotePlayerContainerView, context: Context) {
         uiView.onProgress = onProgress
+        uiView.onReadyForDisplay = onReadyForDisplay
+        uiView.onPlaybackFailure = onPlaybackFailure
         uiView.onAudioAvailability = onAudioAvailability
         seeker?.bind(uiView)
         uiView.configure(videoURL: videoURL, isPlaying: isPlaying, isPaused: isPaused, isMuted: isMuted)
@@ -167,6 +174,14 @@ final class RemotePlayerContainerView: UIView {
     private var pausedAt: CMTime?
     /// 진행 상황을 알리는 통로와 그 관찰자.
     var onProgress: ((TimeInterval, TimeInterval) -> Void)?
+    var onReadyForDisplay: ((Bool) -> Void)? {
+        didSet { if onReadyForDisplay != nil { reportDisplayReadiness() } }
+    }
+    var onPlaybackFailure: (() -> Void)? {
+        didSet { if onPlaybackFailure != nil { reportPlaybackFailure() } }
+    }
+    private var displayObservation: NSKeyValueObservation?
+    private var failureObservation: NSKeyValueObservation?
     var onAudioAvailability: ((Bool) -> Void)?
     private var timeObserver: Any?
     /// 슬라이더를 잡고 있는 동안은 진행 보고를 멈춘다(손가락과 싸우지 않게).
@@ -204,6 +219,26 @@ final class RemotePlayerContainerView: UIView {
 
         configure(videoURL: videoURL, isPlaying: isPlaying, isPaused: isPaused, isMuted: isMuted)
         startGravityAdaptation()
+        displayObservation = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] _, _ in
+            self?.reportDisplayReadiness()
+        }
+        failureObservation = player.observe(\.currentItem?.status, options: [.initial, .new]) { [weak self] _, _ in
+            self?.reportPlaybackFailure()
+        }
+    }
+
+    private func reportDisplayReadiness() {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.onReadyForDisplay?(self.playerLayer.isReadyForDisplay)
+        }
+    }
+
+    private func reportPlaybackFailure() {
+        Task { @MainActor [weak self] in
+            guard let self, self.player.currentItem?.status == .failed else { return }
+            self.onPlaybackFailure?()
+        }
     }
 
     @available(*, unavailable)
