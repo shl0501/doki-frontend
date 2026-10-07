@@ -11,6 +11,8 @@ export interface ConfirmDialogAction {
   onClick: () => void
   /** 로그아웃·탈퇴처럼 되돌릴 수 없는 동작 — urgentRed */
   destructive?: boolean
+  /** 요청 처리 중에는 중복 제출·취소를 막는다. */
+  disabled?: boolean
   /** 스크림 탭·Esc 가 이 버튼을 누른 것으로 친다. */
   cancel?: boolean
 }
@@ -29,7 +31,7 @@ export function ConfirmDialog({ open, title, message, actions }: ConfirmDialogPr
   return (
     <div className="confirm-dialog-root" role={cancel ? 'dialog' : 'alertdialog'} aria-modal="true">
       {cancel ? (
-        <button type="button" className="confirm-dialog__scrim" aria-label={cancel.label} onClick={cancel.onClick} />
+        <button type="button" className="confirm-dialog__scrim" aria-label={cancel.label} disabled={cancel.disabled} onClick={cancel.onClick} />
       ) : (
         <div className="confirm-dialog__scrim" />
       )}
@@ -41,6 +43,7 @@ export function ConfirmDialog({ open, title, message, actions }: ConfirmDialogPr
             key={action.label}
             type="button"
             className={action.destructive ? 'is-destructive' : undefined}
+            disabled={action.disabled}
             onClick={action.onClick}
           >
             {action.label}

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { AdultGatePrompt } from './components/AdultGatePrompt'
+import { OverseasLoginAgeGate } from './components/OverseasLoginAgeGate'
 import { APP_VERSION } from './config/appVersion'
 import { PAYMENTS_ENABLED, SUBSCRIPTIONS_ENABLED } from './config/constants'
 import { isUpdateRequired } from './domain/versionCompare'
@@ -130,7 +131,7 @@ function RootGate({ children }: { children: React.ReactNode }) {
       </Suspense>
     )
   }
-  return <>{children}</>
+  return <OverseasLoginAgeGate>{children}</OverseasLoginAgeGate>
 }
 
 /**

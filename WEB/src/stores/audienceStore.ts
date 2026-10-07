@@ -32,6 +32,9 @@ interface AudienceState {
   declareAdult: () => Promise<boolean>
 }
 
+// 늦게 도착한 예전 조회가 로그아웃·연령 확인 결과를 덮어쓰지 못하게 한다.
+let refreshSequence = 0
+
 export const useAudienceStore = create<AudienceState>((set, get) => ({
   adultVerified: false,
   adultGate: 'identity',
@@ -39,12 +42,14 @@ export const useAudienceStore = create<AudienceState>((set, get) => ({
   onGateCleared: null,
 
   refresh: async (isMember) => {
+    const sequence = ++refreshSequence
     if (!isMember) {
       set({ adultVerified: false, adultGate: 'identity' })
       return
     }
     try {
       const identity = await identityVerificationApi.me()
+      if (sequence !== refreshSequence) return
       if (identity.adult_gate !== undefined) {
         const gate = identity.adult_gate ?? null
         set({ adultVerified: gate === null, adultGate: gate })
@@ -54,11 +59,15 @@ export const useAudienceStore = create<AudienceState>((set, get) => ({
       const verified = identity.verified && identity.is_adult
       set({ adultVerified: verified, adultGate: verified ? null : 'identity' })
     } catch {
+      if (sequence !== refreshSequence) return
       set({ adultVerified: false, adultGate: 'identity' })
     }
   },
 
-  markAdultVerified: () => set({ adultVerified: true, adultGate: null }),
+  markAdultVerified: () => {
+    ++refreshSequence
+    set({ adultVerified: true, adultGate: null })
+  },
 
   openGatePrompt: (kind, onCleared) => set({ gatePrompt: kind, onGateCleared: onCleared ?? null }),
 

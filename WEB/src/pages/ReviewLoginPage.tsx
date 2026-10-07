@@ -21,21 +21,18 @@ export default function ReviewLoginPage() {
 
   const [loginId, setLoginId] = useState('')
   const [password, setPassword] = useState('')
-  const [submitted, setSubmitted] = useState(false)
 
-  // 이 화면에서 로그인에 성공했을 때만 넘어간다. 게스트로 들어와 있던 브라우저도 여기서 로그인할 수 있어야 한다.
+  // 연령 확인 게이트에서 돌아왔거나 세션이 복원되어도 회원은 앱으로 이동한다. 게스트는 로그인할 수 있다.
   useEffect(() => {
-    if (submitted && status === 'member') navigate('/explore', { replace: true })
-  }, [navigate, status, submitted])
+    if (status === 'member') navigate('/explore', { replace: true })
+  }, [navigate, status])
 
   useEffect(() => () => clearError(), [clearError])
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault()
     if (!loginId.trim() || !password || isLoading) return
-    setSubmitted(true)
-    const ok = await loginForReview(loginId.trim(), password)
-    if (!ok) setSubmitted(false)
+    await loginForReview(loginId.trim(), password)
   }
 
   return (

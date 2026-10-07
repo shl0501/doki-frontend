@@ -56,3 +56,8 @@
 .confirm-dialog button.is-destructive {
   color: var(--urgent-red);
 }
+
+.confirm-dialog button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
