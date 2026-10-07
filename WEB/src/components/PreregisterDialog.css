@@ -117,6 +117,21 @@
   padding-right: 0;
 }
 
+/* 앱 전용 기능(채팅·모닝콜)에서 왔을 때 — 왜 이 창이 떴는지 먼저 말한다. */
+.prereg__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--muted-fill);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  word-break: keep-all;
+}
+
 .prereg__lead {
   margin-top: 8px;
   font-size: 13.5px;

@@ -301,7 +301,7 @@ export default function LoginPage() {
         <div className="login__alert-root" role="alertdialog" aria-modal="true">
           <div className="login__alert">
             <strong>{t('로그인 실패')}</strong>
-            <span>{errorMessage || providerError}</span>
+            <span>{t(errorMessage || providerError || '')}</span>
             <button
               type="button"
               onClick={() => {

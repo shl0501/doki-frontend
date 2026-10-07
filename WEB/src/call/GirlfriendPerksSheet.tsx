@@ -17,7 +17,7 @@ interface GirlfriendPerksSheetProps {
 }
 
 const PERKS = [
-  { icon: 'chat_bubble', title: '언제든 채팅할 수 있어요', detail: '통화가 아니어도 자유롭게 대화해요' },
+  { icon: 'chat_bubble', title: '앱에서 언제든 채팅해요', detail: '텍스트 채팅과 모닝콜은 앱에서 쓸 수 있어요' },
   { icon: 'videocam', title: '더 많은 통화 영상', detail: '여자친구에게만 보여주는 모습이 열려요' },
   { icon: 'auto_awesome', title: '특별한 행동', detail: '둘만 할 수 있는 행동이 늘어나요' },
 ]

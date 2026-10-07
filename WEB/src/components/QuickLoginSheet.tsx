@@ -164,7 +164,7 @@ function QuickLoginBody({ onClose, onSignedIn, returnTo, title, description }: Q
 
         {failure && (
           <p className="quick-login__error" role="alert">
-            {failure}
+            {t(failure)}
           </p>
         )}
         {busy && (

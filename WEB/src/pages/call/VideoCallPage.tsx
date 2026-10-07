@@ -30,6 +30,13 @@ import { buildCallStageCatalog, type CallStageCatalog } from '../../domain/callS
 import { guestTurnLimit, stageBadgeText, turnLimit } from '../../domain/callMission'
 import { guestCallGate } from '../../domain/guestGates'
 import { pickFallbackClip } from '../../domain/fallbackClip'
+import {
+  DAILY_FREE_UNLOCK_LIMIT_MESSAGE,
+  DAILY_FREE_UNLOCK_LIMIT_TITLE,
+  DAILY_REPLY_LIMIT_MESSAGE,
+  isFreeUnlock,
+  webLimitOf,
+} from '../../domain/webDailyLimit'
 import { useAuthStore } from '../../stores/authStore'
 import { useAudienceStore } from '../../stores/audienceStore'
 import { remoteConfig, useGirlfriendStage } from '../../stores/remoteConfigStore'
@@ -174,6 +181,11 @@ export default function VideoCallPage() {
    * 로컬 턴 한도(`maxTurns`, 원격 설정)와 서버 run 한도가 어긋나도 서버 쪽을 따른다.
    */
   const [runClosed, setRunClosed] = useState(false)
+  /**
+   * 오늘 나눌 수 있는 대화를 다 썼다(웹 하루 한도, 429 DAILY_REPLY_LIMIT_REACHED).
+   * 입력을 닫고 안내를 띄운 뒤 "통화 종료"로 나간다 — 판은 열어 두므로 내일 이어진다.
+   */
+  const [dailyReplyLimitReached, setDailyReplyLimitReached] = useState(false)
 
   /** 통화 중에 갈아입은 단계. null 이면 아직 시작값 그대로다. */
   const [liveStage, setLiveStage] = useState<CallStage | null>(null)
@@ -344,6 +356,12 @@ export default function VideoCallPage() {
     // 새 통화인데 서버가 지난 판의 run 을 물려받은 경우(열린 run 재사용) — 서버 전사로 맞춘다.
     onOpeningAlreadyPlayed: useCallback(() => {
       if (callId.current !== null) void restoreCallRef.current(callId.current)
+    }, []),
+    // 하루 대화 한도 — 오류 줄 대신 안내를 띄우고 통화를 접는다. 줄 세운 음성도 버린다.
+    onDailyReplyLimit: useCallback(() => {
+      pendingVoiceRef.current = ''
+      setShowWrapUpConfirm(false)
+      setDailyReplyLimitReached(true)
     }, []),
     // 서버가 감정 클립을 못 고른 턴에도 한 편은 튼다 — 지금 단계 세트·대기 무드 기준.
     pickFallbackClip: useCallback(
@@ -520,12 +538,12 @@ export default function VideoCallPage() {
     const controller = new AbortController()
     void conversationApi
       .messages(numericId, 30, controller.signal)
-      .then((rows) => setPastCallMessages(mapPastCallMessages(rows, currentCallID)))
+      .then((rows) => setPastCallMessages(mapPastCallMessages(rows, currentCallID, t)))
       .catch(() => {
         if (!controller.signal.aborted) setPastCallMessages([])
       })
     return () => controller.abort()
-  }, [callState, isGirlfriend, numericId])
+  }, [callState, isGirlfriend, numericId, t])
 
   /* ------------------------------ 정리 ------------------------------ */
 
@@ -575,6 +593,7 @@ export default function VideoCallPage() {
     !isFinishing &&
     !didConfess &&
     !turnsExhausted &&
+    !dailyReplyLimitReached &&
     !turn.isSending &&
     !turn.isOpening
   // 음성 전사 콜백이 지금 차례인지 볼 때 쓴다(콜백은 효과 안에 묶여 있다).
@@ -609,10 +628,10 @@ export default function VideoCallPage() {
     if (pastCallMessages.length === 0) return currentCallHistoryMessages
     return [
       ...pastCallMessages,
-      { id: PAST_CALL_DIVIDER_ID, fromMe: false, text: '이번 통화', kind: 'divider', turnKey: -1 },
+      { id: PAST_CALL_DIVIDER_ID, fromMe: false, text: t('이번 통화'), kind: 'divider', turnKey: -1 },
       ...currentCallHistoryMessages,
     ]
-  }, [currentCallHistoryMessages, pastCallMessages])
+  }, [currentCallHistoryMessages, pastCallMessages, t])
 
   const anchors = useMemo(() => replayAnchors(turn.messages), [turn.messages])
   const replayGate = {
@@ -816,10 +835,10 @@ export default function VideoCallPage() {
   }, [gate, sendText, voice])
 
   useEffect(() => {
-    if (!turnsExhausted) return
+    if (!turnsExhausted && !dailyReplyLimitReached) return
     setMicMuted(true)
     gate.setMuted(true)
-  }, [gate, turnsExhausted])
+  }, [dailyReplyLimitReached, gate, turnsExhausted])
 
   // 줄 세워 둔 음성 발화는 보낼 수 있게 되는 순간 보낸다.
   useEffect(() => {
@@ -930,6 +949,54 @@ export default function VideoCallPage() {
     void callApi.actions(numericId, activeIndex).then(setActions).catch(() => {})
   }, [activeIndex, numericId])
 
+  /**
+   * 특별행동 한 편을 연다. 유료면 확인 대화상자를 거쳐 오고, 무료(웹, 가격 0)면 바로 온다.
+   * 어느 쪽이든 같은 구매 API 에 화면이 본 가격을 그대로 싣는다 — 무료는 0.
+   */
+  const unlockAction = useCallback(async (action: CallAction) => {
+    if (!action.asset_ref || action.credit_price == null || action.credit_price < 0 || purchasingAction) return
+    setPurchasingAction(true)
+    try {
+      const purchased = await callApi.purchaseAction(
+        numericId,
+        action.asset_ref,
+        action.credit_price,
+        crypto.randomUUID(),
+      )
+      setActions((current) => current.map((item) => (
+        item.asset_ref === action.asset_ref
+          ? { ...item, url: purchased.url, locked: false, lock_reason: null, owned: true }
+          : item
+      )))
+      setPendingActionPurchase(null)
+      playAction(purchased.url)
+    } catch (cause) {
+      setPendingActionPurchase(null)
+      if (webLimitOf(cause)?.kind === 'freeUnlock') {
+        // 오늘 무료로 열 수 있는 횟수를 다 썼다 — 재시도로 풀리지 않으니 내일을 안내한다.
+        setActionNotice({ title: DAILY_FREE_UNLOCK_LIMIT_TITLE, message: DAILY_FREE_UNLOCK_LIMIT_MESSAGE })
+      } else if (cause instanceof ApiError && cause.code === 'IDENTITY_VERIFICATION_REQUIRED') {
+        setShowActionIdentityPrompt(true)
+      } else if (cause instanceof ApiError && cause.code === 'ADULT_SELF_DECLARATION_REQUIRED') {
+        useAudienceStore.getState().openGatePrompt('self_declare', reloadActions)
+      } else if (cause instanceof ApiError && cause.code === 'REGION_RESTRICTED') {
+        useAudienceStore.getState().openGatePrompt('blocked')
+      } else if (cause instanceof ApiError && cause.code === 'ADULT_REQUIRED') {
+        setActionNotice({ title: '이용할 수 없는 콘텐츠예요', message: '미성년 회원은 성인 특별행동을 이용할 수 없습니다.' })
+      } else if (cause instanceof ApiError && cause.code === 'INSUFFICIENT_CREDIT') {
+        setActionNotice({ title: '크레딧이 부족해요', message: '크레딧을 충전한 뒤 다시 해금해 주세요.', recharge: true })
+      } else {
+        setActionNotice({ title: '해금하지 못했어요', message: cause instanceof Error ? cause.message : '잠시 후 다시 시도해 주세요.' })
+      }
+    } finally {
+      setPurchasingAction(false)
+    }
+  }, [numericId, playAction, purchasingAction, reloadActions])
+
+  const buyPendingAction = useCallback(() => {
+    if (pendingActionPurchase) void unlockAction(pendingActionPurchase)
+  }, [pendingActionPurchase, unlockAction])
+
   const pickAction = useCallback((action: CallAction) => {
     if (!action.locked && action.url) {
       playAction(action.url)
@@ -958,49 +1025,16 @@ export default function VideoCallPage() {
       return
     }
     if (action.lock_reason === 'purchase_required') {
+      // 웹은 비공개 구역 밖의 특별행동을 무료(가격 0)로 준다 — 묻지 않고 바로 연다.
+      if (isFreeUnlock(action.credit_price)) {
+        void unlockAction(action)
+        return
+      }
       setPendingActionPurchase(action)
       return
     }
     setActionNotice({ title: '영상을 열 수 없어요', message: '잠시 후 다시 시도해 주세요.' })
-  }, [isGuest, playAction, reloadActions])
-
-  const buyPendingAction = useCallback(async () => {
-    const action = pendingActionPurchase
-    if (!action?.asset_ref || !action.credit_price || purchasingAction) return
-    setPurchasingAction(true)
-    try {
-      const purchased = await callApi.purchaseAction(
-        numericId,
-        action.asset_ref,
-        action.credit_price,
-        crypto.randomUUID(),
-      )
-      setActions((current) => current.map((item) => (
-        item.asset_ref === action.asset_ref
-          ? { ...item, url: purchased.url, locked: false, lock_reason: null, owned: true }
-          : item
-      )))
-      setPendingActionPurchase(null)
-      playAction(purchased.url)
-    } catch (cause) {
-      setPendingActionPurchase(null)
-      if (cause instanceof ApiError && cause.code === 'IDENTITY_VERIFICATION_REQUIRED') {
-        setShowActionIdentityPrompt(true)
-      } else if (cause instanceof ApiError && cause.code === 'ADULT_SELF_DECLARATION_REQUIRED') {
-        useAudienceStore.getState().openGatePrompt('self_declare', reloadActions)
-      } else if (cause instanceof ApiError && cause.code === 'REGION_RESTRICTED') {
-        useAudienceStore.getState().openGatePrompt('blocked')
-      } else if (cause instanceof ApiError && cause.code === 'ADULT_REQUIRED') {
-        setActionNotice({ title: '이용할 수 없는 콘텐츠예요', message: '미성년 회원은 성인 특별행동을 이용할 수 없습니다.' })
-      } else if (cause instanceof ApiError && cause.code === 'INSUFFICIENT_CREDIT') {
-        setActionNotice({ title: '크레딧이 부족해요', message: '크레딧을 충전한 뒤 다시 해금해 주세요.', recharge: true })
-      } else {
-        setActionNotice({ title: '해금하지 못했어요', message: cause instanceof Error ? cause.message : '잠시 후 다시 시도해 주세요.' })
-      }
-    } finally {
-      setPurchasingAction(false)
-    }
-  }, [numericId, pendingActionPurchase, playAction, purchasingAction, reloadActions])
+  }, [isGuest, playAction, reloadActions, unlockAction])
 
   const leaveForIdentity = useCallback(() => {
     if (isGuest) {
@@ -1199,7 +1233,8 @@ export default function VideoCallPage() {
         <div className="videocall__feedback">
           {turn.errorMessage && !callError && (
             <div className="videocall__error" role="alert">
-              <span>{turn.errorMessage}</span>
+              {/* 서버 문구는 그대로, 화면이 고른 문구(한국어 키)는 번역해서 — 모르는 키는 t 가 그대로 돌려준다. */}
+              <span>{t(turn.errorMessage)}</span>
               <button type="button" onClick={turn.clearError}>
                 {t('확인')}
               </button>
@@ -1208,7 +1243,7 @@ export default function VideoCallPage() {
 
           {replay.error && !turn.errorMessage && !callError && (
             <div className="videocall__error" role="alert">
-              <span>{replay.error}</span>
+              <span>{t(replay.error)}</span>
               <button type="button" onClick={replay.stop}>{t('확인')}</button>
             </div>
           )}
@@ -1245,7 +1280,7 @@ export default function VideoCallPage() {
               </button>
             </div>
           )}
-          {micError && !isDictating && <p className="videocall__mic-note">{micError}</p>}
+          {micError && !isDictating && <p className="videocall__mic-note">{t(micError)}</p>}
         </div>
 
         <div className="videocall__toolbar">
@@ -1356,28 +1391,41 @@ export default function VideoCallPage() {
 
       <ConfirmDialog
         open={pendingActionPurchase !== null}
-        title={pendingActionPurchase ? `${pendingActionPurchase.label} 해금` : '특별행동 해금'}
-        message={pendingActionPurchase ? `${pendingActionPurchase.credit_price ?? 0} 크레딧으로 영구 소장할까요? 한 번 해금하면 다시 차감되지 않아요.` : undefined}
+        title={pendingActionPurchase
+          ? (locale === 'ko-KR' ? `${pendingActionPurchase.label} 해금` : locale === 'ja-JP' ? `${pendingActionPurchase.label}を解放` : locale === 'hi-IN' ? `${pendingActionPurchase.label} अनलॉक करें` : `Unlock ${pendingActionPurchase.label}`)
+          : t('특별행동 해금')}
+        message={pendingActionPurchase
+          ? (() => {
+              const price = pendingActionPurchase.credit_price ?? 0
+              return locale === 'ko-KR'
+                ? `${price} 크레딧으로 영구 소장할까요? 한 번 해금하면 다시 차감되지 않아요.`
+                : locale === 'ja-JP'
+                  ? `${price}クレジットでずっと見られるようにしますか？一度解放すると再び差し引かれません。`
+                  : locale === 'hi-IN'
+                    ? `${price} क्रेडिट में इसे हमेशा के लिए अनलॉक करें? एक बार अनलॉक करने पर दोबारा क्रेडिट नहीं कटेंगे।`
+                    : `Unlock it for good for ${price} credits? You won't be charged again once it's unlocked.`
+            })()
+          : undefined}
         actions={[
-          { label: purchasingAction ? '처리 중…' : '해금하기', onClick: () => { void buyPendingAction() } },
+          { label: t(purchasingAction ? '처리 중…' : '해금하기'), onClick: () => { void buyPendingAction() } },
           { label: t('취소'), cancel: true, onClick: () => setPendingActionPurchase(null) },
         ]}
       />
       <ConfirmDialog
         open={showActionIdentityPrompt}
-        title={isGuest ? '로그인이 필요해요' : '본인인증이 필요해요'}
-        message={isGuest ? '성인 특별행동은 로그인하고 본인인증한 뒤 이용할 수 있어요.' : '성인 특별행동을 보려면 휴대폰 본인인증으로 연령을 확인해 주세요.'}
+        title={t(isGuest ? '로그인이 필요해요' : '본인인증이 필요해요')}
+        message={t(isGuest ? '성인 특별행동은 로그인하고 본인인증한 뒤 이용할 수 있어요.' : '성인 특별행동을 보려면 휴대폰 본인인증으로 연령을 확인해 주세요.')}
         actions={[
-          { label: isGuest ? '로그인하러 가기' : '본인인증 하러 가기', onClick: leaveForIdentity },
+          { label: t(isGuest ? '로그인하러 가기' : '본인인증 하러 가기'), onClick: leaveForIdentity },
           { label: t('나중에'), cancel: true, onClick: () => setShowActionIdentityPrompt(false) },
         ]}
       />
       <ConfirmDialog
         open={actionNotice !== null}
-        title={actionNotice?.title ?? ''}
-        message={actionNotice?.message}
+        title={t(actionNotice?.title ?? '')}
+        message={actionNotice?.message ? t(actionNotice.message) : undefined}
         actions={actionNotice?.recharge ? [
-          { label: '크레딧 충전하기', onClick: leaveForRecharge },
+          { label: t('크레딧 충전하기'), onClick: leaveForRecharge },
           { label: t('나중에'), cancel: true, onClick: () => setActionNotice(null) },
         ] : [
           { label: t('확인'), cancel: true, onClick: () => setActionNotice(null) },
@@ -1418,7 +1466,16 @@ export default function VideoCallPage() {
         ]}
       />
       <ConfirmDialog
-        open={showWrapUpConfirm}
+        open={dailyReplyLimitReached && result === null}
+        title={t(DAILY_FREE_UNLOCK_LIMIT_TITLE)}
+        message={t(DAILY_REPLY_LIMIT_MESSAGE)}
+        actions={[
+          // 판은 열어 둔 채 나간다(여자친구 자유 통화는 예전대로 닫는다) — 내일 같은 자리에서 잇는다.
+          { label: t('통화 종료'), onClick: leaveForLater },
+        ]}
+      />
+      <ConfirmDialog
+        open={showWrapUpConfirm && !dailyReplyLimitReached}
         title={locale === 'ko-KR' ? '마지막으로 고백할까요?' : locale === 'ja-JP' ? '最後に告白しますか？' : locale === 'hi-IN' ? 'अपने दिल की बात कहने के लिए तैयार हैं?' : 'Ready to confess?'}
         message={locale === 'ko-KR' ? `${maxTurns}번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요.` : locale === 'ja-JP' ? `${maxTurns}回の会話をすべて使いました。\n今こそ気持ちを伝えましょう。` : locale === 'hi-IN' ? `आपने बातचीत के सभी ${maxTurns} मौके इस्तेमाल कर लिए हैं।\nअब अपने दिल की बात कहें।` : `You've used all ${maxTurns} turns.\nNow tell her how you feel.`}
         actions={[
@@ -1500,11 +1557,12 @@ export default function VideoCallPage() {
 }
 
 function ReplayButton({ active, disabled, onClick }: { active: boolean; disabled: boolean; onClick: () => void }) {
+  const { t } = useLocale()
   return (
     <button
       type="button"
       className={'videocall__replay' + (active ? ' is-active' : '')}
-      aria-label={active ? '재생 중지' : '다시 듣기'}
+      aria-label={t(active ? '재생 중지' : '다시 듣기')}
       disabled={disabled}
       onClick={onClick}
     >
@@ -1515,9 +1573,10 @@ function ReplayButton({ active, disabled, onClick }: { active: boolean; disabled
 
 /** 자막 버블 — 이름(위) + 본문(아래, 4줄 한계). 자막을 눌러도 화살표와 같은 일을 한다. */
 function SubtitleBubble({ message, name, onTap }: { message: CallMessage; name: string; onTap: () => void }) {
+  const { t } = useLocale()
   return (
     <button type="button" className="videocall__bubble" onClick={onTap}>
-      <span className={`videocall__bubble-who${message.fromMe ? ' is-mine' : ''}`}>{message.fromMe ? '나' : name}</span>
+      <span className={`videocall__bubble-who${message.fromMe ? ' is-mine' : ''}`}>{message.fromMe ? t('나') : name}</span>
       <span className="videocall__bubble-text">
         <span>{message.text}</span>
       </span>
@@ -1529,7 +1588,7 @@ const PAST_CALL_DIVIDER_ID = -3
 
 /** 듣기가 끝난 뒤 확정 전사를 기다리며 "이렇게 들었어요"를 붙들어 두는 최대 시간. */
 
-function mapPastCallMessages(rows: ConversationMessage[], excludingCallID: number): CallMessage[] {
+function mapPastCallMessages(rows: ConversationMessage[], excludingCallID: number, t: (key: string) => string): CallMessage[] {
   let nextID = -100
   const mapped: CallMessage[] = []
   for (const row of rows) {
@@ -1537,7 +1596,7 @@ function mapPastCallMessages(rows: ConversationMessage[], excludingCallID: numbe
     if (row.message_type === 'photo' || row.photo) continue
 
     if (row.message_type === 'call_start' || row.message_type === 'call_end') {
-      mapped.push({ id: nextID, fromMe: false, text: markerText(row), kind: 'divider', turnKey: -1 })
+      mapped.push({ id: nextID, fromMe: false, text: markerText(row, t), kind: 'divider', turnKey: -1 })
       nextID -= 1
       continue
     }
@@ -1551,8 +1610,8 @@ function mapPastCallMessages(rows: ConversationMessage[], excludingCallID: numbe
   return mapped
 }
 
-function markerText(row: ConversationMessage): string {
-  const label = row.message_type === 'call_end' ? '통화 종료' : '통화 시작'
+function markerText(row: ConversationMessage, t: (key: string) => string): string {
+  const label = t(row.message_type === 'call_end' ? '통화 종료' : '통화 시작')
   if (!row.created_at) return label
   const date = new Date(row.created_at)
   if (Number.isNaN(date.getTime())) return label

@@ -5,6 +5,7 @@ import { buildCallStageCatalog } from '../domain/callStageCatalog'
 import { remoteConfig } from '../stores/remoteConfigStore'
 import { useStageStore } from '../stores/stageStore'
 import { useToastStore } from '../stores/toastStore'
+import { getLocale, translate } from '../i18n/locale'
 import { ensureAudioContext } from './rtc/audioContext'
 import { lastCallStage } from './lastCallStage'
 
@@ -62,7 +63,7 @@ export async function openVideoCall(navigate: NavigateFunction, characterId: str
     navigate(`/call/${id}/connecting?stage=${stage.index}&direct=1`)
   } catch {
     if (!alive()) return
-    useToastStore.getState().show('통화를 시작하지 못했어요')
+    useToastStore.getState().show(translate(getLocale(), '통화를 시작하지 못했어요'))
   }
 }
 

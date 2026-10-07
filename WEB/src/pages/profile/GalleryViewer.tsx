@@ -9,6 +9,7 @@ import { useDragScroll } from '../../hooks/useDragScroll'
 import { galleryApi } from '../../api/galleryApi'
 import type { GalleryPost } from '../../api/types'
 import { galleryItems } from '../../domain/galleryPost'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './GalleryViewer.css'
 
 /**
@@ -141,6 +142,7 @@ function PostPage({
   isLiked,
   onLike,
 }: PostPageProps) {
+  const { t } = useLocale()
   const items = useMemo(() => galleryItems(post), [post])
   const carousel = useRef<HTMLDivElement | null>(null)
   const current = items[page]
@@ -196,7 +198,7 @@ function PostPage({
         <button
           type="button"
           className="gallery-post__mute icon-btn"
-          aria-label={muted ? '소리 켜기' : '소리 끄기'}
+          aria-label={t(muted ? '소리 켜기' : '소리 끄기')}
           onClick={onToggleMute}
         >
           <Icon name={muted ? 'volume_off' : 'volume_up'} size={16} filled bold />
@@ -208,7 +210,7 @@ function PostPage({
       <button
         type="button"
         className={`gallery-post__like${isLiked ? ' is-liked' : ''}`}
-        aria-label={isLiked ? '좋아요 취소' : '좋아요'}
+        aria-label={t(isLiked ? '좋아요 취소' : '좋아요')}
         onClick={onLike}
       >
         <Icon name="favorite" size={24} filled={isLiked} bold />

@@ -187,7 +187,7 @@ export function CallResultView({
 const girlfriendBenefits = [
   ['call', '언제든 통화', '더 편하게, 더 가까이'],
   ['auto_awesome', '특별한 순간', '통화 속 새로운 모습'],
-  ['sunny', '아침 인사', '모닝콜로 시작하는 하루'],
+  ['sunny', '아침 인사', '앱에서 모닝콜로 시작하는 하루'],
   ['smart_display', '둘만의 영상', '우리 사이에만 열린 장면'],
 ] as const
 

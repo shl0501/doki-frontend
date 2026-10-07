@@ -419,7 +419,7 @@ export default function CallStagePickerPage() {
                   </div>
 
                   <div className="stage-card__content">
-                    <h2>{isGirlfriend ? callStoryline(stage.index, name).place : t(stage.name)}</h2>
+                    <h2>{isGirlfriend ? callStoryline(stage.index, name, t).place : t(stage.name)}</h2>
                     {visuallyPlayable && isGirlfriend && <p>{locale === 'ko-KR' ? `${name}와 추억이 있는 곳이에요` : locale === 'ja-JP' ? `${name}との思い出がある場所です` : locale === 'hi-IN' ? `${name} के साथ यादों से भरी जगह` : `A place filled with memories of ${name}`}</p>}
                     {isCentered && (stage.isUnlocked || stage.isCleared) && (
                       <span className="stage-card__story-hint">

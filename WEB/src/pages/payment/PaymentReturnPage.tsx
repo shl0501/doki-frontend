@@ -109,7 +109,7 @@ export default function PaymentReturnPage() {
             <h1>{t(paid ? '결제가 완료됐어요' : pending ? '결제를 확인 중이에요' : '결제가 완료되지 않았어요')}</h1>
             <p>{state.payment.message ?? t(paid ? '구매한 크레딧을 바로 사용할 수 있어요.' : '잠시 후 다시 확인해 주세요.')}</p>
             <dl className="payment-summary">
-              <div><dt>{t('상품')}</dt><dd>{state.payment.order_name}</dd></div>
+              <div><dt>{t('상품')}</dt><dd>{t(state.payment.order_name)}</dd></div>
               <div><dt>{t('결제 금액')}</dt><dd>{formatCurrency(state.payment.amount, state.payment.currency, locale)}</dd></div>
               <div><dt>{t('주문번호')}</dt><dd>{state.payment.payment_id}</dd></div>
             </dl>

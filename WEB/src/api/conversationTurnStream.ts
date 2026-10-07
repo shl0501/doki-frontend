@@ -15,6 +15,7 @@ import {
  * - 스트림이 도중에 끊기거나 프로토콜이 어긋나면, 서버가 `x-chat-turn-id` 를 줬을 때 2초 뒤
  *   `GET …/turns/{id}/events` 로 내구 커서 다음부터 이어받는다. 성공하면 거기서 끝.
  * - 폴백해야 하는 실패(404 / CHAT_STREAM_NOT_AVAILABLE / OPENING_NOT_AVAILABLE)는 그대로 던진다.
+ * - 재시도로 풀리지 않는 거절(DAILY_REPLY_LIMIT_REACHED / TEXT_CHAT_DISABLED)도 그대로 던진다.
  * - 재시도가 소진되면 `STREAM_RETRY_EXHAUSTED`.
  *
  * 효과(`ConversationTurnEffect`)는 상태머신이 검증을 끝낸 것만 나간다 — 화면은 이걸 그대로 그린다.
@@ -62,6 +63,8 @@ export async function runConversationTurn(
     } catch (error) {
       if (isAbort(error, request.signal)) throw error
       if (error instanceof StreamError && error.shouldFallBack) throw error
+      // 하루 대화 한도·웹 텍스트 채팅 막힘 — 다시 보내도 같은 답이다. 재시도 없이 바로 넘긴다.
+      if (error instanceof StreamError && error.isFinalRefusal) throw error
       // 이미 대화가 오간 run 이다(이어하기, api-svc 3ba5ad4). 다시 보내도 같은 409 라 바로 넘긴다 —
       // 부른 쪽이 서버 전사로 화면을 맞춘다.
       if (error instanceof StreamError && error.code === 'OPENING_ALREADY_PLAYED') throw error

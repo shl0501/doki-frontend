@@ -19,6 +19,8 @@ interface PreregisterDialogProps {
   /** 고른 상품으로 결제하러 간다. 로그인 여부는 부른 쪽이 안다. */
   onCheckout: (packageId: number) => void
   onShowDocument: (document: TermsDocumentId) => void
+  /** 앱 전용 기능(채팅·모닝콜)에서 왔을 때 창 맨 위에 얹는 안내. 이미 번역된 문구다. */
+  notice?: string | null
 }
 
 type Step = 'form' | 'offer' | 'registered'
@@ -40,6 +42,7 @@ function PreregisterDialogBody({
   onClose,
   onCheckout,
   onShowDocument,
+  notice = null,
 }: Omit<PreregisterDialogProps, 'open'>) {
   const { locale, t } = useLocale()
   // 결제하러 가던 사람은 부른 쪽이 먼저 걸러 낸다. 여기 오는 건 신청 전이거나 이미 신청한 사람이다.
@@ -246,6 +249,12 @@ function PreregisterDialogBody({
               width={58}
               height={58}
             />
+            {notice && (
+              <p className="prereg__notice" role="note">
+                <Icon name="smartphone" size={16} filled />
+                <span>{notice}</span>
+              </p>
+            )}
             <h2 id="prereg-title">{t('핑 PING 앱, 출시되면 알려드릴게요')}</h2>
             <p className="prereg__lead">
               {t('앱은 지금 출시를 준비하고 있어요. 연락처를 남겨 주시면 스토어에 올라오는 날 가장 먼저 알려드립니다.')}
@@ -440,6 +449,12 @@ function PreregisterDialogBody({
             <span className="prereg__mark" aria-hidden="true">
               <Icon name="notifications_active" size={28} filled />
             </span>
+            {notice && (
+              <p className="prereg__notice" role="note">
+                <Icon name="smartphone" size={16} filled />
+                <span>{notice}</span>
+              </p>
+            )}
             <h2 id="prereg-title">{t('사전신청이 완료됐어요')}</h2>
             <p className="prereg__lead">
               {t('앱이 스토어에 올라오면 남겨 주신 연락처로 알려드릴게요. 그때까지는 웹에서 그대로 이용하실 수 있어요.')}

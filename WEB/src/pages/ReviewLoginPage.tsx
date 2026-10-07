@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../stores/authStore'
+import { useLocale } from '../i18n/LocaleProvider'
 import './LoginPage.css'
 import './ReviewLoginPage.css'
 
@@ -12,6 +13,7 @@ import './ReviewLoginPage.css'
  * 화면이 뜨지 않는다. 서버에 아이디·비밀번호가 설정돼 있지 않으면 404 로 닫혀 있다.
  */
 export default function ReviewLoginPage() {
+  const { t } = useLocale()
   const navigate = useNavigate()
   const status = useAuthStore((state) => state.status)
   const isLoading = useAuthStore((state) => state.isLoading)
@@ -42,12 +44,12 @@ export default function ReviewLoginPage() {
 
         <div className="login__brand">
           <h1>PING</h1>
-          <p>심사 계정 로그인</p>
+          <p>{t('심사 계정 로그인')}</p>
         </div>
 
         <form className="login__buttons review-login__form" onSubmit={onSubmit} aria-busy={isLoading}>
           <label className="review-login__field">
-            <span>아이디</span>
+            <span>{t('아이디')}</span>
             <input
               type="text"
               autoComplete="username"
@@ -59,7 +61,7 @@ export default function ReviewLoginPage() {
             />
           </label>
           <label className="review-login__field">
-            <span>비밀번호</span>
+            <span>{t('비밀번호')}</span>
             <input
               type="password"
               autoComplete="current-password"
@@ -71,7 +73,7 @@ export default function ReviewLoginPage() {
 
           {errorMessage && (
             <p className="review-login__error" role="alert">
-              {errorMessage}
+              {t(errorMessage)}
             </p>
           )}
 
@@ -80,7 +82,7 @@ export default function ReviewLoginPage() {
             className="login__social review-login__submit"
             disabled={isLoading || !loginId.trim() || !password}
           >
-            {isLoading ? '확인 중…' : '로그인'}
+            {t(isLoading ? '확인 중…' : '로그인')}
           </button>
         </form>
 

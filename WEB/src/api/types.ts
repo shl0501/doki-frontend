@@ -337,6 +337,15 @@ export interface ChatPhoto {
   unlock_cost: number | null
 }
 
+/** POST /api/v1/characters/{id}/photos/{photo_id}/unlock — 해금한 사진의 원본 주소. */
+export interface ChatPhotoUnlockResponse {
+  photo_id: number
+  already_unlocked: boolean
+  spent_credit: number
+  balance: number
+  url: string | null
+}
+
 /** ConversationAPI.ReplyItem */
 export interface ReplyItem {
   message_id: number

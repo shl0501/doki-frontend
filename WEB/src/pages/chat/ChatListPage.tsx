@@ -145,7 +145,7 @@ function CallContact({ row, stage, onProfile, onHistory, onCall }: {
           </span>
           <strong>{girlfriend ? t('여자친구') : t(stageShortLabel(stage > 0 ? stage : null))}</strong>
         </span>
-        {row.last_message_at && <time dateTime={row.last_message_at}>{conversationTimeLabel(row.last_message_at)}</time>}
+        {row.last_message_at && <time dateTime={row.last_message_at}>{conversationTimeLabel(row.last_message_at, locale)}</time>}
       </div>
       <button type="button" className="call-contact__name" onClick={onProfile}><h2>{name}</h2><Icon name="arrow_outward" size={18} /></button>
       {girlfriend && row.preview && <p className="call-contact__preview">{row.preview}</p>}

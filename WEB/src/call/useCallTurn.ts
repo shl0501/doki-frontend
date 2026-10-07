@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { callApi } from '../api/callApi'
 import { conversationApi } from '../api/conversationApi'
 import { StreamError } from '../api/conversationStreamApi'
+import { TEXT_CHAT_DISABLED_MESSAGE, webLimitOf } from '../domain/webDailyLimit'
 import { runConversationTurn } from '../api/conversationTurnStream'
 import {
   CLIP_RATE,
@@ -103,6 +104,11 @@ interface Options {
    */
   onOpeningAlreadyPlayed?: () => void
   /**
+   * 오늘 나눌 수 있는 대화를 다 썼다(웹, 429 DAILY_REPLY_LIMIT_REACHED). 다시 보내도 같은 답이라
+   * 오류 줄을 띄우지 않고 부른 쪽이 통화를 접는다.
+   */
+  onDailyReplyLimit?: () => void
+  /**
    * 서버가 감정 클립을 못 골랐을 때(none·실패·타임아웃) 대신 틀 한 편. 한 턴에 최소 한 편은 움직이게
    * 한다 — `domain/fallbackClip`. 직전에 대신 튼 키를 넘기면 그것은 피한다.
    */
@@ -122,6 +128,7 @@ export function useCallTurn({
   onReplyLanded,
   awaitAffinity = false,
   onOpeningAlreadyPlayed,
+  onDailyReplyLimit,
   pickFallbackClip: pickFallback,
 }: Options) {
   const [messages, setMessages] = useState<CallMessage[]>([])
@@ -202,6 +209,10 @@ export function useCallTurn({
   useEffect(() => {
     onOpeningAlreadyPlayedRef.current = onOpeningAlreadyPlayed
   }, [onOpeningAlreadyPlayed])
+  const onDailyReplyLimitRef = useRef(onDailyReplyLimit)
+  useEffect(() => {
+    onDailyReplyLimitRef.current = onDailyReplyLimit
+  }, [onDailyReplyLimit])
   const pickFallbackRef = useRef(pickFallback)
   useEffect(() => {
     pickFallbackRef.current = pickFallback
@@ -752,7 +763,10 @@ export function useCallTurn({
           await streamTurn(trimmed, controller.signal)
           return true
         } catch (error) {
-          if (error instanceof StreamError && error.shouldFallBack) {
+          if (error instanceof StreamError && error.isFinalRefusal) {
+            // 하루 대화 한도 등 — 예전 경로로 내려가도 같은 거절이다. 바로 아래에서 처리한다.
+            throw error
+          } else if (error instanceof StreamError && error.shouldFallBack) {
             // 위임 대상이 아니거나 서버가 스트림을 껐다. 예전 경로로 내려간다.
           } else if (streamedThisTurn.current) {
             // 대사를 이미 받아 화면과 음성에 썼다. 다시 보내면 같은 말을 두 번 한다.
@@ -765,7 +779,21 @@ export function useCallTurn({
         return true
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') return false
-        setErrorMessage(error instanceof Error ? error.message : '메시지 전송에 실패했습니다.')
+        // 오늘 대화를 다 썼다 — 오류가 아니라 하루의 끝이다. 통화를 접는 일은 화면이 맡는다.
+        const limit = webLimitOf(error)
+        if (limit?.kind === 'reply') {
+          onDailyReplyLimitRef.current?.()
+          return false
+        }
+        // 통화 안의 입력은 막히지 않아야 한다. 그래도 왔다면 코드 대신 읽을 수 있는 안내를 띄운다.
+        if (limit?.kind === 'textChatDisabled') {
+          setErrorMessage(TEXT_CHAT_DISABLED_MESSAGE)
+          return false
+        }
+        // 스트림 오류의 message 는 진단용 코드(STREAM_RETRY_EXHAUSTED 등)라 화면에는 일반 문구를 띄운다.
+        setErrorMessage(
+          error instanceof StreamError || !(error instanceof Error) ? '대화 서버에 연결하지 못했습니다.' : error.message,
+        )
         return false
       } finally {
         abort.current = null
@@ -847,6 +875,10 @@ export function useCallTurn({
         if (error instanceof StreamError && error.code === 'OPENING_ALREADY_PLAYED' && openingGeneration.current.accepts(generation)) {
           resetTurnSubtitle()
           onOpeningAlreadyPlayedRef.current?.()
+        } else if (webLimitOf(error)?.kind === 'reply' && openingGeneration.current.accepts(generation)) {
+          // 첫 마디부터 하루 한도에 걸렸다 — 이 통화에서는 더 나눌 대화가 없다.
+          resetTurnSubtitle()
+          onDailyReplyLimitRef.current?.()
         }
       } finally {
         if (openingAbort.current === controller) openingAbort.current = null

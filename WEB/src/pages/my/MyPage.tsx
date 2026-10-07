@@ -19,7 +19,8 @@ import { mergeInterested, type InterestedCharacter } from '../../domain/interest
 import { GuestGate } from '../../components/GuestGate'
 import { useDragScroll } from '../../hooks/useDragScroll'
 import { useAuthStore } from '../../stores/authStore'
-import { morningCallTotalLabel, morningCallPriceLabel, useMorningCallStore } from '../../stores/morningCallStore'
+import { morningCallTotalLabel, useMorningCallStore } from '../../stores/morningCallStore'
+import { appOnlyPreregisterPath } from '../../domain/appOnlyFeature'
 import { useGirlfriendStage, useRemoteConfigStore } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { useFreeAccess } from '../../stores/pricingStore'
@@ -286,7 +287,8 @@ function MemberBody() {
         <button
           type="button"
           className={activeMorningCalls > 0 ? 'my__morning-summary' : 'my__morning-teaser'}
-          onClick={() => navigate('/my/morning-call')}
+          // 모닝콜은 앱 전용이다 — 웹에서는 설정 화면 대신 앱 사전신청으로 보낸다.
+          onClick={() => navigate(appOnlyPreregisterPath('morning_call'))}
         >
           {activeMorningCalls > 0 ? (
             <>
@@ -305,13 +307,9 @@ function MemberBody() {
               </span>
               <span className="my__membership-text">
                 <strong>{t('아침마다 여자친구가 깨워줘요')}</strong>
-                <span>
-                  {girlfriends.length === 0
-                    ? t('여자친구가 되면 신청할 수 있어요')
-                    : t('캐릭터마다 따로 신청해요')}
-                </span>
+                <span>{t('모닝콜은 앱에서 쓸 수 있어요')}</span>
               </span>
-              <span className="my__morning-tag">{morningCallPriceLabel()}</span>
+              <span className="my__morning-tag">{t('앱 전용')}</span>
             </>
           )}
         </button>

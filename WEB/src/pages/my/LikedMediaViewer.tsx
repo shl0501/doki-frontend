@@ -4,6 +4,7 @@ import { Icon } from '../../components/Icon'
 import { BackCircleButton } from '../../components/ScreenHeader'
 import { useActiveSnapItem } from '../../hooks/useActiveSnapItem'
 import { useDragScroll } from '../../hooks/useDragScroll'
+import { useLocale } from '../../i18n/LocaleProvider'
 import './LikedMediaViewer.css'
 
 /**
@@ -29,6 +30,7 @@ interface LikedMediaViewerProps {
 }
 
 export function LikedMediaViewer({ items, startIndex, onClose }: LikedMediaViewerProps) {
+  const { t } = useLocale()
   const scroller = useRef<HTMLDivElement | null>(null)
   const viewerDrag = useDragScroll<HTMLDivElement>('y')
   const [muted, setMuted] = useState(false)
@@ -82,7 +84,7 @@ export function LikedMediaViewer({ items, startIndex, onClose }: LikedMediaViewe
               <button
                 type="button"
                 className="liked-viewer__surface"
-                aria-label={item.isVideo ? '재생/일시정지' : ''}
+                aria-label={item.isVideo ? t('재생/일시정지') : ''}
                 onClick={() => {
                   if (item.isVideo) setPausedByTap((value) => !value)
                 }}
@@ -96,7 +98,7 @@ export function LikedMediaViewer({ items, startIndex, onClose }: LikedMediaViewe
                 <button
                   type="button"
                   className="liked-viewer__mute icon-btn"
-                  aria-label={muted ? '소리 켜기' : '소리 끄기'}
+                  aria-label={t(muted ? '소리 켜기' : '소리 끄기')}
                   onClick={() => setMuted((value) => !value)}
                 >
                   <Icon name={muted ? 'volume_off' : 'volume_up'} size={16} filled bold />

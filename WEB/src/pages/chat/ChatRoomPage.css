@@ -222,6 +222,17 @@
   font-weight: 700;
 }
 
+.photo-bubble__unlock {
+  width: 100%;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.photo-bubble__unlock:disabled {
+  cursor: default;
+}
+
 .photo-bubble__title {
   font-size: 12px;
   color: var(--secondary-text);
@@ -381,6 +392,49 @@
   .chat-room__composer {
     padding: 12px max(24px, calc((100% - 840px) / 2 + 24px)) 18px;
   }
+}
+
+/* 웹은 통화 밖 텍스트 채팅이 없다 — 입력창 자리의 안내 + 통화 버튼 */
+.chat-room__call-only {
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 12px;
+}
+
+.chat-room__call-only-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--secondary-text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.chat-room__call-only-cta {
+  flex: none;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  background: var(--call-button-gradient);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.chat-room__call-only {
+  flex-wrap: wrap;
+}
+
+.chat-room__call-only-app {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-basis: 100%;
+  justify-content: flex-end;
+  color: var(--accent-blue);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 /* 프로필을 못 불러와 진입을 판단하지 못했을 때 — 헤더 바로 아래 */

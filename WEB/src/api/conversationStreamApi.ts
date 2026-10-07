@@ -1,6 +1,7 @@
 import { API_BASE_URL } from '../config/env'
 import { STREAM_CONNECT_TIMEOUT_MS } from '../config/constants'
 import type { ConversationStreamEnvelope, ConversationStreamEvent } from '../domain/conversationTurnState'
+import { isFinalTurnRefusal } from '../domain/webDailyLimit'
 import { guestSession } from './guestSession'
 import { tokenStore } from './tokenStore'
 
@@ -23,12 +24,23 @@ import { tokenStore } from './tokenStore'
 export class StreamError extends Error {
   readonly status: number
   readonly code: string | null
+  /** 서버 `detail` 객체의 나머지 필드(예: 하루 한도의 limit·used). 없으면 비어 있다. */
+  readonly payload: Record<string, unknown>
 
-  constructor(status: number, code: string | null = null) {
+  constructor(status: number, code: string | null = null, payload: Record<string, unknown> = {}) {
     super(code ?? '대화 서버에 연결하지 못했습니다.')
     this.name = 'StreamError'
     this.status = status
     this.code = code
+    this.payload = payload
+  }
+
+  /**
+   * 다시 보내도 같은 답이 올 거절인가 — 하루 대화 한도(429 DAILY_REPLY_LIMIT_REACHED)와
+   * 웹 텍스트 채팅 막힘(403 TEXT_CHAT_DISABLED). 러너는 재시도하지 않고, 화면은 폴백하지 않는다.
+   */
+  get isFinalRefusal(): boolean {
+    return isFinalTurnRefusal(this.code)
   }
 
   /**
@@ -37,6 +49,7 @@ export class StreamError extends Error {
    * 재시도해야 하고, `CHAT_STREAM_NOT_AVAILABLE`·`OPENING_NOT_AVAILABLE` 만 폴백이다.
    */
   get shouldFallBack(): boolean {
+    if (this.isFinalRefusal) return false
     return (
       this.status === 404 ||
       this.code === 'CHAT_STREAM_NOT_AVAILABLE' ||
@@ -46,6 +59,7 @@ export class StreamError extends Error {
 
   /** 잠시 뒤 다시 POST 해 볼 만한 실패인가(iOS shouldRetryStream). */
   get shouldRetryStream(): boolean {
+    if (this.isFinalRefusal) return false
     if (
       this.code === 'GENERATION_IN_PROGRESS' ||
       this.code === 'ASSESSMENT_BACKLOG' ||
@@ -143,8 +157,8 @@ async function open(
   if (response.status !== 200) {
     outerSignal?.removeEventListener('abort', onOuterAbort)
     // 오류 몸통은 스트림이 아니라 JSON 한 덩이로 온다. `detail.error.code` 또는 `detail.code`.
-    const code = await errorCode(response)
-    throw new StreamError(response.status, code)
+    const { code, payload } = await errorDetail(response)
+    throw new StreamError(response.status, code, payload)
   }
   const reader = response.body?.getReader()
   if (!reader) {
@@ -348,20 +362,23 @@ function parseJson(text: string): Record<string, unknown> | null {
   }
 }
 
-/** 오류 몸통의 `detail.error.code` 또는 `detail.code`. 몸통이 없거나 길어도 상태 코드로만 분기한다. */
-async function errorCode(response: Response): Promise<string | null> {
+/**
+ * 오류 몸통의 `detail.error.code` 또는 `detail.code`, 그리고 `detail` 의 나머지(limit·used 등).
+ * 몸통이 없거나 길어도 상태 코드로만 분기한다.
+ */
+async function errorDetail(response: Response): Promise<{ code: string | null; payload: Record<string, unknown> }> {
   try {
     const text = (await response.text()).slice(0, 8192)
     const root = parseJson(text)
     const detail = root?.detail
-    if (!detail || typeof detail !== 'object') return null
+    if (!detail || typeof detail !== 'object' || Array.isArray(detail)) return { code: null, payload: {} }
     const object = detail as Record<string, unknown>
     const error = object.error
     if (error && typeof error === 'object' && typeof (error as Record<string, unknown>).code === 'string') {
-      return (error as Record<string, unknown>).code as string
+      return { code: (error as Record<string, unknown>).code as string, payload: object }
     }
-    return typeof object.code === 'string' ? object.code : null
+    return { code: typeof object.code === 'string' ? object.code : null, payload: object }
   } catch {
-    return null
+    return { code: null, payload: {} }
   }
 }

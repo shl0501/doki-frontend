@@ -96,20 +96,22 @@ export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSh
                 <p className="action-sheet__description">{selectedOption.description}</p>
                 <div className="action-sheet__grid">
                   {visibleActions.map((action) => {
-                    // 해외 무료 접속자는 서버가 가격 0 으로 준다 — 무료로 표시한다.
+                    // 웹은 비공개 구역 밖의 특별행동을 가격 0 으로 준다(해외 무료 접속자도) — 무료로 표시한다.
                     const paid = action.access_tier === 'paid' && action.credit_price !== 0
                     const adult = action.audience_rating === 'ADULT'
+                    // 무료로 바로 열리는 칸에는 자물쇠를 달지 않는다 — 인증·연령 잠금만 자물쇠다.
+                    const lockedForReal = action.locked && !(action.lock_reason === 'purchase_required' && !paid)
                     return (
                       <button key={action.id} type="button" className="action-card" onClick={() => pick(action)}>
                         <span className="action-card__preview">
                           {action.url && <video src={action.url} muted playsInline preload="metadata" />}
                           <span className="action-card__mask" />
-                          {action.locked && <Icon name="lock" size={22} />}
+                          {lockedForReal && <Icon name="lock" size={22} />}
                           <span className="action-card__badges">
                             {adult && <span className="action-card__adult">19+</span>}
                             <span className={`action-card__price${paid ? ' is-paid' : ''}`}>
                               {paid && <Icon name="diamond" size={9} filled bold />}
-                              {paid ? (action.credit_price ?? '—') : '무료'}
+                              {paid ? (action.credit_price ?? '—') : t('무료')}
                             </span>
                           </span>
                         </span>

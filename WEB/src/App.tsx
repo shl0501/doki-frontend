@@ -18,6 +18,7 @@ import { useTermsStore } from './stores/termsStore'
 import { useMetaPixelPageView } from './hooks/useMetaPixelPageView'
 import ShortsGridPage from './pages/shorts/ShortsGridPage'
 import ShortsPlayerPage from './pages/shorts/ShortsPlayerPage'
+import { appOnlyPreregisterPath } from './domain/appOnlyFeature'
 
 /*
  * 라우트는 lazy chunk 로 나눈다. 통화 계층은 WebRTC·미디어 캐시까지 끌고 오므로
@@ -43,7 +44,7 @@ const ProfilePage = lazy(() => import('./pages/profile/ProfilePage'))
 const MyPage = lazy(() => import('./pages/my/MyPage'))
 const SettingsDetailPage = lazy(() => import('./pages/my/SettingsDetailPage'))
 const PlansPage = lazy(() => import('./pages/my/PlansPage'))
-const MorningCallPage = lazy(() => import('./pages/my/MorningCallPage'))
+// 모닝콜은 앱 전용이다(2026-10-07) — 웹의 설정 화면(pages/my/MorningCallPage)은 열지 않고 사전신청으로 보낸다.
 const PaymentHistoryPage = lazy(() => import('./pages/payment/PaymentHistoryPage'))
 const PaymentReturnPage = lazy(() => import('./pages/payment/PaymentReturnPage'))
 const BillingReturnPage = lazy(() => import('./pages/payment/BillingReturnPage'))
@@ -261,7 +262,7 @@ export default function App() {
                 path="/my/plans"
                 element={SUBSCRIPTIONS_ENABLED ? <PlansPage /> : <Navigate to="/my" replace />}
               />
-              <Route path="/my/morning-call" element={<MorningCallPage />} />
+              <Route path="/my/morning-call" element={<Navigate to={appOnlyPreregisterPath('morning_call')} replace />} />
               <Route
                 path="/my/payments"
                 element={<PaymentHistoryRoute />}

@@ -2,6 +2,8 @@ import { API_BASE_URL } from '../config/env'
 import { DEFAULT_TIMEOUT_MS } from '../config/constants'
 import { guestSession } from './guestSession'
 import { tokenStore } from './tokenStore'
+import { getLocale, translate } from '../i18n/locale'
+import { serverErrorMessage } from '../domain/serverErrorMessage'
 
 /**
  * HTTP 파사드. 인증·타임아웃·에러 매핑·401 재시도를 여기 한 곳에 가둔다.
@@ -9,7 +11,7 @@ import { tokenStore } from './tokenStore'
  * iOS 는 같은 로직이 Services 파일 12개에 흩어져 있어서(ConversationAPI 만 401 재시도를
  * 갖고 나머지는 없다) 동작이 파일마다 조금씩 다르다. 웹은 하나로 모아 그 차이를 없앤다.
  *
- * 한국어 폴백 문구는 `ConversationAPI.serverMessage` / `networkMessage` 를 그대로 옮겼다.
+ * 한국어 폴백 문구는 `ConversationAPI.serverMessage` / `networkMessage` 를 그대로 옮겼고, 화면 언어로 번역해 던진다.
  */
 
 export type AuthMode = 'none' | 'optional' | 'required'
@@ -56,20 +58,9 @@ export function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError'
 }
 
-/** ConversationAPI.serverMessage — 상태코드별 한국어 폴백. */
-function fallbackMessage(status: number): string {
-  switch (status) {
-    case 401:
-      return '로그인이 필요합니다.'
-    case 404:
-      return '캐릭터를 찾을 수 없습니다.'
-    case 422:
-      return '메시지 형식이 올바르지 않습니다.'
-    case 502:
-      return '캐릭터 응답 생성에 실패했습니다. 잠시 후 다시 시도해 주세요.'
-    default:
-      return '메시지 전송에 실패했습니다.'
-  }
+/** 지금 화면 언어로 번역한다. 훅 밖(API 계층)이라 저장된 언어를 직접 읽는다. */
+function localized(key: string): string {
+  return translate(getLocale(), key)
 }
 
 /**
@@ -91,8 +82,8 @@ function extractDetail(payload: unknown): string | null {
 
 /** ConversationAPI.networkMessage — 연결 자체가 안 됐을 때. */
 function networkMessage(error: unknown): string {
-  if (isAbortError(error)) return '서버 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.'
-  return '서버에 연결할 수 없습니다. 백엔드가 실행 중인지 확인해 주세요.'
+  if (isAbortError(error)) return localized('서버 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.')
+  return localized('서버에 연결할 수 없습니다. 백엔드가 실행 중인지 확인해 주세요.')
 }
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
@@ -174,7 +165,8 @@ function parseError(text: string, status: number): ApiError {
   } catch {
     detail = null
   }
-  return new ApiError(detail ?? fallbackMessage(status), status, code, payload)
+  // 서버 문장은 한국어다 — 다른 언어 화면에서는 코드로 번역 문구를 고른다(domain/serverErrorMessage).
+  return new ApiError(serverErrorMessage(getLocale(), status, code, detail, localized), status, code, payload)
 }
 
 /**
@@ -236,7 +228,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   try {
     return JSON.parse(result.body) as T
   } catch {
-    throw new ApiError('서버 응답을 처리할 수 없습니다.', result.status)
+    throw new ApiError(localized('서버 응답을 처리할 수 없습니다.'), result.status)
   }
 }
 

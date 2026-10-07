@@ -46,11 +46,11 @@ function StorylineDialog(props: CallStorylineSheetProps & { stage: CallStage }) 
     if (props.introPages?.length) lines = [...props.introPages].sort((a, b) => a.page - b.page).map(p => [p.title, p.body].filter(Boolean).join('\n'))
     else if (props.serverStory?.trim()) lines = props.serverStory.split('\n\n').filter(Boolean)
     else {
-      const story = callStoryline(stage.index, characterName)
+      const story = callStoryline(stage.index, characterName, t)
       lines = [story.logline, ...story.beats]
     }
     return lines.map((text, no) => ({ no, type: 'MONOLOGUE', text }))
-  }, [props.introPanels, props.introPages, props.serverStory, stage.index, characterName])
+  }, [props.introPanels, props.introPages, props.serverStory, stage.index, characterName, t])
   const presentation = panels.find(p => p.presentation)?.presentation
   const prologue = useMemo(() => (presentation?.prologue_panel_nos ?? []).flatMap(no => panels.filter(p => p.no === no && p.type === 'MONOLOGUE')), [presentation, panels])
   const feed = useMemo(() => panels.filter(p => !prologue.some(intro => intro.no === p.no)), [panels, prologue])

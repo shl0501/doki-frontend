@@ -21,7 +21,7 @@ export function compareByRecency(a: Date | null, b: Date | null): number {
  * 대화 목록의 시각 표기 (iOS `ConversationRow.displayTime`).
  * 오늘이면 "오후 3:04", 아니면 "3월 8일".
  */
-export function conversationTimeLabel(raw: string | null | undefined): string {
+export function conversationTimeLabel(raw: string | null | undefined, locale = 'ko-KR'): string {
   const date = parseDate(raw)
   if (!date) return ''
 
@@ -31,6 +31,12 @@ export function conversationTimeLabel(raw: string | null | undefined): string {
     date.getMonth() === now.getMonth() &&
     date.getDate() === now.getDate()
 
+  // 한국어가 아닌 화면은 그 언어의 시각·날짜 표기를 쓴다("3:04 PM", "Mar 8").
+  if (locale !== 'ko-KR') {
+    return isToday
+      ? new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(date)
+      : new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(date)
+  }
   if (isToday) {
     const hours = date.getHours()
     const period = hours < 12 ? '오전' : '오후'

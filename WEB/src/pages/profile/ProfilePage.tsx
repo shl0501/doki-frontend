@@ -17,7 +17,6 @@ import { galleryApi } from '../../api/galleryApi'
 import { moderationApi } from '../../api/moderationApi'
 import { openVideoCall } from '../../call/openVideoCall'
 import type { CallStageOption, CharacterProfileDetail, GalleryPost } from '../../api/types'
-import { CHAT_LOCKED_TOAST } from '../../config/constants'
 import { relationshipStageLabels } from '../../domain/callStageCatalog'
 import { compareByRecency, parseDate } from '../../domain/dates'
 import { galleryThumbnail, hasViewableMedia, isGirlfriendOnly } from '../../domain/galleryPost'
@@ -27,13 +26,13 @@ import { PaidContentSheet } from '../../components/PaidContentSheet'
 import { PaidLockOverlay } from '../../components/PaidLockOverlay'
 import { paidOfferOf } from '../../domain/paidContent'
 import { classifyProfileFailure, type ProfileFailure } from '../../domain/profileAccess'
+import { appOnlyPreregisterPath } from '../../domain/appOnlyFeature'
 import { parseCharacterId } from '../../domain/routeParams'
 import { useAdultLock } from '../../hooks/useAdultLock'
 import { useDragScroll } from '../../hooks/useDragScroll'
 import { useSafeBack } from '../../hooks/useSafeBack'
 import { useGirlfriendStage, usePrice } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
-import { showToast } from '../../stores/toastStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import { useFreeAccess } from '../../stores/pricingStore'
 import './ProfilePage.css'
@@ -248,11 +247,6 @@ export default function ProfilePage() {
     [isFollowing, numericId],
   )
 
-  const openChat = useCallback(() => {
-    if (isGirlfriend) navigate(`/chat/${characterId}`)
-    else showToast(t(CHAT_LOCKED_TOAST), 'lock')
-  }, [isGirlfriend, navigate, characterId, t])
-
   const { isAdultLocked, requestAdultVerification } = useAdultLock()
 
   /** 뷰어에 들어가는 목록 — 잠긴 게시물은 뺀다. 옆으로 넘겨서 닿는 길까지 막는다. */
@@ -263,11 +257,19 @@ export default function ProfilePage() {
 
   /** 구매 시트를 띄운 글. 아직 안 산 "너에게만" 글을 누르면 여기로 온다. */
   const [purchasePost, setPurchasePost] = useState<GalleryPost | null>(null)
-  /** 여자친구가 되기 전에 누른 "너에게만" 글 — 여는 조건과 관계 올리는 길을 안내한다. */
+  /** 여자친구가 되기 전에 누른, 살 수도 없는 "너에게만" 글 — 여는 조건과 관계 올리는 길을 안내한다. */
   const [gatePost, setGatePost] = useState<GalleryPost | null>(null)
 
-  /** 여자친구 전이라 아직 못 여는 "너에게만" 글인가. 탭에는 흐린 미리보기로 보인다. */
-  const isGirlfriendGated = (post: GalleryPost) => !isGirlfriend && isGirlfriendOnly(post)
+  /**
+   * 여자친구 전이라 아직 못 여는 "너에게만" 글인가. 탭에는 흐린 미리보기로 보인다.
+   *
+   * 웹(2026-10-07)은 유료 "너에게만" 글을 여자친구가 아니어도 **사면 열리게** 한다 — 서버가 단계 없이
+   * 상품을 준다. 그래서 상품이 붙은 글(구매 시트로 간다)과 이미 원본을 받은 글(산 글)은 여기서 뺀다.
+   * 남는 것은 상품도 원본도 없는 글(무료 "너에게만" 글)뿐이다.
+   */
+  const isGirlfriendGated = (post: GalleryPost) =>
+    !isGirlfriend && isGirlfriendOnly(post) && !paidOfferOf(post) && !hasViewableMedia(post)
+  const gatedCount = lockedTiles.filter((tile) => isGirlfriendGated(tile.post)).length
 
   const openTile = (tile: Tile) => {
     // 인증 전의 성인 게시물은 뷰어 대신 성인인증으로 — 원본 열람은 서버도 막는다.
@@ -275,12 +277,12 @@ export default function ProfilePage() {
       requestAdultVerification()
       return
     }
-    // 여자친구 전 — 사는 것보다 관계가 먼저다. 구매 시트 대신 여는 조건을 알려 준다.
+    // 여자친구 전이고 살 수도 없는 글 — 여는 조건(관계)을 알려 준다.
     if (isGirlfriendGated(tile.post)) {
       setGatePost(tile.post)
       return
     }
-    // 아직 안 산 유료 글 — 예전에는 눌러도 아무 일이 없었다. 무엇을 얼마에 사는지 보여 준다.
+    // 아직 안 산 유료 글 — 여자친구 전이어도(웹) 무엇을 얼마에 사는지 보여 준다.
     if (paidOfferOf(tile.post)) {
       setPurchasePost(tile.post)
       return
@@ -404,13 +406,14 @@ export default function ProfilePage() {
                 <Icon name="auto_awesome" size={15} filled />
                 <span>{t('프로필 소개')}</span>
               </button>
+              {/* 텍스트 채팅은 앱 전용이다(웹은 서버도 403 TEXT_CHAT_DISABLED) — 누르면 앱 사전신청으로 간다. */}
               <button
                 type="button"
-                className={`profile__chat${isGirlfriend ? '' : ' is-locked'}`}
-                aria-label={t('채팅하기')}
-                onClick={openChat}
+                className="profile__chat"
+                aria-label={t('앱에서 채팅하기')}
+                onClick={() => navigate(appOnlyPreregisterPath('chat'))}
               >
-                <Icon name={isGirlfriend ? 'chat_bubble' : 'lock'} size={14} filled />
+                <Icon name="chat_bubble" size={14} filled />
                 <span>{t('채팅')}</span>
               </button>
             </div>
@@ -481,8 +484,9 @@ export default function ProfilePage() {
           </div>
 
           <div className="profile__feed-body">
-            {tab === 'girlfriendOnly' && !isGirlfriend && lockedTiles.length > 0 && (
+            {tab === 'girlfriendOnly' && gatedCount > 0 && (
               // 여자친구 전에도 무엇이 기다리는지는 보인다 — 아래 격자는 흐린 미리보기다.
+              // 살 수 있는 글은 칸의 가격 칩이 말해 준다. 이 줄은 관계로만 열리는 글의 수만 센다.
               <div className="profile__gf-banner">
                 <span className="profile__gf-banner-icon">
                   <Icon name="lock" size={15} filled bold />
@@ -492,7 +496,7 @@ export default function ProfilePage() {
                     {locale === 'ko-KR' ? '여자친구 전용 게시물이에요' : locale === 'ja-JP' ? '恋人限定の投稿です' : locale === 'hi-IN' ? 'ये सिर्फ़ गर्लफ्रेंड के लिए पोस्ट हैं' : 'Girlfriend-only posts'}
                   </strong>
                   <small>
-                    {locale === 'ko-KR' ? `여자친구가 되면 ${lockedTiles.length}개를 볼 수 있어요` : locale === 'ja-JP' ? `恋人になると${lockedTiles.length}件見られます` : locale === 'hi-IN' ? `गर्लफ्रेंड बनने पर ${lockedTiles.length} पोस्ट देख सकेंगे` : `Become her girlfriend to see ${lockedTiles.length} posts`}
+                    {locale === 'ko-KR' ? `여자친구가 되면 ${gatedCount}개를 볼 수 있어요` : locale === 'ja-JP' ? `恋人になると${gatedCount}件見られます` : locale === 'hi-IN' ? `गर्लफ्रेंड बनने पर ${gatedCount} पोस्ट देख सकेंगे` : `Become her girlfriend to see ${gatedCount} posts`}
                   </small>
                 </span>
                 {callEnabled && (
@@ -537,7 +541,7 @@ export default function ProfilePage() {
                     key={tile.id}
                     type="button"
                     className={`profile__tile${isGirlfriendGated(tile.post) ? ' is-gf-locked' : ''}`}
-                    aria-label={`${name} · ${t('게시물')} ${index + 1}${isAdultLocked(tile.post.audience_rating) ? ` · ${t('본인인증')}` : ''}${isGirlfriendGated(tile.post) ? ` · ${GIRLFRIEND_ONLY_TITLE}` : ''}`}
+                    aria-label={`${name} · ${t('게시물')} ${index + 1}${isAdultLocked(tile.post.audience_rating) ? ` · ${t('본인인증')}` : ''}${isGirlfriendGated(tile.post) ? ` · ${t(GIRLFRIEND_ONLY_TITLE)}` : ''}`}
                     onClick={() => openTile(tile)}
                   >
                     {/* 영상 게시글은 대표 프레임 한 장만 뽑아 캐시한다 — 재생기를 세우지 않는다(iOS thumbnail). */}
@@ -648,7 +652,6 @@ export default function ProfilePage() {
       <GirlfriendGateSheet
         open={gatePost !== null}
         previewUrl={gatePost?.thumb_urls?.[0] ?? null}
-        price={gatePost ? (paidOfferOf(gatePost)?.price ?? null) : null}
         callEnabled={callEnabled}
         onClose={() => setGatePost(null)}
         onStartCall={() => {

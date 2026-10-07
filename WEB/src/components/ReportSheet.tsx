@@ -80,7 +80,7 @@ export function ReportSheet({ open, target, targetId, snapshot, onClose }: Repor
                 className={`report-sheet__reason${selected ? ' is-selected' : ''}`}
                 onClick={() => setSelectedReason(reason.id)}
               >
-                <span>{reason.title}</span>
+                <span>{t(reason.title)}</span>
                 <Icon
                   name={selected ? 'check_circle' : 'circle'}
                   size={18}

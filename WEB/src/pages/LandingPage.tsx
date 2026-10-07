@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AutoPlayVideo } from '../components/AutoPlayVideo'
 import { DesktopSidebar } from '../components/DesktopSidebar'
 import { MobileNavigationDrawer } from '../components/MobileNavigationDrawer'
@@ -25,6 +25,7 @@ import { AppInstallBar } from '../components/AppInstallBar'
 import { QuickLoginSheet } from '../components/QuickLoginSheet'
 import { PreregisterDialog } from '../components/PreregisterDialog'
 import { preregisterOffer } from '../domain/preregisterOffer'
+import { APP_ONLY_NOTICE, APP_ONLY_PARAM, appOnlyFeatureFrom, type AppOnlyFeature } from '../domain/appOnlyFeature'
 
 /** 누르면 화면을 옮기는 대신 앱 사전신청 창을 여는 배너. */
 const PREREGISTER_PATH = '#preregister'
@@ -323,7 +324,20 @@ export default function LandingPage() {
       : locale === 'ja-JP'
         ? `今ダウンロードすると ${preregisterBonus.toLocaleString(locale)} クレジットをプレゼント`
         : locale === 'hi-IN' ? `अभी डाउनलोड करें और ${preregisterBonus.toLocaleString(locale)} क्रेडिट पाएँ` : `Download now and get ${preregisterBonus.toLocaleString(locale)} credits`
-  const [showPreregister, setShowPreregister] = useState(false)
+  // 앱 전용 기능(채팅·모닝콜) 진입점에서 왔으면(`?preregister=chat`) 사전신청 창을 바로 열고
+  // 왜 왔는지 안내를 얹는다. 홈은 그 진입점에서 새로 올라오므로 첫 렌더에 한 번 읽으면 된다.
+  const [appOnlyFeature, setAppOnlyFeature] = useState<AppOnlyFeature | null>(() =>
+    appOnlyFeatureFrom(window.location.search),
+  )
+  const [showPreregister, setShowPreregister] = useState(appOnlyFeature !== null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  // 쿼리는 한 번 읽고 지운다 — 새로고침·뒤로가기로 창이 다시 뜨지 않게.
+  useEffect(() => {
+    if (!searchParams.has(APP_ONLY_PARAM)) return
+    const next = new URLSearchParams(searchParams)
+    next.delete(APP_ONLY_PARAM)
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
   const [showQuickLogin, setShowQuickLogin] = useState(false)
   // 원격 설정이 늦게 도착해 배너 수가 줄면 저장된 위치가 범위를 벗어날 수 있다.
   const bannerPosition = Math.min(storedBannerPosition, bannerCount + 1)
@@ -793,7 +807,7 @@ export default function LandingPage() {
               <li className="lp-step">
                 <b>STAGE 3</b>
                 <h3>{t(STAGE_NAMES[2])}</h3>
-                <p>{t('텍스트 채팅과 모닝콜이 열립니다. 아침마다 먼저 전화가 옵니다.')}</p>
+                <p>{t('여자친구가 되면 앱에서 텍스트 채팅과 모닝콜을 쓸 수 있어요. 아침마다 먼저 전화가 옵니다.')}</p>
               </li>
             </ol>
           </div>
@@ -822,7 +836,7 @@ export default function LandingPage() {
             <div className="lp-support">
               <span className="lp-support__tag">{t('함께합니다')}</span>
               <div>
-                <b>과학기술정보통신부 · AI·SW마에스트로</b>
+                <b>{t('과학기술정보통신부 · AI·SW마에스트로')}</b>
                 <small>
                   {t('본 서비스는 과학기술정보통신부 AI·SW마에스트로 과정에서 진행 중인 프로젝트입니다.')}
                 </small>
@@ -853,9 +867,13 @@ export default function LandingPage() {
       />
       <PreregisterDialog
         open={showPreregister}
-        onClose={() => setShowPreregister(false)}
+        onClose={() => {
+          setShowPreregister(false)
+          setAppOnlyFeature(null)
+        }}
         onCheckout={checkoutOffer}
         onShowDocument={setPresentedDocument}
+        notice={appOnlyFeature !== null ? t(APP_ONLY_NOTICE) : null}
       />
       <TermsDocumentSheet document={presentedDocument} onClose={() => setPresentedDocument(null)} />
 
