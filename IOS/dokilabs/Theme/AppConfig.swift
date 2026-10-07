@@ -1,25 +1,14 @@
 import Foundation
 
 enum AppConfig {
-    /// 인앱 결제가 붙었는가.
-    ///
-    /// 지금은 `false` — 플랜·크레딧 충전·모닝콜 요금은 화면만 있고 StoreKit 구매가 없다.
-    /// 값이 붙은 버튼이 실제로 결제되지 않으면 App Review 에서 2.1(동작하지 않는 기능)과
-    /// 3.1.1(IAP 외 디지털 상품 판매)로 걸린다. StoreKit 구매를 붙이는 날 `true` 로 바꾸면
-    /// 가격 표시와 진입점이 한꺼번에 돌아온다.
-    ///
-    /// 크레딧 충전은 StoreKit 2 가 붙어 `creditPurchaseEnabled` 로 따로 연다. 이 값은
-    /// **아직 IAP 가 없는** 플랜(구독)·모닝콜 월 요금·무료 크레딧 받기를 가린다.
+    /// 아직 제공하지 않는 구독·모닝콜 요금 진입점을 숨긴다.
     static let paymentsEnabled = false
 
-    /// 이 빌드에 StoreKit 크레딧 충전이 들어 있는가.
-    static let creditPurchaseBuildEnabled = true
+    /// 상품 등록 및 실제 구매·크레딧 지급 검증을 마친 제출 빌드에서만 켠다.
+    /// 현재 App Store Connect 상품 등록이 미완료라 원격 설정만으로 구매를 열 수 없다.
+    static let creditPurchaseBuildEnabled = false
 
-    /// 크레딧 충전(소모성 IAP)을 지금 열어도 되는가.
-    ///
-    /// 빌드에 들어 있고 **서버 원격 스위치 `payment.iap_enabled` 가 켜졌을 때만** 연다.
-    /// 심사 재제출 없이 켜고 끄려고 원격 값과 AND 로 묶었다. 서버 값을 못 받았으면
-    /// 마지막 캐시 → 꺼짐 순으로 떨어진다(fail closed).
+    /// 검증된 구매 빌드에서도 운영 설정을 확인한다. 실패하거나 미설정이면 닫는다.
     static var creditPurchaseEnabled: Bool {
         creditPurchaseBuildEnabled && RemoteConfig.bool("payment.iap_enabled", fallback: false)
     }

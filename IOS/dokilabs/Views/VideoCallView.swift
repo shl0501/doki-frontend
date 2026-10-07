@@ -1576,18 +1576,19 @@ struct VideoCallView: View {
     }
 
     private func handleActionTap(_ action: CallAction) {
+        guard action.isAvailableInApp else {
+            showActions = false
+            actionAccessMessage = LocaleStore.text("이 콘텐츠는 앱에서 이용할 수 없어요.")
+            return
+        }
         if action.locked != true, action.videoURL != nil {
             playActionAfterClosingSheet(action)
             return
         }
         showActions = false
         switch action.lockReason {
-        case "identity_verification_required":
-            actionAccessMessage = TokenStore.isGuest
-                ? "성인 특별행동은 로그인하고 본인인증한 뒤 이용할 수 있어요."
-                : "성인 특별행동을 보려면 웹의 MY > 본인인증에서 연령을 확인해 주세요."
-        case "adult_required":
-            actionAccessMessage = "미성년 회원은 성인 특별행동을 이용할 수 없습니다."
+        case "identity_verification_required", "adult_required", "platform_restricted":
+            actionAccessMessage = LocaleStore.text("이 콘텐츠는 앱에서 이용할 수 없어요.")
         case "purchase_required":
             pendingActionPurchase = action
         default:
@@ -1616,12 +1617,10 @@ struct VideoCallView: View {
             } catch let error as CallActionAPIError {
                 pendingActionPurchase = nil
                 switch error.code {
-                case "IDENTITY_VERIFICATION_REQUIRED":
-                    actionAccessMessage = "성인 특별행동을 보려면 먼저 본인인증이 필요해요."
-                case "ADULT_REQUIRED":
-                    actionAccessMessage = "미성년 회원은 성인 특별행동을 이용할 수 없습니다."
+                case "IDENTITY_VERIFICATION_REQUIRED", "ADULT_REQUIRED", "PLATFORM_RESTRICTED":
+                    actionAccessMessage = LocaleStore.text("이 콘텐츠는 앱에서 이용할 수 없어요.")
                 case "INSUFFICIENT_CREDIT":
-                    actionAccessMessage = "크레딧이 부족해요. MY에서 충전한 뒤 다시 시도해 주세요."
+                    actionAccessMessage = LocaleStore.text("크레딧이 부족해요.")
                 default:
                     actionAccessMessage = error.localizedDescription
                 }
@@ -3868,7 +3867,7 @@ private struct GirlfriendRevealView: View {
         ("video", "언제든 통화", "더 편하게, 더 가까이"),
         ("sparkles", "특별한 순간", "통화 속 새로운 모습"),
         ("sun.max", "아침 인사", "모닝콜로 시작하는 하루"),
-        ("play.rectangle", "둘만의 영상", "우리 사이에만 열린 장면")
+        ("play.rectangle", "새로운 장면", "대화 단계에 따라 달라지는 모습")
     ]
     var body: some View {
         GeometryReader { geometry in

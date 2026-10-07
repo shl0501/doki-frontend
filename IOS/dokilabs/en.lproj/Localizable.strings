@@ -280,9 +280,7 @@
 
 "모닝콜로 시작하는 하루" = "Start the day with a wake-up call";
 
-"둘만의 영상" = "Just for us";
 
-"우리 사이에만 열린 장면" = "Moments only we share";
 
 /* Story reader controls */
 "건너뛰고 통화하기" = "Skip and call";
@@ -290,8 +288,6 @@
 "아직 잠긴 이야기예요" = "Story locked";
 "이전 이야기를 먼저 완료해 주세요" = "Complete the previous story first";
 "본인인증을 완료해 주세요" = "Verify your identity";
-"크레딧 결제와 성인 콘텐츠 이용에 필요해요" = "Required for credit purchases and adult content";
-"본인인증 완료 · 성인 확인됨" = "Identity verified · Adult confirmed";
 "본인인증 완료" = "Identity verified";
 "본인인증" = "Identity verification";
 "상태를 확인하지 못했어요 · 다시 시도" = "Couldn't check status · Try again";
@@ -439,3 +435,8 @@
 "응답을 완료하지 못했어요. 같은 대화의 상태를 다시 확인해 주세요." = "Couldn't finish the response. Check this conversation's status again.";
 "응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요." = "Couldn't get a response. Check your connection and try again.";
 "대화 상태 확인" = "Check conversation status";
+
+// iOS 콘텐츠 제공 범위
+"이 콘텐츠는 앱에서 이용할 수 없어요." = "This content is not available in the app.";
+"새로운 장면" = "New scenes";
+"대화 단계에 따라 달라지는 모습" = "See different sides as your conversations progress";

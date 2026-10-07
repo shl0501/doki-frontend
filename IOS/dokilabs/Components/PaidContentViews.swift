@@ -260,8 +260,8 @@ struct PaidContentSheet: View {
                     Text("\(price) 크레딧으로 구매")
                 }
             }
-            .disabled(buying || balance == nil || failure == .minor)
-            .opacity(buying || balance == nil || failure == .minor ? 0.55 : 1)
+            .disabled(buying || balance == nil || (failure == .minor || failure == .verify))
+            .opacity(buying || balance == nil || (failure == .minor || failure == .verify) ? 0.55 : 1)
         }
     }
 
@@ -287,13 +287,13 @@ struct PaidContentSheet: View {
             return AppConfig.paymentsEnabled
                 ? "크레딧이 부족해요. 충전한 뒤 다시 구매해 주세요."
                 : "크레딧이 부족해요."
-        case .minor:
-            return "미성년 회원은 이 콘텐츠를 구매할 수 없어요."
+        case .minor, .verify:
+            return "이 콘텐츠는 앱에서 이용할 수 없어요."
         case .priceChanged:
             return "가격이 바뀌었어요. 닫고 다시 열어 주세요."
         case .login:
             return "로그인이 필요해요."
-        case .verify, .other:
+        case .other:
             return "구매하지 못했어요. 잠시 후 다시 시도해 주세요."
         }
     }
@@ -314,10 +314,6 @@ struct PaidContentSheet: View {
             onClose()
         } catch let error as PaidPurchaseError {
             switch error.failure {
-            case .verify:
-                // 기존 본인인증 길 — 앱 안에서는 못 하므로 웹 인증 화면으로 넘긴다.
-                onClose()
-                await UIApplication.shared.open(IdentityAPI.verificationPageURL)
             case .insufficient(let available):
                 if let available { balance = available }
                 failure = error.failure

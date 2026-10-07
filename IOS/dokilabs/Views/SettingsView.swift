@@ -2,7 +2,6 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AuthManager.self) private var authManager
-    @Environment(\.scenePhase) private var scenePhase
 
     var onExplore: () -> Void = {}
     let onViewAllFollowing: () -> Void
@@ -18,10 +17,6 @@ struct SettingsView: View {
     /// 서버 잔액. 목데이터를 쓰면 실제와 달라 결제·통화 비용 판단이 틀어진다.
     @State private var creditBalance: Int?
     @State private var me: MemberMe?
-    /// 서버 응답이 없어도 본인인증 진입점은 MY 화면에 남겨 둔다.
-    /// 확인 전에는 인증을 요구하거나 완료됐다고 단정하지 않는다.
-    @State private var identity: IdentityAPI.Status?
-    @State private var identityLoadFailed = false
     @State private var showRecharge = false
     /// 크레딧 충전(StoreKit). 상품·결제 상태는 저장소가 들고 있다.
     @State private var purchases = CreditPurchaseStore.shared
@@ -51,16 +46,6 @@ struct SettingsView: View {
         async let gallery = try? LikesAPI.gallery()
         likedShorts = (await shorts) ?? []
         likedGallery = (await gallery) ?? []
-    }
-
-    private func loadIdentity() async {
-        do {
-            identity = try await IdentityAPI.me()
-            identityLoadFailed = false
-        } catch {
-            identityLoadFailed = true
-            AppTrace.record(error, context: "본인인증 상태")
-        }
     }
 
     private func loadMe() async {
@@ -153,7 +138,6 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 headerSection
-                identitySection
                 if AppConfig.paymentsEnabled {
                     membershipBanner
                 }
@@ -178,11 +162,6 @@ struct SettingsView: View {
         }
         .background(AppTheme.background)
         .task { await loadMe() }
-        .task { await loadIdentity() }
-        // 웹에서 본인인증을 마치고 돌아오면 바로 "완료"로 바뀌어야 한다.
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await loadIdentity() } }
-        }
         .task { await loadInterested() }
         .task { await loadLikes() }
         .sheet(isPresented: $showSupport) {
@@ -259,84 +238,6 @@ struct SettingsView: View {
     }
 
     // MARK: - 멤버십 배너
-
-    // MARK: - 본인인증
-
-    /// 결제와 성인 콘텐츠의 관문이라 MY 맨 위에 둔다. 인증창은 웹에만 있어서 브라우저로 보낸다.
-    @ViewBuilder
-    private var identitySection: some View {
-        if let identity {
-            if identity.verified {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.shield.fill")
-                        .font(.system(size: 14, weight: .bold))
-                    Text(identity.isAdult ? "본인인증 완료 · 성인 확인됨" : "본인인증 완료")
-                        .font(.app(12, weight: .semibold))
-                }
-                .foregroundStyle(AppTheme.secondaryText)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 14))
-                .overlay { RoundedRectangle(cornerRadius: 14).stroke(AppTheme.border, lineWidth: 1) }
-            } else {
-                Button {
-                    UIApplication.shared.open(IdentityAPI.verificationPageURL)
-                } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: "checkmark.shield.fill")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(AppTheme.background)
-                            .frame(width: 44, height: 44)
-                            .background(AppTheme.background.opacity(0.2), in: Circle())
-
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("본인인증을 완료해 주세요")
-                                .font(.app(15, weight: .bold))
-                            Text("크레딧 결제와 성인 콘텐츠 이용에 필요해요")
-                                .font(.app(12))
-                                .opacity(0.8)
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(AppTheme.background)
-
-                        Spacer()
-
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(AppTheme.background.opacity(0.9))
-                    }
-                    .padding(16)
-                    .background(AppTheme.primaryText, in: RoundedRectangle(cornerRadius: 18))
-                }
-                .buttonStyle(.plain)
-            }
-        } else {
-            Button {
-                Task { await loadIdentity() }
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "checkmark.shield")
-                        .font(.system(size: 20, weight: .semibold))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("본인인증")
-                            .font(.app(15, weight: .bold))
-                        Text(identityLoadFailed ? "상태를 확인하지 못했어요 · 다시 시도" : "상태 확인 중…")
-                            .font(.app(12))
-                    }
-                    Spacer()
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 14, weight: .semibold))
-                }
-                .foregroundStyle(AppTheme.primaryText)
-                .padding(16)
-                .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 18))
-                .overlay { RoundedRectangle(cornerRadius: 18).stroke(AppTheme.border, lineWidth: 1) }
-            }
-            .buttonStyle(.plain)
-            .disabled(!identityLoadFailed)
-        }
-    }
 
     private var membershipBanner: some View {
         Button(action: onOpenPlans) {

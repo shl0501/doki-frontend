@@ -56,8 +56,8 @@ final class RemoteConfigDrivenTests: XCTestCase {
     }
 
     func testBuiltInCategoriesMatchTodaysTabs() {
-        XCTAssertEqual(CallActionCategory.builtIn.map(\.id), ["aegyo", "touch", "allure", "private"])
-        XCTAssertEqual(CallActionCategory.builtIn.map { $0.titles["ko"] }, ["애교", "장난", "포즈", "스페셜"])
+        XCTAssertEqual(CallActionCategory.builtIn.map(\.id), ["aegyo", "touch", "allure"])
+        XCTAssertEqual(CallActionCategory.builtIn.map { $0.titles["ko"] }, ["애교", "장난", "포즈"])
     }
 
     // MARK: - 유료 콘텐츠

@@ -29,7 +29,7 @@ final class MobileQAImprovementsTests: XCTestCase {
     }
 
     func testSuccessBenefitsAndActionAreTranslatedForAllSupportedLanguages() {
-        let keys = ["언제든 통화", "더 편하게, 더 가까이", "특별한 순간", "통화 속 새로운 모습", "아침 인사", "모닝콜로 시작하는 하루", "둘만의 영상", "우리 사이에만 열린 장면", "우리 이야기 시작하기"]
+        let keys = ["언제든 통화", "더 편하게, 더 가까이", "특별한 순간", "통화 속 새로운 모습", "아침 인사", "모닝콜로 시작하는 하루", "새로운 장면", "대화 단계에 따라 달라지는 모습", "우리 이야기 시작하기"]
         for locale in LocaleStore.supported.filter({ $0 != "ko-KR" }) {
             for key in keys {
                 let text = LocaleStore.text(key, locale: locale)

@@ -68,6 +68,11 @@ final class CreditPurchaseStore {
     // MARK: - 상품
 
     func loadProducts() async {
+        guard AppConfig.creditPurchaseEnabled else {
+            items = []
+            loadFailed = false
+            return
+        }
         guard !isLoading, purchasingProductID == nil else { return }
         loadFailed = false
         isLoading = true
@@ -100,6 +105,7 @@ final class CreditPurchaseStore {
     // MARK: - 구매
 
     func purchase(_ item: Item) async -> Outcome {
+        guard AppConfig.creditPurchaseEnabled else { return .failed }
         guard purchasingProductID == nil else { return .failed }
         purchasingProductID = item.product.id
         defer { purchasingProductID = nil }

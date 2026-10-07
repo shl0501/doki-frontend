@@ -99,7 +99,11 @@ private struct AppRootView: View {
     var body: some View {
         Group {
             #if DEBUG
-            if debugScreen == "call-confession-success" {
+            if debugScreen == "content-review" {
+                // 공개 탐색 레이아웃 검수용. 인증·연령 상태를 변경하지 않는다.
+                ContentView()
+                    .task { await RemoteConfig.refresh() }
+            } else if debugScreen == "call-confession-success" {
                 DebugCallConfessionSuccessScreen()
             } else if debugScreen == "call-stage-success" {
                 DebugCallStageSuccessScreen()

@@ -22,7 +22,27 @@ struct CallAction: Decodable, Identifiable, Equatable {
 
     var videoURL: URL? { url.flatMap { URL(string: $0) } }
     var isPaid: Bool { accessTier?.lowercased() == "paid" }
-    var isAdult: Bool { audienceRating?.uppercased() == "ADULT" }
+    var isAdult: Bool {
+        audienceRating?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "ADULT"
+    }
+
+    /// 서버 차단에 더해 iOS에서도 성인·웹 전용 행동을 제외한다.
+    /// 등급이 없는 이전 응답은 허용하되 알 수 없는 명시적 등급은 닫는다.
+    var isAvailableInApp: Bool {
+        if let audienceRating {
+            guard audienceRating.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "ALL" else {
+                return false
+            }
+        }
+        let webOnlyCategories: Set<String> = ["private", "mature"]
+        for category in [serverActionCategory, serverCategory].compactMap({ $0 }) {
+            if webOnlyCategories.contains(category.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
+                return false
+            }
+        }
+        return !["identity_verification_required", "adult_required", "platform_restricted"]
+            .contains(lockReason?.lowercased() ?? "")
+    }
 
     private var resolvedClipKey: String {
         if let clipKey, !clipKey.isEmpty { return clipKey.lowercased() }
@@ -70,13 +90,8 @@ struct CallAction: Decodable, Identifiable, Equatable {
 
 /// 특별 행동 선택창의 탭 하나.
 ///
-/// 탭 목록·순서·이름·설명은 **서버 app_config(`action.categories`)가 준다** — 탭을 더하거나
-/// 이름을 고치는 일이 앱 심사를 기다리지 않게 하려고. 키가 없거나 깨졌으면 아래 `builtIn`
-/// (서버 설정 전의 네 탭)으로 돈다.
-///
-/// 분류값(`id`)과 화면 낱말(`title`)은 따로 간다 — 서버·웹·DB 는 `allure`·`private` 로
-/// 주고받고, 바뀌는 것은 보여 주는 낱말뿐이다. (2026-09-29: '섹시'·'프라이빗'·'터치' 를
-/// 중립적인 말로 바꿨다. App Store 1.1.4 재리젝의 원인은 영상이 아니라 탭의 낱말이었다.)
+/// 앱에서 제공하는 세 분류의 이름·설명·순서는 서버 설정을 따른다.
+/// 성인·웹 전용 분류는 원격 설정이나 캐시에도 불구하고 iOS에 표시하지 않는다.
 struct CallActionCategory: Decodable, Identifiable, Hashable {
     let id: String
     /// 언어 코드(ko·en·ja·hi) -> 문구.
@@ -123,11 +138,16 @@ struct CallActionCategory: Decodable, Identifiable, Hashable {
         return nil
     }
 
-    /// 화면에 보여 줄 탭, 순서대로. 서버 목록이 우선이다.
+    /// 현재 앱에서 제공하는 분류만 원격 설정에 반영한다.
     static var all: [CallActionCategory] {
         guard let remote = RemoteConfig.json("action.categories", as: [Failable].self) else { return builtIn }
+        return appCategories(from: remote.compactMap(\.value))
+    }
+
+    static func appCategories(from candidates: [CallActionCategory]) -> [CallActionCategory] {
+        let supported: Set<String> = ["aegyo", "touch", "allure"]
         var seen = Set<String>()
-        let list = remote.compactMap(\.value).filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
+        let list = candidates.filter { supported.contains($0.id) && seen.insert($0.id).inserted }
         return list.isEmpty ? builtIn : list
     }
 
@@ -139,7 +159,7 @@ struct CallActionCategory: Decodable, Identifiable, Hashable {
         }
     }
 
-    /// 서버 설정 전의 네 탭. `action.categories` 가 없을 때만 쓴다.
+    /// 앱의 기본 세 탭. 유효한 원격 설정이 없을 때 사용한다.
     static let builtIn: [CallActionCategory] = [
         CallActionCategory(
             id: "aegyo",
@@ -165,14 +185,6 @@ struct CallActionCategory: Decodable, Identifiable, Hashable {
                 "ja": "カメラを見ながらのポーズです。", "hi": "कैमरे की ओर देखते हुए पोज़।",
             ]
         ),
-        CallActionCategory(
-            id: "private",
-            titles: ["ko": "스페셜", "en": "Special", "ja": "スペシャル", "hi": "स्पेशल"],
-            descriptions: [
-                "ko": "더 많은 행동을 준비하고 있어요.", "en": "More actions are on the way.",
-                "ja": "もっと多くの動きを準備しています。", "hi": "और भी एक्शन जल्द आ रहे हैं।",
-            ]
-        ),
     ]
 
     /// 행동 하나를 탭에 넣는다.
@@ -186,7 +198,7 @@ struct CallActionCategory: Decodable, Identifiable, Hashable {
         clipKey: String,
         in categories: [CallActionCategory] = all
     ) -> CallActionCategory {
-        let list = categories.isEmpty ? builtIn : categories
+        let list = appCategories(from: categories)
         let first = list[0]
         func find(_ id: String) -> CallActionCategory? { list.first { $0.id == id } }
 
@@ -265,24 +277,25 @@ enum CallActionAPI {
     /// 캐릭터의 활성 고유 행동을 순서대로 불러온다. 실패 시 throw(호출부에서 빈 목록 유지).
     /// `stage` 는 이 통화가 도는 단계다. 단계마다 의상·장소가 통째로 다르므로
     /// 화면이 고른 값을 반드시 넘긴다 — 안 넘기면 서버가 회원 단계로 추측한다.
-    static func fetch(characterID: Int, stage: Int?) async throws -> [CallAction] {
+    static func fetch(characterID: Int, stage: Int?, transport: URLSession = .shared) async throws -> [CallAction] {
         var url = AppConfig.apiBaseURL.appending(path: "/api/v1/characters/\(characterID)/special-clips")
         if let stage {
             url = url.appending(queryItems: [URLQueryItem(name: "stage", value: String(stage))])
         }
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
+        request.setValue("ios", forHTTPHeaderField: "X-Client-Platform")
         request.timeoutInterval = 15
         if let token = TokenStore.accessToken {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await transport.data(for: request)
         guard let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
-        return try JSONDecoder().decode(CallActionsResponse.self, from: data).actions
+        return try JSONDecoder().decode(CallActionsResponse.self, from: data).actions.filter(\.isAvailableInApp)
     }
 
     static func purchase(
@@ -290,6 +303,12 @@ enum CallActionAPI {
         action: CallAction,
         idempotencyKey: String = UUID().uuidString
     ) async throws -> CallActionPurchaseResponse {
+        guard action.isAvailableInApp else {
+            throw CallActionAPIError.server(
+                code: "PLATFORM_RESTRICTED",
+                message: LocaleStore.text("이 콘텐츠는 앱에서 이용할 수 없어요.")
+            )
+        }
         guard let assetRef = action.assetRef, let price = action.creditPrice else {
             throw CallActionAPIError.server(code: nil, message: "특별행동 구매 정보를 확인하지 못했습니다.")
         }
@@ -299,6 +318,7 @@ enum CallActionAPI {
         )
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
+        request.setValue("ios", forHTTPHeaderField: "X-Client-Platform")
         request.timeoutInterval = 15
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key")
