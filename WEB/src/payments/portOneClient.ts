@@ -2,6 +2,7 @@ import * as PortOne from '@portone/browser-sdk/v2'
 import type { PaymentCustomer, PaymentOrder, SubscriptionSetup } from '../api/paymentApi'
 import type { IdentityVerificationConfig } from '../api/identityVerificationApi'
 import { toMinorUnits } from '../domain/money'
+import { renderPayPalDirectButtons } from './paypalDirect'
 import {
   PORTONE_PAYMENT_CHANNEL_KEY,
   PORTONE_STORE_ID,
@@ -118,6 +119,19 @@ export async function loadPayPalButtons(
   customer: PaymentCustomer,
   callbacks: PayPalCallbacks,
 ): Promise<void> {
+  if (order.provider === 'paypal' && order.paypal_order_id && order.paypal_client_id) {
+    // 서버가 PayPal 에 직접 만든 주문이다. 승인되면 complete 가 capture 한다.
+    await renderPayPalDirectButtons(
+      `.${PORTONE_UI_CONTAINER_CLASS}`,
+      { clientId: order.paypal_client_id, orderId: order.paypal_order_id, currency: order.currency },
+      {
+        onApprove: () => callbacks.onSuccess(order.payment_id),
+        onCancel: () => callbacks.onFail(new PortOneFlowError('PayPal payment was cancelled.', 'PAYPAL_CANCEL')),
+        onError: (error) => callbacks.onFail(new PortOneFlowError(error.message, 'PAYPAL_ERROR')),
+      },
+    )
+    return
+  }
   const totalAmount = order.portone_total_amount ?? toMinorUnits(order.total_amount, order.currency)
   await PortOne.loadPaymentUI(
     {

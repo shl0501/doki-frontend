@@ -50,6 +50,14 @@ export interface OverseasPaymentOrderFields {
   portone_total_amount?: number | null
   /** 서버가 정한 국가(ISO 3166-1 alpha-2). 포트원 country 로 넘긴다. */
   country?: string | null
+  /**
+   * 결제창을 여는 쪽. 'paypal' 이면 포트원을 거치지 않고 PayPal JS SDK 버튼을 그린다
+   * (`paypal_client_id` 로 SDK 를 불러 `paypal_order_id` 를 createOrder 로 돌려준다).
+   * 승인되면 서버 complete 가 capture 한다. 없으면 'portone'.
+   */
+  provider?: 'portone' | 'paypal' | null
+  paypal_order_id?: string | null
+  paypal_client_id?: string | null
 }
 
 /** 주문의 결제수단. prepare 응답 → 가격표 응답 → card 순으로 정한다. */
