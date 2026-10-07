@@ -387,12 +387,20 @@ struct FollowingListView: View {
     }
 }
 
+enum ConversationHistoryState {
+    case loading, loaded, empty, failed
+    var allowsSending: Bool { self == .loaded || self == .empty }
+    var allowsOpening: Bool { self == .empty }
+}
+
 struct ChatRoomView: View {
     let character: Character
     let onBack: () -> Void
     let onVideoCall: () -> Void
 
     @State private var messages: [ChatMessage] = []
+    @State private var historyState = ConversationHistoryState.loading
+    @State private var historyCharacterID: String?
     @State private var input = ""
     @State private var showMenu = false
     @State private var isSending = false
@@ -429,16 +437,15 @@ struct ChatRoomView: View {
         photoURL = try? await CharacterProfileAPI.fetch(characterID: cid).photoURL
     }
 
-    /// 서버 대화 이력을 불러와 말풍선으로 옮긴다. 실패하면 빈 방으로 시작한다.
+    /// Only a successful empty response may start a new opening.
     private func loadHistory(generation: Int) async {
         guard
             openingGeneration.accepts(generation),
-            messages.isEmpty,
             let cid = Int(character.id)
         else { return }
         do {
             let history = try await ConversationAPI.messages(characterID: cid)
-            guard openingGeneration.accepts(generation), messages.isEmpty else { return }
+            guard !Task.isCancelled, openingGeneration.accepts(generation) else { return }
             var id = 1
             messages = history.compactMap { row in
                 // 사진 행은 content 가 제목뿐이라, 텍스트 말풍선이 아니라 사진으로 그린다.
@@ -458,14 +465,43 @@ struct ChatRoomView: View {
                 return ChatMessage(id: id, fromMe: row.isFromMe, text: content)
             }
             nextMessageID = id
+            historyState = history.isEmpty ? .empty : .loaded
         } catch {
-            // 이력 없거나 인증 실패 — 빈 방으로 둔다(전송은 그대로 동작)
+            guard !Task.isCancelled, openingGeneration.accepts(generation) else { return }
+            historyState = .failed
         }
+    }
+
+    private func loadConversation() async {
+        invalidateOpening()
+        hideReplySuggestions()
+        historyState = .loading
+        if historyCharacterID != character.id {
+            messages = []
+            input = ""
+            historyCharacterID = character.id
+        }
+        let generation = openingGeneration.token
+        await loadHistory(generation: generation)
+        guard !Task.isCancelled, openingGeneration.accepts(generation), historyState.allowsOpening else { return }
+        let task = Task { @MainActor in await loadOpening(generation: generation) }
+        openingTask = task
+        await task.value
+        if openingGeneration.accepts(generation) { openingTask = nil }
     }
 
     var body: some View {
         VStack(spacing: 0) {
             headerBar
+            if historyState == .loading {
+                ProgressView("대화 이력을 불러오는 중…").padding()
+            } else if historyState == .failed {
+                VStack(spacing: 8) {
+                    Text("대화 이력을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.")
+                        .font(.app(13)).multilineTextAlignment(.center)
+                    Button("다시 시도") { Task { await loadConversation() } }
+                }.padding()
+            }
 
             ScrollViewReader { proxy in
                 ScrollView {
@@ -502,21 +538,7 @@ struct ChatRoomView: View {
         .sheet(item: $reportingMessage) { message in
             ReportSheet(target: .message, targetID: message.id, snapshot: message.text)
         }
-        .task(id: character.id) {
-            invalidateOpening()
-            hideReplySuggestions()
-            let generation = openingGeneration.token
-            await loadHistory(generation: generation)
-            guard openingGeneration.accepts(generation) else { return }
-            let task = Task { @MainActor in
-                await loadOpening(generation: generation)
-            }
-            openingTask = task
-            await task.value
-            if openingGeneration.accepts(generation) {
-                openingTask = nil
-            }
-        }
+        .task(id: character.id) { await loadConversation() }
         .task(id: character.id) { await loadPhoto() }
         .onDisappear {
             invalidateOpening()
@@ -669,6 +691,7 @@ struct ChatRoomView: View {
 
     private var canSend: Bool {
         !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && historyState.allowsSending
             && !isSending
             && commitPresentationTask == nil
     }
@@ -861,7 +884,7 @@ struct ChatRoomView: View {
 
     private func send() {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !isSending, commitPresentationTask == nil else { return }
+        guard historyState.allowsSending, !trimmed.isEmpty, !isSending, commitPresentationTask == nil else { return }
 
         invalidateOpening()
         hideReplySuggestions()

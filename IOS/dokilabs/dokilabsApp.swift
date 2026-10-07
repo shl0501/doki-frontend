@@ -50,13 +50,12 @@ private struct AppRootView: View {
     @ObservedObject private var morningInbox = MorningCallInbox.shared
     /// 서버 설정을 받은 뒤 결정된다. 구버전 차단은 로그인보다 앞선다.
     @State private var updateRequired = false
+    @State private var availableHeight: CGFloat = 700
 
-    /// 실제 메인 앱까지 모든 게이트를 통과한 뒤에만 OS 푸시 권한을 묻는다.
-    /// 마케팅 동의와 OS 알림 권한은 서로 다른 선택이므로 로그인 직후에는 요청하지 않는다.
     /// 첫 실행 접근권한 안내를 이 기기에서 이미 보여 줬는가.
     @AppStorage(PermissionNotice.shownKey) private var permissionNoticeShown = false
 
-    private var mayRequestPushPermission: Bool {
+    private var mayReceiveMorningCall: Bool {
         #if DEBUG
         if debugScreen != nil { return false }
         #endif
@@ -67,17 +66,29 @@ private struct AppRootView: View {
             && !authManager.needsProfileSetup
     }
 
-    /// 첫 실행 접근권한 안내를 띄울 수 있는가. **로그인 전, 앱을 처음 연 순간**부터 띄운다 —
-    /// 서비스를 시작할 때 한 번 알리고 묻는다. 강제 업데이트 화면 위에는 띄우지 않는다.
-    /// 알림 권한은 로그인 전에 받아도 된다: 로그인하면 토큰을 다시 보낸다(PushTokenAPI.resend).
+    /// 로그인 전 첫 실행에 용도만 안내한다. 권한 요청은 기능 사용 시점으로 미룬다.
+    /// 강제 업데이트나 수신 중인 모닝콜을 가리지 않는다.
     private var mayShowPermissionNotice: Bool {
         #if DEBUG
+        if debugScreen == "permission-notice" { return debugPermissionNoticePresented }
         if debugScreen != nil { return false }
         #endif
         return !updateRequired && !permissionNoticeShown && morningInbox.pending == nil
     }
 
+    private func finishPermissionNotice() {
+        #if DEBUG
+        if debugScreen == "permission-notice" {
+            debugPermissionNoticePresented = false
+            return
+        }
+        #endif
+        permissionNoticeShown = true
+    }
+
     #if DEBUG
+    @State private var debugPermissionNoticePresented = true
+
     /// 디자인 검수 때 로그인·통화를 전부 거치지 않고 실제 화면을 여는 입구.
     /// `simctl launch` 환경변수로만 켜지므로 Release 사용자에게는 존재하지 않는다.
     private var debugScreen: String? {
@@ -113,7 +124,7 @@ private struct AppRootView: View {
         }
         .environment(authManager)
         .fullScreenCover(isPresented: Binding(
-            get: { morningInbox.pending != nil && mayRequestPushPermission && authManager.isAuthenticated },
+            get: { morningInbox.pending != nil && mayReceiveMorningCall && authManager.isAuthenticated },
             set: { if !$0 { morningInbox.dismiss() } }
         )) {
             if let notification = morningInbox.pending {
@@ -132,20 +143,12 @@ private struct AppRootView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: authManager.canAccessApp)
         .animation(.easeInOut(duration: 0.2), value: authManager.needsTermsConsent)
-        // 처음 한 번은 앱을 연 순간(로그인 전) 접근권한 안내(PermissionNoticeView)가
-        // 필수/선택과 이유를 알린 뒤 마이크·알림을 묻는다. 안내를 이미 본 기기는 앱에
-        // 들어온 순간 예전처럼 알림만 확인한다.
-        .onAppear {
-            if mayRequestPushPermission, permissionNoticeShown { PushService.shared.requestPermissionIfNeeded() }
-        }
-        .onChange(of: mayRequestPushPermission) { _, mayRequest in
-            if mayRequest, permissionNoticeShown { PushService.shared.requestPermissionIfNeeded() }
-        }
-        .fullScreenCover(isPresented: Binding(
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { availableHeight = $0 }
+        .sheet(isPresented: Binding(
             get: { mayShowPermissionNotice },
-            set: { _ in }
+            set: { if !$0 { finishPermissionNotice() } }
         )) {
-            PermissionNoticeView { permissionNoticeShown = true }
+            PermissionNoticeView(availableHeight: availableHeight, onFinish: finishPermissionNotice)
         }
         .onChange(of: authManager.isAuthenticated) { _, isAuthenticated in
             if isAuthenticated { Task { await LocaleStore.syncWithServer() } }

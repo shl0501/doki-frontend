@@ -28,6 +28,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.security.MessageDigest
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /** 서버가 내려준 크레딧 상품 하나. [storeProductId] 가 없으면 이 플랫폼에서 팔지 않는 상품이다. */
 data class CreditPackage(val id: Int, val credits: Int, val storeProductId: String?)
@@ -110,7 +111,7 @@ object PlayBillingManager : PurchasesUpdatedListener {
     /** 스토어 상품 정보(현지 가격 포함). 스토어가 모르는 ID 는 결과에서 빠진다. */
     suspend fun queryProducts(productIds: List<String>): Map<String, ProductDetails> {
         if (productIds.isEmpty()) return emptyMap()
-        val billing = connected() ?: return emptyMap()
+        val billing = connected() ?: throw IllegalStateException("PLAY_CONNECTION_UNAVAILABLE")
         val params = QueryProductDetailsParams.newBuilder()
             .setProductList(
                 productIds.distinct().map {
@@ -123,13 +124,13 @@ object PlayBillingManager : PurchasesUpdatedListener {
             .build()
         return suspendCancellableCoroutine { cont ->
             billing.queryProductDetailsAsync(params) { result, details ->
-                val map = if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                    details.productDetailsList.associateBy { it.productId }
+                if (!cont.isActive) return@queryProductDetailsAsync
+                if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                    cont.resume(details.productDetailsList.associateBy { it.productId })
                 } else {
-                    Log.w(TAG, "product query failed: ${result.responseCode} ${result.debugMessage}")
-                    emptyMap()
+                    Log.w(TAG, "product query failed: ${result.responseCode}")
+                    cont.resumeWithException(IllegalStateException("PLAY_PRODUCT_QUERY_FAILED:${result.responseCode}"))
                 }
-                if (cont.isActive) cont.resume(map)
             }
         }
     }

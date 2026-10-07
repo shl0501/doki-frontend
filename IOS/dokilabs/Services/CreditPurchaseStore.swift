@@ -68,6 +68,8 @@ final class CreditPurchaseStore {
     // MARK: - 상품
 
     func loadProducts() async {
+        guard !isLoading, purchasingProductID == nil else { return }
+        loadFailed = false
         isLoading = true
         defer { isLoading = false }
         do {
@@ -87,6 +89,8 @@ final class CreditPurchaseStore {
                 return Item(id: package.id, credits: package.credits, product: product)
             }
             loadFailed = false
+        } catch is CancellationError {
+            return
         } catch {
             AppTrace.record(error, context: "크레딧 상품")
             loadFailed = true

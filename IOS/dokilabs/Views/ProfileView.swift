@@ -1211,7 +1211,7 @@ enum ProfileTile: Identifiable {
     var isVideo: Bool {
         switch self {
         case .post(let p): p.thumbnail?.isVideo == true
-        case .short: true
+        case .short(let item): !item.isPhoto
         }
     }
 
@@ -1265,8 +1265,21 @@ struct ProfileFeedGrid: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(accessibilityName(tile))
             }
         }
+    }
+
+    private func accessibilityName(_ tile: ProfileTile) -> String {
+        let identity: String
+        switch tile {
+        case .post(let post): identity = post.caption?.isEmpty == false ? post.caption! : tile.id
+        case .short(let item): identity = [item.characterName, item.caption.isEmpty ? tile.id : item.caption].joined(separator: ", ")
+        }
+        return [LocaleStore.text(tile.isVideo ? "영상" : "사진"), identity,
+                tile.paidOffer == nil ? "" : LocaleStore.text("잠김")]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     @ViewBuilder

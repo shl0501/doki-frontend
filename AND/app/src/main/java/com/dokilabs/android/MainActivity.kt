@@ -1308,7 +1308,7 @@ private fun DokiApp() {
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
-        // 앱을 처음 연 순간(로그인 전 포함) 한 번 권한을 안내한다(iOS fullScreenCover).
+        // 앱을 처음 연 순간(로그인 전 포함) 하단 시트로 용도만 안내한다.
         // 모닝콜로 바로 통화에 들어온 경우엔 통화를 가리지 않고, 끝난 뒤에 띄운다.
         if (!permissionNoticeShown && permissionNoticeAllowed(screen)) {
             PermissionNoticeScreen(onFinish = {
@@ -2413,7 +2413,7 @@ private fun ShortsPlayerScreen(
                     .background(Color.Black.copy(alpha = 0.35f))
                     .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
             ) {
-                Icon(Icons.Default.ArrowBack, null, tint = Color.White)
+                Icon(Icons.Default.ArrowBack, LocaleStore.text("뒤로", "Back"), tint = Color.White)
             }
         }
 
@@ -2793,6 +2793,11 @@ private object GuestCallGate {
     fun spend(context: android.content.Context) {
         val p = prefs(context)
         p.edit().putInt(KEY, p.getInt(KEY, 0) + 1).apply()
+    }
+
+    fun refund(context: android.content.Context) {
+        val p = prefs(context)
+        p.edit().putInt(KEY, (p.getInt(KEY, 0) - 1).coerceAtLeast(0)).apply()
     }
 }
 
@@ -3239,6 +3244,12 @@ private fun ChatRoomScreen(
 ) {
     val scope = rememberCoroutineScope()
     var messages by remember(character.id) { mutableStateOf(emptyList<ChatMessage>()) }
+    var historyLoading by remember(character.id) { mutableStateOf(true) }
+    var historyFailed by remember(character.id) { mutableStateOf(false) }
+    var historyRetry by remember(character.id) { mutableIntStateOf(0) }
+    var openingGeneration by remember(character.id) { mutableIntStateOf(0) }
+    var sendError by remember(character.id) { mutableStateOf<String?>(null) }
+    var failedTurnId by remember(character.id) { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
     var isSending by remember { mutableStateOf(false) }
     var roomStatus by remember { mutableStateOf<String?>(null) }
@@ -3265,42 +3276,80 @@ private fun ChatRoomScreen(
 
     fun submitMessage(raw: String) {
         val text = raw.trim()
-        if (text.isEmpty() || isSending) return
+        if (text.isEmpty() || isSending || historyLoading || historyFailed || failedTurnId != null) return
         hideReplySuggestions()
+        openingGeneration += 1
         draft = ""
         isSending = true
-        messages = messages + ChatMessage(System.nanoTime().toInt(), true, text)
+        sendError = null
+        val pendingMessage = ChatMessage(System.nanoTime().toInt(), true, text)
+        messages = messages + pendingMessage
         scope.launch {
-            // 스트리밍을 먼저 시도한다. 문장이 오는 대로 말풍선에 얹는다 (iOS 와 같다).
-            // 스트림이 안 열리면(구버전 서버 등) 기존 한 방 방식으로 내려간다.
-            val streamed = repository.streamChatTurn(character.id, text) { sentence ->
-                messages = messages + ChatMessage(System.nanoTime().toInt(), false, sentence)
-            }
-            if (!streamed.opened) {
-                runCatching { repository.sendMessage(character.id, text) }
-                    .onSuccess { replies -> messages = messages + replies.filter { !it.fromMe } }
-            } else {
-                beginReplySuggestions(streamed.turnId)
-            }
-            isSending = false
+            try {
+                val replyMessageIds = mutableSetOf<Int>()
+                val streamed = repository.streamChatTurn(character.id, text, onReplyReady = { reply ->
+                    messages = messages.filterNot { it.id in replyMessageIds } +
+                        ChatMessage(System.nanoTime().toInt(), false, reply)
+                }) { sentence ->
+                    val reply = ChatMessage(System.nanoTime().toInt(), false, sentence)
+                    replyMessageIds += reply.id
+                    messages = messages + reply
+                }
+                if (streamed.committed) {
+                    beginReplySuggestions(streamed.turnId)
+                } else if (streamed.fallbackAllowed) {
+                    try {
+                        val replies = repository.sendMessage(character.id, text)
+                        messages = messages + replies.filter { !it.fromMe }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (_: Exception) {
+                        messages = messages.filterNot { it.id == pendingMessage.id }
+                        if (draft.isBlank()) draft = text
+                        sendError = LocaleStore.text("응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+                            "Couldn't get a response. Check your connection and try again.")
+                    }
+                } else {
+                    if (!streamed.opened || streamed.terminalFailure) {
+                        messages = messages.filterNot { it.id == pendingMessage.id || it.id in replyMessageIds }
+                        if (draft.isBlank()) draft = text
+                    }
+                    failedTurnId = streamed.turnId.takeUnless { streamed.terminalFailure }
+                    sendError = if (streamed.terminalFailure || !streamed.opened) {
+                        LocaleStore.text("응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+                            "Couldn't get a response. Check your connection and try again.")
+                    } else LocaleStore.text("응답을 완료하지 못했어요. 같은 대화의 상태를 다시 확인해 주세요.",
+                        "Couldn't finish the response. Check this conversation's status again.")
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                sendError = LocaleStore.text("응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+                    "Couldn't get a response. Check your connection and try again.")
+            } finally { isSending = false }
         }
     }
 
-    LaunchedEffect(character.id) {
-        val history = runCatching { repository.fetchMessages(character.id) }.getOrDefault(emptyList())
-        if (history.isNotEmpty()) {
+    LaunchedEffect(character.id, historyRetry) {
+        historyLoading = true
+        historyFailed = false
+        try {
+            val history = repository.fetchMessages(character.id)
             messages = history
-            return@LaunchedEffect
+            historyLoading = false
+            if (history.isEmpty()) {
+                val opening = openingGeneration
+                val turnId = repository.streamOpening(character.id, ttsClientId = null) { sentence ->
+                    if (opening == openingGeneration && !isSending) {
+                        messages = messages + ChatMessage(System.nanoTime().toInt(), false, sentence)
+                    }
+                }
+                if (opening == openingGeneration && !isSending) beginReplySuggestions(turnId)
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            historyLoading = false
+            historyFailed = true
         }
-        /*
-         * 빈 방이면 캐릭터가 먼저 말을 걸게 한다 (iOS `loadOpening`). 이력이 있으면 이미
-         * 시작된 대화라 첫 마디를 넣을 자리가 없다. 실패하면 조용히 넘어가고 방은 빈 채로
-         * 열린다 — 첫 마디는 없어도 대화는 시작할 수 있다.
-         */
-        val turnId = repository.streamOpening(character.id, ttsClientId = null) { sentence ->
-            messages = messages + ChatMessage(System.nanoTime().toInt(), false, sentence)
-        }
-        beginReplySuggestions(turnId)
     }
     LaunchedEffect(roomStatus) {
         if (roomStatus != null) {
@@ -3351,6 +3400,42 @@ private fun ChatRoomScreen(
                 modifier = Modifier.fillMaxWidth().background(DokiColors.MutedFill).padding(vertical = 8.dp),
             )
         }
+        if (historyLoading) {
+            CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(12.dp))
+        }
+        if (historyFailed) {
+            Text(LocaleStore.text("대화 이력을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+                "Couldn't load conversation history. Check your connection and try again."),
+                modifier = Modifier.padding(16.dp), color = DokiColors.SecondaryText)
+            TextButton(onClick = { historyRetry += 1 }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(LocaleStore.text("다시 시도", "Try again"))
+            }
+        }
+        sendError?.let { error ->
+            Text(error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = DokiColors.SecondaryText)
+        }
+        failedTurnId?.let { turn ->
+            TextButton(enabled = !isSending, onClick = {
+                isSending = true
+                scope.launch {
+                    try {
+                        val recovered = repository.recoverChatTurn(character.id, turn)
+                        if (recovered.terminalFailure) {
+                            failedTurnId = null
+                        } else if (recovered.committed) {
+                            messages = repository.fetchMessages(character.id)
+                            failedTurnId = null
+                            sendError = null
+                            beginReplySuggestions(turn)
+                        }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (_: Exception) {
+                        sendError = LocaleStore.text("응답을 완료하지 못했어요. 같은 대화의 상태를 다시 확인해 주세요.",
+                            "Couldn't finish the response. Check this conversation's status again.")
+                    } finally { isSending = false }
+                }
+            }) { Text(LocaleStore.text("대화 상태 확인", "Check conversation status")) }
+        }
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -3358,7 +3443,7 @@ private fun ChatRoomScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             reverseLayout = false,
         ) {
-            if (messages.isEmpty()) {
+            if (messages.isEmpty() && !historyLoading && !historyFailed) {
                 item {
                     EmptyStateContent("메시지가 없습니다", "서버에 저장된 대화 이력이 없습니다.", Modifier.fillMaxWidth().padding(top = 48.dp))
                 }
@@ -3377,7 +3462,7 @@ private fun ChatRoomScreen(
         ChatInput(
             value = draft,
             onValueChange = { draft = it },
-            enabled = !isSending,
+            enabled = !isSending && !historyLoading && !historyFailed && failedTurnId == null,
             onSend = { submitMessage(draft) },
         )
     }
@@ -5966,7 +6051,23 @@ private fun NotificationSettingsScreen(
 ) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     val context = LocalContext.current
-    val enabled = remember { NotificationManagerCompat.from(context).areNotificationsEnabled() }
+    var enabled by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
+    val notificationPermission = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { allowed ->
+        enabled = allowed
+        if (allowed) PushRegistration.refresh()
+    }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                enabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
     val scope = rememberCoroutineScope()
     var marketingOptIn by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -6029,7 +6130,7 @@ private fun NotificationSettingsScreen(
                 }
                 if (marketingOptIn && !enabled) {
                     Text(
-                        t("마케팅 수신 설정은 저장됐어요. Android 푸시 알림은 아직 지원하지 않아요.", "Your marketing preference is saved. Android push notifications are not available yet."),
+                        t("수신 동의는 저장됐지만, 기기 알림이 꺼져 있어 소식을 받을 수 없어요.", "Your preference was saved, but device notifications are off, so updates can't be delivered."),
                         color = DokiColors.SecondaryText,
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
@@ -6037,8 +6138,21 @@ private fun NotificationSettingsScreen(
                 }
             }
             Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-                Text(t("푸시 알림 · 준비 중", "Push notifications · Coming soon"), fontWeight = FontWeight.SemiBold)
-                Text(t("이 버전에서는 Android 푸시 알림을 지원하지 않아요. 마케팅 수신 동의는 별도로 저장됩니다.", "This version does not support Android push notifications. Marketing consent is saved separately."), color = DokiColors.SecondaryText, fontSize = 12.sp)
+                Text(t("푸시 알림", "Push notifications"), fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (enabled) t("허용됨", "Allowed") else t("꺼짐", "Off"),
+                    color = DokiColors.SecondaryText,
+                    fontSize = 12.sp,
+                )
+                if (!enabled && android.os.Build.VERSION.SDK_INT >= 33) {
+                    TextButton(onClick = {
+                        notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }) { Text(t("알림 허용", "Enable notifications")) }
+                }
+                TextButton(onClick = {
+                    context.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+                }) { Text(t("알림 설정 열기", "Open notification settings")) }
             }
         }
     }
@@ -7412,6 +7526,10 @@ private fun VideoCallScreen(
      */
     var showChatLog by remember { mutableStateOf(true) }
     var usedTurns by remember { mutableIntStateOf(0) }
+    var failedCallTurnId by remember { mutableStateOf<String?>(null) }
+    var failedCallReplyStart by remember { mutableIntStateOf(0) }
+    var failedCallReplyCount by remember { mutableIntStateOf(0) }
+    var callError by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
     // 이번 통화에서 오간 말. iOS 는 자막을 '이름 + 본문' 말풍선으로 그리고,
     // 누르면 통화 처음까지 거슬러 올라가는 로그로 펼친다.
@@ -7536,9 +7654,9 @@ private fun VideoCallScreen(
     val maxTurns = remember { RemoteConfig.current.callTurnLimit }
     val remainingTurns = (maxTurns - usedTurns).coerceAtLeast(0)
     val turnsExhausted = !girlfriendCall && usedTurns >= maxTurns
-    val canSend = canSendCallTurn(draft, callId, turnsExhausted, didConfess)
+    val canSend = canSendCallTurn(draft, callId, turnsExhausted, didConfess) && failedCallTurnId == null
     // iOS canConfess: 판이 아직 없거나, 판정이 도는 중이거나, 이미 고백했으면 못 누른다. 여자친구는 고백할 게 없다.
-    val canConfess = !girlfriendCall && callId != null && !didConfess && !isSending
+    val canConfess = !girlfriendCall && callId != null && !didConfess && !isSending && failedCallTurnId == null
 
     LaunchedEffect(affinity?.turnNo) {
         if (affinityDelta == null) return@LaunchedEffect
@@ -7548,10 +7666,10 @@ private fun VideoCallScreen(
 
     // 마지막 답변이 화면에 도착한 뒤 읽을 시간을 주고 결과로 안내한다.
     // 턴을 모두 쓴 뒤에는 더 대화할 수 없으므로 닫기/대기 선택지는 두지 않는다.
-    LaunchedEffect(turnsExhausted, isSending, callLog.size) {
-        if (!turnsExhausted || isSending || wrapUpPromptShown || didConfess || outcome != null) return@LaunchedEffect
+    LaunchedEffect(turnsExhausted, isSending, callLog.size, failedCallTurnId) {
+        if (failedCallTurnId != null || !turnsExhausted || isSending || wrapUpPromptShown || didConfess || outcome != null) return@LaunchedEffect
         delay(5000)
-        if (turnsExhausted && !isSending && !didConfess && outcome == null) {
+        if (turnsExhausted && !isSending && failedCallTurnId == null && !didConfess && outcome == null) {
             wrapUpPromptShown = true
             showWrapUpConfirm = true
         }
@@ -7745,10 +7863,13 @@ private fun VideoCallScreen(
         }
         val text = draft.trim()
         // 판(callId)이 아직 없으면 보내지 않는다. 보내면 정산할 데 없는 대화가 쌓인다.
-        if (!canSendCallTurn(text, callId, turnsExhausted, didConfess) || isSending) return
+        if (!canSendCallTurn(text, callId, turnsExhausted, didConfess) || isSending || failedCallTurnId != null) return
         hideReplySuggestions()
         transcript.value = transcript.value + "나: $text"
         callLog += CallLine(fromMe = true, text = text)
+        val replyStart = callLog.size
+        val transcriptBeforeReply = transcript.value
+        callError = null
         if (!DokiSession.isMember) GuestCallGate.spend(gateContext)
         draft = ""
         // 넣지 않고 보낸 받아쓴 글이 다음 턴까지 남으면 헷갈린다.
@@ -7757,6 +7878,7 @@ private fun VideoCallScreen(
         isSending = true
         hint = ""
         callScope.launch {
+            try {
             // 끼어들기 — 하던 말을 끊는다. 새 질문을 던졌는데 지난 답이 계속 흐르면 겹친다.
             voice.flush()
             /*
@@ -7792,13 +7914,24 @@ private fun VideoCallScreen(
                     affinity = update
                     affinityDelta = update.turnTotal
                 },
-                onReplyReady = { reply -> requestClip(reply) },
+                onReplyReady = { reply ->
+                    repeat(replyParts.size) {
+                        if (replyStart < callLog.size) callLog.removeAt(replyStart)
+                    }
+                    callLog.add(replyStart.coerceAtMost(callLog.size), CallLine(fromMe = false, text = reply))
+                    replyParts.clear()
+                    replyParts += reply
+                    transcript.value = transcriptBeforeReply + "${character.name}: $reply"
+                    requestClip(reply)
+                },
             ) { sentence ->
                 replyParts += sentence
                 callLog += CallLine(fromMe = false, text = sentence)
                 transcript.value = transcript.value + "${character.name}: $sentence"
             }
-            val failed = if (streamed.opened) null else runCatching {
+            val failed = if (streamed.committed) null else if (!streamed.fallbackAllowed) {
+                IllegalStateException(streamed.failureCode ?: "INCOMPLETE_RESPONSE")
+            } else runCatching {
                 repository.sendMessage(character.id, text, stage?.index, ttsId)
             }.onSuccess { replies ->
                 replies.filter { !it.fromMe }.forEach { reply ->
@@ -7809,15 +7942,32 @@ private fun VideoCallScreen(
             }.exceptionOrNull()
             if (failed != null) {
                 Log.w("doki.call", "대화 턴 실패", failed)
-                callLog += CallLine(fromMe = false, text = "잠시 후 다시 시도해 주세요.")
-                // 실패한 턴은 돌려준다 — 안 돌려주면 아무 말도 못 하고 횟수만 준다.
-                usedTurns = (usedTurns - 1).coerceAtLeast(0)
-            } else if (streamed.opened) {
+                hint = if (streamed.terminalFailure || !streamed.opened) {
+                    LocaleStore.text("응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+                        "Couldn't get a response. Check your connection and try again.")
+                } else LocaleStore.text("응답을 완료하지 못했어요. 같은 대화의 상태를 다시 확인해 주세요.",
+                    "Couldn't finish the response. Check this conversation's status again.")
+                callError = hint
+                failedCallTurnId = streamed.turnId.takeUnless { streamed.terminalFailure }
+                failedCallReplyStart = replyStart
+                failedCallReplyCount = replyParts.size
+                // A transport failure after acceptance cannot prove that the server refunded a turn.
+                if (!streamed.opened || streamed.terminalFailure) {
+                    usedTurns = (usedTurns - 1).coerceAtLeast(0)
+                    if (!DokiSession.isMember) GuestCallGate.refund(gateContext)
+                    if (draft.isBlank()) draft = text
+                }
+            } else if (streamed.committed) {
                 beginReplySuggestions(streamed.turnId)
             }
             // 스트림이 열리지 않아 예전 방식으로 대답을 받은 턴만 여기서 고른다.
             if (failed == null) requestClip(replyParts.joinToString(" "))
-            isSending = false
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                hint = LocaleStore.text("응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+                    "Couldn't get a response. Check your connection and try again.")
+                callError = hint
+            } finally { isSending = false }
         }
     }
 
@@ -8572,6 +8722,44 @@ private fun VideoCallScreen(
                     MicStatusPill(muted = micMuted, dictating = isDictating)
                 }
             }
+            callError?.let { error ->
+                Text(error, color = Color.White, fontSize = 13.sp,
+                    modifier = Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.65f))
+                        .padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+            failedCallTurnId?.let { pendingTurn ->
+                TextButton(enabled = !isSending, onClick = {
+                    isSending = true
+                    callScope.launch {
+                        try {
+                            val recovered = repository.recoverChatTurn(character.id, pendingTurn, onAffinity = { update ->
+                                affinity = update; affinityDelta = update.turnTotal
+                            })
+                            if (recovered.terminalFailure) {
+                                failedCallTurnId = null
+                                usedTurns = (usedTurns - 1).coerceAtLeast(0)
+                                if (!DokiSession.isMember) GuestCallGate.refund(gateContext)
+                            } else if (recovered.committed) {
+                                failedCallTurnId = null
+                                hint = ""
+                                callError = null
+                                recovered.reply?.let { answer ->
+                                    repeat(failedCallReplyCount) {
+                                        if (failedCallReplyStart < callLog.size) callLog.removeAt(failedCallReplyStart)
+                                    }
+                                    callLog.add(failedCallReplyStart.coerceAtMost(callLog.size), CallLine(fromMe = false, text = answer))
+                                }
+                                beginReplySuggestions(pendingTurn)
+                            }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (_: Exception) {
+                            hint = LocaleStore.text("응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+                                "Couldn't get a response. Check your connection and try again.")
+                            callError = hint
+                        } finally { isSending = false }
+                    }
+                }) { Text(LocaleStore.text("대화 상태 확인", "Check conversation status")) }
+            }
             ReplySuggestionBar(
                 items = replySuggestions,
                 loading = repliesLoading,
@@ -8759,18 +8947,8 @@ private fun MicStatusPill(muted: Boolean, dictating: Boolean) {
     }
 }
 
-private fun affinityDeltaLabel(delta: Int, category: String?): String {
-    if (delta == 0) return "변화 없음"
-    val label = when (category) {
-        "INTEREST" -> "관심"
-        "CARE" -> "배려"
-        "CHARM" -> "매력"
-        "SINCERITY" -> "진심"
-        "CERTAINTY" -> "확신"
-        else -> null
-    }
-    return listOfNotNull(label, if (delta > 0) "+$delta" else "$delta").joinToString(" ")
-}
+private fun affinityDeltaLabel(delta: Int, category: String?): String =
+    com.dokilabs.android.data.AffinityLabels.deltaLabel(delta, category)
 
 /**
  * 통화 중에 세트(단계)를 갈아입는 시트. iOS `WardrobeSheet` 이식.

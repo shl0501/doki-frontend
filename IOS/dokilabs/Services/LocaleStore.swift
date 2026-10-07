@@ -21,6 +21,14 @@ enum LocaleStore {
         }
     }
 
+    /// Interpolated labels also use the app's selected language, rather than the OS language.
+    static func text(_ key: String, locale: String = preferred) -> String {
+        let language = locale.split(separator: "-").first.map(String.init) ?? "en"
+        guard let path = Bundle.main.path(forResource: language, ofType: "lproj"),
+              let bundle = Bundle(path: path) else { return key }
+        return bundle.localizedString(forKey: key, value: key, table: "Localizable")
+    }
+
     /// 서버에 선택값이 있으면 이 기기에 적용하고, 없으면 현재 선택값을 서버에 처음 기록한다.
     static func syncWithServer() async {
         guard TokenStore.accessToken != nil, !TokenStore.isGuest else { return }

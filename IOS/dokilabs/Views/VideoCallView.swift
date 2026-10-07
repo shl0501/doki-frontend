@@ -947,17 +947,13 @@ struct VideoCallView: View {
         .padding(.vertical, 5)
         .background(.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 9))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(affinity.map { "호감도 \($0.score), 목표 \($0.target)" } ?? "호감도, 대화 후 반영")
+        .accessibilityLabel(affinity.map {
+            String(format: LocaleStore.text("호감도 %d, 목표 %d"), $0.score, $0.target)
+        } ?? LocaleStore.text("호감도, 대화 후 반영"))
     }
 
     private func affinityDeltaLabel(_ delta: Int, category: String?) -> String {
-        let names = [
-            "INTEREST": "관심", "CARE": "배려", "CHARM": "매력",
-            "SINCERITY": "진심", "CERTAINTY": "확신",
-        ]
-        if delta == 0 { return "변화 없음" }
-        let prefix = category.flatMap { names[$0] }.map { "\($0) " } ?? ""
-        return "\(prefix)\(delta > 0 ? "+" : "")\(delta)"
+        AffinityLabels.delta(delta, category: category)
     }
 
     /// 지금 무엇을 할 단계인지 한 줄로 알려 준다.
@@ -3912,8 +3908,8 @@ private struct GirlfriendRevealView: View {
                                 ForEach(Array(benefits.enumerated()), id: \.offset) { index, benefit in
                                     VStack(alignment: .leading, spacing: 7) {
                                         Image(systemName: benefit.0).font(.system(size: 20, weight: .light)).foregroundStyle(warm)
-                                        Text(benefit.1).font(.app(14, weight: .semibold)).foregroundStyle(.white)
-                                        Text(benefit.2).font(.app(11)).foregroundStyle(.white.opacity(0.5)).fixedSize(horizontal: false, vertical: true)
+                                        Text(LocalizedStringKey(benefit.1)).font(.app(14, weight: .semibold)).foregroundStyle(.white)
+                                        Text(LocalizedStringKey(benefit.2)).font(.app(11)).foregroundStyle(.white.opacity(0.5)).fixedSize(horizontal: false, vertical: true)
                                     }
                                     .frame(maxWidth: .infinity, minHeight: 90, alignment: .leading)
                                     .padding(14)
@@ -3929,7 +3925,7 @@ private struct GirlfriendRevealView: View {
                                     Spacer()
                                     Image(systemName: "arrow.right")
                                 }
-                                .foregroundStyle(ink).padding(.horizontal, 22).frame(height: 56)
+                                .foregroundStyle(ink).padding(.horizontal, 22).padding(.vertical, 16).frame(minHeight: 56)
                                 .background(warm, in: Capsule())
                             }.buttonStyle(.plain).padding(.top, 24)
                         }

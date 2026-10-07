@@ -168,6 +168,13 @@ struct ShortsView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressableTileStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([
+            item.characterName,
+            LocaleStore.text(item.isPhoto ? "사진" : "영상"),
+            item.caption.isEmpty ? String(item.id) : item.caption,
+            item.paidOffer == nil ? "" : LocaleStore.text("잠김")
+        ].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 
     /// 이 칸이 사진인지 영상인지.

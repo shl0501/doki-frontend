@@ -59,21 +59,24 @@ class DokiApiClient(
         path: String,
         body: String,
         onOpen: (turnId: String?) -> Unit = {},
+        onEventID: (String) -> Unit = {},
         onEvent: (event: String, data: String) -> Unit,
-    ): String? = streamRequest(path, body, null, onOpen, onEvent)
+    ): String? = streamRequest(path, body, null, onOpen, onEventID, onEvent)
 
     /** 끊긴 POST 스트림의 durable 이벤트를 다시 읽는다. 호감도 칩 지연 복구에 쓴다. */
     fun streamGet(
         path: String,
         lastEventId: String? = null,
+        onEventID: (String) -> Unit = {},
         onEvent: (event: String, data: String) -> Unit,
-    ): String? = streamRequest(path, null, lastEventId, {}, onEvent)
+    ): String? = streamRequest(path, null, lastEventId, {}, onEventID, onEvent)
 
     private fun streamRequest(
         path: String,
         body: String?,
         lastEventId: String?,
         onOpen: (turnId: String?) -> Unit,
+        onEventID: (String) -> Unit,
         onEvent: (event: String, data: String) -> Unit,
     ): String? {
         val normalizedBase = baseUrl.trimEnd('/')
@@ -98,18 +101,23 @@ class DokiApiClient(
             onOpen(turnId)
             val source = response.body?.source() ?: return turnId
             var event = "message"
+            var eventID: String? = null
             val data = StringBuilder()
             while (true) {
                 val line = source.readUtf8Line() ?: break
                 when {
                     line.isEmpty() -> {
-                        if (data.isNotEmpty()) onEvent(event, data.toString())
+                        if (data.isNotEmpty()) {
+                            onEvent(event, data.toString())
+                            eventID?.let(onEventID)
+                        }
                         event = "message"
+                        eventID = null
                         data.setLength(0)
                     }
                     line.startsWith("event:") -> event = line.removePrefix("event:").trim()
                     line.startsWith("data:") -> data.append(line.removePrefix("data:").trim())
-                    // id: 는 재수신용이라 지금은 쓰지 않는다.
+                    line.startsWith("id:") -> eventID = line.removePrefix("id:").trim().takeIf { it.isNotEmpty() }
                 }
             }
             return turnId

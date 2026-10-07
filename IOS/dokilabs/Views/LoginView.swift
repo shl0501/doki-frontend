@@ -16,28 +16,33 @@ struct LoginView: View {
         ZStack {
             backgroundLayer
 
-            VStack(spacing: 0) {
-                Spacer()
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        Spacer()
 
-                brand
-                    .padding(.bottom, 36)
+                        brand
+                            .padding(.bottom, 36)
 
-                VStack(spacing: 12) {
-                    kakaoButton
-                    googleButton
-                    appleButton
-                }
-                .padding(.horizontal, 24)
+                        VStack(spacing: 12) {
+                            kakaoButton
+                            googleButton
+                            appleButton
+                        }
+                        .padding(.horizontal, 24)
 
-                guestButton
-                    .padding(.top, 6)
+                        guestButton
+                            .padding(.top, 6)
 
-                termsNotice
-                    .padding(.horizontal, 44)
-                    .padding(.top, 14)
+                        termsNotice
+                            .padding(.horizontal, 44)
+                            .padding(.top, 14)
 
-                Spacer()
-                    .frame(height: 20)
+                        Spacer()
+                            .frame(height: 20)
+                    }
+                    .frame(minHeight: geometry.size.height)
+                }.scrollIndicators(.hidden)
             }
 
             if authManager.isLoading {
@@ -106,7 +111,7 @@ struct LoginView: View {
 
     private var brand: some View {
         VStack(spacing: 10) {
-            Text("dokilabs")
+            Text(verbatim: "PING")
                 .font(.app(40, weight: .bold))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
@@ -170,7 +175,8 @@ struct LoginView: View {
         }
         .foregroundStyle(tint)
         .frame(maxWidth: .infinity)
-        .frame(height: 54)
+        .padding(.vertical, 12)
+        .frame(minHeight: 54)
     }
 
     private var guestButton: some View {
@@ -181,7 +187,8 @@ struct LoginView: View {
                 .font(.app(14, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.75))
                 .frame(maxWidth: .infinity)
-                .frame(height: 44)
+                .padding(.vertical, 8)
+                .frame(minHeight: 44)
         }
         .buttonStyle(.plain)
         .disabled(authManager.isLoading || isAppleAuthorizationInProgress)

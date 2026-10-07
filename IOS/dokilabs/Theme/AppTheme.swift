@@ -46,6 +46,19 @@ enum AppTheme {
 
 extension Font {
     static func app(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight)
+        let style: Font.TextStyle
+        switch size {
+        case ..<12: style = .caption2
+        case ..<13: style = .caption
+        case ..<15: style = .footnote
+        case ..<16: style = .subheadline
+        case ..<18: style = .body
+        case ..<20: style = .headline
+        case ..<24: style = .title3
+        case ..<29: style = .title2
+        case ..<34: style = .title
+        default: style = .largeTitle
+        }
+        return .system(style, design: .default).weight(weight)
     }
 }

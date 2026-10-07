@@ -88,8 +88,13 @@ fun CreditTopUpSheet(
     var rows by remember { mutableStateOf<List<TopUpRow>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var loadAttempt by remember { mutableStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(loadAttempt) {
+        rows = null
+        loadFailed = false
+        try {
         PlayBillingManager.init(context)
         // 지난번에 결제만 되고 지급·소비가 안 된 구매부터 마무리한다.
         PlayBillingManager.recoverUnconsumed()
@@ -99,6 +104,12 @@ fun CreditTopUpSheet(
             val product = details[pkg.storeProductId] ?: return@mapNotNull null
             val price = product.oneTimePurchaseOfferDetails?.formattedPrice ?: return@mapNotNull null
             TopUpRow(pkg.credits, product, price)
+        }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (error: Exception) {
+            android.util.Log.w("doki.billing", "catalogue load failed", error)
+            rows = emptyList()
+            loadFailed = true
         }
     }
 
@@ -178,6 +189,14 @@ fun CreditTopUpSheet(
                 current == null -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = DokiColors.CreditOrange, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
                 }
+                loadFailed -> Text(
+                    tr("상품을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
+                        "Couldn't load products. Please try again.",
+                        "商品を読み込めませんでした。もう一度お試しください。",
+                        "उत्पाद नहीं लोड हुए। कृपया फिर कोशिश करें।"),
+                    color = DokiColors.SecondaryText, fontSize = 14.sp,
+                    modifier = Modifier.padding(vertical = 24.dp),
+                )
                 current.isEmpty() -> Text(
                     tr(
                         "지금은 구매할 수 있는 상품이 없어요. 잠시 후 다시 시도해 주세요.",
@@ -189,6 +208,11 @@ fun CreditTopUpSheet(
                     modifier = Modifier.padding(vertical = 24.dp),
                 )
                 else -> current.forEach { row -> TopUpRowView(row, enabled = !busy) { buy(row) } }
+            }
+            if (current != null && current.isEmpty()) {
+                TextButton(enabled = !busy, onClick = { loadAttempt += 1 }) {
+                    Text(tr("다시 시도", "Try again", "再試行", "फिर कोशिश करें"))
+                }
             }
             if (busy) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

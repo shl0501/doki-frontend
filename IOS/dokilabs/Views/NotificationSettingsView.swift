@@ -5,6 +5,7 @@ import UserNotifications
 struct NotificationSettingsView: View {
     @Environment(AuthManager.self) private var authManager
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var marketingOptIn = false
     /// OS 푸시 권한 상태. 꺼져 있으면 어떤 알림도 안 오니 눈에 띄게 보여 준다.
     @State private var pushStatus: UNAuthorizationStatus?
@@ -12,6 +13,7 @@ struct NotificationSettingsView: View {
     @State private var showsPushOffAlert = false
     @State private var isSavingMarketing = false
     @State private var showsSaveError = false
+    @State private var isRequestingPush = false
 
     var body: some View {
         NavigationStack {
@@ -50,6 +52,11 @@ struct NotificationSettingsView: View {
                 pushStatus = await UNUserNotificationCenter.current()
                     .notificationSettings().authorizationStatus
             }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    Task { await refreshPushStatus() }
+                }
+            }
             .alert("알림이 꺼져 있어요", isPresented: $showsPushOffAlert) {
                 Button("나중에", role: .cancel) {}
                 Button("설정 열기") {
@@ -80,7 +87,7 @@ struct NotificationSettingsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Toggle("", isOn: Binding(
+            Toggle("마케팅 정보 수신", isOn: Binding(
                 get: { marketingOptIn },
                 set: { newValue in
                     Task { await updateMarketing(memberId: memberId, newValue: newValue) }
@@ -138,8 +145,14 @@ struct NotificationSettingsView: View {
 
     private var systemSettingsRow: some View {
         Button {
-            // 푸시 허용 여부는 OS 가 관리한다. 앱에서 바꿀 수 없어 설정 앱으로 보낸다.
-            if let url = URL(string: UIApplication.openSettingsURLString) {
+            guard let pushStatus else { return }
+            if pushStatus == .notDetermined {
+                isRequestingPush = true
+                Task {
+                    self.pushStatus = await PushService.shared.requestPermissionIfNeeded()
+                    isRequestingPush = false
+                }
+            } else if let url = URL(string: UIApplication.openSettingsURLString) {
                 UIApplication.shared.open(url)
             }
         } label: {
@@ -148,9 +161,7 @@ struct NotificationSettingsView: View {
                     Text("푸시 알림")
                         .font(.app(14, weight: .semibold))
                         .foregroundStyle(AppTheme.primaryText)
-                    Text(pushStatus == .denied
-                         ? "꺼져 있어요 — iOS 설정에서 켤 수 있어요"
-                         : "허용 여부는 iOS 설정에서 변경")
+                    Text(pushStatusDescription)
                         .font(.app(12))
                         .foregroundStyle(AppTheme.secondaryText)
                 }
@@ -163,7 +174,7 @@ struct NotificationSettingsView: View {
                     .frame(height: 24)
                     .background(pushStatusLabel.color.opacity(0.12), in: Capsule())
 
-                Image(systemName: "arrow.up.right")
+                Image(systemName: pushStatus == .notDetermined ? "chevron.right" : "arrow.up.right")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(AppTheme.secondaryText)
             }
@@ -175,6 +186,19 @@ struct NotificationSettingsView: View {
             }
         }
         .buttonStyle(.plain)
+        .disabled(pushStatus == nil || isRequestingPush)
+    }
+
+    private var pushStatusDescription: LocalizedStringKey {
+        switch pushStatus {
+        case .notDetermined: "탭하여 알림 권한 요청"
+        case .denied: "꺼져 있어요 — iOS 설정에서 켤 수 있어요"
+        default: "허용 여부는 iOS 설정에서 변경"
+        }
+    }
+
+    private func refreshPushStatus() async {
+        pushStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 }
 

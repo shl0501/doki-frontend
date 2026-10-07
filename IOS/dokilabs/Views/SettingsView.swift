@@ -773,6 +773,12 @@ struct SettingsView: View {
                 .font(.app(13))
                 .foregroundStyle(AppTheme.secondaryText)
 
+            if purchases.loadFailed && !purchases.items.isEmpty {
+                Text("상품을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.")
+                    .font(.app(13)).foregroundStyle(AppTheme.secondaryText)
+                Button("다시 시도") { Task { await purchases.loadProducts() } }
+                    .disabled(purchases.isLoading || purchases.purchasingProductID != nil)
+            }
             if purchases.items.isEmpty {
                 Group {
                     if purchases.isLoading {
@@ -784,6 +790,10 @@ struct SettingsView: View {
                             .font(.app(13))
                             .foregroundStyle(AppTheme.secondaryText)
                             .multilineTextAlignment(.center)
+                        Button("다시 시도") {
+                            Task { await purchases.loadProducts() }
+                        }
+                        .disabled(purchases.isLoading || purchases.purchasingProductID != nil)
                     }
                 }
                 .frame(maxWidth: .infinity)
