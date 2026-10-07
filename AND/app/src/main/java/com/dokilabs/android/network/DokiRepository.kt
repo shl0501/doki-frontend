@@ -880,20 +880,34 @@ class DokiRepository(
      * 예전에는 12편을 한 번 받고 끝이었다. 서버에는 수십 편이 있는데 화면에는 늘 12칸만
      * 깔려서, 볼 것이 없는 앱처럼 보였다.
      */
+    private val SHORTS_SKIP_EMPTY_PAGES = 5
     private val shortsPageMutex = Mutex()
     private var shortsCursor: String? = null
     private var shortsHasMore: Boolean = true
     /** 마지막 전체 피드 응답의 `guest_limited`. 캐릭터별 목록은 건드리지 않는다. */
     private var shortsGuestLimited: Boolean = false
 
-    /** 다음 장을 받아 온다. 더 없으면 빈 목록. 첫 장은 loadHome 이 받는다. */
+    /**
+     * 다음 장을 받아 온다. 더 없으면 빈 목록. 첫 장은 loadHome 이 받는다.
+     *
+     * 앱은 성인 편을 걸러 내므로(StorePolicy) 한 장이 통째로 걸러져 빈 목록이 될 수 있다.
+     * 그때 "끝났다"로 보면 서버에 더 있는데도 멈춘다 — 보일 편이 나올 때까지 몇 장 더 넘긴다.
+     */
     suspend fun loadMoreShorts(characters: List<DokiCharacter>): List<ShortItem> =
         withContext(Dispatchers.IO) {
             shortsPageMutex.withLock {
-                if (!shortsHasMore) emptyList()
-                else fetchShorts(characters, cursor = shortsCursor)
+                var pages = 0
+                var items = emptyList<ShortItem>()
+                while (items.isEmpty() && shortsHasMore && pages < SHORTS_SKIP_EMPTY_PAGES) {
+                    items = fetchShorts(characters, cursor = shortsCursor)
+                    pages += 1
+                }
+                items
             }
         }
+
+    /** 서버에 다음 장이 남았는가. 화면은 이것으로 "끝"을 판단한다(받은 편 수가 아니라). */
+    fun hasMoreShorts(): Boolean = shortsHasMore
 
     /**
      * 통화 한 판을 연다. iOS `CallSessionAPI.start`.

@@ -975,7 +975,8 @@ private fun DokiApp() {
                                 shorts = homeData.shorts + more.filterNot { it.id in known },
                             )
                         }
-                        more.isNotEmpty()
+                        // 받은 편 수가 아니라 서버의 다음 장 유무로 끝을 판단한다(iOS hasMore).
+                        more.isNotEmpty() || repository.hasMoreShorts()
                     } }.await().getOrThrow() },
                     shorts = homeData.shorts,
                     loading = homePending,
@@ -1010,7 +1011,8 @@ private fun DokiApp() {
                                 shorts = homeData.shorts + more.filterNot { it.id in known },
                             )
                         }
-                        more.isNotEmpty()
+                        // 받은 편 수가 아니라 서버의 다음 장 유무로 끝을 판단한다(iOS hasMore).
+                        more.isNotEmpty() || repository.hasMoreShorts()
                     } }.await().getOrThrow() },
                     guestLimited = homeData.shortsGuestLimited && !DokiSession.isMember,
                     // 산 편을 다시 받은 값. 격자와 다음 재생에도 원본이 열리도록 홈 목록에 적는다.
@@ -1989,16 +1991,27 @@ private fun ShortsGridScreen(
     var retryVersion by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var exhausted by remember { mutableStateOf(false) }
+    // 서버 목록을 다 받으면 처음부터 다시 이어 붙여 끝없이 내려가게 한다(iOS ShortsView `cycles`).
+    // 예전에는 끝에서 그냥 멈춰 iOS 와 달랐다.
+    var cycles by remember { mutableIntStateOf(1) }
+    val tiles = remember(shorts, cycles) {
+        (0 until cycles).flatMap { cycle -> shorts.map { cycle to it } }
+    }
 
     // 끝에서 여섯 칸 남았을 때 미리 부른다. 바닥에 닿고서야 부르면 스크롤이 한 번 멈춘다.
-    LaunchedEffect(gridState, shorts.size, exhausted, guestLimited, retryVersion) {
+    LaunchedEffect(gridState, shorts.size, exhausted, guestLimited, retryVersion, cycles) {
         // 게스트는 서버가 이미 잘라 줬다. 더 달라고 해 봐야 같은 세 편이 다시 올 뿐이다.
         if (guestLimited) return@LaunchedEffect
         snapshotFlow {
             Pair(gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0, loading)
         }.collect { (lastVisible, _) ->
-            if (exhausted || loading || loadFailed) return@collect
-            if (lastVisible < shorts.size - 6) return@collect
+            if (loading || loadFailed) return@collect
+            if (lastVisible < tiles.size - 6) return@collect
+            if (exhausted) {
+                // 더 받을 것이 없으면 한 바퀴를 더 붙인다.
+                cycles += 1
+                return@collect
+            }
             loading = true
             try {
                 if (!onLoadMore()) exhausted = true
@@ -2023,7 +2036,7 @@ private fun ShortsGridScreen(
         horizontalArrangement = Arrangement.spacedBy(1.5.dp),
         verticalArrangement = Arrangement.spacedBy(1.5.dp),
     ) {
-        items(shorts, key = { it.id }) { item ->
+        items(tiles, key = { (cycle, item) -> "$cycle-${item.id}" }) { (_, item) ->
             val interaction = remember { MutableInteractionSource() }
             val pressed by interaction.collectIsPressedAsState()
             val scale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(dampingRatio = 0.7f), label = "shortTile")
