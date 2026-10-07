@@ -48,6 +48,8 @@ export default function SettingsDetailPage() {
     setLocale(next)
     if (status === 'member') {
       void memberApi.updatePreferences({ preferred_locale: next }).catch(() => undefined)
+    } else if (status === 'guest') {
+      void memberApi.syncGuestPreferences(next).catch(() => undefined)
     }
   }
 

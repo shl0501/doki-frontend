@@ -291,10 +291,13 @@ enum CharacterProfileAPI {
     static func makeRequest(
         baseURL: URL = AppConfig.apiBaseURL,
         characterID: Int,
-        accessToken: String? = TokenStore.accessToken
+        accessToken: String? = TokenStore.accessToken,
+        locale: String = LocaleStore.preferred
     ) -> URLRequest {
+        let contentLocale = LocaleStore.contentLocale(for: locale)
+        let query = contentLocale.map { [URLQueryItem(name: "locale", value: $0)] } ?? []
         var request = URLRequest(
-            url: baseURL.appending(path: "/api/v1/characters/\(characterID)"),
+            url: baseURL.appending(path: "/api/v1/characters/\(characterID)").appending(queryItems: query),
             cachePolicy: .reloadIgnoringLocalCacheData,
             timeoutInterval: 15
         )

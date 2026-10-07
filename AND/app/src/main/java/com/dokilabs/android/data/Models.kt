@@ -211,6 +211,7 @@ data class MemberProfile(
     val birthDate: String?,
     val gender: String?,
     val preferredLocale: String?,
+    val contentLocale: String? = null,
 )
 
 /** GET /api/v1/identity/me — 휴대폰 본인인증 상태. 인증 자체는 웹에서만 한다. */

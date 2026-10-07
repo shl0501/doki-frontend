@@ -40,6 +40,7 @@ interface AuthState {
 
 /** 주인이 바뀌면 관계 캐시를 비운다(iOS TokenStore.save 의 switched 분기). */
 function applySession(session: AuthSession, asGuest = false): void {
+  memberApi.resetPreferences()
   const switched = tokenStore.member?.id !== session.member.id
   tokenStore.save(session, asGuest)
   if (switched) { useStageStore.getState().clear(); useMorningCallStore.getState().reset() }
@@ -70,6 +71,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!sessionEndedSubscribed) {
       sessionEndedSubscribed = true
       guestSession.onSessionEnded(() => {
+        memberApi.resetPreferences()
         useStageStore.getState().clear()
         set({ status: 'signedOut', member: null, isNewUser: false })
       })
@@ -97,6 +99,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   continueAsGuest: async () => {
+    memberApi.resetPreferences()
     set({ errorMessage: null, isLoading: true })
     const wasMember = tokenStore.member !== null && !tokenStore.isGuest
     tokenStore.isGuest = true
@@ -155,6 +158,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOut: () => {
+    memberApi.resetPreferences()
     useMorningCallStore.getState().reset()
     tokenStore.clear()
     useStageStore.getState().clear()
@@ -172,6 +176,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     // 같은 기기에서 재가입하면 새로 동의받아야 한다.
     if (memberId !== null) useConsentStore.getState().clear(memberId)
+    memberApi.resetPreferences()
     useMorningCallStore.getState().reset()
     tokenStore.clear()
     useStageStore.getState().clear()

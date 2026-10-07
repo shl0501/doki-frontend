@@ -11,6 +11,7 @@ import { memberApi } from './api/memberApi'
 import { useAudienceStore } from './stores/audienceStore'
 import { useFreeAccess } from './stores/pricingStore'
 import { useLocale } from './i18n/LocaleProvider'
+import { getLocale } from './i18n/locale'
 import { useConsentStore } from './stores/consentStore'
 import { useRemoteConfigStore } from './stores/remoteConfigStore'
 import { useStageStore } from './stores/stageStore'
@@ -106,14 +107,18 @@ function RootGate({ children }: { children: React.ReactNode }) {
   }, [activateTermsLocale, locale, refreshTerms])
 
   useEffect(() => {
-    if (status !== 'member' || memberId === null) return
-    let cancelled = false
-    void memberApi.me().then((me) => {
-      if (cancelled) return
-      if (me.preferred_locale) setLocale(me.preferred_locale)
-      else void memberApi.updatePreferences({ preferred_locale: locale })
+    if (status !== 'guest' && (status !== 'member' || memberId === null)) return
+    const controller = new AbortController()
+    const initialLocale = getLocale()
+    if (status === 'guest') {
+      void memberApi.syncGuestPreferences(initialLocale, controller.signal).catch(() => undefined)
+      return () => { controller.abort() }
+    }
+    void memberApi.syncPreferences(initialLocale, controller.signal).then((serverLocale) => {
+      if (controller.signal.aborted || getLocale() !== initialLocale) return
+      setLocale(serverLocale)
     }).catch(() => undefined)
-    return () => { cancelled = true }
+    return () => { controller.abort() }
   // 언어를 직접 바꿀 때 이 동기화를 다시 돌리면 저장 직전의 서버 값이 선택을 되돌릴 수 있다.
   // 회원이 바뀌거나 로그인 상태가 세워질 때만 한 번 동기화한다.
   // eslint-disable-next-line react-hooks/exhaustive-deps

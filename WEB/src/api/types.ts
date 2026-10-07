@@ -290,6 +290,7 @@ export interface MemberMe {
   /** "female" | "male" | "other" 등 서버 문자열 그대로. */
   gender?: string | null
   preferred_locale?: 'ko-KR' | 'en-US' | 'ja-JP' | 'hi-IN' | null
+  content_locale?: import('../i18n/contentLocale').ContentLocale
   credit_balance: number
   following_count: number
 }

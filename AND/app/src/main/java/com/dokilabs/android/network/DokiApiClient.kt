@@ -35,11 +35,13 @@ class DokiApiClient(
         body: String = "{}",
         timeoutSeconds: Long? = null,
         headers: Map<String, String> = emptyMap(),
-    ): String = execute("POST", path, body, timeoutSeconds = timeoutSeconds, headers = headers)
+        accessToken: String? = tokenProvider(),
+    ): String = execute("POST", path, body, timeoutSeconds = timeoutSeconds, headers = headers, accessToken = accessToken)
 
     fun put(path: String, body: String): String = execute("PUT", path, body)
 
-    fun patch(path: String, body: String): String = execute("PATCH", path, body)
+    fun patch(path: String, body: String, accessToken: String? = tokenProvider()): String =
+        execute("PATCH", path, body, accessToken = accessToken)
 
     fun delete(path: String, body: String? = null): String = execute("DELETE", path, body)
 
@@ -131,6 +133,7 @@ class DokiApiClient(
         query: Map<String, String?> = emptyMap(),
         timeoutSeconds: Long? = null,
         headers: Map<String, String> = emptyMap(),
+        accessToken: String? = tokenProvider(),
     ): String {
         val normalizedBase = baseUrl.trimEnd('/')
         val normalizedPath = if (path.startsWith("/")) path else "/$path"
@@ -146,7 +149,7 @@ class DokiApiClient(
         if (url.host == "10.0.2.2") {
             builder.header("Host", "127.0.0.1:${url.port}")
         }
-        tokenProvider()?.takeIf { it.isNotBlank() }?.let {
+        accessToken?.takeIf { it.isNotBlank() }?.let {
             builder.header("Authorization", "Bearer $it")
         }
 

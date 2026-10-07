@@ -1,6 +1,7 @@
 import Foundation
 
 enum TokenStore {
+    private(set) static var sessionGeneration = 0
     private static let accessTokenAccount = "accessToken"
     private static let refreshTokenAccount = "refreshToken"
     private static let memberAccount = "member"
@@ -9,12 +10,16 @@ enum TokenStore {
 
     static var isGuest: Bool {
         get { UserDefaults.standard.bool(forKey: isGuestKey) }
-        set { UserDefaults.standard.set(newValue, forKey: isGuestKey) }
+        set {
+            if isGuest != newValue { sessionGeneration &+= 1 }
+            UserDefaults.standard.set(newValue, forKey: isGuestKey)
+        }
     }
 
     static var accessToken: String? {
         get { KeychainStore.load(account: accessTokenAccount) }
         set {
+            if accessToken != newValue { sessionGeneration &+= 1 }
             if let newValue {
                 KeychainStore.save(newValue, account: accessTokenAccount)
             } else {

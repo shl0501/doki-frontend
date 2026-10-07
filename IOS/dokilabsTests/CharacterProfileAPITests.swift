@@ -8,10 +8,11 @@ final class CharacterProfileAPITests: XCTestCase {
         let request = CharacterProfileAPI.makeRequest(
             baseURL: baseURL,
             characterID: 7,
-            accessToken: "access-token"
+            accessToken: "access-token",
+            locale: "hi-IN"
         )
 
-        XCTAssertEqual(request.url?.absoluteString, "http://127.0.0.1:8000/api/v1/characters/7")
+        XCTAssertEqual(request.url?.absoluteString, "http://127.0.0.1:8000/api/v1/characters/7?locale=hi")
         XCTAssertEqual(request.httpMethod, "GET")
         XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
         XCTAssertEqual(request.value(forHTTPHeaderField: "Cache-Control"), "no-cache")

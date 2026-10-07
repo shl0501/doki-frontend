@@ -23,6 +23,7 @@ import com.dokilabs.android.data.LikedGalleryMedia
 import com.dokilabs.android.data.LikedShort
 import com.dokilabs.android.data.IdentityStatus
 import com.dokilabs.android.data.MemberProfile
+import com.dokilabs.android.data.contentLocaleFor
 import com.dokilabs.android.data.NoticeItem
 import com.dokilabs.android.data.ShortItem
 import com.dokilabs.android.data.TermsDocument
@@ -34,6 +35,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicLong
 import java.util.UUID
 import java.net.URLEncoder
 import java.util.Locale
@@ -147,11 +149,11 @@ class DokiRepository(
     private val client: DokiApiClient = DokiApiClient(tokenProvider = { DokiSession.accessToken }),
 ) {
     private fun localizedTermsPath(): String {
-        val locale = URLEncoder.encode(selectedTermsLocale(), Charsets.UTF_8.name())
+        val locale = URLEncoder.encode(selectedUILocale(), Charsets.UTF_8.name())
         return "/api/v1/terms?locale=$locale&jurisdiction=GLOBAL"
     }
 
-    private fun selectedTermsLocale(): String = when (Locale.getDefault().language) {
+    private fun selectedUILocale(): String = when (Locale.getDefault().language) {
         "ko" -> "ko-KR"
         "ja" -> "ja-JP"
         "hi" -> "hi-IN"
@@ -456,6 +458,7 @@ class DokiRepository(
                 birthDate = row.optStringOrNull("birth_date"),
                 gender = row.optStringOrNull("gender"),
                 preferredLocale = row.optStringOrNull("preferred_locale"),
+                contentLocale = row.optStringOrNull("content_locale"),
             )
         }
     }
@@ -506,17 +509,91 @@ class DokiRepository(
             birthDate = row.optStringOrNull("birth_date"),
             gender = row.optStringOrNull("gender"),
             preferredLocale = row.optStringOrNull("preferred_locale"),
+            contentLocale = row.optStringOrNull("content_locale"),
         )
     }
 
-    suspend fun updatePreferredLocale(locale: String): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            client.patch(
-                "/api/v1/members/me/preferences",
-                JSONObject().put("preferred_locale", locale).toString(),
-            )
-            true
-        }.getOrDefault(false)
+    private class PreferenceContext(val token: String?, val generation: Long, @Volatile var intent: Long) {
+        val mutex = Mutex()
+        @Volatile var selectedLocale: String? = null
+        @Volatile var dirty = false
+    }
+    private val preferenceSequence = AtomicLong(0)
+    private var preferenceOwner: PreferenceContext? = null
+
+    @Synchronized private fun preferenceContext(): PreferenceContext {
+        val token = DokiSession.accessToken
+        val generation = DokiSession.changes.value
+        return preferenceOwner?.takeIf { it.token == token && it.generation == generation }
+            ?: PreferenceContext(token, generation, preferenceSequence.incrementAndGet()).also { preferenceOwner = it }
+    }
+    private fun ownsPreferences(owner: PreferenceContext, version: Long = owner.intent): Boolean =
+        owner.token == DokiSession.accessToken && owner.generation == DokiSession.changes.value && owner.intent == version
+
+    /** 클릭 시점에 선택과 소유 계정을 함께 기록한다. */
+    @Synchronized fun recordLocaleSelection(locale: String): Long {
+        val owner = preferenceContext()
+        owner.selectedLocale = locale
+        owner.dirty = true
+        owner.intent = preferenceSequence.incrementAndGet()
+        return owner.intent
+    }
+    fun preferenceIntentVersion(): Long = preferenceContext().intent
+    fun isPreferenceIntentCurrent(version: Long, token: String?): Boolean =
+        preferenceContext().let { it.intent == version && it.token == token && ownsPreferences(it) }
+
+    private fun patchLocale(owner: PreferenceContext, version: Long, field: String, value: String) {
+        check(ownsPreferences(owner, version)) { "locale preference owner changed" }
+        client.patch("/api/v1/members/me/preferences", JSONObject().put(field, value).toString(), accessToken = owner.token)
+    }
+
+    suspend fun updatePreferredLocale(
+        locale: String, isGuest: Boolean = false, intentVersion: Long = recordLocaleSelection(locale),
+    ): Boolean = withContext(Dispatchers.IO) {
+        val owner = preferenceContext()
+        owner.mutex.withLock {
+            if (!ownsPreferences(owner, intentVersion)) return@withLock false
+            runCatching {
+                val content = requireNotNull(contentLocaleFor(locale))
+                patchLocale(owner, intentVersion, "content_locale", content)
+                if (!isGuest && ownsPreferences(owner, intentVersion)) patchLocale(owner, intentVersion, "preferred_locale", locale)
+                if (ownsPreferences(owner, intentVersion)) owner.dirty = false
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    suspend fun restorePreferredLocale(currentLocale: String, isGuest: Boolean = false): String? {
+        val owner = preferenceContext()
+        val version = owner.intent
+        val profile = loadMemberProfile() ?: return null
+        if (!ownsPreferences(owner, version)) return null
+        return syncPreferredLocale(currentLocale, profile, isGuest, version, owner.token)
+    }
+
+    /** 늦은 복원 응답보다 이 세션에서 선택한 언어를 우선한다. */
+    suspend fun syncPreferredLocale(
+        currentLocale: String, profile: MemberProfile, isGuest: Boolean = false,
+        intentVersion: Long = preferenceContext().intent, token: String? = DokiSession.accessToken,
+    ): String? = withContext(Dispatchers.IO) {
+        val owner = preferenceContext()
+        owner.mutex.withLock {
+            if (owner.token != token || !ownsPreferences(owner, intentVersion)) return@withLock null
+            val savedLocale = profile.preferredLocale?.takeIf { contentLocaleFor(it) != null }
+            val selected = owner.selectedLocale
+            val locale = selected ?: if (isGuest) currentLocale else savedLocale ?: currentLocale
+            val content = contentLocaleFor(locale) ?: return@withLock null
+            val saved = runCatching {
+                if (profile.contentLocale != content || owner.dirty) patchLocale(owner, intentVersion, "content_locale", content)
+                if (!isGuest && (savedLocale == null || selected != null && savedLocale != selected)) {
+                    patchLocale(owner, intentVersion, "preferred_locale", locale)
+                }
+            }.isSuccess
+            if (saved && ownsPreferences(owner, intentVersion)) {
+                owner.dirty = false
+                locale
+            } else null
+        }
     }
 
     suspend fun deleteAccount(): Boolean = withContext(Dispatchers.IO) {
@@ -691,7 +768,7 @@ class DokiRepository(
         runApi("terms") {
             val response = JSONObject(client.get(localizedTermsPath()))
             // 요청 언어 문서가 없을 때 내려오는 한국어 폴백을 영문 약관으로 표시하지 않는다.
-            if (response.optString("locale") != selectedTermsLocale()) return@runApi emptyList()
+            if (response.optString("locale") != selectedUILocale()) return@runApi emptyList()
             val rows = response.optJSONArray("documents").orEmpty()
             (0 until rows.length()).mapNotNull { index ->
                 val row = rows.optJSONObject(index) ?: return@mapNotNull null
@@ -913,8 +990,29 @@ class DokiRepository(
     suspend fun startCall(characterId: String): CallStartResult = withContext(Dispatchers.IO) {
         try {
             ensureGuestSession()
-            val id = JSONObject(client.post("/api/v1/conversations/$characterId/calls")).optInt("call_id")
-            if (id > 0) CallStartResult.Started(id) else CallStartResult.Failed
+            val owner = preferenceContext()
+            var restored: String?
+            do {
+                val restoringVersion = owner.intent
+                restored = restorePreferredLocale(selectedUILocale(), isGuest = !DokiSession.isMember)
+                check(ownsPreferences(owner)) { "call locale owner changed" }
+            } while (restored == null && restoringVersion != owner.intent)
+            check(restored != null) { "call locale could not be synchronized" }
+            owner.mutex.withLock {
+                // 새 통화만 계정 복원과 언어 저장을 기다린다. 기존 run/turn 복구는 그대로 읽는다.
+                while (true) {
+                    ensureActive()
+                    val version = owner.intent
+                    val locale = owner.selectedLocale ?: restored
+                    val content = requireNotNull(contentLocaleFor(locale))
+                    patchLocale(owner, version, "content_locale", content)
+                    if (!ownsPreferences(owner, version)) continue
+                    val id = JSONObject(client.post("/api/v1/conversations/$characterId/calls", accessToken = owner.token)).optInt("call_id")
+                    return@withLock if (id > 0) CallStartResult.Started(id) else CallStartResult.Failed
+                }
+                @Suppress("UNREACHABLE_CODE")
+                CallStartResult.Failed
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "call start API failed: ${t.message}", t)
             // 게스트가 체험 분량을 다 썼다. 다른 실패와 섞으면 "통화가 안 된다"로 보이고,
@@ -1033,7 +1131,7 @@ class DokiRepository(
     suspend fun fetchStageArtwork(characterId: String): Map<Int, StageArtwork> =
         withContext(Dispatchers.IO) {
             runApi("stage artwork") {
-                val stages = JSONObject(client.get("/api/v1/characters/$characterId"))
+                val stages = JSONObject(client.get("/api/v1/characters/$characterId", mapOf("locale" to contentLocaleFor(selectedUILocale()))))
                     .optJSONArray("stages") ?: return@runApi emptyMap()
                 recordStageLabels(characterId, stages)
                 buildMap {
@@ -1117,7 +1215,7 @@ class DokiRepository(
     suspend fun fetchStageCatalog(characterId: String): StageCatalog? =
         withContext(Dispatchers.IO) {
             runApi("stage catalog") {
-                val body = JSONObject(client.get("/api/v1/characters/$characterId"))
+                val body = JSONObject(client.get("/api/v1/characters/$characterId", mapOf("locale" to contentLocaleFor(selectedUILocale()))))
                 val rows = body.optJSONArray("stages") ?: return@runApi null
                 val relationshipStage = body.optInt("stage", 0)
                 data class ParsedRow(val index: Int, val label: String, val isBonus: Boolean, val unlocked: Boolean, val art: StageArtwork)
@@ -1566,7 +1664,7 @@ class DokiRepository(
     }
 
     private fun fetchCharacterProfile(characterId: String): DokiCharacter {
-        val body = JSONObject(client.get("/api/v1/characters/$characterId"))
+        val body = JSONObject(client.get("/api/v1/characters/$characterId", mapOf("locale" to contentLocaleFor(selectedUILocale()))))
         body.optJSONArray("stages")?.let { recordStageLabels(characterId, it) }
         return body.toCharacter(0)
     }

@@ -1,5 +1,7 @@
 import { apiFetch, apiToggle } from './client'
 import { CHARACTER_PROFILE_TIMEOUT_MS } from '../config/constants'
+import { contentLocaleFor } from '../i18n/contentLocale'
+import { getLocale } from '../i18n/locale'
 import type { CharacterProfileDetail, ChatPhotoUnlockResponse } from './types'
 
 /** iOS `CharacterProfileAPI.swift` + `FollowActionAPI.swift` 대응. */
@@ -14,6 +16,7 @@ export const characterApi = {
   profile: (characterId: number, signal?: AbortSignal) =>
     apiFetch<CharacterProfileDetail>(`/api/v1/characters/${characterId}`, {
       auth: 'optional',
+      query: { locale: contentLocaleFor(getLocale()) },
       signal,
       timeoutMs: CHARACTER_PROFILE_TIMEOUT_MS,
       cache: 'no-store',

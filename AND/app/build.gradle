@@ -127,6 +127,7 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
     // android.jar 의 org.json 은 JVM 단위 테스트에서 스텁이라 던진다. 파싱 테스트용 실제 구현.
     testImplementation 'org.json:json:20240303'
+    testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
     implementation 'androidx.activity:activity-compose:1.8.2'

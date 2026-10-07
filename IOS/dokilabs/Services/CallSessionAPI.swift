@@ -55,8 +55,12 @@ enum CallSessionAPI {
         }
     }
 
-    static func start(characterID: Int) async throws -> Session {
-        try await post(path: "/api/v1/conversations/\(characterID)/calls", body: [:], as: Session.self)
+    static func start(characterID: Int, transport: URLSession = .shared) async throws -> Session {
+        await GuestSession.ensure()
+        let owner = TokenStore.sessionGeneration
+        try await LocaleStore.prepareForNewCall(transport: transport)
+        guard owner == TokenStore.sessionGeneration else { throw URLError(.cancelled) }
+        return try await post(path: "/api/v1/conversations/\(characterID)/calls", body: [:], as: Session.self, transport: transport)
     }
 
     /// 통화를 끝내고 미션 성패를 알린다.
@@ -94,19 +98,21 @@ enum CallSessionAPI {
     }
 
     private static func post<T: Decodable>(
-        path: String, body: [String: Any], as type: T.Type
+        path: String, body: [String: Any], as type: T.Type, transport: URLSession = .shared
     ) async throws -> T {
         await GuestSession.ensure()
 
         let encodedBody = try JSONSerialization.data(withJSONObject: body)
-        var (data, statusCode, requestToken) = try await rawPost(path: path, body: encodedBody)
+        var (data, statusCode, requestToken) = try await rawPost(path: path, body: encodedBody, transport: transport)
 
         // 다른 API 는 이미 만료 토큰을 한 번 갱신해 재시도한다. 통화 시작만 이 처리가
         // 빠져 있어, 앱을 오래 켜 둔 시뮬레이터에서는 서버가 정상이어도 매번 401 뒤
         // "통화를 시작하지 못했어요"만 떴다.
         if statusCode == 401 {
+            guard requestToken == TokenStore.accessToken else { throw URLError(.cancelled) }
             await GuestSession.refresh(ifCurrentTokenIs: requestToken)
-            (data, statusCode, requestToken) = try await rawPost(path: path, body: encodedBody)
+            if path.hasSuffix("/calls") { try await LocaleStore.prepareForNewCall(transport: transport) }
+            (data, statusCode, requestToken) = try await rawPost(path: path, body: encodedBody, transport: transport)
         }
 
         // 게스트가 체험 분량을 다 썼다. 다른 실패와 섞으면 "통화가 안 된다"로 보이고,
@@ -123,7 +129,7 @@ enum CallSessionAPI {
         return try JSONDecoder().decode(T.self, from: data)
     }
 
-    private static func rawPost(path: String, body: Data) async throws -> (Data, Int, String?) {
+    private static func rawPost(path: String, body: Data, transport: URLSession) async throws -> (Data, Int, String?) {
         var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: path))
         request.httpMethod = "POST"
         // 통화 종료는 chat-svc 정산(4축 평가)을 동기로 기다린다. 실측 15.7초가 나와
@@ -139,7 +145,7 @@ enum CallSessionAPI {
         }
         request.httpBody = body
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await transport.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
         }

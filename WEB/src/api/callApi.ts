@@ -1,4 +1,7 @@
 import { apiFetch } from './client'
+import { memberApi } from './memberApi'
+import { tokenStore } from './tokenStore'
+import { getLocale } from '../i18n/locale'
 import { CALL_END_TIMEOUT_MS, FOLLOWUP_CLIP_TIMEOUT_MS } from '../config/constants'
 import type {
   CallAction,
@@ -71,12 +74,15 @@ export const callApi = {
     ),
 
   /** POST /api/v1/conversations/{id}/calls — 이번 판이 몇 단계에 도전하는지를 서버가 박아 둔다. */
-  start: (characterId: number) =>
-    apiFetch<CallStartResponse>(`/api/v1/conversations/${characterId}/calls`, {
+  start: async (characterId: number) => {
+    if (tokenStore.isGuest) await memberApi.syncGuestPreferences(getLocale())
+    await memberApi.waitForPreferences()
+    return apiFetch<CallStartResponse>(`/api/v1/conversations/${characterId}/calls`, {
       method: 'POST',
       body: {},
       auth: 'required',
-    }),
+    })
+  },
 
   /**
    * POST /api/v1/calls/{id}/end — 성패를 알린다. 성공이면 서버가 단계를 올리고 새 값을 준다.

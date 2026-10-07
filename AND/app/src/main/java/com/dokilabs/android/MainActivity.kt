@@ -802,6 +802,9 @@ private fun DokiApp() {
     }
     // 결제만 되고 지급·소비가 안 된 Play 구매를 앱 시작·로그인 때 서버에 다시 보낸다.
     LaunchedEffect(sessionGeneration) {
+        if (!DokiSession.isMember && DokiSession.accessToken != null) {
+            repository.restorePreferredLocale(LocaleStore.get(context), isGuest = true)
+        }
         if (DokiConfig.PAYMENTS_ENABLED && DokiSession.isMember) {
             com.dokilabs.android.billing.PlayBillingManager.init(context)
             com.dokilabs.android.billing.PlayBillingManager.recoverUnconsumed()
@@ -903,8 +906,13 @@ private fun DokiApp() {
                          * 꼴이 되고, 거절할 자리도 없어진다.
                          */
                         appScope.launch {
-                            val version = repository.loadConsentVersion() ?: 0
+                            val localeVersion = repository.preferenceIntentVersion()
+                            val localeToken = DokiSession.accessToken
+                            repository.restorePreferredLocale(LocaleStore.get(context))?.let {
+                                if (repository.isPreferenceIntentCurrent(localeVersion, localeToken)) LocaleStore.set(context, it)
+                            }
                             val me = repository.loadMemberProfile()
+                            val version = repository.loadConsentVersion() ?: 0
                             val memberId = me?.id
                             val serverConsented = if (memberId != null && version > 0) {
                                 repository.hasCurrentConsent(version)
@@ -5225,16 +5233,15 @@ private fun SettingsDetailScreen(
     var showLanguagePicker by remember { mutableStateOf(false) }
     var supportEmail by remember { mutableStateOf(RemoteConfig.current.supportEmail) }
     var confirmSignOut by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isGuest) {
+        val localeVersion = repository.preferenceIntentVersion()
+        val localeToken = DokiSession.accessToken
         supportEmail = RemoteConfig.ensureFresh(repository::loadAppConfig).supportEmail
-        if (!isGuest) {
-            val serverLocale = repository.loadMemberProfile()?.preferredLocale
-            when {
-                serverLocale == null -> repository.updatePreferredLocale(preferredLocale)
-                serverLocale != preferredLocale -> {
-                    LocaleStore.set(context, serverLocale)
-                    preferredLocale = LocaleStore.get(context)
-                }
+        if (!repository.isPreferenceIntentCurrent(localeVersion, localeToken)) return@LaunchedEffect
+        repository.restorePreferredLocale(preferredLocale, isGuest)?.let { serverLocale ->
+            if (repository.isPreferenceIntentCurrent(localeVersion, localeToken)) {
+                LocaleStore.set(context, serverLocale)
+                preferredLocale = LocaleStore.get(context)
             }
         }
     }
@@ -5268,10 +5275,11 @@ private fun SettingsDetailScreen(
                 Column {
                     listOf("ko-KR" to "한국어", "en-US" to "English", "ja-JP" to "日本語", "hi-IN" to "हिन्दी").forEach { (code, label) ->
                         Text(label, modifier = Modifier.fillMaxWidth().clickable {
+                            val intentVersion = repository.recordLocaleSelection(code)
                             preferredLocale = code
                             LocaleStore.set(context, code)
                             showLanguagePicker = false
-                            if (!isGuest) applicationScope.launch { repository.updatePreferredLocale(code) }
+                            applicationScope.launch { repository.updatePreferredLocale(code, isGuest, intentVersion) }
                             preferredLocale = LocaleStore.get(context)
                         }.padding(vertical = 14.dp))
                     }

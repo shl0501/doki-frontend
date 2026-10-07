@@ -28,6 +28,8 @@ export interface RequestOptions {
   auth?: AuthMode
   timeoutMs?: number
   signal?: AbortSignal
+  /** 계정 설정처럼 요청 소유자가 고정된 작업은 발급·회전 뒤에도 전송 직전에 확인한다. */
+  assertSession?: () => void
   /** fetch 캐시 모드. 프로필처럼 항상 새로 받아야 하는 요청은 'no-store'. */
   cache?: RequestCache
   /** 추가 헤더(예: Cache-Control). */
@@ -111,6 +113,8 @@ async function sendOnce<T>(
   withAuth: boolean,
   consume: (response: Response) => Promise<T>,
 ): Promise<RawResult<T>> {
+  options.assertSession?.()
+  options.signal?.throwIfAborted()
   const controller = new AbortController()
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const timer = window.setTimeout(() => controller.abort(), timeoutMs)

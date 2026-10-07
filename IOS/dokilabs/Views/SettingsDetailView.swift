@@ -67,23 +67,26 @@ struct SettingsDetailView: View {
                 Label("언어", systemImage: "globe")
                     .foregroundStyle(AppTheme.primaryText)
                 Spacer()
-                Picker("언어", selection: $preferredLocale) {
+                Picker("언어", selection: Binding(
+                    get: { preferredLocale },
+                    set: { next in
+                        LocaleStore.preferred = next
+                        preferredLocale = next
+                        // 화면을 떠나도 저장을 이어 가고, 통화가 기다릴 작업을 선택 즉시 등록한다.
+                        let save = MemberAPI.enqueuePreferences(preferredLocale: next)
+                        Task {
+                            TermsCache.shared.activateLocale(LocaleStore.preferred)
+                            await TermsCache.shared.refresh()
+                            try? await save.value
+                        }
+                    }
+                )) {
                     Text("한국어").tag("ko-KR")
                     Text("English").tag("en-US")
                     Text("日本語").tag("ja-JP")
                     Text("हिन्दी").tag("hi-IN")
                 }
                 .pickerStyle(.menu)
-                .onChange(of: preferredLocale) { _, next in
-                    LocaleStore.preferred = next
-                    Task {
-                        TermsCache.shared.activateLocale(next)
-                        await TermsCache.shared.refresh()
-                        if authManager.isAuthenticated {
-                            try? await MemberAPI.updatePreferences(preferredLocale: next)
-                        }
-                    }
-                }
             }
             .padding(.vertical, 12)
         }
