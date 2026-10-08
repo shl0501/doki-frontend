@@ -38,6 +38,7 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     private var micTrack: RTCAudioTrack?
     /// 받아쓴 글자가 돌아오는 통로.
     private var ctrlChannel: RTCDataChannel?
+    private var asrLanguage: String?
     /// 받아쓴 문장이 갱신될 때마다 불린다. (문장, 확정 여부)
     var onTranscript: ((String, Bool) -> Void)?
     /// 게이트웨이는 공급사 오류 전문 대신 화면에 보여도 되는 문장만 보낸다.
@@ -218,9 +219,19 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     /// 회선은 통화 내내 열려 있지만 **받아쓰기는 이 구간에만** 돈다. 늘 받아쓰면
     /// 옆사람 말이나 TV 소리가 한 턴을 먹는데, 한 통화가 열 턴뿐이라 그 한 번이
     /// 판을 끝낸다. 요금도 통화 시간만큼 나간다.
+    func setAsrLanguage(_ language: String?) {
+        asrLanguage = language
+    }
+
+    static func asrCtrlPayload(_ on: Bool, language: String?) -> [String: String] {
+        var payload = ["event": on ? "asr_start" : "asr_stop"]
+        if on, let language, !language.isEmpty { payload["language"] = language }
+        return payload
+    }
+
     func setDictating(_ on: Bool) {
         micTrack?.isEnabled = on
-        sendCtrl(["event": on ? "asr_start" : "asr_stop"])
+        sendCtrl(Self.asrCtrlPayload(on, language: asrLanguage))
     }
 
     private func sendCtrl(_ payload: [String: Any]) {

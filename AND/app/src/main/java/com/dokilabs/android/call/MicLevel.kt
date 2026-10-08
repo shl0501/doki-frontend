@@ -101,5 +101,7 @@ fun parseAsrEvent(raw: String): AsrEvent? {
 }
 
 /** 받아쓰기 구간을 여닫는 ctrl 메시지. 게이트웨이 `transport.py` 가 받는 그대로다. */
-fun asrCtrlPayload(on: Boolean): String =
-    JSONObject().put("event", if (on) "asr_start" else "asr_stop").toString()
+fun asrCtrlPayload(on: Boolean, language: String? = null): String =
+    JSONObject().put("event", if (on) "asr_start" else "asr_stop").apply {
+        if (on && !language.isNullOrBlank()) put("language", language)
+    }.toString()

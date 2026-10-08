@@ -117,7 +117,9 @@ class VoiceGate(private val config: VoiceGateConfig = VoiceGateConfig.DEFAULT) {
     }
 
     /** 방금 닫힌 구간이 전송할 만한 길이였는가. 확정 자막이 왔을 때 호출부가 본다. */
-    fun lastSpeechWasLongEnough(): Boolean = lastLoudAt - openedAt >= config.minSpeechSec
+    // 첫 측정도 100ms 음량 창이다. 시점 차이만 재면 짧은 답변을 100ms 덜 센다.
+    fun lastSpeechWasLongEnough(): Boolean =
+        lastLoudAt - openedAt + TICK_MS / 1000.0 + 0.000001 >= config.minSpeechSec
 
     private fun adaptiveOpen() = minOf(1800.0, maxOf(config.openLevel, noiseFloor * 2.0))
     private fun adaptiveClose() = minOf(1400.0, maxOf(config.openLevel * 0.75, noiseFloor * 1.25))

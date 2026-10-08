@@ -76,7 +76,8 @@ export class VoiceGateState {
   }
 
   lastSpeechWasLongEnough(): boolean {
-    return this.lastLoudAt - this.openedAt >= this.config.minSpeechMs
+    // 첫 측정 창도 발화 길이에 포함한다. 조용히 기다린 시간은 포함하지 않는다.
+    return this.lastLoudAt - this.openedAt + VOICE_GATE_TICK_MS >= this.config.minSpeechMs
   }
 }
 

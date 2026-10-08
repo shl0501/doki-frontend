@@ -21,6 +21,15 @@ private final class ConfigBarrierProtocol: URLProtocol, @unchecked Sendable {
 }
 
 @MainActor final class RtcVoiceSessionLifecycleTests: XCTestCase {
+    func testAsrStartPinsConversationLanguageAndStopOmitsIt() {
+        for language in ["ko", "en", "ja", "hi"] {
+            XCTAssertEqual(RtcVoiceSession.asrCtrlPayload(true, language: language)["language"], language)
+            XCTAssertNil(RtcVoiceSession.asrCtrlPayload(false, language: language)["language"])
+        }
+        XCTAssertNil(RtcVoiceSession.asrCtrlPayload(true, language: nil)["language"])
+        XCTAssertNil(RtcVoiceSession.asrCtrlPayload(true, language: "")["language"])
+    }
+
     func testCloseDuringConfigurationIgnoresLateSuccess() async {
         await closeDuringConfiguration(success: true)
     }

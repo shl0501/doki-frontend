@@ -149,7 +149,8 @@ final class VoiceGate: ObservableObject {
 
     /// 방금 닫힌 구간이 전송할 만한 길이였는가. 확정 자막이 왔을 때 호출부가 본다.
     func lastSpeechWasLongEnough() -> Bool {
-        lastLoudAt - openedAt >= minSpeech
+        // 첫 음량 측정에도 tick 길이의 소리가 있다. 이를 빼면 짧은 답변을 누락한다.
+        lastLoudAt - openedAt + tick + 0.000001 >= minSpeech
     }
 }
 

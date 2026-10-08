@@ -1922,6 +1922,8 @@ struct VideoCallView: View {
     /// 회선이 아직 안 섰으면 열어 봐야 소리가 안 올라간다 — 그 순간은 건너뛰고
     /// 다음 판정을 기다린다(판정기는 0.1초마다 다시 본다).
     private func startVoiceGate() {
+        // startCall이 계정 대화 언어를 동기화한 뒤의 선택값을 사용한다.
+        voice.setAsrLanguage(LocaleStore.contentLocale(for: LocaleStore.preferred))
         gate.onOpen = {
             guard voice.isConnected, !isDictating else { return }
             dictated = ""

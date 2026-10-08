@@ -7876,6 +7876,7 @@ private fun VideoCallScreen(
             android.content.pm.PackageManager.PERMISSION_GRANTED
 
     fun startVoiceGate() {
+        voice.setAsrLanguage(com.dokilabs.android.data.contentLocaleFor(LocaleStore.get(gateContext)))
         voiceGate.onOpen = {
             if (voice.isConnected && !isDictating) {
                 dictated = ""

@@ -44,12 +44,12 @@ test('음소거와 45초 상한은 열린 구간을 닫는다', () => {
 test('마지막으로 충분히 크게 말한 구간이 0.35초 이상인지 기억한다', () => {
   const short = new VoiceGateState()
   short.step(VOICE_GATE_OPEN_RMS, 1_000, false)
-  short.step(VOICE_GATE_OPEN_RMS, 1_349, false)
+  short.step(VOICE_GATE_OPEN_RMS, 1_249, false)
   assert.equal(short.lastSpeechWasLongEnough(), false)
 
   const enough = new VoiceGateState()
   enough.step(VOICE_GATE_OPEN_RMS, 1_000, false)
-  enough.step(VOICE_GATE_OPEN_RMS, 1_350, false)
+  enough.step(VOICE_GATE_OPEN_RMS, 1_250, false)
   assert.equal(enough.lastSpeechWasLongEnough(), true)
 })
 
@@ -72,4 +72,16 @@ test('원격 설정(voice.gate.web)으로 받은 판정값을 쓴다', () => {
 test('서버가 심는 voice.gate.web 초기값은 오늘 웹 상수와 똑같이 읽힌다', () => {
   const seeded = '{"open_level":500,"open_level_speaking":1800,"silence_close_ms":1800,"min_speech_ms":350,"max_speech_ms":45000}'
   assert.deepEqual(parseVoiceGateConfig(seeded, VOICE_GATE_DEFAULT_CONFIG), VOICE_GATE_DEFAULT_CONFIG)
+})
+
+
+test('0.1초 간격의 짧은 답변은 첫 판정도 세고, 한 번의 잡음은 버린다', () => {
+  const answer = new VoiceGateState()
+  for (const now of [1000, 1100, 1200, 1300]) answer.step(VOICE_GATE_OPEN_RMS, now, false)
+  answer.step(0, 3100, false)
+  assert.equal(answer.lastSpeechWasLongEnough(), true)
+  const noise = new VoiceGateState()
+  noise.step(VOICE_GATE_OPEN_RMS, 1000, false)
+  noise.step(0, 2800, false)
+  assert.equal(noise.lastSpeechWasLongEnough(), false)
 })

@@ -71,6 +71,7 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
 
     /** 올려 보내는 마이크. 말할 구간에만 켠다. */
     private var micTrack: AudioTrack? = null
+    private var asrLanguage: String? = null
     private var micSource: AudioSource? = null
 
     /** 받아쓴 글자가 돌아오는 통로. 게이트웨이가 라벨 "ctrl" 만 받는다. */
@@ -242,9 +243,13 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
      * 회선은 통화 내내 열려 있지만 **받아쓰기는 이 구간에만** 돈다. 한 통화가 열 턴뿐이라
      * 잡음이 먹는 한 번이 판을 끝낸다.
      */
+    fun setAsrLanguage(language: String?) {
+        asrLanguage = language
+    }
+
     fun setDictating(on: Boolean) {
         micTrack?.setEnabled(on)
-        sendCtrl(asrCtrlPayload(on))
+        sendCtrl(asrCtrlPayload(on, asrLanguage))
     }
 
     private fun sendCtrl(payload: String) {

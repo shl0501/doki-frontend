@@ -137,6 +137,14 @@ class VoiceInputTest {
         assertFalse(h.gate.open)
     }
 
+    @Test fun twoSpeechTicksAreEnoughForAShortAnswer() {
+        val h = Harness()
+        h.feed(3000.0, ticks = 2)
+        h.feed(10.0, ticks = 12)
+        assertFalse(h.gate.open)
+        assertTrue(h.gate.lastSpeechWasLongEnough())
+    }
+
     // ---- 확정 자막 처리 (iOS autoSendDictation) ----
 
     @Test fun emptyTranscriptIsIgnored() {
@@ -198,6 +206,15 @@ class VoiceInputTest {
     @Test fun ctrlPayloadMatchesGatewayContract() {
         assertEquals("asr_start", JSONObject(asrCtrlPayload(true)).getString("event"))
         assertEquals("asr_stop", JSONObject(asrCtrlPayload(false)).getString("event"))
+    }
+
+    @Test fun asrStartPinsConversationLanguageAndStopOmitsIt() {
+        for (language in listOf("ko", "en", "ja", "hi")) {
+            assertEquals(language, JSONObject(asrCtrlPayload(true, language)).getString("language"))
+            assertFalse(JSONObject(asrCtrlPayload(false, language)).has("language"))
+        }
+        assertFalse(JSONObject(asrCtrlPayload(true, null)).has("language"))
+        assertFalse(JSONObject(asrCtrlPayload(true, "")).has("language"))
     }
 
     // ---- 크기 재기 (iOS noteInputLevel) ----
