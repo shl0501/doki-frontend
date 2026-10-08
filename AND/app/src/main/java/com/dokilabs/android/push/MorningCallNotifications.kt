@@ -7,11 +7,13 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.dokilabs.android.MainActivity
+import com.dokilabs.android.R
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,7 +69,10 @@ object MorningCallNotifications {
         val id = payload.occurrenceId.hashCode()
         if (manager.activeNotifications.any { it.tag == TAG && it.id == id }) return
         manager.notify(TAG, id, NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(BitmapFactory.decodeResource(context.resources, R.drawable.ping_launcher_artwork,
+                BitmapFactory.Options().apply { inSampleSize = 8 }))
+            .setColor(ContextCompat.getColor(context, R.color.notification_accent))
             .setContentTitle("모닝콜이 도착했어요")
             .setContentText("열어서 전화를 받아 주세요.")
             .setContentIntent(open).setAutoCancel(false).setOngoing(true).setOnlyAlertOnce(true)

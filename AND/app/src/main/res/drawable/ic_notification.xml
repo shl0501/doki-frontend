@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The heart and accent strokes from the Ping launcher artwork, drawn as a
+     single-color silhouette for Android's status bar and notification shade. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,21.1 10.55,19.78C5.4,15.11 2,12.02 2,8.23 2,5.14 4.42,2.72 7.5,2.72c1.74,0 3.41,0.81 4.5,2.09 1.09,-1.28 2.76,-2.09 4.5,-2.09C19.58,2.72 22,5.14 22,8.23c0,3.79 -3.4,6.88 -8.55,11.56L12,21.1Z" />
+</vector>
