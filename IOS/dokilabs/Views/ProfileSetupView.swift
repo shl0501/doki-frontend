@@ -162,7 +162,7 @@ struct ProfileSetupView: View {
             }
         } label: {
             HStack {
-                Text(title)
+                Text(verbatim: title)
                     .font(.app(14, weight: .semibold))
                 Spacer()
                 if selected {

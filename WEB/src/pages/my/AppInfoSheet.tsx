@@ -4,7 +4,7 @@ import { APP_VERSION } from '../../config/appVersion'
 import { useRemoteString } from '../../stores/remoteConfigStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './SettingsSheets.css'
-import { complaintNotice, localizedBusinessInfo } from '../../domain/businessInfo'
+import { localizedBusinessInfo } from '../../domain/businessInfo'
 
 /**
  * 설정 > 앱 정보 — iOS `AppInfoView` 대응. 버전, 사업자 정보(서버 설정), 오픈소스 라이선스.
@@ -49,7 +49,6 @@ export function AppInfoSheet({ open, onClose }: AppInfoSheetProps) {
         <section className="settings-sheet__section">
           <h3>{t('사업자 정보')}</h3>
           <div className="settings-sheet__card settings-sheet__company">{displayedCompanyInfo}</div>
-          <div className="settings-sheet__card settings-sheet__company">{complaintNotice(locale)}</div>
         </section>
 
         <section className="settings-sheet__section">

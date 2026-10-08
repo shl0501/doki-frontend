@@ -1,15 +1,13 @@
 import type { AppLocale } from '../i18n/locale'
 
 /** 사업자등록증(2026-09-06 발급)과 운영자가 확정한 대표 연락처. */
-const BUSINESS_NAME = '도키랩스'
-const BUSINESS_ADDRESS = '서울특별시 노원구 광운로15길 45, 2층 203호(월계동, 리치빌)'
+const BUSINESS_ADDRESS = '서울특별시 노원구 광운로15길 45'
 const BUSINESS_PHONE = '010-2308-6047'
-const COMPLAINT_MANAGER = '이상현'
 
 /**
  * 서버 운영 설정이 아직 비어 있어도 심사 페이지에서 숨기면 안 되는 확정 사업자 정보.
  * 통신판매업 신고번호처럼 확정되지 않은 값은 절대 임의로 만들지 않고 서버 company_info가
- * 내려오는 즉시 그 전체 값을 우선한다.
+ * 내려오는 즉시 법정 표시 항목만 사용한다.
  */
 export function confirmedBusinessInfo(locale: AppLocale): string {
   if (locale === 'ko-KR') {
@@ -52,35 +50,16 @@ export function confirmedBusinessInfo(locale: AppLocale): string {
   ].join('\n')
 }
 
-/** 카드사 심사(포인트 충전 업종)가 요구하는 민원책임 고지. 메인 하단과 앱 정보에 같은 글을 쓴다. */
-export function complaintNotice(locale: AppLocale): string {
-  if (locale === 'ko-KR') {
-    return [
-      `모든 거래에 대한 책임과 환불, 민원 등은 ${BUSINESS_NAME}에서 진행합니다.`,
-      `민원 담당자: ${COMPLAINT_MANAGER} / 연락처: ${BUSINESS_PHONE}`,
-    ].join('\n')
-  }
-  if (locale === 'hi-IN') {
-    return [
-      `${BUSINESS_NAME} अपने द्वारा संचालित इस साइट पर बेचे जाने वाले सभी उत्पादों के लिए ज़िम्मेदार है।`,
-      `शिकायत संपर्क: ${COMPLAINT_MANAGER} / ${BUSINESS_PHONE}`,
-    ].join('\n')
-  }
-  if (locale === 'ja-JP') {
-    return [
-      `すべての取引に関する責任、返金および苦情対応は${BUSINESS_NAME}が行います。`,
-      `苦情担当: ${COMPLAINT_MANAGER} / 連絡先: ${BUSINESS_PHONE}`,
-    ].join('\n')
-  }
-  return [
-    `${BUSINESS_NAME} is responsible for all transactions on this site and handles all refunds and complaints.`,
-    `Complaints contact: ${COMPLAINT_MANAGER} / ${BUSINESS_PHONE}`,
-  ].join('\n')
-}
-
-/** 서버 값의 숫자·주소·연락처는 그대로 두고 한국어 필드명만 선택 언어에 맞춘다. */
+/** 사업장 주소의 층·호수는 표시하지 않고 법정 항목만 현지화한다. */
 export function localizedBusinessInfo(raw: string, locale: AppLocale): string {
-  const source = raw.trim()
+  const source = raw.trim().split('\n').map((line) => {
+    const separator = line.indexOf(':')
+    if (separator < 0) return line
+    const key = line.slice(0, separator).trim()
+    if (key !== '사업장 주소' && key !== '사업장소재지') return line
+    const address = line.slice(separator + 1).split(',')[0].replace(/\s+\d+층.*$/, '').replace(/\s+\d+호.*$/, '').trim()
+    return `${key}: ${address}`
+  }).join('\n')
   if (!source) return confirmedBusinessInfo(locale)
   if (locale === 'ko-KR') return source
   const labels = locale === 'ja-JP'

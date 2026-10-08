@@ -19,7 +19,7 @@ import { useExplorePreferredOrder, useRemoteString, useRemoteInt } from '../stor
 import type { TermsDocumentId } from '../domain/termsDocuments'
 import { useLocale } from '../i18n/LocaleProvider'
 import './LandingPage.css'
-import { complaintNotice, localizedBusinessInfo } from '../domain/businessInfo'
+import { localizedBusinessInfo } from '../domain/businessInfo'
 import { LandingPricing } from './LandingPricing'
 import { AppInstallBar } from '../components/AppInstallBar'
 import { QuickLoginSheet } from '../components/QuickLoginSheet'
@@ -864,7 +864,6 @@ export default function LandingPage() {
               </div>
               <div className="lp-foot__company">{displayedCompanyInfo}</div>
             </div>
-            <p className="lp-foot__notice">{complaintNotice(locale)}</p>
           </div>
         </footer>
       </div>
