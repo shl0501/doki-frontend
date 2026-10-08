@@ -77,6 +77,7 @@ export default function CallStagePickerPage() {
   const [storyStage, setStoryStage] = useState<CallStage | null>(null)
   /** 이야기 시트를 열 때 정한 표지 영상 주소. 열려 있는 동안 바꾸지 않는다(캐시가 끝나도 영상이 처음부터 다시 돌지 않게). */
   const [storyClip, setStoryClip] = useState<string | null>(null)
+  const warmController = useRef<AbortController | null>(null)
   const [centeredIndex, setCenteredIndex] = useState<number | null>(null)
   const [unlockPhase, setUnlockPhase] = useState<UnlockPhase>(transition ? 'preparing' : 'idle')
   const [resumable, setResumable] = useState<ResumableCall | null>(null)
@@ -253,11 +254,33 @@ export default function CallStagePickerPage() {
     (stage: CallStage) => {
       if (!stage.isPlayable) return
       ensureAudioContext()
-      setStoryStage(null)
       navigate(`/call/${characterId}/connecting?stage=${stage.index}`)
+      setStoryStage(null)
     },
     [characterId, navigate],
   )
+
+  const warmStage = useCallback((stage: CallStage) => {
+    if (!Number.isFinite(numericId)) return
+    warmController.current?.abort()
+    const controller = new AbortController()
+    warmController.current = controller
+    void Promise.all([
+      callApi.clips(numericId, stage.index, controller.signal),
+      callApi.actions(numericId, stage.index, controller.signal).catch(() => []),
+    ]).then(([clips, actions]) => {
+      if (controller.signal.aborted) return
+      const ordered = [
+        ...clips.reaction.filter(clip => /greet|wave|bow/.test(clip.clip_key)).map(clip => clip.url),
+        ...(clips.idle?.good ?? []).map(clip => clip.url),
+        ...clips.speaking.map(clip => clip.url),
+        ...actions.map(action => action.url).filter(Boolean),
+        ...clips.reaction.map(clip => clip.url),
+        ...clips.followup.map(clip => clip.url),
+      ].filter(Boolean)
+      callMediaCache.startDraining([...new Set(ordered)])
+    }).catch(() => {})
+  }, [numericId])
 
   const selected = stages.find((stage) => stage.index === centeredIndex) ?? startStage(stages)
   const playable = selected?.isPlayable ?? false
@@ -495,7 +518,9 @@ export default function CallStagePickerPage() {
         // 카드가 틀던 그 클립을 그대로 넘긴다 — 대개 캐시에 있어 새로 받지 않는다(iOS c81d6ec).
         stageVideo={storyStage ? storyClip : null}
         onStart={() => storyStage && start(storyStage)}
-        onClose={() => setStoryStage(null)}
+        onBegin={() => storyStage && warmStage(storyStage)}
+        onPause={() => { warmController.current?.abort(); callMediaCache.stopDraining() }}
+        onClose={() => { warmController.current?.abort(); callMediaCache.stopDraining(); setStoryStage(null) }}
       />
     </div>
   )

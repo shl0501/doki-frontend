@@ -21,6 +21,8 @@ final class CallMediaCache {
     private let directory: URL
     private let lock = NSLock()
     private var inFlight: Set<URL> = []
+    private var inFlightTasks: [URL: URLSessionDownloadTask] = [:]
+    private var drainURL: URL?
     /// 지금 살아 있는 배경 다운로드 줄의 번호. 통화를 나가거나 새로 시작하면 올려서
     /// 돌고 있던 줄을 버린다.
     private var drainToken = 0
@@ -174,7 +176,14 @@ final class CallMediaCache {
     func stopDraining() {
         lock.lock()
         drainToken += 1
+        let task = drainURL.flatMap { inFlightTasks[$0] }
+        drainURL = nil
+        parkedDrain = nil
+        drainDone = nil
+        drainStartedAt = nil
+        drainTargets = []
         lock.unlock()
+        task?.cancel()
     }
 
     /// 지금 화면에 뜰 클립을 받는 동안 배경 줄을 세운다.
@@ -261,7 +270,13 @@ final class CallMediaCache {
             drain(rest, token: token)
             return
         }
+        lock.lock()
+        drainURL = head
+        lock.unlock()
         localURL(for: head, timeout: 120) { [weak self] _ in
+            self?.lock.lock()
+            if self?.drainURL == head { self?.drainURL = nil }
+            self?.lock.unlock()
             self?.drain(rest, token: token)
         }
     }
@@ -294,7 +309,7 @@ final class CallMediaCache {
             let destination = fileURL(for: remote)
             // 회선 속도를 재기 위한 시작 시각. 받은 바이트 ÷ 걸린 시간으로 추정한다.
             let startedAt = Date()
-            URLSession.shared.downloadTask(with: remote) { [weak self] tempURL, response, _ in
+            let task = URLSession.shared.downloadTask(with: remote) { [weak self] tempURL, response, _ in
                 guard let self else { return }
                 if let tempURL,
                    let attrs = try? FileManager.default.attributesOfItem(atPath: tempURL.path),
@@ -307,6 +322,7 @@ final class CallMediaCache {
                 defer {
                     self.lock.lock()
                     self.inFlight.remove(remote)
+                    self.inFlightTasks.removeValue(forKey: remote)
                     self.lock.unlock()
                     // 성공했으면 아래에서 이미 깨웠고 목록도 비었다. 남아 있다면 실패한
                     // 것이므로 원격 URL 로 깨워 스트리밍으로 이어 가게 한다.
@@ -325,7 +341,11 @@ final class CallMediaCache {
                     DispatchQueue.main.async(execute: onCached)
                 }
                 self.trim()
-            }.resume()
+            }
+            lock.lock()
+            inFlightTasks[remote] = task
+            lock.unlock()
+            task.resume()
         }
     }
 

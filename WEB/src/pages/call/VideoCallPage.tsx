@@ -649,7 +649,7 @@ export default function VideoCallPage() {
     }
   }
 
-  const latest = currentTurnMessages[currentTurnMessages.length - 1] ?? null
+  const latest = currentTurnMessages.filter(message => !message.fromMe).at(-1) ?? null
   const latestReplay = latest ? replayFor(latest) : { source: null, disabled: true, active: false }
 
   // 펼친 목록은 맨 아래에 붙어 있을 때만 따라간다. 위로 올려 읽는 중이면 밀어내지 않는다.

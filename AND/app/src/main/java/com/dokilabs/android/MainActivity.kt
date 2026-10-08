@@ -667,10 +667,14 @@ private fun DokiApp() {
 
     fun beginConnecting(connect: () -> Unit) {
         if (pendingMicrophoneCall != null) return
+        if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            connect()
+            return
+        }
         pendingMicrophoneCall = connect
         appScope.launch {
-            // 이야기 전체 화면이 닫힌 뒤 시스템 권한/안내를 표시한다(iOS 와 같은 0.35초).
-            delay(350)
+            // 권한 확인 중에도 이야기 화면을 유지한다. 먼저 닫으면 카드 사진이 드러난다.
             val pending = pendingMicrophoneCall ?: return@launch
             val granted = ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -1178,6 +1182,8 @@ private fun DokiApp() {
                     character = current.character,
                     repository = repository,
                     transition = current.transition,
+                    startRequestPending = pendingMicrophoneCall != null,
+                    onCancelStart = { pendingMicrophoneCall = null; showMicrophoneEntry = false },
                     onBack = { screen = callStageReturn },
                     onTransitionFinished = {
                         if (screen == current) screen = AppScreen.CallStagePicker(current.character)
@@ -6763,6 +6769,8 @@ private fun CallStagePickerScreen(
     character: DokiCharacter,
     repository: DokiRepository,
     transition: StageUnlockTransition?,
+    startRequestPending: Boolean = false,
+    onCancelStart: () -> Unit = {},
     onBack: () -> Unit,
     onTransitionFinished: () -> Unit,
     onStart: (CallStage) -> Unit,
@@ -7005,10 +7013,12 @@ private fun CallStagePickerScreen(
             StageStorySheet(
                 character = character,
                 stage = selected,
+                repository = repository,
                 art = artwork[selected.index],
                 previousName = selected.previousName,
-                onDismiss = { storyStage = null },
-                onStart = { storyStage = null; onStart(selected) },
+                startRequestPending = startRequestPending,
+                onDismiss = { onCancelStart(); storyStage = null },
+                onStart = { onStart(selected) },
             )
         }
     }
@@ -7142,8 +7152,10 @@ private fun storylineOf(stageIndex: Int, name: String): StageStoryline = when (s
 private fun StageStorySheet(
     character: DokiCharacter,
     stage: CallStage,
+    repository: DokiRepository,
     art: DokiRepository.StageArtwork?,
     previousName: String?,
+    startRequestPending: Boolean = false,
     onDismiss: () -> Unit,
     onStart: () -> Unit,
     /** 디버그 미리보기 전용: 표지·배너·첫 선택지를 자동으로 넘기고 확인 지점을 로그로 남긴다. */
@@ -7183,7 +7195,24 @@ private fun StageStorySheet(
     var phase by remember(panels) { mutableStateOf("cover") }
     var introIndex by remember(panels) { mutableIntStateOf(0) }
     val currentPhase = if (presentation == null) "story" else phase
+    val warmContext = LocalContext.current
+    // 표지를 넘기는 순간부터 이번 단계의 통화 영상을 한 편씩 캐시에 담는다.
+    // 표지로 돌아가거나 화면을 나가면 이 작업은 취소되고, 받은 조각은 캐시에 남는다.
+    LaunchedEffect(character.id, stage.index, currentPhase != "cover") {
+        if (currentPhase == "cover") return@LaunchedEffect
+        val clips = runCatching {
+            repository.fetchCallClipSet(character.id, stage.index)?.let {
+                it.greetingUrls + it.idleUrls("good") + it.speaking + it.reaction.map { pair -> pair.second } + it.followup.map { pair -> pair.second }
+            }.orEmpty()
+        }.getOrDefault(emptyList())
+        val actions = runCatching { repository.fetchCallActions(character.id, stage.index).mapNotNull { it.videoUrl } }.getOrDefault(emptyList())
+        for (url in (clips + actions).distinct()) {
+            if (!isActive) break
+            ShortsMediaCache.prefetch(warmContext, url)
+        }
+    }
     var started by remember(panels) { mutableStateOf(false) }
+    LaunchedEffect(startRequestPending) { if (!startRequestPending) started = false }
     val canStart = stage.playable && finished && !started
     // 서버가 presentation.layout = "photo_chat" 을 준 스테이지만 사진 채팅 화면. 표지는 그대로 쓴다.
     val photoChat = presentation != null && isPhotoChatLayout(panels)
@@ -7547,6 +7576,7 @@ private fun VideoCallScreen(
     // 이번 통화에서 오간 말. iOS 는 자막을 '이름 + 본문' 말풍선으로 그리고,
     // 누르면 통화 처음까지 거슬러 올라가는 로그로 펼친다.
     val callLog = remember { mutableStateListOf<CallLine>() }
+    var subtitleTurnStart by remember { mutableIntStateOf(0) }
     var hint by remember { mutableStateOf(if (isKorean) "${character.name}와 눈을 맞추고 대화를 시작해 보세요." else "Make eye contact with ${character.name} and start talking.") }
     var logExpanded by remember { mutableStateOf(false) }
     var showActions by remember { mutableStateOf(false) }
@@ -7878,6 +7908,7 @@ private fun VideoCallScreen(
         // 판(callId)이 아직 없으면 보내지 않는다. 보내면 정산할 데 없는 대화가 쌓인다.
         if (!canSendCallTurn(text, callId, turnsExhausted, didConfess) || isSending || failedCallTurnId != null) return
         hideReplySuggestions()
+        subtitleTurnStart = callLog.size
         transcript.value = transcript.value + "나: $text"
         callLog += CallLine(fromMe = true, text = text)
         val replyStart = callLog.size
@@ -8356,6 +8387,7 @@ private fun VideoCallScreen(
                 modifier = Modifier.fillMaxSize(),
                 isMuted = false,
                 repeat = false,
+                playbackSpeed = 1.4f,
                 hideUntilFirstFrame = true,
                 onFirstFrame = { if (actionClip == selected) actionFrameReady = true },
                 onEnded = {
@@ -8692,7 +8724,7 @@ private fun VideoCallScreen(
                             items(callLog) { line -> CallSubtitleBubble(line, character.name) }
                         }
                     } else {
-                        val latest = callLog.lastOrNull()
+                        val latest = callLog.drop(subtitleTurnStart).lastOrNull { !it.fromMe }
                         if (latest != null) {
                             Box(Modifier.clickable(enabled = canExpand) { logExpanded = true }) {
                                 CallSubtitleBubble(latest, character.name)
@@ -9861,6 +9893,7 @@ private fun ResourceVideo(
     isPlaying: Boolean = true,
     isMuted: Boolean = true,
     repeat: Boolean = true,
+    playbackSpeed: Float = 1f,
     hideUntilFirstFrame: Boolean = false,
     playlist: List<String> = emptyList(),
     onFirstFrame: (() -> Unit)? = null,
@@ -9915,9 +9948,10 @@ private fun ResourceVideo(
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(player, isPlaying, isMuted, repeat, playlist.size, resumed) {
+    LaunchedEffect(player, isPlaying, isMuted, repeat, playlist.size, resumed, playbackSpeed) {
         player.repeatMode = if (!repeat) Player.REPEAT_MODE_OFF else if (playlist.size > 1) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_ONE
         player.volume = if (isMuted) 0f else 1f
+        player.setPlaybackSpeed(playbackSpeed)
         player.playWhenReady = isPlaying && resumed
     }
     AndroidView(
@@ -11006,9 +11040,9 @@ private fun DebugStageIntroPreview(sample: String, locked: Boolean, autoplay: Bo
     val stage = CallStage(index = sample.substringAfter('-').toIntOrNull() ?: 1, title = "Stage", subtitle = "", locked = locked, previousName = if (locked) "Stage 1" else null)
     var opened by remember { mutableIntStateOf(0) }
     key(opened) {
-        StageStorySheet(character, stage, DokiRepository.StageArtwork(photoUrl = stagePhoto, introPanels = panels,
+        StageStorySheet(character = character, stage = stage, repository = remember { DokiRepository() }, art = DokiRepository.StageArtwork(photoUrl = stagePhoto, introPanels = panels,
             // 서연 2 는 실제 단계 영상으로 표지 배경 영상을 확인한다.
-            previewUrl = if (sample == "seoyeon-2") "https://cdn.dev.dokilabs.com/api-svc/characters/2/profile/9fb8d1576b6e4ec1875ecf90794c564e/original.mp4" else null), stage.previousName,
+            previewUrl = if (sample == "seoyeon-2") "https://cdn.dev.dokilabs.com/api-svc/characters/2/profile/9fb8d1576b6e4ec1875ecf90794c564e/original.mp4" else null), previousName = stage.previousName,
             onDismiss = { opened += 1 },
             onStart = { android.widget.Toast.makeText(context, "onStart (debug)", android.widget.Toast.LENGTH_SHORT).show(); opened += 1 },
             qaAutoplay = autoplay && opened == 0,

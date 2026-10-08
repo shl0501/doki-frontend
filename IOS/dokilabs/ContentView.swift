@@ -509,6 +509,10 @@ struct ContentView: View {
     /// 실제 전화가 잠깐 울리는 그 시간에 첫 영상을 받아 두면 통화가 검은 화면으로 시작하지 않는다.
     private func beginConnecting(_ character: Character, stage: CallStage) {
         guard pendingMicrophoneCall == nil else { return }
+        if AVAudioApplication.shared.recordPermission == .granted {
+            connectAfterMicrophoneCheck(character, stage: stage)
+            return
+        }
         pendingMicrophoneCall = (character, stage)
         Task { @MainActor in
             // 이야기를 닫지 않은 상태에서 권한을 확인하고 연결 화면으로 교체한다.

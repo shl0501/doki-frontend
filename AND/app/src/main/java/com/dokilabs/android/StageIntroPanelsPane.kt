@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
@@ -41,6 +43,7 @@ import coil.compose.AsyncImage
 import com.dokilabs.android.data.LocaleStore
 import com.dokilabs.android.network.DokiRepository
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val StoryGreen = Color(0xFF202A23)
 private val StoryText = Color(0xFFDCE5D2)
@@ -69,6 +72,8 @@ internal fun StageIntroPanelsPane(panels: List<DokiRepository.StageIntroPanel>, 
     var paused by remember(panels) { mutableStateOf(false) }
     var follows by remember(panels) { mutableStateOf(true) }
     var zoom by remember { mutableStateOf<DokiRepository.StageIntroPanel?>(null) }
+    var pressedChoice by remember(panels) { mutableStateOf<String?>(null) }
+    val choiceScope = rememberCoroutineScope()
     val known = remember(panels) { panels.sortedBy { it.no }.filter { it.type in setOf("MONOLOGUE", "PHOTO", "TRANSITION", "MESSAGE", "CHOICE", "ARRIVAL") && (it.type != "CHOICE" || it.choices.size >= 2) } }
     val available = remember(panels, selected) { availableIntroPanels(panels, selected) }
     val interactive = known.any { it.type in setOf("MESSAGE", "CHOICE", "ARRIVAL") }
@@ -107,7 +112,7 @@ internal fun StageIntroPanelsPane(panels: List<DokiRepository.StageIntroPanel>, 
     LaunchedEffect(panels) { listState.scrollToItem(0); notify(false) }
     LaunchedEffect(activeText, cursor, paused, isActive) {
         if (!isActive || paused || activeText == null || !typing) return@LaunchedEffect
-        delay(if (cursor == 0) 120L else STORY_TYPE_MS)
+        delay(if (cursor == 0) 80L else (1800L / length.coerceAtLeast(1)).coerceIn(14L, STORY_TYPE_MS))
         while (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) delay(50)
         typed = typed + (activeText.first to (cursor + 1).coerceAtMost(length))
     }
@@ -117,10 +122,10 @@ internal fun StageIntroPanelsPane(panels: List<DokiRepository.StageIntroPanel>, 
             delay(5000); loadedPhotos = loadedPhotos + last.no; return@LaunchedEffect
         }
         var remaining = when (last?.type) {
-            "PHOTO" -> 1000
+            "PHOTO" -> 850
             // 글은 써지는 동안 이미 읽힌다. 다 써진 뒤에는 짧게만 머문다.
-            "MONOLOGUE", "TRANSITION" -> 1400
-            else -> 1000
+            "MONOLOGUE", "TRANSITION" -> 550
+            else -> 500
         }
         while (remaining > 0) {
             val quantum = remaining.coerceAtMost(50)
@@ -159,14 +164,28 @@ internal fun StageIntroPanelsPane(panels: List<DokiRepository.StageIntroPanel>, 
                                 val answer = panel.choices.firstOrNull { it.id == selected[panel.no] }
                                 if (answer != null) {
                                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(17.dp)) {
-                                        Text(answer.text, fontSize = 14.sp, lineHeight = 24.sp, color = Color(0xFF273D20), modifier = Modifier.align(Alignment.End).clip(RoundedCornerShape(15.dp)).background(Color(0xFFAFC797)).padding(14.dp))
+                                        Text(answer.text, fontSize = 14.sp, lineHeight = 24.sp, color = Color(0xFF451F3D), modifier = Modifier.align(Alignment.End).clip(RoundedCornerShape(15.dp)).background(Color(0xFFFFCFBA)).padding(14.dp))
                                         if (answer.responseType == "MONOLOGUE") StoryThought(answer.response, typedCount("response-${panel.no}", answer.response)) else StoryMessage(answer.response, characterName, typed["response-${panel.no}"] ?: 0)
                                     }
                                 } else Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Text(panel.text.orEmpty(), color = StoryText, fontSize = 13.sp)
                                     panel.choices.forEach { choice ->
-                                        OutlinedButton(onClick = { if (selected[panel.no] == null) { follows = true; selected = selected + (panel.no to choice.id) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFFD6E3C6), contentColor = Color(0xFF283C20))) {
-                                            Text(choice.text, fontSize = 15.sp, lineHeight = 27.sp, textAlign = TextAlign.Start, modifier = Modifier.weight(1f)); Text("↑")
+                                        val key = "${panel.no}-${choice.id}"
+                                        val pressed = pressedChoice == key
+                                        val scale by animateFloatAsState(if (pressed) 1.025f else 1f, tween(180), label = "story-choice-pop")
+                                        OutlinedButton(onClick = {
+                                            if (selected[panel.no] == null && pressedChoice == null) {
+                                                pressedChoice = key
+                                                choiceScope.launch {
+                                                    delay(210)
+                                                    if (pressedChoice == key) { follows = true; selected = selected + (panel.no to choice.id); pressedChoice = null }
+                                                }
+                                            }
+                                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).graphicsLayer { scaleX = scale; scaleY = scale }, shape = RoundedCornerShape(15.dp), border = BorderStroke(if (pressed) 2.dp else 1.dp, Color.White.copy(alpha = if (pressed) 0.95f else 0.6f)), colors = ButtonDefaults.outlinedButtonColors(containerColor = if (pressed) Color(0xFFFFD1BE) else Color(0xFFF6E9F6), contentColor = Color(0xFF51274B))) {
+                                            Text(if (pressed) "✦" else "✧", color = Color(0xFFDE785F), fontSize = 20.sp)
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(choice.text, fontSize = 15.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start, modifier = Modifier.weight(1f))
+                                            Text("↗", color = Color(0xFFB35C84))
                                         }
                                     }
                                 }
@@ -209,7 +228,7 @@ internal fun StageIntroPanelsPane(panels: List<DokiRepository.StageIntroPanel>, 
     }
 }
 /** 한 글자가 써지는 간격(ms). 대화가 '줄줄줄' 써지는 속도다. 웹·iOS 와 같다. */
-private const val STORY_TYPE_MS = 55L
+private const val STORY_TYPE_MS = 30L
 
 private fun typedPrefix(value: String, count: Int): String =
     value.substring(0, value.offsetByCodePoints(0, count.coerceIn(0, value.codePointCount(0, value.length))))

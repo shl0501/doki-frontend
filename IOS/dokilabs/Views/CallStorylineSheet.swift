@@ -20,6 +20,7 @@ struct CallStorylineSheet: View {
     @State private var phase = "cover"
     @State private var introIndex = 0
     @State private var started = false
+    @State private var warmTask: Task<Void, Never>?
     private var presentation: StageIntroPresentation? { panels.compactMap(\.presentation).first }
     private var prologue: [StageIntroPanel] { StageIntroFlow.prologue(panels) }
     private var feed: [StageIntroPanel] { StageIntroFlow.feed(panels) }
@@ -30,13 +31,30 @@ struct CallStorylineSheet: View {
     private var firstPhoto: URL? { panels.first { $0.type == "PHOTO" }?.imageURL ?? stagePhoto }
     private var lastPhoto: URL? { panels.last { $0.type == "PHOTO" }?.imageURL ?? stagePhoto }
     private func startMeeting() { guard stage.isPlayable, !started else { return }; started = true; onStart() }
+    private func warmCallClips() {
+        guard warmTask == nil, let cid = Int(character.id) else { return }
+        warmTask = Task {
+            do {
+                let clips = try await CallClipsAPI.fetch(characterID: cid, stage: stage.index)
+                let actions = (try? await CallActionAPI.fetch(characterID: cid, stage: stage.index)) ?? []
+                guard !Task.isCancelled else { return }
+                let ordered = clips.greetingURLs + clips.idleURLs(mood: "good") + clips.speakingURLs
+                    + actions.compactMap(\.videoURL) + clips.backgroundURLs(mood: "good")
+                var seen = Set<URL>()
+                CallMediaCache.shared.startDraining(ordered.filter { seen.insert($0).inserted })
+            } catch { return }
+        }
+    }
     private func goBack() {
         switch currentPhase {
         case "arrival": phase = "story"
         case "story" where presentation != nil && !prologue.isEmpty: introIndex = prologue.count - 1; phase = "prologue"
         case "prologue" where introIndex > 0: introIndex -= 1
         case "prologue": phase = "cover"
-        default: if let onClose { onClose() } else { dismiss() }
+        default:
+            warmTask?.cancel()
+            CallMediaCache.shared.stopDraining()
+            if let onClose { onClose() } else { dismiss() }
         }
     }
 
@@ -74,6 +92,20 @@ struct CallStorylineSheet: View {
             // 마이크 안내에서 취소하면 같은 장면에서 다시 대화하기를 누를 수 있다.
             if !pending { started = false }
         }
+        .onAppear { if presentation == nil { warmCallClips() } }
+        .onChange(of: phase) { _, newPhase in
+            if newPhase == "cover" && !started {
+                warmTask?.cancel()
+                warmTask = nil
+                CallMediaCache.shared.stopDraining()
+            }
+        }
+        .onDisappear {
+            if !started {
+                warmTask?.cancel()
+                CallMediaCache.shared.stopDraining()
+            }
+        }
     }
 
     private var legacyBody: some View {
@@ -102,11 +134,14 @@ struct CallStorylineSheet: View {
                         introIndex: introIndex, introCount: prologue.count, inner: !feed.contains { $0.type == "MESSAGE" }, pink: isPhotoChat,
                         video: isPhotoChat ? stageVideo : nil,
                         onNext: {
-                            if currentPhase == "cover" && isPhotoChat { phase = "photoChat" }
-                            else if currentPhase == "cover" { introIndex = 0; phase = prologue.isEmpty ? "story" : "prologue" }
+                            if currentPhase == "cover" {
+                                warmCallClips()
+                                if isPhotoChat { phase = "photoChat" }
+                                else { introIndex = 0; phase = prologue.isEmpty ? "story" : "prologue" }
+                            }
                             else if introIndex + 1 < prologue.count { introIndex += 1 }
                             else { phase = "story" }
-                        }, onSkip: { phase = "story" })
+                        }, onSkip: { warmCallClips(); phase = "story" })
                 }
                 if currentPhase == "arrival", let arrival {
                 ZStack {

@@ -1019,7 +1019,7 @@ struct VideoCallView: View {
     private var currentTurnSubtitleMessages: [ChatMessage] {
         var current = replyHistory.messageIDs.compactMap { id in
             messages.first { $0.id == id }
-        }
+        }.filter { !$0.fromMe }
         if let provisionalSubtitle, !provisionalSubtitle.isEmpty {
             current.append(
                 ChatMessage(id: -2, fromMe: false, text: provisionalSubtitle, kind: .call)

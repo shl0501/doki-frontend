@@ -32,3 +32,9 @@
 .intro-panels__image img{object-fit:contain;opacity:0;transform:translateY(7px);transition:opacity .7s ease,transform .7s ease}
 .intro-panels__photo[data-loaded=true] .intro-panels__image img{opacity:1;transform:translateY(0)}
 @media(prefers-reduced-motion:reduce){.intro-panels__image img{transition:none;transform:none}}
+.intro-panels__choice>button{background:linear-gradient(115deg,#fff0dd,#f1e5ff);border:1px solid #fff9eb;color:#51274b;box-shadow:0 6px 20px #f4a9a438;transition:transform .2s ease,box-shadow .2s ease,background .2s ease}
+.intro-panels__choice>button:hover{background:linear-gradient(115deg,#ffe6cc,#ead8ff);box-shadow:0 9px 28px #f4a9a466;transform:translateY(-2px)}
+.intro-panels__choice>button.is-pressed{background:linear-gradient(115deg,#ffe7ad,#ffb9c2);box-shadow:0 0 28px #ffc68ccc,0 0 0 2px #fff9e8;transform:scale(1.025)}
+.intro-panels__choice-sparkle{color:#d67164;font-size:21px;margin-right:10px}
+.intro-panels__reply{background:#ffcfba;color:#451f3d}
+@media(prefers-reduced-motion:reduce){.intro-panels__choice>button{transition:none}}

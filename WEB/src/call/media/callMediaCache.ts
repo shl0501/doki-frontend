@@ -40,6 +40,8 @@ export type DrainDone = (seconds: number, bytes: number, total: number) => void
 class CallMediaCache {
   private entries = new Map<string, Entry>()
   private inFlight = new Map<string, Promise<void>>()
+  private inFlightControllers = new Map<string, AbortController>()
+  private drainUrl: string | null = null
   private listeners = new Set<() => void>()
 
   /** 배경 줄. token 이 바뀌면 돌던 줄은 다음 항목에서 스스로 접는다. */
@@ -144,6 +146,8 @@ class CallMediaCache {
 
   stopDraining(): void {
     this.drainToken += 1
+    if (this.drainUrl) this.inFlightControllers.get(this.drainUrl)?.abort()
+    this.drainUrl = null
     this.parkedDrain = null
     this.drainDone = null
   }
@@ -172,7 +176,9 @@ class CallMediaCache {
       }
       const remote = remotes.shift() as string
       if (this.isCached(remote)) continue
+      this.drainUrl = remote
       await this.fetchOne(remote)
+      if (this.drainUrl === remote) this.drainUrl = null
       const entry = this.entries.get(remote)
       if (entry) this.drainBytes += entry.size
     }
@@ -187,9 +193,11 @@ class CallMediaCache {
     const running = this.inFlight.get(remote)
     if (running) return running
 
+    const controller = new AbortController()
+    this.inFlightControllers.set(remote, controller)
     const task = (async () => {
       try {
-        const response = await fetch(remote)
+        const response = await fetch(remote, { signal: controller.signal })
         if (!response.ok) return
         const blob = await response.blob()
         // 받는 사이에 다른 경로로 들어왔을 수 있다.
@@ -205,6 +213,7 @@ class CallMediaCache {
         // 실패하면 캐시에 안 남는다 — playbackUrl 이 원격을 돌려줘 스트리밍으로 이어진다.
       } finally {
         this.inFlight.delete(remote)
+        this.inFlightControllers.delete(remote)
       }
     })()
 
@@ -235,6 +244,7 @@ class CallMediaCache {
   /** 전부 비운다. 통화를 완전히 떠날 때 부른다. */
   clear(): void {
     this.stopDraining()
+    for (const controller of this.inFlightControllers.values()) controller.abort()
     for (const entry of this.entries.values()) URL.revokeObjectURL(entry.objectUrl)
     this.entries.clear()
     this.inFlight.clear()

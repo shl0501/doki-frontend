@@ -11,7 +11,10 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.database.StandaloneDatabaseProvider
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 /**
  * 쇼츠 클립을 디스크에 받아 두고 거기서 읽는다.
@@ -62,10 +65,13 @@ object ShortsMediaCache {
      */
     suspend fun prefetch(context: Context, url: String?) {
         if (url.isNullOrBlank()) return
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val source = dataSourceFactory(context).createDataSource() as CacheDataSource
-                CacheWriter(source, DataSpec(android.net.Uri.parse(url)), null, null).cache()
+        suspendCancellableCoroutine<Unit> { continuation ->
+            val source = dataSourceFactory(context).createDataSource() as CacheDataSource
+            val writer = CacheWriter(source, DataSpec(android.net.Uri.parse(url)), null, null)
+            continuation.invokeOnCancellation { writer.cancel() }
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching { writer.cache() }
+                if (continuation.isActive) continuation.resume(Unit)
             }
         }
     }

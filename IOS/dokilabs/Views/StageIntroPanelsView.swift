@@ -9,7 +9,7 @@ struct StageIntroPanelsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     /// 한 글자가 써지는 간격(ms). 대화가 '줄줄줄' 써지는 속도다. 웹·안드로이드와 같다.
-    private static let typeMilliseconds = 55
+    private static let typeMilliseconds = 30
     @State private var selected: [Int: String] = [:]
     @State private var typed: [String: Int] = [:]
     @State private var loadedPhotos: Set<Int> = []
@@ -18,6 +18,7 @@ struct StageIntroPanelsView: View {
     @State private var paused = false
     @State private var follows = true
     @State private var zoom: StageIntroPanel?
+    @State private var pressedChoice: String?
 
     private var known: [StageIntroPanel] { StageIntroFlow.known(panels) }
     private var available: [StageIntroPanel] { StageIntroFlow.available(panels, selected: selected) }
@@ -85,7 +86,8 @@ struct StageIntroPanelsView: View {
         .task(id: "\(activeMessage?.key ?? "")-\(cursor)-\(paused)-\(isActive)-\(generation)") {
             guard isActive, !paused, let message = activeMessage, typing else { return }
             do {
-                try await Task.sleep(for: .milliseconds(reduceMotion ? 0 : cursor == 0 ? 120 : Self.typeMilliseconds))
+                let interval = max(14, min(Self.typeMilliseconds, 1_800 / max(message.text.count, 1)))
+                try await Task.sleep(for: .milliseconds(reduceMotion ? 0 : cursor == 0 ? 80 : interval))
                 while scenePhase != .active { try await Task.sleep(for: .milliseconds(50)) }
                 guard !Task.isCancelled else { return }
                 typed[message.key] = reduceMotion ? message.text.count : min(cursor + 1, message.text.count)
@@ -101,9 +103,9 @@ struct StageIntroPanelsView: View {
                     loadedPhotos.insert(last.no)
                     return
                 }
-                var remaining = last?.type == "PHOTO" ? 1000
+                var remaining = last?.type == "PHOTO" ? 850
                     // 글은 써지는 동안 이미 읽힌다. 다 써진 뒤에는 짧게만 머문다.
-                    : last?.type == "MONOLOGUE" || last?.type == "TRANSITION" ? 1400 : 1000
+                    : last?.type == "MONOLOGUE" || last?.type == "TRANSITION" ? 550 : 500
                 while remaining > 0 {
                     let quantum = min(50, remaining)
                     try await Task.sleep(for: .milliseconds(quantum))
@@ -113,7 +115,7 @@ struct StageIntroPanelsView: View {
                 delivered += 1
             } catch { return }
         }
-        .onChange(of: panels) { _, _ in selected = [:]; typed = [:]; loadedPhotos = []; delivered = 1; generation += 1; finished = false; paused = false; follows = true }
+        .onChange(of: panels) { _, _ in selected = [:]; typed = [:]; loadedPhotos = []; delivered = 1; generation += 1; finished = false; paused = false; follows = true; pressedChoice = nil }
         .fullScreenCover(item: $zoom) { photo in
             ZStack(alignment: .topTrailing) {
                 Color(red: 0.08, green: 0.13, blue: 0.10).ignoresSafeArea()
@@ -153,8 +155,8 @@ struct StageIntroPanelsView: View {
         case "CHOICE":
             if let answer = panel.choices?.first(where: { $0.id == selected[panel.no] }) {
                 VStack(alignment: .leading, spacing: 17) {
-                    Text(answer.text).font(.app(14)).lineSpacing(6).foregroundStyle(Color(red: 0.15, green: 0.23, blue: 0.12))
-                        .padding(14).background(Color(red: 0.69, green: 0.78, blue: 0.59), in: RoundedRectangle(cornerRadius: 15))
+                    Text(answer.text).font(.app(14)).lineSpacing(6).foregroundStyle(Color(red: 0.27, green: 0.12, blue: 0.24))
+                        .padding(14).background(Color(red: 1, green: 0.81, blue: 0.73), in: RoundedRectangle(cornerRadius: 15))
                         .frame(maxWidth: .infinity, alignment: .trailing)
                     if answer.responseType == "MONOLOGUE" { thought(answer.response, key: "response-\(panel.no)") } else { message(answer.response, sender: characterName, key: "response-\(panel.no)") }
                 }
@@ -163,13 +165,28 @@ struct StageIntroPanelsView: View {
                     Text(panel.text ?? "").font(.app(13)).foregroundStyle(.white.opacity(0.9))
                     ForEach(panel.choices ?? []) { choice in
                         Button {
-                            guard selected[panel.no] == nil else { return }
-                            follows = true; selected[panel.no] = choice.id
+                            guard selected[panel.no] == nil, pressedChoice == nil else { return }
+                            pressedChoice = "\(panel.no)-\(choice.id)"
+                            Task { @MainActor in
+                                try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 210))
+                                guard pressedChoice == "\(panel.no)-\(choice.id)" else { return }
+                                follows = true; selected[panel.no] = choice.id; pressedChoice = nil
+                            }
                         } label: {
-                            HStack { Text(choice.text).font(.app(15)).multilineTextAlignment(.leading); Spacer(minLength: 10); Image(systemName: "arrow.up") }
+                            let pressed = pressedChoice == "\(panel.no)-\(choice.id)"
+                            HStack(spacing: 12) {
+                                Image(systemName: pressed ? "sparkles" : "sparkle").foregroundStyle(Color(red: 0.92, green: 0.55, blue: 0.35))
+                                Text(choice.text).font(.app(15, weight: .semibold)).multilineTextAlignment(.leading)
+                                Spacer(minLength: 10)
+                                Image(systemName: "arrow.up.right")
+                            }
                                 .padding(15).frame(maxWidth: .infinity).frame(minHeight: 56)
-                                .foregroundStyle(Color(red: 0.16, green: 0.24, blue: 0.12))
-                                .background(Color(red: 0.84, green: 0.89, blue: 0.78), in: RoundedRectangle(cornerRadius: 12))
+                                .foregroundStyle(Color(red: 0.34, green: 0.16, blue: 0.34))
+                                .background(LinearGradient(colors: pressed ? [Color(red: 1, green: 0.88, blue: 0.65), Color(red: 1, green: 0.72, blue: 0.72)] : [Color(red: 1, green: 0.94, blue: 0.86), Color(red: 0.94, green: 0.88, blue: 1)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 15))
+                                .overlay(RoundedRectangle(cornerRadius: 15).stroke(.white.opacity(pressed ? 0.95 : 0.48), lineWidth: pressed ? 2 : 1))
+                                .shadow(color: Color(red: 1, green: 0.65, blue: 0.67).opacity(pressed ? 0.7 : 0.23), radius: pressed ? 22 : 9)
+                                .scaleEffect(pressed ? 1.025 : 1)
+                                .animation(.spring(response: 0.22, dampingFraction: 0.65), value: pressed)
                         }.buttonStyle(.plain)
                     }
                 }

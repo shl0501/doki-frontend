@@ -22,6 +22,8 @@ interface CallStorylineSheetProps {
   avatarUrl?: string | null
   stageVideo?: string | null
   onStart: () => void
+  onBegin?: () => void
+  onPause?: () => void
   onClose: () => void
   onPhaseChange?: (phase: StoryPhase) => void
 }
@@ -33,12 +35,13 @@ export function CallStorylineSheet(props: CallStorylineSheetProps) {
   return <StorylineDialog key={key} {...props} stage={props.stage} />
 }
 function StorylineDialog(props: CallStorylineSheetProps & { stage: CallStage }) {
-  const { stage, characterName, onClose, onStart, onPhaseChange } = props
+  const { stage, characterName, onClose, onStart, onPhaseChange, onBegin } = props
   const { t } = useLocale()
   const dialog = useRef<HTMLDialogElement>(null)
   const back = useRef<HTMLButtonElement>(null)
   const titleId = useId()
   const started = useRef(false)
+  const warmed = useRef(false)
   const [finished, setFinished] = useState(false)
   const panels = useMemo<StageIntroPanel[]>(() => {
     if (props.introPanels?.length) return [...props.introPanels].sort((a, b) => a.no - b.no)
@@ -79,14 +82,25 @@ function StorylineDialog(props: CallStorylineSheetProps & { stage: CallStage }) 
   }
   const goBack = () => {
     // photo_chat 은 프롤로그부터 끝까지 한 번에 흐르는 연출이라, 뒤로 가면 표지로(다시 시작하면 처음부터).
-    if (photoChat) { if (phase === 'cover') onClose(); else setPhase('cover'); return }
+    if (photoChat) {
+      if (phase === 'cover') onClose()
+      else { props.onPause?.(); warmed.current = false; setPhase('cover') }
+      return
+    }
     if (phase === 'arrival') setPhase('story')
     else if (phase === 'story' && presentation && prologue.length) { setIntroIndex(prologue.length - 1); setPhase('prologue') }
     else if (phase === 'prologue' && introIndex > 0) setIntroIndex(v => v - 1)
-    else if (phase === 'prologue') setPhase('cover')
+    else if (phase === 'prologue') { props.onPause?.(); warmed.current = false; setPhase('cover') }
     else onClose()
   }
-  const beginStory = () => { setIntroIndex(0); setPhase(prologue.length ? 'prologue' : 'story') }
+  const warm = () => { if (!warmed.current) { warmed.current = true; onBegin?.() } }
+  const beginStory = () => { warm(); setIntroIndex(0); setPhase(prologue.length ? 'prologue' : 'story') }
+  useEffect(() => {
+    if (!presentation && !warmed.current) {
+      warmed.current = true
+      onBegin?.()
+    }
+  }, [presentation, onBegin])
   useEffect(() => { onPhaseChange?.(phase) }, [phase, onPhaseChange])
   useEffect(() => {
     const node = dialog.current!
@@ -134,7 +148,7 @@ function StorylineDialog(props: CallStorylineSheetProps & { stage: CallStage }) 
           </div>
           <footer><button className="storyline__opening-action" onClick={() => introIndex + 1 < prologue.length ? setIntroIndex(v => v + 1) : setPhase('story')}>
             {t(introIndex + 1 < prologue.length ? 'storyIntro.continue' : inner ? 'storyIntro.seeScene' : 'storyIntro.seeMessages')}<span>→</span></button>
-            <button className="storyline__opening-skip" onClick={() => setPhase('story')}>{t(inner ? 'storyIntro.skipToScene' : 'storyIntro.skipToMessages')}</button>
+            <button className="storyline__opening-skip" onClick={() => { warm(); setPhase('story') }}>{t(inner ? 'storyIntro.skipToScene' : 'storyIntro.skipToMessages')}</button>
           </footer>
         </section>}
         {!photoChat && phase === 'arrival' && arrival && <section className="storyline__arrival" aria-label={t('storyIntro.arrival')}>
