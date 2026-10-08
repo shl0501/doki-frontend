@@ -70,7 +70,7 @@ object MorningCallNotifications {
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("모닝콜이 도착했어요")
             .setContentText("열어서 전화를 받아 주세요.")
-            .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true)
+            .setContentIntent(open).setAutoCancel(false).setOngoing(true).setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)

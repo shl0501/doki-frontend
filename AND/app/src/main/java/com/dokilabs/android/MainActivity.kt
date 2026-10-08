@@ -119,7 +119,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material.icons.filled.Alarm
 import com.dokilabs.android.data.MorningCallStore
@@ -6725,7 +6725,12 @@ private fun MorningCallTimeSheet(
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
             )
-            TimePicker(state = state)
+            Text(
+                "오전·오후와 시·분을 직접 입력해 주세요.",
+                color = DokiColors.SecondaryText,
+                fontSize = 13.sp,
+            )
+            TimeInput(state = state)
             Button(
                 enabled = !busy,
                 onClick = { onSave(state.hour * 60 + state.minute) },

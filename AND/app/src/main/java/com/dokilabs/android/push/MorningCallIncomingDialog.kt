@@ -1,9 +1,27 @@
 package com.dokilabs.android.push
 
-import androidx.compose.material3.AlertDialog
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.dokilabs.android.data.DokiCharacter
 import com.dokilabs.android.network.DokiApiClient
 import com.dokilabs.android.network.DokiSession
@@ -21,6 +39,7 @@ fun MorningCallIncomingDialog(
     onClose: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val api = remember(bearer) { DokiApiClient(tokenProvider = { bearer }) }
     var character by remember(payload, bearer) { mutableStateOf<DokiCharacter?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -57,38 +76,69 @@ fun MorningCallIncomingDialog(
         while (payload.isValid()) delay(500)
         expired = true
     }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onClose() },
-        title = { Text(character?.let { "${it.name}의 모닝콜" } ?: "모닝콜") },
-        text = { Text(when { expired -> "모닝콜 수신 시간이 지났어요."; error != null -> error!!; busy -> "연결을 준비하고 있어요."; else -> "전화를 받을까요?" }) },
-        confirmButton = {
-            TextButton(enabled = !busy && !expired && character != null, onClick = {
-                scope.launch {
-                    busy = true
-                    try {
-                        val call = JSONObject(action("accept"))
-                        check(call.getString("status") == "active")
-                        val id = call.getInt("call_id")
-                        check(id > 0 && sameSession())
-                        onAccepted(character!!, id)
-                    } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-                    catch (_: Exception) { error = "연결하지 못했어요. 다시 시도해 주세요." }
-                    finally { busy = false }
+    LaunchedEffect(expired, busy) { if (expired && !busy) onClose() }
+    LaunchedEffect(payload, expired, busy, error) {
+        if (expired || busy || error != null) return@LaunchedEffect
+        val vibrator = context.getSystemService(Vibrator::class.java)
+        while (!expired && !busy && error == null && payload.isValid()) {
+            if (Build.VERSION.SDK_INT >= 26) {
+                vibrator?.vibrate(VibrationEffect.createOneShot(350, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator?.vibrate(350)
+            }
+            delay(2500)
+        }
+    }
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false),
+    ) {
+        Box(Modifier.fillMaxSize().background(Color(0xFF10151F))) {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 72.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("모닝콜", color = Color.White.copy(alpha = 0.7f), fontSize = 16.sp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Box(Modifier.size(124.dp).background(Color(0xFF263647), CircleShape), contentAlignment = Alignment.Center) {
+                        Text(character?.name?.take(1) ?: "☀", color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text(character?.name ?: "모닝콜", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text("전화가 왔어요", color = Color.White.copy(alpha = 0.72f), fontSize = 16.sp)
+                    if (busy) CircularProgressIndicator(color = Color.White)
+                    if (error != null) {
+                        Text(error!!, color = Color(0xFFFFB4AB), textAlign = TextAlign.Center)
+                        TextButton(onClick = { retry++ }) { Text("다시 확인") }
+                    }
                 }
-            }) { Text("받기") }
-        },
-        dismissButton = {
-            if (error != null && !expired) TextButton(enabled = !busy, onClick = { retry++ }) { Text("다시 확인") }
-            TextButton(enabled = !busy && !expired && character != null, onClick = {
-                scope.launch {
-                    busy = true
-                    try { action("decline"); if (sameSession()) onClose() }
-                    catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-                    catch (_: Exception) { error = "거절하지 못했어요. 다시 시도해 주세요." }
-                    finally { busy = false }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Button(enabled = !busy && !expired && character != null, onClick = {
+                        scope.launch {
+                            busy = true
+                            try { action("decline"); if (sameSession()) onClose() }
+                            catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                            catch (_: Exception) { error = "거절하지 못했어요. 다시 시도해 주세요." }
+                            finally { busy = false }
+                        }
+                    }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD94A50))) { Text("거부") }
+                    Button(enabled = !busy && !expired && character != null, onClick = {
+                        scope.launch {
+                            busy = true
+                            try {
+                                val call = JSONObject(action("accept"))
+                                check(call.getString("status") == "active")
+                                val id = call.getInt("call_id")
+                                check(id > 0 && sameSession())
+                                onAccepted(character!!, id)
+                            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                            catch (_: Exception) { error = "연결하지 못했어요. 다시 시도해 주세요." }
+                            finally { busy = false }
+                        }
+                    }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF32A86D))) { Text("수신") }
                 }
-            }) { Text("거절") }
-            TextButton(enabled = !busy, onClick = onClose) { Text("닫기") }
-        },
-    )
+            }
+        }
+    }
 }

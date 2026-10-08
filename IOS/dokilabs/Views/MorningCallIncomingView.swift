@@ -1,7 +1,9 @@
 import SwiftUI
+import UIKit
 
 /// 알림만으로 통화를 만들지 않는다. 회차의 소유권·만료는 수락 API가 최종 확인한다.
 struct MorningCallIncomingView: View {
+    @Environment(\.scenePhase) private var scenePhase
     let notification: MorningCallNotification
     let onClose: (Bool) -> Void
     @State private var character: Character?
@@ -9,37 +11,77 @@ struct MorningCallIncomingView: View {
     @State private var busy = false
     @State private var errorMessage: String?
     @State private var now = Date()
+    @State private var pulse = false
+    @State private var retry = 0
 
     var body: some View {
         Group {
             if let character, let callID {
                 VideoCallView(character: character, initialCallID: callID, onBack: { onClose(true) })
             } else {
-                VStack(spacing: 24) {
-                    Image(systemName: "sunrise.fill").font(.system(size: 52)).foregroundStyle(MorningCall.tint)
-                    Text(character.map { "\($0.name)의 모닝콜" } ?? "모닝콜").font(.title2.bold())
-                    if let errorMessage { Text(errorMessage).multilineTextAlignment(.center) }
-                    if notification.expiresAt <= now { Text("모닝콜 수신 시간이 지났어요.") }
-                    if busy { ProgressView() }
-                    Button("받기") { Task { await accept() } }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(busy || character == nil || notification.expiresAt <= now)
-                    Button("거절") {
-                        Task {
-                            busy = true
-                            do { try await MorningCallAPI.decline(notification.id); onClose(true) }
-                            catch { errorMessage = error.localizedDescription }
-                            busy = false
+                VStack(spacing: 0) {
+                    Text("모닝콜")
+                        .font(.app(16, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .padding(.top, 76)
+                    Spacer()
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 62))
+                        .foregroundStyle(.white)
+                        .frame(width: 136, height: 136)
+                        .background(MorningCall.tint.opacity(0.45), in: Circle())
+                        .overlay { Circle().stroke(.white.opacity(0.28), lineWidth: 2) }
+                        .scaleEffect(pulse ? 1.06 : 0.96)
+                    Text(character?.name ?? "모닝콜")
+                        .font(.app(30, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.top, 26)
+                    Text(notification.expiresAt <= now ? "모닝콜 수신 시간이 지났어요." : "전화가 왔어요")
+                        .font(.app(16))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .padding(.top, 8)
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.app(14))
+                            .foregroundStyle(.red)
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 18)
+                        if character == nil && notification.expiresAt > now {
+                            Button("다시 확인") { retry += 1 }
+                                .foregroundStyle(.white)
                         }
-                    }.disabled(busy || notification.expiresAt <= now)
-                    Button("닫기") { onClose(false) }.disabled(busy)
+                    }
+                    if busy { ProgressView().tint(.white).padding(.top, 18) }
+                    Spacer()
+                    if notification.expiresAt <= now {
+                        Button("닫기") { onClose(false) }
+                            .buttonStyle(.borderedProminent)
+                            .padding(.bottom, 68)
+                    } else {
+                        HStack(spacing: 72) {
+                            callButton("거부", symbol: "phone.down.fill", color: .red) {
+                                Task {
+                                    busy = true
+                                    do { try await MorningCallAPI.decline(notification.id); onClose(true) }
+                                    catch { errorMessage = error.localizedDescription }
+                                    busy = false
+                                }
+                            }
+                            callButton("수신", symbol: "phone.fill", color: .green) {
+                                Task { await accept() }
+                            }
+                        }
+                        .disabled(busy || character == nil)
+                        .padding(.bottom, 68)
+                    }
                 }
                 .padding(32)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(AppTheme.background)
+                .background(Color(red: 0.06, green: 0.08, blue: 0.12))
             }
         }
-        .task {
+        .task(id: retry) {
+            errorMessage = nil
             do {
                 let occurrence = try await MorningCallAPI.occurrence(notification.id)
                 guard occurrence.character_id == notification.characterID,
@@ -58,7 +100,29 @@ struct MorningCallIncomingView: View {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
         }
-        .interactiveDismissDisabled(busy || callID != nil)
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { pulse = true }
+            while !Task.isCancelled && callID == nil && notification.expiresAt > Date() {
+                if !busy { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
+                do { try await Task.sleep(for: .seconds(2.5)) } catch { return }
+            }
+        }
+        .interactiveDismissDisabled(true)
+    }
+
+    private func callButton(_ title: String, symbol: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 27, weight: .semibold))
+                    .frame(width: 72, height: 72)
+                    .background(color, in: Circle())
+                Text(title).font(.app(15, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+        }
+        .buttonStyle(.plain)
     }
     private func accept() async {
         guard !busy, notification.expiresAt > Date() else { return }
