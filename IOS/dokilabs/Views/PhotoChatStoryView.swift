@@ -911,7 +911,7 @@ private struct ReplySheet: View {
             .padding(.horizontal, 2)
             ForEach(Array(choices.enumerated()), id: \.offset) { index, choice in
                 Button { runner.choose(index) } label: { EmptyView() }
-                    .buttonStyle(ReplyRowStyle(text: choice.text, chosen: runner.chosen == index,
+                    .buttonStyle(ReplyRowStyle(text: choice.text, index: index, chosen: runner.chosen == index,
                                                dimmed: runner.chosen != nil && runner.chosen != index))
                     .opacity(shown ? 1 : 0)
                     .offset(y: shown ? 0 : 8)
@@ -923,7 +923,7 @@ private struct ReplySheet: View {
         .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 16)
         .background(
             UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 22)
-                .fill(Color.white)
+                .fill(LinearGradient(colors: [Color(red: 1, green: 0.96, blue: 0.95), Color(red: 0.97, green: 0.94, blue: 1)], startPoint: .top, endPoint: .bottom))
                 .shadow(color: PC.ink.opacity(0.12), radius: 13, y: -8)
                 .ignoresSafeArea(edges: .bottom)
         )
@@ -933,30 +933,39 @@ private struct ReplySheet: View {
 
 private struct ReplyRowStyle: ButtonStyle {
     let text: String
+    let index: Int
     let chosen: Bool
     let dimmed: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         let active = chosen || configuration.isPressed
+        let soft = choicesColor
         HStack(spacing: 11) {
-            Circle()
-                .strokeBorder(chosen ? Color.white : (configuration.isPressed ? PC.blue : Color(red: 0.788, green: 0.808, blue: 0.839)), lineWidth: 2)
-                .background(Circle().fill(chosen ? Color.white : .clear).padding(5))
-                .frame(width: 18, height: 18)
+            Text(chosen ? "✦" : "✧")
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(chosen ? Color.white : Color(red: 0.82, green: 0.36, blue: 0.58))
             Text(verbatim: text).font(.app(14)).lineSpacing(3).multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("보내기").font(.app(11.5, weight: .bold)).foregroundStyle(chosen ? Color.white : PC.blue)
+            Text("보내기").font(.app(11.5, weight: .bold)).foregroundStyle(chosen ? Color.white : Color(red: 0.75, green: 0.31, blue: 0.51))
                 .opacity(active ? 1 : 0)
         }
-        .foregroundStyle(chosen ? Color.white : PC.ink)
+        .foregroundStyle(chosen ? Color.white : Color(red: 0.29, green: 0.16, blue: 0.30))
         .padding(.vertical, 12).padding(.leading, 13).padding(.trailing, 12)
-        .background(chosen ? PC.blue : (configuration.isPressed ? Color(red: 0.933, green: 0.957, blue: 1.0) : PC.rowBG),
+        .background(chosen ? LinearGradient(colors: [Color(red: 1, green: 0.44, blue: 0.56), Color(red: 0.71, green: 0.40, blue: 0.85)], startPoint: .leading, endPoint: .trailing) : soft,
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .strokeBorder(chosen ? PC.blue : (configuration.isPressed ? Color(red: 0.812, green: 0.878, blue: 1.0) : .clear), lineWidth: 1.5))
-        .scaleEffect(chosen ? 0.98 : 1)
+            .strokeBorder(Color.white.opacity(0.85), lineWidth: 1.5))
+        .scaleEffect(chosen ? 1.04 : 1)
         .opacity(dimmed ? 0.35 : 1)
+        .animation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.62), value: chosen)
         .contentShape(Rectangle())
+    }
+    private var choicesColor: LinearGradient {
+        let colors: [Color] = index.isMultiple(of: 2)
+            ? [Color(red: 1, green: 0.89, blue: 0.85), Color(red: 0.98, green: 0.84, blue: 0.94)]
+            : [Color(red: 0.93, green: 0.88, blue: 1), Color(red: 1, green: 0.89, blue: 0.94)]
+        return LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
     }
 }
 
