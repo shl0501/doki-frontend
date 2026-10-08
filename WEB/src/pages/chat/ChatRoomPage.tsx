@@ -11,7 +11,7 @@ import { conversationApi } from '../../api/conversationApi'
 import { openVideoCall } from '../../call/openVideoCall'
 import type { ChatPhoto } from '../../api/types'
 import { ApiError } from '../../api/client'
-import { CHAT_LOCKED_TOAST, LOCKED_PHOTO_BLUR_PX } from '../../config/constants'
+import { CHAT_LOCKED_TOAST } from '../../config/constants'
 import { chatRoomAccess } from '../../domain/chatAccess'
 import { classifyProfileFailure } from '../../domain/profileAccess'
 import { parseCharacterId } from '../../domain/routeParams'
@@ -370,18 +370,16 @@ function PhotoBubble({
   const locked = photo?.locked ?? false
   const cost = photo?.unlock_cost
   const free = locked && isFreeUnlock(cost)
+  // 잠긴 사진에는 서버가 흐리게 만든 사본만 깐다. 잠긴 동안에는 url 이 실려 와도 쓰지 않는다.
+  const shown = (locked ? photo?.preview_url : photo?.url) ?? null
 
   return (
     <div className="bubble-row">
       <Avatar url={photoUrl} name={name} size={32} />
       <div className="bubble-col">
         <div className="photo-bubble">
-          {photo?.url ? (
-            <img
-              src={photo.url}
-              alt={locked ? t('잠긴 사진') : (photo.title ?? '')}
-              style={locked ? { filter: `blur(${LOCKED_PHOTO_BLUR_PX}px)` } : undefined}
-            />
+          {shown ? (
+            <img src={shown} alt={locked ? t('잠긴 사진') : (photo?.title ?? '')} />
           ) : (
             <div className="photo-bubble__blank" />
           )}

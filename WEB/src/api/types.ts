@@ -328,11 +328,15 @@ export interface LikedGalleryMedia {
 
 /* --------------------------- conversation --------------------------- */
 
-/** ConversationAPI.ChatPhoto — locked 여도 url 은 온다. 화면에서 블러로 가린다. */
+/**
+ * ConversationAPI.ChatPhoto — locked 면 url 은 null 이다(원본 주소는 서버가 주지 않는다).
+ * 대신 서버가 만든 흐린 사본이 preview_url 로 온다. 사본이 없으면 그것도 null.
+ */
 export interface ChatPhoto {
   message_id: number
   photo_id: number
   url: string | null
+  preview_url?: string | null
   title: string | null
   locked: boolean
   unlock_cost: number | null

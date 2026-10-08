@@ -109,9 +109,6 @@ export const MORNING_CALL_MONTHLY_PRICE = 4900
 export const MORNING_CALL_DEFAULT_HOUR = 7
 export const MORNING_CALL_DEFAULT_MINUTE = 0
 
-/** 잠긴 사진 블러 반경 (ChatViews.photoBubble) */
-export const LOCKED_PHOTO_BLUR_PX = 22
-
 /** 요청 타임아웃 */
 export const DEFAULT_TIMEOUT_MS = 15_000
 export const SEND_MESSAGE_TIMEOUT_MS = 60_000
