@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- 통화 중 음성 입력(받아쓰기). 마이크 소리를 통화 회선(WebRTC)으로 올리면 게이트웨이가
          받아쓴다. 통화를 걸기 직전에 묻고, 거절해도 통화는 글로 이어진다(iOS 와 같다). -->
