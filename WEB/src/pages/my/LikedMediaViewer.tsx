@@ -33,7 +33,8 @@ export function LikedMediaViewer({ items, startIndex, onClose }: LikedMediaViewe
   const { t } = useLocale()
   const scroller = useRef<HTMLDivElement | null>(null)
   const viewerDrag = useDragScroll<HTMLDivElement>('y')
-  const [muted, setMuted] = useState(false)
+  // 썸네일을 눌렀을 뿐인데 소리가 나면 안 된다. 숏츠 플레이어와 같이 음소거로 시작한다.
+  const [muted, setMuted] = useState(true)
   const [pausedByTap, setPausedByTap] = useState(false)
 
   const { activeId, setActiveId, register } = useActiveSnapItem<string>(null, { threshold: 0.6 })

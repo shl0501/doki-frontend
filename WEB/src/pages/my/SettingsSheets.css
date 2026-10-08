@@ -295,8 +295,10 @@
   transition: background 0.18s ease-out;
 }
 
+/* 사이드바 다크 모드 토글은 보라, 여기는 파랑이라 앱 안에서 토글 색이 갈렸다.
+ * 서비스 포인트 컬러로 모은다. */
 .settings-sheet__switch.is-on {
-  background: var(--accent-blue);
+  background: var(--romance);
 }
 
 .settings-sheet__knob {
@@ -404,8 +406,25 @@
   justify-content: center;
   height: 48px;
   border-radius: 14px;
-  background: var(--accent-blue);
+  /* 화면에서 가장 큰 버튼인데 혼자 iOS 시스템 블루였다. */
+  background: var(--romance);
   color: #fff;
   font-size: 15px;
   font-weight: 700;
+}
+
+/* 라이선스는 이름·라이선스·링크뿐인데 항목마다 높이 100px 카드를 차지했다.
+ * 한 줄 목록으로 눕힌다. */
+.settings-sheet__license {
+  padding: 10px 14px;
+}
+
+.settings-sheet__license .settings-sheet__text {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.settings-sheet__license .settings-sheet__text span {
+  font-size: 12px;
 }

@@ -64,13 +64,11 @@
       }
     </script>
 
-    <!-- Pretendard: 한글 자간·줄바꿈이 SF Pro 와 가장 가깝다(DESIGN.md §5). -->
-    <link
-      rel="stylesheet"
-      as="style"
-      crossorigin
-      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
-    />
+    <!-- Pretendard: 한글 자간·줄바꿈이 SF Pro 와 가장 가깝다(DESIGN.md §5).
+         jsDelivr 에서 받아오던 것을 우리 도메인으로 옮겼다 — 외부 CDN 이 막히거나 느리면
+         본문 타이포가 통째로 대체 폰트로 떨어진다. 동적 서브셋이라 실제로 쓰는 글자 구간만
+         내려받는 것은 그대로다(public/fonts). -->
+    <link rel="stylesheet" href="/fonts/pretendard.css" />
 
     <!-- SF Symbols 대체(DESIGN.md §3). 아이콘은 <span class="ms"> 로 쓴다. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />

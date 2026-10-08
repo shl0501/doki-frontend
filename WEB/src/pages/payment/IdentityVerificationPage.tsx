@@ -169,7 +169,7 @@ export default function IdentityVerificationPage({ returning = false }: { return
               <p>{t('인증창에서 통신사와 PASS 또는 문자 인증을 선택할 수 있어요.')}</p>
             </section>
 
-            <label className="identity-page__consent">
+            <label className="identity-page__consent" id="identity-consent-hint">
               <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
               <span><b>{t('(필수)')}</b> {t('본인확인을 위한 개인정보 수집·이용에 동의합니다.')}</span>
             </label>
@@ -183,6 +183,8 @@ export default function IdentityVerificationPage({ returning = false }: { return
               type="button"
               className="payment-primary"
               disabled={!agreed || state.kind === 'working'}
+              // 동의 전에는 눌러도 아무 일이 없는데 그 이유가 어디에도 안 보였다.
+              aria-describedby={agreed ? undefined : 'identity-consent-hint'}
               onClick={() => void start()}
             >
               {t(state.kind === 'working' ? '인증 결과 확인 중…' : '휴대폰 본인인증')}

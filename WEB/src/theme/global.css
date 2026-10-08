@@ -96,6 +96,15 @@ p {
   margin: 0;
 }
 
+/* 한국어는 어절 단위로 끊어야 읽힌다. 기본값이면 "…가까워져 보세 / 요." 처럼
+ * 낱글자가 다음 줄로 떨어진다. 긴 URL·영문 토큰은 overflow-wrap 으로 따로 푼다. */
+body {
+  word-break: keep-all;
+  /* anywhere 는 min-content 계산까지 바꿔 기존 레이아웃을 흔들 수 있다. 줄바꿈만 푸는
+   * break-word 로 둔다 — 더 세게 끊어야 하는 곳은 이미 각자 anywhere 를 쓰고 있다. */
+  overflow-wrap: break-word;
+}
+
 /* 아주 작은 화면만 단일 열이다. 브라우저 폭이 확보되면 웹 캔버스로 자연스럽게 편다. */
 .app-canvas {
   position: relative;

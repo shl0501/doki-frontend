@@ -48,9 +48,15 @@ export function startStage(stages: CallStage[]): CallStage | null {
   )
 }
 
-/** 목록에서 보여줄 짧은 상태말 (RelationshipStage.shortLabel). */
-export function stageShortLabel(stage: number | null): string {
-  if (stage === null || stage <= 0) return '첫 대화 전'
+/**
+ * 목록에서 보여줄 짧은 상태말 (RelationshipStage.shortLabel).
+ *
+ * `hasTalked` 는 이미 대화를 나눈 상대인지다. 단계(stage)는 **넘긴** 단계만 올라가므로,
+ * 통화를 4턴 하고 고백까지 실패한 상대도 stage 는 0 이다. 그 상태를 "첫 대화 전"이라
+ * 부르면 사실과 다르다 — 목록의 "도전 중" 탭은 이미 그 상대를 세고 있다.
+ */
+export function stageShortLabel(stage: number | null, hasTalked = false): string {
+  if (stage === null || stage <= 0) return hasTalked ? '도전 중' : '첫 대화 전'
   return STAGE_NAMES[Math.min(Math.max(stage - 1, 0), STAGE_NAMES.length - 1)]
 }
 

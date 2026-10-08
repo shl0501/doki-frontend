@@ -225,6 +225,8 @@
     padding: 22px clamp(22px, 4vw, 52px);
   }
 
+  /* 상자를 소재의 실제 비율에 맞춘다(--short-ratio 는 ShortPage 가 넣어 준다).
+   * 9:16 고정이면 정사각에 가까운 소재가 위아래로 큰 검은 여백을 달고 나왔다. */
   .short-page__media {
     position: relative;
     inset: auto;
@@ -232,7 +234,7 @@
     width: auto;
     height: 100%;
     max-width: 100%;
-    aspect-ratio: 9 / 16;
+    aspect-ratio: var(--short-ratio, 9 / 16);
     border-radius: 3px;
   }
 
@@ -250,8 +252,15 @@
     padding-bottom: 10px;
   }
 
+  /* 왼쪽 레일 상자는 220px 인데 내용이 왼쪽에 붙어 있어, 작성자가 영상에서 200px 가까이
+   * 떨어진 허공에 뜬 것처럼 보였다. 레일 안에서 영상 쪽으로 붙인다. */
   .short-page__author {
     width: 100%;
+    justify-content: flex-end;
+  }
+
+  .short-page__meta .short-page__caption {
+    text-align: right;
   }
 
   .short-page__name {

@@ -1,5 +1,7 @@
+/* absolute 였을 때는 스크롤된 MY 페이지를 기준으로 놓여, 목록을 내린 상태에서 열면
+ * 뷰어가 화면 위로 밀려나 띠처럼 잘리고 뒤 페이지가 그대로 보였다. 뷰포트 기준으로 고정한다. */
 .liked-viewer {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 70;
   background: #000;

@@ -304,6 +304,8 @@ export default function LandingPage() {
   const [bannerDragX, setBannerDragX] = useState(0)
   const [bannerDragging, setBannerDragging] = useState(false)
   const [bannerJumping, setBannerJumping] = useState(false)
+  /** 마우스를 올렸거나 키보드 포커스가 들어온 동안은 자동 전환을 멈춘다. */
+  const [bannerHeld, setBannerHeld] = useState(false)
   const bannerGesture = useRef<{ pointerId: number; startX: number } | null>(null)
   const bannerDidDrag = useRef(false)
   const chipsDrag = useDragScroll<HTMLDivElement>('x')
@@ -350,14 +352,17 @@ export default function LandingPage() {
     )
   }, [bannerCount])
 
+  // 배너를 보고 있는 동안 밑에서 슬라이드가 바뀌면, 누르려던 CTA 대신 다음 배너의
+  // 목적지로 끌려간다(실제로 "내용 확인"을 누르려다 탐색으로 갔다). 손이 올라와 있거나
+  // 포커스가 머무는 동안, 그리고 모션을 줄인 환경에서는 자동 전환을 멈춘다.
   useEffect(() => {
-    // 창이 떠 있는 동안에는 뒤에서 배너를 넘기지 않는다.
-    if (bannerDragging || showPreregister) return undefined
+    if (bannerDragging || bannerHeld || showPreregister) return undefined
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
     const timer = window.setInterval(() => {
       moveBanner(1)
     }, 5200)
     return () => window.clearInterval(timer)
-  }, [bannerDragging, moveBanner, showPreregister])
+  }, [bannerDragging, bannerHeld, moveBanner, showPreregister])
 
   const beginBannerSwipe = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
@@ -572,7 +577,14 @@ export default function LandingPage() {
         <main id="top">
         <section className="lp-promos" aria-label={t('이벤트와 공지')}>
           <div className="lp-wrap">
-            <div className="lp-promos__viewport" aria-roledescription="carousel">
+            <div
+              className="lp-promos__viewport"
+              aria-roledescription="carousel"
+              onMouseEnter={() => setBannerHeld(true)}
+              onMouseLeave={() => setBannerHeld(false)}
+              onFocusCapture={() => setBannerHeld(true)}
+              onBlurCapture={() => setBannerHeld(false)}
+            >
               <div
                 className={`lp-promos__track${bannerDragging ? ' is-dragging' : ''}${bannerJumping ? ' is-jumping' : ''}`}
                 style={{ transform: `translateX(calc(-${bannerPosition * 100}% + ${bannerDragX}px))` }}

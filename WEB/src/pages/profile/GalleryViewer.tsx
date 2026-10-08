@@ -35,7 +35,8 @@ export function GalleryViewer({ posts, startIndex, onClose }: GalleryViewerProps
     () => new Set(posts.filter((post) => post.liked).map((post) => post.id)),
   )
   const [burst, setBurst] = useState(0)
-  const [muted, setMuted] = useState(false)
+  // 썸네일을 눌렀을 뿐인데 소리가 나면 안 된다. 숏츠 플레이어와 같이 음소거로 시작한다.
+  const [muted, setMuted] = useState(true)
   const [pausedByTap, setPausedByTap] = useState(false)
   /** 게시글별 가로 페이지. 화면을 벗어난 글은 첫 장으로 되돌린다. */
   const [pageByPost, setPageByPost] = useState<Record<number, number>>({})

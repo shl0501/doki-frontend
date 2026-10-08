@@ -31,7 +31,8 @@ export default function FollowingPage() {
 
   return (
     <div className="following">
-      <ScreenHeader title={t('모든 팔로잉')} />
+      {/* MY 의 "관심있는 캐릭터"에서 들어오는 화면이다. 같은 말로 부른다. */}
+      <ScreenHeader title={t('관심있는 캐릭터')} />
 
       <div className="following__list">
         {rows.length === 0 && (

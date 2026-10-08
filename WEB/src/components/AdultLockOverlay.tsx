@@ -23,9 +23,11 @@ export function AdultLockOverlay({ compact = false, onVerify }: AdultLockOverlay
   const gate = useAudienceStore((state) => state.adultGate)
 
   if (compact) {
+    // 배지만 있으면 왜 가려졌는지 눌러 봐야 안다. 한 줄 안내를 같이 둔다.
     return (
       <div className="adult-lock adult-lock--compact" aria-hidden="true">
         <span className="adult-lock__badge">19</span>
+        <span className="adult-lock__hint">{t('성인인증 필요')}</span>
       </div>
     )
   }

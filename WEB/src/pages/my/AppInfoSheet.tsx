@@ -58,7 +58,7 @@ export function AppInfoSheet({ open, onClose }: AppInfoSheetProps) {
             {LICENSES.map((item) => (
               <a
                 key={item.name}
-                className="settings-sheet__card settings-sheet__notice-row"
+                className="settings-sheet__card settings-sheet__notice-row settings-sheet__license"
                 href={item.url}
                 target="_blank"
                 rel="noreferrer"

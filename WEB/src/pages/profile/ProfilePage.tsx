@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { GalleryViewer } from './GalleryViewer'
 import { GirlfriendGateSheet } from './GirlfriendGateSheet'
@@ -132,6 +132,17 @@ export default function ProfilePage() {
   const [posts, setPosts] = useState<GalleryPost[]>([])
   const [loadingPosts, setLoadingPosts] = useState(true)
   const [tab, setTab] = useState<'all' | 'girlfriendOnly'>('all')
+  const tabsRef = useRef<HTMLDivElement | null>(null)
+
+  /**
+   * 탭을 바꾸면 탭 줄까지 스크롤을 올린다. "너에게만"은 잠금 안내 한 줄뿐이라 내용 높이가
+   * 확 줄어드는데, 스크롤 위치가 그대로 남으면 탭 줄까지 화면 밖으로 밀려나
+   * 빈 화면만 보이고 되돌아갈 길이 사라졌다.
+   */
+  const selectTab = useCallback((next: 'all' | 'girlfriendOnly') => {
+    setTab(next)
+    tabsRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }, [])
   const [isFollowing, setIsFollowing] = useState(false)
   const [followBurst, setFollowBurst] = useState(0)
   const [cardFace, setCardFace] = useState<'photo' | 'intro' | null>(null)
@@ -390,7 +401,7 @@ export default function ProfilePage() {
               <button
                 type="button"
                 className={`profile__heart${isFollowing ? ' is-on' : ''}`}
-                aria-label={t(isFollowing ? '좋아요 취소' : '좋아요')}
+                aria-label={t(isFollowing ? '관심 해제' : '관심 등록')}
                 onClick={() => toggleFollow()}
               >
                 <Icon name="favorite" size={16} filled={isFollowing} bold />
@@ -466,20 +477,20 @@ export default function ProfilePage() {
 
         {/* ---------- 게시물 ---------- */}
         <section className="profile__feed">
-          <div className="profile__tabs">
+          <div className="profile__tabs" ref={tabsRef}>
             <FeedTabButton
               active={tab === 'all'}
               icon="grid_view"
               title={t('게시물')}
               count={openTiles.length}
-              onClick={() => setTab('all')}
+              onClick={() => selectTab('all')}
             />
             <FeedTabButton
               active={tab === 'girlfriendOnly'}
               icon={isGirlfriend ? 'favorite' : 'lock'}
               title={t(GIRLFRIEND_ONLY_TITLE)}
               count={lockedTiles.length}
-              onClick={() => setTab('girlfriendOnly')}
+              onClick={() => selectTab('girlfriendOnly')}
             />
           </div>
 

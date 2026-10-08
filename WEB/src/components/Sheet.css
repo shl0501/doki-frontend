@@ -72,12 +72,33 @@
   background: rgba(255, 255, 255, 0.28);
 }
 
+/* 제목은 가운데를 지키고 닫기는 오른쪽에 얹는다 — 설정 계열 시트의 바와 같은 배치. */
+.sheet__head {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .sheet__title {
   flex: none;
   text-align: center;
   font-size: 16px;
   font-weight: 700;
   padding: 10px 20px 12px;
+}
+
+.sheet__close {
+  position: absolute;
+  right: 20px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--secondary-text);
+}
+
+.sheet__close:hover {
+  color: var(--primary-text);
 }
 
 .sheet__body {
@@ -115,6 +136,36 @@
   }
 
   .sheet-root--viewport .sheet__grabber {
+    display: none;
+  }
+}
+
+/* 넓은 화면에서는 바텀 시트를 가운데 패널로 바꾼다. 모바일 시트를 그대로 늘리면
+ * "차단한 캐릭터가 없습니다" 한 줄짜리 시트가 폭 1280px·높이 92% 를 차지했다.
+ * viewport 시트(위)는 이미 같은 처리를 받고 있어 여기서는 나머지를 맞춘다. */
+@media (min-width: 720px) {
+  .sheet-root:not(.sheet-root--viewport) {
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .sheet-root:not(.sheet-root--viewport) .sheet {
+    width: min(640px, 100%);
+    max-height: calc(100% - 48px);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+  }
+
+  /* 내용에 맞춰 줄어들되 너무 길어지지는 않게. 본문이 flex:1 + overflow 라 안전하다. */
+  .sheet-root:not(.sheet-root--viewport) .sheet--large,
+  .sheet-root:not(.sheet-root--viewport) .sheet--medium {
+    height: auto;
+    min-height: 220px;
+  }
+
+  .sheet-root:not(.sheet-root--viewport) .sheet__grabber {
     display: none;
   }
 }

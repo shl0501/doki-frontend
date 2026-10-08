@@ -143,7 +143,11 @@ function CallContact({ row, stage, onProfile, onHistory, onCall }: {
           <span className="call-contact__relationship-dots" aria-hidden="true">
             {[1, 2, 3].map((step) => <i key={step} className={step <= stage ? 'is-on' : undefined} />)}
           </span>
-          <strong>{girlfriend ? t('여자친구') : t(stageShortLabel(stage > 0 ? stage : null))}</strong>
+          <strong>
+            {girlfriend
+              ? t('여자친구')
+              : t(stageShortLabel(stage > 0 ? stage : null, row.last_message_at !== null))}
+          </strong>
         </span>
         {row.last_message_at && <time dateTime={row.last_message_at}>{conversationTimeLabel(row.last_message_at, locale)}</time>}
       </div>

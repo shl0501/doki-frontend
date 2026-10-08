@@ -76,7 +76,16 @@ export function Sheet({
         aria-modal="true"
       >
         <div className="sheet__grabber" />
-        {title && <h2 className="sheet__title">{title}</h2>}
+        {/* 제목만 있고 닫기가 없으면 그래버를 끌거나 ESC 를 알아야 닫힌다. 설정 계열 시트는
+         * 자체 바에 "닫기"가 있어 title 을 쓰지 않으므로 중복되지 않는다. */}
+        {title && (
+          <div className="sheet__head">
+            <h2 className="sheet__title">{title}</h2>
+            <button type="button" className="sheet__close" onClick={onClose}>
+              {t('닫기')}
+            </button>
+          </div>
+        )}
         <div
           className={`sheet__body${bodyScrollable ? '' : ' sheet__body--contained'}`}
           {...(bodyScrollable ? bodyDrag : {})}

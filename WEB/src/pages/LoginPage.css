@@ -54,26 +54,6 @@
   padding-bottom: 24px;
 }
 
-.login__brand {
-  text-align: center;
-  margin-bottom: 36px;
-}
-
-.login__brand h1 {
-  font-size: 40px;
-  font-weight: 700;
-  color: #fff;
-  text-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
-
-.login__brand p {
-  margin-top: 10px;
-  font-size: 16px;
-  line-height: 1.55;
-  white-space: pre-line; /* 태그라인은 서버 문구라 \n 으로 줄을 나눈다 */
-  color: rgba(255, 255, 255, 0.9);
-}
-
 .login__buttons {
   display: flex;
   flex-direction: column;

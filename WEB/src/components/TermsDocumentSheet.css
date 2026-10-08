@@ -36,7 +36,10 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 24px clamp(20px, 4vw, 48px) 40px;
+  padding-block: 24px 40px;
+  /* 넓은 화면에서 한 줄이 1200px 넘게 늘어나 눈이 다음 줄을 잃었다. 스크롤 영역은 그대로
+   * 두고 글줄만 68ch 안쪽으로 모은다(본문이 텍스트 노드라 감싸는 요소가 없다). */
+  padding-inline: max(clamp(20px, 4vw, 48px), calc((100% - 68ch) / 2));
   font-size: 14px;
   line-height: 1.75;
   color: var(--primary-text);

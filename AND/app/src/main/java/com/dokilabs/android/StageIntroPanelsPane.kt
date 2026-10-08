@@ -133,12 +133,8 @@ internal fun StageIntroPanelsPane(panels: List<DokiRepository.StageIntroPanel>, 
         if (follows && visible.isNotEmpty()) listState.animateScrollToItem(if (last?.type == "PHOTO") visible.lastIndex else visible.size)
     }
     LaunchedEffect(typed) { if (follows && typing) listState.scrollToItem(visible.size) }
-    LaunchedEffect(listState, ready, isActive) {
-        snapshotFlow {
-            val layout = listState.layoutInfo
-            val end = layout.visibleItemsInfo.firstOrNull { it.key == "story-end" }
-            isActive && ready && end != null && end.offset >= layout.viewportStartOffset && end.offset + end.size <= layout.viewportEndOffset
-        }.collect { if (it) notify(true) }
+    LaunchedEffect(panels, ready, isActive) {
+        if (isActive && ready) notify(true)
     }
     Column(Modifier.fillMaxSize().background(if (interactive) StoryGreen else Color.Transparent)) {
         if (interactive) Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {

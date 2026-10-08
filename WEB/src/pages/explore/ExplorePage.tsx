@@ -159,7 +159,7 @@ export default function ExplorePage() {
             <button
               type="button"
               className={`explore__like pressable${isLiked ? ' is-liked' : ''}`}
-              aria-label={t(isLiked ? '좋아요 취소' : '좋아요')}
+              aria-label={t(isLiked ? '관심 해제' : '관심 등록')}
               // 잠긴 캐릭터의 좋아요는 어차피 서버가 막는다 — 인증으로 안내한다.
               onClick={() => (currentLocked ? requestAdultVerification() : toggleLike())}
             >

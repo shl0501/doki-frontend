@@ -6,7 +6,6 @@ struct StageIntroPanelsView: View {
     @Binding var finished: Bool
     var characterName: String = ""
     var isActive = true
-    @Namespace private var scrollSpace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     /// 한 글자가 써지는 간격(ms). 대화가 '줄줄줄' 써지는 속도다. 웹·안드로이드와 같다.
@@ -61,14 +60,11 @@ struct StageIntroPanelsView: View {
                         VStack(spacing: 28) {
                             ForEach(visible) { panel in panelView(panel, photoHeight: min((viewport.size.width - 40) * 1.25, max(150, viewport.size.height - 140))).id("panel-\(panel.no)") }
                             Color.clear.frame(height: 2).id("story-end")
-                                .background(GeometryReader { end in
-                                    Color.clear.preference(key: StoryEndPosition.self, value: end.frame(in: .named(scrollSpace)))
-                                })
                         }
                         .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 14)
                         .frame(maxWidth: 560).frame(maxWidth: .infinity)
                     }
-                    .coordinateSpace(name: scrollSpace).scrollIndicators(.hidden)
+                    .scrollIndicators(.hidden)
                     .simultaneousGesture(DragGesture().onChanged { _ in follows = false })
                     .onChange(of: delivered) { _, _ in
                         guard follows else { return }
@@ -79,13 +75,13 @@ struct StageIntroPanelsView: View {
                     }
                     .onChange(of: typed) { _, _ in if follows { proxy.scrollTo("story-end", anchor: .bottom) } }
                     .onChange(of: selected) { _, _ in if follows { proxy.scrollTo("story-end", anchor: .bottom) } }
-                    .onPreferenceChange(StoryEndPosition.self) { frame in
-                        if isActive && ready && frame != .zero && frame.minY >= 0 && frame.maxY <= viewport.size.height { finished = true }
-                    }
                 }
             }
         }
         .background(interactive ? Color(red: 0.125, green: 0.165, blue: 0.137) : .clear)
+        .onChange(of: "\(generation)-\(isActive && ready)", initial: true) { _, _ in
+            if isActive && ready { finished = true }
+        }
         .task(id: "\(activeMessage?.key ?? "")-\(cursor)-\(paused)-\(isActive)-\(generation)") {
             guard isActive, !paused, let message = activeMessage, typing else { return }
             do {
@@ -225,11 +221,6 @@ struct StageIntroPanelsView: View {
     }
 
 }
-private struct StoryEndPosition: PreferenceKey {
-    static let defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
-}
-
 /// A pending choice keeps later content hidden; unsupported panels are skipped.
 enum StageIntroFlow {
     static func prologue(_ panels: [StageIntroPanel]) -> [StageIntroPanel] {

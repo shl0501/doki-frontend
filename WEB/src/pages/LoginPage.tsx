@@ -6,7 +6,6 @@ import { googleProvider, kakaoProvider } from '../api/socialLogin'
 import { loginReturnPath } from '../domain/navigation'
 import type { TermsDocumentId } from '../domain/termsDocuments'
 import { useAuthStore } from '../stores/authStore'
-import { useRemoteString } from '../stores/remoteConfigStore'
 import './LoginPage.css'
 import './ReviewLoginPage.css'
 import { useLocale } from '../i18n/LocaleProvider'
@@ -14,8 +13,9 @@ import { useLocale } from '../i18n/LocaleProvider'
 /**
  * iOS `LoginView.swift` 대응.
  *
- * 풀블리드 영상 배경 + 하단 그라데이션, 브랜드(40 bold) + 태그라인,
- * 소셜 버튼 + 게스트 + 약관 한 줄. 애플은 웹에서 Service ID 가 필요해 빼 뒀다.
+ * 풀블리드 영상 배경 + 하단 그라데이션 위에 소셜 버튼 + 게스트 + 약관 한 줄만 얹는다.
+ * 브랜드 제목과 태그라인은 영상이 이미 분위기를 말해 줘서 걷어 냈다.
+ * 애플은 웹에서 Service ID 가 필요해 빼 뒀다.
  *
  * 배경 영상은 iOS 번들의 `login_bg.mp4` 를 그대로 옮겨 왔다(`public/media/login-bg.mp4`).
  * 못 받으면 그라데이션만 남는다 — `<video>` 가 실패해도 아래 스크림이 화면을 채운다.
@@ -160,9 +160,6 @@ export default function LoginPage() {
   )
 
   const busy = isLoading || kakaoBusy
-  // 태그라인은 서버 설정(copy.login_tagline)이 원본이다.
-  const remoteTagline = useRemoteString('copy.login_tagline', 'AI 캐릭터와 나누는\n오늘의 특별한 순간')
-  const tagline = t(remoteTagline)
 
   return (
     <div className="app-canvas login" data-theme="dark">
@@ -185,11 +182,6 @@ export default function LoginPage() {
           {t('홈으로')}
         </button>
         <div className="spacer" />
-
-        <div className="login__brand">
-          <h1>PING</h1>
-          <p>{tagline}</p>
-        </div>
 
         <div className="login__buttons" aria-busy={busy}>
           {kakaoProvider.isConfigured() && (

@@ -62,6 +62,9 @@ export function ReportSheet({ open, target, targetId, snapshot, onClose }: Repor
             type="button"
             className={`report-sheet__submit${selectedReason ? ' is-ready' : ''}`}
             disabled={!selectedReason || isSubmitting}
+            // 왜 못 누르는지 읽어 줄 곳을 준다 — 비활성 버튼은 클릭 이벤트가 오지 않아
+            // 눌렀을 때 안내를 띄울 수 없다.
+            aria-describedby={selectedReason ? undefined : 'report-sheet-reason-hint'}
             onClick={() => void submit()}
           >
             {t('제출')}
@@ -69,7 +72,9 @@ export function ReportSheet({ open, target, targetId, snapshot, onClose }: Repor
         </div>
 
         <div className="report-sheet__body">
-          <p className="report-sheet__label">{t('신고 사유를 선택해 주세요')}</p>
+          <p className="report-sheet__label" id="report-sheet-reason-hint">
+            {t('신고 사유를 선택해 주세요')}
+          </p>
 
           {reasons.map((reason) => {
             const selected = selectedReason === reason.id
@@ -85,7 +90,7 @@ export function ReportSheet({ open, target, targetId, snapshot, onClose }: Repor
                   name={selected ? 'check_circle' : 'circle'}
                   size={18}
                   filled={selected}
-                  color={selected ? 'var(--accent-blue)' : 'var(--border)'}
+                  color={selected ? 'var(--romance)' : 'var(--border)'}
                 />
               </button>
             )

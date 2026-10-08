@@ -109,7 +109,7 @@ export function RechargeSheet({
         priceWon: pack.price ?? 0,
         price: formatCurrency(pack.price ?? 0, pack.currency, locale),
         currency: pack.currency,
-        badge: index === 1 ? '인기' : index === packages.length - 1 ? '베스트' : null,
+        badge: packages.length < 2 ? null : index === 1 ? '인기' : index === packages.length - 1 ? '베스트' : null,
       }))
     const applyCatalogPolicy = (catalog: { paymentMethod: PaymentMethod; paymentAvailable: boolean }) => {
       setCatalogMethod(catalog.paymentMethod)

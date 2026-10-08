@@ -18,7 +18,6 @@ const TYPE_MS = 55
 export function StageIntroPanels({ panels, characterName = '', isActive = true, onProgress }: StageIntroPanelsProps) {
   const { t } = useLocale()
   const scroller = useRef<HTMLDivElement>(null)
-  const end = useRef<HTMLDivElement>(null)
   const follows = useRef(true)
   const scrollingUntil = useRef(0)
   const drag = useDragScroll<HTMLDivElement>('y')
@@ -113,17 +112,8 @@ export function StageIntroPanels({ panels, characterName = '', isActive = true, 
     root.scrollTo({ top, behavior: smooth ? 'smooth' : 'instant' })
   }, [count, selected, typed, isActive, loadedPhotos, last?.no, last?.type, typing])
   useEffect(() => {
-    const root = scroller.current, sentinel = end.current
-    if (!isActive || !root || !sentinel || !ready) return
-    let completed = false
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!completed && entry.isIntersecting && entry.intersectionRatio >= 1) {
-        completed = true; progress.current?.(true)
-      }
-    }, { root, threshold: 1 })
-    observer.observe(sentinel)
-    return () => observer.disconnect()
-  }, [isActive, ready])
+    if (isActive && ready) progress.current?.(true)
+  }, [isActive, ready, contentKey])
   useEffect(() => {
     if (!zoom) return
     zoomClose.current?.focus()
@@ -196,7 +186,7 @@ export function StageIntroPanels({ panels, characterName = '', isActive = true, 
           return <div className={interactive ? 'intro-panels__thought' : 'intro-panels__mono'} key={panel.no}><span className="intro-panels__mono-tail">{t('storyIntro.innerMonologue')}</span><p className={interactive ? '' : 'intro-panels__mono-bubble'}>{interactive ? typedText(`thought-${panel.no}`, panel.text ?? '', false) : panel.text}</p></div>
         })}
         {!ready && interactive && <div className="intro-panels__waiting">{paused ? t('storyIntro.paused') : !typing && available.length === count ? t('storyIntro.choose') : ''}</div>}
-        <div ref={end} className="intro-panels__end" aria-hidden="true"/>
+        <div className="intro-panels__end" aria-hidden="true"/>
       </div>
     </div>
     {zoom && <div className="intro-story__zoom" role="dialog" aria-modal="true" aria-label={t('storyIntro.zoom')}><button ref={zoomClose} onClick={() => setZoom(null)} aria-label={t('닫기')}>×</button><img src={zoom.image ?? ''} alt={zoom.text ?? ''}/><p>{zoom.text}</p></div>}

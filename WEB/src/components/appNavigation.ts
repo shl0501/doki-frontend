@@ -45,7 +45,7 @@ export const APP_NAVIGATION_ITEMS: AppNavigationItem[] = [
     title: '통화',
     icon: 'videocam',
     path: '/chat',
-    match: ['/chat', '/following', '/call'],
+    match: ['/chat', '/call'],
     accent: 'var(--romance)',
   },
   {
@@ -53,7 +53,9 @@ export const APP_NAVIGATION_ITEMS: AppNavigationItem[] = [
     title: 'MY',
     icon: 'person',
     path: '/my',
-    match: ['/my'],
+    // `/following`(관심 캐릭터 전체 보기)은 MY 안쪽 화면이다. 통화에 묶여 있어서
+    // 목록을 열면 사이드바가 "통화"를 현재 위치로 잘못 표시했다.
+    match: ['/my', '/following'],
     accent: 'var(--romance)',
   },
 ]

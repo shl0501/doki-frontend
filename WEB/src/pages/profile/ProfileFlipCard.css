@@ -136,9 +136,13 @@
 
 .profile-card__intro-head .profile-card__subtitle { margin-top: 12px; }
 
+/* 카드 비율은 고정인데 소개가 두 줄뿐이면 아래로 350px 넘게 비었다. 짧으면 가운데로
+ * 모으고, 길어서 넘칠 때는 safe 키워드가 위쪽 정렬로 되돌려 첫 줄이 잘리지 않게 한다. */
 .profile-card__intro-body {
   flex: 1 1 auto;
   min-height: 0;
+  display: grid;
+  align-content: safe center;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 26px 0;

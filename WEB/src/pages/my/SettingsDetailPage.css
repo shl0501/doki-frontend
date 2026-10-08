@@ -101,12 +101,46 @@
   color: var(--secondary-text);
 }
 
+/* 2열 그리드는 섹션을 소스 순서대로 나눠 담아, 항목 5개짜리 "알림 및 계정" 옆에
+ * 항목 2개짜리 "화면"이 서면서 왼쪽 아래가 크게 비었다. 다단으로 바꿔 높이를 맞춘다. */
 @media (min-width: 1024px) {
   .settings-detail__body {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    gap: 24px;
+    columns: 2;
+    column-gap: 24px;
     padding: 24px 32px 36px;
   }
+
+  .settings-detail__body > .settings-detail__section {
+    break-inside: avoid;
+    margin-bottom: 24px;
+  }
+}
+
+/* 나머지 설정 항목은 전부 커스텀인데 언어만 브라우저 기본 드롭다운이라 혼자 튀었다.
+ * 화살표는 배경 이미지로 직접 그린다(appearance: none 이 기본 화살표를 지운다). */
+.settings-detail__row select {
+  flex: none;
+  min-height: 36px;
+  padding: 0 32px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background-color: var(--surface);
+  background-image: linear-gradient(45deg, transparent 50%, var(--secondary-text) 50%),
+    linear-gradient(135deg, var(--secondary-text) 50%, transparent 50%);
+  background-position:
+    right 16px center,
+    right 11px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  color: var(--primary-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  appearance: none;
+  cursor: pointer;
+}
+
+.settings-detail__row select:focus-visible {
+  outline: 2px solid var(--romance);
+  outline-offset: 2px;
 }

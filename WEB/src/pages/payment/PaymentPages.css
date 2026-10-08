@@ -68,7 +68,13 @@
 }
 
 .payment-primary { background: var(--primary-text); color: var(--background); }
-.payment-primary:disabled { background: var(--muted-fill); color: var(--secondary-text); }
+/* 못 누른다는 사실이 분명해야 한다 — 테두리와 커서까지 같이 바꾼다. */
+.payment-primary:disabled {
+  background: var(--muted-fill);
+  border: 1px solid var(--border);
+  color: var(--secondary-text);
+  cursor: not-allowed;
+}
 .payment-secondary { border: 1px solid var(--border); background: var(--surface); }
 .payment-link { margin-top: 16px; color: var(--secondary-text); font-size: 13px; text-decoration: underline; }
 

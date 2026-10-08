@@ -56,7 +56,18 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
   const [showBlockConfirm, setShowBlockConfirm] = useState(false)
   const [mediaReady, setMediaReady] = useState(item.isPhoto)
   const [mediaFailed, setMediaFailed] = useState(false)
+  /**
+   * 소재의 실제 가로세로비(가로÷세로). 넓은 화면의 미디어 상자가 이 비율을 따른다.
+   * 9:16 고정이면 정사각에 가까운 소재(실제로 528×560 이 들어온다)가 위아래로 각각
+   * 150px 넘는 검은 여백을 달고 나왔다. 세로 소재는 9:16 보다 더 길어지지 않게 막는다.
+   */
+  const [mediaRatio, setMediaRatio] = useState<number | null>(null)
   const video = useRef<HTMLVideoElement | null>(null)
+
+  const rememberRatio = (width: number, height: number) => {
+    if (!width || !height) return
+    setMediaRatio(Math.max(9 / 16, width / height))
+  }
 
   const { isAdultLocked, requestAdultVerification } = useAdultLock()
   /** 인증 전의 성인 편 — 미디어를 세우고 흐림 막으로 덮는다. 재생은 서버도 막는다. */
@@ -107,9 +118,12 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
   }
 
   return (
-    // 영상 편이면 재생바 자리를 늘 비워 둔다 — 길이를 읽은 뒤에 비우면 프로필 줄이 한 번 튄다(폰 폭 CSS).
+    // 영상 편이면 재생바 자리를 늘 비워 둔다.
     <div className={`short-page${hasVideo ? ' short-page--video' : ''}`}>
-      <div className="short-page__media">
+      <div
+        className="short-page__media"
+        style={mediaRatio ? ({ '--short-ratio': mediaRatio } as React.CSSProperties) : undefined}
+      >
         {locked ? (
           // 잠긴 편은 영상을 아예 세우지 않는다 — 흐림 막 뒤에 썸네일 한 장만 둔다.
           item.thumbnailUrl ? (
@@ -123,7 +137,14 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
             />
           )
         ) : item.isPhoto && src ? (
-          <img className="short-page__photo" src={src} alt="" />
+          <img
+            className="short-page__photo"
+            src={src}
+            alt=""
+            onLoad={(event) =>
+              rememberRatio(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)
+            }
+          />
         ) : src ? (
           <AutoPlayVideo
             src={src}
@@ -136,7 +157,11 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
             fit="contain"
             preload={isActive || shouldPreload ? 'auto' : 'none'}
             videoRef={video}
-            onCanPlay={() => setMediaReady(true)}
+            onCanPlay={() => {
+              setMediaReady(true)
+              const node = video.current
+              if (node) rememberRatio(node.videoWidth, node.videoHeight)
+            }}
             onError={() => setMediaFailed(true)}
             onTimeUpdate={(current, duration) => setTime({ current, duration })}
           />

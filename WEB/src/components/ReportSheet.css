@@ -32,16 +32,22 @@
   color: var(--primary-text);
 }
 
+/* 사유를 고르기 전에는 눌러도 아무 일이 없는데 그 사실이 안 보였다. 확실히 흐리게 둔다. */
 .report-sheet__submit {
   position: absolute;
   right: 20px;
   font-size: 14px;
   font-weight: 700;
   color: var(--secondary-text);
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
+/* 서비스 포인트 컬러는 핑크다. 여기만 iOS 시스템 블루라 따로 놀았다. */
 .report-sheet__submit.is-ready {
-  color: var(--accent-blue);
+  color: var(--romance);
+  opacity: 1;
+  cursor: pointer;
 }
 
 .report-sheet__body {
@@ -82,7 +88,7 @@
 }
 
 .report-sheet__reason.is-selected {
-  border-color: var(--accent-blue);
+  border-color: var(--romance);
 }
 
 /* TextField(axis: .vertical).lineLimit(3...6) — 3줄에서 시작해 6줄까지 자란다 */
@@ -103,7 +109,7 @@
 
 .report-sheet__detail:focus {
   outline: none;
-  border-color: var(--accent-blue);
+  border-color: var(--romance);
 }
 
 .report-sheet__note {

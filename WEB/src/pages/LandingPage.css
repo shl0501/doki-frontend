@@ -191,6 +191,12 @@
   color: #fff;
 }
 
+/* 전환 애니메이션 중에는 옆 슬라이드가 화면에 걸쳐 보이면서 함께 눌렸다.
+ * 가운데 있는 슬라이드 하나만 클릭을 받게 한다(aria-hidden 은 TSX 가 이미 붙인다). */
+.lp-promo[aria-hidden='true'] {
+  pointer-events: none;
+}
+
 .lp-promo[data-tone='rose'] {
   background:
     radial-gradient(circle at 83% 30%, rgba(255, 209, 226, 0.42), transparent 25%),
