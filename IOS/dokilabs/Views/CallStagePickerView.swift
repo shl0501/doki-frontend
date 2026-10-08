@@ -300,6 +300,8 @@ struct CallStagePickerView: View {
     let character: Character
     let unlockTransition: StageUnlockTransition?
     let onUnlockAnimationFinished: () -> Void
+    let startRequestPending: Bool
+    let onStoryVisibilityChanged: (Bool) -> Void
     let onBack: () -> Void
     let onStart: (CallStage) -> Void
 
@@ -345,12 +347,16 @@ struct CallStagePickerView: View {
         character: Character,
         unlockTransition: StageUnlockTransition? = nil,
         onUnlockAnimationFinished: @escaping () -> Void = {},
+        startRequestPending: Bool = false,
+        onStoryVisibilityChanged: @escaping (Bool) -> Void = { _ in },
         onBack: @escaping () -> Void,
         onStart: @escaping (CallStage) -> Void
     ) {
         self.character = character
         self.unlockTransition = unlockTransition
         self.onUnlockAnimationFinished = onUnlockAnimationFinished
+        self.startRequestPending = startRequestPending
+        self.onStoryVisibilityChanged = onStoryVisibilityChanged
         self.onBack = onBack
         self.onStart = onStart
     }
@@ -360,15 +366,40 @@ struct CallStagePickerView: View {
     }
 
     var body: some View {
-        Group {
-            if catalog != nil {
-                loadedContent
-            } else if loadFailed {
-                failureContent
-            } else if unlockTransition != nil {
-                transitionLoadingContent
-            } else {
-                loadingContent
+        ZStack {
+            Group {
+                if catalog != nil {
+                    loadedContent
+                } else if loadFailed {
+                    failureContent
+                } else if unlockTransition != nil {
+                    transitionLoadingContent
+                } else {
+                    loadingContent
+                }
+            }
+            .opacity(storyStage == nil ? 1 : 0)
+            .allowsHitTesting(storyStage == nil)
+            .accessibilityHidden(storyStage != nil)
+
+            if let stage = storyStage {
+                CallStorylineSheet(
+                    character: character,
+                    stage: stage,
+                    serverStory: stageStories[stage.index],
+                    introPages: stageIntros[stage.index] ?? [],
+                    introPanels: stagePanels[stage.index] ?? [],
+                    stagePhoto: photoURLs[stage.index] ?? posterURL,
+                    stageVideo: clipURLs[stage.index],
+                    profilePhoto: posterURL,
+                    startRequestPending: startRequestPending,
+                    onClose: { storyStage = nil },
+                    // 연결 화면이 준비될 때까지 이야기를 유지한다. 먼저 닫으면
+                    // 마이크 확인을 기다리는 동안 단계 선택 화면이 드러난다.
+                    onStart: { onStart(stage) }
+                )
+                .preferredColorScheme(.dark)
+                .zIndex(1)
             }
         }
         .background(AppTheme.background)
@@ -377,32 +408,12 @@ struct CallStagePickerView: View {
             await playUnlockTransitionIfNeeded()
         }
         .onDisappear {
-            // 연출 도중 뒤로 나갔다가 다시 들어왔을 때 지난 성공이 재생되지 않게
-            // 일회성 전달값을 소비한다.
+            onStoryVisibilityChanged(false)
             if unlockTransition != nil { onUnlockAnimationFinished() }
         }
         .onChange(of: storyStage) { _, stage in
+            onStoryVisibilityChanged(stage != nil)
             if let stage, let url = clipURLs[stage.index] { CallMediaCache.shared.prefetch([url]) }
-        }
-        .fullScreenCover(item: $storyStage) { stage in
-            CallStorylineSheet(
-                character: character,
-                stage: stage,
-                serverStory: stageStories[stage.index],
-                introPages: stageIntros[stage.index] ?? [],
-                introPanels: stagePanels[stage.index] ?? [],
-                stagePhoto: photoURLs[stage.index] ?? posterURL,
-                // 카드에서 돌던 그 클립을 그대로 넘긴다. 이미 받아 둔 파일이라
-                // 시트가 열리는 순간 기다림 없이 이어서 돈다.
-                stageVideo: clipURLs[stage.index],
-                profilePhoto: posterURL,
-                onStart: {
-                    storyStage = nil
-                    onStart(stage)
-                }
-            )
-            // 카드가 이어진 것처럼 보여야 해서 시트도 카드와 같은 어두운 톤으로 고정한다.
-            .preferredColorScheme(.dark)
         }
     }
 
