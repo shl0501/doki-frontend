@@ -746,7 +746,7 @@ private fun ReplySheet(panel: DokiRepository.StageIntroPanel, ui: PhotoChatUi, n
     val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     Column(
         Modifier.fillMaxWidth().shadow(18.dp, shape, ambientColor = Ink.copy(alpha = 0.12f), spotColor = Ink.copy(alpha = 0.12f))
-            .clip(shape).background(Color.White)
+            .clip(shape).background(Brush.verticalGradient(listOf(Color(0xFFFFF5F2), Color(0xFFF8F0FF))))
             .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
             .navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -765,21 +765,21 @@ private fun ReplySheet(panel: DokiRepository.StageIntroPanel, ui: PhotoChatUi, n
             Rise(reduced, delayMs = 120 + index * 90) {
                 val chosen = ui.chosen == index
                 val dimmed = ui.chosen != null && !chosen
-                val bg by animateColorAsState(if (chosen) Me else Color(0xFFF7F8FA), tween(150), label = "opt-bg")
-                val fg by animateColorAsState(if (chosen) Color.White else Ink, tween(150), label = "opt-fg")
+                val soft = if (index % 2 == 0) listOf(Color(0xFFFFE5D9), Color(0xFFFFD9EA)) else listOf(Color(0xFFEDE1FF), Color(0xFFFFE4EF))
+                val bg = if (chosen) Brush.horizontalGradient(listOf(Color(0xFFFF6F8E), Color(0xFFB665D9))) else Brush.horizontalGradient(soft)
+                val fg = if (chosen) Color.White else Color(0xFF4B294C)
                 val fade by animateFloatAsState(if (dimmed) 0.35f else 1f, tween(200), label = "opt-dim")
-                val press by animateFloatAsState(if (chosen) 0.98f else 1f, tween(200), label = "opt-scale")
+                val press by animateFloatAsState(if (chosen) 1.04f else 1f, tween(220), label = "opt-scale")
                 Row(
-                    Modifier.fillMaxWidth().scale(press).alpha(fade).clip(RoundedCornerShape(16.dp)).background(bg)
+                    Modifier.fillMaxWidth().scale(press).alpha(fade).clip(RoundedCornerShape(16.dp))
+                        .background(bg).border(1.dp, if (chosen) Color.White else Color.White.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
                         .clickable(enabled = ui.chosen == null) { ui.choiceTap?.complete(index) }
                         .padding(start = 13.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(18.dp).clip(CircleShape).border(2.dp, if (chosen) Color.White else Color(0xFFC9CED6), CircleShape), contentAlignment = Alignment.Center) {
-                        if (chosen) Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White))
-                    }
+                    Text(if (chosen) "✦" else "✧", color = if (chosen) Color.White else Color(0xFFD15D93), fontSize = 22.sp)
                     Spacer(Modifier.width(11.dp))
-                    Text(choice.text, color = fg, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
+                    Text(choice.text, color = fg, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
                     Text(chrome("storyIntro.send", "보내기", "Send"), color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.alpha(if (chosen) 1f else 0f))

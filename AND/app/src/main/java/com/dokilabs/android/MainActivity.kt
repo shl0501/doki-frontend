@@ -119,8 +119,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.material3.TimeInput
-import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.filled.Alarm
 import com.dokilabs.android.data.MorningCallStore
 import androidx.compose.material3.OutlinedTextField
@@ -6702,7 +6702,7 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
     }
 }
 
-/** 모닝콜 시각 고르기. iOS `MorningCallSheet` 의 DatePicker 자리다. */
+/** 시계판 없이 오전/오후와 시·분을 직접 입력한다. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MorningCallTimeSheet(
@@ -6714,11 +6714,14 @@ private fun MorningCallTimeSheet(
     onCancel: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val state = rememberTimePickerState(
-        initialHour = initialMinuteOfDay / 60,
-        initialMinute = initialMinuteOfDay % 60,
-        is24Hour = false,
-    )
+    var afternoon by remember(initialMinuteOfDay) { mutableStateOf(initialMinuteOfDay / 60 >= 12) }
+    var hourText by remember(initialMinuteOfDay) {
+        mutableStateOf("${(initialMinuteOfDay / 60 + 11) % 12 + 1}")
+    }
+    var minuteText by remember(initialMinuteOfDay) { mutableStateOf("%02d".format(initialMinuteOfDay % 60)) }
+    val hour = hourText.toIntOrNull()
+    val minute = minuteText.toIntOrNull()
+    val validTime = hour != null && hour in 1..12 && minute != null && minute in 0..59
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = DokiColors.Surface) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
@@ -6736,10 +6739,45 @@ private fun MorningCallTimeSheet(
                 color = DokiColors.SecondaryText,
                 fontSize = 13.sp,
             )
-            TimeInput(state = state)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(false to "오전", true to "오후").forEach { (isAfternoon, label) ->
+                    Button(
+                        onClick = { afternoon = isAfternoon },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (afternoon == isAfternoon) DokiColors.MorningCallTint else DokiColors.Surface,
+                            contentColor = if (afternoon == isAfternoon) Color.White else DokiColors.PrimaryText,
+                        ),
+                        border = if (afternoon == isAfternoon) null else BorderStroke(1.dp, DokiColors.SecondaryText),
+                    ) { Text(label) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = hourText,
+                    onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) hourText = it },
+                    label = { Text("시") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = hourText.isNotEmpty() && (hour == null || hour !in 1..12),
+                    modifier = Modifier.weight(1f),
+                )
+                Text(":", color = DokiColors.PrimaryText, fontSize = 24.sp)
+                OutlinedTextField(
+                    value = minuteText,
+                    onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) minuteText = it },
+                    label = { Text("분") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = minuteText.isNotEmpty() && (minute == null || minute !in 0..59),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (!validTime) {
+                Text("시는 1~12, 분은 0~59로 입력해 주세요.", color = DokiColors.MorningCallTint, fontSize = 13.sp)
+            }
             Button(
-                enabled = !busy,
-                onClick = { onSave(state.hour * 60 + state.minute) },
+                enabled = !busy && validTime,
+                onClick = { onSave((hour!! % 12 + if (afternoon) 12 else 0) * 60 + minute!!) },
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = DokiColors.MorningCallTint),
                 modifier = Modifier.fillMaxWidth().height(50.dp),
