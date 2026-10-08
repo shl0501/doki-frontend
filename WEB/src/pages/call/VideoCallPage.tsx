@@ -1109,7 +1109,7 @@ export default function VideoCallPage() {
             <strong className={remainingTurns <= 3 ? 'is-warning' : undefined}>
               {Math.min(usedTurns, maxTurns)}<small> / {maxTurns}{locale === 'ko-KR' ? '턴' : locale === 'ja-JP' ? '回' : locale === 'hi-IN' ? ' मौके' : ''}</small>
             </strong>
-            <AffinityMeter affinity={turn.affinity} />
+            <AffinityMeter affinity={turn.affinity} usedTurns={turn.usedTurns} />
           </div>
         )}
         <button
@@ -1148,7 +1148,7 @@ export default function VideoCallPage() {
             onOverlayReady={turn.handleOverlayReady}
             onOverlayEnded={turn.handleOverlayEnded}
           />
-          {!isGirlfriend && <AffinityMeter affinity={turn.affinity} />}
+          {!isGirlfriend && <AffinityMeter affinity={turn.affinity} usedTurns={turn.usedTurns} />}
           {showSubtitle && latest && (
             <div className="videocall__subtitles">
               <SubtitleBubble

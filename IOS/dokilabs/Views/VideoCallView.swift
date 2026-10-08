@@ -877,6 +877,7 @@ struct VideoCallView: View {
     private static let warmOrange = Color(red: 1, green: 0.55, blue: 0.32)
 
     private func affinityMeter(_ affinity: ConversationStreamEvent.AssessmentReady.Affinity?) -> some View {
+        let hidden = AffinityLabels.isHidden(usedTurns: usedTurns, assessedTurn: affinity?.lastTurn?.turnNo ?? 0)
         let progress = affinity.map { min(max(Double($0.score) / Double(max($0.target, 1)), 0), 1) } ?? 0
         return VStack(spacing: 3) {
             HStack(spacing: 4) {
@@ -887,7 +888,11 @@ struct VideoCallView: View {
                     .font(.app(9, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.72))
                 Spacer(minLength: 3)
-                if let affinity {
+                if hidden {
+                    Text("아직 비밀")
+                        .font(.app(9, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.72))
+                } else if let affinity {
                     Text("\(affinity.score)")
                         .font(.app(11, weight: .black))
                         .foregroundStyle(.white)
@@ -900,40 +905,42 @@ struct VideoCallView: View {
                         .foregroundStyle(.white.opacity(0.58))
                 }
             }
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(.white.opacity(0.25))
-                        .frame(height: 2)
-                    Capsule()
-                        .fill(LinearGradient(
-                            colors: [Self.romancePink.opacity(0.38), Self.romancePink],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        ))
-                        .frame(width: geometry.size.width * progress)
-                        .frame(height: 2)
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .offset(x: 4)
-                    ZStack {
-                        Circle()
-                            .fill(.black.opacity(0.9))
-                            .overlay { Circle().stroke(.white.opacity(0.3), lineWidth: 1) }
+            if !hidden {
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(.white.opacity(0.25))
+                            .frame(height: 2)
+                        Capsule()
+                            .fill(LinearGradient(
+                                colors: [Self.romancePink.opacity(0.38), Self.romancePink],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            ))
+                            .frame(width: geometry.size.width * progress)
+                            .frame(height: 2)
                         Image(systemName: "heart.fill")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(Self.romancePink)
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .offset(x: 4)
+                        ZStack {
+                            Circle()
+                                .fill(.black.opacity(0.9))
+                                .overlay { Circle().stroke(.white.opacity(0.3), lineWidth: 1) }
+                            Image(systemName: "heart.fill")
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(Self.romancePink)
+                        }
+                        .frame(width: 18, height: 18)
+                        .offset(x: max(0, (geometry.size.width - 18) * progress))
+                        .shadow(color: Self.romancePink.opacity(0.35), radius: 5)
+                        .animation(.easeOut(duration: 0.65), value: affinity?.score ?? 0)
                     }
-                    .frame(width: 18, height: 18)
-                    .offset(x: max(0, (geometry.size.width - 18) * progress))
-                    .shadow(color: Self.romancePink.opacity(0.35), radius: 5)
-                    .animation(.easeOut(duration: 0.65), value: affinity?.score ?? 0)
                 }
+                .frame(height: 18)
             }
-            .frame(height: 18)
-            if let affinityDelta {
+            if !hidden, let affinityDelta {
                 Text(affinityDeltaLabel(affinityDelta, category: affinity?.lastTurn?.topCategory))
                     .font(.app(9, weight: .bold))
                     .foregroundStyle(affinityDelta < 0 ? .white.opacity(0.72) : Self.romancePink)
@@ -944,7 +951,7 @@ struct VideoCallView: View {
         .padding(.vertical, 5)
         .background(.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 9))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(affinity.map {
+        .accessibilityLabel(hidden ? LocaleStore.text("호감도, 아직 비밀") : affinity.map {
             String(format: LocaleStore.text("호감도 %d, 목표 %d"), $0.score, $0.target)
         } ?? LocaleStore.text("호감도, 대화 후 반영"))
     }

@@ -8632,7 +8632,8 @@ private fun VideoCallScreen(
                     fontWeight = FontWeight.Black,
                 )
                 if (!isGirlfriend(character)) {
-                    val current = affinity
+                    val hidden = com.dokilabs.android.data.AffinityLabels.isHidden(usedTurns, affinity?.turnNo ?: 0)
+                    val current = if (hidden) null else affinity
                     val progress = current?.let {
                         (it.score.toFloat() / it.target.coerceAtLeast(1)).coerceIn(0f, 1f)
                     } ?: 0f
@@ -8654,51 +8655,55 @@ private fun VideoCallScreen(
                             Spacer(Modifier.width(4.dp))
                             Text(t("호감도", "Affinity"), color = Color.White.copy(alpha = 0.72f), fontSize = 9.sp)
                             Spacer(Modifier.weight(1f))
-                            if (current != null) {
+                            if (hidden) {
+                                Text(t("아직 비밀", "Still a secret"), color = Color.White.copy(alpha = 0.72f), fontSize = 9.sp)
+                            } else if (current != null) {
                                 Text("${current.score}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
                                 Text(" / ${current.target}점", color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
                             } else {
                                 Text("대화 후 반영", color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
                             }
                         }
-                        Box(
-                            Modifier.fillMaxWidth().height(18.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
+                        if (!hidden) {
                             Box(
-                                Modifier.fillMaxWidth().height(2.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.25f)),
-                            )
-                            Box(
-                                Modifier.fillMaxWidth(progress).height(2.dp)
-                                    .clip(CircleShape)
-                                    .background(DokiColors.RomancePink),
-                            )
-                            Icon(
-                                Icons.Default.Favorite,
-                                null,
-                                tint = Color.White,
-                                modifier = Modifier.align(Alignment.CenterEnd).offset(x = 4.dp).size(11.dp),
-                            )
-                            Box(
-                                Modifier
-                                    .offset(x = 114.dp * progress)
-                                    .size(18.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.9f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
-                                contentAlignment = Alignment.Center,
+                                Modifier.fillMaxWidth().height(18.dp),
+                                contentAlignment = Alignment.CenterStart,
                             ) {
+                                Box(
+                                    Modifier.fillMaxWidth().height(2.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.25f)),
+                                )
+                                Box(
+                                    Modifier.fillMaxWidth(progress).height(2.dp)
+                                        .clip(CircleShape)
+                                        .background(DokiColors.RomancePink),
+                                )
                                 Icon(
                                     Icons.Default.Favorite,
                                     null,
-                                    tint = DokiColors.RomancePink,
-                                    modifier = Modifier.size(8.dp),
+                                    tint = Color.White,
+                                    modifier = Modifier.align(Alignment.CenterEnd).offset(x = 4.dp).size(11.dp),
                                 )
+                                Box(
+                                    Modifier
+                                        .offset(x = 114.dp * progress)
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.9f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Default.Favorite,
+                                        null,
+                                        tint = DokiColors.RomancePink,
+                                        modifier = Modifier.size(8.dp),
+                                    )
+                                }
                             }
                         }
-                        affinityDelta?.let { delta ->
+                        if (!hidden) affinityDelta?.let { delta ->
                             Text(
                                 affinityDeltaLabel(delta, current?.topCategory),
                                 color = if (delta < 0) Color.White.copy(alpha = 0.72f) else DokiColors.RomancePink,

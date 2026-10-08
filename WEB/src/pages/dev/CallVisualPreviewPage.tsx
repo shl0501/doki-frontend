@@ -49,11 +49,11 @@ function CallLayoutPreview() {
       <header className="videocall__header">
         <button className="videocall__back" aria-label="뒤로">←</button>
         <div className="videocall__identity"><h1>이하은</h1><div className="videocall__connection">{connected ? '연결됨 · 영상통화' : '연결 중…'}</div>{connected && <div className="videocall__mic-status">마이크 켜짐</div>}</div>
-        <div className="videocall__mission"><span>친해지기</span><strong>9 / 10 <small>턴</small></strong><AffinityMeter affinity={affinity} /></div>
+        <div className="videocall__mission"><span>친해지기</span><strong>9 / 10 <small>턴</small></strong><AffinityMeter affinity={affinity} usedTurns={3} /></div>
         <button className="videocall__end">통화 종료</button>
       </header>
       <div className="videocall__workspace">
-        <div className="videocall__stage"><AffinityMeter affinity={affinity} /><div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse at 50% 40%, #40303c, #08090b)' }} />
+        <div className="videocall__stage"><AffinityMeter affinity={affinity} usedTurns={3} /><div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse at 50% 40%, #40303c, #08090b)' }} />
           <div className="videocall__subtitles"><div className="videocall__bubble"><span className="videocall__bubble-who">이하은</span><span className="videocall__bubble-text">마이크 안내와 추천 답장이 떠도 영상 무대의 크기는 그대로 유지돼요.</span></div></div>
         </div>
         {transcript && <aside className="videocall__transcript"><div className="videocall__transcript-head"><h2>대화 내용</h2><button aria-label="대화 닫기" onClick={() => setTranscript(false)}>×</button></div><div className="videocall__transcript-list">{Array.from({ length: 20 }, (_, i) => <div key={i} className="videocall__transcript-row"><strong>이하은</strong><span>{longText.slice(0, 100)}</span></div>)}</div></aside>}

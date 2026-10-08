@@ -864,6 +864,8 @@ const english: Record<string, string> = {
   '진심': 'Sincerity',
   '확신': 'Certainty',
   '호감도, 대화 후 반영': 'Affinity, updated after the conversation',
+  '아직 비밀': 'Still a secret',
+  '호감도, 아직 비밀': 'Affinity, still a secret',
   '호감도': 'Affinity',
   '대화 후 반영': 'Updated after the conversation',
   'Enter로 전송': 'Press Enter to send',

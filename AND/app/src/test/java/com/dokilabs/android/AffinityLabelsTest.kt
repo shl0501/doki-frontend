@@ -5,6 +5,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AffinityLabelsTest {
+    @Test fun scoreHidesOnSeventhReplyIncludingDelayedAndRestoredAssessments() {
+        assertFalse(AffinityLabels.isHidden(6, 6))
+        assertTrue(AffinityLabels.isHidden(7, 6))
+        assertTrue(AffinityLabels.isHidden(7, 7))
+        assertTrue(AffinityLabels.isHidden(10, 10))
+        assertTrue(AffinityLabels.isHidden(0, 8))
+        assertFalse(AffinityLabels.isHidden(0, 0))
+    }
+
     @Test fun allLanguagesKeepCategoryAndSignedValue() {
         for (locale in listOf("ko-KR", "en-US", "ja-JP", "hi-IN")) {
             for (category in listOf("INTEREST", "CARE", "CHARM", "SINCERITY", "CERTAINTY")) {
