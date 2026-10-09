@@ -100,3 +100,18 @@ export function relationshipStageLabels(
     label: option.label?.trim() || fallbackLabel(option.index),
   }))
 }
+
+/**
+ * 통화 연결 화면에 깔 사진. iOS `CharacterProfileDetail.stagePhotoURL(stage:) ?? photoURL` 대응.
+ *
+ * **고른 단계의 사진**을 먼저 쓴다. 프로필 사진은 단계와 무관한 한 장이라 의상·장소가 다르다 —
+ * 2·3단계 통화를 거는데 1단계 의상이 깔렸다가 통화 화면에서 바뀌면 "다른 단계가 번쩍였다"로
+ * 보인다. 그 단계 사진이 없을 때만 프로필 사진으로 떨어진다(누구에게 거는지는 알아봐야 하니까).
+ */
+export function connectingPhotoUrl(
+  detail: Pick<CharacterProfileDetail, 'stages' | 'profile_photo_url'>,
+  stageIndex: number,
+): string | null {
+  const stagePhoto = detail.stages?.find((option) => option.index === stageIndex)?.photo_url
+  return stagePhoto || detail.profile_photo_url || null
+}

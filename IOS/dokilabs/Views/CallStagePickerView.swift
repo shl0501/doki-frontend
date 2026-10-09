@@ -319,6 +319,11 @@ struct CallStagePickerView: View {
     /// 어느 카드도 재생 대상이 되지 못한다 — 스테이지를 한 번 넘겼다 돌아와야 영상이
     /// 나오던 게 그것이다.
     @State private var centeredID: Int?
+    /// 첫 배치에서 가운데 카드를 제자리에 놓았는가. 놓기 전에는 캐러셀을 숨긴다.
+    ///
+    /// `scrollPosition` 의 초기값이 첫 배치에 안 먹으면 1단계 카드가 한 프레임 보였다가
+    /// 아래 `scrollTo` 로 지금 단계로 튄다. 그 한 프레임이 "다른 단계가 번쩍였다"로 보였다.
+    @State private var carouselPlaced = false
     /// 단계별 대표 클립. 세트가 아직 없는 단계는 비어 있고 포스터 사진으로 떨어진다.
     @State private var clipURLs: [Int: URL] = [:]
     @State private var posterURL: URL?
@@ -583,12 +588,20 @@ struct CallStagePickerView: View {
             // 그러면 화면에는 1단계가 보이는데 재생 대상은 지금 단계로 잡혀서, 보이는
             // 카드가 멈춰 있고 손대야 재생되는 것처럼 보인다. 명시적으로 옮긴다.
             .onAppear {
-                guard let target = centeredID else { return }
+                guard let target = centeredID else {
+                    carouselPlaced = true
+                    return
+                }
                 DispatchQueue.main.async {
                     proxy.scrollTo(target, anchor: .center)
                     scrollID = target
+                    // 옮긴 위치가 한 번 그려진 다음 패스에서 보인다. 같은 패스에서 켜면
+                    // 옮기기 전 배치가 그대로 한 프레임 나올 수 있다.
+                    DispatchQueue.main.async { carouselPlaced = true }
                 }
             }
+            // 제자리에 놓기 전에는 보이지 않게 둔다. 레이아웃·스크롤은 그대로 돈다.
+            .opacity(carouselPlaced ? 1 : 0)
             }
         }
         .frame(maxHeight: .infinity)
@@ -928,6 +941,7 @@ struct CallStagePickerView: View {
     private func loadCatalog() async {
         loadFailed = false
         catalog = nil
+        carouselPlaced = false
         clipURLs = [:]
         photoURLs = [:]
         stageStories = [:]

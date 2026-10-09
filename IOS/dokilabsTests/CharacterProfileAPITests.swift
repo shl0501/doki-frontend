@@ -131,3 +131,29 @@ extension CharacterProfileAPITests {
         XCTAssertEqual(photos.map(\.isHiddenLocked), [true, false, false])
     }
 }
+
+extension CharacterProfileAPITests {
+    /// 통화 첫 프레임 전 포스터는 그 단계 사진만 쓴다 — 프로필 사진으로 떨어지면 다른 단계가 번쩍인다.
+    func testStagePhotoURLPicksOnlyTheRequestedStage() throws {
+        let data = #"{"id":3,"profile_photo_url":"https://example.invalid/profile.jpg","stages":[{"index":1,"label":"one","kind":"relationship","unlocked":true,"photo_url":"https://example.invalid/s1.jpg"},{"index":2,"label":"two","kind":"relationship","unlocked":true,"photo_url":"https://example.invalid/s2.jpg"},{"index":3,"label":"three","kind":"relationship","unlocked":false}]}"#.data(using: .utf8)!
+        let detail = try JSONDecoder().decode(CharacterProfileDetail.self, from: data)
+
+        XCTAssertEqual(detail.stagePhotoURL(stage: 2)?.lastPathComponent, "s2.jpg")
+        XCTAssertEqual(detail.stagePhotoURL(stage: 1)?.lastPathComponent, "s1.jpg")
+        // 사진 없는 단계·모르는 단계·단계 미정은 nil(검은 화면). 프로필 사진으로 대신하지 않는다.
+        XCTAssertNil(detail.stagePhotoURL(stage: 3))
+        XCTAssertNil(detail.stagePhotoURL(stage: 9))
+        XCTAssertNil(detail.stagePhotoURL(stage: nil))
+        // 연결 화면은 인물만 알아보면 되므로 부르는 쪽이 프로필 사진으로 떨어뜨린다.
+        XCTAssertEqual(
+            (detail.stagePhotoURL(stage: 3) ?? detail.photoURL)?.lastPathComponent, "profile.jpg"
+        )
+    }
+
+    func testVoiceProcessingStaysOffOnSimulatorAndByDefault() {
+        XCTAssertFalse(CallAudioDevice.wantsVoiceProcessing(configEnabled: false, isSimulator: false))
+        XCTAssertFalse(CallAudioDevice.wantsVoiceProcessing(configEnabled: true, isSimulator: true))
+        XCTAssertTrue(CallAudioDevice.wantsVoiceProcessing(configEnabled: true, isSimulator: false))
+        XCTAssertEqual(CallAudioDevice.voiceProcessingConfigKey, "call.voice_processing_enabled")
+    }
+}

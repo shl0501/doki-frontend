@@ -285,6 +285,17 @@ struct CharacterProfileDetail: Decodable, Equatable {
         }
         return stage == 1 ? videoURL : nil
     }
+
+    /// 그 단계의 사진. 단계를 모르거나 그 단계에 사진이 없으면 nil 이다.
+    ///
+    /// **프로필 사진으로 대신하지 않는다.** 프로필 사진은 단계와 무관한 한 장이라
+    /// 의상·장소가 지금 단계와 다르다. 통화 첫 프레임 전에 그게 깔리면 "다른 단계가
+    /// 잠깐 떴다"로 보인다 — 차라리 검은 화면이 낫다. 연결 화면처럼 인물만 알아보면
+    /// 되는 자리는 부르는 쪽이 `?? photoURL` 로 직접 떨어뜨린다.
+    func stagePhotoURL(stage: Int?) -> URL? {
+        guard let stage else { return nil }
+        return stages.first { $0.index == stage }?.photo
+    }
 }
 
 enum CharacterProfileAPI {

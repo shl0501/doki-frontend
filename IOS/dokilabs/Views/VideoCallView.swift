@@ -437,9 +437,11 @@ struct VideoCallView: View {
             dictated = ""
         }
         .task {
-            // 포스터를 먼저 깔아 첫 프레임 전까지 검은 화면이 없게 한다.
-            await loadPoster()
+            // 포스터(이 단계 사진)와 클립 세트를 **동시에** 받는다. 예전에는 포스터를
+            // 다 받은 뒤에야 클립을 물어서, 그만큼 이 단계 대기 영상이 늦게 떴다.
+            async let poster: Void = loadPoster()
             await loadCallClips()
+            await poster
         }
         .task {
             // 첫 마디는 클립 준비를 기다리지 않는다. 같은 `task` 에 두면 클립을 다 받은
@@ -1954,21 +1956,6 @@ struct VideoCallView: View {
         gate.start()
     }
 
-    private func scheduleAutoSendDictation() {
-        dictationSendTask?.cancel()
-        dictationCountdown = 2
-        dictationSendTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled else { return }
-            dictationCountdown = 1
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled else { return }
-            dictationCountdown = nil
-            dictationSendTask = nil
-            autoSendDictation()
-        }
-    }
-
     /// 확정된 받아쓰기를 자동으로 보낸다.
     ///
     /// 보내지 않는 경우가 셋이다.
@@ -2602,6 +2589,9 @@ struct VideoCallView: View {
         AppTrace.send("갈아입기 \(activeStage?.index ?? 0) → \(index)")
         changing = true
         liveStage = next
+        // 첫 프레임 전에 갈아입었다면 포스터도 새 단계 것으로 바꾼다. 이미 영상이
+        // 떠서 포스터를 내렸으면 플레이어가 무시한다.
+        posterURL = option.photo
         // 이전 단계 세트를 계속 받고 있으면 그건 이제 쓸 데가 없다.
         CallMediaCache.shared.stopDraining()
 
@@ -2708,9 +2698,18 @@ struct VideoCallView: View {
         CallMediaCache.shared.prefetch(first)
     }
 
+    /// 첫 프레임 전에 깔 그림. **지금 단계의 사진만** 쓴다.
+    ///
+    /// 예전에는 프로필 사진을 깔았는데, 그건 단계와 무관한 한 장이라 2·3단계 통화를
+    /// 시작하면 1단계 의상이 먼저 번쩍이고 대기 영상으로 바뀌었다. 단계를 모르거나
+    /// 그 단계 사진이 없으면 검은 화면으로 둔다(`posterURL == nil`).
     private func loadPoster() async {
-        guard posterURL == nil, let cid = Int(character.id) else { return }
-        posterURL = try? await CharacterProfileAPI.fetch(characterID: cid).photoURL
+        guard posterURL == nil, let cid = Int(character.id),
+              let stageIndex = activeStage?.index else { return }
+        let detail = try? await CharacterProfileAPI.fetch(characterID: cid)
+        // 받는 사이 옷을 갈아입었으면 이 사진은 이미 다른 단계다.
+        guard activeStage?.index == stageIndex else { return }
+        posterURL = detail?.stagePhotoURL(stage: stageIndex)
     }
 
     /// 앞 화면에서 고른 단계의 세트로 통화한다. 고르지 않고 들어왔으면 서버 기본값(1단계).

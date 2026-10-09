@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { buildCallStageCatalog, CallStageCatalogValidationError, relationshipStageLabels } from './callStageCatalog.ts'
+import {
+  buildCallStageCatalog,
+  CallStageCatalogValidationError,
+  connectingPhotoUrl,
+  relationshipStageLabels,
+} from './callStageCatalog.ts'
 
 // iOS CallStageTests 미러 (서버 카탈로그 부분)
 
@@ -116,4 +121,22 @@ test('프로필 사다리는 서버 relationship 라벨을 쓰고, 없으면 로
     { index: 2, label: '썸타는 중' },
     { index: 3, label: '여자친구' },
   ])
+})
+
+test('connectingPhotoUrl 은 고른 단계 사진을 쓰고, 없을 때만 프로필 사진으로 떨어진다', () => {
+  const profile = {
+    profile_photo_url: 'profile.jpg',
+    stages: [
+      { index: 1, label: 'one', photo_url: 's1.jpg' },
+      { index: 2, label: 'two', photo_url: 's2.jpg' },
+      { index: 3, label: 'three', photo_url: null },
+      { index: 4, label: 'four', photo_url: '' },
+    ],
+  }
+  assert.equal(connectingPhotoUrl(profile, 2), 's2.jpg')
+  assert.equal(connectingPhotoUrl(profile, 1), 's1.jpg')
+  assert.equal(connectingPhotoUrl(profile, 3), 'profile.jpg')
+  assert.equal(connectingPhotoUrl(profile, 4), 'profile.jpg')
+  assert.equal(connectingPhotoUrl(profile, 9), 'profile.jpg')
+  assert.equal(connectingPhotoUrl({ profile_photo_url: null }, 2), null)
 })

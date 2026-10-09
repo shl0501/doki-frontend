@@ -64,7 +64,7 @@ struct CallConnectingView: View {
 
     // MARK: - Pieces
 
-    /// 프로필 사진을 크게 깔고 어둡게 덮는다. 통화 화면도 인물 영상으로 시작하므로
+    /// 고른 단계의 사진을 크게 깔고 어둡게 덮는다. 통화 화면도 인물 영상으로 시작하므로
     /// 두 화면이 같은 그림에서 이어지는 것처럼 보인다.
     private var backdrop: some View {
         ZStack {
@@ -188,7 +188,9 @@ struct CallConnectingView: View {
         // 첫 마디 소리는 통화 스트림(`output_ready.audioUrl`)이 실어 오므로 여기서 받지 않는다.
         do {
             let detail = try await CharacterProfileAPI.fetch(characterID: cid)
-            photoURL = detail.photoURL
+            // 고른 단계의 사진을 깐다. 프로필 사진은 단계와 무관해 다른 의상이 보이므로
+            // 그 단계 사진이 없을 때만 쓴다 — 여기는 누구에게 거는지만 알아보면 되는 자리다.
+            photoURL = detail.stagePhotoURL(stage: stage.index) ?? detail.photoURL
         } catch {
             AppTrace.record(error, context: "프로필 사진 cid=\(cid)")
         }

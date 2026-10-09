@@ -28,7 +28,93 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
     /// **녹음은 엔진을 따로 쓴다.** 재생 엔진에 입력 탭을 얹으면 시뮬레이터에서
     /// IO 유닛이 그 자리에서 무너진다("iounit stopped unexpectedly > pausing the
     /// engine"). 재생이 살아 있는 채로 마이크만 여닫으려면 분리해야 한다.
-    private let captureEngine = AVAudioEngine()
+    ///
+    /// 단, 음성처리(에코 제거)를 켠 경우는 예외다 — 아래 `voiceProcessingActive`.
+    private let separateCaptureEngine = AVAudioEngine()
+    /// 마이크 탭이 걸리는 엔진. 음성처리를 켜면 재생 엔진과 **같은 엔진**이다.
+    private var captureEngine: AVAudioEngine {
+        voiceProcessingActive ? engine : separateCaptureEngine
+    }
+
+    // MARK: - 에코 제거(음성처리)
+
+    /// 음성처리 IO 를 켤지 정하는 운영 설정. 기본은 꺼 둔다.
+    ///
+    /// **지금 이 장치에는 에코 제거가 없다.** 세션을 `.voiceChat` 으로 잡아도
+    /// `AVAudioEngine` 의 IO 노드는 평범한 RemoteIO 로 돈다 — 에코 제거는 음성처리 IO
+    /// (VPIO) 유닛이 하는 일이고, 엔진에서는 `setVoiceProcessingEnabled(true)` 를 불러야만
+    /// 그 유닛으로 바뀐다. WebRTC 의 소프트웨어 AEC 도 iOS 빌드에서는 "VPIO 가 하니까"
+    /// 꺼져 있어서, 이 사용자 정의 ADM 경로에서는 어느 쪽도 에코를 지우지 않는다.
+    /// 캐릭터 목소리가 마이크로 되들어오는 것은 지금 VoiceGate 의 '말하는 중 문턱'
+    /// (`open_level_speaking`)으로만 막고 있다.
+    ///
+    /// VPIO 의 에코 기준 신호는 **자기 출력**이다. 재생을 다른 엔진으로 내보내면 지울
+    /// 기준이 없으므로, 켤 때는 재생과 마이크를 한 엔진(`engine`)에 모은다. 엔진을 나눈
+    /// 이유(시뮬레이터에서 IO 유닛이 무너짐)는 시뮬레이터 이야기라, 시뮬레이터에서는
+    /// 켜지 않는다. 실기기 검증 전이라 원격 설정으로만 켠다.
+    static let voiceProcessingConfigKey = "call.voice_processing_enabled"
+
+    /// 이번 프로세스에서 음성처리를 쓰는가. 첫 세션 설정 때 한 번 정하고 바꾸지 않는다 —
+    /// 통화 도중 엔진 구성이 바뀌면 탭·노드 연결이 엇갈린다.
+    private var voiceProcessingActive = false
+    private var voiceProcessingResolved = false
+
+    /// 시뮬레이터면 설정과 무관하게 끈다. 음성처리 유닛 초기화가 거기서 abort 한다.
+    static func wantsVoiceProcessing(
+        configEnabled: Bool, isSimulator: Bool
+    ) -> Bool {
+        configEnabled && !isSimulator
+    }
+
+    private static var isSimulator: Bool {
+        #if targetEnvironment(simulator)
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    /// 엔진이 서기 **전에** 불러야 한다. 돌아가는 엔진에서는 켤 수 없다.
+    private func resolveVoiceProcessingIfNeeded() {
+        guard !voiceProcessingResolved else { return }
+        voiceProcessingResolved = true
+        let wanted = Self.wantsVoiceProcessing(
+            configEnabled: RemoteConfig.bool(Self.voiceProcessingConfigKey, fallback: false),
+            isSimulator: Self.isSimulator
+        )
+        guard wanted, !engine.isRunning else { return }
+        do {
+            // 입력 노드에 켜면 같은 엔진의 출력 노드도 함께 음성처리 IO 로 바뀐다
+            // (둘은 한 유닛이다). 출력 쪽에도 명시해 두어 어느 순서로 불려도 같게 한다.
+            try engine.inputNode.setVoiceProcessingEnabled(true)
+            if !engine.outputNode.isVoiceProcessingEnabled {
+                try engine.outputNode.setVoiceProcessingEnabled(true)
+            }
+            // VPIO 는 기본으로 다른 앱·플레이어 소리를 크게 줄인다(ducking). 립싱크 영상 등
+            // 우리 쪽 다른 소리가 함께 죽지 않게 가장 약하게 둔다.
+            engine.inputNode.voiceProcessingOtherAudioDuckingConfiguration =
+                AVAudioVoiceProcessingOtherAudioDuckingConfiguration(
+                    enableAdvancedDucking: false, duckingLevel: .min
+                )
+            voiceProcessingActive = true
+            let format = engine.inputNode.outputFormat(forBus: 0)
+            NSLog("[mic] 음성처리(에코 제거) 켬 %.0fHz ch=%u", format.sampleRate, format.channelCount)
+        } catch {
+            // 못 켜면 예전 구성(엔진 둘, 에코 제거 없음)으로 돈다.
+            try? engine.inputNode.setVoiceProcessingEnabled(false)
+            voiceProcessingActive = false
+            NSLog("[mic] 음성처리 켜기 실패 — 예전 구성으로 %@", error.localizedDescription)
+        }
+    }
+
+    /// 캡처 엔진을 세운다. 음성처리 중이면 그 엔진이 재생 엔진이기도 하므로, 재생이
+    /// 살아 있는 동안은 세우지 않는다 — 마이크를 닫다가 캐릭터 목소리가 끊긴다.
+    private func stopCaptureEngineIfUnused() {
+        if voiceProcessingActive {
+            guard !playoutInitialized else { return }
+        }
+        if captureEngine.isRunning { captureEngine.stop() }
+    }
     private var sourceNode: AVAudioSourceNode?
     private weak var delegate: RTCAudioDeviceDelegate?
 
@@ -100,9 +186,10 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
 
     /// 재생과 녹음이 함께 쓰는 단 하나의 세션 설정.
     ///
-    /// `.playAndRecord` 여야 입력 경로가 생긴다. `.voiceChat` 은 에코 제거를 켠다 —
-    /// 없으면 스피커로 나간 캐릭터 목소리를 마이크가 도로 주워, 캐릭터가 방금 한 말을
-    /// 자기가 받아 적는다.
+    /// `.playAndRecord` 여야 입력 경로가 생긴다. `.voiceChat` 은 음성용 라우팅·EQ 를
+    /// 고른다. **이 모드만으로는 에코 제거가 켜지지 않는다** — `AVAudioEngine` 은
+    /// 음성처리 IO 를 직접 켜야 한다(`resolveVoiceProcessingIfNeeded`). 꺼져 있으면
+    /// 스피커로 나간 캐릭터 목소리를 마이크가 도로 주울 수 있다.
     private var sessionConfigured = false
 
     private func configureSession() {
@@ -119,6 +206,8 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
         if session.isInputGainSettable {
             try? session.setInputGain(1.0)
         }
+        // 세션이 선 뒤, 어느 엔진도 돌기 전이다. 음성처리는 여기서만 켤 수 있다.
+        resolveVoiceProcessingIfNeeded()
     }
 
     /// 재생·녹음 중 하나라도 살아 있으면 엔진이 돌아야 한다.
@@ -190,7 +279,8 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
     }
 
     private func restartEngine() {
-        guard playoutInitialized || recordingInitialized else { return }
+        guard playoutInitialized || recordingInitialized
+                || (voiceProcessingActive && monitoring) else { return }
         // 구성이 바뀌면 연결이 끊긴다. 다시 잇고 켠다.
         if let node = sourceNode, let format = renderFormat {
             engine.connect(node, to: engine.mainMixerNode, format: format)
@@ -304,6 +394,8 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
             }
         }
         monitoring = true
+        // 음성처리 중이면 이 엔진이 곧 재생 엔진이다. 구성 변경으로 멈추면 다시 켜야 한다.
+        if voiceProcessingActive { observeConfigurationChange() }
         NSLog("[mic] 감시 시작 — 듣기만 한다")
     }
 
@@ -315,7 +407,7 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
         monitoring = false
         guard !recording, !recordingInitialized else { return }
         removeCaptureTap()
-        if captureEngine.isRunning { captureEngine.stop() }
+        stopCaptureEngineIfUnused()
         teardownEngineIfIdle()
         NSLog("[mic] 감시 끝")
     }
@@ -352,7 +444,7 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
         // 감지할 귀가 사라져 받아쓰기가 한 번 돌고 영영 멈춘다.
         guard !monitoring else { return true }
         removeCaptureTap()
-        if captureEngine.isRunning { captureEngine.stop() }
+        stopCaptureEngineIfUnused()
         teardownEngineIfIdle()
         return true
     }
@@ -360,6 +452,8 @@ final class CallAudioDevice: NSObject, RTCAudioDevice {
     /// 재생도 녹음도 끝났을 때만 엔진과 관찰자를 정리한다.
     private func teardownEngineIfIdle() {
         guard !playoutInitialized, !recordingInitialized else { return }
+        // 음성처리 중이면 마이크 감시도 같은 엔진 위에 있다. 재생만 끝났다고 세우면 귀가 닫힌다.
+        if voiceProcessingActive, monitoring { return }
         if engine.isRunning { engine.stop() }
         if let configObserver {
             NotificationCenter.default.removeObserver(configObserver)

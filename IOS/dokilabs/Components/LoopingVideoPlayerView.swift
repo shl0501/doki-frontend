@@ -525,8 +525,8 @@ struct CallSessionVideoPlayerView: UIViewRepresentable {
     @Binding var queuedResponses: [CallSessionQueueItem]
     var isMuted: Bool = false
     var videoGravity: AVLayerVideoGravity = .resizeAspectFill
-    /// 영상이 아직 첫 프레임을 못 낸 순간에 대신 깔아 둘 이미지(캐릭터 프로필 사진).
-    /// 이게 있으면 전환 중에도 검은 화면이 보이지 않는다.
+    /// 영상이 아직 첫 프레임을 못 낸 순간에 대신 깔아 둘 이미지(**지금 단계의 사진**).
+    /// 프로필 사진을 넣으면 다른 단계 의상이 번쩍이므로 넣지 않는다. 없으면 검은 화면.
     var posterURL: URL?
     var onResponsePlaybackStarted: ((UUID) -> Void)?
     /// 응답 시퀀스(reaction -> speaking -> followup) 재생 중인지 알린다.

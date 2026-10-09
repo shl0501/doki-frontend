@@ -14,7 +14,7 @@ import {
   CONNECT_MAX_WAIT_MS,
   CONNECT_MIN_WAIT_MS,
 } from '../../config/constants'
-import { buildCallStageCatalog } from '../../domain/callStageCatalog'
+import { buildCallStageCatalog, connectingPhotoUrl } from '../../domain/callStageCatalog'
 import { useStageStore } from '../../stores/stageStore'
 import { useGirlfriendStage } from '../../stores/remoteConfigStore'
 import { useSafeBack } from '../../hooks/useSafeBack'
@@ -119,7 +119,8 @@ export default function CallConnectingPage() {
         const detail = await characterApi.profile(numericId, controller.signal)
         if (cancelled.current) return
         setName(detail.name ?? '')
-        setPhotoUrl(detail.profile_photo_url)
+        // 고른 단계의 사진. 프로필 사진은 그 단계 사진이 없을 때만 — 다른 단계 의상이 번쩍인다.
+        setPhotoUrl(connectingPhotoUrl(detail, stageIndex))
         if (isGirlfriend) {
           try {
             unlockedOthers = buildCallStageCatalog(detail)
