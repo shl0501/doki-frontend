@@ -158,6 +158,32 @@ final class ObservationContractTests: XCTestCase {
         XCTAssertNil(waved["for_s"])
     }
 
+    /// 회귀(2026-10-09 TestFlight): 브이를 한 뒤 두 손이 모양 없이 보이면 '손이 보임' 둘이 한 손 한도(2)를 채워
+    /// 더 오래된 브이가 빠졌다. 캐릭터는 손이 어디 있는지만 말했다.
+    func testHandShapeIsNotCrowdedOutByMoreRecentVisibleHands() throws {
+        func hand(_ shape: String?, _ side: String, _ place: String, weak: Bool = false) -> TrackerDetail {
+            var detail = TrackerDetail()
+            detail.weak = weak
+            detail.hand = HandDetail(shape: shape, side: side, place: place, waving: false)
+            return detail
+        }
+        for weak in [false, true] {
+            let list = try items(ObservationContract.payload(camera: .on, drained: [
+                drained("hand-오른손-f11110-코·입", ago: 1.4, duration: 1.6, detail: hand(nil, "오른손", "코·입")),
+                drained("hand-왼손-f11000-몸 앞", ago: 1.4, duration: 1.6, detail: hand(nil, "왼손", "몸 앞")),
+                drained("hand-오른손-v_sign-얼굴 옆", ago: 3.1, duration: 1.9, detail: hand("v_sign", "오른손", "얼굴 옆", weak: weak)),
+            ]))
+            let handItems = list.filter { ($0["key"] as? String)?.hasPrefix("hand.") == true }
+            let v = try XCTUnwrap(handItems.first { $0["key"] as? String == "hand.v_sign" }, "브이가 빠지면 안 된다 (weak=\(weak))")
+            XCTAssertEqual(v["side"] as? String, "right")
+            XCTAssertFalse(handItems.contains { $0["key"] as? String == "hand.visible" && $0["side"] as? String == "right" },
+                           "같은 손의 '손이 보임'은 모양이 대신한다")
+            XCTAssertTrue(handItems.contains { $0["key"] as? String == "hand.visible" && $0["side"] as? String == "left" },
+                          "다른 손은 그대로 남는다")
+            XCTAssertLessThanOrEqual(handItems.count, ObservationContract.maxSingleHandItems)
+        }
+    }
+
     func testKeysOutsideTheContractAreNotSent() throws {
         let list = try items(ObservationContract.payload(camera: .on, drained: [
             drained("late-night"),
@@ -274,6 +300,55 @@ final class ObservationTurnRequestTests: XCTestCase {
 
         let builtIn = LiveConversationStreamTransport.body(for: .opening(characterRef: "lee", ttsClientID: nil))
         XCTAssertTrue(builtIn.isEmpty)
+    }
+}
+
+/// 한 손 모양 경로만: 관절 → 57개 특징 → 번들의 hand_model.json → 모양 → 공개 열쇠.
+/// 관절은 480×640 BGRA 프레임(카메라와 같은 크기)에서 Vision 이 낸 실제 브이 손이다(사진은 저장소에 넣지 않고 좌표만).
+final class ObservationHandShapeTests: XCTestCase {
+    private let size = CGSize(width: 480, height: 640)
+    /// Vision 좌표(0~1, 아래가 0), `HandRules.order` 순서. 오른손, 손목이 아래·손가락이 위(세로로 선 프레임).
+    private let vSign: [CGPoint?] = [
+        CGPoint(x: 0.1753, y: 0.3117), CGPoint(x: 0.2362, y: 0.3444), CGPoint(x: 0.2761, y: 0.3934), CGPoint(x: 0.2414, y: 0.4420),
+        CGPoint(x: 0.2060, y: 0.4863), CGPoint(x: 0.2921, y: 0.4591), CGPoint(x: 0.3272, y: 0.5136), CGPoint(x: 0.3479, y: 0.5496),
+        CGPoint(x: 0.3695, y: 0.5871), CGPoint(x: 0.2387, y: 0.4667), CGPoint(x: 0.2504, y: 0.5321), CGPoint(x: 0.2528, y: 0.5754),
+        CGPoint(x: 0.2525, y: 0.6179), CGPoint(x: 0.1965, y: 0.4519), CGPoint(x: 0.1889, y: 0.5043), CGPoint(x: 0.1875, y: 0.4690),
+        CGPoint(x: 0.1901, y: 0.4317), CGPoint(x: 0.1464, y: 0.4249), CGPoint(x: 0.1421, y: 0.4623), CGPoint(x: 0.1496, y: 0.4504),
+        CGPoint(x: 0.1589, y: 0.4260),
+    ]
+
+    private func classifier() throws -> HandClassifier {
+        let files = ObservationModelFiles.bundled(Bundle(for: CallCameraObserver.self))
+        let path = try XCTUnwrap(files.hand?.path, "hand_model.json 이 번들에 있어야 한다")
+        return try XCTUnwrap(HandClassifier(path: path), "hand_model.json 을 읽을 수 있어야 한다")
+    }
+
+    private func shape(_ joints: [CGPoint?], _ c: HandClassifier) throws -> (String?, Double) {
+        let x = try XCTUnwrap(HandClassifier.features(joints, size))
+        XCTAssertEqual(x.count, 57)
+        let p = c.predict(x)
+        return (c.shape(p), p["v_sign"] ?? 0)
+    }
+
+    func testKnownVSignJointsClassifyAsVSignAndMapToPublicKey() throws {
+        let c = try classifier()
+        let (name, p) = try shape(vSign, c)
+        XCTAssertEqual(name, "v_sign", "p(v_sign)=\(p)")
+        XCTAssertGreaterThanOrEqual(p, 0.85, "약하지 않게 읽혀야 한다")
+
+        var detail = TrackerDetail()
+        detail.hand = HandDetail(shape: name, side: "오른손", place: "얼굴 옆", waving: false)
+        let item = ObservationItem(internalKey: "hand-오른손-v_sign-얼굴 옆", duration: 1, observedAt: Date(), kind: .state, detail: detail)
+        let pub = try XCTUnwrap(ObservationContract.publicItem(for: DrainedObservation(item: item, ago: 0, repeated: false)))
+        XCTAssertEqual(pub.key, "hand.v_sign")
+        XCTAssertEqual(pub.side, "right")
+        XCTAssertEqual(pub.place, "beside_face")
+    }
+
+    /// 분석 프레임은 거울처럼 뒤집지 않지만, 뒤집혀 들어와도 모양은 같아야 한다(특징이 엄지 쪽을 +x 로 맞춘다).
+    func testMirroredVSignStillClassifiesAsVSign() throws {
+        let mirrored = vSign.map { $0.map { CGPoint(x: 1 - $0.x, y: $0.y) } }
+        XCTAssertEqual(try shape(mirrored, try classifier()).0, "v_sign")
     }
 }
 

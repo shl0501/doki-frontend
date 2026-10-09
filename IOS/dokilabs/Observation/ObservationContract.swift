@@ -209,6 +209,11 @@ nonisolated enum ObservationContract {
         if keys.contains("scene.cat") || keys.contains("scene.dog") {
             items.removeAll { $0.key == "scene.pet" }
         }
+        // 같은 손에 모양이 있으면 '손이 보임'은 뺀다 — 같은 손을 두 번 말하는 것이고, 한 손 한도(2)를 먹어
+        // 모양을 밀어낸다. (브이를 한 뒤 손을 내리면 '손이 보임'이 더 최근이라 정렬에서 앞서고,
+        // 다른 손이나 좌우가 뒤바뀐 읽기가 하나 더 있으면 브이가 빠졌다 — 2026-10-09 TestFlight)
+        let shapedSides = Set(items.filter(isHandShape).map { $0.side ?? "" })
+        items.removeAll { $0.key == "hand.visible" && shapedSides.contains($0.side ?? "") }
 
         items.sort(by: isHigherPriority)
         // 손 한도: 한 손 모양 2개, 두 손 손짓 1개(흔들기 사건은 손 모양과 따로 센다).
@@ -226,6 +231,9 @@ nonisolated enum ObservationContract {
         let ga = groupPriority.firstIndex(of: a.group) ?? groupPriority.count
         let gb = groupPriority.firstIndex(of: b.group) ?? groupPriority.count
         if ga != gb { return ga < gb }
+        // 한 손 묶음 안에서는 모양이 '손이 보임'보다 먼저다(약하게 본 모양이라도). 한도에서 모양이 남는다.
+        let sa = isHandShape(a), sb = isHandShape(b)
+        if sa != sb { return sa }
         let na = !isLowConfidence(a.key) && !a.weak
         let nb = !isLowConfidence(b.key) && !b.weak
         if na != nb { return na }
@@ -233,6 +241,11 @@ nonisolated enum ObservationContract {
         if (a.forSeconds ?? 0) != (b.forSeconds ?? 0) { return (a.forSeconds ?? 0) > (b.forSeconds ?? 0) }
         if a.key != b.key { return a.key < b.key }
         return (a.side ?? "") < (b.side ?? "")
+    }
+
+    /// 한 손 모양 항목인가(`hand.visible`·`hand.wave` 가 아닌 `hand.*`).
+    static func isHandShape(_ item: PublicItem) -> Bool {
+        item.group == "hand" && item.key != "hand.visible" && item.key != "hand.wave"
     }
 
     /// 계약에서 confidence 가 low 인 열쇠(소리는 전부 low).

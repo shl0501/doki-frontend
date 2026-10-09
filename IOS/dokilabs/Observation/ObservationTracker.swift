@@ -420,7 +420,9 @@ nonisolated final class ObservationTracker {
             let instant = name == "소리" || name == "방금"     // 짧은 것들. 이미 몇 초 붙들어 두므로 기다리지 않는다
             let slow = name == "주변" || name == "폰"          // 1초에 한 번 재는 것. 2초는 이어져야 한다
             for it in items {
-                if since[it.key] == nil || f.time - (lastSeen[it.key] ?? 0) > (slow ? 2.5 : 0.5) { since[it.key] = f.time }
+                // 끊김 허용치. 통화 중에는 한 장 처리가 0.3초를 넘어 분석 간격이 상한(0.5초)에 닿는다 —
+                // 허용치가 0.5초면 매 프레임 '끊김'으로 보고 since 를 되돌려 0.6초 유지를 영영 못 채운다.
+                if since[it.key] == nil || f.time - (lastSeen[it.key] ?? 0) > (slow ? 2.5 : 0.8) { since[it.key] = f.time }
                 lastSeen[it.key] = f.time
                 let d = f.time - (since[it.key] ?? f.time)
                 guard instant || d >= (slow ? 2.0 : steady) else { continue }
