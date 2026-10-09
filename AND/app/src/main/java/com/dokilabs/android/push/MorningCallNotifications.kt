@@ -1,6 +1,7 @@
 package com.dokilabs.android.push
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -14,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.dokilabs.android.MainActivity
 import com.dokilabs.android.R
+import com.dokilabs.android.data.MorningCallRinging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,13 +36,21 @@ object MorningCallInbox {
 }
 
 object MorningCallNotifications {
-    const val CHANNEL = "morning_calls"
+    /**
+     * 채널의 진동 패턴은 한 번 만들면 앱이 바꿀 수 없다. 반복 진동 패턴을 넣으면서 새 id 로
+     * 옮겼다. 예전 채널(`morning_calls`)은 지운다 — 남아 있으면 설정 화면에 두 개가 보인다.
+     */
+    const val CHANNEL = "morning_calls_ringing"
+    private const val LEGACY_CHANNEL = "morning_calls"
     private const val TAG = "morning-call"
     fun createChannel(context: Context) {
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.deleteNotificationChannel(LEGACY_CHANNEL)
+        manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "모닝콜", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "예약한 모닝콜 알림"
+                description = "예약한 모닝콜 알림. 받을 때까지 계속 진동해요."
                 enableVibration(true)
+                vibrationPattern = MorningCallRinging.PATTERN
             }
         )
     }
@@ -79,8 +89,12 @@ object MorningCallNotifications {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setVibrate(MorningCallRinging.PATTERN)
             .setTimeoutAfter(Duration.between(java.time.Instant.now(), payload.expiresAt).toMillis().coerceAtLeast(1))
-            .addAction(0, "열기", open).build())
+            .addAction(0, "열기", open).build()
+            // 받을 때까지 소리·진동을 되풀이한다(전화 벨처럼). 사용자가 열거나(openIntent 가 cancel)
+            // 만료(setTimeoutAfter)되면 알림과 함께 멈춘다.
+            .apply { flags = flags or Notification.FLAG_INSISTENT })
     }
     fun cancel(context: Context, id: Long) { context.getSystemService(NotificationManager::class.java).cancel(TAG, id.hashCode()) }
     fun cancelAll(context: Context) {

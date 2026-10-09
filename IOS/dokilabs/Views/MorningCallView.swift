@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// 모닝콜 전용 화면. 여자친구별로 신청·해지하고 기상 시각을 고른다.
@@ -165,7 +166,7 @@ private struct MorningCallRow: View {
                         .foregroundStyle(AppTheme.primaryText)
                         .lineLimit(1)
                     Text(isOn
-                         ? "매일 \(morningCalls.schedule(for: girlfriend.id).label)"
+                         ? morningCalls.schedule(for: girlfriend.id).summary
                          : MorningCall.priceLabel)
                         .font(.app(12))
                         .foregroundStyle(AppTheme.secondaryText)
@@ -201,6 +202,9 @@ private struct MorningCallSheet: View {
     let onClose: () -> Void
 
     @ObservedObject private var morningCalls = MorningCallStore.shared
+    @State private var photoItem: PhotosPickerItem?
+    @State private var background: UIImage?
+    @State private var backgroundError: String?
 
     init(girlfriend: InterestedCharacter, onClose: @escaping () -> Void) {
         self.girlfriend = girlfriend
@@ -212,7 +216,7 @@ private struct MorningCallSheet: View {
         let time = Binding(
             get: { morningCalls.schedule(for: girlfriend.id).asDate },
             set: {
-                let schedule = MorningCallSchedule(from: $0)
+                let schedule = MorningCallSchedule(from: $0, weekdays: morningCalls.schedule(for: girlfriend.id).weekdays)
                 Task { await morningCalls.setSchedule(schedule, name: girlfriend.name, for: girlfriend.id) }
             }
         )
@@ -241,7 +245,7 @@ private struct MorningCallSheet: View {
                 .frame(width: 52, height: 52)
                 .overlay { Circle().stroke(AppTheme.border, lineWidth: 1) }
 
-                Text("매일 아침 \(girlfriend.name.withParticle("이", "가")) 먼저 전화를 걸어요.")
+                Text("정한 요일 아침마다 \(girlfriend.name.withParticle("이", "가")) 먼저 전화를 걸어요.")
                     .font(.app(13))
                     .foregroundStyle(AppTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -258,6 +262,9 @@ private struct MorningCallSheet: View {
                     .overlay {
                         RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1)
                     }
+
+                weekdayPicker
+                backgroundPicker
             }
 
             if isOn, morningCalls.notificationsDenied {
@@ -320,8 +327,103 @@ private struct MorningCallSheet: View {
         .overlay { if morningCalls.isSaving { ProgressView() } }
         .padding(20)
         .background(AppTheme.background)
-        // 신청 전에는 내용이 짧아 medium 이 휑하다. 시각 선택이 붙는 순간만 키운다.
-        .presentationDetents(isOn ? [.medium] : [.height(340)])
+        // 신청 전에는 내용이 짧아 medium 이 휑하다. 시각·요일·배경이 붙는 순간만 키운다.
+        .presentationDetents(isOn ? [.large] : [.height(340)])
         .presentationDragIndicator(.visible)
+        .task { background = MorningCallBackground.image(characterID: girlfriend.id) }
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task {
+                defer { photoItem = nil }
+                guard let data = try? await item.loadTransferable(type: Data.self),
+                      MorningCallBackground.save(data, characterID: girlfriend.id) else {
+                    backgroundError = "사진을 불러오지 못했어요. 다른 사진을 골라 주세요."
+                    return
+                }
+                backgroundError = nil
+                background = MorningCallBackground.image(characterID: girlfriend.id)
+            }
+        }
+    }
+
+    /// 반복 요일. 저장은 서버 예약에 같이 실린다.
+    private var weekdayPicker: some View {
+        let schedule = morningCalls.schedule(for: girlfriend.id)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("반복 요일").font(.app(14, weight: .medium)).foregroundStyle(AppTheme.primaryText)
+                Spacer()
+                Text(schedule.weekdaysLabel).font(.app(12)).foregroundStyle(AppTheme.secondaryText)
+            }
+            HStack(spacing: 6) {
+                ForEach(0..<7, id: \.self) { day in
+                    let selected = schedule.weekdays.contains(day)
+                    Button {
+                        let next = schedule.toggling(day)
+                        guard next != schedule else { return }
+                        Task { await morningCalls.setSchedule(next, name: girlfriend.name, for: girlfriend.id) }
+                    } label: {
+                        Text(MorningCallSchedule.weekdaySymbols[day])
+                            .font(.app(13, weight: .bold))
+                            .foregroundStyle(selected ? .white : AppTheme.secondaryText)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 36)
+                            .background {
+                                if selected { Circle().fill(MorningCall.gradient) }
+                                else { Circle().fill(AppTheme.mutedFill) }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(MorningCallSchedule.weekdaySymbols[day])요일")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+        }
+        .padding(16)
+        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay { RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1) }
+    }
+
+    /// 전화가 울릴 때 뒤에 깔리는 사진. 이 기기에만 저장한다.
+    private var backgroundPicker: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                if let background {
+                    Image(uiImage: background).resizable().scaledToFill()
+                } else {
+                    Color(red: 0.06, green: 0.08, blue: 0.12)
+                    Image(systemName: "photo").foregroundStyle(.white.opacity(0.6))
+                }
+            }
+            .frame(width: 44, height: 64)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("수신 화면 배경").font(.app(14, weight: .medium)).foregroundStyle(AppTheme.primaryText)
+                Text(backgroundError ?? (background == nil ? "기본 배경" : "앨범 사진 · 이 기기에만 저장돼요"))
+                    .font(.app(12))
+                    .foregroundStyle(backgroundError == nil ? AppTheme.secondaryText : .red)
+            }
+            Spacer(minLength: 8)
+            if background != nil {
+                Button("기본") {
+                    MorningCallBackground.remove(characterID: girlfriend.id)
+                    background = nil
+                }
+                .font(.app(12, weight: .semibold))
+                .foregroundStyle(AppTheme.secondaryText)
+            }
+            PhotosPicker(selection: $photoItem, matching: .images) {
+                Text(background == nil ? "사진 선택" : "변경")
+                    .font(.app(12, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .background(MorningCall.gradient, in: Capsule())
+            }
+        }
+        .padding(12)
+        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay { RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1) }
     }
 }

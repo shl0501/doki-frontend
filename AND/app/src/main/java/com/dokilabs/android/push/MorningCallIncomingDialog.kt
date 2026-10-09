@@ -1,8 +1,8 @@
 package com.dokilabs.android.push
 
-import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -14,7 +14,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -23,6 +26,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.dokilabs.android.data.DokiCharacter
+import com.dokilabs.android.data.MorningCallBackground
+import com.dokilabs.android.data.MorningCallRinging
 import com.dokilabs.android.network.DokiApiClient
 import com.dokilabs.android.network.DokiSession
 import kotlinx.coroutines.Dispatchers
@@ -77,24 +82,30 @@ fun MorningCallIncomingDialog(
         expired = true
     }
     LaunchedEffect(expired, busy) { if (expired && !busy) onClose() }
-    LaunchedEffect(payload, expired, busy, error) {
-        if (expired || busy || error != null) return@LaunchedEffect
+    // 받거나 거절하거나 만료될 때까지 끊기지 않고 진동한다. 반복 파형 하나를 걸어 두고
+    // 상태가 바뀌거나 화면이 사라지면(onDispose) 끈다 — 끄지 않으면 통화 중에도 계속 울린다.
+    val ringing = !expired && !busy && error == null
+    DisposableEffect(payload, ringing) {
         val vibrator = context.getSystemService(Vibrator::class.java)
-        while (!expired && !busy && error == null && payload.isValid()) {
-            if (Build.VERSION.SDK_INT >= 26) {
-                vibrator?.vibrate(VibrationEffect.createOneShot(350, VibrationEffect.DEFAULT_AMPLITUDE))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator?.vibrate(350)
-            }
-            delay(2500)
-        }
+        if (ringing) vibrator?.vibrate(VibrationEffect.createWaveform(MorningCallRinging.PATTERN, MorningCallRinging.REPEAT_FROM))
+        onDispose { if (ringing) vibrator?.cancel() }
+    }
+    val member = remember(bearer) { MorningCallBackground.memberKey(bearer) }
+    var backdrop by remember(payload, member) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(payload, member) {
+        backdrop = withContext(Dispatchers.IO) { MorningCallBackground.load(context, payload.characterId, member) }
     }
     Dialog(
         onDismissRequest = {},
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false),
     ) {
         Box(Modifier.fillMaxSize().background(Color(0xFF10151F))) {
+            backdrop?.let { image ->
+                Image(image.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                // 흰 글자와 버튼이 어떤 사진 위에서도 읽히게 어둡게 깐다.
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+                    Color.Black.copy(alpha = .55f), Color.Black.copy(alpha = .25f), Color.Black.copy(alpha = .65f)))))
+            }
             Column(
                 Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 72.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

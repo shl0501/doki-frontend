@@ -45,10 +45,15 @@ enum MorningCall {
     static let tint = Color(hue: 0.06, saturation: 0.75, brightness: 0.95)
 }
 
-/// 캐릭터 한 명의 기상 시각. 날짜 성분은 의미가 없어 시/분만 담는다.
+/// 캐릭터 한 명의 기상 시각과 반복 요일. 날짜 성분은 의미가 없어 시/분만 담는다.
 struct MorningCallSchedule: Codable, Equatable {
     var hour: Int
     var minute: Int
+    /// 반복 요일. 서버와 같은 번호를 쓴다 — 0 = 월요일 … 6 = 일요일. 비어 있으면 안 된다.
+    var weekdays: [Int]
+
+    static let everyDay = Array(0...6)
+    static let weekdaySymbols = ["월", "화", "수", "목", "금", "토", "일"]
 
     /// "오전 7:00" 처럼 읽는다.
     /// 24시간 표기(07:00)는 모닝콜이라는 말맛과 어긋나 오전/오후로 적는다.
@@ -56,6 +61,33 @@ struct MorningCallSchedule: Codable, Equatable {
         let period = hour < 12 ? "오전" : "오후"
         let display = hour % 12 == 0 ? 12 : hour % 12
         return String(format: "%@ %d:%02d", period, display, minute)
+    }
+
+    /// "매일" · "평일" · "주말" · "월·수·금".
+    var weekdaysLabel: String { Self.weekdaysLabel(weekdays) }
+
+    /// 목록 한 줄에 쓰는 요약. "평일 오전 7:00".
+    var summary: String { "\(weekdaysLabel) \(label)" }
+
+    static func weekdaysLabel(_ days: [Int]) -> String {
+        let set = Set(days.filter { (0...6).contains($0) })
+        if set.count == 7 { return "매일" }
+        if set == Set(0...4) { return "평일" }
+        if set == [5, 6] { return "주말" }
+        return set.sorted().map { weekdaySymbols[$0] }.joined(separator: "·")
+    }
+
+    /// 요일 하나를 켜고 끈다. 마지막 남은 요일은 끄지 않는다 — 서버가 빈 요일을 받지 않는다.
+    func toggling(_ day: Int) -> MorningCallSchedule {
+        guard (0...6).contains(day) else { return self }
+        var copy = self
+        if weekdays.contains(day) {
+            guard weekdays.count > 1 else { return self }
+            copy.weekdays.removeAll { $0 == day }
+        } else {
+            copy.weekdays = (weekdays + [day]).sorted()
+        }
+        return copy
     }
 
     /// 시/분만 채운 `Date`. `DatePicker` 가 요구해서 만든다.
@@ -66,15 +98,33 @@ struct MorningCallSchedule: Codable, Equatable {
         return Calendar.current.date(from: parts) ?? Date()
     }
 
-    init(hour: Int, minute: Int) {
+    init(hour: Int, minute: Int, weekdays: [Int] = MorningCallSchedule.everyDay) {
         self.hour = hour
         self.minute = minute
+        let valid = Array(Set(weekdays.filter { (0...6).contains($0) })).sorted()
+        self.weekdays = valid.isEmpty ? Self.everyDay : valid
     }
 
-    init(from date: Date) {
+    /// 시각만 바꾸고 요일은 그대로 둔다.
+    init(from date: Date, weekdays: [Int] = MorningCallSchedule.everyDay) {
         let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-        hour = parts.hour ?? MorningCall.defaultSchedule.hour
-        minute = parts.minute ?? MorningCall.defaultSchedule.minute
+        self.init(
+            hour: parts.hour ?? MorningCall.defaultSchedule.hour,
+            minute: parts.minute ?? MorningCall.defaultSchedule.minute,
+            weekdays: weekdays
+        )
+    }
+
+    private enum CodingKeys: String, CodingKey { case hour, minute, weekdays }
+
+    /// 이전 버전이 기기에 남긴 값에는 요일이 없다. 그때는 매일로 읽는다.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            hour: try container.decode(Int.self, forKey: .hour),
+            minute: try container.decode(Int.self, forKey: .minute),
+            weekdays: try container.decodeIfPresent([Int].self, forKey: .weekdays) ?? Self.everyDay
+        )
     }
 }
 
@@ -116,7 +166,7 @@ final class MorningCallStore: ObservableObject {
             let rows = try await MorningCallAPI.list()
             guard generation == current, TokenStore.member?.id == member, !TokenStore.isGuest else { return }
             schedules = Dictionary(uniqueKeysWithValues: rows.filter(\.enabled).map {
-                (String($0.character_id), MorningCallSchedule(hour: $0.hour, minute: $0.minute))
+                (String($0.character_id), MorningCallSchedule(hour: $0.hour, minute: $0.minute, weekdays: $0.weekdays))
             })
             errorMessage = nil
             // 이전 버전의 기기 전용 예약은 계정 구분이 없었다. 서버 전환 후 중복 발송을 막는다.
@@ -168,7 +218,7 @@ final class MorningCallStore: ObservableObject {
                     : nil
                 let saved = try await MorningCallAPI.save(id, schedule: schedule)
                 guard generation == current, TokenStore.member?.id == member, !TokenStore.isGuest else { return false }
-                schedules[id] = MorningCallSchedule(hour: saved.hour, minute: saved.minute)
+                schedules[id] = MorningCallSchedule(hour: saved.hour, minute: saved.minute, weekdays: saved.weekdays)
             } else {
                 try await MorningCallAPI.remove(id)
                 guard generation == current, TokenStore.member?.id == member, !TokenStore.isGuest else { return false }

@@ -1,3 +1,4 @@
+import AudioToolbox
 import SwiftUI
 import UIKit
 
@@ -13,6 +14,8 @@ struct MorningCallIncomingView: View {
     @State private var now = Date()
     @State private var pulse = false
     @State private var retry = 0
+    /// 사용자가 모닝콜 설정에서 고른 배경. 없으면 기본 어두운 배경.
+    @State private var backdrop: UIImage?
 
     var body: some View {
         Group {
@@ -77,7 +80,19 @@ struct MorningCallIncomingView: View {
                 }
                 .padding(32)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(red: 0.06, green: 0.08, blue: 0.12))
+                .background {
+                    ZStack {
+                        Color(red: 0.06, green: 0.08, blue: 0.12)
+                        if let backdrop {
+                            Image(uiImage: backdrop).resizable().scaledToFill()
+                            // 흰 글자와 버튼이 어떤 사진 위에서도 읽히게 어둡게 깐다.
+                            LinearGradient(colors: [.black.opacity(0.55), .black.opacity(0.25), .black.opacity(0.65)],
+                                           startPoint: .top, endPoint: .bottom)
+                        }
+                    }
+                    .ignoresSafeArea()
+                }
+                .task { backdrop = MorningCallBackground.image(characterID: String(notification.characterID)) }
             }
         }
         .task(id: retry) {
@@ -103,13 +118,19 @@ struct MorningCallIncomingView: View {
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { pulse = true }
+            // 받거나 거절하거나 만료될 때까지 계속 진동한다. 햅틱(탭틱)은 손에 쥐어야 느껴질
+            // 만큼 약해서, 실제 진동 모터를 쓰는 시스템 진동을 짧은 간격으로 되풀이한다.
+            // 앱이 백그라운드로 가면 iOS 가 이 루프를 멈춘다 — 그때는 푸시 알림 한 번만 울린다.
             while !Task.isCancelled && callID == nil && notification.expiresAt > Date() {
-                if !busy { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
-                do { try await Task.sleep(for: .seconds(2.5)) } catch { return }
+                if !busy { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) }
+                do { try await Task.sleep(for: MorningCallIncomingView.vibrationInterval) } catch { return }
             }
         }
         .interactiveDismissDisabled(true)
     }
+
+    /// 시스템 진동 한 번이 약 0.4초라 1.2초 간격이면 '지잉—지잉' 하고 끊김 없이 울린다.
+    static let vibrationInterval: Duration = .milliseconds(1200)
 
     private func callButton(_ title: String, symbol: String, color: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {

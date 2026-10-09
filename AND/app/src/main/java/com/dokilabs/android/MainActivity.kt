@@ -1,5 +1,11 @@
 package com.dokilabs.android
 
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.Image
 import androidx.compose.material.icons.filled.ArrowOutward
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WbSunny
@@ -5559,7 +5565,7 @@ private fun ProfileEditSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = DokiColors.Surface) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
@@ -6576,7 +6582,7 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
     val girlfriends = remember(characters) { characters.filter(::isGirlfriend) }
-    var schedules by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var schedules by remember { mutableStateOf<Map<String, com.dokilabs.android.data.MorningCallSchedule>>(emptyMap()) }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -6593,14 +6599,14 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
     editing?.let { target ->
         MorningCallTimeSheet(
             character = target,
-            initialMinuteOfDay = schedules[target.id] ?: 420,
+            initial = schedules[target.id] ?: com.dokilabs.android.data.MorningCallSchedule.DEFAULT,
             isOn = schedules.containsKey(target.id),
             busy = saving,
-            onSave = { minute ->
+            onSave = { schedule ->
                 if (!saving) scope.launch {
                     saving = true
-                    if (repository.saveMorningCall(target.id, minute)) {
-                        schedules = schedules + (target.id to minute)
+                    if (repository.saveMorningCall(target.id, schedule)) {
+                        schedules = schedules + (target.id to schedule)
                         error = null
                         editing = null
                     } else { error = "예약을 저장하지 못했어요. 다시 시도해 주세요."; editing = null }
@@ -6690,7 +6696,7 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
                                     maxLines = 1,
                                 )
                                 Text(
-                                    if (on) "매일 ${MorningCallStore.label(schedules[girlfriend.id] ?: 420)}"
+                                    if (on) schedules[girlfriend.id]?.summary.orEmpty()
                                     else "아직 신청하지 않았어요",
                                     color = DokiColors.SecondaryText,
                                     fontSize = 12.sp,
@@ -6724,18 +6730,20 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
     }
 }
 
-/** 시계판 없이 오전/오후와 시·분을 직접 입력한다. */
+/** 시계판 없이 오전/오후와 시·분을 직접 입력하고, 반복 요일과 수신 화면 배경을 고른다. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MorningCallTimeSheet(
     character: DokiCharacter,
-    initialMinuteOfDay: Int,
+    initial: com.dokilabs.android.data.MorningCallSchedule,
     isOn: Boolean,
     busy: Boolean,
-    onSave: (Int) -> Unit,
+    onSave: (com.dokilabs.android.data.MorningCallSchedule) -> Unit,
     onCancel: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val initialMinuteOfDay = initial.minuteOfDay
+    var weekdays by remember(initial) { mutableStateOf(initial) }
     var afternoon by remember(initialMinuteOfDay) { mutableStateOf(initialMinuteOfDay / 60 >= 12) }
     var hourText by remember(initialMinuteOfDay) {
         mutableStateOf("${(initialMinuteOfDay / 60 + 11) % 12 + 1}")
@@ -6746,7 +6754,7 @@ private fun MorningCallTimeSheet(
     val validTime = hour != null && hour in 1..12 && minute != null && minute in 0..59
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = DokiColors.Surface) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -6797,15 +6805,21 @@ private fun MorningCallTimeSheet(
             if (!validTime) {
                 Text("시는 1~12, 분은 0~59로 입력해 주세요.", color = DokiColors.MorningCallTint, fontSize = 13.sp)
             }
+            MorningCallWeekdayPicker(weekdays.weekdays) { day -> weekdays = weekdays.toggling(day) }
+            if (isOn) MorningCallBackgroundPicker(character.id)
             Button(
                 enabled = !busy && validTime,
-                onClick = { onSave((hour!! % 12 + if (afternoon) 12 else 0) * 60 + minute!!) },
+                onClick = {
+                    onSave(com.dokilabs.android.data.MorningCallSchedule(
+                        (hour!! % 12 + if (afternoon) 12 else 0) * 60 + minute!!, weekdays.weekdays,
+                    ))
+                },
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = DokiColors.MorningCallTint),
                 modifier = Modifier.fillMaxWidth().height(50.dp),
             ) {
                 Text(
-                    if (isOn) "시각 바꾸기" else "신청하기",
+                    if (isOn) "저장하기" else "신청하기",
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
@@ -6821,6 +6835,85 @@ private fun MorningCallTimeSheet(
                 )
             }
         }
+    }
+}
+
+/** 반복 요일 일곱 칸. 마지막 남은 요일은 끌 수 없다(서버가 빈 요일을 받지 않는다). */
+@Composable
+private fun MorningCallWeekdayPicker(selected: Set<Int>, onToggle: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            Text("반복 요일", color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            Text(com.dokilabs.android.data.MorningCallSchedule.weekdaysLabel(selected), color = DokiColors.SecondaryText, fontSize = 12.sp)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.dokilabs.android.data.MorningCallSchedule.SYMBOLS.forEachIndexed { day, symbol ->
+                val on = day in selected
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .aspectRatio(1f)
+                        .clip(CircleShape)
+                        .then(if (on) Modifier.background(DokiColors.MorningCallGradient) else Modifier.background(DokiColors.Background))
+                        .border(1.dp, if (on) Color.Transparent else DokiColors.Border, CircleShape)
+                        .clickable { onToggle(day) }
+                        .semantics { contentDescription = "${symbol}요일" + if (on) " 선택됨" else "" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(symbol, color = if (on) Color.White else DokiColors.SecondaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+/** 수신 화면 배경. 앨범 사진을 이 기기에만 저장한다(권한 요청 없는 시스템 사진 선택기). */
+@Composable
+private fun MorningCallBackgroundPicker(characterId: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val member = remember { com.dokilabs.android.data.MorningCallBackground.memberKey(DokiSession.accessToken.takeIf { DokiSession.isMember }) }
+    var preview by remember(characterId) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var failed by remember(characterId) { mutableStateOf(false) }
+    LaunchedEffect(characterId, member) {
+        preview = withContext(Dispatchers.IO) { com.dokilabs.android.data.MorningCallBackground.load(context, characterId, member) }
+    }
+    val picker = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            val saved = withContext(Dispatchers.IO) { com.dokilabs.android.data.MorningCallBackground.save(context, uri, characterId, member) }
+            failed = !saved
+            if (saved) preview = withContext(Dispatchers.IO) { com.dokilabs.android.data.MorningCallBackground.load(context, characterId, member) }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, DokiColors.Border, RoundedCornerShape(16.dp)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(width = 44.dp, height = 64.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF10151F)), contentAlignment = Alignment.Center) {
+            preview?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                ?: Icon(Icons.Default.Image, null, tint = Color.White.copy(alpha = 0.6f))
+        }
+        Column(Modifier.weight(1f)) {
+            Text("수신 화면 배경", color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(
+                when {
+                    member == null -> "로그인한 계정에서만 고를 수 있어요"
+                    failed -> "사진을 불러오지 못했어요. 다른 사진을 골라 주세요."
+                    preview == null -> "기본 배경"
+                    else -> "앨범 사진 · 이 기기에만 저장돼요"
+                },
+                color = if (failed) Color(0xFFD94A50) else DokiColors.SecondaryText,
+                fontSize = 12.sp,
+            )
+        }
+        if (preview != null) TextButton(onClick = {
+            com.dokilabs.android.data.MorningCallBackground.remove(context, characterId, member)
+            preview = null
+        }) { Text("기본", color = DokiColors.SecondaryText, fontSize = 12.sp) }
+        TextButton(enabled = member != null, onClick = {
+            picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }) { Text(if (preview == null) "사진 선택" else "변경", color = DokiColors.MorningCallTint, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
     }
 }
 

@@ -56,7 +56,7 @@ enum MorningCallAPI {
         guard let id = Int(characterID), id > 0 else { throw URLError(.badURL) }
         return try decode(Schedule.self, await request("/characters/\(id)/morning-call", method: "PUT", body: [
             "hour": schedule.hour, "minute": schedule.minute, "timezone": TimeZone.current.identifier,
-            "weekdays": Array(0...6), "enabled": true,
+            "weekdays": schedule.weekdays, "enabled": true,
         ]))
     }
     static func remove(_ characterID: String) async throws {
