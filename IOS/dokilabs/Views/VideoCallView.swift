@@ -291,6 +291,8 @@ struct VideoCallView: View {
     @State private var selfViewCorner: SelfViewCorner = .topTrailing
     @State private var selfViewLarge = false
     @State private var selfViewDrag: CGSize = .zero
+    /// 관찰 진단 표시(시험용). 자물쇠 표시를 길게 누르면 켜고 끈다.
+    @State private var observationDebugVisible = false
     /// 셀프 뷰가 피해야 할 위·아래 영역(헤더, 자막·입력창 묶음)의 높이.
     @State private var headerChromeHeight: CGFloat = 0
     @State private var bottomChromeHeight: CGFloat = 0
@@ -401,6 +403,11 @@ struct VideoCallView: View {
                 selfViewLayer
                     .transition(.opacity)
                     .zIndex(5)
+            }
+
+            if showsSelfView && observationDebugVisible {
+                observationDebugPanel
+                    .zIndex(6)
             }
 
             // 응답을 기다리는 동안 스피너를 띄우지 않는다. 대기 영상이 이미 돌고 있어서
@@ -1247,13 +1254,16 @@ struct VideoCallView: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.white.opacity(0.35), lineWidth: 1)
         }
         // 폰 안에서만 쓴다는 표시.
+        // 길게 누르면 진단 표시(시험 빌드에서만). 셀프 뷰의 '길게 눌러 끄기'보다 먼저 받는다.
         .overlay(alignment: .bottomLeading) {
             Image(systemName: "lock.fill")
                 .font(.system(size: 8, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 18, height: 18)
-                .background(.black.opacity(0.55), in: Circle())
+                .background(observationDebugVisible ? Color.green.opacity(0.8) : Color.black.opacity(0.55), in: Circle())
                 .padding(5)
+                .contentShape(Rectangle())
+                .onLongPressGesture(minimumDuration: 0.6) { toggleObservationDebug() }
         }
         .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1263,6 +1273,58 @@ struct VideoCallView: View {
         .accessibilityLabel(Text("내 카메라 화면, 폰 안에서만 읽어요"))
         .accessibilityHint(Text("누르면 크기가 바뀌고, 길게 누르면 카메라가 꺼져요"))
         .accessibilityAddTraits(.isButton)
+    }
+
+    private func toggleObservationDebug() {
+        if observationDebugVisible {
+            observationDebugVisible = false
+            camera.debugEnabled = false
+            return
+        }
+        Task {
+            guard await CallCameraObserver.debugAllowed() else { return }
+            camera.debugEnabled = true
+            observationDebugVisible = true
+        }
+    }
+
+    /// 관찰 진단 표시: 지금 프레임에서 본 것, 다음 턴에 실릴 것, 마지막으로 보낸 것.
+    /// 손을 막지 않도록 터치는 통과시킨다. 끄려면 자물쇠를 다시 길게 누른다.
+    private var observationDebugPanel: some View {
+        let frame = camera.debugFrame
+        var lines: [String] = []
+        if let frame {
+            lines.append(String(format: "%.0fms · 얼굴 %d · %@", frame.ms, frame.faceCount, frame.speaking ? "말하는 중" : "조용"))
+            lines.append("표정: " + (frame.faceWords.isEmpty ? "-" : frame.faceWords.joined(separator: ", ")))
+            lines.append("확률: " + frame.topProbs.joined(separator: " · "))
+            lines.append("손: " + (frame.hands.isEmpty ? "-" : frame.hands.joined(separator: " / ")))
+            lines.append("안정 모양: " + (frame.stableShapes.isEmpty ? "-" : frame.stableShapes.joined(separator: ", ")))
+            lines.append("── 지금 켜진 것")
+            lines.append(contentsOf: frame.live.isEmpty ? ["-"] : frame.live)
+        } else {
+            lines.append("분석 대기 중…")
+        }
+        lines.append("── 다음 턴에 실릴 것")
+        lines.append(camera.debugPendingJSON())
+        if let sent = camera.debugLastSent {
+            lines.append("── 마지막으로 보낸 것 (\(Int(Date().timeIntervalSince(sent.at)))초 전)")
+            lines.append(sent.json)
+        }
+        return VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(line.hasPrefix("──") ? Color.yellow : Color.white)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: 300, alignment: .leading)
+        .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.top, 110)
+        .padding(.leading, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .allowsHitTesting(false)
     }
 
     /// 모서리별 셀프 뷰 가운데. 위는 헤더 아래, 아래는 자막·입력창 묶음 위.
