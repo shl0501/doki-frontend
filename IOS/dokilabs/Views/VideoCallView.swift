@@ -3083,7 +3083,9 @@ struct VideoCallView: View {
             // 이미 손에 있는 것은 줄에서 뺀다.
             background = background.filter { !CallMediaCache.shared.isCached($0) }
             AppTrace.send("배경 다운로드 시작 \(background.count)편")
-            CallMediaCache.shared.startDraining(background) { seconds, bytes, total in
+            // 연결 화면이 마감 안에 못 받고 넘긴 것(고른 단계의 인사·대기·말하기·행동) **뒤에**
+            // 붙인다. startDraining 으로 갈아 끼우면 그것들이 버려지고, 따로 받으면 회선을 나눠 쓴다.
+            CallMediaCache.shared.appendDraining(background) { seconds, bytes, total in
                 AppTrace.send(String(
                     format: "⏱ 배경 다운로드 완료 %.0f초 %d편 %.0fMB (평균 %.1fMB/s)",
                     seconds, total, Double(bytes) / 1_000_000,

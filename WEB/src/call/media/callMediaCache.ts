@@ -42,6 +42,8 @@ class CallMediaCache {
   private inFlight = new Map<string, Promise<void>>()
   private inFlightControllers = new Map<string, AbortController>()
   private drainUrl: string | null = null
+  /** 배경 줄에 아직 남은 것(지금 받는 한 편 포함). `appendDraining` 이 이 뒤에 붙인다. */
+  private drainPending: string[] = []
   private listeners = new Set<() => void>()
 
   /** 배경 줄. token 이 바뀌면 돌던 줄은 다음 항목에서 스스로 접는다. */
@@ -144,10 +146,39 @@ class CallMediaCache {
     void this.drain([...remotes], token)
   }
 
+  /**
+   * 돌고 있는 배경 줄 **뒤에** 붙인다. 줄이 없으면 새로 시작한다(iOS appendDraining).
+   *
+   * 연결 화면이 마감 안에 못 받은 것을 줄에 넘기고, 통화 화면이 나머지를 이 뒤에 붙인다.
+   * `startDraining` 으로 갈아 끼우면 연결 화면이 남긴 것이 버려진다. 이미 줄에 있는 것은 다시 넣지 않고,
+   * 받는 중이던 한 편은 새 줄이 그 완료를 기다렸다가(`fetchOne` 이 같은 약속을 돌려준다) 다음으로 간다.
+   */
+  appendDraining(remotes: string[], onDone?: DrainDone): void {
+    const pending = this.parkedDrain?.remotes ?? this.drainPending
+    const merged = [...new Set([...pending, ...remotes])].filter((url) => url.length > 0)
+    const fresh = this.drainDone === null && pending.length === 0
+    this.drainToken += 1
+    const token = this.drainToken
+    if (fresh) {
+      this.drainStartedAt = performance.now()
+      this.drainBytes = 0
+    }
+    this.drainTotal = merged.length
+    if (onDone) this.drainDone = onDone
+    this.parkedDrain = null
+    void this.drain(merged, token)
+  }
+
+  /** 이 URL 들을 받던 중이면 끊는다. 연결을 취소할 때 연결 화면이 건 다운로드를 멈춘다. */
+  cancel(remotes: string[]): void {
+    for (const remote of remotes) this.inFlightControllers.get(remote)?.abort()
+  }
+
   stopDraining(): void {
     this.drainToken += 1
     if (this.drainUrl) this.inFlightControllers.get(this.drainUrl)?.abort()
     this.drainUrl = null
+    this.drainPending = []
     this.parkedDrain = null
     this.drainDone = null
   }
@@ -169,6 +200,7 @@ class CallMediaCache {
   private async drain(remotes: string[], token: number): Promise<void> {
     while (remotes.length > 0) {
       if (token !== this.drainToken) return
+      this.drainPending = [...remotes]
       if (this.urgentCount > 0) {
         // 급한 것이 끝나면 resumeDraining 이 여기서부터 잇는다.
         this.parkedDrain = { remotes, token }
@@ -183,6 +215,7 @@ class CallMediaCache {
       if (entry) this.drainBytes += entry.size
     }
     if (token !== this.drainToken) return
+    this.drainPending = []
     const done = this.drainDone
     this.drainDone = null
     done?.((performance.now() - this.drainStartedAt) / 1000, this.drainBytes, this.drainTotal)

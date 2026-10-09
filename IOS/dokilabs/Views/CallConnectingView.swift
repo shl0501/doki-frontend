@@ -18,19 +18,21 @@ struct CallConnectingView: View {
 
     /// 더 빨리 받았어도 이만큼은 머문다. 즉시 넘어가면 연결됐다는 감각이 없다.
     private static let minimumWait: TimeInterval = 2.5
-    /// 여기까지는 기다리고, 못 받았으면 사진으로 시작한다.
+    /// 회선과 영상을 합쳐 여기까지만 기다린다. 못 받은 것은 통화 화면이 뒤에서 이어 받는다.
     ///
-    /// 기다리는 대상이 첫 idle 한 편에서 인사·대기·말하기·행동 전부로 늘었으니
-    /// 그만큼 늘려 잡는다. 그래도 상한은 둔다 — 여기서 무한정 기다리면 느린 망에서
-    /// 앱이 통째로 멈춘 것처럼 보인다.
-    private static let maximumWait: TimeInterval = 15.0
-    /// 여자친구는 다른 단계의 대기 영상까지 받으므로 그만큼 길게 잡는다.
-    /// 갈아입기가 매끄러운 대신 연결이 길어지는 쪽을 택한 것이다.
-    private static let girlfriendWait: TimeInterval = 40.0
+    /// 여자친구도 같은 10초다. 예전에는 다른 단계 대기 영상까지 여기서 받느라 40초를 잡았는데,
+    /// 그만큼 고른 단계 영상이 늦게 받혔다. 이제 여기서는 **고른 단계 세트만** 받고, 다른
+    /// 단계는 통화에 들어간 뒤 배경 줄이 그 뒤에 붙여 받는다.
+    private static let maximumWait: TimeInterval = 10.0
 
     @State private var photoURL: URL?
     @State private var pulse = false
     @State private var dots = 0
+    /// 통화로 넘어갔는지. 넘어가지 않고 사라지면(취소) 이 화면이 건 다운로드를 끊는다.
+    @State private var handedOff = false
+    /// 이 화면이 받으려던 영상과 그걸 한 편씩 받는 작업. 취소할 때 끊으려고 들고 있다.
+    @State private var connectQueue: [URL] = []
+    @State private var loader: Task<Void, Never>?
 
     var body: some View {
         ZStack {
@@ -60,6 +62,7 @@ struct CallConnectingView: View {
         }
         .ignoresSafeArea()
         .task { await run() }
+        .onDisappear { if !handedOff { stopMedia() } }
     }
 
     // MARK: - Pieces
@@ -117,7 +120,7 @@ struct CallConnectingView: View {
     }
 
     private var cancelButton: some View {
-        Button(action: onCancel) {
+        Button(action: { stopMedia(); onCancel() }) {
             Image(systemName: "xmark")
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(.white)
@@ -132,15 +135,31 @@ struct CallConnectingView: View {
     // MARK: - Connect
 
     private func run() async {
+        let started = Date()
+        let deadline = started.addingTimeInterval(Self.maximumWait)
         // 점 애니메이션은 곁다리다. 준비가 끝나면 세워야지, 이게 진행 시간을 정하면 안 된다.
         let ticker = Task { await animateDots() }
         // 회선과 영상을 **같이** 준비한다. 순서대로 하면 둘을 더한 만큼 기다린다.
-        async let line: Void = openLine()
-        async let media: Void = prepareMedia()
+        // 둘 다 같은 마감(10초)까지만 기다린다 — 연결 화면 전체가 10초를 넘지 않는다.
+        async let line: Void = openLine(until: deadline)
+        async let media: Void = prepareMedia(started: started, deadline: deadline)
         _ = await line
         _ = await media
         ticker.cancel()
+        // 취소로 화면이 내려갔으면 통화로 넘기지 않는다.
+        guard !Task.isCancelled else { return }
+        await holdRemaining(from: started)
+        guard !Task.isCancelled else { return }
+        handedOff = true
         onConnected()
+    }
+
+    /// 취소. 이 화면이 받던 영상(급한 한 편씩 받던 것과 스토리부터 이어 온 배경 줄)을 끊는다.
+    private func stopMedia() {
+        loader?.cancel()
+        loader = nil
+        CallMediaCache.shared.stopDraining()
+        CallMediaCache.shared.cancel(connectQueue)
     }
 
     /// 음성 회선을 **미리** 연다. 소리를 내보내는 게 아니라 받을 자리를 만드는 것이다.
@@ -151,11 +170,16 @@ struct CallConnectingView: View {
     /// **첫 마디 자체는 여기서 받지 않는다.** 서버가 대사를 만드는 순간 음성도 같이
     /// 쏘는 구조라(server-voiced), 여기서 받으면 아직 연결 화면인데 소리가 먼저 난다.
     /// 말도 소리도 행동도 통화에 들어간 뒤에 시작해야 한다.
-    private func openLine() async {
+    ///
+    /// 마감까지만 기다린다. 못 열었으면 통화 화면이 다시 연다(`voice.connect()` 는 열리는
+    /// 중이면 건너뛴다).
+    private func openLine(until deadline: Date) async {
         guard let voice else { return }
-        await voice.connect()
+        let done = Flag()
+        let opening = Task { await voice.connect(); done.value = true }
+        await wait(for: done, until: deadline)
+        if Task.isCancelled { opening.cancel() }
     }
-
     /// "연결 중..." 점 애니메이션. 준비가 끝나면 취소된다.
     private func animateDots() async {
         while !Task.isCancelled {
@@ -176,13 +200,8 @@ struct CallConnectingView: View {
     /// **최대 대기는 지킨다.** idle 한 편이 24MB까지 가는데 느린 망에서는 몇 분이 걸린다 —
     /// 화면을 네트워크에 묶으면 앱이 통째로 멈춘 것처럼 보인다. 마감을 넘기면 못 받은
     /// 것은 스트리밍으로 틀고, 배경 다운로드는 계속된다.
-    private func prepareMedia() async {
-        let started = Date()
-
-        guard let cid = Int(character.id) else {
-            await holdRemaining(from: started)
-            return
-        }
+    private func prepareMedia(started: Date, deadline: Date) async {
+        guard let cid = Int(character.id) else { return }
 
         // 사진 먼저 — 배경이 비어 있는 시간을 없앤다.
         // 첫 마디 소리는 통화 스트림(`output_ready.audioUrl`)이 실어 오므로 여기서 받지 않는다.
@@ -213,7 +232,10 @@ struct CallConnectingView: View {
         } catch {
             AppTrace.record(error, context: "특별 클립 cid=\(cid) stage=\(stage.index)")
         }
+        guard !Task.isCancelled else { return }
 
+        // **이번 통화에 고른 단계 세트만** 받는다. 여자친구도 마찬가지다 — 다른 단계 대기
+        // 영상은 통화에 들어간 뒤 배경 줄이 이 뒤에 붙여 받는다(VideoCallView loadCallClips).
         var wanted: [URL] = []
         if let clips {
             // 순서가 곧 우선순위다. 앞의 것이 먼저 필요해진다.
@@ -222,88 +244,52 @@ struct CallConnectingView: View {
             wanted += clips.speakingURLs
         }
         wanted += actionURLs
-        // 여자친구는 통화 중에 단계를 갈아입는다. 그때 받기 시작하면 갈아입는 순간이
-        // 통째로 비므로, 다른 단계의 대기 영상까지 미리 받아 둔다. 갈아입기가 없는
-        // 사이에서는 이번 단계 것만 있으면 된다.
-        if RelationshipStage.isGirlfriend(character.id) {
-            wanted += await otherStageIdleURLs(cid: cid)
-        }
 
         // 중복은 뺀다. `Set` 으로 접으면 순서가 사라져 인사보다 행동을 먼저 받는다.
         var seen = Set<URL>()
         let queue = wanted.filter { seen.insert($0).inserted }
-
-        guard !queue.isEmpty else {
-            await holdRemaining(from: started)
-            return
-        }
+        connectQueue = queue
+        guard !queue.isEmpty else { return }
 
         // **한 편씩 받는다.** 한꺼번에 걸면 회선을 편수만큼 나눠 써서 마감까지 하나도
         // 못 끝낸다 — 실측으로 15초를 다 쓰고 5편 중 0편이었다. 순서대로 받으면 같은
         // 시간에 앞의 몇 편은 확실히 손에 들어오고, 그 앞쪽이 먼저 필요한 것들이다.
-        let cap = RelationshipStage.isGirlfriend(character.id)
-            ? Self.girlfriendWait
-            : Self.maximumWait
-        let deadline = started.addingTimeInterval(cap)
-        for url in queue {
-            if Date() >= deadline { break }
-            if CallMediaCache.shared.isCached(url) { continue }
-            await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-                CallMediaCache.shared.fetchNow(url) { _ in cont.resume() }
+        //
+        // 받기는 따로 돌리고 **마감에서 끊고 나온다.** 한 편이 수십 MB 라, 편 사이에서만
+        // 마감을 재면 마지막 한 편 때문에 연결 화면이 마감을 훌쩍 넘긴다.
+        let done = Flag()
+        let job = Task {
+            for url in queue {
+                if Task.isCancelled { break }
+                if CallMediaCache.shared.isCached(url) { continue }
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    CallMediaCache.shared.fetchNow(url) { _ in cont.resume() }
+                }
             }
+            done.value = true
         }
-        // 마감 안에 못 받은 것은 뒤에서 계속 받는다. 통화 화면이 배경 줄을 이어받는다.
+        loader = job
+        await wait(for: done, until: deadline)
+        job.cancel()
+        // 취소면 넘길 것도 없다 — 끊는 건 stopMedia 가 한다.
+        guard !Task.isCancelled else { return }
+
+        // 마감 안에 못 받은 것은 **배경 줄 앞에** 넘긴다. 통화 화면은 이 뒤에 나머지를 붙인다
+        // (appendDraining) — 같은 파일을 두 줄이 따로 받지 않는다. 받는 중이던 한 편은 줄이
+        // 그 완료를 기다렸다가 다음으로 간다.
         let leftover = queue.filter { !CallMediaCache.shared.isCached($0) }
-        if !leftover.isEmpty { CallMediaCache.shared.prefetchOrdered(leftover) }
-        let ready = queue.filter { CallMediaCache.shared.isCached($0) }.count
+        if !leftover.isEmpty { CallMediaCache.shared.appendDraining(leftover) }
+        let ready = queue.count - leftover.count
         AppTrace.send(String(
             format: "🎞 진입 전 영상 %d/%d편 %.1f초",
             ready, queue.count, Date().timeIntervalSince(started)
         ))
-
-        await holdRemaining(from: started)
     }
 
-    /// 이번 단계를 뺀 나머지 단계의 대기 영상.
-    ///
-    /// 여자친구만 쓴다. 단계 수만큼 카탈로그를 부르지만 클립 목록은 가벼운 조회라
-    /// 병렬로 한 번에 받는다 — 순서대로 부르면 단계 수만큼 왕복이 쌓인다.
-    private func otherStageIdleURLs(cid: Int) async -> [URL] {
-        guard let detail = try? await CharacterProfileAPI.fetch(characterID: cid),
-              let catalog = try? CallStageCatalog(validating: detail)
-        else { return [] }
-        let others = catalog.stages
-            .filter(\.isUnlocked)
-            .map(\.index)
-            .filter { $0 != stage.index }
-        guard !others.isEmpty else { return [] }
-
-        return await withTaskGroup(of: [URL].self) { group in
-            for index in others {
-                group.addTask {
-                    guard let set = try? await CallClipsAPI.fetch(
-                        characterID: cid, stage: index
-                    ) else { return [] }
-                    // 서버가 그 단계 세트가 없으면 아래 단계로 내려 준다(ADR-0015).
-                    // 그때는 이미 받는 중인 것과 같으므로 담지 않는다.
-                    guard set.stage == index else { return [] }
-                    return set.idleURLs(mood: "good")
-                }
-            }
-            var collected: [URL] = []
-            for await urls in group { collected += urls }
-            return collected
-        }
-    }
-
-    /// 캐시에 파일이 떨어질 때까지, 또는 마감까지 기다린다.
-    private func waitForCache(_ url: URL, until deadline: Date) async {
-        guard !CallMediaCache.shared.isCached(url) else { return }
-        CallMediaCache.shared.prefetch([url])
-
-        while Date() < deadline {
-            if CallMediaCache.shared.isCached(url) { return }
-            try? await Task.sleep(nanoseconds: 200_000_000)
+    /// 표시가 서거나, 마감이 되거나, 취소될 때까지 기다린다.
+    private func wait(for flag: Flag, until deadline: Date) async {
+        while !flag.value, !Task.isCancelled, Date() < deadline {
+            try? await Task.sleep(nanoseconds: 100_000_000)
         }
     }
 
@@ -313,4 +299,10 @@ struct CallConnectingView: View {
         guard remaining > 0 else { return }
         try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
     }
+}
+
+/// 다른 작업이 끝났다고 알리는 표시. 연결 화면의 작업은 모두 메인 액터에서 돈다.
+@MainActor
+private final class Flag {
+    var value = false
 }

@@ -8,15 +8,8 @@ import { callConnectQueue } from '../../domain/callConnectQueue'
 import { callMediaCache } from '../../call/media/callMediaCache'
 import { RtcVoiceSession } from '../../call/rtc/rtcVoiceSession'
 import { voiceSessionHandoff } from '../../call/voiceSessionHandoff'
-import {
-  CONNECT_DOTS_INTERVAL_MS,
-  CONNECT_GIRLFRIEND_MAX_WAIT_MS,
-  CONNECT_MAX_WAIT_MS,
-  CONNECT_MIN_WAIT_MS,
-} from '../../config/constants'
-import { buildCallStageCatalog, connectingPhotoUrl } from '../../domain/callStageCatalog'
-import { useStageStore } from '../../stores/stageStore'
-import { useGirlfriendStage } from '../../stores/remoteConfigStore'
+import { CONNECT_DOTS_INTERVAL_MS, CONNECT_MAX_WAIT_MS, CONNECT_MIN_WAIT_MS } from '../../config/constants'
+import { connectingPhotoUrl } from '../../domain/callStageCatalog'
 import { useSafeBack } from '../../hooks/useSafeBack'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './CallConnectingPage.css'
@@ -30,10 +23,11 @@ import './CallConnectingPage.css'
  * `ttsClientId` 가 실리려면 그때 회선이 이미 서 있어야 한다. 첫 마디 자체는 여기서 받지 않는다
  * (서버가 대사를 만드는 순간 음성도 쏘는 구조라 연결 화면인데 소리가 먼저 난다).
  *
- * 영상은 **바로 쓰일 것을 순서대로 한 편씩** 받는다: 첫 대사 음성(60~90KB, 맨 앞) → 인사 →
- * 대기(good) → 말하기 → 행동 → (여자친구) 다른 단계 대기 한 편씩. 한꺼번에 걸면 회선을 나눠 써서
- * 마감까지 하나도 못 끝낸다. 마감(15초 / 여자친구 40초)을 넘기면 못 받은 것은 스트리밍으로 틀고
- * 남은 것은 뒤에서 계속 받는다. 최소 2.5초는 머문다 — 즉시 넘어가면 연결됐다는 감각이 없다.
+ * 영상은 **이번 통화에 고른 단계 것만, 바로 쓰일 순서대로 한 편씩** 받는다: 인사 → 대기(good) →
+ * 말하기 → 행동. 여자친구도 같다 — 다른 단계 영상은 통화에 들어간 뒤 배경 줄이 그 뒤에 붙여 받는다.
+ * 한꺼번에 걸면 회선을 나눠 써서 마감까지 하나도 못 끝낸다. 마감(회선·영상 합쳐 10초)을 넘기면 못 받은
+ * 것은 스트리밍으로 틀고 남은 것은 배경 줄 앞에서 계속 받는다. 최소 2.5초는 머문다.
+ * 연결을 취소하면 이 화면이 걸어 둔 다운로드(스토리부터 이어 온 배경 줄 포함)를 끊는다.
  *
  * 통화 화면으로는 `replace` 로 넘어간다 — history 가 [원래 화면, 픽커, 통화] 가 되어
  * 통화 종료 시 `navigate(-1)` 이 픽커로 돌아간다(여자친구 직행은 [원래 화면, 통화]라 온 자리로).
@@ -47,9 +41,6 @@ export default function CallConnectingPage() {
   const stageIndex = Number.parseInt(searchParams.get('stage') ?? '1', 10) || 1
   const directSuffix = searchParams.get('direct') === '1' ? '&direct=1' : ''
   const safeBack = useSafeBack(directSuffix ? '/chat' : `/call/${characterId}/stage`)
-
-  const girlfriendStage = useGirlfriendStage()
-  const isGirlfriend = useStageStore((state) => state.stages[characterId] === girlfriendStage)
 
   const [name, setName] = useState('')
   const [photoUrl, setPhotoUrl] = useState<string | null>(null)
@@ -68,13 +59,19 @@ export default function CallConnectingPage() {
   useEffect(() => {
     cancelled.current = false
     const started = performance.now()
+    const deadline = started + CONNECT_MAX_WAIT_MS
     const controller = new AbortController()
     const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))
+    const untilDeadline = () => sleep(Math.max(0, deadline - performance.now()))
 
     // 통화마다 새 회선이다. 지난 통화의 client_id 를 물려 쓰면 서버가 옛 세션으로 소리를 쏜다.
     const voice = new RtcVoiceSession()
     const handoffKey = voiceSessionHandoff.makeKey(characterId, stageIndex)
     let claimed = false
+    /** 통화로 넘어가지 않고 이 화면이 내려갔다(취소·뒤로가기). 통화로 넘어간 뒤의 정리와 구분한다. */
+    let aborted = false
+    /** 이 화면이 받으려던 것. 취소하면 받던 것을 끊는다. */
+    let connectQueue: string[] = []
 
     const goToCall = () => {
       voiceSessionHandoff.offer(handoffKey, voice)
@@ -89,47 +86,16 @@ export default function CallConnectingPage() {
       if (remaining > 0) await sleep(remaining)
     }
 
-    const otherStageIdles = async (catalogStages: number[]): Promise<string[]> => {
-      const others = catalogStages.filter((index) => index !== stageIndex)
-      if (others.length === 0) return []
-      const sets = await Promise.all(
-        others.map((index) =>
-          callApi
-            .clips(numericId, index, controller.signal)
-            .then((set): string | null => {
-              // 서버가 그 단계 세트가 없으면 아래 단계로 내려 준다(ADR-0015). 그때는 담지 않는다.
-              if (set.stage !== index) return null
-              return set.idle?.good?.[0]?.url ?? null
-            })
-            .catch(() => null),
-        ),
-      )
-      return sets.filter((url): url is string => Boolean(url))
-    }
-
     const prepareMedia = async () => {
-      if (!Number.isFinite(numericId)) {
-        await holdRemaining()
-        return
-      }
+      if (!Number.isFinite(numericId)) return
 
-      // 사진 먼저 — 배경이 비어 있는 시간을 없앤다. 같은 응답에서 다른 단계 목록도 챙긴다.
-      let unlockedOthers: number[] = []
+      // 사진 먼저 — 배경이 비어 있는 시간을 없앤다.
       try {
         const detail = await characterApi.profile(numericId, controller.signal)
-        if (cancelled.current) return
+        if (aborted) return
         setName(detail.name ?? '')
         // 고른 단계의 사진. 프로필 사진은 그 단계 사진이 없을 때만 — 다른 단계 의상이 번쩍인다.
         setPhotoUrl(connectingPhotoUrl(detail, stageIndex))
-        if (isGirlfriend) {
-          try {
-            unlockedOthers = buildCallStageCatalog(detail)
-              .stages.filter((stage) => stage.isUnlocked)
-              .map((stage) => stage.index)
-          } catch {
-            unlockedOthers = []
-          }
-        }
       } catch {
         /* 사진 없이 진행 */
       }
@@ -140,58 +106,58 @@ export default function CallConnectingPage() {
         callApi.clips(numericId, stageIndex, controller.signal).catch((): CallClips | null => null),
         callApi.actions(numericId, stageIndex, controller.signal).catch((): CallAction[] => []),
       ])
-      if (cancelled.current) return
+      if (aborted) return
 
       // 이번 단계에서 **바로 쓰일 영상**을 받는다 — 인사 → 대기 → 말하기 → 특별 행동(iOS·앱과
       // 같다). 감정 클립 카탈로그는 수십 편·수백 MB라 받지 않는다. 서버가 고른 한 편을 재생
-      // 직전에 fetchNow 한다.
-      const wanted = callConnectQueue(clips, actions)
-      if (isGirlfriend) wanted.push(...(await otherStageIdles(unlockedOthers)))
-      if (cancelled.current) return
-
-      // 중복은 뺀다. Set 으로 접으면 순서가 사라져 인사보다 행동을 먼저 받는다.
+      // 직전에 fetchNow 한다. 중복은 뺀다(Set 으로 접으면 순서가 사라진다).
       const seen = new Set<string>()
-      const queue = wanted.filter((url) => url.length > 0 && !seen.has(url) && seen.add(url))
-      if (queue.length === 0) {
-        await holdRemaining()
-        return
-      }
+      const queue = callConnectQueue(clips, actions).filter((url) => url.length > 0 && !seen.has(url) && seen.add(url))
+      connectQueue = queue
+      if (queue.length === 0) return
 
-      // **한 편씩 받는다.** 마감을 넘기면 못 받은 것은 뒤에서 계속 받는다.
-      const cap = isGirlfriend ? CONNECT_GIRLFRIEND_MAX_WAIT_MS : CONNECT_MAX_WAIT_MS
-      const deadline = started + cap
+      // **한 편씩 받는다.** 한 편의 기다림도 마감까지만 — 마감을 넘기면 못 받은 것은 배경 줄로 넘긴다.
       for (const url of queue) {
-        if (cancelled.current) return
-        if (performance.now() >= deadline) break
+        if (aborted) return
+        const left = deadline - performance.now()
+        if (left <= 0) break
         if (callMediaCache.isCached(url)) continue
-        await callMediaCache.fetchNow(url, Math.max(1000, deadline - performance.now()))
+        await callMediaCache.fetchNow(url, left)
       }
+      if (aborted) return
+      // 마감 안에 못 받은 것은 **배경 줄 앞에** 넘긴다. 통화 화면은 이 뒤에 나머지를 붙인다 — 같은 파일을
+      // 두 줄이 따로 받지 않는다.
       const leftover = queue.filter((url) => !callMediaCache.isCached(url))
-      if (leftover.length > 0) callMediaCache.startDraining(leftover)
-
-      await holdRemaining()
+      if (leftover.length > 0) callMediaCache.appendDraining(leftover)
     }
 
     const run = async () => {
       // 회선과 영상을 **같이** 준비한다. 순서대로 하면 둘을 더한 만큼 기다린다.
-      await Promise.all([voice.connect(), prepareMedia()])
-      if (cancelled.current) return
+      // 둘 다 같은 마감까지만 기다린다 — 연결 화면 전체가 10초를 넘지 않는다. 회선이 늦으면 통화 화면이 이어서 연다.
+      await Promise.race([Promise.all([voice.connect(), prepareMedia()]), untilDeadline()])
+      if (cancelled.current || aborted) return
+      await holdRemaining()
+      if (cancelled.current || aborted) return
       goToCall()
     }
 
     void run()
     return () => {
       cancelled.current = true
-      controller.abort()
       // StrictMode 의 setup→cleanup→setup 재생에서 방금 연 세션을 죽이지 않게, 넘겨진 게 아닐 때만 닫는다.
       if (!claimed) {
+        // 취소. 이 화면이 받던 것과 스토리부터 이어 온 배경 줄을 끊는다.
+        aborted = true
+        controller.abort()
         callMediaCache.stopDraining()
+        callMediaCache.cancel(connectQueue)
         voice.close()
       } else {
+        // 통화로 넘어갔다. 남은 영상은 배경 줄이 계속 받는다.
         window.setTimeout(() => voiceSessionHandoff.discard(handoffKey), 0)
       }
     }
-  }, [characterId, directSuffix, isGirlfriend, navigate, numericId, stageIndex])
+  }, [characterId, directSuffix, navigate, numericId, stageIndex])
 
   return (
     <div className="connecting">

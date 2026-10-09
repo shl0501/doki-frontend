@@ -23,6 +23,8 @@ final class CallMediaCache {
     private var inFlight: Set<URL> = []
     private var inFlightTasks: [URL: URLSessionDownloadTask] = [:]
     private var drainURL: URL?
+    /// 배경 줄에 아직 남은 것(지금 받는 한 편 포함). `appendDraining` 이 이 뒤에 붙인다.
+    private var drainPending: [URL] = []
     /// 지금 살아 있는 배경 다운로드 줄의 번호. 통화를 나가거나 새로 시작하면 올려서
     /// 돌고 있던 줄을 버린다.
     private var drainToken = 0
@@ -173,11 +175,43 @@ final class CallMediaCache {
         drain(remotes, token: token)
     }
 
+    /// 돌고 있는 배경 줄 **뒤에** 붙인다. 줄이 없으면 새로 시작한다.
+    ///
+    /// 연결 화면이 마감 안에 못 받은 것을 줄에 넘기고, 통화 화면이 나머지를 이 뒤에 붙인다.
+    /// `startDraining` 으로 갈아 끼우면 연결 화면이 남긴 것(이번 단계 인사·대기·말하기)이
+    /// 버려지고, 따로 줄을 하나 더 세우면 두 줄이 회선을 나눠 쓴다. 한 줄에서 순서대로 받는다.
+    /// 이미 줄에 있거나 받아 둔 것은 다시 넣지 않는다.
+    func appendDraining(_ remotes: [URL], onDone: ((_ seconds: Double, _ bytes: Int64, _ total: Int) -> Void)? = nil) {
+        lock.lock()
+        let pending = parkedDrain ?? drainPending
+        var seen = Set<URL>()
+        let merged = (pending + remotes).filter { seen.insert($0).inserted }
+        drainToken += 1
+        let token = drainToken
+        if drainStartedAt == nil { drainStartedAt = Date() }
+        drainTargets = merged
+        if let onDone { drainDone = onDone }
+        parkedDrain = nil
+        lock.unlock()
+        // 지금 받는 한 편이 맨 앞에 남아 있어도 다시 받지 않는다 — `prefetch` 가 받는 중인 것을
+        // 건너뛰고, 새 줄은 그 완료를 기다렸다가 다음으로 간다.
+        drain(merged, token: token)
+    }
+
+    /// 이 URL 들을 받던 중이면 끊는다. 연결을 취소할 때 연결 화면이 건 다운로드를 멈춘다.
+    func cancel(_ remotes: [URL]) {
+        lock.lock()
+        let tasks = remotes.compactMap { inFlightTasks[$0] }
+        lock.unlock()
+        tasks.forEach { $0.cancel() }
+    }
+
     func stopDraining() {
         lock.lock()
         drainToken += 1
         let task = drainURL.flatMap { inFlightTasks[$0] }
         drainURL = nil
+        drainPending = []
         parkedDrain = nil
         drainDone = nil
         drainStartedAt = nil
@@ -249,6 +283,7 @@ final class CallMediaCache {
     private func drain(_ remotes: [URL], token: Int) {
         lock.lock()
         let alive = token == drainToken
+        if alive { drainPending = remotes }
         lock.unlock()
         guard alive else { return }
         guard let head = remotes.first else {

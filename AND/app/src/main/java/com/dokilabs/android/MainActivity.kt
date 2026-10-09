@@ -325,6 +325,7 @@ import com.dokilabs.android.network.CallClipSet
 import com.dokilabs.android.network.ReplySuggestionItem
 import com.dokilabs.android.auth.GoogleLogin
 import com.dokilabs.android.auth.KakaoLogin
+import com.dokilabs.android.media.CallMediaPrefetcher
 import com.dokilabs.android.media.ShortsMediaCache
 import com.dokilabs.android.ui.DokiColors
 import com.dokilabs.android.ui.DokiConfig
@@ -7258,22 +7259,32 @@ private fun StageStorySheet(
     var introIndex by remember(panels) { mutableIntStateOf(0) }
     val currentPhase = if (presentation == null) "story" else phase
     val warmContext = LocalContext.current
-    // 표지를 넘기는 순간부터 이번 단계의 통화 영상을 한 편씩 캐시에 담는다.
-    // 표지로 돌아가거나 화면을 나가면 이 작업은 취소되고, 받은 조각은 캐시에 남는다.
-    LaunchedEffect(character.id, stage.index, currentPhase != "cover") {
-        if (currentPhase == "cover") return@LaunchedEffect
-        val clips = runCatching {
-            repository.fetchCallClipSet(character.id, stage.index)?.let {
-                it.greetingUrls + it.idleUrls("good") + it.speaking + it.reaction.map { pair -> pair.second } + it.followup.map { pair -> pair.second }
-            }.orEmpty()
-        }.getOrDefault(emptyList())
-        val actions = runCatching { repository.fetchCallActions(character.id, stage.index).mapNotNull { it.videoUrl } }.getOrDefault(emptyList())
-        for (url in (clips + actions).distinct()) {
-            if (!isActive) break
-            ShortsMediaCache.prefetch(warmContext, url)
-        }
-    }
     var started by remember(panels) { mutableStateOf(false) }
+    // 스토리를 시작하는 순간(표지를 넘기는 순간, 표지가 없으면 시트가 열리는 순간)부터 이번 단계의
+    // 통화 영상을 한 줄로 받는다(CallMediaPrefetcher). 연결 화면·통화 화면이 같은 줄을 이어 쓴다 —
+    // 대화하기를 눌러 이 시트가 닫혀도 줄은 계속 흐른다. 표지로 돌아가거나 시작하지 않고 나가면 끊는다.
+    var warming by remember(character.id, stage.index) { mutableStateOf(false) }
+    LaunchedEffect(character.id, stage.index, currentPhase != "cover") {
+        if (currentPhase == "cover") {
+            if (warming) { warming = false; CallMediaPrefetcher.stop() }
+            return@LaunchedEffect
+        }
+        warming = true
+        val set = runCatching { repository.fetchCallClipSet(character.id, stage.index) }.getOrNull()
+        val actions = runCatching { repository.fetchCallActions(character.id, stage.index).mapNotNull { it.videoUrl } }.getOrDefault(emptyList())
+        // 순서: 인사 → 대기 → 말하기 → 특별 행동 → 감정. 연결 화면이 기다리는 것이 앞에 온다.
+        val ordered = buildList {
+            set?.let { addAll(it.greetingUrls); addAll(it.idleUrls("good")); addAll(it.speaking) }
+            addAll(actions)
+            set?.let { addAll(it.reaction.map { pair -> pair.second }); addAll(it.followup.map { pair -> pair.second }) }
+        }.distinct()
+        if (!isActive) return@LaunchedEffect
+        CallMediaPrefetcher.replace(warmContext, ordered)
+    }
+    val latestStarted by rememberUpdatedState(started)
+    DisposableEffect(character.id, stage.index) {
+        onDispose { if (warming && !latestStarted) CallMediaPrefetcher.stop() }
+    }
     LaunchedEffect(startRequestPending) { if (!startRequestPending) started = false }
     val canStart = stage.playable && finished && !started
     // 서버가 presentation.layout = "photo_chat" 을 준 스테이지만 사진 채팅 화면. 표지는 그대로 쓴다.
@@ -7463,43 +7474,29 @@ private fun StageSettingChip(icon: androidx.compose.ui.graphics.vector.ImageVect
 }
 
 /*
- * 통화에 들어가기 전에 받을 영상을 **우선순위 순서대로 한 편씩** 받는다(iOS `prepareMedia`).
+ * 통화에 들어가기 전에 받을 영상 — **이번 통화에 고른 단계** 것만, 우선순위 순서대로(iOS `prepareMedia`).
  *
  * 인사(붙고 처음 트는 것) → 대기(그 사이 도는 것) → 말하기 → 특별 행동(눌러서 바로 트는 것).
  * 감정 클립은 턴마다 서버가 고르므로 여기서 기다리지 않는다 — 통화 화면이 뒤에서 받는다.
- * 여자친구는 통화 중에 단계를 갈아입으므로 다른 열린 단계의 대기 영상까지 받는다.
  *
- * 한꺼번에 걸면 회선을 편수만큼 나눠 써서 마감까지 하나도 못 끝낸다. 차례로 받으면
- * 앞의 몇 편은 확실히 손에 들어오고, 앞쪽이 먼저 필요한 것들이다.
+ * 여자친구도 여기서는 고른 단계 세트만 받는다. 다른 열린 단계 영상은 통화에 들어간 뒤 배경 줄이
+ * 그 뒤에 붙여 받는다 — 연결 화면을 다른 단계 영상에 묶어 두면 고른 단계가 늦게 받힌다.
  */
-private suspend fun prepareCallMedia(
-    context: android.content.Context,
+private suspend fun callConnectMediaUrls(
     repository: DokiRepository,
     characterId: String,
     stage: Int,
-    girlfriend: Boolean,
-) {
-    val clips = repository.fetchCallClipSet(characterId, stage)
-    val actions = repository.fetchCallActions(characterId, stage).mapNotNull { it.videoUrl }
-    val wanted = buildList {
+): List<String> {
+    val clips = runCatching { repository.fetchCallClipSet(characterId, stage) }.getOrNull()
+    val actions = runCatching { repository.fetchCallActions(characterId, stage).mapNotNull { it.videoUrl } }.getOrDefault(emptyList())
+    return buildList {
         clips?.let {
             addAll(it.greetingUrls)
             addAll(it.idleUrls("good"))
             addAll(it.speaking)
         }
         addAll(actions)
-        if (girlfriend) {
-            val others = repository.fetchStageArtwork(characterId)
-                .filter { (index, art) -> art.unlocked && index != stage }
-                .keys.sorted()
-            for (index in others) {
-                val set = repository.fetchCallClipSet(characterId, index) ?: continue
-                // 그 단계 세트가 없으면 서버가 아래 단계를 내려 준다 — 이미 받는 것과 같다.
-                if (set.stage == index) addAll(set.idleUrls("good"))
-            }
-        }
     }.distinct()
-    for (url in wanted) ShortsMediaCache.prefetch(context, url)
 }
 
 @Composable
@@ -7523,37 +7520,52 @@ private fun CallConnectingScreen(
      * 실제로 게이트웨이에 회선을 연다. 예전에는 여기서 3초를 세고 연결된 척했다.
      *
      * 최소 2.5초는 붙어도 기다린다(iOS CONNECT_MIN_WAIT). 회선이 0.3초 만에 서면 화면이
-     * 깜빡하고 지나가서, 무엇이 일어났는지 읽을 틈이 없다. 상한은 15초다.
+     * 깜빡하고 지나가서, 무엇이 일어났는지 읽을 틈이 없다. 상한은 회선·영상 합쳐 10초다.
      *
      * **회선이 안 서도 통화로 넘어간다.** 목소리는 못 듣지만 자막과 대화는 그대로 돌아간다 —
      * 소리 하나 때문에 통화 자체를 막으면 잃는 게 더 크다(웹도 같은 판단이다).
      */
     val mediaContext = LocalContext.current
+    // 통화로 넘어갔는지. 넘어가지 않고 이 화면이 사라지면(취소·뒤로가기) 받던 영상을 끊는다.
+    var handedOff by remember { mutableStateOf(false) }
+    DisposableEffect(character.id, stage.index) {
+        onDispose { if (!handedOff) CallMediaPrefetcher.stop() }
+    }
     LaunchedEffect(character.id, stage.index) {
         val started = System.currentTimeMillis()
+        val deadline = started + DokiConfig.CONNECT_MAX_WAIT_MS
+        fun remaining() = (deadline - System.currentTimeMillis()).coerceAtLeast(0L)
         /*
          * 회선을 여는 동안 이 단계에서 **바로 쓰일 영상을 받는다**(iOS `prepareMedia`).
          * 통화에 들어간 뒤 받기 시작하면 인사·대기 영상 자리에 검은 화면이나 버퍼링이 보인다.
          *
-         * 받기는 이 화면과 따로 돈다 — 마감이 지나 통화로 넘어가도 남은 것을 계속 받는다.
-         * 마감은 지킨다. 느린 망에서 화면을 네트워크에 묶으면 앱이 멈춘 것처럼 보인다.
+         * 받기는 통화 영상 줄(CallMediaPrefetcher) 하나로 돈다. 스토리에서 이미 줄을 세웠으면
+         * 그 앞으로 당기고, 마감이 지나 통화로 넘어가도 남은 것은 그 줄에서 계속 받는다 —
+         * 통화 화면은 같은 줄 뒤에 붙이므로 같은 URL 을 두 번 받지 않는다.
+         * 마감은 지킨다(회선·영상 합쳐 10초). 느린 망에서 화면을 네트워크에 묶으면 앱이 멈춘 것처럼 보인다.
          */
-        val girlfriend = isGirlfriend(character)
-        val media = CoroutineScope(Dispatchers.IO).launch {
-            prepareCallMedia(mediaContext, repository, character.id, stage.index, girlfriend)
+        val media = async {
+            val wanted = callConnectMediaUrls(repository, character.id, stage.index)
+            CallMediaPrefetcher.prioritize(mediaContext, wanted)
+            CallMediaPrefetcher.awaitSettled(wanted)
         }
-        val line = async { withTimeoutOrNull(DokiConfig.CONNECT_MAX_WAIT_MS) { voice.connect() } ?: false }
-        val mediaCap = if (girlfriend) DokiConfig.CONNECT_GIRLFRIEND_MEDIA_WAIT_MS else DokiConfig.CONNECT_MAX_WAIT_MS
-        withTimeoutOrNull(mediaCap) { media.join() }
+        val line = async { withTimeoutOrNull(remaining()) { voice.connect() } ?: false }
+        withTimeoutOrNull(remaining()) { media.await() }
         val ok = line.await()
         if (!ok) Log.w("doki.call", "회선을 열지 못했습니다. 자막만으로 진행합니다.")
         val elapsed = System.currentTimeMillis() - started
         if (elapsed < DokiConfig.CONNECT_MIN_WAIT_MS) delay(DokiConfig.CONNECT_MIN_WAIT_MS - elapsed)
+        handedOff = true
         onConnected(stagePhoto)
     }
     // 기기 뒤로가기는 아래 취소 버튼과 같다. 앱 전체의 뒤로가기에 맡기면 회선을 접지 않은 채
     // 탭으로 튀어서, 열어 둔 게이트웨이 자리가 유예 시간 동안 잡혀 있다.
-    BackHandler { onCancel() }
+    // 취소하면 이 화면이 줄에 넣은 영상 받기를 그 자리에서 끊는다(받던 한 편도 CacheWriter.cancel).
+    fun cancelConnecting() {
+        CallMediaPrefetcher.stop()
+        onCancel()
+    }
+    BackHandler { cancelConnecting() }
     LaunchedEffect(character.id) {
         while (true) {
             pulse.snapTo(0f)
@@ -7595,7 +7607,7 @@ private fun CallConnectingScreen(
             Text("${t("연결 중", "Connecting")}${".".repeat(dots)}", color = Color.White.copy(alpha = 0.65f), fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
         }
         IconButton(
-            onClick = onCancel,
+            onClick = { cancelConnecting() },
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 46.dp).size(64.dp).clip(CircleShape).background(DokiColors.HangUpRed),
         ) {
             Icon(Icons.Default.Close, t("통화 취소", "Cancel call"), tint = Color.White, modifier = Modifier.size(26.dp))
@@ -7887,10 +7899,15 @@ private fun VideoCallScreen(
 
     // 통화 영상을 뒤에서 **한 편씩** 계속 받아 둔다(iOS startDraining 과 같다). 턴마다 고른 감정
     // 영상을 그때 받기 시작하면 첫 프레임까지 몇 초가 걸린다. 한꺼번에 걸면 지금 틀 영상과 회선을
-    // 다투므로 차례로 받는다. 통화를 나가거나 단계를 바꾸면 이 효과가 취소돼 멈춘다.
+    // 다투므로 차례로 받는다.
+    //
+    // 받기는 연결 화면과 **같은 줄**(CallMediaPrefetcher)이다. 처음 들어올 때는 연결 화면이 못 다 받은
+    // 것 뒤에 붙이고(이미 줄에 있거나 받는 중인 URL 은 건너뛴다 — 같은 파일을 둘이 동시에 받지 않는다),
+    // 단계를 갈아입으면 줄을 새 단계 것으로 바꾼다. 통화를 나가면 줄을 끊는다.
     //
     // 여자친구가 아니면 **지금 단계 세트만** 받는다. 여자친구는 통화 중에 단계(옷)를 갈아입으므로
-    // 지금 단계 다음에 **열린 다른 단계 세트 전부**를 이어서 받는다.
+    // 지금 단계 다음에 **열린 다른 단계**를 잇는다 — 단계마다 대기 영상 한 편(갈아입기용)을 먼저,
+    // 그다음 각 세트 전부(iOS otherStageDownloads).
     val prefetchContext = LocalContext.current
     LaunchedEffect(character.id, stage?.index, wornStage) {
         val current = wornStage ?: stage?.index
@@ -7900,13 +7917,17 @@ private fun VideoCallScreen(
                 val others = repository.fetchStageArtwork(character.id)
                     .filter { (index, art) -> art.unlocked && index != (current ?: 1) }
                     .keys.sorted()
-                for (index in others) addAll(repository.fetchCallClipUrls(character.id, index))
+                val sets = others.map { index -> repository.fetchCallClipUrls(character.id, index) }
+                addAll(sets.mapNotNull { it.firstOrNull() })
+                for (set in sets) addAll(set)
             }
         }.distinct()
-        for (url in urls) {
-            if (!isActive) break
-            ShortsMediaCache.prefetch(prefetchContext, url)
-        }
+        if (!isActive) return@LaunchedEffect
+        if (wornStage == null) CallMediaPrefetcher.append(prefetchContext, urls)
+        else CallMediaPrefetcher.replace(prefetchContext, urls)
+    }
+    DisposableEffect(character.id) {
+        onDispose { CallMediaPrefetcher.stop() }
     }
 
     // 옷장 카탈로그. 여자친구일 때만 받는다 (iOS loadWardrobe).
