@@ -93,7 +93,7 @@ struct PhotoChatTiming: Equatable {
     var messageGap = 900
     var char = 45
     var subChar = 55
-    var prologueHold = 1300
+    var prologueHold = 1000
     var subHold = 900
     var photoLoading = 1300
     var photoHold = 900

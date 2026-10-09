@@ -32,7 +32,7 @@ typing_ms          600    그녀 메시지 앞 입력 중(…) 표시
 message_gap_ms     900    메시지가 온 뒤 다음 것까지
 char_ms            45     프롤로그 한 글자
 sub_char_ms        55     자막 한 글자
-prologue_hold_ms   1300   프롤로그 한 문장을 다 쓴 뒤 머무는 시간
+prologue_hold_ms   1000   프롤로그 한 문장을 다 쓴 뒤 머무는 시간
 sub_hold_ms        900    자막을 다 쓴 뒤 머무는 시간
 photo_loading_ms   1300   사진 메시지 로딩
 photo_hold_ms      900    사진이 선명해진 뒤 펼치기 전

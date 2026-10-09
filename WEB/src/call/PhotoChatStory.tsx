@@ -23,7 +23,7 @@ export const PHOTO_CHAT_TIMING = {
   message_gap_ms: 900,
   char_ms: 45,
   sub_char_ms: 55,
-  prologue_hold_ms: 1300,
+  prologue_hold_ms: 1000,
   sub_hold_ms: 900,
   photo_loading_ms: 1300,
   photo_hold_ms: 900,

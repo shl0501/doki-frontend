@@ -105,7 +105,7 @@ internal data class PhotoChatTiming(
     val messageGapMs: Long = 900,
     val charMs: Long = 45,
     val subCharMs: Long = 55,
-    val prologueHoldMs: Long = 1300,
+    val prologueHoldMs: Long = 1000,
     val subHoldMs: Long = 900,
     val photoLoadingMs: Long = 1300,
     val photoHoldMs: Long = 900,
