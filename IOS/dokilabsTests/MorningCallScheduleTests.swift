@@ -48,3 +48,37 @@ final class MorningCallScheduleTests: XCTestCase {
         XCTAssertLessThanOrEqual(MorningCallIncomingView.vibrationInterval, .seconds(1.5))
     }
 }
+
+import AlarmKit
+
+@MainActor
+final class MorningCallAlarmTests: XCTestCase {
+    func testServerWeekdaysMapToLocaleWeekdays() {
+        XCTAssertEqual((0...6).compactMap(MorningCallAlarms.localeWeekday),
+                       [.monday, .tuesday, .wednesday, .thursday, .friday, .saturday, .sunday])
+        XCTAssertNil(MorningCallAlarms.localeWeekday(7))
+    }
+
+    func testAlarmScheduleRepeatsOnChosenDaysAtLocalTime() {
+        let schedule = MorningCallSchedule(hour: 6, minute: 45, weekdays: [0, 2, 4])
+        XCTAssertEqual(MorningCallAlarms.alarmSchedule(schedule), .relative(.init(
+            time: .init(hour: 6, minute: 45), repeats: .weekly([.monday, .wednesday, .friday])
+        )))
+    }
+
+    func testAlarmTitleFallsBackWithoutName() {
+        XCTAssertEqual(MorningCallAlarms.title(name: "유나"), "유나의 모닝콜")
+        XCTAssertEqual(MorningCallAlarms.title(name: nil), "모닝콜이 왔어요")
+    }
+
+    func testRecordMatchIgnoresMissingNameButNotTimeOrDays() {
+        let record = MorningCallAlarms.Record(alarmID: UUID(), hour: 7, minute: 0, weekdays: [0, 1], name: "유나")
+        func desired(_ s: MorningCallSchedule, _ name: String?) -> MorningCallAlarms.Desired {
+            .init(schedule: s, timezone: "Asia/Seoul", name: name)
+        }
+        XCTAssertTrue(record.matches(desired(MorningCallSchedule(hour: 7, minute: 0, weekdays: [0, 1]), nil)))
+        XCTAssertFalse(record.matches(desired(MorningCallSchedule(hour: 7, minute: 0, weekdays: [0, 1]), "서린")))
+        XCTAssertFalse(record.matches(desired(MorningCallSchedule(hour: 7, minute: 5, weekdays: [0, 1]), nil)))
+        XCTAssertFalse(record.matches(desired(MorningCallSchedule(hour: 7, minute: 0, weekdays: [0]), nil)))
+    }
+}

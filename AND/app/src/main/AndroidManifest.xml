@@ -3,6 +3,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 모닝콜이 오면 잠금 화면 위에 수신 화면을 띄운다(전화·알람과 같은 용도).
+         Android 14+ 에서는 사용자가 끌 수 있고, 꺼져 있으면 계속 울리는 알림만 남는다. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!-- 통화 중 음성 입력(받아쓰기). 마이크 소리를 통화 회선(WebRTC)으로 올리면 게이트웨이가
          받아쓴다. 통화를 걸기 직전에 묻고, 거절해도 통화는 글로 이어진다(iOS 와 같다). -->
@@ -45,6 +48,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 잠금 화면 모닝콜 수신 화면. 알림의 full-screen intent 로만 열린다. 앱 작업과 섞이지
+             않게 따로 두고 최근 앱 목록에도 남기지 않는다. -->
+        <activity
+            android:name=".push.MorningCallRingActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="com.dokilabs.android.morningcall"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:screenOrientation="portrait" />
 
         <service android:name=".push.MorningCallMessagingService" android:exported="false">
             <intent-filter>

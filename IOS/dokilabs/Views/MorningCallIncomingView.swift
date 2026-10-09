@@ -92,7 +92,11 @@ struct MorningCallIncomingView: View {
                     }
                     .ignoresSafeArea()
                 }
-                .task { backdrop = MorningCallBackground.image(characterID: String(notification.characterID)) }
+                .task {
+                    backdrop = MorningCallBackground.image(characterID: String(notification.characterID))
+                    // 기기 알람이 함께 울리고 있으면 끈다. 여기서부터는 이 화면이 울린다.
+                    MorningCallAlarms.stopAlerting(characterID: notification.characterID)
+                }
             }
         }
         .task(id: retry) {

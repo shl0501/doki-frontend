@@ -42,6 +42,12 @@ fun MorningCallIncomingDialog(
     bearer: String,
     onAccepted: suspend (DokiCharacter, Int) -> Unit,
     onClose: () -> Unit,
+    /** 잠금 화면 수신 화면은 알림이 이미 울리고 있어 직접 진동하지 않는다. */
+    vibrate: Boolean = true,
+    /** 있으면 '수신'이 수락 대신 이걸 부른다(잠금 화면 → 잠금 해제 → MainActivity 로 넘김). */
+    onAnswer: (() -> Unit)? = null,
+    /** 잠금 화면에서 이미 '수신'을 눌렀다. 캐릭터를 불러오면 바로 수락한다. */
+    autoAccept: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -77,6 +83,27 @@ fun MorningCallIncomingDialog(
         catch (_: Exception) { error = "모닝콜을 확인하지 못했어요. 예약한 계정인지 확인하거나 다시 시도해 주세요." }
         finally { busy = false }
     }
+    suspend fun accept() {
+        if (busy) return
+        busy = true
+        try {
+            val call = JSONObject(action("accept"))
+            check(call.getString("status") == "active")
+            val id = call.getInt("call_id")
+            check(id > 0 && sameSession())
+            onAccepted(character!!, id)
+        } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+        catch (_: Exception) { error = "연결하지 못했어요. 다시 시도해 주세요." }
+        finally { busy = false }
+    }
+    // 잠금 화면에서 '수신'을 누르고 넘어왔다. 같은 버튼을 두 번 누르게 하지 않는다.
+    var autoAccepted by remember(payload) { mutableStateOf(false) }
+    LaunchedEffect(character, busy) {
+        if (autoAccept && !autoAccepted && character != null && !busy && !expired) {
+            autoAccepted = true
+            accept()
+        }
+    }
     LaunchedEffect(payload) {
         while (payload.isValid()) delay(500)
         expired = true
@@ -84,7 +111,7 @@ fun MorningCallIncomingDialog(
     LaunchedEffect(expired, busy) { if (expired && !busy) onClose() }
     // 받거나 거절하거나 만료될 때까지 끊기지 않고 진동한다. 반복 파형 하나를 걸어 두고
     // 상태가 바뀌거나 화면이 사라지면(onDispose) 끈다 — 끄지 않으면 통화 중에도 계속 울린다.
-    val ringing = !expired && !busy && error == null
+    val ringing = vibrate && !expired && !busy && error == null
     DisposableEffect(payload, ringing) {
         val vibrator = context.getSystemService(Vibrator::class.java)
         if (ringing) vibrator?.vibrate(VibrationEffect.createWaveform(MorningCallRinging.PATTERN, MorningCallRinging.REPEAT_FROM))
@@ -135,18 +162,7 @@ fun MorningCallIncomingDialog(
                         }
                     }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD94A50))) { Text("거부") }
                     Button(enabled = !busy && !expired && character != null, onClick = {
-                        scope.launch {
-                            busy = true
-                            try {
-                                val call = JSONObject(action("accept"))
-                                check(call.getString("status") == "active")
-                                val id = call.getInt("call_id")
-                                check(id > 0 && sameSession())
-                                onAccepted(character!!, id)
-                            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-                            catch (_: Exception) { error = "연결하지 못했어요. 다시 시도해 주세요." }
-                            finally { busy = false }
-                        }
+                        if (onAnswer != null) onAnswer() else scope.launch { accept() }
                     }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF32A86D))) { Text("수신") }
                 }
             }

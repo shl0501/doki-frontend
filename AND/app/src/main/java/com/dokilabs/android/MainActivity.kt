@@ -851,6 +851,7 @@ private fun DokiApp() {
                     } catch (failure: Exception) { session.close(); throw failure }
                 },
                 onClose = { MorningCallInbox.finish(incoming.occurrenceId) },
+                autoAccept = remember { MorningCallInbox.takeAnswer(incoming.occurrenceId) },
             )
         }
     }
@@ -6566,6 +6567,7 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var notificationsAllowed by remember { mutableStateOf(androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) }
+    var fullScreenAllowed by remember { mutableStateOf(MorningCallNotifications.canUseFullScreenIntent(context)) }
     val pushRegistered by PushRegistration.registered.collectAsState()
     val permission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
@@ -6575,6 +6577,7 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 notificationsAllowed = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+                fullScreenAllowed = MorningCallNotifications.canUseFullScreenIntent(context)
                 PushRegistration.refresh()
             }
         }
@@ -6653,6 +6656,12 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
                 } else if (!pushRegistered) {
                     Text("알림 수신 등록을 확인하고 있어요. 연결되지 않으면 다시 시도해 주세요.")
                     TextButton(onClick = { PushRegistration.refresh() }) { Text("수신 등록 다시 시도") }
+                } else if (!fullScreenAllowed) {
+                    // Android 14+: 꺼져 있으면 잠금 화면에 수신 화면이 뜨지 않고 알림만 계속 울린다.
+                    Text("잠금 화면에 모닝콜 수신 화면을 띄우려면 '전체 화면 알림'을 허용해 주세요.", color = DokiColors.SecondaryText, fontSize = 13.sp)
+                    MorningCallNotifications.fullScreenSettingsIntent(context)?.let { settings ->
+                        TextButton(onClick = { runCatching { context.startActivity(settings) } }) { Text("전체 화면 알림 허용") }
+                    }
                 }
             }
             if (loading) { item { CircularProgressIndicator() } }

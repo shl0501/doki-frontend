@@ -86,6 +86,11 @@ extension PushService: UNUserNotificationCenterDelegate {
     ) async -> UNNotificationPresentationOptions {
         if let call = MorningCallNotification(userInfo: notification.request.content.userInfo) {
             try? await MorningCallAPI.acknowledge(call.id)
+            // 기기 알람이 같은 모닝콜로 이미 울리고 있다. 푸시 소리를 겹치지 않고 수신 화면을 바로 연다.
+            let opened = await MainActor.run {
+                MorningCallInbox.shared.receiveWhileActive(call, alarmMirrored: MorningCallAlarms.hasAlarm(characterID: call.characterID))
+            }
+            if opened { return [.list] }
         } else if notification.request.content.userInfo["type"] as? String == "morning_call" {
             return []
         }

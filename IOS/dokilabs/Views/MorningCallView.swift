@@ -277,6 +277,16 @@ private struct MorningCallSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
 
+            if isOn, morningCalls.alarmsDenied {
+                Label(
+                    "알람 권한이 꺼져 있어 잠금 화면에서 한 번만 울려요. 설정 > 앱 > 핑 PING에서 '알람'을 켜 주세요.",
+                    systemImage: "alarm"
+                )
+                .font(.app(12))
+                .foregroundStyle(MorningCall.tint)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+
             if let warning = morningCalls.deliveryWarning {
                 Text(warning).font(.app(12)).foregroundStyle(MorningCall.tint)
             }
