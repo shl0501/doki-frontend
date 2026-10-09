@@ -56,4 +56,43 @@ class ConversationStreamProgressTest {
         assertTrue(progress.result(true, "turn").terminalFailure)
         assertEquals("TEMPORARY", progress.result(true, "turn").failureCode)
     }
+
+    private fun draft(seq: Int, text: String, id: String = "d1") =
+        "{\"generationJobId\":\"j\",\"attempt\":1,\"draftId\":\"$id\",\"seq\":$seq,\"text\":\"$text\"}"
+
+    @Test fun draftsAreIgnoredWhenTheCallerDoesNotDrawThem() {
+        val progress = ConversationStreamProgress()
+        assertTrue(progress.acceptUpdates("draft_delta", draft(0, "안녕")).isEmpty())
+        assertEquals(listOf("안녕."), progress.accept("sentence", "{\"text\":\"안녕.\"}"))
+    }
+
+    @Test fun sentencesAreDroppedOnceDraftsWereShown() {
+        val progress = ConversationStreamProgress(useDrafts = true)
+        assertEquals(listOf(ConversationStreamUpdate.DraftDelta("안녕")), progress.acceptUpdates("draft_delta", draft(0, "안녕")))
+        assertTrue(progress.acceptUpdates("sentence", "{\"text\":\"안녕.\"}").isEmpty())
+        assertTrue(progress.acceptUpdates("output_ready", "{\"segments\":[{\"text\":\"안녕.\"}]}").isEmpty())
+        assertEquals("안녕.", progress.reply)
+    }
+
+    @Test fun sentencesStillFlowWhenNoDraftArrives() {
+        val progress = ConversationStreamProgress(useDrafts = true)
+        assertEquals(listOf(ConversationStreamUpdate.Sentence("하나.")), progress.acceptUpdates("sentence", "{\"text\":\"하나.\"}"))
+    }
+
+    @Test fun replayedDraftSeqIsIgnoredAndGapClearsTheDraft() {
+        val progress = ConversationStreamProgress(useDrafts = true)
+        progress.acceptUpdates("draft_delta", draft(0, "가"))
+        progress.acceptUpdates("draft_delta", draft(1, "나"))
+        assertTrue("이어받기 GET 이 앞 조각을 또 준다", progress.acceptUpdates("draft_delta", draft(1, "나")).isEmpty())
+        assertEquals(listOf(ConversationStreamUpdate.DraftReset), progress.acceptUpdates("draft_delta", draft(5, "라")))
+        assertTrue("못 믿게 된 초안은 더 잇지 않는다", progress.acceptUpdates("draft_delta", draft(6, "마")).isEmpty())
+    }
+
+    @Test fun draftResetAndFailureClearTheDraft() {
+        val progress = ConversationStreamProgress(useDrafts = true)
+        progress.acceptUpdates("draft_delta", draft(0, "가"))
+        assertEquals(listOf(ConversationStreamUpdate.DraftReset), progress.acceptUpdates("draft_reset", "{\"attempt\":1,\"discardedDraftId\":\"d1\"}"))
+        assertEquals(listOf(ConversationStreamUpdate.DraftDelta("새")), progress.acceptUpdates("draft_delta", draft(0, "새", id = "d2")))
+        assertEquals(listOf(ConversationStreamUpdate.DraftReset), progress.acceptUpdates("failed", "{\"errorCode\":\"X\"}"))
+    }
 }

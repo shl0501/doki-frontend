@@ -1346,38 +1346,58 @@ class DokiRepository(
      * 이유는 첫 문장이 3~4초 만에 오는데 마지막까지 기다리면 10초가 넘어서다.
      *
      *   event: accepted      생성 시작
-     *   event: sentence      {"text": "안녕하세요."}   ← 이것만 쓴다
-     *   event: output_ready  전체 묶음(중복이라 무시)
+     *   event: draft_delta   {"draftId","seq","text"}   ← 초안 조각(통화 자막이 한 글자씩 흘린다)
+     *   event: draft_reset   초안 버리기
+     *   event: sentence      {"text": "안녕하세요."}   ← 초안을 안 그리는 곳(채팅방)이 쓴다
+     *   event: output_ready  전체 묶음(정본)
      *
      * `ttsClientId` 를 실으면 문장을 만드는 동시에 그 회선으로 목소리가 나간다.
      * 실패하면 조용히 접는다 — 첫 마디가 없어도 사용자가 먼저 말을 걸면 통화는 돌아간다.
+     *
+     * @param onDraftDelta 주면 초안을 흘려 받는다. 그러면 초안이 온 뒤의 sentence 는 오지 않는다.
+     * @param onReplyReady 정본(output_ready)이 온 순간 전체 대사로 한 번 불린다.
      */
     suspend fun streamOpening(
         characterId: String,
         ttsClientId: String?,
+        onDraftDelta: ((String) -> Unit)? = null,
+        onDraftReset: () -> Unit = {},
+        onReplyReady: (String) -> Unit = {},
         onSentence: (String) -> Unit,
     ): String? = withContext(Dispatchers.IO) {
         ensureGuestSession()
         val payload = JSONObject()
         if (!ttsClientId.isNullOrBlank()) payload.put("tts_client_id", ttsClientId)
         var turnId: String? = null
-        var committed = false
+        val progress = ConversationStreamProgress(useDrafts = onDraftDelta != null)
+        var replyDelivered = false
         runCatching {
             client.stream(
                 "/api/v1/conversations/$characterId/opening:stream",
                 payload.toString(),
                 onOpen = { turnId = it },
             ) { event, data ->
-                when (event) {
-                    "sentence" -> {
-                        val text = JSONObject(data).optString("text").trim()
-                        if (text.isNotEmpty()) onSentence(text)
-                    }
-                    "output_ready" -> committed = true
+                dispatchStreamUpdates(progress.acceptUpdates(event, data), onSentence, onDraftDelta, onDraftReset)
+                if (progress.committed && !replyDelivered) {
+                    replyDelivered = true
+                    if (progress.reply.isNotBlank()) onReplyReady(progress.reply)
                 }
             }
         }.onFailure { Log.w(TAG, "opening stream 실패", it) }
-        turnId.takeIf { committed }
+        turnId.takeIf { progress.committed }
+    }
+
+    private fun dispatchStreamUpdates(
+        updates: List<ConversationStreamUpdate>,
+        onSentence: (String) -> Unit,
+        onDraftDelta: ((String) -> Unit)?,
+        onDraftReset: () -> Unit,
+    ) {
+        for (update in updates) when (update) {
+            is ConversationStreamUpdate.Sentence -> onSentence(update.text)
+            is ConversationStreamUpdate.DraftDelta -> onDraftDelta?.invoke(update.text)
+            ConversationStreamUpdate.DraftReset -> onDraftReset()
+        }
     }
 
     /**
@@ -1402,17 +1422,31 @@ class DokiRepository(
          * 선택이 몇 초 늦는다. iOS·웹도 같은 시점에 보낸다.
          */
         onReplyReady: (String) -> Unit = {},
+        /**
+         * 주면 초안(`draft_delta`)을 흘려 받는다 — 통화 자막이 한 글자씩 흘리는 재료다. 그러면
+         * 초안이 온 뒤의 sentence 는 [onSentence] 로 오지 않는다(같은 글이 두 번 그려진다).
+         */
+        onDraftDelta: ((String) -> Unit)? = null,
+        /** 그리던 초안이 무효가 됐다(`draft_reset`·실패·순서 깨짐). 화면은 초안을 지운다. */
+        onDraftReset: () -> Unit = {},
+        /** 서버가 턴을 접수했다(`accepted`). 끼어들며 껐던 받는 소리를 여기서 다시 켠다(iOS·웹과 같다). */
+        onAccepted: () -> Unit = {},
         onSentence: (String) -> Unit,
     ): ConversationStreamResult = withContext(Dispatchers.IO) {
-        val progress = ConversationStreamProgress()
+        val progress = ConversationStreamProgress(useDrafts = onDraftDelta != null)
         var streamOpened = false
         var turnId: String? = null
         var lastEventId: String? = null
         var affinityReceived = false
         var replyDelivered = false
         var fallbackAllowed = false
+        var acceptedDelivered = false
         val handleEvent: (String, String) -> Unit = { event, data ->
-            progress.accept(event, data).forEach(onSentence)
+            if (event == "accepted" && !acceptedDelivered) {
+                acceptedDelivered = true
+                onAccepted()
+            }
+            dispatchStreamUpdates(progress.acceptUpdates(event, data), onSentence, onDraftDelta, onDraftReset)
             if (progress.committed && !replyDelivered) {
                 replyDelivered = true
                 if (progress.reply.isNotBlank()) onReplyReady(progress.reply)
@@ -1500,20 +1534,30 @@ class DokiRepository(
     /**
      * 확정 턴의 추천 답변을 최대 3초 기다린다. POST는 한 번뿐이고 이후에는 GET으로만
      * 확인한다. 실패·구버전 서버는 빈 목록으로 낮춰 대화 자체를 막지 않는다.
+     *
+     * 요청마다 **3초 예산에서 남은 시간**을 제한으로 준다(iOS·웹과 같다). 예전에는 요청마다
+     * 1초로 잘라서, 생성 직후 POST 가 1초를 넘기면 매번 실패해 추천이 거의 뜨지 않았다.
+     * 실패는 삼키되 로그는 남긴다 — 조용히 비면 서버 문제인지 앱 문제인지 알 길이 없다.
      */
     suspend fun loadReplySuggestions(characterId: String, turnId: String): List<ReplySuggestionItem> =
         withContext(Dispatchers.IO) {
             ensureGuestSession()
             val path = "/api/v1/conversations/$characterId/turns/$turnId/reply-suggestions"
             val deadline = System.nanoTime() + 3_000_000_000L
-            var response = runCatching { client.post(path, "{}", timeoutSeconds = 1) }.getOrNull()
+            fun remainingMs() = (deadline - System.nanoTime()) / 1_000_000
+            var response = runCatching { client.post(path, "{}", timeoutMillis = remainingMs()) }
+                .onFailure { Log.w("doki.replies", "추천 답변 요청 실패: ${it.javaClass.simpleName}") }
+                .getOrNull()
             var firstPoll = true
             var retryAfterMs = 0L
 
             while (System.nanoTime() < deadline) {
                 val responseBody = response
                 if (responseBody != null) {
-                    val root = runCatching { JSONObject(responseBody) }.getOrNull() ?: return@withContext emptyList()
+                    val root = runCatching { JSONObject(responseBody) }.getOrNull() ?: run {
+                        Log.w("doki.replies", "추천 답변 응답을 읽지 못했습니다")
+                        return@withContext emptyList()
+                    }
                     if (root.optString("turnId") != turnId) return@withContext emptyList()
                     when (root.optString("status")) {
                         "ready" -> {
@@ -1531,13 +1575,17 @@ class DokiRepository(
                     }
                 }
 
-                val remainingMs = (deadline - System.nanoTime()) / 1_000_000
-                if (remainingMs <= 0) break
+                val waitMs = remainingMs()
+                if (waitMs <= 0) break
                 val baseDelay = if (firstPoll) 250L else 500L
-                delay(minOf(maxOf(baseDelay, retryAfterMs), remainingMs))
+                delay(minOf(maxOf(baseDelay, retryAfterMs), waitMs))
                 firstPoll = false
                 retryAfterMs = 0
-                response = runCatching { client.get(path, timeoutSeconds = 1) }.getOrNull()
+                val budgetMs = remainingMs()
+                if (budgetMs <= 0) break
+                response = runCatching { client.get(path, timeoutMillis = budgetMs) }
+                    .onFailure { Log.w("doki.replies", "추천 답변 확인 실패: ${it.javaClass.simpleName}") }
+                    .getOrNull()
             }
             emptyList()
         }

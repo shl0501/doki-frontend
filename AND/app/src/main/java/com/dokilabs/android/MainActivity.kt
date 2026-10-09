@@ -66,9 +66,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import com.dokilabs.android.call.CallSubtitlePresenter
 import com.dokilabs.android.call.DictationAction
 import com.dokilabs.android.call.MicLevel
 import com.dokilabs.android.call.RtcVoiceSession
+import com.dokilabs.android.call.StreamTextPacer
 import com.dokilabs.android.call.VoiceGate
 import com.dokilabs.android.call.decideDictation
 import android.util.Log
@@ -407,8 +409,17 @@ private sealed interface AppScreen {
         val character: DokiCharacter,
         val transition: StageUnlockTransition? = null,
     ) : AppScreen
-    data class CallConnecting(val character: DokiCharacter, val stage: CallStage) : AppScreen
-    data class VideoCall(val character: DokiCharacter, val stage: CallStage?, val initialCallId: Int? = null) : AppScreen
+    /**
+     * @param stagePhotoUrl 고른 단계의 그림. 연결 화면과 통화 첫 프레임 전 포스터로 쓴다 —
+     *   프로필 사진을 깔면 단계 옷·배경과 다른 얼굴이 잠깐 번쩍인다. 모르면 화면이 직접 찾는다.
+     */
+    data class CallConnecting(val character: DokiCharacter, val stage: CallStage, val stagePhotoUrl: String? = null) : AppScreen
+    data class VideoCall(
+        val character: DokiCharacter,
+        val stage: CallStage?,
+        val initialCallId: Int? = null,
+        val stagePhotoUrl: String? = null,
+    ) : AppScreen
 }
 
 /** `icon` 은 고른 탭(채움), `outlinedIcon` 은 안 고른 탭(선). 하단 바가 채움과 분홍으로 현재 위치를 말한다. */
@@ -738,7 +749,7 @@ private fun DokiApp() {
             // 서 있으면 어디서 굴러온 화면인지 알 수 없다 — 온 자리로 돌려보낸다(iOS 와 같다).
             beginConnecting {
                 if (source !is AppScreen.VideoCall && source !is AppScreen.CallConnecting) videoCallReturn = source
-                screen = AppScreen.CallConnecting(character.copy(stage = stage), picked)
+                screen = AppScreen.CallConnecting(character.copy(stage = stage), picked, catalog.artwork[picked.index]?.photoUrl)
             }
         }
     }
@@ -1188,10 +1199,10 @@ private fun DokiApp() {
                     onTransitionFinished = {
                         if (screen == current) screen = AppScreen.CallStagePicker(current.character)
                     },
-                    onStart = { stage ->
+                    onStart = { stage, stagePhoto ->
                         beginConnecting {
                             videoCallReturn = AppScreen.CallStagePicker(current.character)
-                            screen = AppScreen.CallConnecting(current.character, stage)
+                            screen = AppScreen.CallConnecting(current.character, stage, stagePhoto)
                         }
                     },
                 )
@@ -1199,9 +1210,10 @@ private fun DokiApp() {
                 is AppScreen.CallConnecting -> CallConnectingScreen(
                     character = current.character,
                     stage = current.stage,
+                    stagePhotoUrl = current.stagePhotoUrl,
                     voice = voiceSession,
                     repository = repository,
-                    onConnected = { screen = AppScreen.VideoCall(current.character, current.stage) },
+                    onConnected = { photo -> screen = AppScreen.VideoCall(current.character, current.stage, stagePhotoUrl = photo) },
                     // 연결을 취소하면 통화를 나온 것과 같은 자리로 간다(iOS 와 같다). 예전에는 무조건
                     // 단계 선택으로 보냈는데, 그 화면을 거치지 않고 들어온 경우(여자친구 바로 걸기)에는
                     // 고른 적 없는 목록이 서 있었다.
@@ -1215,6 +1227,7 @@ private fun DokiApp() {
                     character = current.character,
                     stage = current.stage,
                     initialCallId = current.initialCallId,
+                    stagePhotoUrl = current.stagePhotoUrl,
                     repository = repository,
                     voice = voiceSession,
                     onBack = {
@@ -6820,7 +6833,8 @@ private fun CallStagePickerScreen(
     onCancelStart: () -> Unit = {},
     onBack: () -> Unit,
     onTransitionFinished: () -> Unit,
-    onStart: (CallStage) -> Unit,
+    /** 고른 단계와 그 단계 그림. 그림은 연결·통화 화면의 포스터로 넘긴다. */
+    onStart: (CallStage, String?) -> Unit,
 ) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     val isKorean = LocaleStore.get(LocalContext.current) == "ko-KR"
@@ -7029,7 +7043,7 @@ private fun CallStagePickerScreen(
              */
             val current = stages[pagerState.currentPage]
             Button(
-                onClick = { if (girlfriend) onStart(current) else storyStage = current },
+                onClick = { if (girlfriend) onStart(current, artwork[current.index]?.photoUrl) else storyStage = current },
                 enabled = current.playable && unlockPhase == StageUnlockPhase.Idle,
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 12.dp).height(54.dp),
                 shape = CircleShape,
@@ -7065,7 +7079,7 @@ private fun CallStagePickerScreen(
                 previousName = selected.previousName,
                 startRequestPending = startRequestPending,
                 onDismiss = { onCancelStart(); storyStage = null },
-                onStart = { onStart(selected) },
+                onStart = { onStart(selected, artwork[selected.index]?.photoUrl) },
             )
         }
     }
@@ -7491,13 +7505,16 @@ private suspend fun prepareCallMedia(
 private fun CallConnectingScreen(
     character: DokiCharacter,
     stage: CallStage,
+    stagePhotoUrl: String?,
     /** 이 통화의 음성 회선. 연결 화면에서 열고, 통화 화면이 이어받아 쓴다. */
     voice: RtcVoiceSession,
     repository: DokiRepository,
-    onConnected: () -> Unit,
+    /** 연결됐다. 찾아 둔 단계 그림을 통화 화면에 넘긴다. */
+    onConnected: (stagePhotoUrl: String?) -> Unit,
     onCancel: () -> Unit,
 ) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
+    val stagePhoto by rememberStagePhoto(repository, character.id, stage.index, stagePhotoUrl)
     val pulse = remember { Animatable(0f) }
     var dots by remember { mutableIntStateOf(0) }
 
@@ -7531,7 +7548,7 @@ private fun CallConnectingScreen(
         if (!ok) Log.w("doki.call", "회선을 열지 못했습니다. 자막만으로 진행합니다.")
         val elapsed = System.currentTimeMillis() - started
         if (elapsed < DokiConfig.CONNECT_MIN_WAIT_MS) delay(DokiConfig.CONNECT_MIN_WAIT_MS - elapsed)
-        onConnected()
+        onConnected(stagePhoto)
     }
     // 기기 뒤로가기는 아래 취소 버튼과 같다. 앱 전체의 뒤로가기에 맡기면 회선을 접지 않은 채
     // 탭으로 튀어서, 열어 둔 게이트웨이 자리가 유예 시간 동안 잡혀 있다.
@@ -7549,7 +7566,9 @@ private fun CallConnectingScreen(
         }
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        DokiImage(character.imageUrl, null, ContentScale.Crop, Modifier.fillMaxSize().blur(28.dp).alpha(0.5f))
+        // 배경과 가운데 원은 고른 단계의 그림이다. 프로필 사진을 쓰면 다음 화면(단계 옷을 입은
+        // 대기 영상)으로 넘어갈 때 다른 얼굴이 번쩍인다. 그림이 없으면 검게 둔다.
+        StagePoster(stagePhoto, Modifier.fillMaxSize().blur(28.dp).alpha(0.5f))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0.8f)))))
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
@@ -7564,7 +7583,11 @@ private fun CallConnectingScreen(
                         .border(2.dp, DokiColors.RomancePink.copy(alpha = 0.55f), CircleShape),
                 )
                 Box(Modifier.shadow(24.dp, CircleShape).border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)) {
-                    Avatar(character, 136)
+                    StagePoster(
+                        stagePhoto,
+                        Modifier.size(136.dp).clip(CircleShape).background(Color.Black)
+                            .border(2.dp, Color.White.copy(alpha = 0.8f), CircleShape),
+                    )
                 }
             }
             Text(character.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
@@ -7584,6 +7607,8 @@ private fun VideoCallScreen(
     character: DokiCharacter,
     stage: CallStage?,
     initialCallId: Int? = null,
+    /** 연결 화면이 찾아 둔 단계 그림. 대기 영상 첫 프레임 전 포스터다. */
+    stagePhotoUrl: String? = null,
     repository: DokiRepository,
     /** 연결 화면에서 열어 둔 음성 회선. 붙어 있으면 목소리가 이 회선으로 온다. */
     voice: RtcVoiceSession,
@@ -7616,15 +7641,15 @@ private fun VideoCallScreen(
     var showChatLog by remember { mutableStateOf(true) }
     var usedTurns by remember { mutableIntStateOf(0) }
     var failedCallTurnId by remember { mutableStateOf<String?>(null) }
-    var failedCallReplyStart by remember { mutableIntStateOf(0) }
-    var failedCallReplyCount by remember { mutableIntStateOf(0) }
     var callError by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
     // 이번 통화에서 오간 말. iOS 는 자막을 '이름 + 본문' 말풍선으로 그리고,
     // 누르면 통화 처음까지 거슬러 올라가는 로그로 펼친다.
     val callLog = remember { mutableStateListOf<CallLine>() }
     var subtitleTurnStart by remember { mutableIntStateOf(0) }
-    var hint by remember { mutableStateOf(if (isKorean) "${character.name}와 눈을 맞추고 대화를 시작해 보세요." else "Make eye contact with ${character.name} and start talking.") }
+    // 처음에는 비워 둔다. 캐릭터가 먼저 말을 거는데 그 위에 '대화를 시작해 보세요'가 깔리면
+    // 사용자가 먼저 말해야 하는 줄 안다(iOS·웹에도 이 안내는 없다). 오류 안내에만 쓴다.
+    var hint by remember { mutableStateOf("") }
     var logExpanded by remember { mutableStateOf(false) }
     var showActions by remember { mutableStateOf(false) }
     var selectedActionCategory by remember(character.id) { mutableStateOf<String?>(null) }
@@ -7647,12 +7672,11 @@ private fun VideoCallScreen(
     var mood by remember(character.id, stage?.index) { mutableStateOf("good") }
     /** 지금 트는 감정 클립의 무드. 클립이 끝날 때 `mood` 로 옮긴다. */
     var actionClipMood by remember { mutableStateOf<String?>(null) }
-    var clipSetLoaded by remember(character.id, stage?.index) { mutableStateOf(false) }
-    val callIdleUrls = remember(callClipSet, mood, clipSetLoaded) {
-        val urls = callClipSet?.idleUrls(mood).orEmpty()
-        if (urls.isEmpty() && clipSetLoaded) listOfNotNull(character.videoUrl) else urls
-    }
+    // 단계 세트가 비면 비운 채로 둔다. 예전에는 캐릭터 대표 영상(videoUrl)으로 떨어졌는데,
+    // 단계와 옷·배경이 다른 영상이 통화 화면에 떠서 엉뚱한 사람처럼 보였다. 아래 포스터가 대신 선다.
+    val callIdleUrls = remember(callClipSet, mood) { callClipSet?.idleUrls(mood).orEmpty() }
     var showTranscript by remember { mutableStateOf(false) }
+    val stagePoster by rememberStagePhoto(repository, character.id, stage?.index, stagePhotoUrl)
     /*
      * 옷장(갈아입기). 여자친구일 때만 — 아직 단계를 오르는 중이면 이 통화가 어느 단계에
      * 도전하는지가 곧 미션이라, 도중에 갈아입게 하면 단계 자체가 무의미해진다 (iOS 와 같다).
@@ -7701,8 +7725,6 @@ private fun VideoCallScreen(
      * iOS 처럼 화면에는 띄우지 않는다(중간 결과가 통화 화면을 가리지 않게).
      */
     var dictated by remember { mutableStateOf("") }
-    /** 첫 마디를 받는 중. 판정기가 '곧 말한다'로 친다. */
-    var openingStreaming by remember { mutableStateOf(false) }
     var showMicrophoneSettings by remember { mutableStateOf(false) }
     /** 게이트웨이가 알린 받아쓰기 실패 문장. */
     var transcriptError by remember { mutableStateOf<String?>(null) }
@@ -7714,6 +7736,29 @@ private fun VideoCallScreen(
     var replySuggestionGeneration by remember(character.id) { mutableIntStateOf(0) }
     val transcript = remember { mutableStateOf(listOf<String>()) }
     val callScope = rememberCoroutineScope()
+    /*
+     * 마이크 진단 한 줄(iOS `DOKILABS_MIC_DIAGNOSTICS`). 디버그 빌드에서 명시적으로 켰을 때만 —
+     * `adb shell setprop log.tag.doki.mic DEBUG` 후 통화에 들어간다. 평소 디버그 화면은 그대로다.
+     */
+    val micDiagnostics = remember { BuildConfig.DEBUG && Log.isLoggable("doki.mic", Log.DEBUG) }
+    /** 지금 한 글자씩 흐르는 문장. 끝난 문장은 callLog 로 옮겨 간다. null 이면 마지막 줄을 띄운다. */
+    var provisionalSubtitle by remember { mutableStateOf<String?>(null) }
+    /*
+     * 자막 타자기(iOS `StreamTextPacer`·웹 `useCallTurn` 과 같다). 초안을 받는 대로 20자/초로
+     * 흘리고, 정본이 오면 다 흘린 뒤 맞춘다. 예전에는 정본이 오는 순간 문장 말풍선을 전체
+     * 대답 하나로 갈아치워 글자가 통째로 튀었다.
+     *
+     * 저장소 콜백은 IO 스레드에서 온다. 페이서는 메인 스레드 전용이라 callScope 로 넘겨 부른다 —
+     * 메인 디스패처는 넣은 순서대로 돌아서 조각 순서가 지켜진다.
+     */
+    val subtitles = remember {
+        CallSubtitlePresenter(
+            newPacer = { reveal -> StreamTextPacer(callScope, onReveal = reveal) },
+            appendLine = { text -> CallLine(fromMe = false, text = text).also { callLog += it }.id },
+            removeLines = { ids -> if (ids.isNotEmpty()) callLog.removeAll { it.id in ids } },
+            setProvisional = { provisionalSubtitle = it },
+        )
+    }
 
     fun hideReplySuggestions() {
         replySuggestionGeneration += 1
@@ -7776,21 +7821,27 @@ private fun VideoCallScreen(
      */
     LaunchedEffect(character.id) {
         hint = ""
-        openingStreaming = true
-        val turnId = try {
-            repository.streamOpening(
+        subtitles.beginTurn()
+        // 첫 마디는 앱이 요청한다 — 소리가 오기 전부터 '곧 말한다'로 둔다(iOS expectSoon).
+        if (voice.isConnected) voice.speech.expectSoon()
+        // 첫 마디도 같은 타자기로 흘린다 — 첫 화면부터 문장이 통째로 튀면 대화가 아니라 공지처럼 보인다.
+        var openingCommitted = false
+        val turnId = repository.streamOpening(
                 characterId = character.id,
                 ttsClientId = voice.clientId.takeIf { voice.isConnected },
-            ) { sentence ->
-                callLog += CallLine(fromMe = false, text = sentence)
-                transcript.value = transcript.value + "${character.name}: $sentence"
-            }
-        } finally {
-            openingStreaming = false
-        }
+                onDraftDelta = { delta -> callScope.launch { subtitles.appendDraft(delta) } },
+                onDraftReset = { callScope.launch { subtitles.clearDraft() } },
+                onReplyReady = { reply ->
+                    openingCommitted = true
+                    callScope.launch {
+                        transcript.value = transcript.value + "${character.name}: $reply"
+                        subtitles.commit(reply)
+                    }
+                },
+            ) { sentence -> callScope.launch { subtitles.appendSentence(sentence) } }
+        // 정본 없이 끊겼으면 흐르던 데까지만 보여 주고 멈춘다.
+        if (!openingCommitted) callScope.launch { subtitles.finishAsShown() }
         beginReplySuggestions(turnId)
-        // 한 문장도 못 받았으면 안내를 되돌린다 — 빈 화면으로 두면 고장으로 읽힌다.
-        if (callLog.isEmpty()) hint = if (isKorean) "${character.name}와 눈을 맞추고 대화를 시작해 보세요." else "Make eye contact with ${character.name} and start talking."
     }
 
     // 통화 한 판을 연다. 이 id 로 끝에 정산한다(iOS CallSessionAPI.start).
@@ -7826,11 +7877,9 @@ private fun VideoCallScreen(
     }
 
     LaunchedEffect(character.id, stage?.index, wornStage) {
-        clipSetLoaded = false
         callClipSet = null
         mood = "good"
         callClipSet = repository.fetchCallClipSet(character.id, wornStage ?: stage?.index)
-        clipSetLoaded = true
     }
 
     // 통화 영상을 뒤에서 **한 편씩** 계속 받아 둔다(iOS startDraining 과 같다). 턴마다 고른 감정
@@ -7862,11 +7911,16 @@ private fun VideoCallScreen(
         if (isGirlfriend(character)) wardrobe = repository.fetchStageArtwork(character.id)
     }
 
-    /** 캐릭터가 말하는 동안 '말하는 중'을 띄운다. 게이트웨이가 busy 로 알려 준다. */
+    /*
+     * 캐릭터가 말하는 동안 '말하는 중'을 띄운다. 내려오는 소리를 직접 잰 값이다
+     * (RtcVoiceSession.speech — 원격 트랙 싱크의 RMS, 250ms 여운, 요청 후 8초 기대 창).
+     * 예전에는 게이트웨이 busy 를 0.4초마다 물었는데, 늦게 알고 실패하면 '안 말한다'로 쳤다.
+     * 값이 같으면 상태가 안 바뀌므로 50ms 로 봐도 다시 그리지 않는다.
+     */
     LaunchedEffect(voice) {
         while (true) {
-            isSpeaking = runCatching { voice.isBusy() }.getOrDefault(false)
-            delay(400)
+            isSpeaking = voice.speech.isSpeaking
+            delay(50)
         }
     }
 
@@ -7921,11 +7975,9 @@ private fun VideoCallScreen(
      * 0.1초마다 판정한다. 캐릭터가 말하는 중이면 판정기가 여는 문턱을 높인다 — 스피커 잔향이
      * 사용자 발화로 둔갑하지 않게.
      *
-     * iOS 는 스피커로 나가는 PCM 을 직접 재서 '말하는 중'을 즉시 안다(SpeechActivity).
-     * 안드로이드 WebRTC 에는 재생 쪽 콜백이 없어서 게이트웨이 busy(0.4초 주기)를 쓰는데, 그만큼
-     * 늦게 안다. 그래서 대답을 받는 중(isSending)과 첫 마디를 받는 중도 '곧 말한다'로 친다 —
-     * iOS 가 발화를 요청하는 순간 입을 열어 두는 `expectSoon` 과 같은 자리다. 문턱만 올릴 뿐
-     * 막지는 않으므로 크게 말하면 끼어들 수 있다.
+     * '말하는 중'은 iOS·웹처럼 내려오는 소리를 직접 잰 값이다(voice.speech). 발화를 요청하는
+     * 순간(보내기·첫 마디) expectSoon 으로 미리 열어 두므로, 소리가 도착하기 전 잔향도 막는다.
+     * 문턱만 올릴 뿐 막지는 않으므로 크게 말하면 끼어들 수 있다.
      */
     LaunchedEffect(gateRunning) {
         if (!gateRunning) return@LaunchedEffect
@@ -7934,7 +7986,7 @@ private fun VideoCallScreen(
             voiceGate.step(
                 peak = MicLevel.drainPeak(),
                 now = System.nanoTime() / 1_000_000_000.0,
-                characterSpeaking = isSpeaking || isSending || openingStreaming,
+                characterSpeaking = voice.speech.isSpeaking,
             )
             if (!voiceGate.running) {
                 gateRunning = false
@@ -7956,10 +8008,11 @@ private fun VideoCallScreen(
         // 판(callId)이 아직 없으면 보내지 않는다. 보내면 정산할 데 없는 대화가 쌓인다.
         if (!canSendCallTurn(text, callId, turnsExhausted, didConfess) || isSending || failedCallTurnId != null) return
         hideReplySuggestions()
+        // 앞 턴(첫 마디 포함)이 아직 흐르는 중이면 정본으로 바로 마무리하고 새 턴을 연다.
+        subtitles.beginTurn()
         subtitleTurnStart = callLog.size
         transcript.value = transcript.value + "나: $text"
         callLog += CallLine(fromMe = true, text = text)
-        val replyStart = callLog.size
         val transcriptBeforeReply = transcript.value
         callError = null
         if (!DokiSession.isMember) GuestCallGate.spend(gateContext)
@@ -7972,12 +8025,17 @@ private fun VideoCallScreen(
         callScope.launch {
             try {
             // 끼어들기 — 하던 말을 끊는다. 새 질문을 던졌는데 지난 답이 계속 흐르면 겹친다.
+            // 게이트웨이 대기열을 버리고(flush), 이미 내려온 꼬리는 받는 쪽 트랙을 꺼서 막는다
+            // (iOS·웹 stopSpeech). 새 턴이 접수(accepted)되면 다시 켠다.
+            voice.setRemoteMuted(true)
             voice.flush()
             /*
              * tts_client_id 는 **회선이 실제로 붙었을 때만** 넘긴다. 넘기면 서버가 mp3 를
              * 만들지 않고 WebRTC 로 바로 흘리므로, 회선이 죽어 있는데 넘기면 소리가 안 난다.
              */
             val ttsId = voice.clientId.takeIf { voice.isConnected }
+            // 발화를 요청하는 건 이 앱이다. 소리가 오기 전부터 '곧 말한다'로 둔다.
+            if (ttsId != null) voice.speech.expectSoon()
             val replyParts = mutableListOf<String>()
             // 감정 영상은 대답이 확정되는 즉시 고르러 보낸다(iOS·웹과 같은 시점). 서버가 영상을
             // 고른 즉시 URL을 상태에 넣고, 첫 프레임 전까지만 아래 idle 영상을 유지한다.
@@ -8007,29 +8065,38 @@ private fun VideoCallScreen(
                     affinityDelta = update.turnTotal
                 },
                 onReplyReady = { reply ->
-                    repeat(replyParts.size) {
-                        if (replyStart < callLog.size) callLog.removeAt(replyStart)
-                    }
-                    callLog.add(replyStart.coerceAtMost(callLog.size), CallLine(fromMe = false, text = reply))
                     replyParts.clear()
                     replyParts += reply
-                    transcript.value = transcriptBeforeReply + "${character.name}: $reply"
+                    // 감정 영상은 자막을 다 흘리기 **전에** 고르러 보낸다 — 추론 시간이 말하는 시간 안에 묻힌다.
                     requestClip(reply)
+                    callScope.launch {
+                        transcript.value = transcriptBeforeReply + "${character.name}: $reply"
+                        // 흐르던 자막을 끊지 않는다. 남은 글자를 다 흘린 뒤 정본과 다를 때만 맞춘다.
+                        subtitles.commit(reply)
+                    }
                 },
+                onDraftDelta = { delta ->
+                    if (ttsId != null) voice.speech.expectSoon()
+                    callScope.launch { subtitles.appendDraft(delta) }
+                },
+                onDraftReset = { callScope.launch { subtitles.clearDraft() } },
+                onAccepted = { voice.setRemoteMuted(false) },
             ) { sentence ->
+                // 초안을 안 주는 서버만 여기로 온다(초안이 보인 뒤의 sentence 는 저장소가 거른다).
                 replyParts += sentence
-                callLog += CallLine(fromMe = false, text = sentence)
-                transcript.value = transcript.value + "${character.name}: $sentence"
+                callScope.launch { subtitles.appendSentence(sentence) }
             }
             val failed = if (streamed.committed) null else if (!streamed.fallbackAllowed) {
                 IllegalStateException(streamed.failureCode ?: "INCOMPLETE_RESPONSE")
             } else runCatching {
                 repository.sendMessage(character.id, text, stage?.index, ttsId)
             }.onSuccess { replies ->
-                replies.filter { !it.fromMe }.forEach { reply ->
-                    replyParts += reply.text
-                    callLog += CallLine(fromMe = false, text = reply.text)
-                    transcript.value = transcript.value + "${character.name}: ${reply.text}"
+                val answer = replies.filter { !it.fromMe }.joinToString(" ") { it.text.trim() }.trim()
+                if (answer.isNotEmpty()) {
+                    replyParts += answer
+                    transcript.value = transcript.value + "${character.name}: $answer"
+                    // 예전 창구로 받은 대답도 같은 속도로 흘린다. 기다리지 않는다 — 보내기 잠금은 바로 푼다.
+                    callScope.launch { subtitles.presentCanonical(answer) }
                 }
             }.exceptionOrNull()
             if (failed != null) {
@@ -8041,8 +8108,8 @@ private fun VideoCallScreen(
                     "Couldn't finish the response. Check this conversation's status again.")
                 callError = hint
                 failedCallTurnId = streamed.turnId.takeUnless { streamed.terminalFailure }
-                failedCallReplyStart = replyStart
-                failedCallReplyCount = replyParts.size
+                // 확정되지 않은 초안·문장은 지운다. 상태 확인으로 정본을 받으면 그때 새로 흘린다.
+                subtitles.clearDraft()
                 // A transport failure after acceptance cannot prove that the server refunded a turn.
                 if (!streamed.opened || streamed.terminalFailure) {
                     usedTurns = (usedTurns - 1).coerceAtLeast(0)
@@ -8059,7 +8126,11 @@ private fun VideoCallScreen(
                 hint = LocaleStore.text("응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
                     "Couldn't get a response. Check your connection and try again.")
                 callError = hint
-            } finally { isSending = false }
+            } finally {
+                isSending = false
+                // 접수 전에 끊겼어도 소리는 되살린다. 안 그러면 이 통화가 통째로 무음이 된다.
+                voice.setRemoteMuted(false)
+            }
         }
     }
 
@@ -8419,8 +8490,9 @@ private fun VideoCallScreen(
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // The stage idle set matches iOS; retain a poster while the first frame loads.
-        DokiImage(character.imageUrl, null, ContentScale.Crop, Modifier.fillMaxSize())
+        // 대기 영상 첫 프레임 전 포스터. 단계(갈아입었으면 그 단계) 그림이다 — 프로필 사진을 깔면
+        // 영상이 뜨기 전 잠깐 다른 옷·배경의 얼굴이 번쩍인다. 그림을 모르면 검게 둔다.
+        StagePoster(wornStage?.let { wardrobe[it]?.photoUrl } ?: stagePoster, Modifier.fillMaxSize())
         ResourceVideo(
             uri = callIdleUrls.firstOrNull(),
             playlist = callIdleUrls,
@@ -8777,7 +8849,10 @@ private fun VideoCallScreen(
                             items(callLog) { line -> CallSubtitleBubble(line, character.name) }
                         }
                     } else {
-                        val latest = callLog.drop(subtitleTurnStart).lastOrNull { !it.fromMe }
+                        // 흐르는 중인 문장이 있으면 그것을, 없으면 이번 턴의 마지막 문장을 띄운다.
+                        // 펼친 기록(위)은 끝난 문장만 보여 준다 — 거기까지 타자기로 움직이면 읽기 어렵다.
+                        val latest = provisionalSubtitle?.let { CallLine(fromMe = false, text = it, id = -1L) }
+                            ?: callLog.drop(subtitleTurnStart).lastOrNull { !it.fromMe }
                         if (latest != null) {
                             Box(Modifier.clickable(enabled = canExpand) { logExpanded = true }) {
                                 CallSubtitleBubble(latest, character.name)
@@ -8820,6 +8895,7 @@ private fun VideoCallScreen(
                     MicStatusPill(muted = micMuted, dictating = isDictating)
                 }
             }
+            if (micDiagnostics) MicDiagnosticsLine(voice, voiceGate)
             callError?.let { error ->
                 Text(error, color = Color.White, fontSize = 13.sp,
                     modifier = Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.65f))
@@ -8842,10 +8918,8 @@ private fun VideoCallScreen(
                                 hint = ""
                                 callError = null
                                 recovered.reply?.let { answer ->
-                                    repeat(failedCallReplyCount) {
-                                        if (failedCallReplyStart < callLog.size) callLog.removeAt(failedCallReplyStart)
-                                    }
-                                    callLog.add(failedCallReplyStart.coerceAtMost(callLog.size), CallLine(fromMe = false, text = answer))
+                                    transcript.value = transcript.value + "${character.name}: $answer"
+                                    callScope.launch { subtitles.presentCanonical(answer) }
                                 }
                                 beginReplySuggestions(pendingTurn)
                             }
@@ -9751,7 +9825,42 @@ private fun GirlfriendRevealAndroid(
 }
 
 /** 통화 중 오간 말 한 줄. */
-private data class CallLine(val fromMe: Boolean, val text: String)
+/**
+ * 마이크 진단(디버그 전용). 녹음 콜백 수가 0 이면 빨강 — 녹음 경로가 죽은 것이다(트랙을 꺼서
+ * WebRTC 가 녹음을 멈춘 예전 증상). peak 는 int16 RMS, play 는 내려오는 소리의 정규화 RMS.
+ */
+@Composable
+private fun MicDiagnosticsLine(voice: RtcVoiceSession, gate: VoiceGate) {
+    var line by remember { mutableStateOf("") }
+    var dead by remember { mutableStateOf(true) }
+    LaunchedEffect(voice) {
+        while (true) {
+            val frames = MicLevel.frameCount
+            dead = frames == 0L
+            line = "MIC frames $frames · peak ${MicLevel.lastRms.toInt()} · ${if (gate.open) "OPEN" else "CLOSED"}" +
+                " · play ${"%.3f".format(voice.speech.lastLevel)} ${if (voice.speech.isSpeaking) "SPEAKING" else "-"}"
+            delay(250)
+        }
+    }
+    Text(
+        line,
+        color = if (dead) Color.Red else Color.Yellow,
+        fontSize = 10.sp,
+        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 6.dp),
+    )
+}
+
+/**
+ * 통화 기록 한 줄. [id] 로 지운다 — 자막 타자기가 정본과 맞출 때 개수·위치로 추측하면
+ * 그 사이 끼어든 줄(행동 카드 등)을 잘못 지운다.
+ */
+private data class CallLine(val fromMe: Boolean, val text: String, val id: Long = CallLineIds.next())
+
+private object CallLineIds {
+    private val counter = java.util.concurrent.atomic.AtomicLong()
+    fun next(): Long = counter.incrementAndGet()
+}
 
 /**
  * 자막 말풍선 하나. iOS `subtitleBubble` 이식.
@@ -10061,6 +10170,33 @@ private fun DokiImage(
             modifier = modifier,
         )
     }
+}
+
+/**
+ * 통화 단계 그림. 넘겨받은 게 있으면 그대로, 없으면 서버 단계 카탈로그에서 찾는다.
+ * 못 찾으면 null — 부르는 쪽은 검은 화면으로 둔다(프로필 사진으로 떨어지지 않는다).
+ */
+@Composable
+private fun rememberStagePhoto(
+    repository: DokiRepository,
+    characterId: String,
+    stageIndex: Int?,
+    given: String?,
+): androidx.compose.runtime.State<String?> {
+    val photo = remember(characterId, stageIndex, given) { mutableStateOf(given) }
+    LaunchedEffect(characterId, stageIndex, given) {
+        if (given.isNullOrBlank() && stageIndex != null) {
+            photo.value = repository.fetchStageArtwork(characterId)[stageIndex]?.photoUrl
+        }
+    }
+    return photo
+}
+
+/** 단계 그림. 없으면 아무것도 그리지 않는다 — [DokiImage] 의 회색 칸이 아니라 뒤의 검정이 보이게. */
+@Composable
+private fun StagePoster(url: String?, modifier: Modifier) {
+    if (!url.isNullOrBlank()) DokiImage(url, null, ContentScale.Crop, modifier)
+    else Box(modifier.background(Color.Black))
 }
 
 @Composable

@@ -18,17 +18,22 @@ import java.util.concurrent.atomic.AtomicLong
  * ## iOS 와 다른 점
  *
  * iOS 는 WebRTC 가 녹음을 켜기 전에도 들으려고 캡처 엔진을 따로 돌린다(`beginMonitoring`).
- * 안드로이드 WebRTC 는 송신 트랙이 협상되면 트랙이 꺼져(음소거) 있어도 녹음을 돌리고 그
- * 원본을 콜백으로 준다. 그래서 따로 녹음기를 세우지 않는다 — 두 개를 세우면 마이크를 두고
- * 서로 다툰다.
+ * 안드로이드는 WebRTC 녹음 원본을 콜백으로 받는다. 따로 녹음기를 세우면 마이크를 두고 서로
+ * 다툰다. 대신 **송신 트랙을 통화 내내 켜 둬야 한다** — 트랙이 전부 꺼지면 WebRTC 가 녹음을
+ * 멈추고 이 콜백도 끊긴다(예전에 트랙을 꺼 둔 채 시작해서 판정기가 영영 열리지 않았다).
  */
 object MicLevel {
     private val peak = AtomicLong(0)
     private val frames = AtomicLong(0)
 
+    /** 마지막으로 잰 크기(int16 RMS). 진단 표시용 — 판정은 [drainPeak] 로 한다. */
+    @Volatile var lastRms: Double = 0.0
+        private set
+
     /** 녹음 스레드에서 부른다. 정수 비교와 저장뿐이다. */
     fun note(rms: Double) {
         frames.incrementAndGet()
+        lastRms = rms
         val v = rms.coerceAtLeast(0.0).toLong()
         // 경합해도 손해가 없다 — 둘 다 크면 둘 중 하나가 남고, 다음 창에서 또 잰다.
         if (v > peak.get()) peak.set(v)

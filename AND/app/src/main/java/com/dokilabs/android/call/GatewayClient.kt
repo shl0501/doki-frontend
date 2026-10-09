@@ -97,20 +97,6 @@ class GatewayClient(
         Unit
     }
 
-    /** 지금 이 세션이 말하고 있는가. 립싱크 클립을 언제 멈출지 판단하는 데 쓴다. */
-    suspend fun isBusy(sessionId: String): Boolean = withContext(Dispatchers.IO) {
-        val body = get("/api/sessions") ?: return@withContext false
-        val sessions = JSONObject(body).optJSONArray("sessions") ?: return@withContext false
-        for (i in 0 until sessions.length()) {
-            val row = sessions.optJSONObject(i) ?: continue
-            if (row.optString("session_id") == sessionId) {
-                return@withContext row.optBoolean("busy", false) ||
-                    row.optDouble("remaining", 0.0) > 0.0
-            }
-        }
-        false
-    }
-
     private fun get(path: String): String? = runCatching {
         client.newCall(Request.Builder().url("$baseUrl$path").get().build()).execute().use { res ->
             if (!res.isSuccessful) null else res.body?.string()

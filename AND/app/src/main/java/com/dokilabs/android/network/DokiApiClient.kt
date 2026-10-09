@@ -24,11 +24,14 @@ class DokiApiClient(
         query: Map<String, String?> = emptyMap(),
         timeoutSeconds: Long? = null,
         headers: Map<String, String> = emptyMap(),
-    ): String = execute("GET", path, query = query, timeoutSeconds = timeoutSeconds, headers = headers)
+        timeoutMillis: Long? = null,
+    ): String = execute("GET", path, query = query, timeoutSeconds = timeoutSeconds, headers = headers, timeoutMillis = timeoutMillis)
 
     /**
      * @param timeoutSeconds 이 요청만 다른 제한을 줄 때. 대화 한 턴이 7~12초라 기본 20초로는
      *   정상 응답이 잘린다(웹도 같은 이유로 60초를 쓴다).
+     * @param timeoutMillis 초 단위로는 못 자르는 짧은 제한. 전체 예산에서 남은 시간만큼만
+     *   기다려야 하는 요청(추천 답변 3초)에 쓴다. 둘 다 주면 이쪽이 이긴다.
      */
     fun post(
         path: String,
@@ -36,7 +39,8 @@ class DokiApiClient(
         timeoutSeconds: Long? = null,
         headers: Map<String, String> = emptyMap(),
         accessToken: String? = tokenProvider(),
-    ): String = execute("POST", path, body, timeoutSeconds = timeoutSeconds, headers = headers, accessToken = accessToken)
+        timeoutMillis: Long? = null,
+    ): String = execute("POST", path, body, timeoutSeconds = timeoutSeconds, headers = headers, accessToken = accessToken, timeoutMillis = timeoutMillis)
 
     fun put(path: String, body: String): String = execute("PUT", path, body)
 
@@ -134,6 +138,7 @@ class DokiApiClient(
         timeoutSeconds: Long? = null,
         headers: Map<String, String> = emptyMap(),
         accessToken: String? = tokenProvider(),
+        timeoutMillis: Long? = null,
     ): String {
         val normalizedBase = baseUrl.trimEnd('/')
         val normalizedPath = if (path.startsWith("/")) path else "/$path"
@@ -162,8 +167,10 @@ class DokiApiClient(
             else -> error("Unsupported method $method")
         }
 
-        val caller = timeoutSeconds
-            ?.let { client.newBuilder().callTimeout(Duration.ofSeconds(it)).build() }
+        val timeout = timeoutMillis?.let { Duration.ofMillis(it.coerceAtLeast(1)) }
+            ?: timeoutSeconds?.let { Duration.ofSeconds(it) }
+        val caller = timeout
+            ?.let { client.newBuilder().callTimeout(it).build() }
             ?: client
         caller.newCall(request).execute().use { response ->
             val responseBody = response.body?.string().orEmpty()

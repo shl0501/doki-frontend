@@ -3,8 +3,10 @@ package com.dokilabs.android.call
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.MediaRecorder
 import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -15,6 +17,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
+import org.webrtc.AudioTrackSink
 import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.DefaultVideoEncoderFactory
@@ -69,7 +72,10 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
     private var remoteAudio: AudioTrack? = null
     private val closedByUser = AtomicBoolean(false)
 
-    /** 올려 보내는 마이크. 말할 구간에만 켠다. */
+    /**
+     * 올려 보내는 마이크. **통화 내내 켜 둔다.** 받아쓰기 구간은 트랙이 아니라 ctrl 의
+     * asr_start/asr_stop 으로 여닫는다 — 게이트웨이는 듣지 않는 동안 올라온 프레임을 버린다.
+     */
     private var micTrack: AudioTrack? = null
     private var asrLanguage: String? = null
     private var micSource: AudioSource? = null
@@ -92,6 +98,23 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
         private set
 
     private var onState: ((State) -> Unit)? = null
+
+    /** 캐릭터 목소리가 실제로 나오는가. 원격 트랙 싱크가 잰다(iOS·웹 `SpeechActivity`). */
+    val speech = SpeechActivity()
+
+    /** 끼어들며 받는 소리를 껐다. 켜 있는 동안 싱크가 잰 크기는 버린다. */
+    @Volatile private var remoteMuted = false
+
+    /** 내려오는 소리의 크기를 재는 싱크. WebRTC 오디오 스레드에서 10ms 마다 불린다. */
+    private val playbackSink = AudioTrackSink { data, bitsPerSample, _, channels, frames, _ ->
+        if (remoteMuted || bitsPerSample != 16) return@AudioTrackSink
+        speech.noteLevel(pcm16RmsNormalized(data, channels, frames))
+    }
+
+    /** 통화 모드로 바꿨는가. 바꾼 것만 되돌린다. */
+    private var audioModeTaken = false
+    private var scoStarted = false
+    private var deviceCallback: AudioDeviceCallback? = null
 
     fun observe(listener: (State) -> Unit) {
         onState = listener
@@ -127,6 +150,10 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
             return false
         }
 
+        // 통화 모드는 **팩토리·회선을 만들기 전에** 건다. 녹음기(AudioRecord)가 열릴 때의 모드로
+        // 에코 제거 경로가 정해지는 기기가 많아서, 다 열린 뒤에 바꾸면 에코 제거가 안 걸린다.
+        val withMicrophone = micGranted()
+        enterCallAudioMode(communication = withMicrophone)
         ensureFactory()
         val iceServers = config.iceServers.map { server ->
             PeerConnection.IceServer.builder(server.urls)
@@ -153,15 +180,19 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
         /*
          * **마이크를 실어 보낸다.** 예전에는 받기만 했다(`RECV_ONLY`) — 사용자 발화가 텍스트뿐이라
          * 보낼 것이 없었다. 이제 게이트웨이가 이 트랙을 받아쓰기로 흘리므로 양방향으로 연다.
-         * 트랙은 꺼 둔 채 시작한다 — 말할 구간에만 켠다([setDictating]).
+         *
+         * 트랙은 **켠 채로 둔다.** 예전에는 꺼 두고 판정기가 문을 열 때만 켰는데, WebRTC 는 송신
+         * 트랙이 전부 꺼져 있으면 녹음 자체를 멈춘다(AudioState::ShouldRecord). 그러면 판정기가
+         * 듣는 크기(SamplesReadyCallback)도 끊겨 문이 영영 안 열렸다 — 마이크가 통째로 죽은 원인이다.
+         * 듣지 않는 동안 올라간 소리는 게이트웨이가 버린다(asr_listening=false).
          *
          * 권한이 없으면 예전처럼 받기만 한다. 녹음 장치를 못 여는 트랙을 달면 WebRTC 가 녹음
          * 시작에 실패하며 오류만 쌓는다.
          */
-        val source = if (micGranted()) factory?.createAudioSource(micConstraints()) else null
+        val source = if (withMicrophone) factory?.createAudioSource(micConstraints()) else null
         if (source != null) {
             val track = factory!!.createAudioTrack("mic0", source)
-            track.setEnabled(false)
+            track.setEnabled(true)
             micSource = source
             micTrack = track
             connection.addTransceiver(
@@ -199,41 +230,97 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
         sessionId = answer.sessionId
         setRemote(connection, SessionDescription(SessionDescription.Type.ANSWER, answer.sdp))
 
-        routeToSpeaker(communication = hasMicrophone)
+        routeCallAudio()
+        watchAudioDevices()
         return true
     }
 
+    private val audioManager: AudioManager
+        get() = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
     /**
-     * 스피커로 내보낸다. 통화 모드로 두고 스피커를 안 고르면 이어피스로 나가서 안 들린다는
-     * 신고가 된다.
-     *
      * 마이크를 쓸 때는 **통화 모드(MODE_IN_COMMUNICATION)** 로 둔다. iOS 가 `.voiceChat` 으로
      * 에코 제거를 켜는 것과 같은 자리다 — 많은 기기가 이 모드에서만 하드웨어 에코 제거를
      * 건다. 없으면 스피커로 나간 캐릭터 목소리를 마이크가 도로 주워, 캐릭터가 방금 한 말을
      * 자기가 받아 적는다. 마이크가 없으면 예전처럼 일반 모드로 둔다.
      */
-    private fun routeToSpeaker(communication: Boolean) {
+    private fun enterCallAudioMode(communication: Boolean) {
+        if (!communication) return
         runCatching {
-            val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            audio.mode = if (communication) AudioManager.MODE_IN_COMMUNICATION else AudioManager.MODE_NORMAL
-            if (communication && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                audio.availableCommunicationDevices
-                    .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-                    ?.let { audio.setCommunicationDevice(it) }
-            } else {
-                @Suppress("DEPRECATION")
-                audio.isSpeakerphoneOn = true
+            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+            audioModeTaken = true
+        }
+    }
+
+    /**
+     * 소리를 낼 곳을 고른다([preferredCallDeviceType]). 헤드셋이 있으면 그쪽, 없으면 스피커다.
+     * 통화 모드에서 아무것도 안 고르면 이어피스로 나가 안 들린다는 신고가 된다.
+     */
+    private fun routeCallAudio() {
+        runCatching {
+            val audio = audioManager
+            if (audioModeTaken && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val devices = audio.availableCommunicationDevices
+                val type = preferredCallDeviceType(devices.map { it.type })
+                devices.firstOrNull { it.type == type }?.let { audio.setCommunicationDevice(it) }
+                return@runCatching
+            }
+            val outputs = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type }
+            @Suppress("DEPRECATION")
+            when (preferredCallDeviceType(outputs)) {
+                AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_USB_HEADSET -> {
+                    stopSco(audio)
+                    audio.isSpeakerphoneOn = false
+                }
+                // 블루투스 SCO 는 통화 모드에서만 의미가 있다(받기 전용 회선은 미디어 경로로 나간다).
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> if (audioModeTaken) {
+                    audio.isSpeakerphoneOn = false
+                    if (!scoStarted) { audio.startBluetoothSco(); scoStarted = true }
+                    audio.isBluetoothScoOn = true
+                } else audio.isSpeakerphoneOn = false
+                else -> {
+                    stopSco(audio)
+                    audio.isSpeakerphoneOn = true
+                }
             }
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun stopSco(audio: AudioManager) {
+        if (!scoStarted) return
+        audio.isBluetoothScoOn = false
+        audio.stopBluetoothSco()
+        scoStarted = false
+    }
+
+    /** 통화 도중 이어폰을 꽂거나 빼면 다시 고른다. */
+    private fun watchAudioDevices() {
+        if (deviceCallback != null) return
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+                if (!closedByUser.get()) routeCallAudio()
+            }
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                if (!closedByUser.get()) routeCallAudio()
+            }
+        }
+        deviceCallback = callback
+        runCatching { audioManager.registerAudioDeviceCallback(callback, android.os.Handler(android.os.Looper.getMainLooper())) }
+    }
+
     /** 통화를 나가면 오디오 모드를 되돌린다. 통화 모드가 남으면 다른 앱 소리까지 통화 음량을 탄다. */
     private fun restoreAudioMode() {
-        if (!hasMicrophone) return
         runCatching {
-            val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val audio = audioManager
+            deviceCallback?.let { audio.unregisterAudioDeviceCallback(it) }
+            deviceCallback = null
+            stopSco(audio)
+            if (!audioModeTaken) return@runCatching
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audio.clearCommunicationDevice()
             audio.mode = AudioManager.MODE_NORMAL
+            audioModeTaken = false
         }
     }
 
@@ -247,9 +334,24 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
         asrLanguage = language
     }
 
+    /**
+     * 받아쓰기 구간을 여닫는다. **트랙은 건드리지 않는다** — 끄면 WebRTC 가 녹음을 멈춰
+     * 판정기가 듣는 크기까지 끊긴다(위 connect 주석). 게이트웨이가 asr_start~asr_stop 사이의
+     * 프레임만 받아쓰고 나머지는 버린다.
+     */
     fun setDictating(on: Boolean) {
-        micTrack?.setEnabled(on)
         sendCtrl(asrCtrlPayload(on, asrLanguage))
+    }
+
+    /**
+     * 받는 소리를 끈다/켠다(iOS·웹 `setMuted`). 끼어들 때 끄고, 새 턴이 접수되면 켠다.
+     * 게이트웨이 flush 가 대기열을 버려도 이미 내려온 꼬리는 남는다 — 그걸 여기서 막는다.
+     * 끄는 순간 '말하는 중'도 바로 내린다.
+     */
+    fun setRemoteMuted(muted: Boolean) {
+        remoteMuted = muted
+        runCatching { remoteAudio?.setEnabled(!muted) }
+        if (muted) speech.silence()
     }
 
     private fun sendCtrl(payload: String) {
@@ -306,14 +408,13 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
         scope.launch { gateway.flush(id) }
     }
 
-    /** 지금 말하고 있는지. 립싱크 클립을 언제 멈출지 판단한다. */
-    suspend fun isBusy(): Boolean = sessionId?.let { gateway.isBusy(it) } ?: false
-
     fun close() {
         if (!closedByUser.compareAndSet(false, true)) return
         val id = sessionId
         sessionId = null
+        runCatching { remoteAudio?.removeSink(playbackSink) }
         remoteAudio = null
+        speech.silence()
         runCatching { micTrack?.setEnabled(false) }
         runCatching { ctrlChannel?.unregisterObserver() }
         runCatching { ctrlChannel?.close() }
@@ -343,10 +444,16 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
          * 도로 주워 받아 적는다(iOS `.voiceChat` 과 같은 이유). 기기가 지원하지 않으면 WebRTC 가
          * 알아서 건너뛰고 소프트웨어 쪽(micConstraints)만 남는다.
          *
-         * 녹음 원본의 크기는 여기서 잰다. 트랙이 꺼져(음소거) 있어도 WebRTC 는 녹음을 계속
-         * 돌리고 이 콜백을 부르므로, 받아쓰기 구간을 여는 판단(VoiceGate)이 늘 소리를 듣는다.
+         * 녹음 원본의 크기는 여기서 잰다. 이 콜백은 **녹음이 돌 때만** 불린다 — 송신 트랙이
+         * 전부 꺼지면 WebRTC 가 녹음을 멈추므로, 마이크 트랙은 통화 내내 켜 둔다(connect 주석).
+         *
+         * 녹음 원본은 통화용(VOICE_COMMUNICATION), 모노로 못박는다. 기본값에 맡기면 기기에 따라
+         * 에코 제거가 빠진 경로가 잡힌다.
          */
         val audioModule = JavaAudioDeviceModule.builder(context)
+            .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+            .setUseStereoInput(false)
+            .setUseStereoOutput(false)
             .setUseHardwareAcousticEchoCanceler(true)
             .setUseHardwareNoiseSuppressor(true)
             .setSamplesReadyCallback { samples ->
@@ -442,8 +549,10 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
 
         override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {
             // 내려온 오디오 트랙. WebRTC 가 알아서 재생하므로 켜 두기만 하면 된다.
+            // 재생 크기는 싱크로 잰다 — '말하는 중' 판단과 판정기 문턱이 이걸 본다.
             (receiver?.track() as? AudioTrack)?.let {
-                it.setEnabled(true)
+                it.setEnabled(!remoteMuted)
+                it.addSink(playbackSink)
                 remoteAudio = it
             }
         }
