@@ -3293,7 +3293,8 @@ private fun ChatRoomScreen(
 
     fun beginReplySuggestions(turnId: String?) {
         hideReplySuggestions()
-        if (turnId.isNullOrBlank()) return
+        // 여자친구가 된 뒤에는 추천 답변을 띄우지 않는다(서버도 disabled 로 비워 준다).
+        if (turnId.isNullOrBlank() || isGirlfriend(character)) return
         val generation = replySuggestionGeneration
         scope.launch {
             val items = repository.loadReplySuggestions(character.id, turnId)
@@ -7769,7 +7770,9 @@ private fun VideoCallScreen(
 
     fun beginReplySuggestions(turnId: String?) {
         hideReplySuggestions()
-        if (turnId.isNullOrBlank()) return
+        // 여자친구가 된 뒤에는 추천 답변을 띄우지 않는다. 서버도 disabled 로 비워 주지만,
+        // 여기서 막지 않으면 빈 결과 뒤에 "다시 추천받기" 버튼이 남는다.
+        if (turnId.isNullOrBlank() || isGirlfriend(character)) return
         repliesLoading = true
         replyTurnId = turnId
         val generation = replySuggestionGeneration
