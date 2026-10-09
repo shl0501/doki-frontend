@@ -279,6 +279,26 @@ struct VideoCallView: View {
     /// 입력창 포커스. 대화 로그를 누르면 여기로 옮겨 키보드를 올린다.
     @FocusState private var inputFocused: Bool
 
+    // MARK: 카메라 관찰 (폰 안에서만)
+    /// 전면 카메라로 표정·손짓을 폰 안에서 읽는다. 기본은 꺼짐 — 사용자가 직접 켠다.
+    @StateObject private var camera = CallCameraObserver()
+    /// 첫 안내("폰 안에서만 읽어요")를 한 번 보고 켰는가.
+    @AppStorage("callCamera.onDeviceNoticeAccepted") private var cameraNoticeAccepted = false
+    @State private var showCameraNotice = false
+    @State private var showCameraDenied = false
+    @State private var showCameraUnavailable = false
+    /// 셀프 뷰가 붙은 모서리와 크기. 끌어서 옮기면 가까운 모서리에 붙는다.
+    @State private var selfViewCorner: SelfViewCorner = .topTrailing
+    @State private var selfViewLarge = false
+    @State private var selfViewDrag: CGSize = .zero
+    /// 셀프 뷰가 피해야 할 위·아래 영역(헤더, 자막·입력창 묶음)의 높이.
+    @State private var headerChromeHeight: CGFloat = 0
+    @State private var bottomChromeHeight: CGFloat = 0
+
+    enum SelfViewCorner {
+        case topLeading, topTrailing, bottomLeading, bottomTrailing
+    }
+
     /// 실서비스 API를 정산하지 않고 고백부터 해금까지 한 호흡으로 녹화하는 DEBUG 전용 경로.
     private var isConfessionSuccessDemo: Bool {
         #if DEBUG
@@ -289,7 +309,7 @@ struct VideoCallView: View {
     }
 
     var body: some View {
-        ZStack {
+        withCameraLifecycle(ZStack {
             videoBackground
                 .ignoresSafeArea()
 
@@ -334,9 +354,11 @@ struct VideoCallView: View {
                     .padding(.horizontal, 10)
                     .padding(.top, 4)
                     .padding(.bottom, 8)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { headerChromeHeight = $0 }
 
                 Spacer()
 
+                VStack(spacing: 0) {
                 if showChatLog {
                     chatLogSection
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -359,6 +381,7 @@ struct VideoCallView: View {
                 HStack(spacing: 8) {
                     stageHint
                     microphoneStatus
+                    cameraToggle
                     Spacer(minLength: 8)
                 }
                 .padding(.horizontal, 16)
@@ -369,12 +392,21 @@ struct VideoCallView: View {
                 inputBar
                     .padding(.horizontal, 16)
                     .padding(.bottom, 0)
+                }
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { bottomChromeHeight = $0 }
+            }
+
+            // 내 카메라 화면. 헤더와 아래 묶음(자막·입력창) 사이에서만 움직인다.
+            if showsSelfView {
+                selfViewLayer
+                    .transition(.opacity)
+                    .zIndex(5)
             }
 
             // 응답을 기다리는 동안 스피너를 띄우지 않는다. 대기 영상이 이미 돌고 있어서
             // 화면이 멈춘 것처럼 보이지 않는데, 그 위에 스피너를 덮으면 오히려 통화가
             // 끊긴 것처럼 읽힌다. 입력 잠금(inputBar 의 disabled)만으로 충분하다.
-        }
+        })
         .background(.black)
         .animation(.easeInOut(duration: 0.2), value: showChatLog)
         .animation(.easeOut(duration: 0.18), value: inputFocused)
@@ -435,6 +467,8 @@ struct VideoCallView: View {
             // 길이라 받아쓸 이유도 없으므로 구간을 닫는다.
             if isDictating { voice.setDictating(false) }
             dictated = ""
+            // 통화 화면을 떠나면 카메라도 끈다.
+            camera.stop()
         }
         .task {
             // 포스터(이 단계 사진)와 클립 세트를 **동시에** 받는다. 예전에는 포스터를
@@ -1023,6 +1057,238 @@ struct VideoCallView: View {
     }
 
     private static let romancePink = AppTheme.romancePink
+
+    // MARK: - 카메라 관찰
+
+    /// 카메라 관찰의 수명·안내·권한. `body` 의 수식어 사슬이 길어 타입 검사가 끝나지 않아서 따로 둔다.
+    private func withCameraLifecycle<Content: View>(_ content: Content) -> some View {
+        content
+        // 통화가 끝나 결과·마무리·게스트 벽이 뜨면 카메라를 끈다.
+        .onChange(of: result) { _, latest in
+            if latest != nil { camera.stop() }
+        }
+        .onChange(of: wrappingUp) { _, active in
+            if active { camera.stop() }
+        }
+        .onChange(of: guestBlock?.id) { _, block in
+            if block != nil { camera.stop() }
+        }
+        // 말하는 동안에는 입이 계속 움직인다. 엔진이 입 모양을 사실로 내지 않게 알린다.
+        .onChange(of: gate.open) { _, open in
+            camera.setUserSpeaking(open)
+        }
+        .onChange(of: camera.state) { _, state in
+            switch state {
+            case .denied: showCameraDenied = true
+            case .unavailable: showCameraUnavailable = true
+            default: break
+            }
+        }
+        .sheet(isPresented: $showCameraNotice) {
+            cameraNoticeSheet
+                .presentationDetents([.height(300)])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(.ultraThinMaterial)
+                .preferredColorScheme(.dark)
+        }
+        .alert("카메라 접근이 꺼져 있어요", isPresented: $showCameraDenied) {
+            Button("설정으로 이동") {
+                camera.acknowledgeDenied()
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            Button("취소", role: .cancel) { camera.acknowledgeDenied() }
+        } message: {
+            Text("설정에서 카메라 접근을 허용하면 표정과 손짓을 폰 안에서 읽을 수 있어요.")
+        }
+        .alert("카메라를 열 수 없어요", isPresented: $showCameraUnavailable) {
+            Button("확인", role: .cancel) {}
+        }
+    }
+
+    /// 마이크 상태 옆의 카메라 켜기/끄기. 통화 회선이 선 뒤에만 보인다.
+    @ViewBuilder
+    private var cameraToggle: some View {
+        if callID != nil, result == nil, !wrappingUp, guestBlock == nil {
+            Button(action: toggleCamera) {
+                HStack(spacing: 6) {
+                    Image(systemName: camera.isOn ? "camera.fill" : "camera")
+                        .font(.system(size: 11, weight: .bold))
+                    Text(camera.isOn ? "카메라 끄기" : "카메라 켜기")
+                        .font(.app(12, weight: .semibold))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(camera.isOn ? AppTheme.romancePink : Color.white.opacity(0.85))
+                .padding(.horizontal, 11)
+                .frame(height: 30)
+                .background(.black.opacity(0.5), in: Capsule())
+                .overlay {
+                    Capsule().stroke(
+                        camera.isOn ? AppTheme.romancePink.opacity(0.45) : .white.opacity(0.14),
+                        lineWidth: 1
+                    )
+                }
+            }
+            .buttonStyle(SpringPressButtonStyle(pressedScale: 0.96))
+            .animation(.easeOut(duration: 0.16), value: camera.isOn)
+        }
+    }
+
+    private func toggleCamera() {
+        if camera.isOn {
+            camera.stop()
+            return
+        }
+        // 처음 한 번은 무엇을 하는지 먼저 알린다. 켜기를 누른 뒤에 권한을 묻는다.
+        guard cameraNoticeAccepted else {
+            showCameraNotice = true
+            return
+        }
+        startCamera()
+    }
+
+    private func startCamera() {
+        camera.setUserSpeaking(gate.open)
+        Task { await camera.start() }
+    }
+
+    /// 처음 켤 때 한 번만 보이는 안내.
+    private var cameraNoticeSheet: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(AppTheme.romancePink)
+                .frame(width: 52, height: 52)
+                .background(.white.opacity(0.1), in: Circle())
+            Text("표정과 손짓을 폰 안에서만 읽어요. 화면은 저장하거나 어디에도 보내지 않아요.")
+                .font(.app(15, weight: .semibold))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button {
+                    showCameraNotice = false
+                } label: {
+                    Text("취소")
+                        .font(.app(15, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                }
+                Button {
+                    cameraNoticeAccepted = true
+                    showCameraNotice = false
+                    startCamera()
+                } label: {
+                    Text("켜기")
+                        .font(.app(15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(AppTheme.romancePink, in: RoundedRectangle(cornerRadius: 14))
+                }
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 28)
+        .padding(.bottom, 16)
+    }
+
+    private var showsSelfView: Bool {
+        camera.isOn && result == nil && !wrappingUp && guestBlock == nil
+    }
+
+    private var selfViewSize: CGSize {
+        let width: CGFloat = selfViewLarge ? 160 : 96
+        return CGSize(width: width, height: width * 4 / 3)
+    }
+
+    /// 내 카메라 화면(셀프 뷰). 거울처럼 뒤집어 보여 준다.
+    /// 누르면 크게/작게, 길게 누르면 카메라 끄기, 끌면 가까운 모서리에 붙는다.
+    private var selfViewLayer: some View {
+        GeometryReader { geometry in
+            let size = selfViewSize
+            let anchor = selfViewCenter(corner: selfViewCorner, in: geometry.size, size: size)
+            selfView(size: size)
+                .position(x: anchor.x + selfViewDrag.width, y: anchor.y + selfViewDrag.height)
+                .gesture(
+                    DragGesture(minimumDistance: 6)
+                        .onChanged { selfViewDrag = $0.translation }
+                        .onEnded { value in
+                            let end = CGPoint(
+                                x: anchor.x + value.predictedEndTranslation.width,
+                                y: anchor.y + value.predictedEndTranslation.height
+                            )
+                            let corner = nearestSelfViewCorner(to: end, in: geometry.size, size: size)
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                                selfViewCorner = corner
+                                selfViewDrag = .zero
+                            }
+                        }
+                )
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: selfViewLarge)
+    }
+
+    private func selfView(size: CGSize) -> some View {
+        ZStack {
+            Color.black
+            CallCameraPreview(session: camera.captureSession)
+            if camera.multiplePeople {
+                Color.black.opacity(0.45)
+                Text("여러 명이 보여요")
+                    .font(.app(11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(6)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.white.opacity(0.35), lineWidth: 1)
+        }
+        // 폰 안에서만 쓴다는 표시.
+        .overlay(alignment: .bottomLeading) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 18, height: 18)
+                .background(.black.opacity(0.55), in: Circle())
+                .padding(5)
+        }
+        .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .onTapGesture { selfViewLarge.toggle() }
+        .onLongPressGesture(minimumDuration: 0.6) { camera.stop() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("내 카메라 화면, 폰 안에서만 읽어요"))
+        .accessibilityHint(Text("누르면 크기가 바뀌고, 길게 누르면 카메라가 꺼져요"))
+        .accessibilityAddTraits(.isButton)
+    }
+
+    /// 모서리별 셀프 뷰 가운데. 위는 헤더 아래, 아래는 자막·입력창 묶음 위.
+    private func selfViewCenter(corner: SelfViewCorner, in container: CGSize, size: CGSize) -> CGPoint {
+        let margin: CGFloat = 12
+        let top = headerChromeHeight + margin + size.height / 2
+        // 아래 묶음 위에 자리가 없으면 위 모서리에 붙인다.
+        let bottom = max(top, container.height - bottomChromeHeight - margin - size.height / 2)
+        let leading = margin + size.width / 2
+        let trailing = container.width - margin - size.width / 2
+        switch corner {
+        case .topLeading: return CGPoint(x: leading, y: top)
+        case .topTrailing: return CGPoint(x: trailing, y: top)
+        case .bottomLeading: return CGPoint(x: leading, y: bottom)
+        case .bottomTrailing: return CGPoint(x: trailing, y: bottom)
+        }
+    }
+
+    private func nearestSelfViewCorner(to point: CGPoint, in container: CGSize, size: CGSize) -> SelfViewCorner {
+        let corners: [SelfViewCorner] = [.topLeading, .topTrailing, .bottomLeading, .bottomTrailing]
+        return corners.min { a, b in
+            let pa = selfViewCenter(corner: a, in: container, size: size)
+            let pb = selfViewCenter(corner: b, in: container, size: size)
+            return hypot(pa.x - point.x, pa.y - point.y) < hypot(pb.x - point.x, pb.y - point.y)
+        } ?? .topTrailing
+    }
 
     /// 현재 대화 턴의 사용자 발화와 이어지는 캐릭터 문장들. 지난 턴은 넣지 않는다.
     private var currentTurnSubtitleMessages: [ChatMessage] {
@@ -2973,11 +3239,14 @@ struct VideoCallView: View {
         activePacer = nil
         removeMessages(ids: subtitleTurn.cancel())
         subtitlePresenting = false
+        // 지난 턴 이후 카메라가 폰 안에서 본 것(공개 열쇠만). 카메라가 꺼져 있으면 nil 이라 몸통이 지금과 같다.
+        // 요청 값에 묶여 있어서 스트림 재시도·복구는 같은 관찰을 그대로 다시 보낸다.
         let request = ConversationTurnRequest(
             characterRef: character.id,
             message: message,
             clientMessageID: UUID().uuidString,
-            ttsClientID: voice.isConnected ? voice.clientID : nil
+            ttsClientID: voice.isConnected ? voice.clientID : nil,
+            observation: camera.observationForTurn()
         )
         let turnID = try await ConversationTurnStream(
             transport: ConversationStreamAPI.live,

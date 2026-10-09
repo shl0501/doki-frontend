@@ -91,19 +91,26 @@ struct ConversationTurnRequest: Equatable, Sendable {
     let message: String?
     let clientMessageID: String?
     let ttsClientID: String?
+    /// 통화 카메라가 폰 안에서 본 관찰(관찰 계약 v1). 카메라가 꺼져 있으면 nil.
+    ///
+    /// 사용자 발화 턴에만 싣는다 — 오프닝 스키마는 추가 필드를 거부한다. 요청 값에 묶여
+    /// 있어서 재시도·복구가 같은 요청을 다시 보낼 때 같은 관찰이 그대로 간다.
+    let observation: ObservationPayload?
 
     init(
         kind: Kind = .message,
         characterRef: String,
         message: String?,
         clientMessageID: String?,
-        ttsClientID: String?
+        ttsClientID: String?,
+        observation: ObservationPayload? = nil
     ) {
         self.kind = kind
         self.characterRef = characterRef
         self.message = message
         self.clientMessageID = clientMessageID
         self.ttsClientID = ttsClientID
+        self.observation = kind == .message ? observation : nil
     }
 
     /// 캐릭터가 먼저 말을 거는 turn 0.
@@ -327,13 +334,21 @@ struct LiveConversationStreamTransport: ConversationStreamTransport {
         if let token = TokenStore.accessToken {
             urlRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
+        urlRequest.httpBody = try JSONSerialization.data(withJSONObject: Self.body(for: request))
+        urlRequest.timeoutInterval = 30
+        return try await open(urlRequest)
+    }
+
+    /// 요청 몸통. 오프닝에는 사용자 턴 필드(`message`·`client_message_id`·`observation`)를 넣지 않는다.
+    static func body(for request: ConversationTurnRequest) -> [String: Any] {
         var body: [String: Any] = [:]
         if let message = request.message { body["message"] = message }
         if let clientMessageID = request.clientMessageID { body["client_message_id"] = clientMessageID }
         if let ttsClientID = request.ttsClientID { body["tts_client_id"] = ttsClientID }
-        urlRequest.httpBody = try JSONSerialization.data(withJSONObject: body)
-        urlRequest.timeoutInterval = 30
-        return try await open(urlRequest)
+        if request.kind == .message, let observation = request.observation?.jsonObject {
+            body["observation"] = observation
+        }
+        return body
     }
 
     func events(characterRef: String, turnID: String, afterEventID: Int64?) async throws -> ConversationStreamConnection {

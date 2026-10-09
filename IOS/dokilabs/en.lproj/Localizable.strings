@@ -443,3 +443,15 @@
 
 "아직 비밀" = "Still a secret";
 "호감도, 아직 비밀" = "Affinity, still a secret";
+
+/* 통화 카메라 관찰(폰 안에서만) */
+"카메라 켜기" = "Turn on camera";
+"카메라 끄기" = "Turn off camera";
+"표정과 손짓을 폰 안에서만 읽어요. 화면은 저장하거나 어디에도 보내지 않아요." = "Your expressions and gestures are read only on this phone. The camera image is never saved or sent anywhere.";
+"켜기" = "Turn on";
+"카메라 접근이 꺼져 있어요" = "Camera access is off";
+"설정에서 카메라 접근을 허용하면 표정과 손짓을 폰 안에서 읽을 수 있어요." = "Allow camera access in Settings to let the phone read your expressions and gestures on-device.";
+"카메라를 열 수 없어요" = "Can't open the camera";
+"여러 명이 보여요" = "More than one person in view";
+"내 카메라 화면, 폰 안에서만 읽어요" = "My camera view, read only on this phone";
+"누르면 크기가 바뀌고, 길게 누르면 카메라가 꺼져요" = "Tap to resize, long-press to turn off the camera";
