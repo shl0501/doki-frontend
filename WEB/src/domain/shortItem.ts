@@ -1,7 +1,7 @@
 import type { ShortsFeedItem } from '../api/types'
 import { parseDate } from './dates'
 import { pickVariant } from './mediaVariants'
-import { paidOfferOf, type PaidOffer } from './paidContent'
+import { isPaidLocked, paidOfferOf, type PaidOffer } from './paidContent'
 
 /**
  * 숏츠 한 편의 뷰모델. iOS `ShortItem` 대응(목업 전용 필드는 뺐다 — 웹에는 번들 영상이 없다).
@@ -33,6 +33,11 @@ export interface ShortItem {
   audienceRating: string
   /** 아직 안 산 유료 편의 상품. 무료거나 이미 샀으면 null. 잠긴 편의 썸네일은 서버가 흐린 사본을 준다. */
   paidOffer: PaidOffer | null
+  /**
+   * 아직 안 산 유료 편인가(`is_paid && locked`). 상품을 못 받아 `paidOffer` 가 null 이어도 잠금은
+   * 잠금이다 — 원본 주소가 없으니 자물쇠 막을 덮어야 한다.
+   */
+  paidLocked: boolean
 }
 
 export function toShortItem(feed: ShortsFeedItem): ShortItem {
@@ -58,6 +63,7 @@ export function toShortItem(feed: ShortsFeedItem): ShortItem {
     aspectRatio: width > 0 && height > 0 ? width / height : null,
     audienceRating: feed.audience_rating ?? 'ALL',
     paidOffer: paidOfferOf(feed),
+    paidLocked: isPaidLocked(feed),
   }
 }
 

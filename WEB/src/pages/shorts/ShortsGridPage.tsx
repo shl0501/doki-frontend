@@ -202,7 +202,7 @@ export default function ShortsGridPage() {
                   data-short-id={tile.item.id}
                   data-short-key={tile.uid}
                   className="shorts-grid__tile pressable"
-                  aria-label={`${tile.item.characterName} · ${tile.item.caption.trim() || t('숏츠')}${locked ? ` · ${t('본인인증')}` : ''}`}
+                  aria-label={`${tile.item.characterName} · ${tile.item.caption.trim() || t('숏츠')}${locked ? ` · ${t('본인인증')}` : tile.item.paidLocked ? ` · ${t('너에게만')}` : ''}`}
                   style={{ width: metrics.cellWidth, height }}
                   onPointerEnter={() => { if (!locked) warmItem(tile.item) }}
                   onPointerDown={() => { if (!locked) warmItem(tile.item) }}
@@ -216,14 +216,15 @@ export default function ShortsGridPage() {
                   ) : (
                     <VideoThumbnail
                       thumbnailUrl={tile.item.thumbnailUrl}
-                      videoUrl={tile.item.thumbnailUrl ? null : tile.item.videoUrl}
+                      // 잠긴 유료 편은 영상 첫 프레임으로 떨어지지 않는다(서버도 주소를 안 주지만 한 번 더).
+                      videoUrl={tile.item.thumbnailUrl || tile.item.paidLocked ? null : tile.item.videoUrl}
                       hue={tile.item.hue}
                     />
                   )}
+                  {/* 아직 안 산 유료 편 — 모자이크 위 자물쇠·"너에게만"·가격. 누르면 플레이어에서 구매 안내가 뜬다. */}
+                  {!locked && tile.item.paidLocked && <PaidLockOverlay price={tile.item.paidOffer?.price} compact />}
                   {/* 사진인지 영상인지. 격자에서는 둘이 똑같이 정지 화면이라 눌러 보기 전에는 구분이 안 된다. */}
-                  {/* 아직 안 산 유료 편 — 자물쇠와 가격. 누르면 플레이어에서 구매 안내가 뜬다. */}
-                  {!locked && tile.item.paidOffer && <PaidLockOverlay price={tile.item.paidOffer.price} compact />}
-                  {!locked && (
+                  {!locked && !tile.item.paidLocked && (
                     <span className="shorts-grid__badge">
                       <Icon name={tile.item.isPhoto ? 'photo' : 'play_arrow'} size={10} filled bold />
                     </span>
