@@ -12,6 +12,14 @@ final class PushService: NSObject {
     /// `PushTokenAPI.resend()` 가 이걸 집어 다시 올린다.
     private(set) var currentToken: String?
 
+    /// 지금 쓸 수 있는 FCM 토큰. 백그라운드 깨움 직후엔 위임 콜백보다 먼저 필요할 수 있어
+    /// Firebase 가 보관한 값으로 대신한다.
+    var latestToken: String? {
+        if let currentToken { return currentToken }
+        guard FirebaseApp.app() != nil else { return nil }
+        return Messaging.messaging().fcmToken
+    }
+
     /// 앱 시작 시 한 번. GoogleService-Info.plist 가 번들에 있어야 한다 —
     /// 없으면 configure() 가 즉시 죽으므로, 파일이 없는 빌드에서는 조용히 건너뛴다.
     func start() {
@@ -91,7 +99,8 @@ extension PushService: UNUserNotificationCenterDelegate {
                 MorningCallInbox.shared.receiveWhileActive(call, alarmMirrored: MorningCallAlarms.hasAlarm(characterID: call.characterID))
             }
             if opened { return [.list] }
-        } else if notification.request.content.userInfo["type"] as? String == "morning_call" {
+        } else if let type = notification.request.content.userInfo["type"] as? String,
+                  type == "morning_call" || type == "morning_call_sync" {
             return []
         }
         return [.banner, .sound]
@@ -114,5 +123,17 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate {
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
         PushService.shared.setAPNSToken(deviceToken)
+    }
+
+    /// 다른 기기에서 모닝콜 일정을 바꾸면 서버가 조용한 푸시(content-available)를 보낸다.
+    /// 깨어난 김에 서버 목록으로 기기 알람을 다시 맞춘다. iOS 가 깨워 줄지는 보장되지 않는다
+    /// (저전력 모드·앱 강제 종료·시스템 예산) — 못 깨면 다음에 앱을 열 때 맞춘다.
+    func application(
+        _ application: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any]
+    ) async -> UIBackgroundFetchResult {
+        guard userInfo["type"] as? String == "morning_call_sync" else { return .noData }
+        await MorningCallStore.shared.refresh()
+        return .newData
     }
 }

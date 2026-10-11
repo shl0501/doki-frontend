@@ -21,6 +21,14 @@ enum MorningCallAlarms {
         var schedule: MorningCallSchedule
         var timezone: String
         var name: String?
+        /// 서버 예약 버전. 알람을 건 예약을 서버에 알릴 때 쓴다.
+        var revision: Int = 0
+    }
+
+    /// 서버에 알릴 "이 기기 알람으로 울리는 모닝콜" 하나.
+    struct Mirrored: Equatable {
+        var characterID: Int
+        var revision: Int
     }
 
     /// 캐릭터별로 걸어 둔 알람. AlarmKit 은 메타데이터를 돌려주지 않아 직접 기억한다.
@@ -54,14 +62,18 @@ enum MorningCallAlarms {
     }
 
     /// 서버 예약 목록(enabled 만)에 맞춰 알람을 걸고 지운다. 권한이 없으면 아무것도 걸지 않는다.
-    static func sync(_ desired: [String: Desired], now timezone: String = TimeZone.current.identifier) async {
+    ///
+    /// 실제로 알람이 걸린 예약을 돌려준다. 권한이 없으면 nil — 이 기기는 기기 알람을 쓰지 않으므로
+    /// 서버가 지금처럼 소리 푸시를 보내야 한다. 시간대가 달라 건너뛴 예약·예약에 실패한 예약은 빠진다.
+    @discardableResult
+    static func sync(_ desired: [String: Desired], now timezone: String = TimeZone.current.identifier) async -> [Mirrored]? {
         let wanted = desired.filter { $0.value.timezone == timezone && Int($0.key) != nil }
         var records = loadRecords()
         let manager = AlarmManager.shared
         guard manager.authorizationState == .authorized else {
             // 권한을 뺐으면 걸어 둔 알람도 울리지 않는다. 기록만 비워 다음 허용 때 새로 건다.
             if !records.isEmpty { cancelAll() }
-            return
+            return nil
         }
         let existing = Set(((try? manager.alarms) ?? []).map(\.id))
         // 서버 목록에는 이름이 없다. 시각만 바뀌어 다시 걸 때 이전 이름을 이어 쓴다.
@@ -93,6 +105,10 @@ enum MorningCallAlarms {
             }
         }
         saveRecords(records)
+        return records.keys.compactMap { key -> Mirrored? in
+            guard let characterID = Int(key), let revision = wanted[key]?.revision, revision > 0 else { return nil }
+            return Mirrored(characterID: characterID, revision: revision)
+        }.sorted { $0.characterID < $1.characterID }
     }
 
     /// 로그아웃·계정 전환 때. 이 앱이 건 알람을 모두 지운다.

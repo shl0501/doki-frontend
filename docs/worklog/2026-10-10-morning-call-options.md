@@ -39,18 +39,39 @@
   - 잠금 화면에서는 울리고 거절만 한다. '수신' → 잠금 해제 요청 → MainActivity 로 넘겨
     자동 수락(`MorningCallInbox.takeAnswer`). 통화 연결은 MainActivity 만 한다.
 
+### 3차 (같은 PR): 알람·푸시 소리 겹침 해소 + 다른 기기 일정 변경 반영 (2026-10-12)
+
+짝 PR: api-svc `feat/morning-call-device-alarm` (마이그레이션 136, `PUT /api/v1/me/morning-call-alarms`).
+
+- **소리 겹침**: AlarmKit 동기화(`MorningCallAlarms.sync`)가 실제로 알람을 건 예약을
+  `[{character_id, revision}]` 로 돌려주고, `PushTokenAPI.reportAlarms` 가 서버에 알린다.
+  권한이 없으면 `null` 을 보내 소리 푸시를 그대로 받는다. 서버는 알린 기기·예약·버전의 회차 푸시만
+  `sound` 없이 `interruption-level: passive` 로 보낸다 — 알림 센터에는 남아 알람의 '받기'가 찾는다.
+  - 보고는 토큰 등록과 같은 순서 줄에 선다. 토큰 주인이 바뀌면 서버가 표시를 비우므로 등록이
+    성공할 때마다 다시 보낸다. 토큰이 아직 없으면 등록 뒤에 보낸다(서버 404 는 무시).
+  - 예약 버전(`revision`)을 `MorningCallAPI.Schedule` 에 추가했다(서버는 원래 내려주고 있었다).
+- **다른 기기 일정 변경**: 서버가 표시 있는 기기에 `content-available` 푸시(data
+  `type: morning_call_sync`)를 보낸다. `PushAppDelegate` 가 받아 `MorningCallStore.refresh()` →
+  알람 재설정 → 재보고. `Info.plist` 에 `UIBackgroundModes: remote-notification` 추가
+  (엔타이틀먼트·프로비저닝 변경 없음). **iOS 가 깨워 줄지는 보장되지 않는다**(저전력 모드,
+  앱 강제 종료, 시스템 예산) — 최선 노력이다. 안전망으로 앱이 앞으로 올 때마다(`scenePhase == .active`)
+  목록을 다시 맞춘다(전에는 콜드 런치·로그인 때만).
+- 서버가 옛 버전이라고 보면(이 기기가 아직 새 일정을 모르면) 그 회차는 소리 푸시로 간다.
+  어긋날 때 늘 울리는 쪽이다.
+
 ## 지금 진행 중인 것
 
-없음. PR 리뷰 대기.
+없음. PR 리뷰 대기. 3차는 api-svc PR 과 함께 실기기 확인이 필요하다.
 
 ## 다음 세션이 알아야 할 것
 
-- **iOS 이중 울림**: 앱이 꺼져 있을 때는 AlarmKit 알람과 서버 푸시(소리 `default`)가 같은
-  시각에 함께 온다. 푸시 소리는 한 번이라 알람에 묻히지만 완전히 없애려면
-  Notification Service Extension(새 타깃 + App Group) + api-svc 에서 `mutable-content: 1` 이 필요하다.
-  이번엔 하지 않았다(api-svc 변경 없음).
-- **iOS 알람이 서버보다 늦게 바뀌는 경우**: 다른 기기에서 해지·변경하면 이 기기 알람은 앱을
-  다시 열 때까지 예전대로 울린다(받기를 눌러도 푸시가 없어 수신 화면이 안 뜬다).
+- **iOS 이중 울림**: 3차에서 서버가 소리 없이 보내도록 해결(위). api-svc PR 이 배포되기 전에는
+  보고 API 가 404 라 예전처럼 겹친다(위험 없음).
+- **iOS 알람이 서버보다 늦게 바뀌는 경우**: 3차에서 조용한 동기화 푸시 + 앞으로 올 때 재동기화를
+  넣었다. 그래도 iOS 가 앱을 못 깨우고 사용자가 앱을 안 열면 옛 알람이 그대로 울린다
+  (받기를 눌러도 푸시가 없어 수신 화면이 안 뜬다). 새 시각의 회차는 서버가 소리 푸시로 보낸다.
+- **여행(시간대 변경)**: 알람을 건 뒤 기기 시간대가 바뀌면, 앱을 열기 전까지 서버는 소리 없이
+  보내고 알람은 새 현지 시각에 울린다. 앱을 열면 알람을 지우고 `[]` 를 보고해 소리 푸시로 돌아간다.
 - AlarmKit 알람 기록: `UserDefaults["morningCall.alarms.v1"]`. 되돌릴 때 이 앱의 알람은
   `MorningCallAlarms.cancelAll()` 로 지운다.
 - **Android Play 정책**: `USE_FULL_SCREEN_INTENT` 는 Play Console 에서 용도 신고가 필요하다

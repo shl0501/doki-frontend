@@ -26,6 +26,12 @@
 	<string>통화에서 말한 내용을 글로 바꾸기 위해 사용합니다. 음성은 암호화해 전사 서비스로 전송하며, 원본 녹음은 전사 후 저장하지 않습니다.</string>
 	<!-- 앱 팔레트가 라이트 고정이다. 선언하지 않으면 시스템 다크 모드에 반쪽만
 	     반응하는 것처럼 보인다 — 미디어 화면(다크)과 설정(라이트)의 대비가 의도로 읽히게 못박는다. -->
+	<!-- 다른 기기에서 모닝콜 일정을 바꾸면 서버가 조용한 푸시로 깨워 기기 알람(AlarmKit)을
+	     다시 맞추게 한다. 엔타이틀먼트·프로비저닝 변경은 필요 없다. 깨움은 보장되지 않는다. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UIUserInterfaceStyle</key>
 	<string>Light</string>
 	<key>APIBaseURL</key>

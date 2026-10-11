@@ -9,6 +9,8 @@ enum MorningCallAPI {
         let enabled: Bool
         let timezone: String
         let weekdays: [Int]
+        /// 서버 예약 버전. 기기 알람을 이 버전 기준으로 맞췄다고 서버에 알린다.
+        let revision: Int
     }
     struct ListResponse: Decodable { let schedules: [Schedule] }
     struct Occurrence: Decodable {

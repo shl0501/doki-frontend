@@ -146,6 +146,8 @@ final class MorningCallStore: ObservableObject {
     @Published private(set) var alarmsDenied = false
     /// 캐릭터별 서버 예약 시간대. 기기 시간대와 다르면 알람을 걸지 않는다.
     private var timezones: [String: String] = [:]
+    /// 캐릭터별 서버 예약 버전. 기기 알람을 건 예약을 서버에 알릴 때 같이 보낸다.
+    private var revisions: [String: Int] = [:]
     private var names: [String: String] = [:]
     private var owner: Int?
     private var generation = 0
@@ -160,6 +162,7 @@ final class MorningCallStore: ObservableObject {
         deliveryWarning = nil
         alarmsDenied = false
         timezones = [:]
+        revisions = [:]
         names = [:]
     }
 
@@ -177,6 +180,7 @@ final class MorningCallStore: ObservableObject {
                 (String($0.character_id), MorningCallSchedule(hour: $0.hour, minute: $0.minute, weekdays: $0.weekdays))
             })
             timezones = Dictionary(uniqueKeysWithValues: rows.filter(\.enabled).map { (String($0.character_id), $0.timezone) })
+            revisions = Dictionary(uniqueKeysWithValues: rows.filter(\.enabled).map { (String($0.character_id), $0.revision) })
             errorMessage = nil
             await syncAlarms()
             // 이전 버전의 기기 전용 예약은 계정 구분이 없었다. 서버 전환 후 중복 발송을 막는다.
@@ -193,13 +197,19 @@ final class MorningCallStore: ObservableObject {
     }
 
     /// 서버 예약을 기기 알람으로 맞춘다. 원본은 늘 서버 목록이다.
+    ///
+    /// 맞춘 뒤 "이 기기는 이 모닝콜을 기기 알람으로 울린다"를 서버에 알린다. 서버는 그 예약·버전의
+    /// 회차 푸시를 이 기기에만 소리 없이 보낸다(알람과 푸시 소리가 겹치지 않게). 권한이 없으면
+    /// null 을 알려 지금처럼 소리 푸시를 받는다.
     private func syncAlarms() async {
         alarmsDenied = MorningCallAlarms.isDenied && !schedules.isEmpty
-        await MorningCallAlarms.sync(schedules.reduce(into: [:]) { result, item in
+        let mirrored = await MorningCallAlarms.sync(schedules.reduce(into: [:]) { result, item in
             result[item.key] = MorningCallAlarms.Desired(
-                schedule: item.value, timezone: timezones[item.key] ?? "", name: names[item.key]
+                schedule: item.value, timezone: timezones[item.key] ?? "", name: names[item.key],
+                revision: revisions[item.key] ?? 0
             )
         })
+        await PushTokenAPI.reportAlarms(mirrored)
     }
 
     func isOn(_ id: String) -> Bool { schedules[id] != nil }
@@ -242,6 +252,7 @@ final class MorningCallStore: ObservableObject {
                 guard generation == current, TokenStore.member?.id == member, !TokenStore.isGuest else { return false }
                 schedules[id] = MorningCallSchedule(hour: saved.hour, minute: saved.minute, weekdays: saved.weekdays)
                 timezones[id] = saved.timezone
+                revisions[id] = saved.revision
                 // 잠금 화면에서도 끌 때까지 울리게 기기 알람 권한을 신청 시점에 묻는다.
                 await MorningCallAlarms.requestAuthorizationIfNeeded()
             } else {
@@ -249,6 +260,7 @@ final class MorningCallStore: ObservableObject {
                 guard generation == current, TokenStore.member?.id == member, !TokenStore.isGuest else { return false }
                 schedules.removeValue(forKey: id)
                 timezones.removeValue(forKey: id)
+                revisions.removeValue(forKey: id)
             }
             await syncAlarms()
             MorningCallNotifier.cancel(characterID: id)
