@@ -2,6 +2,7 @@ import AVFoundation
 import Combine
 import CoreImage
 import Synchronization
+import StoreKit
 import SwiftUI
 import UIKit
 
@@ -35,6 +36,50 @@ final class CallCameraObserver: ObservableObject {
 
     var isOn: Bool { state == .starting || state == .running }
 
+    // MARK: 진단 표시(시험용)
+
+    /// 진단 표시를 켜 둔 동안만 분석 큐가 매 프레임 상태를 보낸다. 끄면 비운다.
+    var debugEnabled = false {
+        didSet {
+            guard debugEnabled != oldValue else { return }
+            pipeline.setDebug(debugEnabled)
+            if !debugEnabled { debugFrame = nil }
+        }
+    }
+    /// 지금 프레임에서 본 것(진단 표시용). 서버로 가지 않는다.
+    @Published private(set) var debugFrame: ObservationDebugFrame?
+    /// 마지막으로 턴에 실어 보낸 관찰.
+    @Published private(set) var debugLastSent: ObservationDebugSent?
+
+    /// 지금 턴을 보내면 실릴 관찰 — 버퍼 사본으로 계산해서 실제 보낼 것은 건드리지 않는다.
+    func debugPendingJSON(now: Date = Date()) -> String {
+        guard state == .running else { return "(카메라 꺼짐)" }
+        if let since = multiplePeopleSince {
+            return Self.debugText(ObservationContract.payload(camera: .on, drained: [], multiplePeopleFor: now.timeIntervalSince(since)))
+        }
+        var copy = buffer
+        return Self.debugText(ObservationContract.payload(camera: .on, drained: copy.drainForTurn(now: now)))
+    }
+
+    nonisolated static func debugText(_ payload: ObservationPayload?) -> String {
+        guard let payload else { return "(없음)" }
+        return String(decoding: payload.json, as: UTF8.self)
+    }
+
+    /// 진단 표시를 쓸 수 있는 빌드인가. 운영 설정이 있으면 그걸 따르고, 없으면 TestFlight·개발 빌드에서만.
+    static let debugConfigKey = "call.observation_debug_enabled"
+
+    static func debugAllowed() async -> Bool {
+        let configured = RemoteConfig.string(debugConfigKey)
+        if !configured.isEmpty { return RemoteConfig.bool(debugConfigKey, fallback: false) }
+        #if DEBUG
+        return true
+        #else
+        guard case .verified(let transaction) = try? await AppTransaction.shared else { return false }
+        return transaction.environment == .sandbox || transaction.environment == .xcode
+        #endif
+    }
+
     /// 미리보기 화면이 붙는 세션. 영상은 이 세션 밖으로 나가지 않는다.
     var captureSession: AVCaptureSession { pipeline.session }
 
@@ -53,6 +98,13 @@ final class CallCameraObserver: ObservableObject {
         pipeline.onMultiplePeople = { [weak self] multiple in
             guard let self else { return }
             Task { @MainActor in self.receiveMultiplePeople(multiple) }
+        }
+        pipeline.onDebug = { [weak self] frame in
+            guard let self else { return }
+            Task { @MainActor in
+                guard self.debugEnabled, self.state == .running else { return }
+                self.debugFrame = frame
+            }
         }
         pipeline.onUnavailable = { [weak self] in
             guard let self else { return }
@@ -126,10 +178,14 @@ final class CallCameraObserver: ObservableObject {
             buffer.reset()
             return nil
         }
+        let payload: ObservationPayload?
         if let since = multiplePeopleSince {
-            return ObservationContract.payload(camera: .on, drained: [], multiplePeopleFor: now.timeIntervalSince(since))
+            payload = ObservationContract.payload(camera: .on, drained: [], multiplePeopleFor: now.timeIntervalSince(since))
+        } else {
+            payload = ObservationContract.payload(camera: .on, drained: buffer.drainForTurn(now: now))
         }
-        return ObservationContract.payload(camera: .on, drained: buffer.drainForTurn(now: now))
+        if debugEnabled { debugLastSent = ObservationDebugSent(at: now, json: Self.debugText(payload)) }
+        return payload
     }
 
     private func receive(_ snapshot: ObservationSnapshot) {
@@ -173,11 +229,13 @@ nonisolated private final class CameraPipeline: NSObject, AVCaptureVideoDataOutp
     var onSnapshot: (@Sendable (ObservationSnapshot) -> Void)?
     var onMultiplePeople: (@Sendable (Bool) -> Void)?
     var onUnavailable: (@Sendable () -> Void)?
+    var onDebug: (@Sendable (ObservationDebugFrame) -> Void)?
 
     /// 켤 때마다 올린다. 끈 뒤에 늦게 도착한 프레임은 이 값으로 버린다.
     private let generation = Atomic<Int>(0)
     private let running = Atomic<Bool>(false)
     private let speaking = Atomic<Bool>(false)
+    private let debug = Atomic<Bool>(false)
     private let motion = PhoneMotionListener()
 
     // sessionQueue 전용
@@ -198,6 +256,7 @@ nonisolated private final class CameraPipeline: NSObject, AVCaptureVideoDataOutp
     private var lastMultipleAt: CFAbsoluteTime = 0
     private var lastEmitAt: CFAbsoluteTime = 0
     private var lastEmitKeys: [String] = []
+    private var lastDebugAt: CFAbsoluteTime = 0
 
     /// 두 얼굴이 사라진 뒤 이만큼 한 사람이어야 다시 읽는다.
     private static let multipleClearAfter: CFTimeInterval = 1.0
@@ -235,6 +294,34 @@ nonisolated private final class CameraPipeline: NSObject, AVCaptureVideoDataOutp
 
     func setSpeaking(_ value: Bool) {
         speaking.store(value, ordering: .relaxed)
+    }
+
+    func setDebug(_ value: Bool) {
+        debug.store(value, ordering: .relaxed)
+    }
+
+    /// 진단 표시용 한 장 요약. 초당 4번까지만 메인으로 보낸다.
+    private func emitDebug(now: CFAbsoluteTime, reading: Reading, frame: FrameState?, shapes: [String],
+                           groups: [(String, [(key: String, text: String)])]) {
+        guard debug.load(ordering: .relaxed), now - lastDebugAt >= 0.25 else { return }
+        lastDebugAt = now
+        let top = smooth.sorted { $0.value > $1.value }.prefix(4).map { String(format: "%@ %.2f", $0.key, $0.value) }
+        let hands = reading.hands.map { hand -> String in
+            let best = hand.probs.max { $0.value < $1.value }
+            let prob = best.map { String(format: " (%@ %.2f)", $0.key, $0.value) } ?? ""
+            return "\(hand.side.isEmpty ? "?" : hand.side) \(hand.shape ?? "-")\(prob)"
+        }
+        let live = groups.flatMap { group, entries in entries.map { "\(group) · \($0.text)  [\($0.key)]" } }
+        onDebug?(ObservationDebugFrame(
+            ms: reading.ms,
+            faceCount: reading.faceCount,
+            speaking: frame?.speaking ?? speaking.load(ordering: .relaxed),
+            faceWords: frame?.face?.on.sorted() ?? [],
+            topProbs: top,
+            hands: hands,
+            stableShapes: shapes,
+            live: live
+        ))
     }
 
     /// 주인이 사라질 때. 세션을 멈춘다. 콜백은 주인을 약하게 잡고 있어 그대로 둬도 된다
@@ -290,6 +377,7 @@ nonisolated private final class CameraPipeline: NSObject, AVCaptureVideoDataOutp
         lastMultipleAt = 0
         lastEmitAt = 0
         lastEmitKeys = []
+        lastDebugAt = 0
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
@@ -311,6 +399,7 @@ nonisolated private final class CameraPipeline: NSObject, AVCaptureVideoDataOutp
         guard running.load(ordering: .relaxed), generation.load(ordering: .relaxed) == current else { return }
 
         if reading.faceCount >= 2 {
+            emitDebug(now: now, reading: reading, frame: nil, shapes: [], groups: [("상태", [(key: "multiple", text: "여러 명 — 분석 멈춤")])])
             lastMultipleAt = now
             if !multiple {
                 multiple = true
@@ -340,6 +429,7 @@ nonisolated private final class CameraPipeline: NSObject, AVCaptureVideoDataOutp
         frame.speaking = speaking.load(ordering: .relaxed)
         frame.device = motion.current()
         let observed = tracker.observe(frame)
+        emitDebug(now: now, reading: reading, frame: frame, shapes: shapes, groups: observed.groups)
 
         let observedAt = Date()
         var items: [ObservationItem] = []
@@ -376,6 +466,29 @@ nonisolated private final class CameraPipeline: NSObject, AVCaptureVideoDataOutp
         lastEmitAt = now
         onSnapshot?(ObservationSnapshot(items: items, observedAt: observedAt))
     }
+}
+
+// MARK: - 진단 표시
+
+/// 진단 표시에 그릴 한 장 요약. 열쇠·확률·문장뿐이고 사진·좌표는 없다.
+nonisolated struct ObservationDebugFrame: Equatable, Sendable {
+    let ms: Double
+    let faceCount: Int
+    let speaking: Bool
+    let faceWords: [String]
+    /// 표정 분류기 확률 상위(평활 후).
+    let topProbs: [String]
+    /// 손마다 "오른손 v_sign (v_sign 0.91)".
+    let hands: [String]
+    /// 최근 5장 중 3장 이상 본 손 모양 — 추적기에 들어가는 값.
+    let stableShapes: [String]
+    /// 추적기가 지금 켜 둔 것. "무리 · 문장  [내부 열쇠]".
+    let live: [String]
+}
+
+nonisolated struct ObservationDebugSent: Equatable, Sendable {
+    let at: Date
+    let json: String
 }
 
 // MARK: - 미리보기

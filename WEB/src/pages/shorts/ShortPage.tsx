@@ -74,7 +74,9 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
   const adultLocked = isAdultLocked(item.audienceRating)
   /** 아직 안 산 유료 편 — 원본 주소가 없고 썸네일은 서버가 흐린 사본을 준다. 성인 잠금이 먼저다. */
   const paidOffer = adultLocked ? null : item.paidOffer
-  const locked = adultLocked || paidOffer !== null
+  /** 상품 정보를 못 받은 잠긴 편도 잠금이다 — 구매 버튼만 없다. */
+  const paidLocked = !adultLocked && item.paidLocked
+  const locked = adultLocked || paidLocked
   const [showPurchase, setShowPurchase] = useState(false)
 
   const src = shortPlaybackUrl(item)
@@ -190,7 +192,12 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
 
         {/* 표면 탭(더블탭 좋아요)보다 위 — 잠긴 편의 유일한 행동은 인증이다. */}
         {adultLocked && <AdultLockOverlay onVerify={requestAdultVerification} />}
-        {paidOffer && <PaidLockOverlay price={paidOffer.price} onBuy={() => setShowPurchase(true)} />}
+        {paidLocked && (
+          <PaidLockOverlay
+            price={paidOffer?.price}
+            onBuy={paidOffer ? () => setShowPurchase(true) : undefined}
+          />
+        )}
 
         {/* 하단 진행 막대 — 잡으면 멈추고, 놓은 자리로 이동해 이어 튼다 (iOS ShortsPlayerView). */}
         {isActive && hasVideo && time.duration > 0 && (

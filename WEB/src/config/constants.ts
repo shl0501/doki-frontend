@@ -55,10 +55,12 @@ export const STAGE_NAMES = ['알아가는 중', '썸타는 중', '여자친구']
 export const CHAT_LOCKED_TOAST = '여자친구가 되면 채팅할 수 있어요'
 export const TOAST_DURATION_MS = 2200
 
-/** 연결 화면 대기 (CallConnectingView: minimumWait 2.5s / maximumWait 15s / girlfriendWait 40s) */
+/**
+ * 연결 화면 대기 (CallConnectingView: minimumWait 2.5s / maximumWait 10s).
+ * 상한은 회선·영상 합쳐 10초이고 여자친구도 같다 — 다른 단계 영상은 통화에 들어간 뒤 배경 줄이 받는다.
+ */
 export const CONNECT_MIN_WAIT_MS = 2500
-export const CONNECT_MAX_WAIT_MS = 15_000
-export const CONNECT_GIRLFRIEND_MAX_WAIT_MS = 40_000
+export const CONNECT_MAX_WAIT_MS = 10_000
 export const CONNECT_DOTS_INTERVAL_MS = 450
 
 /** 스와이프 커밋 임계 (SwipeView: width * 0.22, 플릭 예측은 1.8배) */

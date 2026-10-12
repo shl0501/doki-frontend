@@ -1,4 +1,6 @@
-/* AdultLockOverlay 와 같은 자리. 밑 그림은 이미 서버가 흐린 사본이라 막은 옅게만 덮는다. */
+/* AdultLockOverlay 와 같은 자리. 밑 그림은 이미 서버가 흐린 사본이지만, 그 위에 모자이크를
+ * 한 번 더 얹는다 — 흐림(backdrop-filter) + 잘게 나눈 격자. 부모가 position 기준 +
+ * overflow hidden 이어야 한다. */
 .paid-lock {
   position: absolute;
   inset: 0;
@@ -9,16 +11,23 @@
   justify-content: center;
   gap: 8px;
   padding: 16px;
-  background: linear-gradient(180deg, rgba(10, 10, 14, 0.2), rgba(10, 10, 14, 0.55));
+  background-color: rgba(10, 10, 14, 0.34);
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 12px 12px;
+  /* -webkit- 을 먼저 쓴다 — 빌드 압축기가 두 선언을 접을 때 표준 속성이 마지막이어야 크롬에서 산다
+   * (AdultLockOverlay.css 와 같은 이유). */
+  -webkit-backdrop-filter: blur(22px) saturate(0.9);
+  backdrop-filter: blur(22px) saturate(0.9);
   color: #fff;
   text-align: center;
 }
 
 .paid-lock--compact {
-  align-items: flex-end;
-  justify-content: flex-start;
-  padding: 6px;
-  background: none;
+  gap: 5px;
+  padding: 8px;
+  background-size: 8px 8px;
   /* 클릭은 밑의 타일 버튼이 받는다. */
   pointer-events: none;
 }
@@ -33,6 +42,26 @@
   background: var(--romance, #d92364);
   color: #fff;
   box-shadow: 0 6px 18px rgba(217, 35, 100, 0.45);
+  flex: none;
+}
+
+.paid-lock--compact .paid-lock__badge {
+  width: 32px;
+  height: 32px;
+  box-shadow: 0 4px 12px rgba(217, 35, 100, 0.45);
+}
+
+/* "너에게만" — 피드에서 무료 편 사이에 끼어도 무엇이 잠겼는지 한 줄로 알린다. */
+.paid-lock__label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.paid-lock--compact .paid-lock__label {
+  font-size: 11px;
 }
 
 .paid-lock strong {
@@ -64,7 +93,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 22px;
+  height: 20px;
   padding: 0 8px;
   border-radius: 999px;
   background: rgba(10, 10, 14, 0.62);

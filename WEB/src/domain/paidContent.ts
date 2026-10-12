@@ -13,6 +13,11 @@ interface PaidFields {
   unlock_cost?: number | null
 }
 
+/** 아직 안 산 유료 콘텐츠인가. 상품 정보가 모자라도 잠긴 것은 잠긴 것이다. */
+export function isPaidLocked(item: PaidFields): boolean {
+  return Boolean(item.is_paid && item.locked)
+}
+
 /** 잠긴 유료 콘텐츠의 상품. 이미 샀거나 무료면 null, 상품 정보가 모자라도 null. */
 export function paidOfferOf(item: PaidFields): PaidOffer | null {
   if (!item.is_paid || !item.locked) return null

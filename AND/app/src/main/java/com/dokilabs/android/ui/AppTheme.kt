@@ -101,14 +101,14 @@ object DokiConfig {
      * 통화 연결 화면 대기 (iOS CallConnectingView).
      *
      * 회선이 금방 서도 최소 2.5초는 보여 준다 — 0.3초 만에 지나가면 무슨 일이 일어났는지
-     * 읽을 틈이 없다. 상한 15초를 넘기면 회선 없이 통화로 넘어간다(자막은 그대로 온다).
+     * 읽을 틈이 없다. 상한 10초를 넘기면 회선·영상이 덜 준비됐어도 통화로 넘어간다
+     * (자막은 그대로 오고, 못 받은 영상은 통화 화면이 뒤에서 이어 받는다).
+     * 여자친구도 같은 10초다 — 다른 단계 영상은 통화에 들어간 뒤 배경 줄에서 받는다.
      */
     // 한 통화의 턴 제한은 서버 설정(`game.call_turn_limit`)으로 옮겼다 — RemoteConfigValues.callTurnLimit.
 
     const val CONNECT_MIN_WAIT_MS = 2500L
-    const val CONNECT_MAX_WAIT_MS = 15_000L
-    /** 여자친구는 다른 단계 대기 영상까지 받으므로 더 기다린다(iOS `girlfriendWait`). */
-    const val CONNECT_GIRLFRIEND_MEDIA_WAIT_MS = 40_000L
+    const val CONNECT_MAX_WAIT_MS = 10_000L
 }
 
 /** 화면 밖에서 참조하는 치수. iOS 쪽 상수와 값을 맞춰 둔다. */

@@ -4,6 +4,7 @@ import { AutoPlayVideo } from '../components/AutoPlayVideo'
 import { DesktopSidebar } from '../components/DesktopSidebar'
 import { MobileNavigationDrawer } from '../components/MobileNavigationDrawer'
 import { Icon } from '../components/Icon'
+import { PaidLockOverlay } from '../components/PaidLockOverlay'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { TermsDocumentSheet } from '../components/TermsDocumentSheet'
 import { exploreApi } from '../api/exploreApi'
@@ -221,8 +222,13 @@ function ShortTile({ item, onOpen }: { item: ShortItem; onOpen: () => void }) {
   const [hovered, setHovered] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [rolling, setRolling] = useState(false)
-  const src = useMemo(() => pickVariant(item.variants, item.videoUrl), [item.variants, item.videoUrl])
-  const cover = item.thumbnailUrl ?? item.photoUrl
+  // 잠긴 유료 편은 호버해도 영상을 붙이지 않는다 — 서버도 원본 주소를 안 주지만 화면에서 한 번 더 막는다.
+  const src = useMemo(
+    () => (item.paidLocked ? null : pickVariant(item.variants, item.videoUrl)),
+    [item.paidLocked, item.variants, item.videoUrl],
+  )
+  // 잠긴 편의 썸네일은 서버가 흐린 사본을 준다. 없으면 캐릭터 프로필 사진으로 떨어지지 않고 막만 남긴다.
+  const cover = item.thumbnailUrl ?? (item.paidLocked ? null : item.photoUrl)
 
   const enterHover = useCallback(() => {
     if (src) setMounted(true)
@@ -238,7 +244,7 @@ function ShortTile({ item, onOpen }: { item: ShortItem; onOpen: () => void }) {
       onMouseLeave={() => setHovered(false)}
       onFocus={enterHover}
       onBlur={() => setHovered(false)}
-      aria-label={`${item.characterName || t('숏츠')} — ${t('숏츠 보기')}`}
+      aria-label={`${item.characterName || t('숏츠')} — ${t('숏츠 보기')}${item.paidLocked ? ` · ${t('너에게만')}` : ''}`}
     >
       {cover && <img className="lp-short__cover" src={cover} alt="" loading="lazy" decoding="async" />}
       {mounted && src && (
@@ -256,9 +262,13 @@ function ShortTile({ item, onOpen }: { item: ShortItem; onOpen: () => void }) {
           />
         </div>
       )}
-      <span className="lp-short__play" aria-hidden="true">
-        <Icon name="play_arrow" size={18} />
-      </span>
+      {item.paidLocked ? (
+        <PaidLockOverlay price={item.paidOffer?.price} compact />
+      ) : (
+        <span className="lp-short__play" aria-hidden="true">
+          <Icon name="play_arrow" size={18} />
+        </span>
+      )}
       {item.characterName && <span className="lp-short__name">{item.characterName}</span>}
     </button>
   )

@@ -473,8 +473,8 @@ export default function VideoCallPage() {
     const controller = new AbortController()
 
     // 포스터·옷장 카탈로그·첫 대사 음성 주소. 같은 응답 하나로 다 챙긴다.
-    void characterApi
-      .profile(numericId, controller.signal)
+    const profile = characterApi.profile(numericId, controller.signal)
+    void profile
       .then((detail) => {
         setName(detail.name ?? '')
         // 캐릭터가 말하는 언어 = 사용자가 답할 언어. 받아쓰기를 이 언어로 고정한다(자동 감지 오인식).
@@ -490,9 +490,10 @@ export default function VideoCallPage() {
       .catch(() => {})
 
     // 앞 화면에서 고른 단계의 세트. 연결 화면이 이미 앞부분을 받아 두었다 — 남은 것만 배경 줄로.
+    // 연결 화면이 마감 안에 못 받고 넘긴 것 **뒤에** 붙인다(appendDraining). 갈아 끼우면 그것들이 버려진다.
     void callApi
       .clips(numericId, stageIndex, controller.signal)
-      .then((loaded) => {
+      .then(async (loaded) => {
         setClips(loaded)
         const idle = loaded.idle?.good ?? Object.values(loaded.idle ?? {}).flat()
         // 감정 카탈로그는 수십 편이다. 전부 받지 않고 화면이 반복 재생할 idle만 예열한다.
@@ -500,7 +501,33 @@ export default function VideoCallPage() {
         const background = idle
           .map((clip) => clip.url)
           .filter((url) => url && !callMediaCache.isCached(url))
-        callMediaCache.startDraining(background)
+        callMediaCache.appendDraining(background)
+        if (!isGirlfriend) return
+
+        // 여자친구는 통화 중에 단계(옷)를 갈아입는다. 고른 단계 다음에 **열린 다른 단계**의 대기 영상을
+        // 잇는다 — 단계마다 한 편(갈아입기용)을 먼저, 그다음 나머지(iOS otherStageDownloads).
+        // 연결 화면에서 받던 것을 여기로 옮겼다 — 연결 화면은 고른 단계만 받는다.
+        const detail = await profile
+        let others: number[] = []
+        try {
+          others = buildCallStageCatalog(detail)
+            .stages.filter((stage) => stage.isUnlocked && stage.index !== loaded.stage)
+            .map((stage) => stage.index)
+        } catch {
+          others = []
+        }
+        const sets = await Promise.all(
+          others.map((index) =>
+            callApi
+              .clips(numericId, index, controller.signal)
+              // 서버가 그 단계 세트가 없으면 아래 단계로 내려 준다(ADR-0015). 그때는 담지 않는다.
+              .then((set) => (set.stage === index ? (set.idle?.good ?? []).map((clip) => clip.url).filter(Boolean) : []))
+              .catch((): string[] => []),
+          ),
+        )
+        if (controller.signal.aborted) return
+        const firsts = sets.map((urls) => urls[0]).filter((url): url is string => Boolean(url))
+        callMediaCache.appendDraining([...firsts, ...sets.flat()].filter((url) => !callMediaCache.isCached(url)))
       })
       .catch(() => {})
 
