@@ -20,6 +20,13 @@ final class MorningCallInbox: ObservableObject {
     }
     func reset() { pending = nil; handled = []; awaiting = nil; awaitTask?.cancel() }
 
+    /// 받지 못하고 만료된 회차. 떠 있는 수신 화면을 닫고, 알람 '받기'로 기다리던 것도 거둔다.
+    func missed(_ missed: MorningCallMissed) {
+        handled.insert(missed.id)
+        if pending?.id == missed.id { pending = nil }
+        if awaiting == missed.characterID { awaiting = nil; awaitTask?.cancel() }
+    }
+
     /// 알람에서 '받기'를 누른 캐릭터. 그 캐릭터의 모닝콜 푸시가 오면 곧바로 수신 화면을 연다.
     private(set) var awaiting: Int?
     private var awaitTask: Task<Void, Never>?

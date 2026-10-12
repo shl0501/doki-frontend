@@ -52,8 +52,11 @@ object MorningCallNotifications {
      * 옮겼다. 예전 채널(`morning_calls`)은 지운다 — 남아 있으면 설정 화면에 두 개가 보인다.
      */
     const val CHANNEL = "morning_calls_ringing"
+    /** 부재중 알림. 울리지 않으므로 울리는 채널과 나눈다 — 사용자가 따로 끌 수 있다. */
+    const val MISSED_CHANNEL = "morning_calls_missed"
     private const val LEGACY_CHANNEL = "morning_calls"
     private const val TAG = "morning-call"
+    private const val MISSED_TAG = "morning-call-missed"
     fun createChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.deleteNotificationChannel(LEGACY_CHANNEL)
@@ -64,6 +67,43 @@ object MorningCallNotifications {
                 vibrationPattern = MorningCallRinging.PATTERN
             }
         )
+        manager.createNotificationChannel(
+            NotificationChannel(MISSED_CHANNEL, "부재중 모닝콜", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "받지 못한 모닝콜을 알려요."
+                setSound(null, null)
+                enableVibration(false)
+            }
+        )
+    }
+    /**
+     * 받지 못하고 만료된 회차. 울리던 알림과 수신 화면(잠금 화면·앱 안)을 걷고 부재중 알림을 남긴다.
+     * 같은 회차 id 로 띄워 울리던 알림 자리를 대신한다.
+     */
+    fun showMissed(context: Context, missed: MorningCallMissed) {
+        cancel(context, missed.occurrenceId)
+        MorningCallInbox.finish(missed.occurrenceId)
+        if (!context.getSharedPreferences("dokilabs_session", Context.MODE_PRIVATE).getBoolean("signedIn", false)) return
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        // 누르면 앱만 연다. 회차는 이미 끝났으니 수신 화면을 열 payload 를 싣지 않는다.
+        val open = PendingIntent.getActivity(
+            context, missed.occurrenceId.hashCode(),
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                data = Uri.parse("dokilabs://morning-call-missed/${missed.occurrenceId}")
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        context.getSystemService(NotificationManager::class.java).notify(MISSED_TAG, missed.occurrenceId.hashCode(),
+            NotificationCompat.Builder(context, MISSED_CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(ContextCompat.getColor(context, R.color.notification_accent))
+                .setContentTitle(missed.title)
+                .setContentText(missed.body)
+                .setContentIntent(open).setAutoCancel(true)
+                .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setSilent(true)
+                .build())
     }
     fun show(context: Context, payload: MorningCallPayload) {
         if (!payload.isValid()) return
@@ -150,5 +190,6 @@ class MorningCallMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) { PushRegistration.newToken(token) }
     override fun onMessageReceived(message: RemoteMessage) {
         MorningCallPayload.parse(message.data)?.let { MorningCallNotifications.show(this, it) }
+        MorningCallMissed.parse(message.data)?.let { MorningCallNotifications.showMissed(this, it) }
     }
 }

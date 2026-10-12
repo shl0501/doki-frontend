@@ -147,6 +147,8 @@ private struct AppRootView: View {
             else { MorningCallStore.shared.reset() }
         }
         .onChange(of: scenePhase) { _, phase in
+            // 받을 시간이 지났는데 아직 울리는 기기 알람이 있으면 멈춘다(부재중 푸시로 못 깨어났을 때).
+            if phase == .active { MorningCallAlarms.stopStale() }
             // 다른 기기에서 바꾼 모닝콜 일정을 앱으로 돌아올 때마다 기기 알람에 반영한다.
             // 조용한 동기화 푸시로 못 깨어났을 때의 안전망이다.
             guard phase == .active, authManager.isAuthenticated, !authManager.isGuest else { return }

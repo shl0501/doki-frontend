@@ -129,6 +129,21 @@ enum MorningCallAlarms {
         if alerting { try? AlarmManager.shared.stop(id: id) }
     }
 
+    /// 받을 수 있는 시간이 지났는데 아직 울리는 알람을 멈춘다. 앱으로 돌아올 때의 안전망이다 —
+    /// 부재중 푸시(`morning_call_missed`)로 앱이 깨어나지 못했을 수 있다.
+    ///
+    /// 회차 만료 시각은 기기에 없으므로 알람 시각에 서버의 받을 수 있는 시간(30초)을 더해 본다.
+    static func stopStale(now: Date = Date(), ringWindow: TimeInterval = 30) {
+        let alerting = Set(((try? AlarmManager.shared.alarms) ?? []).filter { $0.state == .alerting }.map(\.id))
+        guard !alerting.isEmpty else { return }
+        let calendar = Calendar.current
+        for record in loadRecords().values where alerting.contains(record.alarmID) {
+            guard let fired = calendar.date(bySettingHour: record.hour, minute: record.minute, second: 0, of: now),
+                  now.timeIntervalSince(fired) > ringWindow else { continue }
+            try? AlarmManager.shared.stop(id: record.alarmID)
+        }
+    }
+
     /// 알람의 '받기'. 같은 시각에 온 모닝콜 푸시를 찾아 수신 화면을 띄운다.
     static func answer(characterID: Int) {
         stopAlerting(characterID: characterID)

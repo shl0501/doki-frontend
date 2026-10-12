@@ -34,7 +34,9 @@ final class PushService: NSObject {
             UNNotificationCategory(identifier: "MORNING_CALL", actions: [
                 UNNotificationAction(identifier: "MORNING_CALL_OPEN", title: "모닝콜 열기", options: [.foreground]),
                 UNNotificationAction(identifier: "MORNING_CALL_DECLINE", title: "거절", options: []),
-            ], intentIdentifiers: [], options: [])
+            ], intentIdentifiers: [], options: []),
+            // 부재중 모닝콜. 누르면 앱만 연다 — 회차가 끝나 받을 수 없다.
+            UNNotificationCategory(identifier: "MORNING_CALL_MISSED", actions: [], intentIdentifiers: [], options: [])
         ])
 
         // 여기서 권한 팝업을 띄우지 않는다 — 로그인 화면부터 다짜고짜 물으면
@@ -92,6 +94,11 @@ extension PushService: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
+        if let missed = MorningCallMissed(userInfo: notification.request.content.userInfo) {
+            await Self.handleMissed(missed)
+            // 서버가 소리 없이 보낸다. 배너만 보여 준다.
+            return [.banner, .list]
+        }
         if let call = MorningCallNotification(userInfo: notification.request.content.userInfo) {
             try? await MorningCallAPI.acknowledge(call.id)
             // 기기 알람이 같은 모닝콜로 이미 울리고 있다. 푸시 소리를 겹치지 않고 수신 화면을 바로 연다.
@@ -116,6 +123,15 @@ extension PushService: UNUserNotificationCenterDelegate {
     }
 }
 
+extension PushService {
+    /// 받지 못하고 만료된 회차. 아직 울리는 기기 알람을 멈추고 떠 있는 수신 화면을 닫는다.
+    @MainActor
+    static func handleMissed(_ missed: MorningCallMissed) {
+        MorningCallAlarms.stopAlerting(characterID: missed.characterID)
+        MorningCallInbox.shared.missed(missed)
+    }
+}
+
 /// SwiftUI 앱에 APNs 콜백을 이어 주는 최소한의 델리게이트.
 final class PushAppDelegate: NSObject, UIApplicationDelegate {
     func application(
@@ -132,6 +148,11 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
+        // 부재중 푸시도 content-available 로 앱을 깨운다. 잠금 화면에서 아직 울리는 알람을 멈춘다.
+        if let missed = MorningCallMissed(userInfo: userInfo) {
+            await PushService.handleMissed(missed)
+            return .newData
+        }
         guard userInfo["type"] as? String == "morning_call_sync" else { return .noData }
         await MorningCallStore.shared.refresh()
         return .newData
