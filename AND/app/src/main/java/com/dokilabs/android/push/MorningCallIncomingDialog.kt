@@ -4,11 +4,14 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -17,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -25,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import com.dokilabs.android.data.DokiCharacter
 import com.dokilabs.android.data.MorningCallBackground
 import com.dokilabs.android.data.MorningCallRinging
@@ -122,37 +128,44 @@ fun MorningCallIncomingDialog(
     LaunchedEffect(payload, member) {
         backdrop = withContext(Dispatchers.IO) { MorningCallBackground.load(context, payload.characterId, member) }
     }
+    // 수신 화면은 배경 + 이름 + 받기·거절뿐이다(디자인 시안 '모닝콜 수신'). 배경은 회원이 고른
+    // 사진, 없으면 캐릭터 사진을 화면 가득 깐다. 창이 시스템 바 아래까지 그려지게 하고(decorFitsSystemWindows
+    // = false) 글자·버튼만 시스템 바를 피한다 — 그러지 않으면 버튼이 내비게이션 바에 걸려 잘린다.
     Dialog(
         onDismissRequest = {},
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
         Box(Modifier.fillMaxSize().background(Color(0xFF10151F))) {
-            backdrop?.let { image ->
-                Image(image.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                // 흰 글자와 버튼이 어떤 사진 위에서도 읽히게 어둡게 깐다.
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-                    Color.Black.copy(alpha = .55f), Color.Black.copy(alpha = .25f), Color.Black.copy(alpha = .65f)))))
+            val photo = character?.imageUrl
+            when {
+                backdrop != null -> Image(backdrop!!.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                photo != null -> AsyncImage(model = photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
+            // 흰 글자와 버튼이 어떤 사진 위에서도 읽히게 위·아래를 어둡게 깐다.
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+                Color.Black.copy(alpha = .6f), Color.Black.copy(alpha = .1f), Color.Black.copy(alpha = .1f), Color.Black.copy(alpha = .7f)))))
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 72.dp),
+                Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp).padding(top = 64.dp, bottom = 40.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("모닝콜", color = Color.White.copy(alpha = 0.7f), fontSize = 16.sp)
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Box(Modifier.size(124.dp).background(Color(0xFF263647), CircleShape), contentAlignment = Alignment.Center) {
-                        Text(character?.name?.take(1) ?: "☀", color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Text(character?.name ?: "모닝콜", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    Text("전화가 왔어요", color = Color.White.copy(alpha = 0.72f), fontSize = 16.sp)
-                    if (busy) CircularProgressIndicator(color = Color.White)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("모닝콜", color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp)
+                    Text(character?.name ?: "", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+                    if (busy) CircularProgressIndicator(color = Color.White, modifier = Modifier.padding(top = 12.dp))
                     if (error != null) {
                         Text(error!!, color = Color(0xFFFFB4AB), textAlign = TextAlign.Center)
-                        TextButton(onClick = { retry++ }) { Text("다시 확인") }
+                        TextButton(onClick = { retry++ }) { Text("다시 확인", color = Color.White) }
                     }
                 }
+                val enabled = !busy && !expired && character != null
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Button(enabled = !busy && !expired && character != null, onClick = {
+                    MorningCallRoundButton("거절", Icons.Default.CallEnd, Color(0xFFE5484D), enabled) {
                         scope.launch {
                             busy = true
                             try { action("decline"); if (sameSession()) onClose() }
@@ -160,12 +173,25 @@ fun MorningCallIncomingDialog(
                             catch (_: Exception) { error = "거절하지 못했어요. 다시 시도해 주세요." }
                             finally { busy = false }
                         }
-                    }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD94A50))) { Text("거부") }
-                    Button(enabled = !busy && !expired && character != null, onClick = {
+                    }
+                    MorningCallRoundButton("받기", Icons.Default.Call, Color(0xFF30C26B), enabled) {
                         if (onAnswer != null) onAnswer() else scope.launch { accept() }
-                    }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF32A86D))) { Text("수신") }
+                    }
                 }
             }
         }
+    }
+}
+
+/** 전화 앱처럼 둥근 버튼 아래에 글자를 둔다. */
+@Composable
+private fun MorningCallRoundButton(label: String, icon: ImageVector, color: Color, enabled: Boolean, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(
+            Modifier.size(76.dp).background(if (enabled) color else color.copy(alpha = .45f), CircleShape)
+                .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(34.dp)) }
+        Text(label, color = Color.White, fontSize = 14.sp)
     }
 }
