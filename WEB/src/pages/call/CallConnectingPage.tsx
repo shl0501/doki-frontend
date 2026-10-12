@@ -4,7 +4,7 @@ import { Icon } from '../../components/Icon'
 import { callApi } from '../../api/callApi'
 import { characterApi } from '../../api/characterApi'
 import type { CallAction, CallClips } from '../../api/types'
-import { callConnectQueue } from '../../domain/callConnectQueue'
+import { callConnectEssentials, callConnectQueue } from '../../domain/callConnectQueue'
 import { callMediaCache } from '../../call/media/callMediaCache'
 import { RtcVoiceSession } from '../../call/rtc/rtcVoiceSession'
 import { voiceSessionHandoff } from '../../call/voiceSessionHandoff'
@@ -24,7 +24,8 @@ import './CallConnectingPage.css'
  * (서버가 대사를 만드는 순간 음성도 쏘는 구조라 연결 화면인데 소리가 먼저 난다).
  *
  * 영상은 **이번 통화에 고른 단계 것만, 바로 쓰일 순서대로 한 편씩** 받는다: 인사 → 대기(good) →
- * 말하기 → 행동. 여자친구도 같다 — 다른 단계 영상은 통화에 들어간 뒤 배경 줄이 그 뒤에 붙여 받는다.
+ * 말하기 → 행동. 단 **기다리는 건 인사와 대기 한 편까지**고, 나머지는 통화에 들어간 뒤 배경 줄이 받는다.
+ * 여자친구도 같다 — 다른 단계 영상은 통화에 들어간 뒤 배경 줄이 그 뒤에 붙여 받는다.
  * 한꺼번에 걸면 회선을 나눠 써서 마감까지 하나도 못 끝낸다. 마감(회선·영상 합쳐 10초)을 넘기면 못 받은
  * 것은 스트리밍으로 틀고 남은 것은 배경 줄 앞에서 계속 받는다. 최소 2.5초는 머문다.
  * 연결을 취소하면 이 화면이 걸어 둔 다운로드(스토리부터 이어 온 배경 줄 포함)를 끊는다.
@@ -116,17 +117,20 @@ export default function CallConnectingPage() {
       connectQueue = queue
       if (queue.length === 0) return
 
-      // **한 편씩 받는다.** 한 편의 기다림도 마감까지만 — 마감을 넘기면 못 받은 것은 배경 줄로 넘긴다.
+      // **한 편씩 받는다.** 기다리는 건 인사·대기까지 — 그것만 있으면 통화를 열 수 있다. 말하기·행동은
+      // 첫 대답까지 몇 초가 남아 통화 중에 받아도 된다. 한 편의 기다림도 마감까지만.
+      const essentials = new Set(callConnectEssentials(clips))
       for (const url of queue) {
         if (aborted) return
+        if ([...essentials].every((wanted) => callMediaCache.isCached(wanted))) break
         const left = deadline - performance.now()
         if (left <= 0) break
         if (callMediaCache.isCached(url)) continue
         await callMediaCache.fetchNow(url, left)
       }
       if (aborted) return
-      // 마감 안에 못 받은 것은 **배경 줄 앞에** 넘긴다. 통화 화면은 이 뒤에 나머지를 붙인다 — 같은 파일을
-      // 두 줄이 따로 받지 않는다.
+      // 못 받은 것(기다리지 않은 것 포함)은 **배경 줄 앞에** 넘긴다. 통화 화면은 이 뒤에 나머지를 붙인다 —
+      // 같은 파일을 두 줄이 따로 받지 않는다.
       const leftover = queue.filter((url) => !callMediaCache.isCached(url))
       if (leftover.length > 0) callMediaCache.appendDraining(leftover)
     }

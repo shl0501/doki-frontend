@@ -20,6 +20,7 @@ import { callMediaCache } from './media/callMediaCache'
 import { ensureAudioContext } from './rtc/audioContext'
 import type { RtcVoiceSession } from './rtc/rtcVoiceSession'
 import type { SpeechActivity } from './rtc/speechActivity'
+import { earlyPickText } from './earlyPickText'
 import { StreamTextPacer } from './streamTextPacer'
 
 /**
@@ -167,7 +168,10 @@ export function useCallTurn({
    */
   const turnKey = useRef(0)
   const voiceTurnsRef = useRef<Record<number, TurnVoice>>({})
-  const pickedFor = useRef<string | null>(null)
+  /** 행동 영상을 이미 고르러 보낸 턴. 첫 문장에서 한 번 보내면 대사가 끝나도 다시 보내지 않는다. */
+  const pickedFor = useRef<number | null>(null)
+  /** 이번 턴에 흘러온 초안. 첫 문장이 차면 고르러 보낸다(`earlyPickText`). */
+  const draftText = useRef('')
   const lastUserMessage = useRef('')
   const streamedThisTurn = useRef(false)
   const speechDispatchDone = useRef(false)
@@ -453,8 +457,8 @@ export function useCallTurn({
 
   const pickFollowupClip = useCallback(
     (replyText: string, mine: number) => {
-      if (replyText.length === 0 || pickedFor.current === replyText) return
-      pickedFor.current = replyText
+      if (replyText.length === 0 || pickedFor.current === mine) return
+      pickedFor.current = mine
       void (async () => {
         const startedAt = performance.now()
         const pick = await callApi.pickFollowupClip(characterId, replyText, {
@@ -524,11 +528,20 @@ export function useCallTurn({
           }
           // `complete` 는 쓰지 않는다 — 큐도 같은 글자를 **이어붙이는** 방식이라 앞부분이 두 번 그려진다.
           activePacer.current.append(effect.delta)
+          // 첫 문장이 차면 그때 고르러 보낸다 — 대사가 다 오기를 기다리면 그만큼 영상이 늦다.
+          draftText.current += effect.delta
+          if (pickedFor.current !== turnSeq.current) {
+            const head = earlyPickText(draftText.current)
+            if (head) pickFollowupClip(head, turnSeq.current)
+          }
           // 발화는 서버가 이 초안을 만들면서 이미 접수하고 있다. 입만 미리 연다.
           if (voice.isConnected) speech.expectSoon()
           return
         }
         case 'clearDraft':
+          // 초안을 버렸다(안전 가드·재시도). 버린 글로 고른 것은 정본이 오면 다시 고른다.
+          draftText.current = ''
+          if (pickedFor.current === turnSeq.current) pickedFor.current = null
           activePacer.current?.reset()
           activePacer.current = null
           removeMessages(subtitleTurn.current.cancel())
@@ -569,7 +582,7 @@ export function useCallTurn({
 
           // **흐르던 자막을 여기서 끊지 않는다.** 남은 글자를 다 흘려보낸 뒤에 정본과 맞춘다.
           pacer.finishInput()
-          // **자막을 다 흘리기 전에** 고르러 보낸다 — 추론 2초가 말하는 시간 안에 묻힌다.
+          // 첫 문장에서 아직 못 보냈으면(한 문장짜리 대사 등) 지금 보낸다 — 자막을 다 흘리기 전에.
           pickFollowupClip(whole, turnSeq.current)
           const turn = turnSeq.current
           void pacer.drain().then(() => {
@@ -615,6 +628,7 @@ export function useCallTurn({
   /** 이번 턴의 자막 상태를 비운다(새 턴 시작 시). */
   const resetTurnSubtitle = useCallback(() => {
     streamedThisTurn.current = false
+    draftText.current = ''
     speechDispatchDone.current = false
     setProvisionalSubtitle(null)
     activePacer.current?.reset()

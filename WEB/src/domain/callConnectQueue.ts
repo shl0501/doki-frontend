@@ -25,3 +25,17 @@ export function callConnectQueue(clips: CallClips | null, actions: CallAction[])
   const seen = new Set<string>()
   return urls.filter((url) => Boolean(url) && !seen.has(url) && Boolean(seen.add(url)))
 }
+
+/**
+ * 연결 화면이 **다 받을 때까지 기다리는** 영상 — 통화가 붙자마자 화면에 나오는 인사와 대기 한 편.
+ * 나머지(말하기·특별 행동)는 첫 대답까지 몇 초가 남으므로 통화 중 배경 줄로 받는다.
+ * 이걸 다 기다리던 때는 느린 망에서 연결 화면이 10초 상한까지 섰다.
+ */
+export function callConnectEssentials(clips: CallClips | null): string[] {
+  if (!clips) return []
+  const greeting = clips.reaction
+    .filter((clip) => GREETING_KEYS.some((key) => clip.clip_key.includes(key)))
+    .map((clip) => clip.url)
+  const idle = clips.idle?.good?.length ? clips.idle.good : Object.values(clips.idle ?? {}).flat()
+  return [...greeting, idle[0]?.url ?? ''].filter((url) => url.length > 0)
+}
