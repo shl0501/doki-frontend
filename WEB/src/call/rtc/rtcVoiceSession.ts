@@ -170,6 +170,26 @@ export class RtcVoiceSession {
     return this.microphoneFailure
   }
 
+  /**
+   * 사용자가 '마이크 켜기'를 눌렀다. 권한을 다시 묻고, 얻으면 마이크를 실어 다시 연결한다.
+   *
+   * 처음 연결은 권한이 없어서 수신 전용으로 열렸다 — 송신 트랙을 실으려면 다시 협상해야 하므로
+   * 재연결과 같은 길(teardown → connect)로 새로 연다. 브라우저가 이미 '차단'으로 기억하고 있으면
+   * 권한 창 없이 다시 실패한다. 그때 false 를 돌려주고 화면이 사이트 설정 안내를 띄운다.
+   */
+  async retryMicrophone(): Promise<boolean> {
+    if (this.hasMicrophone) return true
+    if (this.closedByUser) return false
+    await this.prepareMicrophone(() => !this.closedByUser)
+    if (!this.hasMicrophone || this.closedByUser) return false
+    if (this.pc && this.state !== 'connecting') {
+      this.cancelReconnect()
+      this.teardown()
+      await this.connect()
+    }
+    return this.hasMicrophone
+  }
+
   /* ----------------------------- 열기 ----------------------------- */
 
   async connect(): Promise<void> {

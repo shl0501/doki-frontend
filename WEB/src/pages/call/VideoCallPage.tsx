@@ -138,6 +138,20 @@ export default function VideoCallPage() {
   const [isDictating, setIsDictating] = useState(false)
   const [micError, setMicError] = useState<string | null>(null)
   const [showMicHelp, setShowMicHelp] = useState(false)
+  /**
+   * 마이크 권한을 다시 묻는다. 얻으면 마이크를 켠 상태로 두고, 브라우저가 차단으로 기억해
+   * 창조차 뜨지 않으면 사이트 설정에서 허용하는 법을 안내한다.
+   */
+  const enableMicrophone = async () => {
+    const ok = await voice.retryMicrophone()
+    if (ok) {
+      setMicError(null)
+      setMicMuted(false)
+      gate.setMuted(false)
+    } else {
+      setShowMicHelp(true)
+    }
+  }
   const [speakerOn, setSpeakerOn] = useState(true)
 
   useEffect(() => {
@@ -1166,6 +1180,22 @@ export default function VideoCallPage() {
 
       <div className="videocall__workspace">
         <section className="videocall__stage" aria-label={t('캐릭터 영상')} data-theme="dark">
+          {/* 마이크 안내는 영상 위 작은 알림으로 띄운다. 아래 독(dock)에 두면 독이 높아지면서
+              자막을 덮었다. 권한 문제면 그 자리에서 다시 켤 수 있게 한다. */}
+          {micError && !isDictating && (
+            <div className="videocall__mic-toast" role="status">
+              <Icon name="mic_off" size={16} filled />
+              <span>{t(micError)}</span>
+              {!voice.hasMicrophone && (
+                <button type="button" className="videocall__mic-toast-action" onClick={() => { void enableMicrophone() }}>
+                  {t('마이크 켜기')}
+                </button>
+              )}
+              <button type="button" className="videocall__mic-toast-close" aria-label={t('닫기')} onClick={() => setMicError(null)}>
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+          )}
           <CallVideoStage
             idleUrls={idleUrls}
             overlayUrl={turn.overlay?.url ?? null}
@@ -1307,7 +1337,6 @@ export default function VideoCallPage() {
               </button>
             </div>
           )}
-          {micError && !isDictating && <p className="videocall__mic-note">{t(micError)}</p>}
         </div>
 
         <div className="videocall__toolbar">
@@ -1318,10 +1347,10 @@ export default function VideoCallPage() {
             <button
               type="button"
               className={'videocall__tool videocall__tool--mic pressable' + (!micMuted && voice.hasMicrophone ? ' is-on' : '') + (isDictating ? ' is-dictating' : '')}
-              aria-label={!voice.hasMicrophone ? t('마이크 설정 안내') : t(micMuted ? '마이크 켜기' : '마이크 끄기')}
+              aria-label={t(micMuted || !voice.hasMicrophone ? '마이크 켜기' : '마이크 끄기')}
               disabled={!isConnected || turnsExhausted}
               onClick={() => {
-                if (!voice.hasMicrophone) { setShowMicHelp(true); return }
+                if (!voice.hasMicrophone) { void enableMicrophone(); return }
                 const next = !micMuted
                 setMicMuted(next)
                 gate.setMuted(next)
