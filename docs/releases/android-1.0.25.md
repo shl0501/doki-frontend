@@ -9,7 +9,7 @@
 - AAB SHA256: `2205da25602514f5326ab2cbca1cce6e13bb16156979ff5c445e083fe3a4c92b`
 - 업로드 파일: `~/Desktop/dokibackend/ping-android-1.0.25-26.aab`
 - 릴리스 노트: [한국어](android-1.0.25-ko.txt)
-- iOS: 아카이브 Info.plist 의 Kakao·Google 로그인 키, `APIBaseURL`(dev) 채워짐 확인. App Store Connect 업로드(`export-tf.plist`, destination upload).
+- iOS: 아카이브 Info.plist 의 Kakao·Google 로그인 키, `APIBaseURL`(dev) 채워짐 확인. App Store Connect 업로드 성공(`EXPORT SUCCEEDED`, "Uploaded package is processing"). Apple 처리 뒤 TestFlight 에 나온다.
 - Android: Play 내부 테스트 트랙에 비어 있던 임시 출시(1.0.21 (22) Privacy and language beta, 번들 없음)가 있어 새 버전을 만들 수 없다. AAB 업로드는 브라우저 자동화의 파일 크기 한도(10MB)에 걸려 사람이 올려야 한다.
 - `USE_FULL_SCREEN_INTENT` 를 새로 선언한다 — Play Console 의 권한 용도 신고가 필요할 수 있다.
 - 검증: `:app:bundleRelease`, iOS archive 성공. **기기에서 화면을 띄워 보지 않았다.**
