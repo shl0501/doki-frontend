@@ -6844,7 +6844,7 @@ private fun MorningCallTimeSheet(
             )
             }
             MorningCallWeekdayPicker(weekdays.weekdays) { day -> weekdays = weekdays.toggling(day) }
-            if (isOn) MorningCallBackgroundPicker(character.id)
+            if (isOn) MorningCallBackgroundPicker(character.id, character.imageUrl)
             Button(
                 enabled = !busy && validTime,
                 onClick = {
@@ -7008,7 +7008,7 @@ private fun MorningCallWeekdayPicker(selected: Set<Int>, onToggle: (Int) -> Unit
 
 /** 수신 화면 배경. 앨범 사진을 이 기기에만 저장한다(권한 요청 없는 시스템 사진 선택기). */
 @Composable
-private fun MorningCallBackgroundPicker(characterId: String) {
+private fun MorningCallBackgroundPicker(characterId: String, profilePhoto: String?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val member = remember { com.dokilabs.android.data.MorningCallBackground.memberKey(DokiSession.accessToken.takeIf { DokiSession.isMember }) }
@@ -7030,8 +7030,12 @@ private fun MorningCallBackgroundPicker(characterId: String) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(width = 44.dp, height = 64.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF10151F)), contentAlignment = Alignment.Center) {
-            preview?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                ?: Icon(Icons.Default.Image, null, tint = Color.White.copy(alpha = 0.6f))
+            // 고른 사진이 없으면 수신 화면은 캐릭터 프로필 사진을 깐다. 미리보기도 같게.
+            when {
+                preview != null -> Image(preview!!.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                profilePhoto != null -> AsyncImage(model = profilePhoto, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else -> Icon(Icons.Default.Image, null, tint = Color.White.copy(alpha = 0.6f))
+            }
         }
         Column(Modifier.weight(1f)) {
             Text("수신 화면 배경", color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -7039,7 +7043,7 @@ private fun MorningCallBackgroundPicker(characterId: String) {
                 when {
                     member == null -> "로그인한 계정에서만 고를 수 있어요"
                     failed -> "사진을 불러오지 못했어요. 다른 사진을 골라 주세요."
-                    preview == null -> "기본 배경"
+                    preview == null -> "기본 · 캐릭터 프로필 사진"
                     else -> "앨범 사진 · 이 기기에만 저장돼요"
                 },
                 color = if (failed) Color(0xFFD94A50) else DokiColors.SecondaryText,
