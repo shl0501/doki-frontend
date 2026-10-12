@@ -50,7 +50,7 @@ fun MorningCallIncomingDialog(
     onClose: () -> Unit,
     /** 잠금 화면 수신 화면은 알림이 이미 울리고 있어 직접 진동하지 않는다. */
     vibrate: Boolean = true,
-    /** 있으면 '수신'이 수락 대신 이걸 부른다(잠금 화면 → 잠금 해제 → MainActivity 로 넘김). */
+    /** 있으면 '수신'이 수락 대신 이걸 부른다. */
     onAnswer: (() -> Unit)? = null,
     /** 잠금 화면에서 이미 '수신'을 눌렀다. 캐릭터를 불러오면 바로 수락한다. */
     autoAccept: Boolean = false,
@@ -61,7 +61,8 @@ fun MorningCallIncomingDialog(
     var character by remember(payload, bearer) { mutableStateOf<DokiCharacter?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember(payload, bearer) { mutableStateOf<String?>(null) }
-    var expired by remember { mutableStateOf(!payload.isValid()) }
+    // 잠금 화면에서 이미 수락하고 넘어온 회차는 만료 시각을 보지 않는다(서버가 같은 통화를 돌려준다).
+    var expired by remember { mutableStateOf(!autoAccept && !payload.isValid()) }
     var retry by remember { mutableIntStateOf(0) }
     fun sameSession() = DokiSession.isMember && DokiSession.accessToken == bearer
     suspend fun action(name: String): String = withContext(Dispatchers.IO) {
@@ -75,8 +76,9 @@ fun MorningCallIncomingDialog(
             val loaded = withContext(Dispatchers.IO) {
                 val detail = JSONObject(api.get("/api/v1/morning-calls/${payload.occurrenceId}"))
                 check(detail.getLong("character_id").toString() == payload.characterId)
-                check(detail.getString("status") in setOf("pending", "accepted"))
-                check(java.time.Instant.parse(detail.getString("expires_at")).isAfter(java.time.Instant.now()))
+                val status = detail.getString("status")
+                check(status in setOf("pending", "accepted"))
+                check(status == "accepted" || java.time.Instant.parse(detail.getString("expires_at")).isAfter(java.time.Instant.now()))
                 api.post("/api/v1/morning-calls/${payload.occurrenceId}/received")
                 val row = JSONObject(api.get("/api/v1/characters/${payload.characterId}"))
                 DokiCharacter(id = payload.characterId, name = row.optString("name"),
@@ -111,6 +113,7 @@ fun MorningCallIncomingDialog(
         }
     }
     LaunchedEffect(payload) {
+        if (autoAccept) return@LaunchedEffect
         while (payload.isValid()) delay(500)
         expired = true
     }

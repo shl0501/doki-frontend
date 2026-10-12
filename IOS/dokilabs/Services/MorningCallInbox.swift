@@ -6,6 +6,9 @@ import UserNotifications
 final class MorningCallInbox: ObservableObject {
     static let shared = MorningCallInbox()
     @Published var pending: MorningCallNotification?
+    /// 알람에서 이미 '받기'를 눌렀다. 수신 화면에서 한 번 더 누르게 하지 않고 바로 수락한다 —
+    /// 잠금 해제에 시간이 들어 받을 수 있는 30초가 짧다.
+    @Published var answerOnOpen = false
     private var handled: Set<Int> = []
 
     func open(_ notification: MorningCallNotification) {
@@ -17,6 +20,7 @@ final class MorningCallInbox: ObservableObject {
     func dismiss(completed: Bool = false) {
         if completed, let id = pending?.id { handled.insert(id) }
         pending = nil
+        answerOnOpen = false
     }
     func reset() { pending = nil; handled = []; awaiting = nil; awaitTask?.cancel() }
 
@@ -40,7 +44,7 @@ final class MorningCallInbox: ObservableObject {
             let deadline = ContinuousClock.now + Self.alarmAnswerWindow
             while !Task.isCancelled, ContinuousClock.now < deadline {
                 guard let self, self.awaiting == characterID else { return }
-                if self.pending != nil { self.awaiting = nil; return }
+                if self.pending != nil { self.awaiting = nil; self.answerOnOpen = true; return }
                 // 앱이 열리기 전에 이미 도착해 알림 센터에 쌓인 푸시를 찾는다.
                 let delivered = await UNUserNotificationCenter.current().deliveredNotifications()
                 if let match = delivered.first(where: {
@@ -48,6 +52,7 @@ final class MorningCallInbox: ObservableObject {
                 }), let call = MorningCallNotification(userInfo: match.request.content.userInfo) {
                     UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [match.request.identifier])
                     self.awaiting = nil
+                    self.answerOnOpen = true
                     self.open(call)
                     return
                 }

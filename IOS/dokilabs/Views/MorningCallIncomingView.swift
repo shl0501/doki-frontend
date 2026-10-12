@@ -7,6 +7,8 @@ struct MorningCallIncomingView: View {
     @Environment(\.scenePhase) private var scenePhase
     let notification: MorningCallNotification
     let onClose: (Bool) -> Void
+    /// 알람에서 이미 '받기'를 눌렀다. 캐릭터를 불러오면 바로 수락한다.
+    var answerOnOpen = false
     @State private var character: Character?
     @State private var callID: Int?
     @State private var busy = false
@@ -113,6 +115,7 @@ struct MorningCallIncomingView: View {
                 let detail = try await CharacterProfileAPI.fetch(characterID: notification.characterID)
                 profilePhoto = detail.profilePhotoURL.flatMap(URL.init(string:))
                 character = Character(id: String(detail.id), name: detail.name ?? "", handle: detail.handle ?? "", desc: detail.description ?? "", followers: "", posts: detail.galleryCount, online: true, hue: 0.1, callEnabled: detail.callEnabled)
+                if answerOnOpen { await accept() }
             } catch { errorMessage = error.localizedDescription }
         }
         .task {

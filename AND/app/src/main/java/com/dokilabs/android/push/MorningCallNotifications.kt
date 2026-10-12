@@ -29,7 +29,9 @@ object MorningCallInbox {
     /** 잠금 화면에서 이미 '수신'을 누른 회차. 앱에서 한 번 더 누르게 하지 않고 바로 수락한다. */
     private var answered: Long? = null
     @Synchronized fun open(payload: MorningCallPayload, answer: Boolean = false) {
-        if (payload.isValid() && payload.occurrenceId !in handled) {
+        // 잠금 화면에서 '받기'로 이미 수락한 회차는 잠금을 푸는 사이 만료 시각이 지나도 연다.
+        // 서버는 수락한 회차의 accept 를 같은 통화로 돌려준다.
+        if ((payload.isValid() || answer) && payload.occurrenceId !in handled) {
             pending.value = payload
             if (answer) answered = payload.occurrenceId
         }
