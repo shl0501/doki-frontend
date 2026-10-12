@@ -13,3 +13,8 @@
 - Android 서명: 기존 업로드 인증서(SHA256 44:2D:67:DD:…:0A:F5), jarsigner `jar verified.`
 - AAB SHA256: `ba68a9711f8ed7557bfdcb54875b048b43405e50beaf4c237d2d5a3a19b71238` (45,279,291 bytes)
 - iOS: 아카이브 Info.plist 의 로그인 키·`APIBaseURL`(dev) 채워짐 확인. App Store Connect 업로드 성공(`EXPORT SUCCEEDED`), Apple 처리 뒤 TestFlight 에 나온다.
+
+## 제출 결과 (2026-10-12 22:26 KST)
+
+- 사용자가 AAB 를 올렸고, 출시명 `1.0.26 (27) Morning call fixes`, 4개 언어(ko·en·hi·ja) 노트로 내부 테스트에 출시했다. 상태: "내부 테스터에게 제공됨".
+- 검토 경고 2개(가독화 파일·네이티브 디버그 기호 없음)는 이전과 같고 출시를 막지 않았다.
