@@ -133,7 +133,8 @@ private struct AppRootView: View {
             set: { if !$0 { morningInbox.dismiss() } }
         )) {
             if let notification = morningInbox.pending {
-                MorningCallIncomingView(notification: notification, onClose: { morningInbox.dismiss(completed: $0) })
+                MorningCallIncomingView(notification: notification, onClose: { morningInbox.dismiss(completed: $0) },
+                                        answerOnOpen: morningInbox.answerOnOpen)
                     .environment(authManager)
             }
         }

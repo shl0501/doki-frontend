@@ -6741,7 +6741,10 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
     }
 }
 
-/** 시계판 없이 오전/오후와 시·분을 직접 입력하고, 반복 요일과 수신 화면 배경을 고른다. */
+/**
+ * 오전/오후·시·분을 iOS 처럼 위아래로 넘기는 휠로 고르고, 반복 요일과 수신 화면 배경을 고른다.
+ * 휠의 가운데 값을 누르면 직접 입력 칸으로 바뀐다.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MorningCallTimeSheet(
@@ -6763,9 +6766,16 @@ private fun MorningCallTimeSheet(
     val hour = hourText.toIntOrNull()
     val minute = minuteText.toIntOrNull()
     val validTime = hour != null && hour in 1..12 && minute != null && minute in 0..59
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = DokiColors.Surface) {
+    var typing by remember { mutableStateOf(false) }
+    // 반쯤 열린 상태로 뜨면 배경·저장 버튼이 화면 밖(내비게이션 바 아래)에 묻힌다. 처음부터 끝까지 연다.
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = DokiColors.Surface,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
+                .padding(horizontal = 20.dp).padding(bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -6776,10 +6786,21 @@ private fun MorningCallTimeSheet(
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                "오전·오후와 시·분을 직접 입력해 주세요.",
+                if (typing) "오전·오후와 시·분을 직접 입력해 주세요." else "위아래로 넘겨 고르고, 시간을 누르면 직접 입력할 수 있어요.",
                 color = DokiColors.SecondaryText,
                 fontSize = 13.sp,
             )
+            if (!typing) {
+                MorningCallTimeWheels(
+                    afternoon = afternoon,
+                    hour = hour?.takeIf { it in 1..12 } ?: 7,
+                    minute = minute?.takeIf { it in 0..59 } ?: 0,
+                    onAfternoon = { afternoon = it },
+                    onHour = { hourText = "$it" },
+                    onMinute = { minuteText = "%02d".format(it) },
+                    onTapSelected = { typing = true },
+                )
+            } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(false to "오전", true to "오후").forEach { (isAfternoon, label) ->
                     Button(
@@ -6816,8 +6837,16 @@ private fun MorningCallTimeSheet(
             if (!validTime) {
                 Text("시는 1~12, 분은 0~59로 입력해 주세요.", color = DokiColors.MorningCallTint, fontSize = 13.sp)
             }
+            Text(
+                "휠로 고르기",
+                color = DokiColors.MorningCallTint,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable(enabled = validTime) { typing = false }.padding(8.dp),
+            )
+            }
             MorningCallWeekdayPicker(weekdays.weekdays) { day -> weekdays = weekdays.toggling(day) }
-            if (isOn) MorningCallBackgroundPicker(character.id)
+            if (isOn) MorningCallBackgroundPicker(character.id, character.imageUrl)
             Button(
                 enabled = !busy && validTime,
                 onClick = {
@@ -6843,6 +6872,107 @@ private fun MorningCallTimeSheet(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable(enabled = !busy) { onCancel() }.padding(8.dp),
+                )
+            }
+        }
+    }
+}
+
+private val MorningCallWheelRow = 44.dp
+private const val MORNING_CALL_WHEEL_ROWS = 5
+
+/** 오전/오후 · 시 · 분 세 개의 휠. 가운데 줄이 고른 값이다. */
+@Composable
+private fun MorningCallTimeWheels(
+    afternoon: Boolean,
+    hour: Int,
+    minute: Int,
+    onAfternoon: (Boolean) -> Unit,
+    onHour: (Int) -> Unit,
+    onMinute: (Int) -> Unit,
+    onTapSelected: () -> Unit,
+) {
+    Box(Modifier.fillMaxWidth().height(MorningCallWheelRow * MORNING_CALL_WHEEL_ROWS), contentAlignment = Alignment.Center) {
+        // 가운데 줄 띠. iOS 휠의 회색 선택 띠와 같은 자리다.
+        Box(Modifier.fillMaxWidth().height(MorningCallWheelRow).clip(RoundedCornerShape(12.dp)).background(DokiColors.Background))
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            MorningCallWheel(listOf("오전", "오후"), if (afternoon) 1 else 0, loop = false, description = "오전 오후",
+                onSelected = { onAfternoon(it == 1) }, onTapSelected = onTapSelected, modifier = Modifier.weight(1f))
+            MorningCallWheel((1..12).map { "$it" }, hour - 1, loop = true, description = "시",
+                onSelected = { onHour(it + 1) }, onTapSelected = onTapSelected, modifier = Modifier.weight(1f))
+            Text(":", color = DokiColors.PrimaryText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            MorningCallWheel((0..59).map { "%02d".format(it) }, minute, loop = true, description = "분",
+                onSelected = onMinute, onTapSelected = onTapSelected, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+/**
+ * 위아래로 넘기는 휠 하나. 놓으면 가장 가까운 줄에 맞춰 선다.
+ *
+ * `loop` 면 끝에서 처음으로 이어진다 — 목록을 크게 늘려 가운데에서 시작한다(12시 다음 1시).
+ * 가운데 값을 누르면 [onTapSelected](직접 입력), 다른 줄을 누르면 그 줄로 굴러간다.
+ */
+@Composable
+private fun MorningCallWheel(
+    labels: List<String>,
+    selected: Int,
+    loop: Boolean,
+    description: String,
+    onSelected: (Int) -> Unit,
+    onTapSelected: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val size = labels.size
+    val count = if (loop) size * 400 else size
+    val base = if (loop) size * 200 else 0
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = base + selected)
+    val fling = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(
+        lazyListState = state,
+        snapPosition = androidx.compose.foundation.gestures.snapping.SnapPosition.Center,
+    )
+    val scope = rememberCoroutineScope()
+    val center by remember(state) {
+        androidx.compose.runtime.derivedStateOf {
+            val info = state.layoutInfo
+            val mid = (info.viewportStartOffset + info.viewportEndOffset) / 2
+            info.visibleItemsInfo.minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - mid) }?.index
+                ?: (base + selected)
+        }
+    }
+    // 멈췄을 때만 값을 올린다. 굴러가는 동안 매 줄마다 바꾸면 저장 값이 흔들린다.
+    LaunchedEffect(state) {
+        androidx.compose.runtime.snapshotFlow { state.isScrollInProgress }
+            .collect { scrolling -> if (!scrolling) onSelected(center % size) }
+    }
+    // 직접 입력에서 돌아오면 바깥 값에 맞춰 다시 선다.
+    LaunchedEffect(selected) {
+        if (!state.isScrollInProgress && center % size != selected) {
+            state.scrollToItem(center - center % size + selected)
+        }
+    }
+    LazyColumn(
+        state = state,
+        flingBehavior = fling,
+        contentPadding = PaddingValues(vertical = MorningCallWheelRow * (MORNING_CALL_WHEEL_ROWS / 2)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.height(MorningCallWheelRow * MORNING_CALL_WHEEL_ROWS)
+            .semantics { contentDescription = "$description ${labels[selected.coerceIn(0, size - 1)]}" },
+    ) {
+        items(count) { index ->
+            val distance = kotlin.math.abs(index - center)
+            Box(
+                Modifier.fillMaxWidth().height(MorningCallWheelRow).clickable {
+                    if (index == center) onTapSelected() else scope.launch { state.animateScrollToItem(index - MORNING_CALL_WHEEL_ROWS / 2) }
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    labels[index % size],
+                    color = if (distance == 0) DokiColors.PrimaryText else DokiColors.SecondaryText,
+                    fontSize = if (distance == 0) 22.sp else 18.sp,
+                    fontWeight = if (distance == 0) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier.graphicsLayer { alpha = (1f - distance * 0.3f).coerceAtLeast(0.2f) },
                 )
             }
         }
@@ -6880,7 +7010,7 @@ private fun MorningCallWeekdayPicker(selected: Set<Int>, onToggle: (Int) -> Unit
 
 /** 수신 화면 배경. 앨범 사진을 이 기기에만 저장한다(권한 요청 없는 시스템 사진 선택기). */
 @Composable
-private fun MorningCallBackgroundPicker(characterId: String) {
+private fun MorningCallBackgroundPicker(characterId: String, profilePhoto: String?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val member = remember { com.dokilabs.android.data.MorningCallBackground.memberKey(DokiSession.accessToken.takeIf { DokiSession.isMember }) }
@@ -6902,8 +7032,12 @@ private fun MorningCallBackgroundPicker(characterId: String) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(width = 44.dp, height = 64.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF10151F)), contentAlignment = Alignment.Center) {
-            preview?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                ?: Icon(Icons.Default.Image, null, tint = Color.White.copy(alpha = 0.6f))
+            // 고른 사진이 없으면 수신 화면은 캐릭터 프로필 사진을 깐다. 미리보기도 같게.
+            when {
+                preview != null -> Image(preview!!.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                profilePhoto != null -> AsyncImage(model = profilePhoto, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else -> Icon(Icons.Default.Image, null, tint = Color.White.copy(alpha = 0.6f))
+            }
         }
         Column(Modifier.weight(1f)) {
             Text("수신 화면 배경", color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -6911,7 +7045,7 @@ private fun MorningCallBackgroundPicker(characterId: String) {
                 when {
                     member == null -> "로그인한 계정에서만 고를 수 있어요"
                     failed -> "사진을 불러오지 못했어요. 다른 사진을 골라 주세요."
-                    preview == null -> "기본 배경"
+                    preview == null -> "기본 · 캐릭터 프로필 사진"
                     else -> "앨범 사진 · 이 기기에만 저장돼요"
                 },
                 color = if (failed) Color(0xFFD94A50) else DokiColors.SecondaryText,

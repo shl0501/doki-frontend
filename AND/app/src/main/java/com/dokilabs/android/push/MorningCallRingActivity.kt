@@ -18,13 +18,19 @@ import kotlinx.coroutines.launch
 /**
  * 잠금 화면 위에 뜨는 모닝콜 수신 화면. 알림의 full-screen intent 가 연다.
  *
- * 여기서는 **울리고 거절만** 한다. '수신'을 누르면 잠금을 풀게 한 뒤 MainActivity 로 넘겨
- * 거기서 수락·통화 연결을 한다 — 통화(음성 세션·화면 전환)는 MainActivity 만 갖고 있고,
- * 잠금을 풀지 않은 채 통화 화면이 뜨면 잠금 화면 위로 앱 전체가 열린다.
+ * '받기'를 누르면 **그 자리에서 서버에 수락을 기록**하고, 잠금을 풀게 한 뒤 MainActivity 로
+ * 넘겨 통화를 연결한다 — 통화(음성 세션·화면 전환)는 MainActivity 만 갖고 있다.
+ *
+ * 수락을 먼저 하는 이유: 잠금을 푸는 사이 받을 수 있는 시간(30초)이 지나면 회차가 만료돼
+ * 앱이 그 모닝콜을 버리고, 서버는 부재중을 보냈다. 수락한 회차는 만료되지 않고, 앱에서 다시
+ * 수락하면 같은 통화가 돌아온다.
  *
  * 소리·진동은 알림(FLAG_INSISTENT)이 계속 내고 있으므로 이 화면은 진동하지 않는다.
  */
 class MorningCallRingActivity : ComponentActivity() {
+    /** '받기'로 수락까지 마쳤다. 이후 만료로 닫혀도 회차를 끝내지 않는다(MainActivity 가 이어받는다). */
+    private var answered = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showOverLockScreen()
@@ -40,14 +46,21 @@ class MorningCallRingActivity : ComponentActivity() {
                 MorningCallIncomingDialog(
                     payload = payload,
                     bearer = bearer,
-                    onAccepted = { _, _ -> },
-                    onClose = {
+                    onAccepted = { _, _ ->
+                        answered = true
+                        // 수락했으니 벨을 멈춘다.
                         MorningCallNotifications.cancel(this, payload.occurrenceId)
-                        MorningCallInbox.finish(payload.occurrenceId)
-                        finish()
+                        answer(payload)
+                    },
+                    onClose = {
+                        // 수락한 뒤에는 잠금 해제를 기다린다. 여기서 닫으면 잠금 해제 요청도 같이 취소된다.
+                        if (!answered) {
+                            MorningCallNotifications.cancel(this, payload.occurrenceId)
+                            MorningCallInbox.finish(payload.occurrenceId)
+                            finish()
+                        }
                     },
                     vibrate = false,
-                    onAnswer = { answer(payload) },
                 )
             }
         }

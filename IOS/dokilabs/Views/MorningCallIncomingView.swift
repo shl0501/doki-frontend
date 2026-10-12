@@ -7,12 +7,16 @@ struct MorningCallIncomingView: View {
     @Environment(\.scenePhase) private var scenePhase
     let notification: MorningCallNotification
     let onClose: (Bool) -> Void
+    /// 알람에서 이미 '받기'를 눌렀다. 캐릭터를 불러오면 바로 수락한다.
+    var answerOnOpen = false
     @State private var character: Character?
     @State private var callID: Int?
     @State private var busy = false
     @State private var errorMessage: String?
     @State private var now = Date()
     @State private var pulse = false
+    /// 회원이 고른 배경이 없을 때 깔 캐릭터 프로필 사진.
+    @State private var profilePhoto: URL?
     @State private var retry = 0
     /// 사용자가 모닝콜 설정에서 고른 배경. 없으면 기본 어두운 배경.
     @State private var backdrop: UIImage?
@@ -22,27 +26,23 @@ struct MorningCallIncomingView: View {
             if let character, let callID {
                 VideoCallView(character: character, initialCallID: callID, onBack: { onClose(true) })
             } else {
+                // 수신 화면은 배경 + 이름 + 받기·거절뿐이다(디자인 시안 '모닝콜 수신').
                 VStack(spacing: 0) {
                     Text("모닝콜")
                         .font(.app(16, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .padding(.top, 76)
-                    Spacer()
-                    Image(systemName: "person.fill")
-                        .font(.system(size: 62))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .padding(.top, 64)
+                    Text(character?.name ?? "")
+                        .font(.app(40, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 136, height: 136)
-                        .background(MorningCall.tint.opacity(0.45), in: Circle())
-                        .overlay { Circle().stroke(.white.opacity(0.28), lineWidth: 2) }
-                        .scaleEffect(pulse ? 1.06 : 0.96)
-                    Text(character?.name ?? "모닝콜")
-                        .font(.app(30, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.top, 26)
-                    Text(notification.expiresAt <= now ? "모닝콜 수신 시간이 지났어요." : "전화가 왔어요")
-                        .font(.app(16))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .padding(.top, 8)
+                        .padding(.top, 10)
+                        .opacity(pulse ? 1 : 0.85)
+                    if notification.expiresAt <= now {
+                        Text("모닝콜 수신 시간이 지났어요.")
+                            .font(.app(16))
+                            .foregroundStyle(.white.opacity(0.8))
+                            .padding(.top, 8)
+                    }
                     if let errorMessage {
                         Text(errorMessage)
                             .font(.app(14))
@@ -62,7 +62,7 @@ struct MorningCallIncomingView: View {
                             .padding(.bottom, 68)
                     } else {
                         HStack(spacing: 72) {
-                            callButton("거부", symbol: "phone.down.fill", color: .red) {
+                            callButton("거절", symbol: "phone.down.fill", color: .red) {
                                 Task {
                                     busy = true
                                     do { try await MorningCallAPI.decline(notification.id); onClose(true) }
@@ -70,7 +70,7 @@ struct MorningCallIncomingView: View {
                                     busy = false
                                 }
                             }
-                            callButton("수신", symbol: "phone.fill", color: .green) {
+                            callButton("받기", symbol: "phone.fill", color: .green) {
                                 Task { await accept() }
                             }
                         }
@@ -83,12 +83,15 @@ struct MorningCallIncomingView: View {
                 .background {
                     ZStack {
                         Color(red: 0.06, green: 0.08, blue: 0.12)
+                        // 회원이 고른 사진, 없으면 캐릭터 프로필 사진을 화면 가득 깐다.
                         if let backdrop {
                             Image(uiImage: backdrop).resizable().scaledToFill()
-                            // 흰 글자와 버튼이 어떤 사진 위에서도 읽히게 어둡게 깐다.
-                            LinearGradient(colors: [.black.opacity(0.55), .black.opacity(0.25), .black.opacity(0.65)],
-                                           startPoint: .top, endPoint: .bottom)
+                        } else if let profilePhoto {
+                            CachedAsyncImage(url: profilePhoto) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
                         }
+                        // 흰 글자와 버튼이 어떤 사진 위에서도 읽히게 위·아래를 어둡게 깐다.
+                        LinearGradient(colors: [.black.opacity(0.6), .black.opacity(0.1), .black.opacity(0.1), .black.opacity(0.7)],
+                                       startPoint: .top, endPoint: .bottom)
                     }
                     .ignoresSafeArea()
                 }
@@ -110,7 +113,9 @@ struct MorningCallIncomingView: View {
                 }
                 try await MorningCallAPI.acknowledge(notification.id)
                 let detail = try await CharacterProfileAPI.fetch(characterID: notification.characterID)
+                profilePhoto = detail.profilePhotoURL.flatMap(URL.init(string:))
                 character = Character(id: String(detail.id), name: detail.name ?? "", handle: detail.handle ?? "", desc: detail.description ?? "", followers: "", posts: detail.galleryCount, online: true, hue: 0.1, callEnabled: detail.callEnabled)
+                if answerOnOpen { await accept() }
             } catch { errorMessage = error.localizedDescription }
         }
         .task {

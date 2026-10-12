@@ -401,8 +401,11 @@ private struct MorningCallSheet: View {
                 if let background {
                     Image(uiImage: background).resizable().scaledToFill()
                 } else {
+                    // 고른 사진이 없으면 수신 화면은 캐릭터 프로필 사진을 깐다. 미리보기도 같게.
                     Color(red: 0.06, green: 0.08, blue: 0.12)
-                    Image(systemName: "photo").foregroundStyle(.white.opacity(0.6))
+                    CachedAsyncImage(url: girlfriend.photoURL) { $0.resizable().scaledToFill() } placeholder: {
+                        Image(systemName: "photo").foregroundStyle(.white.opacity(0.6))
+                    }
                 }
             }
             .frame(width: 44, height: 64)
@@ -410,7 +413,7 @@ private struct MorningCallSheet: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("수신 화면 배경").font(.app(14, weight: .medium)).foregroundStyle(AppTheme.primaryText)
-                Text(backgroundError ?? (background == nil ? "기본 배경" : "앨범 사진 · 이 기기에만 저장돼요"))
+                Text(backgroundError ?? (background == nil ? "기본 · 캐릭터 프로필 사진" : "앨범 사진 · 이 기기에만 저장돼요"))
                     .font(.app(12))
                     .foregroundStyle(backgroundError == nil ? AppTheme.secondaryText : .red)
             }
