@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { TermsDocumentSheet } from '../components/TermsDocumentSheet'
@@ -7,7 +7,6 @@ import { loginReturnPath } from '../domain/navigation'
 import type { TermsDocumentId } from '../domain/termsDocuments'
 import { useAuthStore } from '../stores/authStore'
 import './LoginPage.css'
-import './ReviewLoginPage.css'
 import { useLocale } from '../i18n/LocaleProvider'
 
 /**
@@ -31,7 +30,6 @@ export default function LoginPage() {
   const continueAsGuest = useAuthStore((state) => state.continueAsGuest)
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle)
   const loginWithKakaoCode = useAuthStore((state) => state.loginWithKakaoCode)
-  const loginForReview = useAuthStore((state) => state.loginForReview)
   const clearError = useAuthStore((state) => state.clearError)
   const { locale, t } = useLocale()
 
@@ -41,10 +39,6 @@ export default function LoginPage() {
     googleProvider.isConfigured() ? 'loading' : 'error',
   )
   const [kakaoBusy, setKakaoBusy] = useState(false)
-  /** 아이디 로그인(심사 계정) — 펼쳤을 때만 입력란을 보인다. */
-  const [idLoginOpen, setIdLoginOpen] = useState(false)
-  const [loginId, setLoginId] = useState('')
-  const [password, setPassword] = useState('')
   const [providerError, setProviderError] = useState<string | null>(null)
   /** 약관 링크가 여는 문서 — iOS `doc://` OpenURLAction 대응. */
   const [presentedDocument, setPresentedDocument] = useState<TermsDocumentId | null>(null)
@@ -148,17 +142,6 @@ export default function LoginPage() {
       .finally(() => setKakaoBusy(false))
   }, [clearError, returnTo, t])
 
-  const onIdLogin = useCallback(
-    (event: FormEvent) => {
-      event.preventDefault()
-      if (!loginId.trim() || !password) return
-      clearError()
-      setProviderError(null)
-      void loginForReview(loginId.trim(), password)
-    },
-    [clearError, loginForReview, loginId, password],
-  )
-
   const busy = isLoading || kakaoBusy
 
   return (
@@ -227,44 +210,6 @@ export default function LoginPage() {
             </p>
           )}
         </div>
-
-        {idLoginOpen ? (
-          <form className="login__buttons review-login__form login__id-form" onSubmit={onIdLogin} aria-busy={busy}>
-            <label className="review-login__field">
-              <span>{t('아이디')}</span>
-              <input
-                type="text"
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-                value={loginId}
-                onChange={(event) => setLoginId(event.target.value)}
-                disabled={busy}
-              />
-            </label>
-            <label className="review-login__field">
-              <span>{t('비밀번호')}</span>
-              <input
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                disabled={busy}
-              />
-            </label>
-            <button
-              type="submit"
-              className="login__social review-login__submit"
-              disabled={busy || !loginId.trim() || !password}
-            >
-              {t('로그인')}
-            </button>
-          </form>
-        ) : (
-          <button type="button" className="login__guest" onClick={() => setIdLoginOpen(true)} disabled={busy}>
-            {t('아이디로 로그인')}
-          </button>
-        )}
 
         <button type="button" className="login__guest" onClick={onGuest} disabled={busy}>
           {t('로그인 없이 둘러보기')}
