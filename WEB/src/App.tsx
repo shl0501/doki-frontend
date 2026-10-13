@@ -41,7 +41,6 @@ const ChatListPage = lazy(() => import('./pages/chat/ChatListPage'))
 const ChatRoomPage = lazy(() => import('./pages/chat/ChatRoomPage'))
 const FollowingPage = lazy(() => import('./pages/chat/FollowingPage'))
 const ProfilePage = lazy(() => import('./pages/profile/ProfilePage'))
-const YoonSeoaPreviewPage = lazy(() => import('./pages/profile/YoonSeoaPreviewPage'))
 const MyPage = lazy(() => import('./pages/my/MyPage'))
 const SettingsDetailPage = lazy(() => import('./pages/my/SettingsDetailPage'))
 const PlansPage = lazy(() => import('./pages/my/PlansPage'))
@@ -258,7 +257,6 @@ export default function App() {
               <Route path="/following" element={<FollowingPage />} />
 
               <Route path="/characters/:characterId" element={<ProfilePage />} />
-              <Route path="/web-characters/yoon-seoa" element={<YoonSeoaPreviewPage />} />
 
               <Route path="/my" element={<MyPage />} />
               <Route path="/my/settings" element={<SettingsDetailPage />} />
