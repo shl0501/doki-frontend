@@ -23,6 +23,7 @@ import { characterApi } from '../../api/characterApi'
 import { conversationApi } from '../../api/conversationApi'
 import { ApiError } from '../../api/client'
 import type { CallAction, CallClips, CallStageOption, ConversationMessage } from '../../api/types'
+import { playableIdlePool } from '../../call/idlePool'
 import { TURN_WRAPUP_PROMPT_DELAY_MS } from '../../config/constants'
 import type { CallStage } from '../../domain/callStage'
 import { canReplay, replayAnchors, replaySource, type ReplaySource } from '../../domain/callTurnVoice'
@@ -642,12 +643,22 @@ export default function VideoCallPage() {
   canSubmitRef.current = canSubmit
   const canSend = input.trim().length > 0 && canSubmit
 
-  const idleUrls = useMemo(() => {
+  // 받아 둔 대기 영상만 돌린다(`playableIdlePool`). 캐시는 통화 중 수십 편이 차례로 떨어지는데,
+  // 대기 영상과 무관한 파일이 떨어질 때마다 새 배열을 주면 무대가 순환을 처음으로 되돌린다 —
+  // 내용(주소 목록)이 그대로면 같은 배열을 준다.
+  const idlePool = useMemo(() => {
     void cacheGeneration
     const pool = clips?.idle?.[mood] ?? []
     const resolved = pool.length > 0 ? pool : Object.values(clips?.idle ?? {}).flat()
-    return resolved.map((clip) => callMediaCache.playbackUrl(clip.url))
+    return playableIdlePool(
+      resolved.map((clip) => clip.url),
+      (url) => callMediaCache.isCached(url),
+      (url) => callMediaCache.playbackUrl(url),
+    )
   }, [clips, mood, cacheGeneration])
+  const idleKey = idlePool.join('\n')
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 내용이 같으면 같은 배열(위 주석)
+  const idleUrls = useMemo(() => idlePool, [idleKey])
 
   /** 현재 대화 턴의 메시지 + 흐르는 꼬리(가상 -2). */
   const currentTurnMessages = useMemo<CallMessage[]>(() => {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { nextIdleIndex } from '../idlePool'
 import './CallVideoStage.css'
 
 const OVERLAY_CROSSFADE_MS = 120
@@ -78,7 +79,9 @@ export function CallVideoStage({
     pool: idleUrls,
     index: 0,
   })
-  if (idle.pool !== idleUrls) setIdle({ pool: idleUrls, index: 0 })
+  // 풀이 바뀌어도(받아 둔 대기 영상이 늘어남) 지금 틀던 편이 있으면 그 자리를 지킨다.
+  // 처음으로 되돌리면 플레이어를 새로 열어 검게 깜빡인다. 무드가 바뀌면 처음부터다.
+  if (idle.pool !== idleUrls) setIdle({ pool: idleUrls, index: nextIdleIndex(idle.pool, idle.index, idleUrls) })
 
   const idleSrc = idleUrls.length > 0 ? idleUrls[idle.index % idleUrls.length] : null
 
