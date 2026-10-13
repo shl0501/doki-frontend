@@ -178,12 +178,12 @@ function PreregisterDialogBody({
   const requestClose = useCallback(() => {
     if (submitting) return
     // 신청을 이미 마친 사람은 잃을 것이 없다. 묻지 않고 닫는다.
-    if (step === 'registered') {
+    if (step === 'registered' || (step === 'form' && !contact.trim() && !agreed && !marketingAgreed)) {
       onClose()
       return
     }
     setConfirmingClose(true)
-  }, [onClose, step, submitting])
+  }, [agreed, contact, marketingAgreed, onClose, step, submitting])
 
   // 특가가 떠 있는 동안 탭을 닫거나 새로고침하면 특가는 다시 열리지 않는다. 브라우저가 한 번 묻게 한다.
   // 상품을 고른 뒤에는 묻지 않는다 — 고른 상품은 남아 있고, 카카오 로그인은 이 페이지를 떠나야 한다.

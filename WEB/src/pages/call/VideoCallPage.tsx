@@ -1122,7 +1122,9 @@ export default function VideoCallPage() {
     ? t('연결 확인이 필요해요')
     : callState === 'starting'
       ? t('통화 준비 중')
-      : t(isConnected ? '음성 연결됨' : '음성 연결 중')
+      : isConnected && (micMuted || !voice.hasMicrophone) && !speakerOn
+        ? t('텍스트로 대화 중')
+        : t(isConnected ? '음성 연결됨' : '음성 연결 중')
   const closeTranscript = () => {
     setShowTranscript(false)
     transcriptToggle.current?.focus({ preventScroll: true })

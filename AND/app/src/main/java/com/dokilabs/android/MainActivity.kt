@@ -7965,7 +7965,7 @@ private fun VideoCallScreen(
     // 문턱은 서버 설정(`voice.gate`). 통화 도중 값이 바뀌어도 이번 통화는 처음 값으로 간다.
     val voiceGate = remember { VoiceGate(RemoteConfig.current.voiceGate) }
     /** 마이크 음소거. 기본은 켜짐 — 권한이 있으면 들어오자마자 자동 감지로 듣는다(iOS 와 같다). */
-    var micMuted by remember { mutableStateOf(false) }
+    var micMuted by remember { mutableStateOf(initialMicrophoneMuted(gateContext)) }
     var gateRunning by remember { mutableStateOf(false) }
     /** 지금 받아쓰기 구간이 열려 있는가. */
     var isDictating by remember { mutableStateOf(false) }
@@ -8361,11 +8361,7 @@ private fun VideoCallScreen(
             }.exceptionOrNull()
             if (failed != null) {
                 Log.w("doki.call", "대화 턴 실패", failed)
-                hint = if (streamed.terminalFailure || !streamed.opened) {
-                    LocaleStore.text("응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
-                        "Couldn't get a response. Check your connection and try again.")
-                } else LocaleStore.text("응답을 완료하지 못했어요. 같은 대화의 상태를 다시 확인해 주세요.",
-                    "Couldn't finish the response. Check this conversation's status again.")
+                hint = callTurnFailureHint(streamed.failureCode, streamed.terminalFailure, streamed.opened)
                 callError = hint
                 failedCallTurnId = streamed.turnId.takeUnless { streamed.terminalFailure }
                 // 확정되지 않은 초안·문장은 지운다. 상태 확인으로 정본을 받으면 그때 새로 흘린다.
@@ -8494,6 +8490,9 @@ private fun VideoCallScreen(
             else -> requestLeave()
         }
     }
+    // 대화상자를 별도 컴포지션으로 분리해 통화 화면의 DEX 메서드 크기를 줄인다.
+    @Composable
+    fun CallDialogs() {
     // 마이크 버튼을 눌렀는데 권한이 없다(iOS showMicrophoneSettings).
     if (showMicrophoneSettings) {
         AlertDialog(
@@ -8748,6 +8747,9 @@ private fun VideoCallScreen(
             confirmButton = { Button(onClick = { showTranscript = false }) { Text("닫기") } },
         )
     }
+
+    }
+    CallDialogs()
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // 대기 영상 첫 프레임 전 포스터. 단계(갈아입었으면 그 단계) 그림이다 — 프로필 사진을 깔면
@@ -9305,6 +9307,25 @@ private fun VideoCallScreen(
             }
         }
     }
+}
+
+private fun initialMicrophoneMuted(context: android.content.Context): Boolean =
+    ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) !=
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+
+private fun callTurnFailureHint(code: String?, terminal: Boolean, opened: Boolean): String = when {
+    code == "PROVIDER_REQUEST_REJECTED" -> LocaleStore.text(
+        "답변을 만들지 못했어요. 잠시 후 다시 시도해 주세요.",
+        "Couldn't create a reply. Please try again later.",
+    )
+    terminal || !opened -> LocaleStore.text(
+        "응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+        "Couldn't get a response. Check your connection and try again.",
+    )
+    else -> LocaleStore.text(
+        "응답을 완료하지 못했어요. 같은 대화의 상태를 다시 확인해 주세요.",
+        "Couldn't finish the response. Check this conversation's status again.",
+    )
 }
 
 /** 이 앱의 시스템 설정 화면(권한을 켜는 곳)을 연다. iOS `UIApplication.openSettingsURLString`. */

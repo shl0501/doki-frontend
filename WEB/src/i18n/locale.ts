@@ -345,6 +345,7 @@ const english: Record<string, string> = {
   '전체 보기': 'See all',
   '연결 확인이 필요해요': 'Check your connection',
   '음성 연결됨': 'Voice connected',
+  '텍스트로 대화 중': 'Chatting by text',
   '음성 연결 중': 'Connecting voice',
   '마이크 꺼짐': 'Microphone off',
   '음성 인식 중': 'Listening',

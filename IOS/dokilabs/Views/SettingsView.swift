@@ -86,52 +86,14 @@ struct SettingsView: View {
         // 게스트에게는 이 탭에 보여 줄 것이 없다. 좋아요·관심 캐릭터·멤버십은 전부
         // 계정에 매달린 것이라, 빈 목록을 늘어놓으면 기능이 고장난 것처럼 보인다.
         // 대신 왜 비어 있는지와 무엇을 하면 되는지만 한가운데에 둔다.
-        if authManager.isGuest {
-            guestGate
+        if !authManager.isAuthenticated {
+            GuestLoginGate(
+                message: "좋아요와 관심 캐릭터, 대화 기록은\n계정에 저장돼요.",
+                onSignIn: { authManager.signOut() }
+            )
         } else {
             memberBody
         }
-    }
-
-    /// 게스트가 MY 탭에서 보는 화면.
-    private var guestGate: some View {
-        VStack(spacing: 14) {
-            Spacer()
-
-            Image(systemName: "person.crop.circle.badge.plus")
-                .font(.system(size: 44, weight: .light))
-                .foregroundStyle(AppTheme.secondaryText.opacity(0.5))
-                .padding(.bottom, 4)
-
-            Text("로그인할까요?")
-                .font(.app(20, weight: .bold))
-                .foregroundStyle(AppTheme.primaryText)
-
-            Text("좋아요와 관심 캐릭터, 대화 기록은\n계정에 저장돼요.")
-                .font(.app(14))
-                .foregroundStyle(AppTheme.secondaryText)
-                .multilineTextAlignment(.center)
-                .lineSpacing(3)
-
-            Button {
-                // 게스트 세션을 접으면 앱이 로그인 화면으로 돌아간다.
-                authManager.signOut()
-            } label: {
-                Text("로그인")
-                    .font(.app(15, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(AppTheme.accentBlue, in: RoundedRectangle(cornerRadius: 14))
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 40)
-            .padding(.top, 10)
-
-            Spacer()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AppTheme.background)
     }
 
     private var memberBody: some View {
@@ -923,6 +885,49 @@ struct SettingsView: View {
             }
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// 비로그인 탭에서 공통으로 쓰는 로그인 안내.
+struct GuestLoginGate: View {
+    let message: String
+    let onSignIn: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Spacer()
+
+            Image(systemName: "person.crop.circle.badge.plus")
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(AppTheme.secondaryText.opacity(0.5))
+                .padding(.bottom, 4)
+
+            Text("로그인할까요?")
+                .font(.app(20, weight: .bold))
+                .foregroundStyle(AppTheme.primaryText)
+
+            Text(message)
+                .font(.app(14))
+                .foregroundStyle(AppTheme.secondaryText)
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+
+            Button(action: onSignIn) {
+                Text("로그인")
+                    .font(.app(15, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(AppTheme.accentBlue, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 40)
+            .padding(.top, 10)
+
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(AppTheme.background)
     }
 }
 

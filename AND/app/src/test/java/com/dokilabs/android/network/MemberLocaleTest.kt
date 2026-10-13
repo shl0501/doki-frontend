@@ -18,7 +18,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MemberLocaleTest {
-    private class AccountServer(private val rejectContent: Boolean = false, private val holdGet: Boolean = false, private val holdHindi: Boolean = false, private val rejectOnce: Boolean = false) : AutoCloseable {
+    private class AccountServer(private val rejectContent: Boolean = false, private val holdGet: Boolean = false, private val holdHindi: Boolean = false, private val rejectOnce: Boolean = false, private val missingContentEndpoint: Boolean = false) : AutoCloseable {
         private var rejectionConsumed = false
         val requestHeld = CountDownLatch(1)
         val releaseRequest = CountDownLatch(1)
@@ -38,7 +38,8 @@ class MemberLocaleTest {
                         val values = body.keys().asSequence().associateWith { body.getString(it) }
                         bodies.add(values)
                         owners.add(request.getHeader("Authorization") to values)
-                        val status = if (values.size != 1 || rejectContent && values.containsKey("content_locale")) 422
+                        val status = if (missingContentEndpoint && values.containsKey("content_locale")) 404
+                            else if (values.size != 1 || rejectContent && values.containsKey("content_locale")) 422
                             else if (rejectOnce && !rejectionConsumed && values.containsKey("content_locale")) {
                                 rejectionConsumed = true; 503
                             } else 200
@@ -106,6 +107,28 @@ class MemberLocaleTest {
                 state.member.put("preferred_locale", "ja-JP")
                 assertEquals("hi-IN", state.repository.restorePreferredLocale("hi-IN", isGuest = true))
                 assertEquals(listOf(mapOf("content_locale" to "hi")), state.bodies)
+            }
+        } finally { DokiSession.update(previous) }
+    }
+
+    @Test fun guestCallStillStartsWhenServerLacksLocalePatchEndpoint() = runBlocking {
+        val previous = DokiSession.accessToken
+        DokiSession.update("test-guest-token")
+        try {
+            AccountServer(missingContentEndpoint = true).use { state ->
+                assertEquals(CallStartResult.Started(31), state.repository.startCall("7"))
+                assertEquals("ko", state.pinnedCallLocale)
+            }
+        } finally { DokiSession.update(previous) }
+    }
+
+    @Test fun memberCallDoesNotBypassMissingLocalePatchEndpoint() = runBlocking {
+        val previous = DokiSession.accessToken
+        DokiSession.update("test-member-token", member = true)
+        try {
+            AccountServer(missingContentEndpoint = true).use { state ->
+                assertEquals(CallStartResult.Failed, state.repository.startCall("7"))
+                assertNull(state.pinnedCallLocale)
             }
         } finally { DokiSession.update(previous) }
     }

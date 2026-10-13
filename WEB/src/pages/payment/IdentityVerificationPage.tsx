@@ -44,9 +44,21 @@ export default function IdentityVerificationPage({ returning = false }: { return
     }
     return { kind: 'working' }
   })
+  const [existingVerification, setExistingVerification] = useState<IdentityVerificationResult | null>(null)
+  const [checkingExisting, setCheckingExisting] = useState(!returning)
   const started = useRef(false)
 
   const returnTo = safeReturnTo(returning ? pendingFlow.identityReturnTo() : params.get('returnTo'))
+
+  useEffect(() => {
+    if (returning || status !== 'member') return
+    const controller = new AbortController()
+    void identityVerificationApi.me(controller.signal)
+      .then((result) => setExistingVerification(result))
+      .catch(() => { /* 조회 실패 시 기존 인증 화면에서 다시 시도할 수 있다. */ })
+      .finally(() => { if (!controller.signal.aborted) setCheckingExisting(false) })
+    return () => controller.abort()
+  }, [returning, status])
 
   // 인증이 성공하면 흐림(ADULT 잠금)이 즉시 풀리게 알린다 — 돌아간 화면이 재조회 없이 반영한다.
   useEffect(() => {
@@ -134,7 +146,16 @@ export default function IdentityVerificationPage({ returning = false }: { return
     <div className="payment-page">
       <ScreenHeader title={t('본인인증')} />
       <main className="identity-page">
-        {state.kind === 'success' ? (
+        {checkingExisting ? (
+          <div className="identity-page__result" role="status">{t('인증 결과 확인 중…')}</div>
+        ) : existingVerification?.verified && state.kind === 'idle' ? (
+          <div className="identity-page__result">
+            <span className="payment-result__icon is-success"><Icon name="check" size={30} bold /></span>
+            <h1>{t('본인인증을 완료했어요')}</h1>
+            <p>{t('확인된 생년월일과 인증 정보는 계정 보호와 연령 확인에만 사용됩니다.')}</p>
+            <button type="button" className="payment-primary" onClick={finish}>{t('계속하기')}</button>
+          </div>
+        ) : state.kind === 'success' ? (
           <div className="identity-page__result">
             <span className="payment-result__icon is-success"><Icon name="check" size={30} bold /></span>
             <h1>{t('본인인증을 완료했어요')}</h1>

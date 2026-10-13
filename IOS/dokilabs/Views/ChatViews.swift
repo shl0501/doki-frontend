@@ -31,6 +31,7 @@ extension ConversationRow {
 }
 
 struct ChatListView: View {
+    @Environment(AuthManager.self) private var authManager
     var onExplore: () -> Void = {}
     let onFollowing: () -> Void
     let onRoom: (Character) -> Void
@@ -96,6 +97,17 @@ struct ChatListView: View {
     }
 
     var body: some View {
+        if !authManager.isAuthenticated {
+            GuestLoginGate(
+                message: "대화 기록을 보려면 로그인해 주세요.",
+                onSignIn: { authManager.signOut() }
+            )
+        } else {
+            conversationList
+        }
+    }
+
+    private var conversationList: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 16) {
                 Text("통화")

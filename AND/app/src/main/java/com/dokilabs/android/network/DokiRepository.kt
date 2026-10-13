@@ -520,6 +520,7 @@ class DokiRepository(
     }
     private val preferenceSequence = AtomicLong(0)
     private var preferenceOwner: PreferenceContext? = null
+    @Volatile private var guestLocalePatchUnsupported = false
 
     @Synchronized private fun preferenceContext(): PreferenceContext {
         val token = DokiSession.accessToken
@@ -588,6 +589,8 @@ class DokiRepository(
                 if (!isGuest && (savedLocale == null || selected != null && savedLocale != selected)) {
                     patchLocale(owner, intentVersion, "preferred_locale", locale)
                 }
+            }.onFailure {
+                if (isGuest && it.message?.startsWith("HTTP 404:") == true) guestLocalePatchUnsupported = true
             }.isSuccess
             if (saved && ownsPreferences(owner, intentVersion)) {
                 owner.dirty = false
@@ -1002,15 +1005,24 @@ class DokiRepository(
                 restored = restorePreferredLocale(selectedUILocale(), isGuest = !DokiSession.isMember)
                 check(ownsPreferences(owner)) { "call locale owner changed" }
             } while (restored == null && restoringVersion != owner.intent)
-            check(restored != null) { "call locale could not be synchronized" }
+            val guestWithoutLocalePatch = !DokiSession.isMember && guestLocalePatchUnsupported
+            check(restored != null || guestWithoutLocalePatch) { "call locale could not be synchronized" }
             owner.mutex.withLock {
                 // 새 통화만 계정 복원과 언어 저장을 기다린다. 기존 run/turn 복구는 그대로 읽는다.
                 while (true) {
                     ensureActive()
                     val version = owner.intent
                     val locale = owner.selectedLocale ?: restored
-                    val content = requireNotNull(contentLocaleFor(locale))
-                    patchLocale(owner, version, "content_locale", content)
+                    // 구버전 서버에 언어 변경 API가 없더라도 게스트의 텍스트 통화는 열어 둔다.
+                    if (!guestWithoutLocalePatch) {
+                        val content = requireNotNull(contentLocaleFor(requireNotNull(locale)))
+                        try {
+                            patchLocale(owner, version, "content_locale", content)
+                        } catch (failure: java.io.IOException) {
+                            if (DokiSession.isMember || failure.message?.startsWith("HTTP 404:") != true) throw failure
+                            guestLocalePatchUnsupported = true
+                        }
+                    }
                     if (!ownsPreferences(owner, version)) continue
                     val id = JSONObject(client.post("/api/v1/conversations/$characterId/calls", accessToken = owner.token)).optInt("call_id")
                     return@withLock if (id > 0) CallStartResult.Started(id) else CallStartResult.Failed
@@ -1019,7 +1031,7 @@ class DokiRepository(
                 CallStartResult.Failed
             }
         } catch (t: Throwable) {
-            Log.w(TAG, "call start API failed: ${t.message}", t)
+            runCatching { Log.w(TAG, "call start API failed: ${t.message}", t) }
             // 게스트가 체험 분량을 다 썼다. 다른 실패와 섞으면 "통화가 안 된다"로 보이고,
             // 정작 가입하면 된다는 것을 알릴 수 없다(iOS `CallSessionError.guestLimitReached`).
             guestCallLimitFrom(t.message)?.let { CallStartResult.GuestLimit(it) } ?: CallStartResult.Failed
