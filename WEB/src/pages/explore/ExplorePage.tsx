@@ -12,6 +12,7 @@ import { useAdultLock } from '../../hooks/useAdultLock'
 import { remoteConfig } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { useLocale } from '../../i18n/LocaleProvider'
+import { YOON_SEOA_PREVIEW_ID, YOON_SEOA_PREVIEW_PATH, yoonSeoaPreview } from './webPreviewCharacter'
 import './ExplorePage.css'
 
 const CARD_INDEX_KEY = 'explore.cardIndex'
@@ -57,7 +58,7 @@ export default function ExplorePage() {
         }
         applyStages(map)
         // 노출 순서는 원격 설정 `explore.preferred_order` — 받은 순간 한 번만 정렬해 넘기던 카드가 뒤섞이지 않게 한다.
-        setFeed(orderExplore(characters, remoteConfig.explorePreferredOrder()))
+        setFeed([yoonSeoaPreview, ...orderExplore(characters, remoteConfig.explorePreferredOrder())])
         setLoadState('ready')
       })
       .catch(() => {
@@ -73,6 +74,7 @@ export default function ExplorePage() {
 
   const current = feed.length > 0 ? feed[((index % feed.length) + feed.length) % feed.length] : null
   const characterId = current ? String(current.id) : ''
+  const isWebPreview = current?.id === YOON_SEOA_PREVIEW_ID
   const isGirlfriend = characterId ? stages[characterId] === 3 : false
   const isLiked = likedIds.has(characterId)
 
@@ -84,7 +86,7 @@ export default function ExplorePage() {
   /** 낙관적으로 먼저 뒤집고 서버가 거절하면 되돌린다. */
   const toggleLike = useCallback(
     (wantsLike?: boolean) => {
-      if (!current) return
+      if (!current || current.id === YOON_SEOA_PREVIEW_ID) return
       const wasLiked = likedIds.has(characterId)
       const next = wantsLike ?? !wasLiked
       if (next === wasLiked) {
@@ -116,8 +118,8 @@ export default function ExplorePage() {
 
   /** 더블탭은 '좋아요 켜기'만 한다. 실수로 두 번 눌러 취소되면 억울하다. 잠긴 카드는 무시. */
   const onDoubleTap = useCallback(() => {
-    if (!currentLocked) toggleLike(true)
-  }, [currentLocked, toggleLike])
+    if (!currentLocked && !isWebPreview) toggleLike(true)
+  }, [currentLocked, isWebPreview, toggleLike])
 
   const navigateCard = useCallback(
     (step: -1 | 1) => {
@@ -155,7 +157,7 @@ export default function ExplorePage() {
         <div className="explore__info">
           {/* 좋아요는 판 밖에 둔다. 통화·프로필과 나란히 앉으면 셋 다 같은
               무게로 보이는데, 이건 넘기면서 툭 누르는 것이지 고르는 게 아니다. */}
-          <div className="explore__like-row">
+          {!isWebPreview && <div className="explore__like-row">
             <button
               type="button"
               className={`explore__like pressable${isLiked ? ' is-liked' : ''}`}
@@ -165,7 +167,9 @@ export default function ExplorePage() {
             >
               <Icon name="favorite" size={18} filled={isLiked} bold />
             </button>
-          </div>
+          </div>}
+
+          {isWebPreview && <span className="explore__preview-badge">웹에서 먼저 공개 · 이야기 미리보기</span>}
 
           {/* 관계는 이름보다 먼저 읽혀야 한다. */}
           {isGirlfriend && (
@@ -211,13 +215,13 @@ export default function ExplorePage() {
               onClick={() => void openVideoCall(navigate, current.id)}
             >
               <Icon name={callIcon} size={13} filled bold />
-              {t(callEnabled ? (isGirlfriend ? '통화하기' : '여자친구 만들기') : '통화 준비 중')}
+              {isWebPreview ? '대화·통화 준비 중' : t(callEnabled ? (isGirlfriend ? '통화하기' : '여자친구 만들기') : '통화 준비 중')}
             </button>
             {/* 프로필은 통화로 가기 전에 들르는 곳이라 속을 비우고 테두리만 남긴다. */}
             <button
               type="button"
               className="explore__profile-btn pressable"
-              onClick={() => navigate(`/characters/${current.id}`)}
+              onClick={() => navigate(isWebPreview ? YOON_SEOA_PREVIEW_PATH : `/characters/${current.id}`)}
             >
               {t('프로필')}
             </button>
@@ -231,7 +235,7 @@ export default function ExplorePage() {
       <button
         type="button"
         className="explore__web-character"
-        onClick={() => navigate('/web-characters/yoon-seoa')}
+        onClick={() => navigate(YOON_SEOA_PREVIEW_PATH)}
       >
         <span>웹에서 먼저 만나는 새 캐릭터</span>
         <strong>카페 알바생 윤서아 →</strong>
