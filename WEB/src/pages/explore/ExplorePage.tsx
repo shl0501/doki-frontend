@@ -228,6 +228,14 @@ export default function ExplorePage() {
 
   return (
     <div className="explore">
+      <button
+        type="button"
+        className="explore__web-character"
+        onClick={() => navigate('/web-characters/yoon-seoa')}
+      >
+        <span>웹에서 먼저 만나는 새 캐릭터</span>
+        <strong>카페 알바생 윤서아 →</strong>
+      </button>
       <SwipeDeck
         feed={feed}
         index={index}
