@@ -285,6 +285,8 @@ final class AuthManager {
         PushTokenAPI.unregister()
         MorningCallStore.shared.reset()
         MorningCallInbox.shared.reset()
+        // 로그아웃한 기기에서 이전 계정의 모닝콜 알람이 울리지 않게 한다.
+        MorningCallAlarms.cancelAll()
         GoogleAuthService.signOut()
         TokenStore.clear()
         currentMember = nil

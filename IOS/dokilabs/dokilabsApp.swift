@@ -48,6 +48,7 @@ struct dokilabsApp: App {
 private struct AppRootView: View {
     @Bindable var authManager: AuthManager
     @ObservedObject private var morningInbox = MorningCallInbox.shared
+    @Environment(\.scenePhase) private var scenePhase
     /// 서버 설정을 받은 뒤 결정된다. 구버전 차단은 로그인보다 앞선다.
     @State private var updateRequired = false
     @State private var availableHeight: CGFloat = 700
@@ -132,7 +133,8 @@ private struct AppRootView: View {
             set: { if !$0 { morningInbox.dismiss() } }
         )) {
             if let notification = morningInbox.pending {
-                MorningCallIncomingView(notification: notification, onClose: { morningInbox.dismiss(completed: $0) })
+                MorningCallIncomingView(notification: notification, onClose: { morningInbox.dismiss(completed: $0) },
+                                        answerOnOpen: morningInbox.answerOnOpen)
                     .environment(authManager)
             }
         }
@@ -144,6 +146,14 @@ private struct AppRootView: View {
                 await CreditPurchaseStore.shared.resendUnfinished()
             }
             else { MorningCallStore.shared.reset() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // 받을 시간이 지났는데 아직 울리는 기기 알람이 있으면 멈춘다(부재중 푸시로 못 깨어났을 때).
+            if phase == .active { MorningCallAlarms.stopStale() }
+            // 다른 기기에서 바꾼 모닝콜 일정을 앱으로 돌아올 때마다 기기 알람에 반영한다.
+            // 조용한 동기화 푸시로 못 깨어났을 때의 안전망이다.
+            guard phase == .active, authManager.isAuthenticated, !authManager.isGuest else { return }
+            Task { await MorningCallStore.shared.refresh() }
         }
         .animation(.easeInOut(duration: 0.2), value: authManager.canAccessApp)
         .animation(.easeInOut(duration: 0.2), value: authManager.needsTermsConsent)

@@ -39,4 +39,25 @@ final class MorningCallNotificationTests: XCTestCase {
         inbox.open(value)
         XCTAssertEqual(inbox.pending?.id, 42)
     }
+
+    func testMissedPushIsNotACallAndClosesTheIncomingScreen() {
+        let missedBody: [AnyHashable: Any] = ["type": "morning_call_missed", "occurrence_id": "42", "character_id": "7",
+            "scheduled_at": "2026-10-12T22:30:00+00:00", "title": "부재중 모닝콜 · 유나", "body": "모닝콜을 놓쳤어요."]
+        XCTAssertNil(MorningCallNotification(userInfo: missedBody))
+        let missed = MorningCallMissed(userInfo: missedBody)!
+        XCTAssertEqual(missed.id, 42)
+        XCTAssertEqual(missed.characterID, 7)
+        XCTAssertNil(MorningCallMissed(userInfo: missedBody.merging(["occurrence_id": "0"]) { $1 }))
+
+        let inbox = MorningCallInbox()
+        let call = MorningCallNotification(userInfo: ["type": "morning_call", "occurrence_id": "42", "character_id": "7",
+            "expires_at": ISO8601DateFormatter().string(from: Date().addingTimeInterval(20))])!
+        inbox.open(call)
+        XCTAssertEqual(inbox.pending?.id, 42)
+        inbox.missed(missed)
+        XCTAssertNil(inbox.pending)
+        // 늦게 도착한 같은 회차 푸시로 다시 열리지 않는다.
+        inbox.open(call)
+        XCTAssertNil(inbox.pending)
+    }
 }

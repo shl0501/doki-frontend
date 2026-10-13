@@ -20,4 +20,20 @@ class MorningCallPayloadTest {
         }
         data.keys.forEach { assertNull(MorningCallPayload.parse(data - it, now)) }
     }
+    private val missed = mapOf("type" to "morning_call_missed", "occurrence_id" to "42", "character_id" to "7",
+        "title" to "부재중 모닝콜 · 유나", "body" to "모닝콜을 놓쳤어요.", "scheduled_at" to "2026-10-01T07:00:00+00:00")
+    @Test fun missedPayloadKeepsOccurrenceAndText() {
+        val parsed = MorningCallMissed.parse(missed)!!
+        assertEquals(42L, parsed.occurrenceId)
+        assertEquals("7", parsed.characterId)
+        assertEquals("부재중 모닝콜 · 유나", parsed.title)
+        // 회차 푸시와 섞이지 않는다.
+        assertNull(MorningCallPayload.parse(missed, now))
+        assertNull(MorningCallMissed.parse(data))
+    }
+    @Test fun missedPayloadFallsBackToDefaultTextAndRejectsBadIds() {
+        assertEquals("부재중 모닝콜", MorningCallMissed.parse(missed - "title")!!.title)
+        assertNull(MorningCallMissed.parse(missed + ("occurrence_id" to "0")))
+        assertNull(MorningCallMissed.parse(missed - "character_id"))
+    }
 }

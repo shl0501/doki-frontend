@@ -9,6 +9,8 @@ enum MorningCallAPI {
         let enabled: Bool
         let timezone: String
         let weekdays: [Int]
+        /// 서버 예약 버전. 기기 알람을 이 버전 기준으로 맞췄다고 서버에 알린다.
+        let revision: Int
     }
     struct ListResponse: Decodable { let schedules: [Schedule] }
     struct Occurrence: Decodable {
@@ -56,7 +58,7 @@ enum MorningCallAPI {
         guard let id = Int(characterID), id > 0 else { throw URLError(.badURL) }
         return try decode(Schedule.self, await request("/characters/\(id)/morning-call", method: "PUT", body: [
             "hour": schedule.hour, "minute": schedule.minute, "timezone": TimeZone.current.identifier,
-            "weekdays": Array(0...6), "enabled": true,
+            "weekdays": schedule.weekdays, "enabled": true,
         ]))
     }
     static func remove(_ characterID: String) async throws {

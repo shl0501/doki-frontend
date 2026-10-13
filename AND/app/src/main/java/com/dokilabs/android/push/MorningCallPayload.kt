@@ -15,3 +15,19 @@ data class MorningCallPayload(val occurrenceId: Long, val characterId: String, v
         }
     }
 }
+
+/** 받지 못하고 만료된 회차. 서버가 울렸던 기기에만 한 번 보낸다(`morning_call_missed`). */
+data class MorningCallMissed(val occurrenceId: Long, val characterId: String, val title: String, val body: String) {
+    companion object {
+        fun parse(data: Map<String, String>): MorningCallMissed? {
+            if (data["type"] != "morning_call_missed") return null
+            val occurrence = data["occurrence_id"]?.toLongOrNull()?.takeIf { it > 0 } ?: return null
+            val character = data["character_id"]?.toLongOrNull()?.takeIf { it > 0 } ?: return null
+            return MorningCallMissed(
+                occurrence, character.toString(),
+                data["title"]?.takeIf { it.isNotBlank() } ?: "부재중 모닝콜",
+                data["body"]?.takeIf { it.isNotBlank() } ?: "모닝콜을 놓쳤어요.",
+            )
+        }
+    }
+}

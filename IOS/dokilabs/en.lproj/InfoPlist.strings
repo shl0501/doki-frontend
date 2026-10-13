@@ -1,0 +1,2 @@
+/* Info.plist 권한 문구(영어). 다른 권한 문구는 아직 Info.plist 의 한국어 원문만 있다. */
+"NSAlarmKitUsageDescription" = "Lets your scheduled morning call ring like an alarm, even on the lock screen, until you answer.";
