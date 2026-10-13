@@ -15,6 +15,15 @@ class DokiApiClient(
 ) {
     private val json = "application/json; charset=utf-8".toMediaType()
     private val client = OkHttpClient.Builder()
+        // 서버가 안드로이드 요청을 알아보는 표식. 특별행동은 웹과 같게, iOS 와 다르게 내려온다.
+        // 요청이 직접 플랫폼 헤더를 달았으면 그 값을 둔다.
+        .addInterceptor { chain ->
+            val request = chain.request()
+            chain.proceed(
+                if (request.header(CLIENT_PLATFORM_HEADER) != null) request
+                else request.newBuilder().header(CLIENT_PLATFORM_HEADER, CLIENT_PLATFORM).build(),
+            )
+        }
         .callTimeout(Duration.ofSeconds(20))
         .connectTimeout(Duration.ofSeconds(10))
         .build()
@@ -196,3 +205,6 @@ object DokiEndpoints {
     const val LIKES = "/api/v1/likes"
     const val MEMBER = "/api/v1/member"
 }
+
+private const val CLIENT_PLATFORM_HEADER = "X-Client-Platform"
+private const val CLIENT_PLATFORM = "android"

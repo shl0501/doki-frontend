@@ -11237,7 +11237,7 @@ private fun AdultLockOverlay(onVerify: () -> Unit, modifier: Modifier = Modifier
     ) {
         Text("19+", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.background(Color(0xFFC7304C).copy(alpha = 0.85f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp))
-        Text(t("성인 인증이 필요한 콘텐츠예요", "Adult verification required"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(t("본인인증이 필요한 콘텐츠예요", "Identity verification required"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         if (DokiSession.isMember) {
             Button(
                 onClick = onVerify,
@@ -11278,7 +11278,7 @@ private fun IdentityCard(status: IdentityStatus, onVerify: () -> Unit) {
             Icon(Icons.Default.Verified, null, tint = DokiColors.SecondaryText, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                if (status.isAdult) t("본인인증 완료 · 성인 확인됨", "Identity verified · Adult confirmed") else t("본인인증 완료", "Identity verified"),
+                t("본인인증 완료", "Identity verified"),
                 color = DokiColors.SecondaryText,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -11301,7 +11301,7 @@ private fun IdentityCard(status: IdentityStatus, onVerify: () -> Unit) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(t("본인인증을 완료해 주세요", "Verify your identity"), color = DokiColors.Background, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(t("크레딧 결제와 성인 콘텐츠 이용에 필요해요", "Required for credit purchases and adult content"), color = DokiColors.Background.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1)
+            Text(t("크레딧 결제와 일부 콘텐츠 이용에 필요해요", "Required for credit purchases and some content"), color = DokiColors.Background.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1)
         }
         Icon(Icons.Default.ArrowOutward, null, tint = DokiColors.Background.copy(alpha = 0.9f), modifier = Modifier.size(18.dp))
     }
