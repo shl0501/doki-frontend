@@ -19,15 +19,15 @@ struct AppInfoView: View {
             return localizedCompanyInfo(redacted)
         }
         if LocaleStore.preferred == "ko-KR" {
-            return "상호명: 도키랩스\n대표자명: 이상현\n사업자등록번호: 459-10-03154\n사업장 주소: 서울특별시 노원구 광운로15길 45\n고객지원: owner@example.com"
+            return "상호명: 도키랩스\n대표자명: 이상현\n사업자등록번호: 459-10-03154\n사업장 주소: 서울특별시 노원구 월계동 500-17\n고객지원: owner@example.com"
         }
         if LocaleStore.preferred == "hi-IN" {
-            return "व्यवसाय का नाम: 도키랩스\nप्रतिनिधि: 이상현\nव्यवसाय पंजीकरण नंबर: 459-10-03154\nव्यवसाय का पता: 서울특별시 노원구 광운로15길 45\nसहायता: owner@example.com"
+            return "व्यवसाय का नाम: 도키랩스\nप्रतिनिधि: 이상현\nव्यवसाय पंजीकरण नंबर: 459-10-03154\nव्यवसाय का पता: 서울특별시 노원구 월계동 500-17\nसहायता: owner@example.com"
         }
         if LocaleStore.preferred == "ja-JP" {
-            return "事業者名: 도키랩스\n代表者: 이상현\n事業者登録番号: 459-10-03154\n事業所所在地: 서울특별시 노원구 광운로15길 45\nサポート: owner@example.com"
+            return "事業者名: 도키랩스\n代表者: 이상현\n事業者登録番号: 459-10-03154\n事業所所在地: 서울특별시 노원구 월계동 500-17\nサポート: owner@example.com"
         }
-        return "Business name: 도키랩스\nRepresentative: 이상현\nBusiness registration no.: 459-10-03154\nBusiness address: 서울특별시 노원구 광운로15길 45\nSupport: owner@example.com"
+        return "Business name: 도키랩스\nRepresentative: 이상현\nBusiness registration no.: 459-10-03154\nBusiness address: 서울특별시 노원구 월계동 500-17\nSupport: owner@example.com"
     }
 
     private func localizedCompanyInfo(_ source: String) -> String {

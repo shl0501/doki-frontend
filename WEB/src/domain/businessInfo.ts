@@ -1,7 +1,7 @@
 import type { AppLocale } from '../i18n/locale'
 
 /** 사업자등록증(2026-09-06 발급)과 운영자가 확정한 대표 연락처. */
-const BUSINESS_ADDRESS = '서울특별시 노원구 광운로15길 45'
+const BUSINESS_ADDRESS = '서울특별시 노원구 월계동 500-17'
 const BUSINESS_PHONE = '010-2308-6047'
 
 /**
