@@ -14,9 +14,9 @@ enum KakaoAuthError: LocalizedError {
         case .notConfigured:
             return "카카오 앱 키가 설정되지 않았습니다. Config/Secrets.xcconfig 의 KAKAO_NATIVE_APP_KEY 를 확인해 주세요."
         case .cancelled:
-            return "로그인이 취소되었습니다."
+            return LocaleStore.text("로그인이 취소되었습니다.")
         case .noToken:
-            return "카카오 로그인 토큰을 받지 못했습니다."
+            return LocaleStore.text("카카오 로그인 토큰을 받지 못했습니다.")
         case .failed(let message):
             return message
         }
@@ -86,7 +86,7 @@ enum KakaoAuthService {
                 if reason == .Cancelled {
                     return .cancelled
                 }
-                return .failed(message ?? "카카오 로그인에 실패했습니다.")
+                return .failed(message ?? LocaleStore.text("카카오 로그인에 실패했습니다."))
             }
         }
         return .failed(error.localizedDescription)

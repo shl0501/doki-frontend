@@ -24,7 +24,8 @@ extension ConversationRow {
         if Calendar.current.isDateInToday(lastMessageAt) {
             formatter.dateFormat = "a h:mm"
         } else {
-            formatter.dateFormat = "M월 d일"
+            formatter.locale = Locale(identifier: LocaleStore.preferred)
+            formatter.setLocalizedDateFormatFromTemplate("MMMd")
         }
         return formatter.string(from: lastMessageAt)
     }
@@ -99,7 +100,7 @@ struct ChatListView: View {
     var body: some View {
         if !authManager.isAuthenticated {
             GuestLoginGate(
-                message: "대화 기록을 보려면 로그인해 주세요.",
+                message: LocaleStore.text("대화 기록을 보려면 로그인해 주세요."),
                 onSignIn: { authManager.signOut() }
             )
         } else {
@@ -353,7 +354,7 @@ struct FollowingListView: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 BackCircleButton(action: onBack)
-                Text("관심있는 캐릭터").font(.app(18, weight: .bold))
+                Text(LocaleStore.text("관심있는 캐릭터")).font(.app(18, weight: .bold))
                 Spacer()
             }
             .padding(20)
@@ -556,7 +557,7 @@ struct ChatRoomView: View {
             invalidateOpening()
             hideReplySuggestions()
         }
-        .alert("오류", isPresented: Binding(
+        .alert(LocaleStore.text("오류"), isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
         )) {
@@ -629,7 +630,7 @@ struct ChatRoomView: View {
 
     private var composerBar: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            TextField("메시지를 입력하세요", text: $input, axis: .vertical)
+            TextField(LocaleStore.text("메시지를 입력하세요"), text: $input, axis: .vertical)
                 .font(.app(14))
                 .lineLimit(1...4)
                 .focused($focused)
@@ -710,7 +711,7 @@ struct ChatRoomView: View {
 
     private var roomMenu: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(["핀 고정하기", "알림 설정하기", "채팅방 나가기"], id: \.self) { item in
+            ForEach([LocaleStore.text("핀 고정하기"), LocaleStore.text("알림 설정하기"), LocaleStore.text("채팅방 나가기")], id: \.self) { item in
                 Button {
                     showMenu = false
                 } label: {
@@ -782,7 +783,7 @@ struct ChatRoomView: View {
                             Image(systemName: "lock.fill")
                                 .font(.system(size: 20, weight: .bold))
                             if let cost = message.photo?.unlockCost {
-                                Text("\(cost) 크레딧으로 보기")
+                                Text(LocaleStore.text("{n} 크레딧으로 보기").replacingOccurrences(of: "{n}", with: "\(cost)"))
                                     .font(.app(12, weight: .bold))
                             }
                         }

@@ -42,7 +42,7 @@ enum RelationshipStage {
 
     /// 목록에서 보여줄 짧은 상태말.
     static func shortLabel(for characterID: String) -> String {
-        guard let step = index(for: characterID) else { return "첫 대화 전" }
+        guard let step = index(for: characterID) else { return LocaleStore.text("첫 대화 전") }
         return name(forStage: min(max(step, 1), girlfriend), characterID: characterID)
     }
 
@@ -62,7 +62,7 @@ enum RelationshipStage {
     private static func fallbackName(forStage stage: Int) -> String {
         if stage >= girlfriend { return fallbackNames[fallbackNames.count - 1] }
         if stage >= 1 && stage <= fallbackNames.count - 1 { return fallbackNames[stage - 1] }
-        return "스테이지 \(stage)"
+        return LocaleStore.text("스테이지 {n}").replacingOccurrences(of: "{n}", with: "\(stage)")
     }
 
     /// 프로필 상세 응답을 반영한다 — 단계 값과 단계 이름(관계 단계만, 특전 제외)을 함께.

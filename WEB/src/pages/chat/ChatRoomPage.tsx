@@ -397,7 +397,7 @@ function PhotoBubble({
           {locked && !free && (
             <div className="photo-bubble__lock">
               <Icon name="lock" size={20} filled bold />
-              {cost !== null && cost !== undefined && <span>{locale === 'ko-KR' ? `${cost} 크레딧으로 보기` : locale === 'ja-JP' ? `${cost}クレジットで見る` : locale === 'hi-IN' ? `${cost} क्रेडिट में देखें` : `View for ${cost} credits`}</span>}
+              {cost !== null && cost !== undefined && <span>{locale === 'ko-KR' ? `${cost} 크레딧으로 보기` : locale === 'ja-JP' ? `${cost}クレジットで見る` : locale === 'hi-IN' ? `${cost} क्रेडिट में देखें` : locale === 'es-ES' ? `Ver por ${cost} créditos` : `View for ${cost} credits`}</span>}
             </div>
           )}
         </div>

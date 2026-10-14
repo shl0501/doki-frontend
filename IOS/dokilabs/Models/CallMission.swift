@@ -27,7 +27,7 @@ enum CallMission {
             activeStage: activeStage,
             completedRelationshipStage: completedRelationshipStage
         )
-        return "스테이지 \(stage)"
+        return LocaleStore.text("스테이지 {n}").replacingOccurrences(of: "{n}", with: "\(stage)")
     }
 
     /// 게스트가 한 통화에서 말할 수 있는 턴.
@@ -52,9 +52,9 @@ enum CallMission {
     /// 이번 통화에서 이뤄야 할 목표. 명령형으로 적어 '미션'임이 드러나게 한다.
     static func objective(forStage stage: Int) -> String {
         switch stage {
-        case 0, 1: return "알아가는 사이가 되어라"
-        case 2: return "썸타는 사이가 되어라"
-        default: return "여자친구가 되어라"
+        case 0, 1: return LocaleStore.text("알아가는 사이가 되어라")
+        case 2: return LocaleStore.text("썸타는 사이가 되어라")
+        default: return LocaleStore.text("여자친구가 되어라")
         }
     }
 
@@ -63,12 +63,12 @@ enum CallMission {
         switch stage {
         case 0, 1:
             return Reward(
-                unlocked: "함께 뮤지컬을 보러갈 수 있게 되었어요",
-                next: Next(title: "뮤지컬 보러가기", icon: "theatermasks.fill")
+                unlocked: LocaleStore.text("함께 뮤지컬을 보러갈 수 있게 되었어요"),
+                next: Next(title: LocaleStore.text("뮤지컬 보러가기"), icon: "theatermasks.fill")
             )
         case 2:
             return Reward(
-                unlocked: "서로를 더 알아가는 사이가 되었어요",
+                unlocked: LocaleStore.text("서로를 더 알아가는 사이가 되었어요"),
                 next: Next(title: "고백하기", icon: "heart.fill")
             )
         default:

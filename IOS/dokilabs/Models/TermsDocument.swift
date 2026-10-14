@@ -19,11 +19,19 @@ enum TermsDocument: String, CaseIterable, Identifiable {
             case .marketing: return "प्रचार संबंधी पुश सूचनाएँ पाने की सहमति"
             }
         }
+        if LocaleStore.preferred == "es-ES" {
+            switch self {
+            case .termsOfService: return "Términos del servicio"
+            case .privacyPolicy: return "Política de privacidad"
+            case .privacyConsent: return "Consentimiento para la recogida y el uso de datos personales"
+            case .marketing: return "Consentimiento para recibir notificaciones promocionales"
+            }
+        }
         let english = LocaleStore.preferred == "en-US"
         let japanese = LocaleStore.preferred == "ja-JP"
         switch self {
         case .termsOfService: return japanese ? "利用規約" : (english ? "Terms of Service" : "서비스 이용약관")
-        case .privacyPolicy: return japanese ? "プライバシーポリシー" : (english ? "Privacy Policy" : "개인정보처리방침")
+        case .privacyPolicy: return japanese ? "プライバシーポリシー" : (english ? "Privacy Policy" : LocaleStore.text("개인정보처리방침"))
         case .privacyConsent: return japanese ? "個人情報の収集・利用への同意" : (english ? "Consent to Collection and Use of Personal Information" : "개인정보 수집·이용 동의")
         case .marketing: return japanese ? "広告・キャンペーン通知の受信同意" : (english ? "Consent to Promotional Push Notifications" : "광고성 정보 앱 푸시 수신 동의")
         }
@@ -37,6 +45,13 @@ enum TermsDocument: String, CaseIterable, Identifiable {
             नवीनतम \(title) लोड नहीं हो सका।
 
             इंटरनेट कनेक्शन जाँचें और फिर कोशिश करें। कानूनी दस्तावेज़ों में सर्वर पर प्रकाशित नवीनतम संस्करण दिखाया जाता है। आपकी चुनी हुई भाषा में ज़रूरी दस्तावेज़ उपलब्ध होने तक सहमति पूरी नहीं की जा सकती।
+            """
+        }
+        if LocaleStore.preferred == "es-ES" {
+            return """
+            No se pudo cargar la versión más reciente de \(title).
+
+            Comprueba tu conexión e inténtalo de nuevo. Los documentos legales muestran la última versión publicada en el servidor, y no podrás completar el consentimiento hasta que los documentos obligatorios estén disponibles en el idioma que elegiste.
             """
         }
         if LocaleStore.preferred == "ja-JP" {

@@ -85,6 +85,7 @@ struct SettingsDetailView: View {
                     Text(verbatim: "English").tag("en-US")
                     Text(verbatim: "日本語").tag("ja-JP")
                     Text(verbatim: "हिन्दी").tag("hi-IN")
+                    Text(verbatim: "Español").tag("es-ES")
                 }
                 .pickerStyle(.menu)
             }

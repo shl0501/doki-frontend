@@ -53,11 +53,11 @@ enum AuthAPIError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidResponse:
-            return "서버 응답을 처리할 수 없습니다."
+            return LocaleStore.text("서버 응답을 처리할 수 없습니다.")
         case .server(let message):
             return message
         case .sessionRejected:
-            return "로그인 세션이 만료됐습니다. 다시 로그인해 주세요."
+            return LocaleStore.text("로그인 세션이 만료됐습니다. 다시 로그인해 주세요.")
         }
     }
 }
@@ -88,7 +88,7 @@ enum AuthAPI {
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode) else {
-            throw AuthAPIError.server(message: "게스트 로그인에 실패했습니다.")
+            throw AuthAPIError.server(message: LocaleStore.text("게스트 로그인에 실패했습니다."))
         }
         return try JSONDecoder().decode(GoogleAuthResponse.self, from: data)
     }
@@ -105,13 +105,13 @@ enum AuthAPI {
 
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else {
-            throw AuthAPIError.server(message: "세션 갱신에 실패했습니다.")
+            throw AuthAPIError.server(message: LocaleStore.text("세션 갱신에 실패했습니다."))
         }
         if http.statusCode == 401 || http.statusCode == 403 {
             throw AuthAPIError.sessionRejected
         }
         guard (200..<300).contains(http.statusCode) else {
-            throw AuthAPIError.server(message: "세션 갱신에 실패했습니다.")
+            throw AuthAPIError.server(message: LocaleStore.text("세션 갱신에 실패했습니다."))
         }
         return try JSONDecoder().decode(GoogleAuthResponse.self, from: data)
     }
@@ -208,7 +208,7 @@ enum AuthAPI {
 
     private static func localizedServerDetail(_ detail: String, provider: String) -> String {
         if detail == "Authentication failed" {
-            return "\(provider) 로그인 인증에 실패했습니다."
+            return LocaleStore.text("{n} 로그인 인증에 실패했습니다.").replacingOccurrences(of: "{n}", with: "\(provider)")
         }
         return detail
     }
@@ -216,26 +216,26 @@ enum AuthAPI {
     private static func networkMessage(for error: URLError) -> String {
         switch error.code {
         case .cannotFindHost, .dnsLookupFailed:
-            return "로그인 서버 주소를 찾을 수 없습니다. API 주소를 확인해 주세요."
+            return LocaleStore.text("로그인 서버 주소를 찾을 수 없습니다. API 주소를 확인해 주세요.")
         case .cannotConnectToHost, .networkConnectionLost, .notConnectedToInternet:
-            return "로그인 서버에 연결할 수 없습니다. 백엔드가 실행 중인지 확인해 주세요."
+            return LocaleStore.text("로그인 서버에 연결할 수 없습니다. 백엔드가 실행 중인지 확인해 주세요.")
         case .timedOut:
-            return "로그인 서버 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요."
+            return LocaleStore.text("로그인 서버 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.")
         default:
-            return "네트워크 오류로 로그인에 실패했습니다."
+            return LocaleStore.text("네트워크 오류로 로그인에 실패했습니다.")
         }
     }
 
     private static func userFacingMessage(for statusCode: Int, provider: String) -> String {
         switch statusCode {
         case 401:
-            return "\(provider) 로그인 인증에 실패했습니다."
+            return LocaleStore.text("{n} 로그인 인증에 실패했습니다.").replacingOccurrences(of: "{n}", with: "\(provider)")
         case 404:
-            return "로그인 서버에 연결할 수 없습니다."
+            return LocaleStore.text("로그인 서버에 연결할 수 없습니다.")
         case 422:
-            return "로그인 요청 형식이 올바르지 않습니다."
+            return LocaleStore.text("로그인 요청 형식이 올바르지 않습니다.")
         default:
-            return "로그인에 실패했습니다."
+            return LocaleStore.text("로그인에 실패했습니다.")
         }
     }
 }

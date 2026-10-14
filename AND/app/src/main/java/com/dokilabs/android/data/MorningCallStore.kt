@@ -47,12 +47,18 @@ class MorningCallStore(context: Context) {
         fun label(minuteOfDay: Int): String {
             val h = minuteOfDay / 60
             val m = minuteOfDay % 60
-            val period = if (h < 12) "오전" else "오후"
+            val am = h < 12
             val h12 = when {
                 h % 12 == 0 -> 12
                 else -> h % 12
             }
-            return "$period $h12:%02d".format(m)
+            return when (LocaleStore.language()) {
+                "ko" -> "${if (am) "오전" else "오후"} $h12:%02d".format(m)
+                "ja" -> "${if (am) "午前" else "午後"}$h12:%02d".format(m)
+                "hi" -> "$h12:%02d ${if (am) "पूर्वाह्न" else "अपराह्न"}".format(m)
+                "es" -> "$h12:%02d ${if (am) "a. m." else "p. m."}".format(m)
+                else -> "$h12:%02d ${if (am) "AM" else "PM"}".format(m)
+            }
         }
     }
 }

@@ -73,6 +73,7 @@ export default function ProfileSetupPage() {
             ['en-US', 'English'],
             ['ja-JP', '日本語'],
             ['hi-IN', 'हिन्दी'],
+            ['es-ES', 'Español'],
           ] as const).map(([code, label]) => (
             <button
               key={code}

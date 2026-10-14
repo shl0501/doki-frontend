@@ -1,5 +1,6 @@
 package com.dokilabs.android.push
 
+import com.dokilabs.android.data.LocaleStore
 import java.time.Instant
 
 data class MorningCallPayload(val occurrenceId: Long, val characterId: String, val expiresAt: Instant) {
@@ -25,8 +26,8 @@ data class MorningCallMissed(val occurrenceId: Long, val characterId: String, va
             val character = data["character_id"]?.toLongOrNull()?.takeIf { it > 0 } ?: return null
             return MorningCallMissed(
                 occurrence, character.toString(),
-                data["title"]?.takeIf { it.isNotBlank() } ?: "부재중 모닝콜",
-                data["body"]?.takeIf { it.isNotBlank() } ?: "모닝콜을 놓쳤어요.",
+                data["title"]?.takeIf { it.isNotBlank() } ?: LocaleStore.text("부재중 모닝콜", "Missed wake-up calls"),
+                data["body"]?.takeIf { it.isNotBlank() } ?: LocaleStore.text("모닝콜을 놓쳤어요.", "You missed a wake-up call."),
             )
         }
     }

@@ -36,6 +36,12 @@ function hiPeriod(months: number): string {
   return months === 1 ? 'एक महीने' : `${months} महीने`
 }
 
+function esPeriod(months: number): string {
+  if (months === 12) return 'un año'
+  if (months % 12 === 0) return `${months / 12} años`
+  return months === 1 ? 'un mes' : `${months} meses`
+}
+
 export function creditPolicyCopy(locale: AppLocale, expireMonths: number, selfCancelDays: number): CreditPolicyCopy {
   const months = Math.max(1, Math.trunc(expireMonths))
   const days = Math.max(1, Math.trunc(selfCancelDays))
@@ -62,6 +68,14 @@ export function creditPolicyCopy(locale: AppLocale, expireMonths: number, selfCa
         validity: `भुगतान से ${period} (इसके बाद समाप्त)`,
         expiry: `खरीदे गए क्रेडिट भुगतान से ${period} के भीतर इस्तेमाल किए जा सकते हैं। इस अवधि में इस्तेमाल न किए गए क्रेडिट समाप्त हो जाते हैं।`,
         refund: `इस्तेमाल न किए गए क्रेडिट पर खरीद के ${days} दिनों के भीतर पूरा रिफंड मिलेगा। कुछ क्रेडिट इस्तेमाल होने पर उनके मूल्य को रिफंड से घटाया जाता है।`,
+      }
+    }
+    case 'es-ES': {
+      const period = esPeriod(months)
+      return {
+        validity: `${period.charAt(0).toUpperCase()}${period.slice(1)} desde el pago (vencen después)`,
+        expiry: `Los créditos comprados se pueden usar durante ${period} desde el pago. Los créditos no usados en ese período vencen.`,
+        refund: `Los créditos no usados se reembolsan por completo dentro de los ${days} días posteriores a la compra. Si usaste una parte, se descuenta lo usado del reembolso.`,
       }
     }
     default: {

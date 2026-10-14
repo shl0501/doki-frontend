@@ -4,13 +4,14 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { hindi } from './locale.hi.ts'
+import { spanish } from './locale.es.ts'
 
 // Evaluate the locale module with a browser stub to exercise persistence and language detection.
 function app(language = 'hi-IN', saved) {
   const storage = new Map(saved ? [['dokilabs.locale', saved]] : [])
   const events = []
   const context = {
-    hindi, japanese: {}, exports: {}, navigator: { language },
+    hindi, spanish, japanese: {}, exports: {}, navigator: { language },
     document: { documentElement: { lang: '' } },
     CustomEvent: function CustomEvent(type, init) { return { type, detail: init.detail } },
     window: {
@@ -81,5 +82,19 @@ test('Native Hindi resources preserve English/iOS and Japanese/Android key cover
     const placeholders = text => text.match(/%(?:\d+\$)?[@dif]|\$\{[^}]+\}/g) ?? []
     assert.deepEqual(placeholders(hindiIOS[key]), placeholders(value), key)
     assert.equal((hindiIOS[key].match(/\n/g) ?? []).length, (value.match(/\n/g) ?? []).length, key)
+  }
+})
+
+test('Spanish detection, coverage, placeholders and no Korean leakage', () => {
+  const state = app('es-MX')
+  assert.equal(state.detectLocale(), 'es-ES')
+  assert.equal(state.localeLabel('es-ES'), 'Español')
+  assert.deepEqual(Object.keys(spanish).sort(), Object.keys(state.english).sort())
+  const placeholders = text => (text.match(/\{[a-zA-Z_]+\}/g) ?? []).sort()
+  for (const [key, value] of Object.entries(spanish)) {
+    assert.equal(state.translate('es-ES', key), value)
+    assert.ok(!/[가-힣]/.test(value), key)
+    assert.deepEqual(placeholders(value), placeholders(state.english[key]), key)
+    assert.equal((value.match(/\n/g) ?? []).length, (state.english[key].match(/\n/g) ?? []).length, key)
   }
 })

@@ -161,13 +161,13 @@ enum CallSessionAPI {
         }
         switch statusCode {
         case 401:
-            return "로그인 세션이 만료됐어요. 앱을 다시 열어 주세요."
+            return LocaleStore.text("로그인 세션이 만료됐어요. 앱을 다시 열어 주세요.")
         case 404:
-            return "캐릭터를 찾을 수 없어요."
+            return LocaleStore.text("캐릭터를 찾을 수 없어요.")
         case 409:
-            return "아직 통화를 준비 중인 캐릭터예요."
+            return LocaleStore.text("아직 통화를 준비 중인 캐릭터예요.")
         default:
-            return "통화 서버 오류(\(statusCode))가 발생했어요."
+            return LocaleStore.text("통화 서버 오류({n})가 발생했어요.").replacingOccurrences(of: "{n}", with: "\(statusCode)")
         }
     }
 }

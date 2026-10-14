@@ -10,18 +10,18 @@ struct PaymentHistoryView: View {
         NavigationStack {
             Group {
                 if loading {
-                    ProgressView("불러오는 중…")
+                    ProgressView(LocaleStore.text("불러오는 중…"))
                 } else if failed {
                     ContentUnavailableView("내역을 불러오지 못했어요", systemImage: "exclamationmark.triangle", description: Text("잠시 후 다시 시도해 주세요."))
                 } else if items.isEmpty {
-                    ContentUnavailableView("결제 내역이 없어요", systemImage: "creditcard")
+                    ContentUnavailableView(LocaleStore.text("결제 내역이 없어요"), systemImage: "creditcard")
                 } else {
                     List(items) { item in
                         HStack(spacing: 12) {
                             Image(systemName: item.isCredit ? "plus.circle.fill" : "minus.circle.fill")
                                 .foregroundStyle(item.isCredit ? .green : AppTheme.secondaryText)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(item.transactionType ?? (item.isCredit ? "크레딧 충전" : "크레딧 사용"))
+                                Text(item.transactionType ?? (item.isCredit ? "크레딧 충전" : LocaleStore.text("크레딧 사용")))
                                     .font(.app(15, weight: .semibold))
                                 Text("\(item.createdAt.formatted(date: .numeric, time: .shortened)) · \(item.expiryText)")
                                     .font(.app(12))

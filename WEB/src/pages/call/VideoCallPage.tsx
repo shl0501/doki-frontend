@@ -211,7 +211,7 @@ export default function VideoCallPage() {
   const activeStage: CallStage | null = useMemo(() => {
     if (liveStage) return liveStage
     if (stageIndex === null) return null
-    return wardrobeCatalog?.stage(stageIndex) ?? { index: stageIndex, name: locale === 'ko-KR' ? `스테이지 ${stageIndex}` : locale === 'ja-JP' ? `ステージ ${stageIndex}` : locale === 'hi-IN' ? `स्टेज ${stageIndex}` : `Stage ${stageIndex}`, isUnlocked: true, isCleared: false, isPlayable: true }
+    return wardrobeCatalog?.stage(stageIndex) ?? { index: stageIndex, name: locale === 'ko-KR' ? `스테이지 ${stageIndex}` : locale === 'ja-JP' ? `ステージ ${stageIndex}` : locale === 'hi-IN' ? `स्टेज ${stageIndex}` : locale === 'es-ES' ? `Etapa ${stageIndex}` : `Stage ${stageIndex}`, isUnlocked: true, isCleared: false, isPlayable: true }
   }, [liveStage, locale, stageIndex, wardrobeCatalog])
   const activeIndex = activeStage?.index ?? stageIndex
 
@@ -1115,7 +1115,7 @@ export default function VideoCallPage() {
   const badgeText = stageBadgeText(activeStage, memberStage)
   const localizedBadgeText = locale === 'ko-KR'
     ? badgeText
-    : badgeText.replace(/^스테이지\s*/, locale === 'ja-JP' ? 'ステージ ' : locale === 'hi-IN' ? 'स्टेज ' : 'Stage ')
+    : badgeText.replace(/^스테이지\s*/, locale === 'ja-JP' ? 'ステージ ' : locale === 'hi-IN' ? 'स्टेज ' : locale === 'es-ES' ? 'Etapa ' : 'Stage ')
 
   /* ------------------------------ 웹 통화 무대 ------------------------------ */
   const connectionLabel = callState === 'error'
@@ -1161,7 +1161,7 @@ export default function VideoCallPage() {
           <div className="videocall__mission">
             <span>{localizedBadgeText}</span>
             <strong className={remainingTurns <= 3 ? 'is-warning' : undefined}>
-              {Math.min(usedTurns, maxTurns)}<small> / {maxTurns}{locale === 'ko-KR' ? '턴' : locale === 'ja-JP' ? '回' : locale === 'hi-IN' ? ' मौके' : ''}</small>
+              {Math.min(usedTurns, maxTurns)}<small> / {maxTurns}{locale === 'ko-KR' ? '턴' : locale === 'ja-JP' ? '回' : locale === 'hi-IN' ? ' मौके' : locale === 'es-ES' ? '' : ''}</small>
             </strong>
             <AffinityMeter affinity={turn.affinity} usedTurns={turn.usedTurns} />
           </div>
@@ -1245,7 +1245,7 @@ export default function VideoCallPage() {
           <aside
             className="videocall__transcript"
             id="call-transcript"
-            aria-label={locale === 'ko-KR' ? '이번 통화 대화 내용' : locale === 'ja-JP' ? '今回の通話内容' : locale === 'hi-IN' ? 'इस कॉल की बातचीत' : 'Conversation from this call'}
+            aria-label={locale === 'ko-KR' ? '이번 통화 대화 내용' : locale === 'ja-JP' ? '今回の通話内容' : locale === 'hi-IN' ? 'इस कॉल की बातचीत' : locale === 'es-ES' ? 'Conversación de esta llamada' : 'Conversation from this call'}
             onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closeTranscript() } }}
           >
             <div className="videocall__transcript-head">
@@ -1429,7 +1429,7 @@ export default function VideoCallPage() {
                     ? maxTurns + '턴을 모두 썼어요'
                     : locale === 'ja-JP'
                       ? `${maxTurns}回の会話をすべて使いました`
-                      : locale === 'hi-IN' ? `बातचीत के सभी ${maxTurns} मौके इस्तेमाल हुए` : `All ${maxTurns} turns used`)
+                      : locale === 'hi-IN' ? `बातचीत के सभी ${maxTurns} मौके इस्तेमाल हुए` : locale === 'es-ES' ? `Usaste los ${maxTurns} turnos` : `All ${maxTurns} turns used`)
                 : callState !== 'ready'
                   ? t('통화가 연결되면 메시지를 보낼 수 있어요')
                   : t(turn.isOpening ? '첫 마디를 듣는 중...' : '메시지 입력...')
@@ -1461,7 +1461,7 @@ export default function VideoCallPage() {
       <ConfirmDialog
         open={pendingActionPurchase !== null}
         title={pendingActionPurchase
-          ? (locale === 'ko-KR' ? `${pendingActionPurchase.label} 해금` : locale === 'ja-JP' ? `${pendingActionPurchase.label}を解放` : locale === 'hi-IN' ? `${pendingActionPurchase.label} अनलॉक करें` : `Unlock ${pendingActionPurchase.label}`)
+          ? (locale === 'ko-KR' ? `${pendingActionPurchase.label} 해금` : locale === 'ja-JP' ? `${pendingActionPurchase.label}を解放` : locale === 'hi-IN' ? `${pendingActionPurchase.label} अनलॉक करें` : locale === 'es-ES' ? `Desbloquear ${pendingActionPurchase.label}` : `Unlock ${pendingActionPurchase.label}`)
           : t('특별행동 해금')}
         message={pendingActionPurchase
           ? (() => {
@@ -1471,7 +1471,7 @@ export default function VideoCallPage() {
                 : locale === 'ja-JP'
                   ? `${price}クレジットでずっと見られるようにしますか？一度解放すると再び差し引かれません。`
                   : locale === 'hi-IN'
-                    ? `${price} क्रेडिट में इसे हमेशा के लिए अनलॉक करें? एक बार अनलॉक करने पर दोबारा क्रेडिट नहीं कटेंगे।`
+                    ? `${price} क्रेडिट में इसे हमेशा के लिए अनलॉक करें? एक बार अनलॉक करने पर दोबारा क्रेडिट नहीं कटेंगे।` : locale === 'es-ES' ? `¿Desbloquearlo para siempre por ${price} créditos? No se te volverá a cobrar una vez desbloqueado.`
                     : `Unlock it for good for ${price} credits? You won't be charged again once it's unlocked.`
             })()
           : undefined}
@@ -1502,7 +1502,7 @@ export default function VideoCallPage() {
       />
       <ConfirmDialog
         open={showConfessConfirm}
-        title={locale === 'ko-KR' ? `${name}에게 고백할까요?` : locale === 'ja-JP' ? `${name}に告白しますか？` : locale === 'hi-IN' ? `${name} से अपने दिल की बात कहें?` : `Confess to ${name}?`}
+        title={locale === 'ko-KR' ? `${name}에게 고백할까요?` : locale === 'ja-JP' ? `${name}に告白しますか？` : locale === 'hi-IN' ? `${name} से अपने दिल की बात कहें?` : locale === 'es-ES' ? `¿Confesarte a ${name}?` : `Confess to ${name}?`}
         message={t('이번 통화에서 한 번만 시도할 수 있어요.')}
         actions={[
           { label: t('고백하기'), onClick: confess },
@@ -1514,7 +1514,7 @@ export default function VideoCallPage() {
       <ConfirmDialog
         open={showLeaveConfirm}
         title={t('통화를 끝낼까요?')}
-        message={locale === 'ko-KR' ? '지금 끊으면 이번 도전은 여기서 끝나고, 쓴 도전은 돌아오지 않아요.\n나중에 이어서 하려면 뒤로가기로 나가 주세요.' : locale === 'ja-JP' ? '今通話を切ると今回のチャレンジは終了し、使用した挑戦回数は戻りません。\n後で続けるには「戻る」で退出してください。' : locale === 'hi-IN' ? 'अभी कॉल काटने पर यह चुनौती खत्म हो जाएगी और प्रयास वापस नहीं मिलेगा।\nबाद में जारी रखने के लिए वापस जाएँ बटन से बाहर जाएँ।' : 'Hanging up now ends this challenge, and the attempt cannot be restored.\nTo continue later, leave with the back button instead.'}
+        message={locale === 'ko-KR' ? '지금 끊으면 이번 도전은 여기서 끝나고, 쓴 도전은 돌아오지 않아요.\n나중에 이어서 하려면 뒤로가기로 나가 주세요.' : locale === 'ja-JP' ? '今通話を切ると今回のチャレンジは終了し、使用した挑戦回数は戻りません。\n後で続けるには「戻る」で退出してください。' : locale === 'hi-IN' ? 'अभी कॉल काटने पर यह चुनौती खत्म हो जाएगी और प्रयास वापस नहीं मिलेगा।\nबाद में जारी रखने के लिए वापस जाएँ बटन से बाहर जाएँ।' : locale === 'es-ES' ? 'Si cuelgas ahora, este desafío termina y el intento no se puede recuperar.\nPara continuar más tarde, sal con el botón de atrás.' : 'Hanging up now ends this challenge, and the attempt cannot be restored.\nTo continue later, leave with the back button instead.'}
         actions={[
           {
             label: t('취소'),
@@ -1545,8 +1545,8 @@ export default function VideoCallPage() {
       />
       <ConfirmDialog
         open={showWrapUpConfirm && !dailyReplyLimitReached}
-        title={locale === 'ko-KR' ? '마지막으로 고백할까요?' : locale === 'ja-JP' ? '最後に告白しますか？' : locale === 'hi-IN' ? 'अपने दिल की बात कहने के लिए तैयार हैं?' : 'Ready to confess?'}
-        message={locale === 'ko-KR' ? `${maxTurns}번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요.` : locale === 'ja-JP' ? `${maxTurns}回の会話をすべて使いました。\n今こそ気持ちを伝えましょう。` : locale === 'hi-IN' ? `आपने बातचीत के सभी ${maxTurns} मौके इस्तेमाल कर लिए हैं।\nअब अपने दिल की बात कहें।` : `You've used all ${maxTurns} turns.\nNow tell her how you feel.`}
+        title={locale === 'ko-KR' ? '마지막으로 고백할까요?' : locale === 'ja-JP' ? '最後に告白しますか？' : locale === 'hi-IN' ? 'अपने दिल की बात कहने के लिए तैयार हैं?' : locale === 'es-ES' ? '¿Lista tu confesión?' : 'Ready to confess?'}
+        message={locale === 'ko-KR' ? `${maxTurns}번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요.` : locale === 'ja-JP' ? `${maxTurns}回の会話をすべて使いました。\n今こそ気持ちを伝えましょう。` : locale === 'hi-IN' ? `आपने बातचीत के सभी ${maxTurns} मौके इस्तेमाल कर लिए हैं।\nअब अपने दिल की बात कहें।` : locale === 'es-ES' ? `Usaste los ${maxTurns} turnos.\nAhora dile lo que sientes.` : `You've used all ${maxTurns} turns.\nNow tell her how you feel.`}
         actions={[
           { label: t('고백하기'), onClick: confirmWrapUp },
         ]}
@@ -1554,7 +1554,7 @@ export default function VideoCallPage() {
       <ConfirmDialog
         open={showGuestConfess}
         title={t('로그인하고 고백할까요?')}
-        message={locale === 'ko-KR' ? '고백은 결과가 남는 일이라 계정이 필요해요.\n로그인하면 지금 이 자리에서 이어서 할 수 있어요.' : locale === 'ja-JP' ? '告白の結果を保存するにはアカウントが必要です。\nログインすると、ここから続けられます。' : locale === 'hi-IN' ? 'दिल की बात कहने का परिणाम आपके खाते में सेव होता है।\nयहीं से जारी रखने के लिए लॉग इन करें।' : 'A confession is saved to your account.\nSign in to continue from here.'}
+        message={locale === 'ko-KR' ? '고백은 결과가 남는 일이라 계정이 필요해요.\n로그인하면 지금 이 자리에서 이어서 할 수 있어요.' : locale === 'ja-JP' ? '告白の結果を保存するにはアカウントが必要です。\nログインすると、ここから続けられます。' : locale === 'hi-IN' ? 'दिल की बात कहने का परिणाम आपके खाते में सेव होता है।\nयहीं से जारी रखने के लिए लॉग इन करें।' : locale === 'es-ES' ? 'La confesión se guarda en tu cuenta.\nInicia sesión para continuar desde aquí.' : 'A confession is saved to your account.\nSign in to continue from here.'}
         actions={[
           {
             label: t('로그인하러 가기'),
@@ -1568,7 +1568,7 @@ export default function VideoCallPage() {
       {wrappingUp && result === null && (
         <div className="videocall__wrapup">
           <h2>{t('대화가 끝났어요')}</h2>
-          <p>{locale === 'ko-KR' ? `${name} 님과의 ${maxTurns}턴을 모두 썼어요.\n마음이 어떻게 움직였는지 확인하러 가요.` : locale === 'ja-JP' ? `${name}との${maxTurns}回の会話をすべて使いました。\n二人の関係がどう変わったか確認しましょう。` : locale === 'hi-IN' ? `आपने ${name} के साथ बातचीत के सभी ${maxTurns} मौके इस्तेमाल कर लिए हैं।\nदेखें कि आपका रिश्ता कैसे बदला।` : `You used all ${maxTurns} turns with ${name}.\nLet's see how your relationship changed.`}</p>
+          <p>{locale === 'ko-KR' ? `${name} 님과의 ${maxTurns}턴을 모두 썼어요.\n마음이 어떻게 움직였는지 확인하러 가요.` : locale === 'ja-JP' ? `${name}との${maxTurns}回の会話をすべて使いました。\n二人の関係がどう変わったか確認しましょう。` : locale === 'hi-IN' ? `आपने ${name} के साथ बातचीत के सभी ${maxTurns} मौके इस्तेमाल कर लिए हैं।\nदेखें कि आपका रिश्ता कैसे बदला।` : locale === 'es-ES' ? `Usaste los ${maxTurns} turnos con ${name}.\nVeamos cómo cambió su relación.` : `You used all ${maxTurns} turns with ${name}.\nLet's see how your relationship changed.`}</p>
           <div className="spinner" />
           <span className="videocall__wrapup-note">{t('결과를 정리하는 중…')}</span>
           <button
@@ -1589,11 +1589,11 @@ export default function VideoCallPage() {
       {guestBlock && (
         <GuestGate
           variant="wall"
-          title={locale === 'ko-KR' ? (guestBlock.kind === 'calls' ? '체험 통화를 모두 썼어요' : '여기까지가 체험이에요') : locale === 'ja-JP' ? (guestBlock.kind === 'calls' ? '体験通話をすべて使いました' : '体験はここまでです') : locale === 'hi-IN' ? (guestBlock.kind === 'calls' ? 'आपने सभी ट्रायल कॉल इस्तेमाल कर लिए हैं' : 'ट्रायल यहीं खत्म होता है') : (guestBlock.kind === 'calls' ? 'You used all trial calls' : "That's the end of the trial")}
+          title={locale === 'ko-KR' ? (guestBlock.kind === 'calls' ? '체험 통화를 모두 썼어요' : '여기까지가 체험이에요') : locale === 'ja-JP' ? (guestBlock.kind === 'calls' ? '体験通話をすべて使いました' : '体験はここまでです') : locale === 'hi-IN' ? (guestBlock.kind === 'calls' ? 'आपने सभी ट्रायल कॉल इस्तेमाल कर लिए हैं' : 'ट्रायल यहीं खत्म होता है') : locale === 'es-ES' ? (guestBlock.kind === 'calls' ? 'Usaste todas las llamadas de prueba' : 'Aquí termina la prueba') : (guestBlock.kind === 'calls' ? 'You used all trial calls' : "That's the end of the trial")}
           body={
             guestBlock.kind === 'calls'
-              ? (locale === 'ko-KR' ? `게스트는 ${guestBlock.limit}번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요.` : locale === 'ja-JP' ? `ゲストは${guestBlock.limit}回まで通話できます。\nログインすると会話を続けられます。` : locale === 'hi-IN' ? `गेस्ट अधिकतम ${guestBlock.limit} कॉल कर सकते हैं।\nबात जारी रखने के लिए लॉग इन करें।` : `Guests can make up to ${guestBlock.limit} calls.\nSign in to continue talking.`)
-              : (locale === 'ko-KR' ? '로그인하면 이어서 대화하고 고백할 수 있어요.' : locale === 'ja-JP' ? 'ログインすると会話を続けて告白できます。' : locale === 'hi-IN' ? 'बात जारी रखने और दिल की बात कहने के लिए लॉग इन करें।' : 'Sign in to continue talking and confess.')
+              ? (locale === 'ko-KR' ? `게스트는 ${guestBlock.limit}번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요.` : locale === 'ja-JP' ? `ゲストは${guestBlock.limit}回まで通話できます。\nログインすると会話を続けられます。` : locale === 'hi-IN' ? `गेस्ट अधिकतम ${guestBlock.limit} कॉल कर सकते हैं।\nबात जारी रखने के लिए लॉग इन करें।` : locale === 'es-ES' ? `Los invitados pueden hacer hasta ${guestBlock.limit} llamadas.\nInicia sesión para seguir hablando.` : `Guests can make up to ${guestBlock.limit} calls.\nSign in to continue talking.`)
+              : (locale === 'ko-KR' ? '로그인하면 이어서 대화하고 고백할 수 있어요.' : locale === 'ja-JP' ? 'ログインすると会話を続けて告白できます。' : locale === 'hi-IN' ? 'बात जारी रखने और दिल की बात कहने के लिए लॉग इन करें।' : locale === 'es-ES' ? 'Inicia sesión para seguir hablando y confesarte.' : 'Sign in to continue talking and confess.')
           }
           onLogin={leaveForLogin}
           secondary={{

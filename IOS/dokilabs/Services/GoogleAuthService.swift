@@ -11,13 +11,13 @@ enum GoogleAuthError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .configurationMissing:
-            return "Google 로그인 설정이 누락되었습니다. 앱을 다시 설치해 주세요."
+            return LocaleStore.text("Google 로그인 설정이 누락되었습니다. 앱을 다시 설치해 주세요.")
         case .noPresenter:
-            return "로그인 화면을 열 수 없습니다. 앱을 다시 실행해 주세요."
+            return LocaleStore.text("로그인 화면을 열 수 없습니다. 앱을 다시 실행해 주세요.")
         case .noIDToken:
-            return "Google 로그인 토큰을 받지 못했습니다."
+            return LocaleStore.text("Google 로그인 토큰을 받지 못했습니다.")
         case .cancelled:
-            return "로그인이 취소되었습니다."
+            return LocaleStore.text("로그인이 취소되었습니다.")
         case .signInFailed(let message):
             return message
         }
@@ -35,13 +35,13 @@ enum GoogleAuthService {
 
     static func userFacingMessage(for error: Error) -> String {
         if let googleError = error as? GoogleAuthError {
-            return googleError.localizedDescription ?? "Google 로그인에 실패했습니다."
+            return googleError.localizedDescription ?? LocaleStore.text("Google 로그인에 실패했습니다.")
         }
 
         let nsError = error as NSError
         if nsError.domain == GIDSignInError.errorDomain,
            nsError.code == GIDSignInError.canceled.rawValue {
-            return GoogleAuthError.cancelled.localizedDescription ?? "로그인이 취소되었습니다."
+            return GoogleAuthError.cancelled.localizedDescription ?? LocaleStore.text("로그인이 취소되었습니다.")
         }
 
         return nsError.localizedDescription

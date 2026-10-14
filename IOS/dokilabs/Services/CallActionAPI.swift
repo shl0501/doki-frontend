@@ -127,6 +127,7 @@ struct CallActionCategory: Decodable, Identifiable, Hashable {
         case "en": " · Coming soon"
         case "ja": " · 準備中"
         case "hi": " · जल्द आ रहा है"
+        case "es": " · Próximamente"
         default: " · 준비 중"
         }
     }
@@ -134,6 +135,8 @@ struct CallActionCategory: Decodable, Identifiable, Hashable {
     private static func localized(_ table: [String: String]) -> String? {
         let language = String(LocaleStore.preferred.prefix(2))
         if let text = table[language], !text.isEmpty { return text }
+        // 그 언어 문구가 없으면 영어, 영어도 없으면 한국어.
+        if language != "ko", let text = table["en"], !text.isEmpty { return text }
         if let text = table["ko"], !text.isEmpty { return text }
         return nil
     }
@@ -163,26 +166,26 @@ struct CallActionCategory: Decodable, Identifiable, Hashable {
     static let builtIn: [CallActionCategory] = [
         CallActionCategory(
             id: "aegyo",
-            titles: ["ko": "애교", "en": "Cute", "ja": "かわいい仕草", "hi": "प्यारी अदा"],
+            titles: ["ko": LocaleStore.text("애교"), "en": "Cute", "ja": "かわいい仕草", "hi": "प्यारी अदा", "es": "Ternura"],
             descriptions: [
-                "ko": "가볍고 귀여운 반응을 볼 수 있어요.", "en": "Light, cute reactions.",
-                "ja": "軽くてかわいい反応が見られます。", "hi": "हल्की, प्यारी प्रतिक्रियाएँ।",
+                "ko": LocaleStore.text("가볍고 귀여운 반응을 볼 수 있어요."), "en": "Light, cute reactions.",
+                "ja": "軽くてかわいい反応が見られます。", "hi": "हल्की, प्यारी प्रतिक्रियाएँ।", "es": "Reacciones ligeras y tiernas.",
             ]
         ),
         CallActionCategory(
             id: "touch",
-            titles: ["ko": "장난", "en": "Playful", "ja": "いたずら", "hi": "शरारत"],
+            titles: ["ko": LocaleStore.text("장난"), "en": "Playful", "ja": "いたずら", "hi": "शरारत", "es": "Travesuras"],
             descriptions: [
-                "ko": "장난스럽게 다가오는 반응이에요.", "en": "Playful reactions coming your way.",
-                "ja": "いたずらっぽく近づく反応です。", "hi": "शरारती अंदाज़ में पास आने वाली प्रतिक्रियाएँ।",
+                "ko": LocaleStore.text("장난스럽게 다가오는 반응이에요."), "en": "Playful reactions coming your way.",
+                "ja": "いたずらっぽく近づく反応です。", "hi": "शरारती अंदाज़ में पास आने वाली प्रतिक्रियाएँ।", "es": "Reacciones traviesas que se acercan a ti.",
             ]
         ),
         CallActionCategory(
             id: "allure",
-            titles: ["ko": "포즈", "en": "Pose", "ja": "ポーズ", "hi": "पोज़"],
+            titles: ["ko": LocaleStore.text("포즈"), "en": "Pose", "ja": "ポーズ", "hi": "पोज़", "es": "Pose"],
             descriptions: [
-                "ko": "카메라를 보며 짓는 포즈예요.", "en": "Poses for the camera.",
-                "ja": "カメラを見ながらのポーズです。", "hi": "कैमरे की ओर देखते हुए पोज़।",
+                "ko": LocaleStore.text("카메라를 보며 짓는 포즈예요."), "en": "Poses for the camera.",
+                "ja": "カメラを見ながらのポーズです。", "hi": "कैमरे की ओर देखते हुए पोज़।", "es": "Poses mirando a la cámara.",
             ]
         ),
     ]
@@ -310,7 +313,7 @@ enum CallActionAPI {
             )
         }
         guard let assetRef = action.assetRef, let price = action.creditPrice else {
-            throw CallActionAPIError.server(code: nil, message: "특별행동 구매 정보를 확인하지 못했습니다.")
+            throw CallActionAPIError.server(code: nil, message: LocaleStore.text("특별행동 구매 정보를 확인하지 못했습니다."))
         }
         let encoded = assetRef.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? assetRef
         let url = AppConfig.apiBaseURL.appending(
@@ -337,7 +340,7 @@ enum CallActionAPI {
             let detail = object?["detail"] as? [String: Any]
             throw CallActionAPIError.server(
                 code: detail?["code"] as? String,
-                message: detail?["message"] as? String ?? "특별행동을 해금하지 못했습니다."
+                message: detail?["message"] as? String ?? LocaleStore.text("특별행동을 해금하지 못했습니다.")
             )
         }
         return try JSONDecoder().decode(CallActionPurchaseResponse.self, from: data)

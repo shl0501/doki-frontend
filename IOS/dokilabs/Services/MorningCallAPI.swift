@@ -36,11 +36,11 @@ enum MorningCallAPI {
             let status = (response as? HTTPURLResponse)?.statusCode
             let message: String
             switch status {
-            case 401: message = "다시 로그인해 주세요."
-            case 403: message = "여자친구 단계에서 모닝콜을 신청할 수 있어요."
-            case 409, 410: message = "이 모닝콜은 종료되었거나 받을 수 없어요."
-            case 404: message = "모닝콜을 이용할 수 없어요. 잠시 후 다시 시도해 주세요."
-            default: message = "모닝콜 요청을 처리하지 못했어요. 다시 시도해 주세요."
+            case 401: message = LocaleStore.text("다시 로그인해 주세요.")
+            case 403: message = LocaleStore.text("여자친구 단계에서 모닝콜을 신청할 수 있어요.")
+            case 409, 410: message = LocaleStore.text("이 모닝콜은 종료되었거나 받을 수 없어요.")
+            case 404: message = LocaleStore.text("모닝콜을 이용할 수 없어요. 잠시 후 다시 시도해 주세요.")
+            default: message = LocaleStore.text("모닝콜 요청을 처리하지 못했어요. 다시 시도해 주세요.")
             }
             throw CallSessionError.server(message: message)
         }

@@ -42,7 +42,7 @@ struct AccountSettingsView: View {
                 ProfileEditView()
             }
             // 로그아웃과 같은 이유로 alert 다 — 되돌릴 수 없는 일이라 취소가 반드시 보여야 한다.
-            .alert("정말 탈퇴하시겠어요?", isPresented: $showsDeleteConfirm) {
+            .alert(LocaleStore.text("정말 탈퇴하시겠어요?"), isPresented: $showsDeleteConfirm) {
                 Button("취소", role: .cancel) {}
                 Button("탈퇴하기", role: .destructive) {
                     Task { await deleteAccount() }
@@ -50,7 +50,7 @@ struct AccountSettingsView: View {
             } message: {
                 Text("계정과 대화 이력이 모두 삭제되며 되돌릴 수 없습니다.")
             }
-            .alert("탈퇴 실패", isPresented: .init(
+            .alert(LocaleStore.text("탈퇴 실패"), isPresented: .init(
                 get: { deleteErrorMessage != nil },
                 set: { if !$0 { deleteErrorMessage = nil } }
             )) {
@@ -73,11 +73,11 @@ struct AccountSettingsView: View {
     private var profileCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             if authManager.isGuest {
-                infoRow(label: "이용 상태", value: "게스트 (로그인 안 함)")
+                infoRow(label: LocaleStore.text("이용 상태"), value: LocaleStore.text("게스트 (로그인 안 함)"))
             } else {
                 infoRow(label: "닉네임", value: me?.nickname ?? authManager.currentMember?.nickname ?? "-")
                 Divider()
-                infoRow(label: "이메일", value: me?.email ?? authManager.currentMember?.email ?? "-")
+                infoRow(label: LocaleStore.text("이메일"), value: me?.email ?? authManager.currentMember?.email ?? "-")
                 if let birth = me?.birthDate {
                     Divider()
                     infoRow(label: "생년월일", value: birth)
@@ -90,9 +90,9 @@ struct AccountSettingsView: View {
                     Divider()
                     infoRow(label: "보유 크레딧", value: "\(me.creditBalance)")
                     Divider()
-                    infoRow(label: "팔로잉", value: "\(me.followingCount)명")
+                    infoRow(label: LocaleStore.text("팔로잉"), value: LocaleStore.text("{n}명").replacingOccurrences(of: "{n}", with: "\(me.followingCount)"))
                     Divider()
-                    infoRow(label: "회원번호", value: "#\(me.id)")
+                    infoRow(label: LocaleStore.text("회원번호"), value: "#\(me.id)")
                 }
             }
         }
@@ -188,7 +188,7 @@ struct AccountSettingsView: View {
             try await authManager.deleteAccount()
             dismiss()
         } catch {
-            deleteErrorMessage = "탈퇴 처리에 실패했습니다. 잠시 후 다시 시도해 주세요."
+            deleteErrorMessage = LocaleStore.text("탈퇴 처리에 실패했습니다. 잠시 후 다시 시도해 주세요.")
         }
     }
 }

@@ -26,9 +26,9 @@ export function latestAllowedBirthDate(): string {
 
 /** 가입 가능한 생년월일을 화면에서 먼저 알려 주되, 최종 검증은 서버가 담당한다. */
 export function validateBirthDate(value: string, locale: AppLocale = 'ko-KR'): string | null {
-  if (!value) return locale === 'ko-KR' ? '생년월일을 입력해 주세요.' : locale === 'ja-JP' ? '生年月日を入力してください。' : locale === 'hi-IN' ? 'अपनी जन्मतिथि डालें।' : 'Please enter your date of birth.'
-  if (value < '1900-01-01') return locale === 'ko-KR' ? '1900년생 이후부터 가입할 수 있습니다.' : locale === 'ja-JP' ? '1900年以降に生まれた方が登録できます。' : locale === 'hi-IN' ? 'जन्म वर्ष 1900 या उसके बाद का होना चाहिए।' : 'Your birth year must be 1900 or later.'
-  if (value > latestAllowedBirthDate()) return locale === 'ko-KR' ? '만 18세 이상만 가입할 수 있습니다.' : locale === 'ja-JP' ? '18歳以上の方のみ登録できます。' : locale === 'hi-IN' ? 'आपकी उम्र कम से कम 18 वर्ष होनी चाहिए।' : 'You must be at least 18 years old.'
+  if (!value) return locale === 'ko-KR' ? '생년월일을 입력해 주세요.' : locale === 'ja-JP' ? '生年月日を入力してください。' : locale === 'hi-IN' ? 'अपनी जन्मतिथि डालें।' : locale === 'es-ES' ? 'Ingresa tu fecha de nacimiento.' : 'Please enter your date of birth.'
+  if (value < '1900-01-01') return locale === 'ko-KR' ? '1900년생 이후부터 가입할 수 있습니다.' : locale === 'ja-JP' ? '1900年以降に生まれた方が登録できます。' : locale === 'hi-IN' ? 'जन्म वर्ष 1900 या उसके बाद का होना चाहिए।' : locale === 'es-ES' ? 'Tu año de nacimiento debe ser 1900 o posterior.' : 'Your birth year must be 1900 or later.'
+  if (value > latestAllowedBirthDate()) return locale === 'ko-KR' ? '만 18세 이상만 가입할 수 있습니다.' : locale === 'ja-JP' ? '18歳以上の方のみ登録できます。' : locale === 'hi-IN' ? 'आपकी उम्र कम से कम 18 वर्ष होनी चाहिए।' : locale === 'es-ES' ? 'Debes tener al menos 18 años.' : 'You must be at least 18 years old.'
   return null
 }
 

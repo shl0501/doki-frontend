@@ -30,7 +30,7 @@ struct PaidLockOverlay: View {
                     HStack(spacing: 6) {
                         Image(systemName: "diamond.fill")
                             .font(.system(size: 12, weight: .bold))
-                        Text("\(price) 크레딧으로 보기")
+                        Text(LocaleStore.text("{n} 크레딧으로 보기").replacingOccurrences(of: "{n}", with: "\(price)"))
                             .font(.app(15, weight: .bold))
                     }
                     .foregroundStyle(.white)
@@ -257,7 +257,7 @@ struct PaidContentSheet: View {
                     } else {
                         Image(systemName: "lock.open.fill").font(.system(size: 14, weight: .bold))
                     }
-                    Text("\(price) 크레딧으로 구매")
+                    Text(LocaleStore.text("{n} 크레딧으로 구매").replacingOccurrences(of: "{n}", with: "\(price)"))
                 }
             }
             .disabled(buying || balance == nil || (failure == .minor || failure == .verify))

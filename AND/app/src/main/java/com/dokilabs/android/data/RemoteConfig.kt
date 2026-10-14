@@ -59,46 +59,48 @@ data class CallActionCategory(
     val titles: Map<String, String>,
     val descriptions: Map<String, String>,
 ) {
-    /** [language] 는 "ko"·"en"·"ja"·"hi" 같은 두 글자 언어 코드. */
+    /** [language] 는 "ko"·"en"·"ja"·"hi"·"es" 같은 두 글자 언어 코드. 그 언어가 없으면 영어, 영어도 없으면 한국어. */
     fun title(language: String): String = pick(titles, language) ?: id
     fun description(language: String): String = pick(descriptions, language).orEmpty()
 
     private fun pick(values: Map<String, String>, language: String): String? =
-        values[language]?.takeIf { it.isNotBlank() } ?: values["ko"]?.takeIf { it.isNotBlank() }
+        values[language]?.takeIf { it.isNotBlank() }
+            ?: values["en"]?.takeIf { language != "ko" && it.isNotBlank() }
+            ?: values["ko"]?.takeIf { it.isNotBlank() }
 
     companion object {
         /** 오늘 앱에 박혀 있던 네 구역. 서버 목록이 없거나 깨졌을 때 쓴다(2026-09-29 이름 그대로). */
         val DEFAULTS: List<CallActionCategory> = listOf(
             CallActionCategory(
                 "aegyo",
-                mapOf("ko" to "애교", "en" to "Cute", "ja" to "かわいい仕草", "hi" to "प्यारी अदा"),
+                mapOf("ko" to "애교", "en" to "Cute", "ja" to "かわいい仕草", "hi" to "प्यारी अदा", "es" to "Ternura"),
                 mapOf(
                     "ko" to "가볍고 귀여운 반응을 볼 수 있어요.", "en" to "Light, cute reactions.",
-                    "ja" to "軽くてかわいい反応が見られます。", "hi" to "हल्की, प्यारी प्रतिक्रियाएँ।",
+                    "ja" to "軽くてかわいい反応が見られます。", "hi" to "हल्की, प्यारी प्रतिक्रियाएँ।", "es" to "Reacciones ligeras y tiernas.",
                 ),
             ),
             CallActionCategory(
                 "touch",
-                mapOf("ko" to "장난", "en" to "Playful", "ja" to "いたずら", "hi" to "शरारत"),
+                mapOf("ko" to "장난", "en" to "Playful", "ja" to "いたずら", "hi" to "शरारत", "es" to "Travesuras"),
                 mapOf(
                     "ko" to "장난스럽게 다가오는 반응이에요.", "en" to "Playful reactions coming your way.",
-                    "ja" to "いたずらっぽく近づく反応です。", "hi" to "शरारती अंदाज़ में पास आने वाली प्रतिक्रियाएँ।",
+                    "ja" to "いたずらっぽく近づく反応です。", "hi" to "शरारती अंदाज़ में पास आने वाली प्रतिक्रियाएँ।", "es" to "Reacciones traviesas que se acercan a ti.",
                 ),
             ),
             CallActionCategory(
                 "allure",
-                mapOf("ko" to "포즈", "en" to "Pose", "ja" to "ポーズ", "hi" to "पोज़"),
+                mapOf("ko" to "포즈", "en" to "Pose", "ja" to "ポーズ", "hi" to "पोज़", "es" to "Pose"),
                 mapOf(
                     "ko" to "카메라를 보며 짓는 포즈예요.", "en" to "Poses for the camera.",
-                    "ja" to "カメラを見ながらのポーズです。", "hi" to "कैमरे की ओर देखते हुए पोज़।",
+                    "ja" to "カメラを見ながらのポーズです。", "hi" to "कैमरे की ओर देखते हुए पोज़।", "es" to "Poses mirando a la cámara.",
                 ),
             ),
             CallActionCategory(
                 "private",
-                mapOf("ko" to "스페셜", "en" to "Special", "ja" to "スペシャル", "hi" to "स्पेशल"),
+                mapOf("ko" to "스페셜", "en" to "Special", "ja" to "スペシャル", "hi" to "स्पेशल", "es" to "Especial"),
                 mapOf(
                     "ko" to "더 많은 행동을 준비하고 있어요.", "en" to "More actions are on the way.",
-                    "ja" to "もっと多くの動きを準備しています。", "hi" to "और भी एक्शन जल्द आ रहे हैं।",
+                    "ja" to "もっと多くの動きを準備しています。", "hi" to "और भी एक्शन जल्द आ रहे हैं।", "es" to "Estamos preparando más acciones.",
                 ),
             ),
         )

@@ -36,37 +36,37 @@ struct CallStoryline {
         case 1:
             return CallStoryline(
                 stageIndex: 1,
-                logline: "소개로 오늘 처음 만난 사이. 아직 서로를 하나도 모른다.",
-                place: "약속 장소 앞 카페",
-                time: "토요일 오후",
+                logline: LocaleStore.text("소개로 오늘 처음 만난 사이. 아직 서로를 하나도 모른다."),
+                place: LocaleStore.text("약속 장소 앞 카페"),
+                time: LocaleStore.text("토요일 오후"),
                 beats: [
-                    "친구 소개로 \(name)의 얼굴을 오늘 처음 봤어요",
-                    "\(name)는 당신을 뭐라고 불러야 할지도 아직 몰라요",
-                    "이름·취미·좋아하는 것부터 하나씩 물어보세요"
+                    LocaleStore.text("친구 소개로 {name}의 얼굴을 오늘 처음 봤어요").replacingOccurrences(of: "{name}", with: "\(name)"),
+                    LocaleStore.text("{name}는 당신을 뭐라고 불러야 할지도 아직 몰라요").replacingOccurrences(of: "{name}", with: "\(name)"),
+                    LocaleStore.text("이름·취미·좋아하는 것부터 하나씩 물어보세요")
                 ]
             )
         case 2:
             return CallStoryline(
                 stageIndex: 2,
-                logline: "먼저 연락하는 쪽이 누구인지, 둘 다 세고 있다.",
-                place: "각자 집으로 가는 퇴근길",
-                time: "평일 밤",
+                logline: LocaleStore.text("먼저 연락하는 쪽이 누구인지, 둘 다 세고 있다."),
+                place: LocaleStore.text("각자 집으로 가는 퇴근길"),
+                time: LocaleStore.text("평일 밤"),
                 beats: [
-                    "몇 번 더 만난 뒤로 연락이 매일 이어지고 있어요",
-                    "\(name)도 마음이 있는 것 같은데 티는 안 내요",
-                    "떠보지만 말고 오늘은 마음을 한 번 드러내 보세요"
+                    LocaleStore.text("몇 번 더 만난 뒤로 연락이 매일 이어지고 있어요"),
+                    LocaleStore.text("{name}도 마음이 있는 것 같은데 티는 안 내요").replacingOccurrences(of: "{name}", with: "\(name)"),
+                    LocaleStore.text("떠보지만 말고 오늘은 마음을 한 번 드러내 보세요")
                 ]
             )
         default:
             return CallStoryline(
                 stageIndex: stage.index,
-                logline: "마음은 서로 안다. 이제 남은 건 말로 하는 일뿐.",
-                place: "둘이 자주 걷던 강변",
-                time: "고백하기로 마음먹은 밤",
+                logline: LocaleStore.text("마음은 서로 안다. 이제 남은 건 말로 하는 일뿐."),
+                place: LocaleStore.text("둘이 자주 걷던 강변"),
+                time: LocaleStore.text("고백하기로 마음먹은 밤"),
                 beats: [
-                    "이제 \(name)와 하루에 몇 번씩 통화하는 사이가 됐어요",
-                    "\(name)도 오늘 무슨 말이 나올지 눈치채고 있어요",
-                    "돌려 말하지 말고 제대로 고백하세요"
+                    LocaleStore.text("이제 {name}와 하루에 몇 번씩 통화하는 사이가 됐어요").replacingOccurrences(of: "{name}", with: "\(name)"),
+                    LocaleStore.text("{name}도 오늘 무슨 말이 나올지 눈치채고 있어요").replacingOccurrences(of: "{name}", with: "\(name)"),
+                    LocaleStore.text("돌려 말하지 말고 제대로 고백하세요")
                 ]
             )
         }

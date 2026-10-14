@@ -1,5 +1,6 @@
 package com.dokilabs.android.auth
 
+import com.dokilabs.android.data.LocaleStore
 import android.content.Context
 import com.dokilabs.android.BuildConfig
 import com.kakao.sdk.auth.model.OAuthToken
@@ -52,7 +53,7 @@ object KakaoLogin {
     }
 
     suspend fun login(context: Context): Result {
-        if (!isConfigured) return Failed("카카오 로그인이 설정되지 않았습니다")
+        if (!isConfigured) return Failed(LocaleStore.text("카카오 로그인이 설정되지 않았습니다", "Kakao sign-in isn't set up"))
         val client = UserApiClient.instance
         if (client.isKakaoTalkLoginAvailable(context)) {
             val talk = loginWith { callback -> client.loginWithKakaoTalk(context, callback = callback) }
@@ -72,7 +73,7 @@ object KakaoLogin {
                     Result.Cancelled
                 error != null -> Result.Failed(error.message ?: error.toString())
                 token != null -> Result.Success(token.accessToken)
-                else -> Result.Failed("카카오 로그인에 실패했습니다")
+                else -> Result.Failed(LocaleStore.text("카카오 로그인에 실패했습니다", "Kakao sign-in failed"))
             }
             if (continuation.isActive) continuation.resume(result)
         }

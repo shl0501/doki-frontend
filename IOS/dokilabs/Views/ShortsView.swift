@@ -449,7 +449,7 @@ struct ShortsPlayerView: View {
                     .font(.app(20, weight: .bold))
                     .foregroundStyle(.white)
 
-                Text("게스트는 \(GuestShortsGate.limit)편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.")
+                Text(LocaleStore.text("게스트는 {n}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.").replacingOccurrences(of: "{n}", with: "\(GuestShortsGate.limit)"))
                     .font(.app(14))
                     .foregroundStyle(.white.opacity(0.65))
                     .multilineTextAlignment(.center)
@@ -1033,9 +1033,9 @@ private struct ShortsFeedStatus: View {
             HStack(spacing: 10) {
                 if store.loading {
                     ProgressView().tint(.white)
-                    Text("쇼츠를 불러오는 중")
+                    Text(LocaleStore.text("쇼츠를 불러오는 중"))
                 } else {
-                    Text("쇼츠를 불러오지 못했어요")
+                    Text(LocaleStore.text("쇼츠를 불러오지 못했어요"))
                     Button("다시 시도") { Task { await store.retry() } }
                         .fontWeight(.bold)
                         .frame(minHeight: 44)

@@ -1429,7 +1429,7 @@ private fun LoginScreen(
                                 if (repository.signInWithKakao(result.accessToken)) {
                                     onSignedIn()
                                 } else {
-                                    loginError = "로그인에 실패했습니다. 잠시 후 다시 시도해 주세요."
+                                    loginError = LocaleStore.text("로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.", "Sign-in failed. Please try again shortly.")
                                 }
                             // 사용자가 그만둔 것이라 알림을 띄우지 않는다. 취소했는데 오류가
                             // 뜨면 자기가 뭘 잘못한 줄 안다.
@@ -1448,7 +1448,7 @@ private fun LoginScreen(
                                 if (repository.signInWithGoogle(result.idToken)) {
                                     onSignedIn()
                                 } else {
-                                    loginError = "로그인에 실패했습니다. 잠시 후 다시 시도해 주세요."
+                                    loginError = LocaleStore.text("로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.", "Sign-in failed. Please try again shortly.")
                                 }
                             GoogleLogin.Result.Cancelled -> Unit
                             is GoogleLogin.Result.Failed -> loginError = result.message
@@ -1595,9 +1595,9 @@ private fun FollowingScreen(
     onProfile: (DokiCharacter) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding().background(DokiColors.Background)) {
-        TopBar("관심있는 캐릭터", onBack)
+        TopBar(LocaleStore.text("관심있는 캐릭터", "Following"), onBack)
         if (characters.isEmpty()) {
-            EmptyStateContent("아직 관심있는 캐릭터가 없어요", "탐색에서 하트를 누른 캐릭터가 여기에 모입니다.", Modifier.fillMaxWidth().padding(top = 72.dp, start = 24.dp, end = 24.dp))
+            EmptyStateContent(LocaleStore.text("아직 관심있는 캐릭터가 없어요", "No followed characters yet"), LocaleStore.text("탐색에서 하트를 누른 캐릭터가 여기에 모입니다.", "Characters you heart in Explore will show up here."), Modifier.fillMaxWidth().padding(top = 72.dp, start = 24.dp, end = 24.dp))
             TextButton(onClick = onExplore, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(LocaleStore.text("캐릭터 둘러보기", "Explore characters")) }
         } else {
             LazyColumn(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1825,7 +1825,7 @@ private fun ExploreScreen(
                         style = LocalTextStyle.current.copy(shadow = textShadow),
                     )
                     val meta = listOfNotNull(
-                        character.age?.takeIf { it.isNotBlank() }?.let { if (isKorean) "${it}세" else "Age $it" },
+                        character.age?.takeIf { it.isNotBlank() }?.let { LocaleStore.text("{n}세", "Age {n}").replace("{n}", it) },
                         character.job?.takeIf { it.isNotBlank() },
                     ).joinToString(" · ")
                     if (meta.isNotBlank()) {
@@ -2128,7 +2128,7 @@ private fun ShortsGridScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        if (isKorean) "게스트는 ${shorts.size}편까지 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요." else "Guests can watch up to ${shorts.size} shorts.\nSign in to keep watching all of them.",
+                        LocaleStore.text("게스트는 {n}편까지 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.", "Guests can watch up to {n} shorts.\nSign in to keep watching all of them.").replace("{n}", shorts.size.toString()),
                         color = DokiColors.SecondaryText,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
@@ -2178,7 +2178,7 @@ private fun ShortsPlayerScreen(
     onRecharge: () -> Unit = {},
 ) {
     if (shorts.isEmpty()) {
-        EmptyState("표시할 숏츠가 없습니다", "API 응답에 숏츠가 없습니다.")
+        EmptyState(LocaleStore.text("표시할 숏츠가 없습니다", "No shorts to show"), LocaleStore.text("API 응답에 숏츠가 없습니다.", "No shorts were returned."))
         return
     }
 
@@ -2427,7 +2427,7 @@ private fun ShortsPlayerScreen(
 
         AnimatedVisibility(visible = paused && hasVideo, modifier = Modifier.align(Alignment.Center)) {
             Box(Modifier.size(56.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.PlayArrow, "재생", tint = Color.White, modifier = Modifier.size(34.dp))
+                Icon(Icons.Default.PlayArrow, LocaleStore.text("재생", "Play"), tint = Color.White, modifier = Modifier.size(34.dp))
             }
         }
 
@@ -2484,7 +2484,7 @@ private fun ShortsPlayerScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     Icon(
                         if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        "좋아요",
+                        LocaleStore.text("좋아요", "Like"),
                         tint = if (liked) DokiColors.LikePink else Color.White,
                         modifier = Modifier
                             .size(46.dp)
@@ -2503,7 +2503,7 @@ private fun ShortsPlayerScreen(
                     // 버튼이 사라지면 줄이 흔들리고, 어디 갔나 찾게 된다.
                     Icon(
                         if (soundless || muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                        "소리",
+                        LocaleStore.text("소리", "Sound"),
                         tint = if (soundless) Color.White.copy(alpha = 0.35f) else Color.White,
                         modifier = Modifier
                             .size(46.dp)
@@ -2513,7 +2513,7 @@ private fun ShortsPlayerScreen(
                     // 신고·차단. 부적절 콘텐츠에 대한 조치 수단이라 재생기에도 둔다.
                     Icon(
                         Icons.Default.MoreHoriz,
-                        "더보기",
+                        LocaleStore.text("더보기", "More"),
                         tint = Color.White,
                         modifier = Modifier
                             .size(46.dp)
@@ -2597,14 +2597,14 @@ private fun ShortsPlayerScreen(
     if (showMenu) {
         AlertDialog(
             onDismissRequest = { showMenu = false },
-            title = { Text("${item.character.name} 관리") },
-            text = { Text("불편한 콘텐츠를 신고하거나 캐릭터를 차단할 수 있어요.") },
+            title = { Text(LocaleStore.text("{name} 관리", "Manage {name}").replace("{name}", item.character.name)) },
+            text = { Text(LocaleStore.text("불편한 콘텐츠를 신고하거나 캐릭터를 차단할 수 있어요.", "You can report inappropriate content or block this character.")) },
             confirmButton = {
-                Button(onClick = { showMenu = false; showReport = true }) { Text("신고하기") }
+                Button(onClick = { showMenu = false; showReport = true }) { Text(LocaleStore.text("신고하기", "Report")) }
             },
             dismissButton = {
                 OutlinedButton(onClick = { showMenu = false; showBlockConfirm = true }) {
-                    Text("이 캐릭터 차단", color = DokiColors.UrgentRed)
+                    Text(LocaleStore.text("이 캐릭터 차단", "Block this character"), color = DokiColors.UrgentRed)
                 }
             },
         )
@@ -2616,34 +2616,34 @@ private fun ShortsPlayerScreen(
             onDismiss = { showReport = false },
             onComplete = {
                 showReport = false
-                notice = "신고가 접수되었습니다"
+                notice = LocaleStore.text("신고가 접수되었습니다", "Your report was submitted")
             },
         )
     }
     if (showBlockConfirm) {
         AlertDialog(
             onDismissRequest = { showBlockConfirm = false },
-            title = { Text("${item.character.name}을 차단할까요?") },
-            text = { Text("차단하면 이 캐릭터의 콘텐츠가 더 이상 표시되지 않습니다. 설정 > 차단 목록에서 해제할 수 있습니다.") },
+            title = { Text(LocaleStore.text("{name}을 차단할까요?", "Block {name}?").replace("{name}", item.character.name)) },
+            text = { Text(LocaleStore.text("차단하면 이 캐릭터의 콘텐츠가 더 이상 표시되지 않습니다. 설정 > 차단 목록에서 해제할 수 있습니다.", "This character's content will no longer appear. You can unblock them in Settings > Blocked accounts.")) },
             confirmButton = {
                 Button(onClick = {
                     showBlockConfirm = false
                     item.character.id.toIntOrNull()?.let { id ->
                         scope.launch {
                             if (repository.blockCharacter(id)) onBack()
-                            else notice = "차단하지 못했습니다. 다시 시도해 주세요."
+                            else notice = LocaleStore.text("차단하지 못했습니다. 다시 시도해 주세요.", "Couldn't block. Please try again.")
                         }
                     }
-                }) { Text("차단하기") }
+                }) { Text(LocaleStore.text("차단하기", "Block")) }
             },
-            dismissButton = { OutlinedButton(onClick = { showBlockConfirm = false }) { Text("취소") } },
+            dismissButton = { OutlinedButton(onClick = { showBlockConfirm = false }) { Text(LocaleStore.text("취소", "Cancel")) } },
         )
     }
     notice?.let { message ->
         AlertDialog(
             onDismissRequest = { notice = null },
             title = { Text(message) },
-            confirmButton = { Button(onClick = { notice = null }) { Text("확인") } },
+            confirmButton = { Button(onClick = { notice = null }) { Text(LocaleStore.text("확인", "OK")) } },
         )
     }
 }
@@ -2740,9 +2740,9 @@ private fun GuestShortsWall(onLogin: () -> Unit, onList: () -> Unit) {
                 tint = Color.White.copy(alpha = 0.5f),
                 modifier = Modifier.size(44.dp),
             )
-            Text("여기까지가 미리보기예요", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(LocaleStore.text("여기까지가 미리보기예요", "That's the end of the preview"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(
-                "게스트는 ${RemoteConfig.current.guestShortsLimit}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.",
+                LocaleStore.text("게스트는 {n}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.", "Guests can open up to {n} shorts.\nSign in to keep watching all of them.").replace("{n}", RemoteConfig.current.guestShortsLimit.toString()),
                 color = Color.White.copy(alpha = 0.65f),
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center,
@@ -2754,12 +2754,12 @@ private fun GuestShortsWall(onLogin: () -> Unit, onList: () -> Unit) {
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = DokiColors.AccentBlue),
             ) {
-                Text("로그인", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(LocaleStore.text("로그인", "Sign in"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
             // 목록으로는 돌아갈 수 있다. 훑는 것까지 막으면 무엇을 놓치는지 볼 길이
             // 없어져서, 가입할 이유도 같이 사라진다.
             TextButton(onClick = onList) {
-                Text("목록으로", color = Color.White.copy(alpha = 0.5f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(LocaleStore.text("목록으로", "Back to list"), color = Color.White.copy(alpha = 0.5f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -3207,17 +3207,13 @@ private fun CallsContactRow(
         if (isGirlfriend) {
             CallsRowIcon(
                 icon = Icons.Default.ChatBubble,
-                label = if (locale == "ko-KR") "채팅: ${character.name}" else "Chat: ${character.name}",
+                label = LocaleStore.text(locale, "채팅: {name}", "Chat: {name}").replace("{name}", character.name),
                 filled = false,
             ) { onRoom(character) }
         }
         CallsRowIcon(
             icon = Icons.Default.Videocam,
-            label = when {
-                locale != "ko-KR" -> if (isGirlfriend) "Video call: ${character.name}" else "Call challenge: ${character.name}"
-                isGirlfriend -> "영상통화: ${character.name}"
-                else -> "통화 도전: ${character.name}"
-            },
+            label = if (isGirlfriend) LocaleStore.text(locale, "영상통화: {name}", "Video call: {name}").replace("{name}", character.name) else LocaleStore.text(locale, "통화 도전: {name}", "Call challenge: {name}").replace("{name}", character.name),
             filled = true,
         ) { onVideoCall(character) }
     }
@@ -3397,10 +3393,10 @@ private fun ChatRoomScreen(
     if (confirmLeave) {
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
-            title = { Text("채팅방을 나갈까요?") },
-            text = { Text("대화 목록에서 이 채팅방이 사라집니다.") },
-            confirmButton = { Button(onClick = { confirmLeave = false; onBack() }) { Text("나가기") } },
-            dismissButton = { OutlinedButton(onClick = { confirmLeave = false }) { Text("취소") } },
+            title = { Text(LocaleStore.text("채팅방을 나갈까요?", "Leave this chat?")) },
+            text = { Text(LocaleStore.text("대화 목록에서 이 채팅방이 사라집니다.", "This chat will be removed from your conversation list.")) },
+            confirmButton = { Button(onClick = { confirmLeave = false; onBack() }) { Text(LocaleStore.text("나가기", "Leave")) } },
+            dismissButton = { OutlinedButton(onClick = { confirmLeave = false }) { Text(LocaleStore.text("취소", "Cancel")) } },
         )
     }
     reportingMessage?.let { target ->
@@ -3422,8 +3418,8 @@ private fun ChatRoomScreen(
         RoomHeader(character, onBack, onVideoCall) { action ->
             when (action) {
                 "채팅방 나가기" -> confirmLeave = true
-                "핀 고정하기" -> roomStatus = "채팅방을 상단에 고정했어요"
-                else -> roomStatus = "채팅방 알림을 설정했어요"
+                "핀 고정하기" -> roomStatus = LocaleStore.text("채팅방을 상단에 고정했어요", "Chat pinned to the top")
+                else -> roomStatus = LocaleStore.text("채팅방 알림을 설정했어요", "Chat notifications updated")
             }
         }
         AnimatedVisibility(roomStatus != null) {
@@ -3481,7 +3477,7 @@ private fun ChatRoomScreen(
         ) {
             if (messages.isEmpty() && !historyLoading && !historyFailed) {
                 item {
-                    EmptyStateContent("메시지가 없습니다", "서버에 저장된 대화 이력이 없습니다.", Modifier.fillMaxWidth().padding(top = 48.dp))
+                    EmptyStateContent(LocaleStore.text("메시지가 없습니다", "No messages"), LocaleStore.text("서버에 저장된 대화 이력이 없습니다.", "There's no saved conversation history."), Modifier.fillMaxWidth().padding(top = 48.dp))
                 }
             }
             items(messages) { message ->
@@ -3728,7 +3724,7 @@ private fun ProfileScreen(
                                     }
                                 }
                                 val subtitle = listOfNotNull(
-                                    currentCharacter.age?.takeIf { it.isNotBlank() }?.let { if (isKorean) "${it}세" else "Age $it" },
+                                    currentCharacter.age?.takeIf { it.isNotBlank() }?.let { LocaleStore.text("{n}세", "Age {n}").replace("{n}", it) },
                                     currentCharacter.job?.takeIf { it.isNotBlank() },
                                 ).joinToString(" · ")
                                 if (subtitle.isNotBlank()) {
@@ -3926,14 +3922,14 @@ private fun ProfileScreen(
                 onDismiss = { showReportDialog = false },
                 onComplete = {
                     showReportDialog = false
-                    moderationMessage = "신고가 접수되었습니다"
+                    moderationMessage = LocaleStore.text("신고가 접수되었습니다", "Your report was submitted")
                 },
             )
         }
         if (showBlockConfirm) {
             AlertDialog(
                 onDismissRequest = { showBlockConfirm = false },
-                title = { Text(if (isKorean) "${currentCharacter.name}을 차단할까요?" else "Block ${currentCharacter.name}?") },
+                title = { Text(LocaleStore.text("{name}을 차단할까요?", "Block {name}?").replace("{name}", currentCharacter.name)) },
                 text = { Text(t("탐색과 대화 목록에서 더 이상 표시되지 않습니다.", "This character will no longer appear in Explore or your conversations.")) },
                 confirmButton = {
                     Button(onClick = {
@@ -3941,7 +3937,7 @@ private fun ProfileScreen(
                         currentCharacter.id.toIntOrNull()?.let { id ->
                             scope.launch {
                                 if (repository.blockCharacter(id)) onBack()
-                                else moderationMessage = "차단하지 못했습니다. 다시 시도해 주세요."
+                                else moderationMessage = LocaleStore.text("차단하지 못했습니다. 다시 시도해 주세요.", "Couldn't block. Please try again.")
                             }
                         }
                     }) { Text(t("차단", "Block")) }
@@ -4054,11 +4050,11 @@ private fun ReportDialog(
     submit: suspend (reason: String, detail: String) -> Boolean,
 ) {
     val reasons = listOf(
-        "sexual" to "음란성 또는 선정적인 내용",
-        "violence" to "폭력적이거나 혐오스러운 내용",
-        "illegal" to "불법 정보 또는 위험한 내용",
-        "privacy" to "개인정보 또는 권리 침해",
-        "other" to "기타",
+        "sexual" to LocaleStore.text("음란성 또는 선정적인 내용", "Sexual or suggestive content"),
+        "violence" to LocaleStore.text("폭력적이거나 혐오스러운 내용", "Violent or hateful content"),
+        "illegal" to LocaleStore.text("불법 정보 또는 위험한 내용", "Illegal or dangerous content"),
+        "privacy" to LocaleStore.text("개인정보 또는 권리 침해", "Privacy or rights violation"),
+        "other" to LocaleStore.text("기타", "Other"),
     )
     var selected by remember { mutableStateOf<String?>(null) }
     var detail by remember { mutableStateOf("") }
@@ -4067,10 +4063,10 @@ private fun ReportDialog(
     val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = { if (!submitting) onDismiss() },
-        title = { Text("신고하기") },
+        title = { Text(LocaleStore.text("신고하기", "Report")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("신고 사유를 선택해 주세요", color = DokiColors.SecondaryText, fontSize = 13.sp)
+                Text(LocaleStore.text("신고 사유를 선택해 주세요", "Choose a reason for reporting"), color = DokiColors.SecondaryText, fontSize = 13.sp)
                 reasons.forEach { reason ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { selected = reason.first }.border(1.dp, if (selected == reason.first) DokiColors.AccentBlue else DokiColors.Border, RoundedCornerShape(12.dp)).padding(12.dp),
@@ -4083,12 +4079,12 @@ private fun ReportDialog(
                 TextField(
                     value = detail,
                     onValueChange = { detail = it },
-                    placeholder = { Text("상세 내용 (선택)") },
+                    placeholder = { Text(LocaleStore.text("상세 내용 (선택)", "Details (optional)")) },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                     maxLines = 4,
                 )
-                if (failed) Text("신고 접수에 실패했습니다.", color = DokiColors.UrgentRed, fontSize = 12.sp)
+                if (failed) Text(LocaleStore.text("신고 접수에 실패했습니다.", "Couldn't submit the report."), color = DokiColors.UrgentRed, fontSize = 12.sp)
             }
         },
         confirmButton = {
@@ -4103,9 +4099,9 @@ private fun ReportDialog(
                         if (ok) onComplete() else failed = true
                     }
                 },
-            ) { Text(if (submitting) "제출 중" else "제출") }
+            ) { Text(if (submitting) LocaleStore.text("제출 중", "Submitting") else LocaleStore.text("제출", "Submit")) }
         },
-        dismissButton = { OutlinedButton(onClick = onDismiss, enabled = !submitting) { Text("닫기") } },
+        dismissButton = { OutlinedButton(onClick = onDismiss, enabled = !submitting) { Text(LocaleStore.text("닫기", "Close")) } },
     )
 }
 
@@ -4515,7 +4511,7 @@ private fun ProfileGirlfriendOnlyLocked(count: Int) {
     ProfileDarkEmptyState(
         icon = Icons.Default.Lock,
         text = LocaleStore.text("여자친구가 되면 너에게만 보여줄게", "Become a couple to unlock these posts"),
-        subtext = if (count > 0) (if (isKorean) "${count}개가 기다리고 있어요" else "$count posts are waiting") else LocaleStore.text("통화로 관계를 올려보세요", "Build your relationship through calls"),
+        subtext = if (count > 0) LocaleStore.text("{n}개가 기다리고 있어요", "{n} posts are waiting").replace("{n}", count.toString()) else LocaleStore.text("통화로 관계를 올려보세요", "Build your relationship through calls"),
     )
 }
 
@@ -4952,15 +4948,15 @@ private fun SettingsScreen(
                     SettingsRow(Icons.Default.Bolt, t("크레딧 충전", "Top up credits"), null, onClick = { showTopUp = true })
                 }
                 if (StorePolicy.sellsPlans) {
-                    SettingsRow(Icons.Default.Bolt, "무료 크레딧 받기", "출석 체크, 이벤트 참여", onClick = {})
+                    SettingsRow(Icons.Default.Bolt, LocaleStore.text("무료 크레딧 받기", "Get free credits"), LocaleStore.text("출석 체크, 이벤트 참여", "Daily check-ins and events"), onClick = {})
                 }
                 // 크레딧으로 산 것의 기록. 판매가 켜져 있으면(서버 설정) 충전이 없어도 사용 내역을 볼 수 있어야 한다.
                 if (StorePolicy.sellsDigitalGoods) {
-                    SettingsRow(Icons.Default.Star, "결제 내역", "크레딧 충전 및 사용 내역", onClick = onOpenPaymentHistory)
+                    SettingsRow(Icons.Default.Star, LocaleStore.text("결제 내역", "Payment history"), LocaleStore.text("크레딧 충전 및 사용 내역", "Credit top-ups and usage"), onClick = onOpenPaymentHistory)
                 }
                 // 설정 상세의 「고객센터」와 같은 화면. 두 자리가 같은 일을 하는데
                 // 한쪽만 열리면 눌러 본 사람은 고장으로 읽는다 (iOS 와 같다).
-                SettingsRow(Icons.Default.HelpOutline, "고객문의", "문의하기 · 자주 묻는 질문", onClick = onOpenSupport)
+                SettingsRow(Icons.Default.HelpOutline, LocaleStore.text("고객문의", "Customer support"), LocaleStore.text("문의하기 · 자주 묻는 질문", "Contact us · FAQ"), onClick = onOpenSupport)
             }
         }
     }
@@ -5087,11 +5083,7 @@ private fun MorningCallTeaser(onClick: () -> Unit, enabled: Boolean) {
             // 값을 매기는 일이라, 유료가 어딘가 있다는 인상을 남긴다. 월 요금은 구독 결제가 붙어야 한다(sellsPlans).
             if (StorePolicy.sellsPlans) {
                 Text(
-                    if (Locale.getDefault().language == "ko") {
-                        "월 ${formatCurrency(4_900)}"
-                    } else {
-                        "${formatCurrency(4_900)}/month"
-                    },
+                    LocaleStore.text("월 {price}", "{price}/month").replace("{price}", formatCurrency(4_900)),
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -5227,7 +5219,7 @@ private fun PaymentHistoryScreen(repository: DokiRepository, onBack: () -> Unit)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(label, color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text("${item.createdAt} · ${item.expiresAt?.let { if (LocaleStore.text("ko", "en") == "ko") "유효기간 $it" else "Expires $it" } ?: t("유효기간 없음", "No expiration")}", color = DokiColors.SecondaryText, fontSize = 12.sp)
+                            Text("${item.createdAt} · ${item.expiresAt?.let { LocaleStore.text("유효기간 {date}", "Expires {date}").replace("{date}", it.toString()) } ?: t("유효기간 없음", "No expiration")}", color = DokiColors.SecondaryText, fontSize = 12.sp)
                         }
                         Text("${if (amount >= 0) "+" else ""}$amount", color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
@@ -5301,7 +5293,7 @@ private fun SettingsDetailScreen(
             title = { Text(t("언어", "Language")) },
             text = {
                 Column {
-                    listOf("ko-KR" to "한국어", "en-US" to "English", "ja-JP" to "日本語", "hi-IN" to "हिन्दी").forEach { (code, label) ->
+                    listOf("ko-KR" to "한국어", "en-US" to "English", "ja-JP" to "日本語", "hi-IN" to "हिन्दी", "es-ES" to "Español").forEach { (code, label) ->
                         Text(label, modifier = Modifier.fillMaxWidth().clickable {
                             val intentVersion = repository.recordLocaleSelection(code)
                             preferredLocale = code
@@ -5325,7 +5317,7 @@ private fun SettingsDetailScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { SettingsGroupTitle(t("알림 및 계정", "Notifications & account")) }
-        item { SettingsRow(Icons.Default.Settings, t("언어", "Language"), when (preferredLocale) { "ko-KR" -> "한국어"; "ja-JP" -> "日本語"; "hi-IN" -> "हिन्दी"; else -> "English" }, { showLanguagePicker = true }) }
+        item { SettingsRow(Icons.Default.Settings, t("언어", "Language"), when (preferredLocale) { "ko-KR" -> "한국어"; "ja-JP" -> "日本語"; "hi-IN" -> "हिन्दी"; "es-ES" -> "Español"; else -> "English" }, { showLanguagePicker = true }) }
         item { SettingsRow(Icons.Default.Notifications, t("알림 설정", "Notification settings"), t("마케팅 수신, 푸시 알림 관리", "Marketing and push notifications"), onOpenNotifications) }
         item { SettingsRow(Icons.Default.Person, t("계정 설정", "Account settings"), t("프로필 수정, 로그아웃, 회원 탈퇴", "Profile, sign out, and delete account"), onOpenAccount) }
         item { SettingsRow(Icons.Default.Policy, t("개인정보 보호", "Privacy"), t("개인정보처리방침 확인", "View the privacy policy"), onOpenPrivacy) }
@@ -5468,7 +5460,7 @@ private fun AccountSettingsScreen(
                                 if (StorePolicy.sellsDigitalGoods) {
                                     AccountInfoRow(t("보유 크레딧", "Credit balance"), "${it.creditBalance}")
                                 }
-                                AccountInfoRow(t("팔로잉", "Following"), if (isKorean) "${it.followingCount}명" else "${it.followingCount}")
+                                AccountInfoRow(t("팔로잉", "Following"), LocaleStore.text("{n}명", "{n}").replace("{n}", it.followingCount.toString()))
                             }
                         } else {
                             AccountInfoRow(t("닉네임", "Nickname"), profile?.nickname?.takeIf { it.isNotBlank() } ?: "-")
@@ -5483,7 +5475,7 @@ private fun AccountSettingsScreen(
                                 if (StorePolicy.sellsDigitalGoods) {
                                     AccountInfoRow(t("보유 크레딧", "Credit balance"), "${it.creditBalance}")
                                 }
-                                AccountInfoRow(t("팔로잉", "Following"), if (isKorean) "${it.followingCount}명" else "${it.followingCount}")
+                                AccountInfoRow(t("팔로잉", "Following"), LocaleStore.text("{n}명", "{n}").replace("{n}", it.followingCount.toString()))
                                 AccountInfoRow(t("회원번호", "Member ID"), "#${it.id}")
                             }
                         }
@@ -5814,7 +5806,7 @@ private fun ProfileSetupScreen(
                 Text(t("사용 언어", "Language"), color = DokiColors.SecondaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Text(t("앱에서 사용할 언어를 선택해 주세요", "Choose the language you want to use"), color = DokiColors.SecondaryText, fontSize = 12.sp)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("ko-KR" to "한국어", "en-US" to "English", "ja-JP" to "日本語", "hi-IN" to "हिन्दी").chunked(2).forEach { languages ->
+                    listOf("ko-KR" to "한국어", "en-US" to "English", "ja-JP" to "日本語", "hi-IN" to "हिन्दी", "es-ES" to "Español").chunked(2).forEach { languages ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             languages.forEach { (code, label) ->
                                 val selected = preferredLocale == code
@@ -6223,7 +6215,7 @@ private fun BlockedListScreen(repository: DokiRepository, onBack: () -> Unit) {
                         shape = RoundedCornerShape(16.dp),
                     ) {
                         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(block.name ?: if (isKorean) "캐릭터 ${block.characterId}" else "Character ${block.characterId}", color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Text(block.name ?: LocaleStore.text("캐릭터 {n}", "Character {n}").replace("{n}", block.characterId.toString()), color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                             OutlinedButton(onClick = {
                                 val before = blocks
                                 blocks = blocks.filterNot { it.characterId == block.characterId }
@@ -6327,6 +6319,10 @@ private fun AppInfoScreen(repository: DokiRepository, onBack: () -> Unit) {
                 "상호" to "व्यवसाय का नाम", "상호명" to "व्यवसाय का नाम", "대표자" to "प्रतिनिधि", "대표자명" to "प्रतिनिधि",
                 "사업자등록번호" to "व्यवसाय पंजीकरण नंबर", "통신판매업 신고번호" to "ऑनलाइन बिक्री पंजीकरण नंबर", "사업장 주소" to "व्यवसाय का पता",
                 "전화" to "फ़ोन", "대표전화번호" to "फ़ोन", "고객지원" to "सहायता",
+            ) else if (locale == "es-ES") mapOf(
+                "상호" to "Razón social", "상호명" to "Razón social", "대표자" to "Representante", "대표자명" to "Representante",
+                "사업자등록번호" to "N.º de registro comercial", "통신판매업 신고번호" to "N.º de registro de venta en línea", "사업장 주소" to "Dirección comercial",
+                "전화" to "Teléfono", "대표전화번호" to "Teléfono", "고객지원" to "Soporte",
             ) else mapOf(
                 "상호" to "Business name", "상호명" to "Business name", "대표자" to "Representative", "대표자명" to "Representative",
                 "사업자등록번호" to "Business registration no.", "통신판매업 신고번호" to "Mail-order business registration no.",
@@ -6340,6 +6336,7 @@ private fun AppInfoScreen(repository: DokiRepository, onBack: () -> Unit) {
     } ?: when (locale) {
         "ko-KR" -> "상호명: 도키랩스\n대표자명: 이상현\n사업자등록번호: 459-10-03154\n사업장 주소: 서울특별시 노원구 월계동 500-17\n고객지원: owner@example.com"
         "hi-IN" -> "व्यवसाय का नाम: 도키랩스\nप्रतिनिधि: 이상현\nव्यवसाय पंजीकरण नंबर: 459-10-03154\nव्यवसाय का पता: 서울특별시 노원구 월계동 500-17\nसहायता: owner@example.com"
+        "es-ES" -> "Razón social: 도키랩스\nRepresentante: 이상현\nN.º de registro comercial: 459-10-03154\nDirección comercial: 서울특별시 노원구 월계동 500-17\nSoporte: owner@example.com"
         "ja-JP" -> "事業者名: 도키랩스\n代表者: 이상현\n事業者登録番号: 459-10-03154\n事業所所在地: 서울특별시 노원구 월계동 500-17\nサポート: owner@example.com"
         else -> "Business name: 도키랩스\nRepresentative: 이상현\nBusiness registration no.: 459-10-03154\nBusiness address: 서울특별시 노원구 월계동 500-17\nSupport: owner@example.com"
     }
@@ -6596,7 +6593,7 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
     LaunchedEffect(reload) {
         loading = true
         val loaded = repository.loadMorningCalls()
-        if (loaded == null) error = "예약을 불러오지 못했어요. 다시 시도해 주세요."
+        if (loaded == null) error = LocaleStore.text("예약을 불러오지 못했어요. 다시 시도해 주세요.", "Couldn't load your reservation. Please try again.")
         else { schedules = loaded; error = null }
         loading = false
     }
@@ -6614,7 +6611,7 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
                         schedules = schedules + (target.id to schedule)
                         error = null
                         editing = null
-                    } else { error = "예약을 저장하지 못했어요. 다시 시도해 주세요."; editing = null }
+                    } else { error = LocaleStore.text("예약을 저장하지 못했어요. 다시 시도해 주세요.", "Couldn't save your reservation. Please try again."); editing = null }
                     saving = false
                 }
             },
@@ -6625,7 +6622,7 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
                         schedules = schedules - target.id
                         error = null
                         editing = null
-                    } else { error = "예약을 해지하지 못했어요. 다시 시도해 주세요."; editing = null }
+                    } else { error = LocaleStore.text("예약을 해지하지 못했어요. 다시 시도해 주세요.", "Couldn't cancel your reservation. Please try again."); editing = null }
                     saving = false
                 }
             },
@@ -6634,7 +6631,7 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().background(DokiColors.Background)) {
-        TopBar("모닝콜", onBack)
+        TopBar(LocaleStore.text("모닝콜", "Morning call"), onBack)
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
@@ -6642,39 +6639,39 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
         ) {
             item {
                 Text(
-                    "예약은 계정에 저장돼요. 같은 계정으로 로그인한 휴대폰에서 알림을 허용하면 모닝콜을 받아요.",
+                    LocaleStore.text("예약은 계정에 저장돼요. 같은 계정으로 로그인한 휴대폰에서 알림을 허용하면 모닝콜을 받아요.", "Reservations are saved to your account. You'll get morning calls on any phone signed in to the same account with notifications allowed."),
                     color = DokiColors.SecondaryText,
                     fontSize = 14.sp,
                 )
                 if (!notificationsAllowed) {
-                    Text("이 휴대폰의 알림이 꺼져 있어요. 예약을 저장해도 여기서는 알림이 울리지 않아요.")
+                    Text(LocaleStore.text("이 휴대폰의 알림이 꺼져 있어요. 예약을 저장해도 여기서는 알림이 울리지 않아요.", "Notifications are off on this phone. Even if you save a reservation, it won't ring here."))
                     if (android.os.Build.VERSION.SDK_INT >= 33) TextButton(onClick = {
                         permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                    }) { Text("알림 허용") }
+                    }) { Text(LocaleStore.text("알림 허용", "Enable notifications")) }
                     TextButton(onClick = {
                         context.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
-                    }) { Text("알림 설정 열기") }
+                    }) { Text(LocaleStore.text("알림 설정 열기", "Open notification settings")) }
                 } else if (!pushRegistered) {
-                    Text("알림 수신 등록을 확인하고 있어요. 연결되지 않으면 다시 시도해 주세요.")
-                    TextButton(onClick = { PushRegistration.refresh() }) { Text("수신 등록 다시 시도") }
+                    Text(LocaleStore.text("알림 수신 등록을 확인하고 있어요. 연결되지 않으면 다시 시도해 주세요.", "Checking notification registration. If it doesn't connect, please try again."))
+                    TextButton(onClick = { PushRegistration.refresh() }) { Text(LocaleStore.text("수신 등록 다시 시도", "Retry registration")) }
                 } else if (!fullScreenAllowed) {
                     // Android 14+: 꺼져 있으면 잠금 화면에 수신 화면이 뜨지 않고 알림만 계속 울린다.
-                    Text("잠금 화면에 모닝콜 수신 화면을 띄우려면 '전체 화면 알림'을 허용해 주세요.", color = DokiColors.SecondaryText, fontSize = 13.sp)
+                    Text(LocaleStore.text("잠금 화면에 모닝콜 수신 화면을 띄우려면 '전체 화면 알림'을 허용해 주세요.", "To show the morning call screen on your lock screen, allow full-screen notifications."), color = DokiColors.SecondaryText, fontSize = 13.sp)
                     MorningCallNotifications.fullScreenSettingsIntent(context)?.let { settings ->
-                        TextButton(onClick = { runCatching { context.startActivity(settings) } }) { Text("전체 화면 알림 허용") }
+                        TextButton(onClick = { runCatching { context.startActivity(settings) } }) { Text(LocaleStore.text("전체 화면 알림 허용", "Allow full-screen notifications")) }
                     }
                 }
             }
             if (loading) { item { CircularProgressIndicator() } }
             error?.let { message -> item {
                 Text(message, color = DokiColors.SecondaryText)
-                TextButton(onClick = { reload += 1 }) { Text("다시 시도") }
+                TextButton(onClick = { reload += 1 }) { Text(LocaleStore.text("다시 시도", "Retry")) }
             } }
             if (girlfriends.isEmpty()) {
                 item {
                     Text(
-                        "아직 여자친구가 없어요.\n통화로 관계를 올리면 그때부터 신청할 수 있어요.",
+                        LocaleStore.text("아직 여자친구가 없어요.\n통화로 관계를 올리면 그때부터 신청할 수 있어요.", "You don't have a girlfriend yet.\nGrow your relationship through calls to unlock morning calls."),
                         color = DokiColors.SecondaryText,
                         fontSize = 13.sp,
                         lineHeight = 20.sp,
@@ -6708,7 +6705,7 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
                                 )
                                 Text(
                                     if (on) schedules[girlfriend.id]?.summary.orEmpty()
-                                    else "아직 신청하지 않았어요",
+                                    else LocaleStore.text("아직 신청하지 않았어요", "Not set up yet"),
                                     color = DokiColors.SecondaryText,
                                     fontSize = 12.sp,
                                     modifier = Modifier.padding(top = 2.dp),
@@ -6723,7 +6720,7 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
                                 )
                             } else {
                                 Text(
-                                    "신청",
+                                    LocaleStore.text("신청", "Set up"),
                                     color = Color.White,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
@@ -6780,13 +6777,13 @@ private fun MorningCallTimeSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                "${character.name}의 모닝콜",
+                LocaleStore.text("{name}의 모닝콜", "{name}'s wake-up call").replace("{name}", character.name),
                 color = DokiColors.PrimaryText,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                if (typing) "오전·오후와 시·분을 직접 입력해 주세요." else "위아래로 넘겨 고르고, 시간을 누르면 직접 입력할 수 있어요.",
+                if (typing) LocaleStore.text("오전·오후와 시·분을 직접 입력해 주세요.", "Enter AM/PM, hour, and minute.") else LocaleStore.text("위아래로 넘겨 고르고, 시간을 누르면 직접 입력할 수 있어요.", "Scroll to choose, or tap the time to type it."),
                 color = DokiColors.SecondaryText,
                 fontSize = 13.sp,
             )
@@ -6802,7 +6799,7 @@ private fun MorningCallTimeSheet(
                 )
             } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(false to "오전", true to "오후").forEach { (isAfternoon, label) ->
+                listOf(false to LocaleStore.text("오전", "AM"), true to LocaleStore.text("오후", "PM")).forEach { (isAfternoon, label) ->
                     Button(
                         onClick = { afternoon = isAfternoon },
                         colors = ButtonDefaults.buttonColors(
@@ -6817,7 +6814,7 @@ private fun MorningCallTimeSheet(
                 OutlinedTextField(
                     value = hourText,
                     onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) hourText = it },
-                    label = { Text("시") },
+                    label = { Text(LocaleStore.text("시", "Hour")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = hourText.isNotEmpty() && (hour == null || hour !in 1..12),
@@ -6827,7 +6824,7 @@ private fun MorningCallTimeSheet(
                 OutlinedTextField(
                     value = minuteText,
                     onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) minuteText = it },
-                    label = { Text("분") },
+                    label = { Text(LocaleStore.text("분", "Minute")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = minuteText.isNotEmpty() && (minute == null || minute !in 0..59),
@@ -6835,10 +6832,10 @@ private fun MorningCallTimeSheet(
                 )
             }
             if (!validTime) {
-                Text("시는 1~12, 분은 0~59로 입력해 주세요.", color = DokiColors.MorningCallTint, fontSize = 13.sp)
+                Text(LocaleStore.text("시는 1~12, 분은 0~59로 입력해 주세요.", "Enter an hour from 1–12 and minutes from 0–59."), color = DokiColors.MorningCallTint, fontSize = 13.sp)
             }
             Text(
-                "휠로 고르기",
+                LocaleStore.text("휠로 고르기", "Use the wheel"),
                 color = DokiColors.MorningCallTint,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -6859,7 +6856,7 @@ private fun MorningCallTimeSheet(
                 modifier = Modifier.fillMaxWidth().height(50.dp),
             ) {
                 Text(
-                    if (isOn) "저장하기" else "신청하기",
+                    if (isOn) LocaleStore.text("저장하기", "Save") else LocaleStore.text("신청하기", "Set up"),
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
@@ -6867,7 +6864,7 @@ private fun MorningCallTimeSheet(
             }
             if (isOn) {
                 Text(
-                    "신청 취소",
+                    LocaleStore.text("신청 취소", "Cancel reservation"),
                     color = DokiColors.SecondaryText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -6896,12 +6893,12 @@ private fun MorningCallTimeWheels(
         // 가운데 줄 띠. iOS 휠의 회색 선택 띠와 같은 자리다.
         Box(Modifier.fillMaxWidth().height(MorningCallWheelRow).clip(RoundedCornerShape(12.dp)).background(DokiColors.Background))
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            MorningCallWheel(listOf("오전", "오후"), if (afternoon) 1 else 0, loop = false, description = "오전 오후",
+            MorningCallWheel(listOf(LocaleStore.text("오전", "AM"), LocaleStore.text("오후", "PM")), if (afternoon) 1 else 0, loop = false, description = LocaleStore.text("오전 오후", "AM or PM"),
                 onSelected = { onAfternoon(it == 1) }, onTapSelected = onTapSelected, modifier = Modifier.weight(1f))
-            MorningCallWheel((1..12).map { "$it" }, hour - 1, loop = true, description = "시",
+            MorningCallWheel((1..12).map { "$it" }, hour - 1, loop = true, description = LocaleStore.text("시", "Hour"),
                 onSelected = { onHour(it + 1) }, onTapSelected = onTapSelected, modifier = Modifier.weight(1f))
             Text(":", color = DokiColors.PrimaryText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            MorningCallWheel((0..59).map { "%02d".format(it) }, minute, loop = true, description = "분",
+            MorningCallWheel((0..59).map { "%02d".format(it) }, minute, loop = true, description = LocaleStore.text("분", "Minute"),
                 onSelected = onMinute, onTapSelected = onTapSelected, modifier = Modifier.weight(1f))
         }
     }
@@ -6984,7 +6981,7 @@ private fun MorningCallWheel(
 private fun MorningCallWeekdayPicker(selected: Set<Int>, onToggle: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            Text("반복 요일", color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            Text(LocaleStore.text("반복 요일", "Repeat on"), color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
             Text(com.dokilabs.android.data.MorningCallSchedule.weekdaysLabel(selected), color = DokiColors.SecondaryText, fontSize = 12.sp)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -6998,7 +6995,7 @@ private fun MorningCallWeekdayPicker(selected: Set<Int>, onToggle: (Int) -> Unit
                         .then(if (on) Modifier.background(DokiColors.MorningCallGradient) else Modifier.background(DokiColors.Background))
                         .border(1.dp, if (on) Color.Transparent else DokiColors.Border, CircleShape)
                         .clickable { onToggle(day) }
-                        .semantics { contentDescription = "${symbol}요일" + if (on) " 선택됨" else "" },
+                        .semantics { contentDescription = (if (LocaleStore.language() == "ko") "${symbol}요일" else symbol) + if (on) LocaleStore.text(" 선택됨", ", selected") else "" },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(symbol, color = if (on) Color.White else DokiColors.SecondaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -7040,13 +7037,13 @@ private fun MorningCallBackgroundPicker(characterId: String, profilePhoto: Strin
             }
         }
         Column(Modifier.weight(1f)) {
-            Text("수신 화면 배경", color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(LocaleStore.text("수신 화면 배경", "Incoming call background"), color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Text(
                 when {
-                    member == null -> "로그인한 계정에서만 고를 수 있어요"
-                    failed -> "사진을 불러오지 못했어요. 다른 사진을 골라 주세요."
-                    preview == null -> "기본 · 캐릭터 프로필 사진"
-                    else -> "앨범 사진 · 이 기기에만 저장돼요"
+                    member == null -> LocaleStore.text("로그인한 계정에서만 고를 수 있어요", "Available only when signed in")
+                    failed -> LocaleStore.text("사진을 불러오지 못했어요. 다른 사진을 골라 주세요.", "Couldn't load the photo. Please choose another one.")
+                    preview == null -> LocaleStore.text("기본 · 캐릭터 프로필 사진", "Default · Character profile photo")
+                    else -> LocaleStore.text("앨범 사진 · 이 기기에만 저장돼요", "Album photo · Saved only on this device")
                 },
                 color = if (failed) Color(0xFFD94A50) else DokiColors.SecondaryText,
                 fontSize = 12.sp,
@@ -7055,10 +7052,10 @@ private fun MorningCallBackgroundPicker(characterId: String, profilePhoto: Strin
         if (preview != null) TextButton(onClick = {
             com.dokilabs.android.data.MorningCallBackground.remove(context, characterId, member)
             preview = null
-        }) { Text("기본", color = DokiColors.SecondaryText, fontSize = 12.sp) }
+        }) { Text(LocaleStore.text("기본", "Default"), color = DokiColors.SecondaryText, fontSize = 12.sp) }
         TextButton(enabled = member != null, onClick = {
             picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
-        }) { Text(if (preview == null) "사진 선택" else "변경", color = DokiColors.MorningCallTint, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        }) { Text(if (preview == null) LocaleStore.text("사진 선택", "Choose photo") else LocaleStore.text("변경", "Change"), color = DokiColors.MorningCallTint, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -7209,7 +7206,7 @@ private fun CallStagePickerScreen(
                         val stampDetail = when {
                             hidesUnlockedState -> t("새로운 이야기가 열리고 있어요", "A new story is opening")
                             stage.cleared -> t("이미 넘긴 이야기예요", "You already completed this story")
-                            stage.previousName != null -> if (isKorean) "'${stage.previousName}'를 먼저 넘겨야 열려요" else "Complete '${stage.previousName}' first to unlock"
+                            stage.previousName != null -> LocaleStore.text("'{name}'를 먼저 넘겨야 열려요", "Complete '{name}' first to unlock").replace("{name}", stage.previousName.toString())
                             else -> t("아직 열리지 않은 이야기예요", "This story is still locked")
                         }
                         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -7240,7 +7237,7 @@ private fun CallStagePickerScreen(
                         )
                         // 왜 못 고르는지는 도장이 말한다. 고를 수 있는 카드의 밑줄은 여자친구뿐이다.
                         if (visuallyPlayable && girlfriend) {
-                            Text(if (isKorean) "${character.name}와 추억이 있는 곳이에요" else "A place filled with memories of ${character.name}", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+                            Text(LocaleStore.text("{name}와 추억이 있는 곳이에요", "A place filled with memories of {name}").replace("{name}", character.name), color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
                         }
                         // 눌러야 나오는 걸 누를 수 있다고 알려주는 유일한 표시라, 가운데 카드에는 늘 붙여 둔다.
                         if (selected && (!stage.locked || stage.cleared)) {
@@ -7299,10 +7296,10 @@ private fun CallStagePickerScreen(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     when {
-                        current.cleared -> "클리어한 이야기예요"
-                        current.locked -> current.previousName?.let { "'${it}'를 넘겨야 열려요" } ?: "아직 잠긴 단계예요"
-                        girlfriend -> "여기서 만나기"
-                        else -> "스테이지 도전하기"
+                        current.cleared -> LocaleStore.text("클리어한 이야기예요", "Story completed")
+                        current.locked -> current.previousName?.let { LocaleStore.text("'{name}'를 넘겨야 열려요", "Complete '{name}' to unlock").replace("{name}", it) } ?: LocaleStore.text("아직 잠긴 단계예요", "This stage is still locked")
+                        girlfriend -> LocaleStore.text("여기서 만나기", "Meet here")
+                        else -> LocaleStore.text("스테이지 도전하기", "Start stage")
                     },
                     fontWeight = FontWeight.Bold,
                 )
@@ -7415,34 +7412,34 @@ private data class StageStoryline(val logline: String, val place: String, val ti
 
 private fun storylineOf(stageIndex: Int, name: String): StageStoryline = when (stageIndex) {
     1 -> StageStoryline(
-        logline = "소개로 오늘 처음 만난 사이. 아직 서로를 하나도 모른다.",
-        place = "약속 장소 앞 카페", time = "토요일 오후",
+        logline = LocaleStore.text("소개로 오늘 처음 만난 사이. 아직 서로를 하나도 모른다.", "A friend set you up, and today is your first meeting. You know nothing about each other yet."),
+        place = LocaleStore.text("약속 장소 앞 카페", "A café by the meeting spot"), time = LocaleStore.text("토요일 오후", "Saturday afternoon"),
         beats = listOf(
-            "친구 소개로 ${name}의 얼굴을 오늘 처음 봤어요",
-            "${name}는 당신을 뭐라고 불러야 할지도 아직 몰라요",
-            "이름·취미·좋아하는 것부터 하나씩 물어보세요",
+            LocaleStore.text("친구 소개로 {name}의 얼굴을 오늘 처음 봤어요", "A friend introduced you, and today you saw {name} for the first time").replace("{name}", name),
+            LocaleStore.text("{name}는 당신을 뭐라고 불러야 할지도 아직 몰라요", "{name} doesn't even know what to call you yet").replace("{name}", name),
+            LocaleStore.text("이름·취미·좋아하는 것부터 하나씩 물어보세요", "Start by asking her name, hobbies, and favorite things"),
         ),
-        objective = "알아가는 사이가 되어라",
+        objective = LocaleStore.text("알아가는 사이가 되어라", "Start getting to know each other"),
     )
     2 -> StageStoryline(
-        logline = "먼저 연락하는 쪽이 누구인지, 둘 다 세고 있다.",
-        place = "각자 집으로 가는 퇴근길", time = "평일 밤",
+        logline = LocaleStore.text("먼저 연락하는 쪽이 누구인지, 둘 다 세고 있다.", "You're both keeping track of who texts first."),
+        place = LocaleStore.text("각자 집으로 가는 퇴근길", "Heading home separately after work"), time = LocaleStore.text("평일 밤", "A weeknight"),
         beats = listOf(
-            "몇 번 더 만난 뒤로 연락이 매일 이어지고 있어요",
-            "${name}도 마음이 있는 것 같은데 티는 안 내요",
-            "떠보지만 말고 오늘은 마음을 한 번 드러내 보세요",
+            LocaleStore.text("몇 번 더 만난 뒤로 연락이 매일 이어지고 있어요", "After a few more dates, you've been talking every day"),
+            LocaleStore.text("{name}도 마음이 있는 것 같은데 티는 안 내요", "{name} seems interested too, but she won't show it").replace("{name}", name),
+            LocaleStore.text("떠보지만 말고 오늘은 마음을 한 번 드러내 보세요", "Stop testing the waters and show her how you feel today"),
         ),
-        objective = "썸타는 사이가 되어라",
+        objective = LocaleStore.text("썸타는 사이가 되어라", "Become more than friends"),
     )
     else -> StageStoryline(
-        logline = "마음은 서로 안다. 이제 남은 건 말로 하는 일뿐.",
-        place = "둘이 자주 걷던 강변", time = "고백하기로 마음먹은 밤",
+        logline = LocaleStore.text("마음은 서로 안다. 이제 남은 건 말로 하는 일뿐.", "You both know how you feel. All that's left is to say it."),
+        place = LocaleStore.text("둘이 자주 걷던 강변", "The riverside where you two often walked"), time = LocaleStore.text("고백하기로 마음먹은 밤", "The night you decided to confess"),
         beats = listOf(
-            "이제 ${name}와 하루에 몇 번씩 통화하는 사이가 됐어요",
-            "${name}도 오늘 무슨 말이 나올지 눈치채고 있어요",
-            "돌려 말하지 말고 제대로 고백하세요",
+            LocaleStore.text("이제 {name}와 하루에 몇 번씩 통화하는 사이가 됐어요", "Now you and {name} call each other several times a day").replace("{name}", name),
+            LocaleStore.text("{name}도 오늘 무슨 말이 나올지 눈치채고 있어요", "{name} can already tell what you're going to say today").replace("{name}", name),
+            LocaleStore.text("돌려 말하지 말고 제대로 고백하세요", "Don't beat around the bush. Confess properly"),
         ),
-        objective = "여자친구가 되어라",
+        objective = LocaleStore.text("여자친구가 되어라", "Make her your girlfriend"),
     )
 }
 
@@ -7626,30 +7623,30 @@ private fun StageRulesPage(character: DokiCharacter, story: StageStoryline) {
                 Icon(Icons.Default.GpsFixed, null, tint = DokiColors.RomancePink, modifier = Modifier.size(18.dp))
             }
             Column(Modifier.padding(start = 12.dp)) {
-                Text("이번 도전의 목표", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(LocaleStore.text("이번 도전의 목표", "Goal for this challenge"), color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text(story.objective, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             StageRule(
                 Icons.Default.Forum,
-                "내가 말할 수 있는 건 ${RemoteConfig.current.callTurnLimit}번이에요",
-                "내가 보내는 말만 세요. ${character.name.withParticle("이", "가")} 하는 대답은 횟수에 들어가지 않아요. ${RemoteConfig.current.callTurnLimit}번을 다 쓰면 이번 도전은 거기서 끝나요.",
+                LocaleStore.text("내가 말할 수 있는 건 {n}번이에요", "You can speak {n} times").replace("{n}", RemoteConfig.current.callTurnLimit.toString()),
+                LocaleStore.text("내가 보내는 말만 세요. {name} 하는 대답은 횟수에 들어가지 않아요. {n}번을 다 쓰면 이번 도전은 거기서 끝나요.", "Only your messages count. {name}'s replies don't. Once you've used all {n}, the challenge ends there.").replace("{name}", (if (LocaleStore.language() == "ko") character.name.withParticle("이", "가") else character.name)).replace("{n}", RemoteConfig.current.callTurnLimit.toString()),
             )
             StageRule(
                 Icons.Default.Favorite,
-                "중간에 고백할 수 있어요",
-                "몇 마디 나눈 뒤부터 고백할 수 있어요. 다만 고백하면 그 자리에서 판정이 나고 통화가 끝나요 — 남은 횟수는 사라져요.",
+                LocaleStore.text("중간에 고백할 수 있어요", "You can confess partway through"),
+                LocaleStore.text("몇 마디 나눈 뒤부터 고백할 수 있어요. 다만 고백하면 그 자리에서 판정이 나고 통화가 끝나요 — 남은 횟수는 사라져요.", "You can confess after a few exchanges. But once you do, the result is decided on the spot and the call ends — any turns you have left are lost."),
             )
             StageRule(
                 Icons.Default.TrendingUp,
-                "나눈 이야기로 호감도가 매겨져요",
-                "통화가 끝나면 친밀 · 신뢰 · 편안 · 끌림 네 가지를 매겨서 이번 사이를 넘겼는지 정해요. 넘기면 다음 이야기가 열려요.",
+                LocaleStore.text("나눈 이야기로 호감도가 매겨져요", "Your conversation decides her affinity"),
+                LocaleStore.text("통화가 끝나면 친밀 · 신뢰 · 편안 · 끌림 네 가지를 매겨서 이번 사이를 넘겼는지 정해요. 넘기면 다음 이야기가 열려요.", "When the call ends, she's scored on closeness, trust, comfort, and attraction to decide whether you've cleared this stage. Clear it to unlock the next story."),
             )
             StageRule(
                 Icons.Default.Lightbulb,
-                "무슨 얘길 할지 모르겠다면",
-                "프로필에 ${character.name.withParticle("이", "가")} 좋아하는 것과 TMI가 적혀 있어요. 아무 말이나 꺼내는 것보다 그 사람이 좋아하는 이야기를 꺼내는 쪽이 훨씬 잘 통해요.",
+                LocaleStore.text("무슨 얘길 할지 모르겠다면", "Not sure what to talk about?"),
+                LocaleStore.text("프로필에 {name} 좋아하는 것과 TMI가 적혀 있어요. 아무 말이나 꺼내는 것보다 그 사람이 좋아하는 이야기를 꺼내는 쪽이 훨씬 잘 통해요.", "{name}'s profile lists her favorite things and fun facts. Bringing up something she likes works much better than saying just anything.").replace("{name}", (if (LocaleStore.language() == "ko") character.name.withParticle("이", "가") else character.name)),
             )
         }
     }
@@ -8289,7 +8286,7 @@ private fun VideoCallScreen(
         // 앞 턴(첫 마디 포함)이 아직 흐르는 중이면 정본으로 바로 마무리하고 새 턴을 연다.
         subtitles.beginTurn()
         subtitleTurnStart = callLog.size
-        transcript.value = transcript.value + "나: $text"
+        transcript.value = transcript.value + "${LocaleStore.text("나", "Me")}: $text"
         callLog += CallLine(fromMe = true, text = text)
         val transcriptBeforeReply = transcript.value
         callError = null
@@ -8628,8 +8625,8 @@ private fun VideoCallScreen(
     if (showWrapUpConfirm) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text(when (callLocale) { "ko-KR" -> "마지막으로 고백할까요?"; "ja-JP" -> "最後に告白しますか？"; "hi-IN" -> "अपने दिल की बात कहने के लिए तैयार हैं?"; else -> "Ready to confess?" }) },
-            text = { Text(when (callLocale) { "ko-KR" -> "${maxTurns}번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요."; "ja-JP" -> "${maxTurns}回の会話をすべて使いました。\n今こそ気持ちを伝えましょう。"; "hi-IN" -> "आपने बातचीत के सभी ${maxTurns} मौके इस्तेमाल कर लिए हैं।\nअब अपने दिल की बात कहें।"; else -> "You've used all ${maxTurns} turns.\nNow tell her how you feel." }) },
+            title = { Text(when (callLocale) { "ko-KR" -> "마지막으로 고백할까요?"; "ja-JP" -> "最後に告白しますか？"; "hi-IN" -> "अपने दिल की बात कहने के लिए तैयार हैं?"; "es-ES" -> "¿Todo listo para confesarte?"; else -> "Ready to confess?" }) },
+            text = { Text(when (callLocale) { "ko-KR" -> "${maxTurns}번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요."; "ja-JP" -> "${maxTurns}回の会話をすべて使いました。\n今こそ気持ちを伝えましょう。"; "hi-IN" -> "आपने बातचीत के सभी ${maxTurns} मौके इस्तेमाल कर लिए हैं।\nअब अपने दिल की बात कहें।"; "es-ES" -> "Usaste los ${maxTurns} turnos.\nAhora dile lo que sientes."; else -> "You've used all ${maxTurns} turns.\nNow tell her how you feel." }) },
             confirmButton = {
                 Button(onClick = {
                     showWrapUpConfirm = false
@@ -8667,11 +8664,11 @@ private fun VideoCallScreen(
                     val reason = action.lockReason
                     when {
                         adult && reason == "identity_verification_required" -> actionAccessMessage =
-                            if (DokiSession.isMember) "성인 특별행동을 보려면 웹의 MY > 본인인증에서 연령을 확인해 주세요."
-                            else "성인 특별행동은 로그인하고 본인인증한 뒤 이용할 수 있어요."
-                        adult && reason == "adult_required" -> actionAccessMessage = "미성년 회원은 성인 특별행동을 이용할 수 없습니다."
+                            if (DokiSession.isMember) LocaleStore.text("성인 특별행동을 보려면 웹의 MY > 본인인증에서 연령을 확인해 주세요.", "To see adult special actions, verify your age on the web in MY > Identity verification.")
+                            else LocaleStore.text("성인 특별행동은 로그인하고 본인인증한 뒤 이용할 수 있어요.", "Adult special actions are available after you log in and verify your identity.")
+                        adult && reason == "adult_required" -> actionAccessMessage = LocaleStore.text("미성년 회원은 성인 특별행동을 이용할 수 없습니다.", "Members under 19 can't use adult special actions.")
                         reason == "purchase_required" && StorePolicy.sellsDigitalGoods -> pendingActionPurchase = action
-                        else -> actionAccessMessage = "이 특별행동을 지금 열 수 없습니다. 잠시 후 다시 시도해 주세요."
+                        else -> actionAccessMessage = LocaleStore.text("이 특별행동을 지금 열 수 없습니다. 잠시 후 다시 시도해 주세요.", "This special action can't be opened right now. Please try again shortly.")
                     }
                 }
             },
@@ -8680,8 +8677,8 @@ private fun VideoCallScreen(
     pendingActionPurchase?.takeIf { StorePolicy.sellsDigitalGoods }?.let { pending ->
         AlertDialog(
             onDismissRequest = { if (!purchasingAction) pendingActionPurchase = null },
-            title = { Text("특별행동 영구 해금") },
-            text = { Text("${pending.creditPrice ?: 0} 크레딧을 사용해요. 한 번 해금하면 다시 차감되지 않아요.") },
+            title = { Text(LocaleStore.text("특별행동 영구 해금", "Unlock special action permanently")) },
+            text = { Text(LocaleStore.text("{n} 크레딧을 사용해요. 한 번 해금하면 다시 차감되지 않아요.", "Uses {n} credits. Once unlocked, you won't be charged again.").replace("{n}", (pending.creditPrice ?: 0).toString())) },
             confirmButton = {
                 Button(
                     enabled = !purchasingAction,
@@ -8702,23 +8699,23 @@ private fun VideoCallScreen(
                                     val raw = error.message.orEmpty()
                                     val adult = StorePolicy.adultContentEnabled
                                     actionAccessMessage = when {
-                                        adult && "IDENTITY_VERIFICATION_REQUIRED" in raw -> "성인 특별행동을 보려면 먼저 본인인증이 필요해요."
-                                        adult && "ADULT_REQUIRED" in raw -> "미성년 회원은 성인 특별행동을 이용할 수 없습니다."
+                                        adult && "IDENTITY_VERIFICATION_REQUIRED" in raw -> LocaleStore.text("성인 특별행동을 보려면 먼저 본인인증이 필요해요.", "Verify your identity first to see adult special actions.")
+                                        adult && "ADULT_REQUIRED" in raw -> LocaleStore.text("미성년 회원은 성인 특별행동을 이용할 수 없습니다.", "Members under 19 can't use adult special actions.")
                                         // 충전할 곳이 없으면 충전하라고 보내지 않는다.
-                                        "INSUFFICIENT_CREDIT" in raw -> if (StorePolicy.canTopUp) "크레딧이 부족해요. MY에서 충전한 뒤 다시 시도해 주세요." else "크레딧이 부족해요."
-                                        else -> "특별행동을 해금하지 못했습니다. 잠시 후 다시 시도해 주세요."
+                                        "INSUFFICIENT_CREDIT" in raw -> if (StorePolicy.canTopUp) LocaleStore.text("크레딧이 부족해요. MY에서 충전한 뒤 다시 시도해 주세요.", "Not enough credits. Top up in MY and try again.") else LocaleStore.text("크레딧이 부족해요.", "Not enough credits.")
+                                        else -> LocaleStore.text("특별행동을 해금하지 못했습니다. 잠시 후 다시 시도해 주세요.", "Couldn't unlock the special action. Please try again shortly.")
                                     }
                                 }
                             purchasingAction = false
                         }
                     },
-                ) { Text(if (purchasingAction) "처리 중…" else "해금하기") }
+                ) { Text(if (purchasingAction) LocaleStore.text("처리 중…", "Processing…") else LocaleStore.text("해금하기", "Unlock")) }
             },
             dismissButton = {
                 OutlinedButton(
                     enabled = !purchasingAction,
                     onClick = { pendingActionPurchase = null },
-                ) { Text("취소") }
+                ) { Text(LocaleStore.text("취소", "Cancel")) }
             },
         )
     }
@@ -8742,9 +8739,9 @@ private fun VideoCallScreen(
     actionAccessMessage?.let { message ->
         AlertDialog(
             onDismissRequest = { actionAccessMessage = null },
-            title = { Text("특별행동 안내") },
+            title = { Text(LocaleStore.text("특별행동 안내", "About special actions")) },
             text = { Text(message) },
-            confirmButton = { Button(onClick = { actionAccessMessage = null }) { Text("확인") } },
+            confirmButton = { Button(onClick = { actionAccessMessage = null }) { Text(LocaleStore.text("확인", "OK")) } },
         )
     }
     if (showWardrobe) {
@@ -8762,9 +8759,9 @@ private fun VideoCallScreen(
     if (showTranscript) {
         AlertDialog(
             onDismissRequest = { showTranscript = false },
-            title = { Text("통화 기록") },
-            text = { Text(transcript.value.ifEmpty { listOf("아직 주고받은 메시지가 없어요.") }.joinToString("\n\n")) },
-            confirmButton = { Button(onClick = { showTranscript = false }) { Text("닫기") } },
+            title = { Text(LocaleStore.text("통화 기록", "Call transcript")) },
+            text = { Text(transcript.value.ifEmpty { listOf(LocaleStore.text("아직 주고받은 메시지가 없어요.", "No messages yet.")) }.joinToString("\n\n")) },
+            confirmButton = { Button(onClick = { showTranscript = false }) { Text(LocaleStore.text("닫기", "Close")) } },
         )
     }
 
@@ -8876,7 +8873,7 @@ private fun VideoCallScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(color = DokiColors.RomancePink)
                     Text(
-                        "결과를 확인하는 중…",
+                        LocaleStore.text("결과를 확인하는 중…", "Checking the result…"),
                         color = Color.White,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -8977,7 +8974,7 @@ private fun VideoCallScreen(
                 ) {
                     Text(
                         // iOS CallMission.stageBadgeText — 단계 '이름'이 아니라 번호다.
-                        stage?.index?.let { if (isKorean) "스테이지 $it" else "Stage $it" } ?: t("영상통화", "Video call"),
+                        stage?.index?.let { LocaleStore.text("스테이지 {n}", "Stage {n}").replace("{n}", it.toString()) } ?: t("영상통화", "Video call"),
                         color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
@@ -9019,9 +9016,9 @@ private fun VideoCallScreen(
                                 Text(t("아직 비밀", "Still a secret"), color = Color.White.copy(alpha = 0.72f), fontSize = 9.sp)
                             } else if (current != null) {
                                 Text("${current.score}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
-                                Text(" / ${current.target}점", color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
+                                Text(LocaleStore.text(" / {n}점", " / {n} pts").replace("{n}", current.target.toString()), color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
                             } else {
-                                Text("대화 후 반영", color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
+                                Text(LocaleStore.text("대화 후 반영", "Updates after you talk"), color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
                             }
                         }
                         if (!hidden) {
@@ -9118,7 +9115,7 @@ private fun VideoCallScreen(
                             ) {
                                 Icon(
                                     if (logExpanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
-                                    if (logExpanded) "이번 턴 대화 접기" else "이번 턴 대화 펼치기",
+                                    if (logExpanded) LocaleStore.text("이번 턴 대화 접기", "Collapse this turn") else LocaleStore.text("이번 턴 대화 펼치기", "Expand this turn"),
                                     tint = Color.White.copy(alpha = 0.9f),
                                     modifier = Modifier.size(13.dp),
                                 )
@@ -9180,7 +9177,7 @@ private fun VideoCallScreen(
                 ) {
                     Icon(Icons.Default.Equalizer, null, tint = Color.White, modifier = Modifier.size(11.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("말하는 중", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(LocaleStore.text("말하는 중", "Speaking"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
             // 판이 선 뒤에만 띄운다(iOS 는 callID 가 있을 때만 그린다).
@@ -9244,7 +9241,7 @@ private fun VideoCallScreen(
             ) {
                 CallRoundButton(
                     icon = Icons.Default.ClosedCaption,
-                    label = "자막",
+                    label = LocaleStore.text("자막", "Subtitles"),
                     active = showChatLog,
                     activeBackground = Color.White.copy(alpha = 0.15f),
                     idleBackground = Color.White.copy(alpha = 0.06f),
@@ -9284,7 +9281,7 @@ private fun VideoCallScreen(
                 )
                 CallRoundButton(
                     icon = Icons.Default.AutoAwesome,
-                    label = "행동",
+                    label = LocaleStore.text("행동", "Actions"),
                     active = false,
                     activeBackground = Color.White.copy(alpha = 0.15f),
                     idleBackground = Color.White.copy(alpha = 0.15f),
@@ -9295,7 +9292,7 @@ private fun VideoCallScreen(
                 if (isGirlfriend(character) && wardrobe.values.count { it.unlocked } > 1) {
                     CallRoundButton(
                         icon = Icons.Default.Checkroom,
-                        label = "갈아입기",
+                        label = LocaleStore.text("갈아입기", "Change outfit"),
                         active = false,
                         activeBackground = Color.White.copy(alpha = 0.15f),
                         idleBackground = Color.White.copy(alpha = 0.15f),
@@ -9320,8 +9317,8 @@ private fun VideoCallScreen(
                         if (draft.isEmpty()) {
                             Text(
                                 // 턴을 다 쓰면 왜 못 쓰는지를 자리표시자가 대신 말한다.
-                                if (turnsExhausted) "${maxTurns}턴을 모두 썼어요 · 고백만 남았어요"
-                                else "메시지 입력...",
+                                if (turnsExhausted) LocaleStore.text("{n}턴을 모두 썼어요 · 고백만 남았어요", "All {n} turns used · Only the confession is left").replace("{n}", maxTurns.toString())
+                                else LocaleStore.text("메시지 입력...", "Type a message..."),
                                 color = Color.White.copy(alpha = 0.5f),
                                 fontSize = 14.sp,
                                 maxLines = 1,
@@ -9338,7 +9335,7 @@ private fun VideoCallScreen(
                         .clickable(enabled = canSend) { send() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Default.ArrowUpward, "전송", tint = Color.White, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.ArrowUpward, LocaleStore.text("전송", "Send"), tint = Color.White, modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -9560,11 +9557,11 @@ private fun CallActionSheet(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("특별 행동", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("보고 싶은 순간을 골라보세요", color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp)
+                Text(LocaleStore.text("특별 행동", "Special actions"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(LocaleStore.text("보고 싶은 순간을 골라보세요", "Pick a moment you want to see"), color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp)
             }
             IconButton(onClick = onDismiss) {
-                Icon(Icons.Default.Close, "특별 행동 닫기", tint = Color.White.copy(alpha = 0.8f))
+                Icon(Icons.Default.Close, LocaleStore.text("특별 행동 닫기", "Close special actions"), tint = Color.White.copy(alpha = 0.8f))
             }
         }
         if (actions.isEmpty()) {
@@ -9581,13 +9578,13 @@ private fun CallActionSheet(
                 )
                 // iOS actionEmptyState 와 같은 문구.
                 Text(
-                    "아직 준비된 행동이 없어요",
+                    LocaleStore.text("아직 준비된 행동이 없어요", "No actions available yet"),
                     color = Color.White.copy(alpha = 0.75f),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "이 캐릭터의 고유 행동은 곧 추가될 예정이에요",
+                    LocaleStore.text("이 캐릭터의 고유 행동은 곧 추가될 예정이에요", "Actions unique to this character are coming soon"),
                     color = Color.White.copy(alpha = 0.45f),
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center,
@@ -9653,7 +9650,7 @@ private fun CallActionSheet(
                         }
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            "아직 준비 중이에요",
+                            LocaleStore.text("아직 준비 중이에요", "Coming soon"),
                             color = Color.White.copy(alpha = 0.78f),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -9720,7 +9717,7 @@ private fun CallActionPreviewCard(action: CallActionItem, onClick: () -> Unit) {
             // 가격표(◆ N / 무료)는 판매할 때만. Play 결제가 없으면 값을 매기는 표시 자체를 두지 않는다.
             // 값은 행동별 가격, 없으면 서버 기본값(price.call_action_cost) — iOS priceFor 와 같다.
             val price = action.creditPrice ?: RemoteConfig.current.int("price.call_action_cost")
-            if (StorePolicy.sellsDigitalGoods) Text(if (paid) "◆ ${price ?: "—"}" else "무료",
+            if (StorePolicy.sellsDigitalGoods) Text(if (paid) "◆ ${price ?: "—"}" else LocaleStore.text("무료", "Free"),
                 color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
                     .background(if (paid) Color.Black.copy(alpha = 0.5f) else Color(0xFF258949).copy(alpha = 0.8f), CircleShape)
@@ -9756,6 +9753,8 @@ private fun GuestCallWall(block: GuestCallBlock, onLogin: () -> Unit, onBack: ()
             body = when (locale) {
                 "ko-KR" -> "게스트는 ${block.limit}번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요."
                 "ja-JP" -> "ゲストは${block.limit}回まで通話できます。\nログインすると続けて会話できます。"
+                "hi-IN" -> "गेस्ट अधिकतम ${block.limit} कॉल कर सकते हैं।\nबात जारी रखने के लिए लॉग इन करें।"
+                "es-ES" -> "Los invitados pueden hacer hasta ${block.limit} llamadas.\nInicia sesión para seguir hablando."
                 else -> "Guests can make up to ${block.limit} calls.\nSign in to keep talking."
             }
         }
@@ -9861,7 +9860,7 @@ private fun CallResultOverlay(
         IconButton(
             onClick = onClose,
             modifier = Modifier.statusBarsPadding().padding(10.dp).size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)),
-        ) { Icon(Icons.Default.ArrowBack, "닫기", tint = Color.White, modifier = Modifier.size(18.dp)) }
+        ) { Icon(Icons.Default.ArrowBack, LocaleStore.text("닫기", "Close"), tint = Color.White, modifier = Modifier.size(18.dp)) }
 
         if (!resultVisible) {
             Row(
@@ -9878,7 +9877,7 @@ private fun CallResultOverlay(
             ) {
                 Icon(Icons.Default.FastForward, null, tint = Color.White, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("결과 바로 보기", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(LocaleStore.text("결과 바로 보기", "See result now"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
             return@Box
         }
@@ -9910,9 +9909,9 @@ private fun CallResultOverlay(
             Text(
                 when {
                     // 서버가 판정을 못 한 경우. 성공도 실패도 아니므로 그렇게 말한다.
-                    unsettled -> "결과를 정하지 못했어요"
-                    success -> "미션 성공!"
-                    else -> "이번엔 아쉽게 됐어요"
+                    unsettled -> LocaleStore.text("결과를 정하지 못했어요", "No result yet")
+                    success -> LocaleStore.text("미션 성공!", "Mission complete!")
+                    else -> LocaleStore.text("이번엔 아쉽게 됐어요", "Not this time")
                 },
                 color = Color.White,
                 fontSize = (if (success && !unsettled) 36 else 26).sp,
@@ -9922,14 +9921,14 @@ private fun CallResultOverlay(
             Text(
                 when {
                     unsettled ->
-                        "아직 나눈 이야기가 많지 않아 판정이 되지 않았어요.\n조금 더 대화한 뒤에 고백해 보세요"
+                        LocaleStore.text("아직 나눈 이야기가 많지 않아 판정이 되지 않았어요.\n조금 더 대화한 뒤에 고백해 보세요", "You haven't talked enough for a result yet.\nChat a little more before you confess")
                     success -> when (completedStage) {
-                        1 -> "함께 뮤지컬을 보러갈 수 있게 되었어요"
-                        2 -> "서로를 더 알아가는 사이가 되었어요"
-                        else -> "여자친구가 되었어요"
+                        1 -> LocaleStore.text("함께 뮤지컬을 보러갈 수 있게 되었어요", "You can now go see a musical together")
+                        2 -> LocaleStore.text("서로를 더 알아가는 사이가 되었어요", "You're getting to know each other better")
+                        else -> LocaleStore.text("여자친구가 되었어요", "She's now your girlfriend")
                     }
                     else ->
-                        "프로필에서 ${characterName}이 좋아하는 걸 알아보고,\n그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요"
+                        LocaleStore.text("프로필에서 {name}이 좋아하는 걸 알아보고,\n그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요", "Check {name}'s profile for the things she likes.\nBringing them up makes winning her over much easier").replace("{name}", characterName)
                 },
                 color = Color.White.copy(alpha = 0.9f),
                 fontSize = 15.sp,
@@ -10030,7 +10029,7 @@ private fun CallResultOverlay(
             }.background(DokiColors.Background), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Icon(Icons.Default.Favorite, null, tint = DokiColors.RomancePink, modifier = Modifier.size(64.dp))
-                    Text(if (nextStage != null) "새로운 이야기가 열려요" else "우리 이야기가 시작돼요", color = Color.Black.copy(alpha = 0.85f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(if (nextStage != null) LocaleStore.text("새로운 이야기가 열려요", "A new story unlocks") else LocaleStore.text("우리 이야기가 시작돼요", "Our story begins"), color = Color.Black.copy(alpha = 0.85f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -10076,10 +10075,10 @@ private fun GirlfriendRevealAndroid(
     val detailsAmount by animateFloatAsState(if (details) 1f else 0f, tween(850, easing = FastOutSlowInEasing), label = "relationshipDetails")
     val benefits = remember {
         listOf(
-            GirlfriendBenefit(Icons.Default.Videocam, "언제든 통화", "더 편하게, 더 가까이"),
-            GirlfriendBenefit(Icons.Default.AutoAwesome, "특별한 순간", "통화 속 새로운 모습"),
-            GirlfriendBenefit(Icons.Default.WbSunny, "아침 인사", "모닝콜로 시작하는 하루"),
-            GirlfriendBenefit(Icons.Default.SmartDisplay, "둘만의 영상", "우리 사이에만 열린 장면"),
+            GirlfriendBenefit(Icons.Default.Videocam, LocaleStore.text("언제든 통화", "Call anytime"), LocaleStore.text("더 편하게, 더 가까이", "More relaxed, closer")),
+            GirlfriendBenefit(Icons.Default.AutoAwesome, LocaleStore.text("특별한 순간", "Special moments"), LocaleStore.text("통화 속 새로운 모습", "New sides of her on calls")),
+            GirlfriendBenefit(Icons.Default.WbSunny, LocaleStore.text("아침 인사", "Morning greetings"), LocaleStore.text("모닝콜로 시작하는 하루", "Start your day with a wake-up call")),
+            GirlfriendBenefit(Icons.Default.SmartDisplay, LocaleStore.text("둘만의 영상", "Videos just for you two"), LocaleStore.text("우리 사이에만 열린 장면", "Scenes only for the two of us")),
         )
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(ink)) {
@@ -10109,10 +10108,10 @@ private fun GirlfriendRevealAndroid(
             Spacer(Modifier.height(screenHeight * (0.42f - detailsAmount * 0.13f)))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(22.dp).height(1.dp).background(warm))
-                Text("우리의 첫날", color = warm, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, modifier = Modifier.padding(start = 8.dp))
+                Text(LocaleStore.text("우리의 첫날", "Our first day"), color = warm, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, modifier = Modifier.padding(start = 8.dp))
             }
-            Text("오늘부터,\n우리.", color = Color.White, fontSize = 46.sp, lineHeight = 48.sp, letterSpacing = (-2).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-            Text("여자친구가 되었어요.\n서로의 하루에 조금 더 가까이.", color = Color.White.copy(alpha = 0.72f), fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.padding(top = 12.dp))
+            Text(LocaleStore.text("오늘부터,\n우리.", "From today,\nit's us."), color = Color.White, fontSize = 46.sp, lineHeight = 48.sp, letterSpacing = (-2).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+            Text(LocaleStore.text("여자친구가 되었어요.\n서로의 하루에 조금 더 가까이.", "She's your girlfriend now.\nA little closer to each other's days."), color = Color.White.copy(alpha = 0.72f), fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.padding(top = 12.dp))
             if (details) {
                 Column(Modifier.padding(top = 26.dp).alpha(detailsAmount), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     benefits.chunked(2).forEach { row ->
@@ -10130,13 +10129,13 @@ private fun GirlfriendRevealAndroid(
                 }
                 Button(onClick = onClose, modifier = Modifier.padding(top = 24.dp).fillMaxWidth().height(56.dp), shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = warm, contentColor = ink)) {
-                    Text("우리 이야기 시작하기", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(LocaleStore.text("우리 이야기 시작하기", "Start our story"), fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Icon(Icons.Default.ArrowForward, null)
                 }
             }
         }
         IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 4.dp, end = 16.dp).size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.25f))) {
-            Icon(Icons.Default.Close, "닫기", tint = Color.White, modifier = Modifier.size(14.dp))
+            Icon(Icons.Default.Close, LocaleStore.text("닫기", "Close"), tint = Color.White, modifier = Modifier.size(14.dp))
         }
     }
 }
@@ -10200,7 +10199,7 @@ private fun CallSubtitleBubble(line: CallLine, characterName: String) {
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Text(
-            if (line.fromMe) "나" else characterName,
+            if (line.fromMe) LocaleStore.text("나", "Me") else characterName,
             color = if (line.fromMe) DokiColors.RomancePink else Color.White.copy(alpha = 0.75f),
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
@@ -10609,8 +10608,8 @@ private fun CallBanner(onClick: () -> Unit) {
             Icon(Icons.Default.Videocam, null, tint = Color.White, modifier = Modifier.size(32.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("지금 받을 수 있는 영상통화", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("연결 가능한 캐릭터가 기다리고 있어요", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
+                Text(LocaleStore.text("지금 받을 수 있는 영상통화", "Video calls available now"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(LocaleStore.text("연결 가능한 캐릭터가 기다리고 있어요", "Characters are waiting to connect"), color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
             }
             Icon(Icons.Default.ChevronRight, null, tint = Color.White)
         }
@@ -10658,26 +10657,26 @@ private fun RoomHeader(
             .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "뒤로", tint = DokiColors.PrimaryText) }
+        IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, LocaleStore.text("뒤로", "Back"), tint = DokiColors.PrimaryText) }
         Avatar(character, 38)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(character.name, color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(if (character.online) "온라인" else "오프라인", color = DokiColors.SecondaryText, fontSize = 12.sp)
+            Text(if (character.online) LocaleStore.text("온라인", "Online") else LocaleStore.text("오프라인", "Offline"), color = DokiColors.SecondaryText, fontSize = 12.sp)
         }
         Button(onClick = onVideoCall, shape = CircleShape, colors = ButtonDefaults.buttonColors(containerColor = DokiColors.RomancePink), modifier = Modifier.height(34.dp)) {
             Icon(Icons.Default.Videocam, null, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(5.dp))
-            Text("통화", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(LocaleStore.text("통화", "Calls"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
         Box {
             IconButton(onClick = { showMenu = true }, modifier = Modifier.size(36.dp).clip(CircleShape).background(DokiColors.MutedFill)) {
-                Icon(Icons.Default.MoreHoriz, "채팅방 메뉴", tint = DokiColors.SecondaryText, modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.MoreHoriz, LocaleStore.text("채팅방 메뉴", "Chat menu"), tint = DokiColors.SecondaryText, modifier = Modifier.size(18.dp))
             }
             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                 listOf("핀 고정하기", "알림 설정하기", "채팅방 나가기").forEach { action ->
                     DropdownMenuItem(
-                        text = { Text(action, color = if (action == "채팅방 나가기") DokiColors.LikePink else DokiColors.PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                        text = { Text(LocaleStore.text(action, when (action) { "핀 고정하기" -> "Pin chat"; "알림 설정하기" -> "Turn on notifications"; else -> "Leave chat" }), color = if (action == "채팅방 나가기") DokiColors.LikePink else DokiColors.PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
                         onClick = { showMenu = false; onMenuAction(action) },
                     )
                 }
@@ -10729,7 +10728,7 @@ private fun MessageBubble(
                         ) {
                             Icon(Icons.Default.Lock, null, tint = Color.White, modifier = Modifier.size(20.dp))
                             message.photo?.unlockCost?.takeIf { StorePolicy.sellsDigitalGoods }?.let { cost ->
-                                Text("$cost 크레딧으로 보기", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(LocaleStore.text("{n} 크레딧으로 보기", "View for {n} credits").replace("{n}", cost.toString()), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -10791,7 +10790,7 @@ private fun MessageBubble(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Videocam, null, tint = if (message.fromMe) Color.White else DokiColors.RomancePink, modifier = Modifier.size(12.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("영상통화", color = if (message.fromMe) Color.White else DokiColors.RomancePink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(LocaleStore.text("영상통화", "Video call"), color = if (message.fromMe) Color.White else DokiColors.RomancePink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(4.dp))
             }
@@ -10815,21 +10814,21 @@ private fun ReplySuggestionBar(
             when {
                 loading -> Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
-                    Text("답장 생각 중…", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.padding(start = 7.dp))
+                    Text(LocaleStore.text("답장 생각 중…", "Thinking of a reply…"), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.padding(start = 7.dp))
                 }
                 items.isNotEmpty() -> TextButton(onClick = { expanded = !expanded }, modifier = Modifier.align(Alignment.CenterStart).height(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.65f)).border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)) {
                     Icon(Icons.Default.AutoAwesome, null, tint = Color(0xFFFFD1B5), modifier = Modifier.size(14.dp))
-                    Text("추천 답장", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 7.dp))
+                    Text(LocaleStore.text("추천 답장", "Suggested replies"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 7.dp))
                     Text("${minOf(items.size, 3)}", color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp, modifier = Modifier.padding(start = 7.dp))
                     Icon(if (expanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess, null, tint = Color.White, modifier = Modifier.padding(start = 5.dp).size(14.dp))
                 }
-                onRetry != null -> TextButton(onClick = onRetry) { Text("다시 추천받기", color = Color.White, fontSize = 13.sp) }
+                onRetry != null -> TextButton(onClick = onRetry) { Text(LocaleStore.text("다시 추천받기", "Suggest again"), color = Color.White, fontSize = 13.sp) }
             }
             DropdownMenu(expanded = expanded && items.isNotEmpty(), onDismissRequest = { expanded = false },
                 modifier = Modifier.fillMaxWidth(0.92f), containerColor = Color(0xFF141414), shape = RoundedCornerShape(20.dp)) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("이렇게 답해볼까요?", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { expanded = false }) { Icon(Icons.Default.Close, "추천 답장 닫기", tint = Color.White) }
+                    Text(LocaleStore.text("이렇게 답해볼까요?", "How about replying like this?"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { expanded = false }) { Icon(Icons.Default.Close, LocaleStore.text("추천 답장 닫기", "Close suggested replies"), tint = Color.White) }
                 }
                 items.take(3).forEachIndexed { index, suggestion ->
                     Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).fillMaxWidth().heightIn(min = 54.dp)
@@ -10841,7 +10840,7 @@ private fun ReplySuggestionBar(
                         Text(suggestion.text, color = Color.White, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Text("선택하면 입력창에 담겨요 · 수정 후 전송", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                Text(LocaleStore.text("선택하면 입력창에 담겨요 · 수정 후 전송", "Tap to put it in the message box · Edit, then send"), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
         }
         return
@@ -10899,7 +10898,7 @@ private fun ChatInput(
             value = value,
             onValueChange = onValueChange,
             enabled = enabled,
-            placeholder = { Text("메시지를 입력하세요", color = DokiColors.SecondaryText, fontSize = 13.sp) },
+            placeholder = { Text(LocaleStore.text("메시지를 입력하세요", "Type a message"), color = DokiColors.SecondaryText, fontSize = 13.sp) },
             singleLine = true,
             shape = CircleShape,
             colors = TextFieldDefaults.colors(
@@ -10912,7 +10911,7 @@ private fun ChatInput(
             modifier = Modifier.weight(1f).height(52.dp),
         )
         IconButton(onClick = onSend, enabled = enabled && value.isNotBlank(), modifier = Modifier.padding(start = 8.dp).clip(CircleShape).background(if (enabled && value.isNotBlank()) DokiColors.AccentBlue else DokiColors.Border)) {
-            if (enabled) Icon(Icons.Default.Send, "전송", tint = Color.White)
+            if (enabled) Icon(Icons.Default.Send, LocaleStore.text("전송", "Send"), tint = Color.White)
             else CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
         }
     }
@@ -11243,7 +11242,7 @@ private fun LikedMediaViewer(
                     .clickable(onClick = onClose),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Default.Close, "닫기", tint = Color.White, modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.Close, LocaleStore.text("닫기", "Close"), tint = Color.White, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -11357,8 +11356,8 @@ private fun MembershipBanner(onClick: () -> Unit) {
         Icon(Icons.Default.Star, null, tint = Color.White, modifier = Modifier.size(30.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("프리미엄 멤버십", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("매일 100 크레딧 · 무제한 영상통화", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1)
+            Text(LocaleStore.text("프리미엄 멤버십", "Premium membership"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(LocaleStore.text("매일 100 크레딧 · 무제한 영상통화", "100 credits daily · Unlimited video calls"), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1)
         }
         Icon(Icons.Default.ChevronRight, null, tint = Color.White)
     }
@@ -11430,7 +11429,7 @@ private fun PlanCard(plan: SubscriptionPlan, selected: Boolean, onClick: () -> U
                 Text(plan.priceLabel, color = DokiColors.PrimaryText, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 plan.periodLabel?.let { Text(" / $it", color = DokiColors.SecondaryText, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp)) }
             }
-            Text("매일 ${plan.dailyCredits} 크레딧", color = DokiColors.CallGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp).clip(CircleShape).background(DokiColors.CallGreen.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 6.dp))
+            Text(LocaleStore.text("매일 {n} 크레딧", "{n} credits daily").replace("{n}", plan.dailyCredits.toString()), color = DokiColors.CallGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp).clip(CircleShape).background(DokiColors.CallGreen.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 6.dp))
             plan.features.forEach { feature ->
                 Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Check, null, tint = DokiColors.CallGreen, modifier = Modifier.size(16.dp))
@@ -11480,7 +11479,7 @@ private fun IconButtonSurface(icon: ImageVector, contentDescription: String, onC
 @Composable
 private fun TopBar(title: String, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "뒤로", tint = DokiColors.PrimaryText) }
+        IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, LocaleStore.text("뒤로", "Back"), tint = DokiColors.PrimaryText) }
         Text(title, color = DokiColors.PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
         Spacer(Modifier.size(48.dp))
     }

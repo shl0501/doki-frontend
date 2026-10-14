@@ -128,6 +128,7 @@ export default function SettingsDetailPage() {
                 <option value="en-US">{localeLabel('en-US')}</option>
                 <option value="ja-JP">{localeLabel('ja-JP')}</option>
                 <option value="hi-IN">{localeLabel('hi-IN')}</option>
+                <option value="es-ES">{localeLabel('es-ES')}</option>
               </select>
             </label>
           </div>

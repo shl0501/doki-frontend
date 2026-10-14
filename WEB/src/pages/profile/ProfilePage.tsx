@@ -231,7 +231,7 @@ export default function ProfilePage() {
 
   const subtitle = useMemo(() => {
     if (!detail) return null
-    const parts = [detail.age ? (locale === 'ko-KR' ? `${detail.age}세` : locale === 'ja-JP' ? `${detail.age}歳` : locale === 'hi-IN' ? `उम्र ${detail.age} वर्ष` : `Age ${detail.age}`) : null, detail.job].filter(
+    const parts = [detail.age ? (locale === 'ko-KR' ? `${detail.age}세` : locale === 'ja-JP' ? `${detail.age}歳` : locale === 'hi-IN' ? `उम्र ${detail.age} वर्ष` : locale === 'es-ES' ? `${detail.age} años` : `Age ${detail.age}`) : null, detail.job].filter(
       (part): part is string => Boolean(part && part.length > 0),
     )
     return parts.length > 0 ? parts.join(' · ') : null
@@ -368,7 +368,7 @@ export default function ProfilePage() {
           <button
             type="button"
             className="profile__portrait"
-            aria-label={locale === 'ko-KR' ? `${name} 프로필 카드 보기` : locale === 'ja-JP' ? `${name}のプロフィールカードを見る` : locale === 'hi-IN' ? `${name} का प्रोफ़ाइल कार्ड देखें` : `View ${name}'s profile card`}
+            aria-label={locale === 'ko-KR' ? `${name} 프로필 카드 보기` : locale === 'ja-JP' ? `${name}のプロフィールカードを見る` : locale === 'hi-IN' ? `${name} का प्रोफ़ाइल कार्ड देखें` : locale === 'es-ES' ? `Ver la tarjeta de perfil de ${name}` : `View ${name}'s profile card`}
             aria-haspopup="dialog"
             aria-expanded={cardFace !== null}
             disabled={!detail}
@@ -504,10 +504,10 @@ export default function ProfilePage() {
                 </span>
                 <span className="profile__gf-banner-copy">
                   <strong>
-                    {locale === 'ko-KR' ? '여자친구 전용 게시물이에요' : locale === 'ja-JP' ? '恋人限定の投稿です' : locale === 'hi-IN' ? 'ये सिर्फ़ गर्लफ्रेंड के लिए पोस्ट हैं' : 'Girlfriend-only posts'}
+                    {locale === 'ko-KR' ? '여자친구 전용 게시물이에요' : locale === 'ja-JP' ? '恋人限定の投稿です' : locale === 'hi-IN' ? 'ये सिर्फ़ गर्लफ्रेंड के लिए पोस्ट हैं' : locale === 'es-ES' ? 'Publicaciones solo para su novia' : 'Girlfriend-only posts'}
                   </strong>
                   <small>
-                    {locale === 'ko-KR' ? `여자친구가 되면 ${gatedCount}개를 볼 수 있어요` : locale === 'ja-JP' ? `恋人になると${gatedCount}件見られます` : locale === 'hi-IN' ? `गर्लफ्रेंड बनने पर ${gatedCount} पोस्ट देख सकेंगे` : `Become her girlfriend to see ${gatedCount} posts`}
+                    {locale === 'ko-KR' ? `여자친구가 되면 ${gatedCount}개를 볼 수 있어요` : locale === 'ja-JP' ? `恋人になると${gatedCount}件見られます` : locale === 'hi-IN' ? `गर्लफ्रेंड बनने पर ${gatedCount} पोस्ट देख सकेंगे` : locale === 'es-ES' ? `Sé su novia para ver ${gatedCount} publicaciones` : `Become her girlfriend to see ${gatedCount} posts`}
                   </small>
                 </span>
                 {callEnabled && (
@@ -516,7 +516,7 @@ export default function ProfilePage() {
                     className="profile__gf-banner-cta pressable"
                     onClick={() => navigate(`/call/${characterId}/stage`)}
                   >
-                    {locale === 'ko-KR' ? '통화하기' : locale === 'ja-JP' ? '通話する' : locale === 'hi-IN' ? 'कॉल करें' : 'Call'}
+                    {locale === 'ko-KR' ? '통화하기' : locale === 'ja-JP' ? '通話する' : locale === 'hi-IN' ? 'कॉल करें' : locale === 'es-ES' ? 'Llamar' : 'Call'}
                   </button>
                 )}
               </div>
@@ -525,12 +525,12 @@ export default function ProfilePage() {
               <div className="profile__locked">
                 <Icon name="lock" size={26} filled />
                 <p className="profile__locked-title">
-                  {locale === 'ko-KR' ? `여자친구가 되면 ${GIRLFRIEND_ONLY_TITLE} 보여줄게` : locale === 'ja-JP' ? '恋人になると限定投稿を見られます' : locale === 'hi-IN' ? 'इन पोस्ट को खोलने के लिए कपल बनें' : 'Become a couple to unlock these posts'}
+                  {locale === 'ko-KR' ? `여자친구가 되면 ${GIRLFRIEND_ONLY_TITLE} 보여줄게` : locale === 'ja-JP' ? '恋人になると限定投稿を見られます' : locale === 'hi-IN' ? 'इन पोस्ट को खोलने के लिए कपल बनें' : locale === 'es-ES' ? 'Sean pareja para desbloquear estas publicaciones' : 'Become a couple to unlock these posts'}
                 </p>
                 <p className="profile__locked-sub">
                   {lockedTiles.length === 0
                     ? t('통화로 관계를 올려보세요')
-                    : locale === 'ko-KR' ? `${lockedTiles.length}개가 기다리고 있어요` : locale === 'ja-JP' ? `${lockedTiles.length}件の投稿が待っています` : locale === 'hi-IN' ? `${lockedTiles.length} पोस्ट आपका इंतज़ार कर रहे हैं` : `${lockedTiles.length} posts are waiting`}
+                    : locale === 'ko-KR' ? `${lockedTiles.length}개가 기다리고 있어요` : locale === 'ja-JP' ? `${lockedTiles.length}件の投稿が待っています` : locale === 'hi-IN' ? `${lockedTiles.length} पोस्ट आपका इंतज़ार कर रहे हैं` : locale === 'es-ES' ? `${lockedTiles.length} publicaciones te esperan` : `${lockedTiles.length} posts are waiting`}
                 </p>
               </div>
             ) : loadingPosts && tiles.length === 0 ? (
@@ -542,7 +542,7 @@ export default function ProfilePage() {
                 <span>
                   {tab === 'all'
                     ? t('아직 올라온 게시물이 없어요')
-                    : locale === 'ko-KR' ? `아직 ${GIRLFRIEND_ONLY_TITLE} 보여준 게 없어요` : locale === 'ja-JP' ? '限定投稿はまだありません' : locale === 'hi-IN' ? 'अभी कोई खास पोस्ट नहीं है' : 'No exclusive posts yet'}
+                    : locale === 'ko-KR' ? `아직 ${GIRLFRIEND_ONLY_TITLE} 보여준 게 없어요` : locale === 'ja-JP' ? '限定投稿はまだありません' : locale === 'hi-IN' ? 'अभी कोई खास पोस्ट नहीं है' : locale === 'es-ES' ? 'Aún no hay publicaciones exclusivas' : 'No exclusive posts yet'}
                 </span>
               </div>
             ) : (
@@ -580,7 +580,7 @@ export default function ProfilePage() {
                         </span>
                         <span className="profile__gf-lock-label">
                           <Icon name="favorite" size={9} filled />
-                          {locale === 'ko-KR' ? '여자친구 전용' : locale === 'ja-JP' ? '恋人限定' : locale === 'hi-IN' ? 'गर्लफ्रेंड ओनली' : 'Girlfriend only'}
+                          {locale === 'ko-KR' ? '여자친구 전용' : locale === 'ja-JP' ? '恋人限定' : locale === 'hi-IN' ? 'गर्लफ्रेंड ओनली' : locale === 'es-ES' ? 'Solo para su novia' : 'Girlfriend only'}
                         </span>
                       </div>
                     )}

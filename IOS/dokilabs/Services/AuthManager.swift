@@ -150,7 +150,7 @@ final class AuthManager {
         do {
             let session = try await AuthAPI.exchangeAppleIDToken(idToken)
             guard await GuestSession.saveMemberSession(session) else {
-                throw AuthAPIError.server(message: "로그인 정보를 저장하지 못했습니다. 앱을 다시 설치하거나 서명 설정을 확인해 주세요.")
+                throw AuthAPIError.server(message: LocaleStore.text("로그인 정보를 저장하지 못했습니다. 앱을 다시 설치하거나 서명 설정을 확인해 주세요."))
             }
             currentMember = session.member
             isNewUser = session.isNewUser
@@ -172,7 +172,7 @@ final class AuthManager {
             errorMessage = error.localizedDescription
         } catch {
             AuthLog.error("Apple sign-in: unknown error | \(error.localizedDescription)")
-            errorMessage = "로그인에 실패했습니다. 잠시 후 다시 시도해 주세요."
+            errorMessage = LocaleStore.text("로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.")
         }
     }
 
@@ -200,7 +200,7 @@ final class AuthManager {
             AuthLog.info("Google sign-in: SDK returned token | \(AuthLog.tokenFingerprint(idToken))")
             let session = try await AuthAPI.exchangeGoogleIDToken(idToken)
             guard await GuestSession.saveMemberSession(session) else {
-                throw AuthAPIError.server(message: "로그인 정보를 저장하지 못했습니다. 앱을 다시 설치하거나 서명 설정을 확인해 주세요.")
+                throw AuthAPIError.server(message: LocaleStore.text("로그인 정보를 저장하지 못했습니다. 앱을 다시 설치하거나 서명 설정을 확인해 주세요."))
             }
             currentMember = session.member
             isNewUser = session.isNewUser
@@ -241,7 +241,7 @@ final class AuthManager {
             AuthLog.info("Kakao sign-in: SDK returned token | \(AuthLog.tokenFingerprint(accessToken))")
             let session = try await AuthAPI.exchangeKakaoToken(accessToken)
             guard await GuestSession.saveMemberSession(session) else {
-                throw AuthAPIError.server(message: "로그인 정보를 저장하지 못했습니다. 앱을 다시 설치하거나 서명 설정을 확인해 주세요.")
+                throw AuthAPIError.server(message: LocaleStore.text("로그인 정보를 저장하지 못했습니다. 앱을 다시 설치하거나 서명 설정을 확인해 주세요."))
             }
             currentMember = session.member
             isNewUser = session.isNewUser
@@ -263,7 +263,7 @@ final class AuthManager {
             errorMessage = error.localizedDescription
         } catch {
             AuthLog.error("Kakao sign-in: unknown error | \(error.localizedDescription)")
-            errorMessage = "로그인에 실패했습니다. 잠시 후 다시 시도해 주세요."
+            errorMessage = LocaleStore.text("로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.")
         }
     }
 

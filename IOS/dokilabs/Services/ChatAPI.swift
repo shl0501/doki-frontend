@@ -46,9 +46,9 @@ enum ChatAPIError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidResponse:
-            return "서버 응답을 처리할 수 없습니다."
+            return LocaleStore.text("서버 응답을 처리할 수 없습니다.")
         case .emptyMessage:
-            return "메시지를 입력해 주세요."
+            return LocaleStore.text("메시지를 입력해 주세요.")
         case .server(let message):
             return message
         }
@@ -172,24 +172,24 @@ enum ChatAPI {
 
         switch statusCode {
         case 422:
-            return "메시지 형식이 올바르지 않습니다."
+            return LocaleStore.text("메시지 형식이 올바르지 않습니다.")
         case 502:
-            return "캐릭터 응답 또는 TTS 변환에 실패했습니다. 잠시 후 다시 시도해 주세요."
+            return LocaleStore.text("캐릭터 응답 또는 TTS 변환에 실패했습니다. 잠시 후 다시 시도해 주세요.")
         default:
-            return "채팅 요청에 실패했습니다."
+            return LocaleStore.text("채팅 요청에 실패했습니다.")
         }
     }
 
     private static func networkMessage(for error: URLError) -> String {
         switch error.code {
         case .cannotFindHost, .dnsLookupFailed:
-            return "서버 주소를 찾을 수 없습니다. API 주소를 확인해 주세요."
+            return LocaleStore.text("서버 주소를 찾을 수 없습니다. API 주소를 확인해 주세요.")
         case .cannotConnectToHost, .networkConnectionLost, .notConnectedToInternet:
-            return "서버에 연결할 수 없습니다. 백엔드가 실행 중인지 확인해 주세요."
+            return LocaleStore.text("서버에 연결할 수 없습니다. 백엔드가 실행 중인지 확인해 주세요.")
         case .timedOut:
-            return "서버 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요."
+            return LocaleStore.text("서버 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.")
         default:
-            return "네트워크 오류로 요청에 실패했습니다."
+            return LocaleStore.text("네트워크 오류로 요청에 실패했습니다.")
         }
     }
 }

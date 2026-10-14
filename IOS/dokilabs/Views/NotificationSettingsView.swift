@@ -57,7 +57,7 @@ struct NotificationSettingsView: View {
                     Task { await refreshPushStatus() }
                 }
             }
-            .alert("알림이 꺼져 있어요", isPresented: $showsPushOffAlert) {
+            .alert(LocaleStore.text("알림이 꺼져 있어요"), isPresented: $showsPushOffAlert) {
                 Button("나중에", role: .cancel) {}
                 Button("설정 열기") {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -67,7 +67,7 @@ struct NotificationSettingsView: View {
             } message: {
                 Text("수신 동의는 저장됐지만, iOS 알림이 꺼져 있어 소식을 받을 수 없어요. 설정에서 알림을 켜 주세요.")
             }
-            .alert("설정을 저장하지 못했어요", isPresented: $showsSaveError) {
+            .alert(LocaleStore.text("설정을 저장하지 못했어요"), isPresented: $showsSaveError) {
                 Button("확인", role: .cancel) {}
             } message: {
                 Text("변경 사항이 적용되지 않았습니다. 잠시 후 다시 시도해 주세요.")
@@ -137,9 +137,9 @@ struct NotificationSettingsView: View {
 
     private var pushStatusLabel: (text: String, color: Color) {
         switch pushStatus {
-        case .authorized, .provisional, .ephemeral: ("허용됨", AppTheme.callGreen)
-        case .denied: ("꺼짐", AppTheme.urgentRed)
-        default: ("미설정", AppTheme.secondaryText)
+        case .authorized, .provisional, .ephemeral: (LocaleStore.text("허용됨"), AppTheme.callGreen)
+        case .denied: (LocaleStore.text("꺼짐"), AppTheme.urgentRed)
+        default: (LocaleStore.text("미설정"), AppTheme.secondaryText)
         }
     }
 

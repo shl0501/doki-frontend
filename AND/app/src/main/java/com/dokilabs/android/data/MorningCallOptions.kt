@@ -33,16 +33,28 @@ data class MorningCallSchedule(val minuteOfDay: Int, val weekdays: Set<Int> = EV
 
     companion object {
         val EVERY_DAY: Set<Int> = (0..6).toSet()
-        val SYMBOLS = listOf("월", "화", "수", "목", "금", "토", "일")
+        /** 화면에 보이는 요일 글자. 앱 언어가 바뀌면 다시 읽는다. */
+        val SYMBOLS: List<String> get() = when (LocaleStore.language()) {
+            "ko" -> listOf("월", "화", "수", "목", "금", "토", "일")
+            "ja" -> listOf("月", "火", "水", "木", "金", "土", "日")
+            "hi" -> listOf("सोम", "मंगल", "बुध", "गुरु", "शुक्र", "शनि", "रवि")
+            "es" -> listOf("L", "M", "X", "J", "V", "S", "D")
+            else -> listOf("M", "T", "W", "T", "F", "S", "S")
+        }
         val DEFAULT = MorningCallSchedule(MorningCallStore.DEFAULT_HOUR * 60 + MorningCallStore.DEFAULT_MINUTE)
 
         fun weekdaysLabel(days: Set<Int>): String {
             val valid = days.filter { it in 0..6 }.toSortedSet()
             return when {
-                valid.size == 7 -> "매일"
-                valid == (0..4).toSortedSet() -> "평일"
-                valid == sortedSetOf(5, 6) -> "주말"
-                else -> valid.joinToString("·") { SYMBOLS[it] }
+                valid.size == 7 -> LocaleStore.text("매일", "Every day")
+                valid == (0..4).toSortedSet() -> LocaleStore.text("평일", "Weekdays")
+                valid == sortedSetOf(5, 6) -> LocaleStore.text("주말", "Weekends")
+                else -> {
+                    val names = if (LocaleStore.language() == "en") listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+                    else if (LocaleStore.language() == "es") listOf("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
+                    else SYMBOLS
+                    valid.joinToString("·") { names[it] }
+                }
             }
         }
 

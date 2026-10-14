@@ -31,7 +31,7 @@ object GoogleLogin {
     }
 
     suspend fun login(context: Context): Result {
-        if (!isConfigured) return Result.Failed("구글 로그인이 설정되지 않았습니다")
+        if (!isConfigured) return Result.Failed(LocaleStore.text("구글 로그인이 설정되지 않았습니다", "Google sign-in isn't set up"))
 
         // 명시적인 로그인 버튼은 계정 선택·재인증·계정 추가를 지원하는 전용 흐름을 쓴다.
         val option = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID)

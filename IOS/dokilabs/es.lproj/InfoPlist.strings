@@ -1,0 +1,5 @@
+/* Info.plist 권한 문구. 원문(한국어)은 Info.plist 에 있다. */
+"NSAlarmKitUsageDescription" = "Permite que tu llamada despertador programada suene como una alarma, incluso en la pantalla de bloqueo, hasta que contestes.";
+"NSCameraUsageDescription" = "Durante las videollamadas, tus expresiones y gestos se leen solo en este teléfono para que el personaje pueda reaccionar. La imagen de la cámara nunca se guarda ni se envía.";
+"NSMicrophoneUsageDescription" = "Se usa cuando dictas tus mensajes durante las llamadas. Las grabaciones no se guardan.";
+"NSSpeechRecognitionUsageDescription" = "Se usa para convertir en texto lo que dices durante las llamadas. El audio se cifra y se envía a un servicio de transcripción, y la grabación original no se conserva después de transcribirla.";

@@ -10,11 +10,11 @@ enum AppleAuthError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noIdentityToken:
-            return "Apple 로그인 토큰을 받지 못했습니다."
+            return LocaleStore.text("Apple 로그인 토큰을 받지 못했습니다.")
         case .cancelled:
-            return "로그인이 취소되었습니다."
+            return LocaleStore.text("로그인이 취소되었습니다.")
         case .requestInProgress:
-            return "Apple 로그인이 이미 진행 중입니다."
+            return LocaleStore.text("Apple 로그인이 이미 진행 중입니다.")
         }
     }
 }
@@ -63,7 +63,7 @@ enum AppleAuthService {
         }
 
         if isCancellation(error) {
-            return AppleAuthError.cancelled.localizedDescription ?? "로그인이 취소되었습니다."
+            return AppleAuthError.cancelled.localizedDescription ?? LocaleStore.text("로그인이 취소되었습니다.")
         }
 
         let nsError = error as NSError
@@ -82,15 +82,15 @@ enum AppleAuthService {
         case .failed:
             return "Apple 로그인에 실패했습니다. Xcode 서명 팀과 Sign in with Apple 설정을 확인해 주세요."
         case .invalidResponse:
-            return "Apple 로그인 응답이 올바르지 않습니다."
+            return LocaleStore.text("Apple 로그인 응답이 올바르지 않습니다.")
         case .notHandled:
-            return "Apple 로그인을 처리할 수 없습니다."
+            return LocaleStore.text("Apple 로그인을 처리할 수 없습니다.")
         case .unknown:
             return "Apple 로그인 중 오류가 발생했습니다. 시뮬레이터 설정 → Apple 계정 로그인을 확인하거나 실기기에서 시도해 주세요."
         case .canceled:
-            return AppleAuthError.cancelled.localizedDescription ?? "로그인이 취소되었습니다."
+            return AppleAuthError.cancelled.localizedDescription ?? LocaleStore.text("로그인이 취소되었습니다.")
         @unknown default:
-            return "Apple 로그인에 실패했습니다."
+            return LocaleStore.text("Apple 로그인에 실패했습니다.")
         }
     }
 

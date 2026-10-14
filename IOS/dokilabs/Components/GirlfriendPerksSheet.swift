@@ -38,7 +38,7 @@ struct GirlfriendPerksSheet: View {
                     .foregroundStyle(Self.romance)
                     .shadow(color: Self.romance.opacity(0.5), radius: 12)
 
-                Text("\(characterName)의 여자친구가 되면")
+                Text(LocaleStore.text("{name}의 여자친구가 되면").replacingOccurrences(of: "{name}", with: "\(characterName)"))
                     .font(.app(19, weight: .bold))
                     .foregroundStyle(.white)
             }

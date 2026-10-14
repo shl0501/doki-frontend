@@ -23,7 +23,7 @@ struct SearchView: View {
                         .font(.system(size: 15))
                         .foregroundStyle(AppTheme.secondaryText)
 
-                    TextField("캐릭터 이름, 세계관, 키워드", text: $query)
+                    TextField(LocaleStore.text("캐릭터 이름, 세계관, 키워드"), text: $query)
                         .font(.app(13))
                         .submitLabel(.search)
                         .onSubmit { submit(query) }

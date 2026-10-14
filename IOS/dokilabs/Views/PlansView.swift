@@ -164,7 +164,7 @@ struct PlansView: View {
         HStack(spacing: 4) {
             Image(systemName: "bolt.fill")
                 .font(.system(size: 11, weight: .bold))
-            Text("매일 \(plan.dailyCredits)")
+            Text(LocaleStore.text("매일 {n}").replacingOccurrences(of: "{n}", with: "\(plan.dailyCredits)"))
                 .font(.app(12, weight: .bold))
         }
         .foregroundStyle(accent)
@@ -186,7 +186,7 @@ struct PlansView: View {
                     currentPlanID = selectedPlanID
                 }
             } label: {
-                Text(isCurrent ? "현재 이용 중인 플랜" : "\(plan.name) 시작하기")
+                Text(isCurrent ? "현재 이용 중인 플랜" : LocaleStore.text("{name} 시작하기").replacingOccurrences(of: "{name}", with: "\(plan.name)"))
                     .font(.app(16, weight: .bold))
                     .foregroundStyle(isCurrent ? AppTheme.secondaryText : .white)
                     .frame(maxWidth: .infinity)

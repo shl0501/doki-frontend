@@ -19,8 +19,8 @@ actor ShortsMediaCache {
 
         var errorDescription: String? {
             switch self {
-            case .badResponse: "영상 서버 응답이 올바르지 않습니다."
-            case .emptyFile: "받은 영상 파일이 비어 있습니다."
+            case .badResponse: LocaleStore.text("영상 서버 응답이 올바르지 않습니다.")
+            case .emptyFile: LocaleStore.text("받은 영상 파일이 비어 있습니다.")
             }
         }
     }

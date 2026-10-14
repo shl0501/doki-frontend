@@ -251,7 +251,7 @@ private struct StageOpeningView: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                     if !videoReady {
-                        ProgressView().tint(.white.opacity(0.6)).accessibilityLabel("영상 준비 중")
+                        ProgressView().tint(.white.opacity(0.6)).accessibilityLabel(LocaleStore.text("영상 준비 중"))
                     }
                 }
                 LinearGradient(colors: shade, startPoint: .top, endPoint: .bottom)

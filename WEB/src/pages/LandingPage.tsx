@@ -326,7 +326,7 @@ export default function LandingPage() {
       ? `지금 다운로드하면 ${preregisterBonus.toLocaleString(locale)} 크레딧을 드려요`
       : locale === 'ja-JP'
         ? `今ダウンロードすると ${preregisterBonus.toLocaleString(locale)} クレジットをプレゼント`
-        : locale === 'hi-IN' ? `अभी डाउनलोड करें और ${preregisterBonus.toLocaleString(locale)} क्रेडिट पाएँ` : `Download now and get ${preregisterBonus.toLocaleString(locale)} credits`
+        : locale === 'hi-IN' ? `अभी डाउनलोड करें और ${preregisterBonus.toLocaleString(locale)} क्रेडिट पाएँ` : locale === 'es-ES' ? `Descárgala ahora y recibe ${preregisterBonus.toLocaleString(locale)} créditos` : `Download now and get ${preregisterBonus.toLocaleString(locale)} credits`
   // 앱 전용 기능(채팅·모닝콜) 진입점에서 왔으면(`?preregister=chat`) 사전신청 창을 바로 열고
   // 왜 왔는지 안내를 얹는다. 홈은 그 진입점에서 새로 올라오므로 첫 렌더에 한 번 읽으면 된다.
   const [appOnlyFeature, setAppOnlyFeature] = useState<AppOnlyFeature | null>(() =>
@@ -696,7 +696,7 @@ export default function LandingPage() {
                         ? `${bannerIndex + 1}번째 배너`
                         : locale === 'ja-JP'
                           ? `${bannerIndex + 1}番目のバナー`
-                          : locale === 'hi-IN' ? `बैनर ${bannerIndex + 1}` : `Banner ${bannerIndex + 1}`
+                          : locale === 'hi-IN' ? `बैनर ${bannerIndex + 1}` : locale === 'es-ES' ? `Banner ${bannerIndex + 1}` : `Banner ${bannerIndex + 1}`
                     }
                     aria-current={bannerIndex === activeBanner ? 'true' : undefined}
                     onClick={() => setBannerPosition(bannerIndex + 1)}

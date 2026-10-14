@@ -4,7 +4,7 @@ import Foundation
 enum LocaleStore {
     private static var selectionVersion = 0
     static let key = "dokilabs.preferredLocale"
-    static let supported = ["ko-KR", "en-US", "ja-JP", "hi-IN"]
+    static let supported = ["ko-KR", "en-US", "ja-JP", "hi-IN", "es-ES"]
 
     static func contentLocale(for locale: String) -> String? {
         switch locale {
@@ -12,6 +12,7 @@ enum LocaleStore {
         case "en-US": return "en"
         case "ja-JP": return "ja"
         case "hi-IN": return "hi"
+        case "es-ES": return "es"
         default: return nil
         }
     }
@@ -23,6 +24,7 @@ enum LocaleStore {
             case "ko": return "ko-KR"
             case "ja": return "ja-JP"
             case "hi": return "hi-IN"
+            case "es": return "es-ES"
             default: return "en-US"
             }
         }

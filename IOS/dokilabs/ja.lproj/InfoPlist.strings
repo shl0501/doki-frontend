@@ -1,0 +1,5 @@
+/* Info.plist 권한 문구. 원문(한국어)은 Info.plist 에 있다. */
+"NSAlarmKitUsageDescription" = "予約したモーニングコールを、応答するまでロック画面でもアラームのように鳴らします。";
+"NSCameraUsageDescription" = "ビデオ通話中、表情や手の動きをこのスマホの中だけで読み取り、キャラクターが反応できるようにします。映像は保存も送信もしません。";
+"NSMicrophoneUsageDescription" = "通話中に声でメッセージを入力するときにマイクを使います。録音は保存しません。";
+"NSSpeechRecognitionUsageDescription" = "通話中に話した内容を文字に変換するために使います。音声は暗号化して文字起こしサービスに送信し、元の録音は文字起こし後に保存しません。";

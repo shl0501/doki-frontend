@@ -130,13 +130,13 @@ struct ContentView: View {
         } message: {
             Text("음성으로 대화하려면 설정에서 마이크 접근을 허용해 주세요. 마이크 없이 텍스트로도 통화할 수 있어요.")
         }
-        .alert("통화를 준비하지 못했어요", isPresented: $showCallEntryError) {
+        .alert(LocaleStore.text("통화를 준비하지 못했어요"), isPresented: $showCallEntryError) {
             Button("닫기", role: .cancel) {}
             Button("다시 시도") {
                 openVideoCall(chatRoomCharacter)
             }
         } message: {
-            Text("서버에서 스테이지 정보를 다시 불러와 주세요.")
+            Text(LocaleStore.text("서버에서 스테이지 정보를 다시 불러와 주세요."))
         }
     }
 

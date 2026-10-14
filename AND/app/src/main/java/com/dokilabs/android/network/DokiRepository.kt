@@ -1,5 +1,6 @@
 package com.dokilabs.android.network
 
+import com.dokilabs.android.data.LocaleStore
 import android.util.Log
 import com.dokilabs.android.data.CallActionItem
 import com.dokilabs.android.data.CallActionCategory
@@ -157,6 +158,7 @@ class DokiRepository(
         "ko" -> "ko-KR"
         "ja" -> "ja-JP"
         "hi" -> "hi-IN"
+        "es" -> "es-ES"
         else -> "en-US"
     }
     suspend fun loadHome(): DokiHomeData = withContext(Dispatchers.IO) {
@@ -167,7 +169,7 @@ class DokiRepository(
             ensureGuestSession()
             connected = true
         } catch (t: Throwable) {
-            error = "게스트 로그인 실패: ${t.message}"
+            error = LocaleStore.text("게스트 로그인 실패: {msg}", "Guest login failed: {msg}").replace("{msg}", t.message.orEmpty())
             Log.w(TAG, error, t)
         }
 
@@ -180,7 +182,7 @@ class DokiRepository(
                 id = character.id.toIntOrNull() ?: index,
                 characterId = character.id,
                 characterName = character.name,
-                time = "방금",
+                time = LocaleStore.text("방금", "Just now"),
                 text = character.description,
                 likes = 0,
                 imageUrl = character.imageUrl,
@@ -1266,7 +1268,7 @@ class DokiRepository(
                     if (index == 0) return@mapNotNull null
                     ParsedRow(
                         index = index,
-                        label = row.optStringOrNull("label") ?: "스테이지 $index",
+                        label = row.optStringOrNull("label") ?: LocaleStore.text("스테이지 {n}", "Stage {n}").replace("{n}", index.toString()),
                         isBonus = row.optString("kind") == "bonus",
                         unlocked = row.optBoolean("unlocked", true),
                         art = parseStageArtwork(row),
@@ -1313,7 +1315,7 @@ class DokiRepository(
                     val clipKey = row.optStringOrNull("clip_key")
                     CallActionItem(
                         id = row.optInt("id", index),
-                        label = row.optString("label").ifBlank { "행동" },
+                        label = row.optString("label").ifBlank { LocaleStore.text("행동", "Actions") },
                         description = row.optStringOrNull("description").orEmpty(),
                         videoUrl = url,
                         clipKey = clipKey,
@@ -1368,8 +1370,8 @@ class DokiRepository(
     suspend fun purchaseCallAction(characterId: String, action: CallActionItem): CallActionItem =
         withContext(Dispatchers.IO) {
             ensureGuestSession()
-            val assetRef = requireNotNull(action.assetRef) { "특별행동 구매 정보가 없습니다." }
-            val price = requireNotNull(action.creditPrice) { "특별행동 가격 정보가 없습니다." }
+            val assetRef = requireNotNull(action.assetRef) { LocaleStore.text("특별행동 구매 정보가 없습니다.", "No purchase details for this special action.") }
+            val price = requireNotNull(action.creditPrice) { LocaleStore.text("특별행동 가격 정보가 없습니다.", "No price is set for this special action.") }
             val encodedRef = URLEncoder.encode(assetRef, Charsets.UTF_8.name())
             val response = client.post(
                 "/api/v1/characters/$characterId/special-clips/$encodedRef/purchase",
@@ -1708,7 +1710,7 @@ class DokiRepository(
                 character = character,
                 // 미리보기가 없으면 비워 둔다. 무엇으로 채울지는 화면이 정한다(iOS 는 행마다 다르다).
                 preview = row.optStringOrNull("preview").orEmpty(),
-                time = "최근",
+                time = LocaleStore.text("최근", "Recent"),
                 urgent = row.optBoolean("urgent", false),
             )
         }.also {
@@ -1804,7 +1806,7 @@ class DokiRepository(
                 id = row.optInt("id", index),
                 characterId = characterId,
                 characterName = row.optStringOrNull("character_name") ?: characterName,
-                time = "최근",
+                time = LocaleStore.text("최근", "Recent"),
                 text = row.optStringOrNull("caption"),
                 likes = row.optInt("like_count", 0),
                 liked = row.optBoolean("liked", false),
@@ -1862,7 +1864,7 @@ class DokiRepository(
             id = idValue.toString(),
             name = optStringOrNull("name")
                 ?: optStringOrNull("character_name")
-                ?: "캐릭터 ${index + 1}",
+                ?: LocaleStore.text("캐릭터 {n}", "Character {n}").replace("{n}", (index + 1).toString()),
             handle = optStringOrNull("handle") ?: "",
             description = optStringOrNull("description")
                 ?: optStringOrNull("preview")

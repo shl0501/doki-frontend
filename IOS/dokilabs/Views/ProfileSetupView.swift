@@ -105,6 +105,7 @@ struct ProfileSetupView: View {
                             languageButton(code: "en-US", title: "English")
                             languageButton(code: "ja-JP", title: "日本語")
                             languageButton(code: "hi-IN", title: "हिन्दी")
+                            languageButton(code: "es-ES", title: "Español")
                         }
                     }
                 }

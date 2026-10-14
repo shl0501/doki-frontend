@@ -7,6 +7,7 @@ import vm from 'node:vm'
 import ts from 'typescript'
 import { hindi } from './locale.hi.ts'
 import { japanese } from './locale.ja.ts'
+import { spanish } from './locale.es.ts'
 import { SERVER_CODE_MESSAGES, statusFallbackKey } from '../domain/serverErrorMessage.ts'
 import * as webDailyLimit from '../domain/webDailyLimit.ts'
 import { APP_ONLY_NOTICE } from '../domain/appOnlyFeature.ts'
@@ -23,7 +24,7 @@ const srcRoot = join(here, '..')
 
 function english() {
   const source = readFileSync(join(here, 'locale.ts'), 'utf8').replace(/^import .*$/gm, '') + '\nexport { english };'
-  const context = { hindi, japanese, exports: {}, navigator: { language: 'en-US' }, document: { documentElement: {} }, window: {} }
+  const context = { hindi, japanese, spanish, exports: {}, navigator: { language: 'en-US' }, document: { documentElement: {} }, window: {} }
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context)
   return context.exports.english
 }
@@ -98,7 +99,7 @@ function variableKeys() {
 }
 
 test('변수로 건너가는 번역 키도 세 사전에 모두 있다', () => {
-  const dictionaries = { english: english(), japanese, hindi }
+  const dictionaries = { english: english(), japanese, hindi, spanish }
   for (const [name, dictionary] of Object.entries(dictionaries)) {
     const missing = variableKeys().filter((key) => !(key in dictionary))
     assert.deepEqual(missing, [], `${name} 사전에 없는 키`)
@@ -106,7 +107,7 @@ test('변수로 건너가는 번역 키도 세 사전에 모두 있다', () => {
 })
 
 test('화면이 부르는 번역 키는 영어·일본어·힌디어 사전에 모두 있다', () => {
-  const dictionaries = { english: english(), japanese, hindi }
+  const dictionaries = { english: english(), japanese, hindi, spanish }
   const used = usedKeys()
   assert.ok(used.size > 300, `키를 거의 못 찾았다(${used.size}) — 수집 규칙이 깨졌다`)
   for (const [name, dictionary] of Object.entries(dictionaries)) {

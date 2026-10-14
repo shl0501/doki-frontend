@@ -60,7 +60,7 @@ struct LoginView: View {
         .sheet(item: $presentedDocument) { document in
             TermsDocumentView(document: document)
         }
-        .alert("로그인 실패", isPresented: $showsErrorAlert) {
+        .alert(LocaleStore.text("로그인 실패"), isPresented: $showsErrorAlert) {
             Button("확인", role: .cancel) {
                 authManager.clearLoginError()
             }
@@ -116,7 +116,7 @@ struct LoginView: View {
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
 
-            Text(RemoteConfig.string("copy.login_tagline", fallback: "AI 캐릭터와 나누는\n오늘의 특별한 순간"))
+            Text(RemoteConfig.string("copy.login_tagline", fallback: LocaleStore.text("AI 캐릭터와 나누는\n오늘의 특별한 순간")))
                 .font(.app(16))
                 .foregroundStyle(.white.opacity(0.9))
                 .multilineTextAlignment(.center)
@@ -199,16 +199,16 @@ struct LoginView: View {
         // 예전에는 문장 속 마크다운 링크였는데, 링크 히트 영역이 글자 크기뿐이라
         // HIG 최소 터치 크기(44pt)에 못 미쳤다. 문장과 링크 버튼을 분리한다.
         VStack(spacing: 0) {
-            Text("계속 진행하면 아래 약관에 동의하게 됩니다")
+            Text(LocaleStore.text("계속 진행하면 아래 약관에 동의하게 됩니다"))
                 .font(.app(12))
                 .foregroundStyle(.white.opacity(0.55))
 
             HStack(spacing: 2) {
-                termsLink("이용약관", document: .termsOfService)
+                termsLink(LocaleStore.text("이용약관"), document: .termsOfService)
                 Text("·")
                     .font(.app(12))
                     .foregroundStyle(.white.opacity(0.4))
-                termsLink("개인정보처리방침", document: .privacyPolicy)
+                termsLink(LocaleStore.text("개인정보처리방침"), document: .privacyPolicy)
             }
         }
         .multilineTextAlignment(.center)
@@ -238,7 +238,7 @@ struct LoginView: View {
                 ProgressView()
                     .controlSize(.large)
                     .tint(.white)
-                Text("로그인 처리 중...")
+                Text(LocaleStore.text("로그인 처리 중..."))
                     .font(.app(14, weight: .semibold))
                     .foregroundStyle(.white)
             }

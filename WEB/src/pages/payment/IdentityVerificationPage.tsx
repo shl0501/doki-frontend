@@ -167,7 +167,7 @@ export default function IdentityVerificationPage({ returning = false }: { return
                   ? `사전신청 보너스 ${(state.result.preregister_bonus_credits ?? 0).toLocaleString(locale)} 크레딧이 지급됐어요`
                   : locale === 'ja-JP'
                     ? `事前登録ボーナス ${(state.result.preregister_bonus_credits ?? 0).toLocaleString(locale)} クレジットを付与しました`
-                    : locale === 'hi-IN' ? `पहले पंजीकरण का बोनस: ${(state.result.preregister_bonus_credits ?? 0).toLocaleString(locale)} क्रेडिट जोड़े गए` : `${(state.result.preregister_bonus_credits ?? 0).toLocaleString(locale)} pre-registration bonus credits added`}
+                    : locale === 'hi-IN' ? `पहले पंजीकरण का बोनस: ${(state.result.preregister_bonus_credits ?? 0).toLocaleString(locale)} क्रेडिट जोड़े गए` : locale === 'es-ES' ? `Se añadieron ${(state.result.preregister_bonus_credits ?? 0).toLocaleString(locale)} créditos de bono por prerregistro` : `${(state.result.preregister_bonus_credits ?? 0).toLocaleString(locale)} pre-registration bonus credits added`}
               </p>
             )}
             <button type="button" className="payment-primary" onClick={finish}>{t('계속하기')}</button>

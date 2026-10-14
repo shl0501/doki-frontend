@@ -313,7 +313,7 @@ export default function CallStagePickerPage() {
                 : locale === 'ja-JP'
                   ? `続きから${resumable?.turnsRemaining != null ? ` · 残り${resumable.turnsRemaining}回` : ''}`
                   : locale === 'hi-IN'
-                    ? `जारी रखें${resumable?.turnsRemaining != null ? ` · ${resumable.turnsRemaining} मौके बाकी` : ''}`
+                    ? `जारी रखें${resumable?.turnsRemaining != null ? ` · ${resumable.turnsRemaining} मौके बाकी` : ''}` : locale === 'es-ES' ? `Continuar${resumable?.turnsRemaining != null ? ` · quedan ${resumable.turnsRemaining} turnos` : ''}`
                     : `Continue${resumable?.turnsRemaining != null ? ` · ${resumable.turnsRemaining} turns left` : ''}`)
             : t('스테이지 도전하기')
   const ctaIcon = !selected ? 'videocam' : selected.isCleared ? 'check_circle' : selected.isUnlocked ? 'videocam' : 'lock'
@@ -326,7 +326,7 @@ export default function CallStagePickerPage() {
         </button>
         <div className="stage-picker__heading">
           <h1>{t('도전 중인 스테이지')}</h1>
-          {name && <p>{locale === 'ko-KR' ? `${withParticle(name, '과', '와')} 이어질 이야기를 시작해 보세요` : locale === 'ja-JP' ? `${name}との次の物語を始めましょう` : locale === 'hi-IN' ? `${name} के साथ अगला अध्याय शुरू करें` : `Start the next chapter with ${name}`}</p>}
+          {name && <p>{locale === 'ko-KR' ? `${withParticle(name, '과', '와')} 이어질 이야기를 시작해 보세요` : locale === 'ja-JP' ? `${name}との次の物語を始めましょう` : locale === 'hi-IN' ? `${name} के साथ अगला अध्याय शुरू करें` : locale === 'es-ES' ? `Comienza el siguiente capítulo con ${name}` : `Start the next chapter with ${name}`}</p>}
         </div>
       </header>
 
@@ -443,7 +443,7 @@ export default function CallStagePickerPage() {
 
                   <div className="stage-card__content">
                     <h2>{isGirlfriend ? callStoryline(stage.index, name, t).place : t(stage.name)}</h2>
-                    {visuallyPlayable && isGirlfriend && <p>{locale === 'ko-KR' ? `${name}와 추억이 있는 곳이에요` : locale === 'ja-JP' ? `${name}との思い出がある場所です` : locale === 'hi-IN' ? `${name} के साथ यादों से भरी जगह` : `A place filled with memories of ${name}`}</p>}
+                    {visuallyPlayable && isGirlfriend && <p>{locale === 'ko-KR' ? `${name}와 추억이 있는 곳이에요` : locale === 'ja-JP' ? `${name}との思い出がある場所です` : locale === 'hi-IN' ? `${name} के साथ यादों से भरी जगह` : locale === 'es-ES' ? `Un lugar lleno de recuerdos con ${name}` : `A place filled with memories of ${name}`}</p>}
                     {isCentered && (stage.isUnlocked || stage.isCleared) && (
                       <span className="stage-card__story-hint">
                         <Icon name="menu_book" size={10} filled bold />

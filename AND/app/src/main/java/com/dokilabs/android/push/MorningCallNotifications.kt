@@ -1,5 +1,6 @@
 package com.dokilabs.android.push
 
+import com.dokilabs.android.data.LocaleStore
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -63,15 +64,15 @@ object MorningCallNotifications {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.deleteNotificationChannel(LEGACY_CHANNEL)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "모닝콜", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "예약한 모닝콜 알림. 받을 때까지 계속 진동해요."
+            NotificationChannel(CHANNEL, LocaleStore.text("모닝콜", "Morning call"), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = LocaleStore.text("예약한 모닝콜 알림. 받을 때까지 계속 진동해요.", "Alerts for booked wake-up calls. Keeps vibrating until you answer.")
                 enableVibration(true)
                 vibrationPattern = MorningCallRinging.PATTERN
             }
         )
         manager.createNotificationChannel(
-            NotificationChannel(MISSED_CHANNEL, "부재중 모닝콜", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "받지 못한 모닝콜을 알려요."
+            NotificationChannel(MISSED_CHANNEL, LocaleStore.text("부재중 모닝콜", "Missed wake-up calls"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = LocaleStore.text("받지 못한 모닝콜을 알려요.", "Tells you about wake-up calls you missed.")
                 setSound(null, null)
                 enableVibration(false)
             }
@@ -134,8 +135,8 @@ object MorningCallNotifications {
             .setLargeIcon(BitmapFactory.decodeResource(context.resources, R.drawable.ping_launcher_artwork,
                 BitmapFactory.Options().apply { inSampleSize = 8 }))
             .setColor(ContextCompat.getColor(context, R.color.notification_accent))
-            .setContentTitle("모닝콜이 도착했어요")
-            .setContentText("열어서 전화를 받아 주세요.")
+            .setContentTitle(LocaleStore.text("모닝콜이 도착했어요", "Your wake-up call is here"))
+            .setContentText(LocaleStore.text("열어서 전화를 받아 주세요.", "Open to answer the call."))
             .setContentIntent(open).setAutoCancel(false).setOngoing(true).setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -143,7 +144,7 @@ object MorningCallNotifications {
             .setVibrate(MorningCallRinging.PATTERN)
             .apply { ring?.let { setFullScreenIntent(it, true) } }
             .setTimeoutAfter(Duration.between(java.time.Instant.now(), payload.expiresAt).toMillis().coerceAtLeast(1))
-            .addAction(0, "열기", open).build()
+            .addAction(0, LocaleStore.text("열기", "Open"), open).build()
             // 받을 때까지 소리·진동을 되풀이한다(전화 벨처럼). 사용자가 열거나(openIntent 가 cancel)
             // 만료(setTimeoutAfter)되면 알림과 함께 멈춘다.
             .apply { flags = flags or Notification.FLAG_INSISTENT })

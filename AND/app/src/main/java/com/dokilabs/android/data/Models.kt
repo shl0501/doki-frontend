@@ -322,18 +322,21 @@ object StageLabels {
 
 /** 단계 목록(이름은 앱에 박힌 기본값). 서버 단계 카탈로그를 못 받았을 때만 쓴다. */
 object StaticData {
-    val plans = listOf(
-        SubscriptionPlan("free", "무료", formatCurrency(0), null, "가볍게 시작", 3, null, false, listOf("기본 채팅", "매일 3 크레딧", "일부 숏츠 감상")),
-        SubscriptionPlan("light", "라이트", formatCurrency(9_900), "월", "매일 조금 더 가까이", 20, "추천", true, listOf("영상통화 크레딧", "관계 단계 해금", "우선 응답")),
-        SubscriptionPlan("premium", "프리미엄", formatCurrency(29_000), "월", "가장 깊은 몰입", 70, "인기", false, listOf("고급 통화 연출", "독점 클립", "모닝콜")),
-    )
+    val plans: List<SubscriptionPlan> get() {
+        fun t(ko: String, en: String) = LocaleStore.text(ko, en)
+        return listOf(
+            SubscriptionPlan("free", t("무료", "Free"), formatCurrency(0), null, t("가볍게 시작", "Start light"), 3, null, false, listOf(t("기본 채팅", "Basic chat"), t("매일 3 크레딧", "3 credits daily"), t("일부 숏츠 감상", "Watch some shorts"))),
+            SubscriptionPlan("light", t("라이트", "Light"), formatCurrency(9_900), t("월", "month"), t("매일 조금 더 가까이", "A little closer every day"), 20, t("추천", "Recommended"), true, listOf(t("영상통화 크레딧", "Video call credits"), t("관계 단계 해금", "Unlock relationship stages"), t("우선 응답", "Priority replies"))),
+            SubscriptionPlan("premium", t("프리미엄", "Premium"), formatCurrency(29_000), t("월", "month"), t("가장 깊은 몰입", "The deepest immersion"), 70, t("인기", "Popular"), false, listOf(t("고급 통화 연출", "Premium call effects"), t("독점 클립", "Exclusive clips"), t("모닝콜", "Wake-up call"))),
+        )
+    }
 
     fun stagesFor(character: DokiCharacter): List<CallStage> {
         val reached = maxOf(character.stage ?: 1, 1)
         return listOf(
-            CallStage(1, "알아가는 중", "${character.name}와 가볍게 인사하고 분위기를 맞춰요.", locked = reached < 1),
-            CallStage(2, "썸타는 중", "오늘 있었던 일과 속마음을 더 길게 나눠요.", locked = reached < 2),
-            CallStage(3, "여자친구", "서로의 감정을 확인하는 깊은 통화예요.", locked = reached < 3),
+            CallStage(1, LocaleStore.text("알아가는 중", "Getting to know"), LocaleStore.text("{name}와 가볍게 인사하고 분위기를 맞춰요.", "Say a light hello to {name} and get a feel for the mood.").replace("{name}", character.name), locked = reached < 1),
+            CallStage(2, LocaleStore.text("썸타는 중", "More than friends"), LocaleStore.text("오늘 있었던 일과 속마음을 더 길게 나눠요.", "Share more about your day and how you really feel."), locked = reached < 2),
+            CallStage(3, LocaleStore.text("여자친구", "Girlfriend"), LocaleStore.text("서로의 감정을 확인하는 깊은 통화예요.", "A deep call where you confirm how you feel about each other."), locked = reached < 3),
         )
     }
 }

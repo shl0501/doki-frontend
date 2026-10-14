@@ -10,10 +10,10 @@ enum MorningCall {
     /// 결제가 붙기 전까지는 값을 매기지 않는다 — 결제되지 않는 가격표는 심사에서 걸린다.
     static var priceLabel: String {
         guard AppConfig.paymentsEnabled else {
-            return LocaleStore.preferred == "hi-IN" ? "मुफ़्त" : (LocaleStore.preferred.hasPrefix("ko") ? "무료" : "Free")
+            return LocaleStore.preferred == "hi-IN" ? "मुफ़्त" : LocaleStore.preferred == "es-ES" ? "Gratis" : (LocaleStore.preferred.hasPrefix("ko") ? "무료" : "Free")
         }
         let amount = PricingConfig.currencyLabel(monthlyPrice)
-        return LocaleStore.preferred == "hi-IN" ? "\(amount)/माह" : (LocaleStore.preferred.hasPrefix("ko") ? "월 \(amount)" : "\(amount)/month")
+        return LocaleStore.preferred == "hi-IN" ? "\(amount)/माह" : LocaleStore.preferred == "es-ES" ? "\(amount)/mes" : (LocaleStore.preferred.hasPrefix("ko") ? "월 \(amount)" : "\(amount)/month")
     }
 
     /// 기본 기상 시각. 처음 켜는 사람에게 시각부터 고르게 하면 그 자리에서 이탈한다.
@@ -25,10 +25,10 @@ enum MorningCall {
     /// 여러 명을 구독했을 때 이번 달 청구액.
     static func monthlyTotalLabel(count: Int) -> String {
         guard AppConfig.paymentsEnabled else {
-            return LocaleStore.preferred == "hi-IN" ? "मुफ़्त" : (LocaleStore.preferred.hasPrefix("ko") ? "무료" : "Free")
+            return LocaleStore.preferred == "hi-IN" ? "मुफ़्त" : LocaleStore.preferred == "es-ES" ? "Gratis" : (LocaleStore.preferred.hasPrefix("ko") ? "무료" : "Free")
         }
         let amount = PricingConfig.currencyLabel(monthlyPrice * count)
-        return LocaleStore.preferred == "hi-IN" ? "\(amount)/माह" : (LocaleStore.preferred.hasPrefix("ko") ? "월 \(amount)" : "\(amount)/month")
+        return LocaleStore.preferred == "hi-IN" ? "\(amount)/माह" : LocaleStore.preferred == "es-ES" ? "\(amount)/mes" : (LocaleStore.preferred.hasPrefix("ko") ? "월 \(amount)" : "\(amount)/month")
     }
 
     /// 새벽 하늘 톤. MY 탭의 멤버십 배너(보라)와 나란히 서므로 겹치지 않는 색을 골랐다.
@@ -53,14 +53,29 @@ struct MorningCallSchedule: Codable, Equatable {
     var weekdays: [Int]
 
     static let everyDay = Array(0...6)
-    static let weekdaySymbols = ["월", "화", "수", "목", "금", "토", "일"]
+    /// 화면에 보이는 요일 글자. 앱 언어를 따른다.
+    static var weekdaySymbols: [String] {
+        switch String(LocaleStore.preferred.prefix(2)) {
+        case "ko": return ["월", "화", "수", "목", "금", "토", "일"]
+        case "ja": return ["月", "火", "水", "木", "金", "土", "日"]
+        case "hi": return ["सोम", "मंगल", "बुध", "गुरु", "शुक्र", "शनि", "रवि"]
+        case "es": return ["L", "M", "X", "J", "V", "S", "D"]
+        default: return ["M", "T", "W", "T", "F", "S", "S"]
+        }
+    }
 
     /// "오전 7:00" 처럼 읽는다.
     /// 24시간 표기(07:00)는 모닝콜이라는 말맛과 어긋나 오전/오후로 적는다.
     var label: String {
-        let period = hour < 12 ? "오전" : "오후"
+        let am = hour < 12
         let display = hour % 12 == 0 ? 12 : hour % 12
-        return String(format: "%@ %d:%02d", period, display, minute)
+        switch String(LocaleStore.preferred.prefix(2)) {
+        case "ko": return String(format: "%@ %d:%02d", am ? "오전" : "오후", display, minute)
+        case "ja": return String(format: "%@%d:%02d", am ? "午前" : "午後", display, minute)
+        case "hi": return String(format: "%d:%02d %@", display, minute, am ? "पूर्वाह्न" : "अपराह्न")
+        case "es": return String(format: "%d:%02d %@", display, minute, am ? "a. m." : "p. m.")
+        default: return String(format: "%d:%02d %@", display, minute, am ? "AM" : "PM")
+        }
     }
 
     /// "매일" · "평일" · "주말" · "월·수·금".
@@ -71,10 +86,16 @@ struct MorningCallSchedule: Codable, Equatable {
 
     static func weekdaysLabel(_ days: [Int]) -> String {
         let set = Set(days.filter { (0...6).contains($0) })
-        if set.count == 7 { return "매일" }
-        if set == Set(0...4) { return "평일" }
-        if set == [5, 6] { return "주말" }
-        return set.sorted().map { weekdaySymbols[$0] }.joined(separator: "·")
+        if set.count == 7 { return LocaleStore.text("매일") }
+        if set == Set(0...4) { return LocaleStore.text("평일") }
+        if set == [5, 6] { return LocaleStore.text("주말") }
+        let names: [String]
+        switch String(LocaleStore.preferred.prefix(2)) {
+        case "en": names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        case "es": names = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+        default: names = weekdaySymbols
+        }
+        return set.sorted().map { names[$0] }.joined(separator: "·")
     }
 
     /// 요일 하나를 켜고 끈다. 마지막 남은 요일은 끄지 않는다 — 서버가 빈 요일을 받지 않는다.
@@ -187,7 +208,7 @@ final class MorningCallStore: ObservableObject {
             if let old = UserDefaults.standard.data(forKey: "morningCall.schedules"),
                let saved = try? JSONDecoder().decode([String: MorningCallSchedule].self, from: old),
                !saved.isEmpty {
-                migrationNotice = "기기에만 저장된 이전 모닝콜은 종료했어요. 원하는 캐릭터의 모닝콜을 다시 신청해 주세요."
+                migrationNotice = LocaleStore.text("기기에만 저장된 이전 모닝콜은 종료했어요. 원하는 캐릭터의 모닝콜을 다시 신청해 주세요.")
             }
             await MorningCallNotifier.cancelLegacySchedules()
         } catch {
@@ -246,7 +267,7 @@ final class MorningCallStore: ObservableObject {
                 }
                 guard generation == current, TokenStore.member?.id == member, !TokenStore.isGuest else { return false }
                 deliveryWarning = granted && !PushTokenAPI.isRegisteredForCurrentMember
-                    ? "예약은 저장되지만 이 기기의 알림 등록이 아직 끝나지 않았어요. 잠시 후 앱을 다시 열어 주세요."
+                    ? LocaleStore.text("예약은 저장되지만 이 기기의 알림 등록이 아직 끝나지 않았어요. 잠시 후 앱을 다시 열어 주세요.")
                     : nil
                 let saved = try await MorningCallAPI.save(id, schedule: schedule)
                 guard generation == current, TokenStore.member?.id == member, !TokenStore.isGuest else { return false }

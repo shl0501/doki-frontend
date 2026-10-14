@@ -232,7 +232,7 @@ struct PostCardView: View {
                         Text(post.characterName)
                             .font(.app(13, weight: .semibold))
                             .foregroundStyle(AppTheme.primaryText)
-                        Text("조용한 업데이트 · \(post.time)")
+                        Text(LocaleStore.text("조용한 업데이트 · {n}").replacingOccurrences(of: "{n}", with: "\(post.time)"))
                             .font(.app(12))
                             .foregroundStyle(AppTheme.secondaryText)
                     }
@@ -409,7 +409,7 @@ struct ExpandableBioText: View {
                 .lineLimit(expanded ? nil : 2)
                 .lineSpacing(3)
 
-            Button(expanded ? "줄이기" : "더보기") {
+            Button(expanded ? "줄이기" : LocaleStore.text("더보기")) {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     expanded.toggle()
                 }

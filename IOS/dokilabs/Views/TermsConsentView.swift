@@ -51,7 +51,7 @@ struct TermsConsentView: View {
         .sheet(item: $presentedDocument) { document in
             TermsDocumentView(document: document)
         }
-        .alert("동의를 저장하지 못했어요", isPresented: $showsSaveError) {
+        .alert(LocaleStore.text("동의를 저장하지 못했어요"), isPresented: $showsSaveError) {
             Button("확인", role: .cancel) {}
         } message: {
             Text("네트워크 연결을 확인하고 다시 시도해 주세요.")
@@ -98,7 +98,7 @@ struct TermsConsentView: View {
                     .foregroundStyle(AppTheme.secondaryText)
             }
 
-            Text("AI 캐릭터의 대화·음성·이미지·영상은 생성형 AI로 만들어질 수 있어요")
+            Text(LocaleStore.text("AI 캐릭터의 대화·음성·이미지·영상은 생성형 AI로 만들어질 수 있어요"))
                 .font(.app(12))
                 .foregroundStyle(AppTheme.secondaryText)
         }

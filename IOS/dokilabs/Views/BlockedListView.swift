@@ -20,7 +20,7 @@ struct BlockedListView: View {
 
                     ForEach(blocks) { block in
                         HStack {
-                            Text(block.name ?? "캐릭터 \(block.characterID)")
+                            Text(block.name ?? LocaleStore.text("캐릭터 {n}").replacingOccurrences(of: "{n}", with: "\(block.characterID)"))
                                 .font(.app(14, weight: .semibold))
                                 .foregroundStyle(AppTheme.primaryText)
 

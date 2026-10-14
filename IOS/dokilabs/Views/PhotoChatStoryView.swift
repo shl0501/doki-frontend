@@ -903,7 +903,7 @@ private struct ReplySheet: View {
                     Text(verbatim: title).font(.app(13, weight: .bold))
                 } else {
                     Avatar(url: avatar, size: 24)
-                    Text("\(name)에게 보낼 말").font(.app(13, weight: .bold))
+                    Text(LocaleStore.text("{name}에게 보낼 말").replacingOccurrences(of: "{name}", with: "\(name)")).font(.app(13, weight: .bold))
                 }
                 Spacer()
             }

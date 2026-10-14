@@ -88,7 +88,7 @@ struct SettingsView: View {
         // 대신 왜 비어 있는지와 무엇을 하면 되는지만 한가운데에 둔다.
         if !authManager.isAuthenticated {
             GuestLoginGate(
-                message: "좋아요와 관심 캐릭터, 대화 기록은\n계정에 저장돼요.",
+                message: LocaleStore.text("좋아요와 관심 캐릭터, 대화 기록은\n계정에 저장돼요."),
                 onSignIn: { authManager.signOut() }
             )
         } else {
@@ -216,7 +216,7 @@ struct SettingsView: View {
                         .foregroundStyle(.white)
                     Text(RemoteConfig.string(
                         "copy.membership_banner_subtitle",
-                        fallback: "매일 \(PricingConfig.value("plan_premium_daily_credits")) 크레딧 · 무제한 영상통화"
+                        fallback: LocaleStore.text("매일 {n} 크레딧 · 무제한 영상통화").replacingOccurrences(of: "{n}", with: "\(PricingConfig.value("plan_premium_daily_credits"))")
                     ))
                         .font(.app(12))
                         .foregroundStyle(.white.opacity(0.85))
@@ -283,7 +283,7 @@ struct SettingsView: View {
                 .frame(width: 38, height: 38)
                 .background(MorningCall.tint.opacity(0.12), in: Circle())
 
-            Text("\(activeMorningCalls)명 신청 중")
+            Text(LocaleStore.text("{n}명 신청 중").replacingOccurrences(of: "{n}", with: "\(activeMorningCalls)"))
                 .font(.app(14, weight: .semibold))
                 .foregroundStyle(AppTheme.primaryText)
 
@@ -320,8 +320,8 @@ struct SettingsView: View {
                     .font(.app(15, weight: .bold))
                     .foregroundStyle(isLocked ? AppTheme.primaryText : .white)
                 Text(girlfriends.isEmpty
-                     ? "여자친구가 되면 신청할 수 있어요"
-                     : "캐릭터마다 따로 신청해요")
+                     ? LocaleStore.text("여자친구가 되면 신청할 수 있어요")
+                     : LocaleStore.text("캐릭터마다 따로 신청해요"))
                     .font(.app(12))
                     .foregroundStyle(isLocked ? AppTheme.secondaryText : .white.opacity(0.85))
                     .lineLimit(1)
@@ -360,7 +360,7 @@ struct SettingsView: View {
     private var girlfriendSection: some View {
         if !girlfriends.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
-                sectionHeader(title: "내 여자친구", icon: "heart.fill", tint: Self.romance, action: nil)
+                sectionHeader(title: LocaleStore.text("내 여자친구"), icon: "heart.fill", tint: Self.romance, action: nil)
                 characterRow(girlfriends, tint: Self.romance)
             }
         }
@@ -413,7 +413,7 @@ struct SettingsView: View {
         let others = interestedCharacters.filter { !RelationshipStage.isGirlfriend($0.id) }
         VStack(alignment: .leading, spacing: 14) {
             sectionHeader(
-                title: "관심있는 캐릭터", icon: "sparkles",
+                title: LocaleStore.text("관심있는 캐릭터"), icon: "sparkles",
                 tint: AppTheme.primaryText, action: onViewAllFollowing
             )
             if others.isEmpty {
@@ -474,13 +474,13 @@ struct SettingsView: View {
     private var likedShortsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             sectionHeader(
-                title: "좋아요한 숏츠", icon: "play.rectangle.fill",
+                title: LocaleStore.text("좋아요한 숏츠"), icon: "play.rectangle.fill",
                 tint: AppTheme.primaryText,
                 action: likedShorts.isEmpty ? nil : { shortsViewerIndex = 0 }
             )
 
             if likedShorts.isEmpty {
-                emptyLine("아직 좋아요한 숏츠가 없어요")
+                emptyLine(LocaleStore.text("아직 좋아요한 숏츠가 없어요"))
                 Button("숏츠 둘러보기", action: onViewAllShorts)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -515,13 +515,13 @@ struct SettingsView: View {
     private var likedGallerySection: some View {
         VStack(alignment: .leading, spacing: 14) {
             sectionHeader(
-                title: "좋아요한 게시물", icon: "heart.text.square.fill",
+                title: LocaleStore.text("좋아요한 게시물"), icon: "heart.text.square.fill",
                 tint: AppTheme.primaryText,
                 action: likedGallery.isEmpty ? nil : { galleryViewerIndex = 0 }
             )
 
             if likedGallery.isEmpty {
-                emptyLine("아직 좋아요한 게시물이 없어요")
+                emptyLine(LocaleStore.text("아직 좋아요한 게시물이 없어요"))
                 Button("캐릭터 둘러보기", action: onExplore)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -632,7 +632,7 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
             }
 
-            Text("보유 \(creditBalance?.formatted() ?? "—") 크레딧")
+            Text(LocaleStore.text("보유 {n} 크레딧").replacingOccurrences(of: "{n}", with: "\(creditBalance?.formatted() ?? "—")"))
                 .font(.app(13))
                 .foregroundStyle(AppTheme.secondaryText)
 
@@ -732,7 +732,7 @@ struct SettingsView: View {
 
     private var displayName: String {
         if authManager.isGuest {
-            return "게스트"
+            return LocaleStore.text("게스트")
         }
         // 서버 값이 최신이다. 로컬 토큰에 담긴 값은 로그인 시점 스냅샷이라 뒤처질 수 있다.
         if let nickname = me?.nickname ?? authManager.currentMember?.nickname, !nickname.isEmpty {
@@ -741,12 +741,12 @@ struct SettingsView: View {
         if let email = me?.email ?? authManager.currentMember?.email, !email.isEmpty {
             return email.components(separatedBy: "@").first ?? email
         }
-        return "사용자"
+        return LocaleStore.text("사용자")
     }
 
     private var displayHandle: String {
         if authManager.isGuest {
-            return "로그인 후 모든 기능을 이용할 수 있어요"
+            return LocaleStore.text("로그인 후 모든 기능을 이용할 수 있어요")
         }
         if let email = me?.email ?? authManager.currentMember?.email, !email.isEmpty {
             return email

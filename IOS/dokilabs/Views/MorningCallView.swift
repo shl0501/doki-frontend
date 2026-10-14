@@ -98,7 +98,7 @@ struct MorningCallView: View {
                 Text("아침마다 여자친구가 깨워줘요")
                     .font(.app(15, weight: .bold))
                     .foregroundStyle(.white)
-                Text(AppConfig.paymentsEnabled ? "캐릭터마다 따로 신청해요 · \(MorningCall.priceLabel)" : "캐릭터마다 따로 신청해요")
+                Text(AppConfig.paymentsEnabled ? "캐릭터마다 따로 신청해요 · \(MorningCall.priceLabel)" : LocaleStore.text("캐릭터마다 따로 신청해요"))
                     .font(.app(12))
                     .foregroundStyle(.white.opacity(0.85))
             }
@@ -127,8 +127,8 @@ struct MorningCallView: View {
     /// 여자친구가 없을 때. 목록을 못 받아 온 것과 정말 없는 것을 구분해서 말한다.
     private var emptyState: some View {
         Text(isLoaded
-             ? "아직 여자친구가 없어요.\n통화로 관계를 올리면 그때부터 신청할 수 있어요."
-             : "불러오는 중이에요")
+             ? LocaleStore.text("아직 여자친구가 없어요.\n통화로 관계를 올리면 그때부터 신청할 수 있어요.")
+             : LocaleStore.text("불러오는 중이에요"))
             .font(.app(13))
             .foregroundStyle(AppTheme.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
@@ -223,7 +223,7 @@ private struct MorningCallSheet: View {
 
         VStack(alignment: .leading, spacing: 18) {
             HStack {
-                Text("\(girlfriend.name)의 모닝콜")
+                Text(LocaleStore.text("{name}의 모닝콜").replacingOccurrences(of: "{name}", with: "\(girlfriend.name)"))
                     .font(.app(19, weight: .bold))
                     .foregroundStyle(AppTheme.primaryText)
                     .lineLimit(1)
@@ -245,7 +245,7 @@ private struct MorningCallSheet: View {
                 .frame(width: 52, height: 52)
                 .overlay { Circle().stroke(AppTheme.border, lineWidth: 1) }
 
-                Text("정한 요일 아침마다 \(girlfriend.name.withParticle("이", "가")) 먼저 전화를 걸어요.")
+                Text(LocaleStore.text("정한 요일 아침마다 {name} 먼저 전화를 걸어요.").replacingOccurrences(of: "{name}", with: (LocaleStore.preferred.hasPrefix("ko") ? girlfriend.name.withParticle("이", "가") : girlfriend.name)))
                     .font(.app(13))
                     .foregroundStyle(AppTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -253,7 +253,7 @@ private struct MorningCallSheet: View {
 
             // 신청 전에는 시각을 만져도 저장할 데가 없다. 켠 뒤에 고르게 순서를 잡는다.
             if isOn {
-                DatePicker("기상 시각", selection: time, displayedComponents: .hourAndMinute)
+                DatePicker(LocaleStore.text("기상 시각"), selection: time, displayedComponents: .hourAndMinute)
                     .font(.app(14, weight: .medium))
                     .tint(MorningCall.tint)
                     .padding(.horizontal, 16)
@@ -269,7 +269,7 @@ private struct MorningCallSheet: View {
 
             if isOn, morningCalls.notificationsDenied {
                 Label(
-                    "알림이 꺼져 있어 모닝콜이 울리지 않아요. 설정 > 알림에서 켜주세요.",
+                    LocaleStore.text("알림이 꺼져 있어 모닝콜이 울리지 않아요. 설정 > 알림에서 켜주세요."),
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(.app(12))
@@ -279,7 +279,7 @@ private struct MorningCallSheet: View {
 
             if isOn, morningCalls.alarmsDenied {
                 Label(
-                    "알람 권한이 꺼져 있어 잠금 화면에서 한 번만 울려요. 설정 > 앱 > 핑 PING에서 '알람'을 켜 주세요.",
+                    LocaleStore.text("알람 권한이 꺼져 있어 잠금 화면에서 한 번만 울려요. 설정 > 앱 > 핑 PING에서 '알람'을 켜 주세요."),
                     systemImage: "alarm"
                 )
                 .font(.app(12))
@@ -307,8 +307,8 @@ private struct MorningCallSheet: View {
                 }
             } label: {
                 Text(isOn
-                     ? "모닝콜 해지"
-                     : (AppConfig.paymentsEnabled ? "\(MorningCall.priceLabel) 신청하기" : "신청하기"))
+                     ? LocaleStore.text("모닝콜 해지")
+                     : (AppConfig.paymentsEnabled ? "\(MorningCall.priceLabel) 신청하기" : LocaleStore.text("신청하기")))
                     .font(.app(15, weight: .bold))
                     .foregroundStyle(isOn ? AppTheme.secondaryText : .white)
                     .frame(maxWidth: .infinity)
@@ -347,7 +347,7 @@ private struct MorningCallSheet: View {
                 defer { photoItem = nil }
                 guard let data = try? await item.loadTransferable(type: Data.self),
                       MorningCallBackground.save(data, characterID: girlfriend.id) else {
-                    backgroundError = "사진을 불러오지 못했어요. 다른 사진을 골라 주세요."
+                    backgroundError = LocaleStore.text("사진을 불러오지 못했어요. 다른 사진을 골라 주세요.")
                     return
                 }
                 backgroundError = nil
@@ -361,7 +361,7 @@ private struct MorningCallSheet: View {
         let schedule = morningCalls.schedule(for: girlfriend.id)
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("반복 요일").font(.app(14, weight: .medium)).foregroundStyle(AppTheme.primaryText)
+                Text(LocaleStore.text("반복 요일")).font(.app(14, weight: .medium)).foregroundStyle(AppTheme.primaryText)
                 Spacer()
                 Text(schedule.weekdaysLabel).font(.app(12)).foregroundStyle(AppTheme.secondaryText)
             }
@@ -384,7 +384,7 @@ private struct MorningCallSheet: View {
                             }
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(MorningCallSchedule.weekdaySymbols[day])요일")
+                    .accessibilityLabel(LocaleStore.preferred.hasPrefix("ko") ? "\(MorningCallSchedule.weekdaySymbols[day])요일" : MorningCallSchedule.weekdaySymbols[day])
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
@@ -412,14 +412,14 @@ private struct MorningCallSheet: View {
             .clipShape(RoundedRectangle(cornerRadius: 8))
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("수신 화면 배경").font(.app(14, weight: .medium)).foregroundStyle(AppTheme.primaryText)
-                Text(backgroundError ?? (background == nil ? "기본 · 캐릭터 프로필 사진" : "앨범 사진 · 이 기기에만 저장돼요"))
+                Text(LocaleStore.text("수신 화면 배경")).font(.app(14, weight: .medium)).foregroundStyle(AppTheme.primaryText)
+                Text(backgroundError ?? (background == nil ? "기본 · 캐릭터 프로필 사진" : LocaleStore.text("앨범 사진 · 이 기기에만 저장돼요")))
                     .font(.app(12))
                     .foregroundStyle(backgroundError == nil ? AppTheme.secondaryText : .red)
             }
             Spacer(minLength: 8)
             if background != nil {
-                Button("기본") {
+                Button(LocaleStore.text("기본")) {
                     MorningCallBackground.remove(characterID: girlfriend.id)
                     background = nil
                 }
@@ -427,7 +427,7 @@ private struct MorningCallSheet: View {
                 .foregroundStyle(AppTheme.secondaryText)
             }
             PhotosPicker(selection: $photoItem, matching: .images) {
-                Text(background == nil ? "사진 선택" : "변경")
+                Text(background == nil ? "사진 선택" : LocaleStore.text("변경"))
                     .font(.app(12, weight: .bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)

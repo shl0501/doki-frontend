@@ -49,11 +49,12 @@ import com.dokilabs.android.network.DokiRepository
 import com.dokilabs.android.ui.DokiColors
 import kotlinx.coroutines.launch
 
-/** 화면 문구 — 앱 언어(ko·en·ja·hi)를 따른다. 번역 표에 없는 새 문구라 네 언어를 여기서 함께 둔다. */
-private fun tr(ko: String, en: String, ja: String, hi: String): String = when (LocaleStore.language()) {
+/** 화면 문구 — 앱 언어(ko·en·ja·hi·es)를 따른다. 번역 표에 없는 새 문구라 다섯 언어를 여기서 함께 둔다. */
+private fun tr(ko: String, en: String, ja: String, hi: String, es: String): String = when (LocaleStore.language()) {
     "ko" -> ko
     "ja" -> ja
     "hi" -> hi
+    "es" -> es
     else -> en
 }
 
@@ -123,33 +124,28 @@ fun CreditTopUpSheet(
                         "${event.creditsGranted} 크레딧이 충전됐어요.",
                         "${event.creditsGranted} credits added.",
                         "${event.creditsGranted}クレジットをチャージしました。",
-                        "${event.creditsGranted} क्रेडिट जोड़ दिए गए।",
-                    )
+                        "${event.creditsGranted} क्रेडिट जोड़ दिए गए।", es = "${event.creditsGranted} créditos añadidos.")
                 }
                 BillingEvent.Pending -> tr(
                     "결제가 확인되는 중이에요. 완료되면 크레딧이 자동으로 충전돼요.",
                     "Your payment is pending. Credits will be added once it completes.",
                     "お支払いを確認中です。完了するとクレジットが自動でチャージされます。",
-                    "आपका भुगतान लंबित है। पूरा होते ही क्रेडिट जुड़ जाएँगे।",
-                )
+                    "आपका भुगतान लंबित है। पूरा होते ही क्रेडिट जुड़ जाएँगे।", es = "Tu pago está pendiente. Los créditos se añadirán cuando se complete.")
                 BillingEvent.Cancelled -> tr(
                     "결제를 취소했어요.",
                     "Purchase cancelled.",
                     "購入をキャンセルしました。",
-                    "खरीदारी रद्द कर दी गई।",
-                )
+                    "खरीदारी रद्द कर दी गई।", es = "Compra cancelada.")
                 BillingEvent.Failed -> tr(
                     "결제하지 못했어요. 잠시 후 다시 시도해 주세요.",
                     "Couldn't complete the purchase. Please try again.",
                     "購入できませんでした。しばらくしてからもう一度お試しください。",
-                    "खरीदारी पूरी नहीं हो सकी। कृपया फिर से कोशिश करें।",
-                )
+                    "खरीदारी पूरी नहीं हो सकी। कृपया फिर से कोशिश करें।", es = "No se pudo completar la compra. Inténtalo de nuevo.")
                 BillingEvent.VerifyFailed -> tr(
                     "결제는 완료됐지만 크레딧 지급을 확인하지 못했어요. 앱을 다시 열면 자동으로 다시 시도해요.",
                     "Payment went through but we couldn't confirm your credits yet. We'll retry automatically next time you open the app.",
                     "お支払いは完了しましたが、クレジットの付与を確認できませんでした。次にアプリを開いたときに自動で再試行します。",
-                    "भुगतान हो गया, पर क्रेडिट की पुष्टि नहीं हो सकी। अगली बार ऐप खोलने पर हम अपने-आप फिर कोशिश करेंगे।",
-                )
+                    "भुगतान हो गया, पर क्रेडिट की पुष्टि नहीं हो सकी। अगली बार ऐप खोलने पर हम अपने-आप फिर कोशिश करेंगे।", es = "El pago se realizó, pero aún no pudimos confirmar tus créditos. Lo volveremos a intentar automáticamente la próxima vez que abras la app.")
             }
         }
     }
@@ -165,8 +161,7 @@ fun CreditTopUpSheet(
                     "결제창을 열지 못했어요. 잠시 후 다시 시도해 주세요.",
                     "Couldn't open the payment screen. Please try again.",
                     "決済画面を開けませんでした。しばらくしてからもう一度お試しください。",
-                    "भुगतान स्क्रीन नहीं खुल सकी। कृपया फिर से कोशिश करें।",
-                )
+                    "भुगतान स्क्रीन नहीं खुल सकी। कृपया फिर से कोशिश करें।", es = "No se pudo abrir la pantalla de pago. Inténtalo de nuevo.")
             }
         }
     }
@@ -181,7 +176,7 @@ fun CreditTopUpSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                tr("크레딧 충전", "Top up credits", "クレジットをチャージ", "क्रेडिट टॉप-अप"),
+                tr("크레딧 충전", "Top up credits", "クレジットをチャージ", "क्रेडिट टॉप-अप", es = "Recargar créditos"),
                 color = DokiColors.PrimaryText, fontSize = 19.sp, fontWeight = FontWeight.Bold,
             )
             val current = rows
@@ -193,7 +188,7 @@ fun CreditTopUpSheet(
                     tr("상품을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
                         "Couldn't load products. Please try again.",
                         "商品を読み込めませんでした。もう一度お試しください。",
-                        "उत्पाद नहीं लोड हुए। कृपया फिर कोशिश करें।"),
+                        "उत्पाद नहीं लोड हुए। कृपया फिर कोशिश करें।", es = "No se pudieron cargar los productos. Inténtalo de nuevo."),
                     color = DokiColors.SecondaryText, fontSize = 14.sp,
                     modifier = Modifier.padding(vertical = 24.dp),
                 )
@@ -202,8 +197,7 @@ fun CreditTopUpSheet(
                         "지금은 구매할 수 있는 상품이 없어요. 잠시 후 다시 시도해 주세요.",
                         "No packages are available right now. Please try again later.",
                         "現在購入できる商品がありません。しばらくしてからもう一度お試しください。",
-                        "अभी कोई पैकेज उपलब्ध नहीं है। कृपया बाद में फिर कोशिश करें।",
-                    ),
+                        "अभी कोई पैकेज उपलब्ध नहीं है। कृपया बाद में फिर कोशिश करें।", es = "No hay paquetes disponibles por ahora. Inténtalo más tarde."),
                     color = DokiColors.SecondaryText, fontSize = 14.sp,
                     modifier = Modifier.padding(vertical = 24.dp),
                 )
@@ -211,7 +205,7 @@ fun CreditTopUpSheet(
             }
             if (current != null && current.isEmpty()) {
                 TextButton(enabled = !busy, onClick = { loadAttempt += 1 }) {
-                    Text(tr("다시 시도", "Try again", "再試行", "फिर कोशिश करें"))
+                    Text(tr("다시 시도", "Try again", "再試行", "फिर कोशिश करें", es = "Reintentar"))
                 }
             }
             if (busy) {
@@ -223,7 +217,7 @@ fun CreditTopUpSheet(
                 Text(it, color = DokiColors.SecondaryText, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
             TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text(tr("닫기", "Close", "閉じる", "बंद करें"), color = DokiColors.SecondaryText, fontSize = 14.sp)
+                Text(tr("닫기", "Close", "閉じる", "बंद करें", es = "Cerrar"), color = DokiColors.SecondaryText, fontSize = 14.sp)
             }
         }
     }
@@ -244,7 +238,7 @@ private fun TopUpRowView(row: TopUpRow, enabled: Boolean, onClick: () -> Unit) {
         Icon(Icons.Default.Bolt, null, tint = DokiColors.CreditOrange, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(
-            tr("${row.credits} 크레딧", "${row.credits} credits", "${row.credits}クレジット", "${row.credits} क्रेडिट"),
+            tr("${row.credits} 크레딧", "${row.credits} credits", "${row.credits}クレジット", "${row.credits} क्रेडिट", es = "${row.credits} créditos"),
             color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
         )

@@ -406,7 +406,7 @@ struct SwipeView: View {
                     // 아직 여자친구가 아니면 이 통화는 그냥 통화가 아니라 미션이다.
                     // '통화하기'는 무슨 일이 벌어지는지만 말하고 왜 거는지는 말하지
                     // 않는다 — 이 화면에서 사람을 고르는 이유가 버튼에 적혀야 한다.
-                    Text(callEnabled ? (isGirlfriend ? "통화하기" : "여자친구 만들기") : "통화 준비 중")
+                    Text(callEnabled ? (isGirlfriend ? "통화하기" : "여자친구 만들기") : LocaleStore.text("통화 준비 중"))
                         .font(.app(15, weight: .bold))
                 }
                 .foregroundStyle(.white.opacity(callEnabled ? 1 : 0.5))
@@ -451,7 +451,7 @@ struct SwipeView: View {
         if !age.isEmpty || !job.isEmpty {
             HStack(spacing: 5) {
                 if !age.isEmpty {
-                    Text("\(age)세")
+                    Text(LocaleStore.text("{n}세").replacingOccurrences(of: "{n}", with: "\(age)"))
                         .font(.app(13, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.9))
                 }

@@ -1,5 +1,6 @@
 package com.dokilabs.android.push
 
+import com.dokilabs.android.data.LocaleStore
 import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.compose.foundation.Image
@@ -88,7 +89,7 @@ fun MorningCallIncomingDialog(
             }
             if (sameSession()) character = loaded
         } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-        catch (_: Exception) { error = "모닝콜을 확인하지 못했어요. 예약한 계정인지 확인하거나 다시 시도해 주세요." }
+        catch (_: Exception) { error = LocaleStore.text("모닝콜을 확인하지 못했어요. 예약한 계정인지 확인하거나 다시 시도해 주세요.", "Couldn't load the wake-up call. Make sure you're on the account that booked it, or try again.") }
         finally { busy = false }
     }
     suspend fun accept() {
@@ -101,7 +102,7 @@ fun MorningCallIncomingDialog(
             check(id > 0 && sameSession())
             onAccepted(character!!, id)
         } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-        catch (_: Exception) { error = "연결하지 못했어요. 다시 시도해 주세요." }
+        catch (_: Exception) { error = LocaleStore.text("연결하지 못했어요. 다시 시도해 주세요.", "Couldn't connect. Please try again.") }
         finally { busy = false }
     }
     // 잠금 화면에서 '수신'을 누르고 넘어왔다. 같은 버튼을 두 번 누르게 하지 않는다.
@@ -158,26 +159,26 @@ fun MorningCallIncomingDialog(
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("모닝콜", color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp)
+                    Text(LocaleStore.text("모닝콜", "Morning call"), color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp)
                     Text(character?.name ?: "", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold)
                     if (busy) CircularProgressIndicator(color = Color.White, modifier = Modifier.padding(top = 12.dp))
                     if (error != null) {
                         Text(error!!, color = Color(0xFFFFB4AB), textAlign = TextAlign.Center)
-                        TextButton(onClick = { retry++ }) { Text("다시 확인", color = Color.White) }
+                        TextButton(onClick = { retry++ }) { Text(LocaleStore.text("다시 확인", "Check again"), color = Color.White) }
                     }
                 }
                 val enabled = !busy && !expired && character != null
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    MorningCallRoundButton("거절", Icons.Default.CallEnd, Color(0xFFE5484D), enabled) {
+                    MorningCallRoundButton(LocaleStore.text("거절", "Decline"), Icons.Default.CallEnd, Color(0xFFE5484D), enabled) {
                         scope.launch {
                             busy = true
                             try { action("decline"); if (sameSession()) onClose() }
                             catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-                            catch (_: Exception) { error = "거절하지 못했어요. 다시 시도해 주세요." }
+                            catch (_: Exception) { error = LocaleStore.text("거절하지 못했어요. 다시 시도해 주세요.", "Couldn't decline. Please try again.") }
                             finally { busy = false }
                         }
                     }
-                    MorningCallRoundButton("받기", Icons.Default.Call, Color(0xFF30C26B), enabled) {
+                    MorningCallRoundButton(LocaleStore.text("받기", "Answer"), Icons.Default.Call, Color(0xFF30C26B), enabled) {
                         if (onAnswer != null) onAnswer() else scope.launch { accept() }
                     }
                 }

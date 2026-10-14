@@ -1,10 +1,11 @@
 import { japanese } from './locale.ja'
 import { hindi } from './locale.hi'
+import { spanish } from './locale.es'
 
-export type AppLocale = 'ko-KR' | 'en-US' | 'ja-JP' | 'hi-IN'
+export type AppLocale = 'ko-KR' | 'en-US' | 'ja-JP' | 'hi-IN' | 'es-ES'
 
 const KEY = 'dokilabs.locale'
-const supported: AppLocale[] = ['ko-KR', 'en-US', 'ja-JP', 'hi-IN']
+const supported: AppLocale[] = ['ko-KR', 'en-US', 'ja-JP', 'hi-IN', 'es-ES']
 
 /** 새 UI는 문장 자체 대신 안정적인 의미 키를 쓴다. 기존 한국어 키는 순차 이전 중이다. */
 const korean: Record<string, string> = {
@@ -91,6 +92,7 @@ export function detectLocale(): AppLocale {
   if (language.startsWith('ko')) return 'ko-KR'
   if (language.startsWith('ja')) return 'ja-JP'
   if (language.startsWith('hi')) return 'hi-IN'
+  if (language.startsWith('es')) return 'es-ES'
   return 'en-US'
 }
 
@@ -104,6 +106,7 @@ export function localeLabel(locale: AppLocale): string {
   if (locale === 'ko-KR') return '한국어'
   if (locale === 'ja-JP') return '日本語'
   if (locale === 'hi-IN') return 'हिन्दी'
+  if (locale === 'es-ES') return 'Español'
   return 'English'
 }
 
@@ -1026,5 +1029,6 @@ export function translate(locale: AppLocale, key: string): string {
   if (locale === 'ko-KR') return korean[key] ?? key
   if (locale === 'ja-JP') return japanese[key] ?? english[key] ?? key
   if (locale === 'hi-IN') return hindi[key] ?? english[key] ?? key
+  if (locale === 'es-ES') return spanish[key] ?? english[key] ?? key
   return english[key] ?? key
 }

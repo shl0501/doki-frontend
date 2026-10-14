@@ -32,8 +32,8 @@ final class PushService: NSObject {
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().setNotificationCategories([
             UNNotificationCategory(identifier: "MORNING_CALL", actions: [
-                UNNotificationAction(identifier: "MORNING_CALL_OPEN", title: "모닝콜 열기", options: [.foreground]),
-                UNNotificationAction(identifier: "MORNING_CALL_DECLINE", title: "거절", options: []),
+                UNNotificationAction(identifier: "MORNING_CALL_OPEN", title: LocaleStore.text("모닝콜 열기"), options: [.foreground]),
+                UNNotificationAction(identifier: "MORNING_CALL_DECLINE", title: LocaleStore.text("거절"), options: []),
             ], intentIdentifiers: [], options: []),
             // 부재중 모닝콜. 누르면 앱만 연다 — 회차가 끝나 받을 수 없다.
             UNNotificationCategory(identifier: "MORNING_CALL_MISSED", actions: [], intentIdentifiers: [], options: [])

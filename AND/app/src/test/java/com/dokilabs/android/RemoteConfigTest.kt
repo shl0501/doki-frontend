@@ -92,7 +92,7 @@ class RemoteConfigTest {
     }
 
     @Test
-    fun `행동 탭은 서버 순서와 언어를 따르고 없는 언어는 ko 로 떨어진다`() {
+    fun `행동 탭은 서버 순서와 언어를 따르고 없는 언어는 영어, 영어도 없으면 ko 로 떨어진다`() {
         val tabs = CallActionCategory.parseList(
             """[{"id":"touch","title":{"ko":"장난","en":"Playful"},"description":{"ko":"장난 설명"}},
                {"id":"AEGYO","title":{"ko":"애교"}},
@@ -101,7 +101,9 @@ class RemoteConfigTest {
         )
         assertEquals(listOf("touch", "aegyo"), tabs.map { it.id })
         assertEquals("Playful", tabs[0].title("en"))
-        assertEquals("장난", tabs[0].title("ja"))
+        assertEquals("Playful", tabs[0].title("ja"))
+        assertEquals("장난", tabs[0].title("ko"))
+        assertEquals("애교", tabs[1].title("es"))
         assertEquals("장난 설명", tabs[0].description("hi"))
         assertEquals("", tabs[1].description("en"))
     }

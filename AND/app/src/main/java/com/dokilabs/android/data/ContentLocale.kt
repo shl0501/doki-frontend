@@ -6,5 +6,6 @@ fun contentLocaleFor(locale: String): String? = when (locale) {
     "en-US" -> "en"
     "ja-JP" -> "ja"
     "hi-IN" -> "hi"
+    "es-ES" -> "es"
     else -> null
 }

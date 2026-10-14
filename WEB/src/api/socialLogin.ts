@@ -81,7 +81,7 @@ declare global {
 }
 
 type GoogleCredentialHandler = (idToken: string) => void
-type GoogleButtonLocale = 'ko' | 'en' | 'ja' | 'hi'
+type GoogleButtonLocale = 'ko' | 'en' | 'ja' | 'hi' | 'es'
 
 /**
  * GIS 는 전역 싱글턴이다. `initialize` 는 페이지 수명 동안 한 번만 부르고, 콜백은 이 참조를

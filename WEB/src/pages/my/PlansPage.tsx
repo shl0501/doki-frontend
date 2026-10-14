@@ -275,7 +275,7 @@ export default function PlansPage() {
                 ? t('무료 플랜으로 변경')
                 : isCurrent
                   ? t('현재 이용 중인 플랜')
-                  : locale === 'ko-KR' ? `${selected.name} 시작하기` : locale === 'ja-JP' ? `${t(selected.name)}を始める` : locale === 'hi-IN' ? `${t(selected.name)} शुरू करें` : `Start ${t(selected.name)}`}
+                  : locale === 'ko-KR' ? `${selected.name} 시작하기` : locale === 'ja-JP' ? `${t(selected.name)}を始める` : locale === 'hi-IN' ? `${t(selected.name)} शुरू करें` : locale === 'es-ES' ? `Comenzar ${t(selected.name)}` : `Start ${t(selected.name)}`}
         </button>
       </div>
 
@@ -292,7 +292,7 @@ export default function PlansPage() {
       <ConfirmDialog
         open={success}
         title={t('멤버십을 시작했어요')}
-        message={locale === 'ko-KR' ? `${subscription?.plan_name ?? selected.name} 혜택이 적용되었습니다.` : locale === 'ja-JP' ? `${t(subscription?.plan_name ?? selected.name)}の特典が適用されました。` : locale === 'hi-IN' ? `${t(subscription?.plan_name ?? selected.name)} के फायदे अब उपलब्ध हैं।` : `${t(subscription?.plan_name ?? selected.name)} benefits are now active.`}
+        message={locale === 'ko-KR' ? `${subscription?.plan_name ?? selected.name} 혜택이 적용되었습니다.` : locale === 'ja-JP' ? `${t(subscription?.plan_name ?? selected.name)}の特典が適用されました。` : locale === 'hi-IN' ? `${t(subscription?.plan_name ?? selected.name)} के फायदे अब उपलब्ध हैं।` : locale === 'es-ES' ? `Los beneficios de ${t(subscription?.plan_name ?? selected.name)} ya están activos.` : `${t(subscription?.plan_name ?? selected.name)} benefits are now active.`}
         actions={[{ label: t('확인'), cancel: true, onClick: () => setSuccess(false) }]}
       />
     </div>

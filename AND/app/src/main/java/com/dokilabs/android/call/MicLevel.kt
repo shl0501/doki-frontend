@@ -1,5 +1,6 @@
 package com.dokilabs.android.call
 
+import com.dokilabs.android.data.LocaleStore
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicLong
 
@@ -89,7 +90,7 @@ sealed interface AsrEvent {
     data class Failed(val message: String) : AsrEvent
 }
 
-const val ASR_ERROR_FALLBACK = "음성을 글로 바꾸지 못했어요."
+val ASR_ERROR_FALLBACK: String get() = LocaleStore.text("음성을 글로 바꾸지 못했어요.", "Couldn't turn your voice into text.")
 
 fun parseAsrEvent(raw: String): AsrEvent? {
     val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return null

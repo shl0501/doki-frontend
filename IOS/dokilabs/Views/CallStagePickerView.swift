@@ -642,7 +642,7 @@ struct CallStagePickerView: View {
                     StageStamp(
                         icon: "lock.fill",
                         title: "잠김",
-                        detail: "곧 새로운 이야기가 열려요",
+                        detail: LocaleStore.text("곧 새로운 이야기가 열려요"),
                         tint: .black.opacity(0.55)
                     ),
                     width: width,
@@ -787,8 +787,8 @@ struct CallStagePickerView: View {
         if stage.isCleared {
             return StageStamp(
                 icon: "checkmark",
-                title: "클리어",
-                detail: "이미 넘긴 이야기예요",
+                title: LocaleStore.text("클리어"),
+                detail: LocaleStore.text("이미 넘긴 이야기예요"),
                 tint: AppTheme.romancePink
             )
         }
@@ -797,14 +797,14 @@ struct CallStagePickerView: View {
             return StageStamp(
                 icon: "lock.fill",
                 title: "잠김",
-                detail: "아직 열리지 않은 이야기예요",
+                detail: LocaleStore.text("아직 열리지 않은 이야기예요"),
                 tint: .black.opacity(0.55)
             )
         }
         return StageStamp(
             icon: "lock.fill",
             title: "잠김",
-            detail: "'\(previous)'를 먼저 넘겨야 열려요",
+            detail: LocaleStore.text("'{n}'를 먼저 넘겨야 열려요").replacingOccurrences(of: "{n}", with: "\(previous)"),
             tint: .black.opacity(0.55)
         )
     }
@@ -813,7 +813,7 @@ struct CallStagePickerView: View {
     /// 아래 버튼이 이미 말하고 있어서 되풀이하지 않는다.
     private func caption(_ stage: CallStage) -> String? {
         guard isEffectivelyPlayable(stage) else { return nil }
-        return isGirlfriend ? "\(character.name)\(recallSuffix)" : nil
+        return isGirlfriend ? LocaleStore.text("{name}와 추억이 있는 곳이에요").replacingOccurrences(of: "{name}", with: character.name) : nil
     }
 
     private var pageDots: some View {
@@ -885,13 +885,13 @@ struct CallStagePickerView: View {
     }
 
     private func ctaTitle(_ stage: CallStage?) -> String {
-        guard let stage else { return "통화하기" }
+        guard let stage else { return LocaleStore.text("통화하기") }
         if unlockTransition != nil && unlockPhase != .revealed {
             switch unlockPhase {
             case .idle, .preparing, .clearing:
-                return "스테이지를 클리어했어요"
+                return LocaleStore.text("스테이지를 클리어했어요")
             case .sliding, .unlocking:
-                return "새 스테이지를 여는 중이에요"
+                return LocaleStore.text("새 스테이지를 여는 중이에요")
             case .revealed:
                 break
             }
@@ -899,10 +899,10 @@ struct CallStagePickerView: View {
         // 깬 단계는 다시 고를 수 없다. 왜 못 누르는지를 버튼이 직접 말한다.
         if stage.isCleared { return "클리어한 이야기예요" }
         guard isEffectivelyUnlocked(stage) else {
-            guard let previous = stage.previousName else { return "아직 잠긴 단계예요" }
-            return "'\(previous)'를 넘겨야 열려요"
+            guard let previous = stage.previousName else { return LocaleStore.text("아직 잠긴 단계예요") }
+            return LocaleStore.text("'{n}'를 넘겨야 열려요").replacingOccurrences(of: "{n}", with: "\(previous)")
         }
-        return isGirlfriend ? "여기서 만나기" : "스테이지 도전하기"
+        return isGirlfriend ? "여기서 만나기" : LocaleStore.text("스테이지 도전하기")
     }
 
     private func ctaIcon(_ stage: CallStage?) -> String {
@@ -916,7 +916,6 @@ struct CallStagePickerView: View {
     }
 
     /// 여자친구 카드 밑줄 — 함께 갔던 곳이라는 뉘앙스.
-    private var recallSuffix: String { "와 추억이 있는 곳이에요" }
 
     /// 성공 연출이 새 카드를 열어 보인 순간에는 서버 카탈로그 갱신이 한 박자 늦어도
     /// 다시 잠긴 카드로 튀지 않게 한다. 실제 상태가 도착하면 같은 결과로 자연스럽게 이어진다.

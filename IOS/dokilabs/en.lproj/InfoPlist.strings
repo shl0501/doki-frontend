@@ -1,2 +1,5 @@
-/* Info.plist 권한 문구(영어). 다른 권한 문구는 아직 Info.plist 의 한국어 원문만 있다. */
+/* Info.plist 권한 문구. 원문(한국어)은 Info.plist 에 있다. */
 "NSAlarmKitUsageDescription" = "Lets your scheduled morning call ring like an alarm, even on the lock screen, until you answer.";
+"NSCameraUsageDescription" = "During video calls, your expressions and gestures are read only on this phone so the character can react. The camera image is never saved or sent.";
+"NSMicrophoneUsageDescription" = "Used when you speak your messages during calls. Recordings are not saved.";
+"NSSpeechRecognitionUsageDescription" = "Used to turn what you say during calls into text. Audio is encrypted and sent to a transcription service, and the original recording is not kept after transcription.";

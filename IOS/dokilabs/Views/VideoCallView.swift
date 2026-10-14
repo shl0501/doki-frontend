@@ -615,7 +615,7 @@ struct VideoCallView: View {
                 }
             )
         }
-        .alert("통화를 끝낼까요?", isPresented: $showLeaveConfirm) {
+        .alert(LocaleStore.text("통화를 끝낼까요?"), isPresented: $showLeaveConfirm) {
             Button("취소", role: .cancel) {}
             Button("나가기", role: .destructive) { leaveWithoutSettling() }
         } message: {
@@ -623,7 +623,7 @@ struct VideoCallView: View {
         }
         // alert 로 띄운다. confirmationDialog 는 iOS 26 에서 누른 자리에 붙는
         // 팝오버로 그려져 말꼬리가 엉뚱한 곳에 생기고 화면을 덮는다.
-        .alert("\(character.name)에게 고백할까요?", isPresented: $showConfessConfirm) {
+        .alert(LocaleStore.text("{name}에게 고백할까요?").replacingOccurrences(of: "{name}", with: "\(character.name)"), isPresented: $showConfessConfirm) {
             if !turnsExhausted {
                 Button("아직이요", role: .cancel) {}
             }
@@ -631,25 +631,25 @@ struct VideoCallView: View {
         } message: {
             Text("이번 통화에서 한 번만 시도할 수 있어요.")
         }
-        .alert("로그인하고 고백할까요?", isPresented: $showGuestConfessPrompt) {
+        .alert(LocaleStore.text("로그인하고 고백할까요?"), isPresented: $showGuestConfessPrompt) {
             Button("나중에", role: .cancel) {}
             // 게스트 세션을 접으면 앱이 로그인 화면으로 돌아간다.
             Button("로그인하러 가기") { authManager.signOut() }
         } message: {
             Text("고백은 결과가 남는 일이라 계정이 필요해요.\n로그인하면 지금 이 자리에서 이어서 할 수 있어요.")
         }
-        .alert("특별행동 영구 해금", isPresented: Binding(
+        .alert(LocaleStore.text("특별행동 영구 해금"), isPresented: Binding(
             get: { pendingActionPurchase != nil },
             set: { if !$0 { pendingActionPurchase = nil } }
         )) {
             Button("취소", role: .cancel) { pendingActionPurchase = nil }
-            Button(purchasingAction ? "처리 중…" : "해금하기") {
+            Button(purchasingAction ? "처리 중…" : LocaleStore.text("해금하기")) {
                 purchasePendingAction()
             }
         } message: {
-            Text("\(pendingActionPurchase?.creditPrice ?? 0) 크레딧을 사용해요. 한 번 해금하면 다시 차감되지 않아요.")
+            Text(LocaleStore.text("{n} 크레딧을 사용해요. 한 번 해금하면 다시 차감되지 않아요.").replacingOccurrences(of: "{n}", with: "\(pendingActionPurchase?.creditPrice ?? 0)"))
         }
-        .alert("특별행동 안내", isPresented: Binding(
+        .alert(LocaleStore.text("특별행동 안내"), isPresented: Binding(
             get: { actionAccessMessage != nil },
             set: { if !$0 { actionAccessMessage = nil } }
         )) {
@@ -665,7 +665,7 @@ struct VideoCallView: View {
         } message: {
             Text("설정에서 마이크 접근을 허용하면 음성으로 대화할 수 있어요.")
         }
-        .alert("오류", isPresented: Binding(
+        .alert(LocaleStore.text("오류"), isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
         )) {
@@ -939,7 +939,7 @@ struct VideoCallView: View {
                     Text("\(affinity.score)")
                         .font(.app(11, weight: .black))
                         .foregroundStyle(.white)
-                    Text("/ \(affinity.target)점")
+                    Text(LocaleStore.text("/ {n}점").replacingOccurrences(of: "{n}", with: "\(affinity.target)"))
                         .font(.app(9, weight: .medium))
                         .foregroundStyle(.white.opacity(0.58))
                 } else {
@@ -1041,8 +1041,8 @@ struct VideoCallView: View {
                     .font(.system(size: 11, weight: .bold))
 
                 Text(gate.muted
-                     ? "마이크 꺼짐"
-                     : (isDictating ? "음성 인식 중" : "마이크 켜짐 · 자동 감지"))
+                     ? LocaleStore.text("마이크 꺼짐")
+                     : (isDictating ? "음성 인식 중" : LocaleStore.text("마이크 켜짐 · 자동 감지")))
                     .font(.app(12, weight: .semibold))
                     .lineLimit(1)
             }
@@ -1415,7 +1415,7 @@ struct VideoCallView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(isTurnHistoryExpanded ? "이번 턴 대화 접기" : "이번 턴 대화 펼치기")
+                    .accessibilityLabel(isTurnHistoryExpanded ? "이번 턴 대화 접기" : LocaleStore.text("이번 턴 대화 펼치기"))
                     .accessibilityIdentifier("call-turn-history-toggle")
                 }
 
@@ -1553,7 +1553,7 @@ struct VideoCallView: View {
                     .font(.app(16, weight: .bold))
                     .foregroundStyle(.white)
                 Spacer()
-                Text("\(usedTurns)/\(Self.maxTurns)턴")
+                Text(LocaleStore.text("{n}/{n2}턴").replacingOccurrences(of: "{n}", with: "\(usedTurns)").replacingOccurrences(of: "{n2}", with: "\(Self.maxTurns)"))
                     .font(.app(13, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.5))
             }
@@ -1614,11 +1614,11 @@ struct VideoCallView: View {
         let body: String
         switch block {
         case .calls(let n):
-            title = "체험 통화를 모두 썼어요"
-            body = "게스트는 \(n)번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요."
+            title = LocaleStore.text("체험 통화를 모두 썼어요")
+            body = LocaleStore.text("게스트는 {n}번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요.").replacingOccurrences(of: "{n}", with: "\(n)")
         case .turns:
-            title = "여기까지가 체험이에요"
-            body = "로그인하면 이어서 대화하고 고백할 수 있어요."
+            title = LocaleStore.text("여기까지가 체험이에요")
+            body = LocaleStore.text("로그인하면 이어서 대화하고 고백할 수 있어요.")
         }
         return guestWallBody(title: title, body: body)
     }
@@ -1688,7 +1688,7 @@ struct VideoCallView: View {
                 Text("대화가 끝났어요")
                     .font(.app(24, weight: .bold))
                     .foregroundStyle(.white)
-                Text("\(character.name) 님과의 \(Self.maxTurns)턴을 모두 썼어요.\n마음이 어떻게 움직였는지 확인하러 가요.")
+                Text(LocaleStore.text("{name} 님과의 {n}턴을 모두 썼어요.\n마음이 어떻게 움직였는지 확인하러 가요.").replacingOccurrences(of: "{name}", with: "\(character.name)").replacingOccurrences(of: "{n}", with: "\(Self.maxTurns)"))
                     .font(.app(15))
                     .foregroundStyle(.white.opacity(0.65))
                     .multilineTextAlignment(.center)
@@ -1889,7 +1889,7 @@ struct VideoCallView: View {
         case "purchase_required":
             pendingActionPurchase = action
         default:
-            actionAccessMessage = "이 특별행동을 지금 열 수 없습니다. 잠시 후 다시 시도해 주세요."
+            actionAccessMessage = LocaleStore.text("이 특별행동을 지금 열 수 없습니다. 잠시 후 다시 시도해 주세요.")
         }
     }
 
@@ -1923,7 +1923,7 @@ struct VideoCallView: View {
                 }
             } catch {
                 pendingActionPurchase = nil
-                actionAccessMessage = "특별행동을 해금하지 못했습니다. 잠시 후 다시 시도해 주세요."
+                actionAccessMessage = LocaleStore.text("특별행동을 해금하지 못했습니다. 잠시 후 다시 시도해 주세요.")
             }
         }
     }
@@ -2086,7 +2086,7 @@ struct VideoCallView: View {
         guard callID == nil else { return }
         guard let cid = Int(character.id) else {
             callRecovery = .start
-            errorMessage = "통화를 시작하지 못했어요."
+            errorMessage = LocaleStore.text("통화를 시작하지 못했어요.")
             return
         }
         callRecovery = nil
@@ -2172,11 +2172,11 @@ struct VideoCallView: View {
                 Image(systemName: isDictating ? "waveform" : "text.quote")
                     .font(.system(size: 11, weight: .bold))
                     .symbolEffect(.variableColor.iterative, isActive: isDictating)
-                Text(isDictating ? "듣는 중" : "이렇게 들었어요")
+                Text(isDictating ? "듣는 중" : LocaleStore.text("이렇게 들었어요"))
                     .font(.app(12, weight: .bold))
                 Spacer(minLength: 0)
                 if let dictationCountdown {
-                    Text("\(dictationCountdown)초 뒤 자동 전송")
+                    Text(LocaleStore.text("{n}초 뒤 자동 전송").replacingOccurrences(of: "{n}", with: "\(dictationCountdown)"))
                         .font(.app(11, weight: .semibold))
                         .foregroundStyle(AppTheme.romancePink)
                 }
@@ -2197,7 +2197,7 @@ struct VideoCallView: View {
             }
             .foregroundStyle(isDictating ? AppTheme.romancePink : .white.opacity(0.6))
 
-            Text(dictated.isEmpty ? (isDictating ? "말씀하세요" : "못 알아들었어요") : dictated)
+            Text(dictated.isEmpty ? (isDictating ? "말씀하세요" : LocaleStore.text("못 알아들었어요")) : dictated)
                 .font(.app(15))
                 .foregroundStyle(dictated.isEmpty ? .white.opacity(0.4) : .white)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -2346,7 +2346,7 @@ struct VideoCallView: View {
         guard let id = callID else {
             finishing = false
             callRecovery = .start
-            errorMessage = "통화 기록이 없어 결과를 저장할 수 없어요. 다시 시도해 주세요."
+            errorMessage = LocaleStore.text("통화 기록이 없어 결과를 저장할 수 없어요. 다시 시도해 주세요.")
             return
         }
 
@@ -2384,7 +2384,7 @@ struct VideoCallView: View {
                 // 같은 id 를 보존한다. 응답만 유실됐어도 종료 API 가 멱등이라 안전하다.
                 finishing = false
                 callRecovery = .finish
-                errorMessage = "결과 저장에 실패했어요. 다시 시도하면 같은 통화를 안전하게 정산해요."
+                errorMessage = LocaleStore.text("결과 저장에 실패했어요. 다시 시도하면 같은 통화를 안전하게 정산해요.")
                 AppTrace.record(error, context: "통화 종료 callID=\(id) cleared=\(guess)")
             }
         }
@@ -2505,7 +2505,7 @@ struct VideoCallView: View {
                 }
                 .buttonStyle(SpringPressButtonStyle(pressedScale: 0.92))
                 .disabled(turnsExhausted)
-                .accessibilityLabel(gate.muted ? "마이크 켜기" : "마이크 끄기")
+                .accessibilityLabel(gate.muted ? "마이크 켜기" : LocaleStore.text("마이크 끄기"))
 
                 // 고유 행동 바텀시트 열기 — 통화 화면 공통 컴포넌트라 등록된 행동 유무와 무관하게 항상 있다.
                 // (행동이 없는 캐릭터는 시트 안에서 빈 상태로 안내한다)
@@ -2552,7 +2552,7 @@ struct VideoCallView: View {
             // axis: .vertical — 길게 치면 캡슐이 개행되며 위로 자란다(최대 5줄).
             TextField(
                 turnsExhausted
-                    ? LocalizedStringKey("\(Self.maxTurns)턴을 모두 썼어요 · 고백만 남았어요")
+                    ? LocalizedStringKey(LocaleStore.text("{n}턴을 모두 썼어요 · 고백만 남았어요").replacingOccurrences(of: "{n}", with: "\(Self.maxTurns)"))
                     : LocalizedStringKey("메시지 입력..."),
                 text: $input,
                 axis: .vertical
@@ -2628,7 +2628,7 @@ struct VideoCallView: View {
             if repliesExpanded, !replySuggestions.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("이렇게 답해볼까요?").font(.app(15, weight: .bold))
+                        Text(LocaleStore.text("이렇게 답해볼까요?")).font(.app(15, weight: .bold))
                         Spacer()
                         Button { repliesExpanded = false } label: {
                             Image(systemName: "xmark").frame(width: 36, height: 36)
@@ -2655,7 +2655,7 @@ struct VideoCallView: View {
                         }
                         .accessibilityLabel(suggestion.text)
                     }
-                    Text("선택하면 입력창에 담겨요 · 수정 후 전송")
+                    Text(LocaleStore.text("선택하면 입력창에 담겨요 · 수정 후 전송"))
                         .font(.app(11)).foregroundStyle(.white.opacity(0.55))
                 }
                 .buttonStyle(.plain).foregroundStyle(.white)
@@ -3812,7 +3812,7 @@ private struct WrapUpConfirmOverlay: View {
                     .foregroundStyle(AppTheme.primaryText)
                     .padding(.top, 16)
 
-                Text("\(CallMission.turnLimit)번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요.")
+                Text(LocaleStore.text("{n}번의 대화를 모두 사용했어요.\n이제 마음을 전해 보세요.").replacingOccurrences(of: "{n}", with: "\(CallMission.turnLimit)"))
                     .font(.app(14, weight: .medium))
                     .foregroundStyle(AppTheme.secondaryText)
                     .multilineTextAlignment(.center)
@@ -4007,7 +4007,7 @@ private struct CallResultView: View {
                     .shadow(color: outcome == .success ? Self.romance.opacity(0.6) : .clear,
                             radius: 18)
 
-                Text(outcome == .success ? "미션 성공!" : "이번엔 아쉽게 됐어요")
+                Text(outcome == .success ? "미션 성공!" : LocaleStore.text("이번엔 아쉽게 됐어요"))
                     .font(.app(outcome == .success ? 36 : 26, weight: .black))
                     .foregroundStyle(.white)
 
@@ -4015,7 +4015,7 @@ private struct CallResultView: View {
                 // 프로필을 읽고 오라는 구체적인 다음 행동을 준다.
                 Text(outcome == .success
                      ? CallMission.reward(afterStage: stage).unlocked
-                     : "프로필에서 \(characterName.withParticle("이", "가")) 좋아하는 걸 알아보고,\n그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요")
+                     : LocaleStore.text("프로필에서 {name} 좋아하는 걸 알아보고,\n그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요").replacingOccurrences(of: "{name}", with: (LocaleStore.preferred.hasPrefix("ko") ? characterName.withParticle("이", "가") : characterName)))
                     .font(.app(15, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.9))
                     .multilineTextAlignment(.center)

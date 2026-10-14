@@ -38,7 +38,7 @@ struct MorningCallIncomingView: View {
                         .padding(.top, 10)
                         .opacity(pulse ? 1 : 0.85)
                     if notification.expiresAt <= now {
-                        Text("모닝콜 수신 시간이 지났어요.")
+                        Text(LocaleStore.text("모닝콜 수신 시간이 지났어요."))
                             .font(.app(16))
                             .foregroundStyle(.white.opacity(0.8))
                             .padding(.top, 8)
@@ -50,7 +50,7 @@ struct MorningCallIncomingView: View {
                             .multilineTextAlignment(.center)
                             .padding(.top, 18)
                         if character == nil && notification.expiresAt > now {
-                            Button("다시 확인") { retry += 1 }
+                            Button(LocaleStore.text("다시 확인")) { retry += 1 }
                                 .foregroundStyle(.white)
                         }
                     }
@@ -62,7 +62,7 @@ struct MorningCallIncomingView: View {
                             .padding(.bottom, 68)
                     } else {
                         HStack(spacing: 72) {
-                            callButton("거절", symbol: "phone.down.fill", color: .red) {
+                            callButton(LocaleStore.text("거절"), symbol: "phone.down.fill", color: .red) {
                                 Task {
                                     busy = true
                                     do { try await MorningCallAPI.decline(notification.id); onClose(true) }
@@ -108,7 +108,7 @@ struct MorningCallIncomingView: View {
                 let occurrence = try await MorningCallAPI.occurrence(notification.id)
                 guard occurrence.character_id == notification.characterID,
                       occurrence.expires_at > Date(), ["pending", "accepted"].contains(occurrence.status) else {
-                    errorMessage = "이미 종료되었거나 받을 수 없는 모닝콜이에요."
+                    errorMessage = LocaleStore.text("이미 종료되었거나 받을 수 없는 모닝콜이에요.")
                     return
                 }
                 try await MorningCallAPI.acknowledge(notification.id)
@@ -161,7 +161,7 @@ struct MorningCallIncomingView: View {
         do {
             let accepted = try await MorningCallAPI.accept(notification.id)
             guard accepted.status == "active" else {
-                errorMessage = "이미 종료된 통화예요."
+                errorMessage = LocaleStore.text("이미 종료된 통화예요.")
                 return
             }
             callID = accepted.call_id

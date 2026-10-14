@@ -32,7 +32,7 @@ struct ForceUpdateView: View {
                     UIApplication.shared.open(url)
                 }
             } label: {
-                Text("App Store에서 업데이트")
+                Text(LocaleStore.text("App Store에서 업데이트"))
                     .font(.app(16, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)

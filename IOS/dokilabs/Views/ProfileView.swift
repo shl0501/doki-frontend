@@ -25,7 +25,7 @@ struct ProfileView: View {
 
     private var profileSubtitle: String? {
         guard let d = profileDetail else { return nil }
-        let parts = [d.age.map { "\($0)세" }, d.job].compactMap { $0 }.filter { !$0.isEmpty }
+        let parts = [d.age.map { LocaleStore.text("{n}세").replacingOccurrences(of: "{n}", with: "\($0)") }, d.job].compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
     // 프로필 하단 게시글(갤러리). 목데이터 대신 서버에서 받는다.
@@ -455,8 +455,8 @@ struct ProfileView: View {
     /// 말하지 않는다. 바로 위 사다리가 '알아가는 중 → 썸타는 중 → 여자친구'라고
     /// 적어 두었으니, 버튼은 그 끝을 가리키면 된다. 탐색 카드와 같은 말이다.
     private var callButtonTitle: String {
-        if isGirlfriend { return "여자친구와 통화하기" }
-        guard callEnabled else { return "통화 준비 중" }
+        if isGirlfriend { return LocaleStore.text("여자친구와 통화하기") }
+        guard callEnabled else { return LocaleStore.text("통화 준비 중") }
         return "여자친구 만들기"
     }
 
@@ -620,7 +620,7 @@ struct ProfileView: View {
     private var feedTabBar: some View {
         HStack(spacing: 0) {
             feedTabButton(
-                .all, title: "게시물", icon: "square.grid.2x2.fill", count: feedTiles.count
+                .all, title: LocaleStore.text("게시물"), icon: "square.grid.2x2.fill", count: feedTiles.count
             )
             feedTabButton(
                 .girlfriendOnly,
@@ -679,7 +679,7 @@ struct ProfileView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 32)
         } else if feedTiles.isEmpty {
-            emptyState(icon: "photo.on.rectangle.angled", text: "아직 올라온 게시물이 없어요")
+            emptyState(icon: "photo.on.rectangle.angled", text: LocaleStore.text("아직 올라온 게시물이 없어요"))
         } else {
             feedGrid(feedTiles)
         }
@@ -698,7 +698,7 @@ struct ProfileView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 32)
         } else if girlfriendOnlyTiles.isEmpty {
-            emptyState(icon: "heart.slash", text: "아직 \(Self.girlfriendOnlyTitle) 보여준 게 없어요")
+            emptyState(icon: "heart.slash", text: LocaleStore.text("아직 너에게만 보여준 게 없어요"))
         } else {
             feedGrid(girlfriendOnlyTiles)
         }
@@ -710,7 +710,7 @@ struct ProfileView: View {
                 .font(.system(size: 26))
                 .foregroundStyle(.white.opacity(0.35))
 
-            Text("여자친구가 되면 \(Self.girlfriendOnlyTitle) 보여줄게")
+            Text(LocaleStore.text("여자친구가 되면 너에게만 보여줄게"))
                 .font(.app(13, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.75))
 
@@ -720,7 +720,7 @@ struct ProfileView: View {
                     .foregroundStyle(.white.opacity(0.68))
             } else {
                 // 몇 개가 기다리는지 알려 준다. 빈 자물쇠보다 훨씬 당긴다.
-                Text("\(girlfriendOnlyTiles.count)개가 기다리고 있어요")
+                Text(LocaleStore.text("{n}개가 기다리고 있어요").replacingOccurrences(of: "{n}", with: "\(girlfriendOnlyTiles.count)"))
                     .font(.app(12))
                     .foregroundStyle(.white.opacity(0.68))
             }
@@ -776,7 +776,7 @@ struct ProfileView: View {
     }
 
     /// 여자친구 전용 탭 이름. 탭 라벨·잠금 문구·빈 상태가 모두 이 값을 쓴다.
-    private static let girlfriendOnlyTitle = "너에게만"
+    private static var girlfriendOnlyTitle: String { LocaleStore.text("너에게만") }
 
     private var backButton: some View {
         HStack {
@@ -1072,7 +1072,7 @@ private struct ProfileFlipCard: View {
                         HStack(spacing: 8) {
                             Image(systemName: "lock.fill")
                                 .font(.system(size: 11, weight: .bold))
-                            Text("스테이지 \(item.revealStage) 완료 시 공개")
+                            Text(LocaleStore.text("스테이지 {n} 완료 시 공개").replacingOccurrences(of: "{n}", with: "\(item.revealStage)"))
                                 .font(.app(13, weight: .medium))
                         }
                         .foregroundStyle(.white.opacity(0.4))
