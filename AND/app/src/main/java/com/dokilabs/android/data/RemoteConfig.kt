@@ -205,6 +205,25 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
     val androidAdultContent: Boolean get() = bool("android.store.adult_content", DEFAULT_ANDROID_ADULT_CONTENT)
 
     /**
+     * 통화 화면에 '카메라 켜기'(손짓·표정 관찰)를 띄울지. 분류기가 아직 시험 모델이라 기본은 꺼짐 —
+     * 서버에서 켜면 새 빌드 없이 열린다. 디버그 빌드는 이 값과 상관없이 띄운다.
+     */
+    val androidCallCameraObservation: Boolean get() = bool("android.call.camera_observation", false)
+
+    /** 통화 중 사용자 행동을 보고 캐릭터가 먼저 한마디 건넬지(`call.reaction.enabled`). 못 받으면 꺼짐. */
+    val callReactionEnabled: Boolean get() = bool("call.reaction.enabled", false)
+
+    /** 캐릭터가 먼저 반응하는 행동(관찰 키). 서버가 다시 확인한다. */
+    val callReactionKeys: Set<String>
+        get() = string("call.reaction.keys")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+
+    /** 먼저 건넨 한마디 사이 최소 간격(초). 서버가 정본이고 앱은 미리 거른다. */
+    val callReactionMinIntervalSeconds: Int get() = positiveInt("call.reaction.min_interval_seconds", 30)
+
+    /** 요청 전에 기다리는 조용한 시간(초). */
+    val callReactionQuietSeconds: Int get() = int("call.reaction.quiet_seconds")?.coerceAtLeast(0) ?: 2
+
+    /**
      * 스토어 인앱결제(Play Billing)로 크레딧을 팔지(`payment.iap_enabled`). 빌드 상수
      * [com.dokilabs.android.ui.DokiConfig.PAYMENTS_ENABLED] 와 AND 로 묶인다([StorePolicy.canTopUp]) —
      * 재심사 없이 서버에서 끄고 켠다. 기본은 꺼짐.

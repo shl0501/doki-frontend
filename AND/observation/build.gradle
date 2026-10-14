@@ -1,0 +1,40 @@
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+
+// 통화 화면의 카메라 관찰(손짓·표정). 프레임은 폰 메모리에서 읽고 버린다 — 저장·전송하지 않는다.
+// 모델 출처·체크섬은 MODELS.md.
+android {
+    namespace 'com.dokilabs.android.observation'
+    compileSdk 36
+
+    defaultConfig {
+        minSdk 26
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+}
+
+dependencies {
+    implementation 'com.google.mediapipe:tasks-vision:0.10.32'
+    // SigLIP2 이미지 인코더(상황·혀·고양이/강아지). iOS 는 Core ML, Android 는 같은 가중치의 ONNX.
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0'
+    def camerax = '1.4.2'
+    implementation "androidx.camera:camera-core:$camerax"
+    implementation "androidx.camera:camera-camera2:$camerax"
+    implementation "androidx.camera:camera-lifecycle:$camerax"
+    // 내 카메라 화면(PreviewView). 앱이 그린다.
+    api "androidx.camera:camera-view:$camerax"
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1'
+
+    testImplementation 'junit:junit:4.13.2'
+    // android.jar 의 org.json 은 JVM 단위 테스트에서 스텁이라 던진다.
+    testImplementation 'org.json:json:20240303'
+}

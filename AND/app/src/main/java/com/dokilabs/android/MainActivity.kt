@@ -7969,6 +7969,8 @@ private fun VideoCallScreen(
     var gateRunning by remember { mutableStateOf(false) }
     /** 지금 받아쓰기 구간이 열려 있는가. */
     var isDictating by remember { mutableStateOf(false) }
+    /** 통화 카메라 관찰(손짓·표정, 폰 안에서만). 상태·대화상자는 CallCamera.kt 에 둔다 — 이 함수가 DEX 메서드 한도에 닿아 있다. */
+    val callCamera = rememberCallCamera(speaking = isDictating)
     /**
      * 받아쓴 글. **입력창과 따로 둔다** — 잘못 인식됐을 때 손으로 치던 글과 섞이지 않게.
      * iOS 처럼 화면에는 띄우지 않는다(중간 결과가 통화 화면을 가리지 않게).
@@ -8041,6 +8043,22 @@ private fun VideoCallScreen(
     val remainingTurns = (maxTurns - usedTurns).coerceAtLeast(0)
     val turnsExhausted = !girlfriendCall && usedTurns >= maxTurns
     val canSend = canSendCallTurn(draft, callId, turnsExhausted, didConfess) && failedCallTurnId == null
+    /** 캐릭터가 먼저 건넨 한마디의 토큰. 다음 발화에 asides 로 실어 답이 그 말을 알게 한다. */
+    val pendingAsides = remember { mutableListOf<String>() }
+    CallReactionLoop(
+        controller = callCamera,
+        callId = callId,
+        quiet = { !isSending && !isDictating && !voice.speech.isSpeaking && !finishing && outcome == null && !turnsExhausted },
+        userBusy = { isSending || isDictating },
+        ttsClientId = { voice.clientId.takeIf { voice.isConnected } },
+        request = repository::callReaction,
+    ) { reaction ->
+        pendingAsides += reaction.token
+        if (voice.isConnected) voice.speech.expectSoon()
+        subtitles.beginTurn()
+        transcript.value = transcript.value + "${character.name}: ${reaction.dialogue}"
+        callScope.launch { subtitles.commit(reaction.dialogue) }
+    }
     // iOS canConfess: 판이 아직 없거나, 판정이 도는 중이거나, 이미 고백했으면 못 누른다. 여자친구는 고백할 게 없다.
     val canConfess = !girlfriendCall && callId != null && !didConfess && !isSending && failedCallTurnId == null
 
@@ -8319,6 +8337,8 @@ private fun VideoCallScreen(
                 characterId = character.id,
                 message = text,
                 ttsClientId = ttsId,
+                observation = callCamera.observationForTurn(),
+                asides = pendingAsides.toList().also { pendingAsides.clear() },
                 awaitAffinity = !isGirlfriend(character),
                 onAffinity = { update ->
                     affinity = update
@@ -8751,6 +8771,12 @@ private fun VideoCallScreen(
     }
     CallDialogs()
 
+    // 결과·마무리·게스트 벽이 뜨면 카메라를 놓는다(iOS 와 같다).
+    LaunchedEffect(outcome != null, finishing, guestBlock != null) {
+        if (outcome != null || finishing || guestBlock != null) callCamera.stop()
+    }
+    CallCameraDialogs(callCamera)
+
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // 대기 영상 첫 프레임 전 포스터. 단계(갈아입었으면 그 단계) 그림이다 — 프로필 사진을 깔면
         // 영상이 뜨기 전 잠깐 다른 옷·배경의 얼굴이 번쩍인다. 그림을 모르면 검게 둔다.
@@ -9053,6 +9079,12 @@ private fun VideoCallScreen(
             }
         }
 
+        // 내 카메라 화면. 거울처럼 보인다(PreviewView 가 전면 카메라를 뒤집는다).
+        CallCameraSelfView(
+            callCamera,
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 52.dp, end = 12.dp),
+        )
+
         /* ------------------------------ 하단 ------------------------------ */
         Column(
             Modifier
@@ -9153,8 +9185,12 @@ private fun VideoCallScreen(
             }
             // 판이 선 뒤에만 띄운다(iOS 는 callID 가 있을 때만 그린다).
             if (callId != null) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     MicStatusPill(muted = micMuted, dictating = isDictating)
+                    CallCameraToggle(callCamera)
                 }
             }
             if (micDiagnostics) MicDiagnosticsLine(voice, voiceGate)
@@ -9339,7 +9375,7 @@ private fun permissionNoticeAllowed(screen: AppScreen): Boolean = when (screen) 
     else -> true
 }
 
-private fun openAppSettings(context: android.content.Context) {
+internal fun openAppSettings(context: android.content.Context) {
     runCatching {
         context.startActivity(
             Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))

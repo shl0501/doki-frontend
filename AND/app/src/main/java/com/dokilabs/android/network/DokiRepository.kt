@@ -1044,6 +1044,30 @@ class DokiRepository(
      * 판정은 서버가 한다 — 앱이 보내는 `mission_cleared` 는 "고백했다"는 사실일 뿐이고,
      * 돌아오는 값이 정본이다. 나눈 이야기가 모자라면 고백해도 실패로 돌아온다.
      */
+    /** 캐릭터가 먼저 건넨 한마디. [token] 은 다음 발화의 asides 로 그대로 싣는다. */
+    data class CallReaction(val dialogue: String, val token: String, val remaining: Int?)
+
+    /**
+     * 사용자 행동을 보고 캐릭터가 먼저 한마디 건넨다(`POST /calls/{id}/reaction`). 턴을 쓰지 않는다.
+     * 거절(간격·횟수·진행 중 턴·꺼짐)이나 실패는 조용히 null — 사용자에게 보이지 않는다.
+     */
+    suspend fun callReaction(callId: Int, observation: String, ttsClientId: String?): CallReaction? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                ensureGuestSession()
+                val payload = JSONObject().put("observation", JSONObject(observation))
+                if (!ttsClientId.isNullOrBlank()) payload.put("tts_client_id", ttsClientId)
+                val row = JSONObject(client.post("/api/v1/calls/$callId/reaction", payload.toString(), timeoutSeconds = 25))
+                val dialogue = row.optString("dialogue").trim()
+                val token = row.optString("aside_token").trim()
+                if (dialogue.isEmpty() || token.isEmpty()) null
+                else CallReaction(dialogue, token, if (row.isNull("remaining")) null else row.optInt("remaining"))
+            }.getOrElse { error ->
+                if (com.dokilabs.android.BuildConfig.DEBUG) Log.d(TAG, "call reaction skipped: ${error.message}")
+                null
+            }
+        }
+
     suspend fun endCall(callId: Int, missionCleared: Boolean): CallOutcome? =
         withContext(Dispatchers.IO) {
             ensureGuestSession()
@@ -1431,6 +1455,10 @@ class DokiRepository(
         characterId: String,
         message: String,
         ttsClientId: String? = null,
+        /** 이번 턴의 카메라 관찰(관찰 계약 v1 JSON). 카메라가 꺼져 있으면 null — 싣지 않는다. */
+        observation: String? = null,
+        /** 이 발화 전에 캐릭터가 먼저 건넨 한마디의 서명 토큰(`/calls/{id}/reaction`). 다음 답이 그 말을 안다. */
+        asides: List<String> = emptyList(),
         awaitAffinity: Boolean = false,
         onAffinity: (AffinityUpdate) -> Unit = {},
         /**
@@ -1480,6 +1508,11 @@ class DokiRepository(
                 .put("message", message)
                 .put("client_message_id", UUID.randomUUID().toString())
             if (!ttsClientId.isNullOrBlank()) payload.put("tts_client_id", ttsClientId)
+            // 관찰은 덤이다. 모양이 이상해도 턴은 그대로 보낸다(서버도 같은 규칙으로 버린다).
+            observation?.let { raw -> runCatching { JSONObject(raw) }.getOrNull()?.let { payload.put("observation", it) } }
+            if (asides.isNotEmpty()) payload.put("asides", JSONArray(asides.take(3)))
+            // 디버그 빌드에서만 실은 관찰을 남긴다(열쇠와 시간뿐이다). QA 가 카메라 관찰이 실리는지 본다.
+            if (com.dokilabs.android.BuildConfig.DEBUG) Log.d(TAG, "turn observation=${payload.opt("observation")}")
             client.stream(
                 "/api/v1/conversations/$characterId/messages:stream", payload.toString(),
                 onOpen = { streamOpened = true; turnId = it },

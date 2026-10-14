@@ -18,3 +18,5 @@ dependencyResolutionManagement {
 
 rootProject.name = 'dokilabs-and'
 include ':app'
+// 통화 카메라 관찰(손짓·표정, 폰 안에서만). MODELS.md 에 모델 출처.
+include ':observation'
