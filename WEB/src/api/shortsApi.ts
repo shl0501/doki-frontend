@@ -20,7 +20,7 @@ export const shortsApi = {
       },
       auth: 'optional',
       signal,
-    }),
+    }).then((page) => ({ ...page, shorts: page.shorts.filter((item) => item.audience_rating !== 'ADULT') })),
 
   /** POST/DELETE /api/v1/shorts/{id}/like */
   setLiked: (shortsId: number, liked: boolean) =>

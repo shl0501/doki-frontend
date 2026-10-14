@@ -3,6 +3,11 @@ import type { AuthSession } from './types'
 
 /** iOS `AuthAPI.swift` 대응. 네 provider 가 모두 같은 응답 모양이다. */
 export const authApi = {
+  /** 카드사 심사용 아이디 계정. 서버에 계정이 없으면 404로 닫힌다. */
+  signInWithId: (loginId: string, password: string) =>
+    apiFetch<AuthSession>('/api/v1/auth/review', {
+      method: 'POST', body: { login_id: loginId, password }, auth: 'none',
+    }),
   /** POST /api/v1/auth/guest */
   signInAsGuest: () =>
     apiFetch<AuthSession>('/api/v1/auth/guest', { method: 'POST', body: {}, auth: 'none' }),

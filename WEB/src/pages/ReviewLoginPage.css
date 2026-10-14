@@ -1,0 +1,44 @@
+/* 아이디 로그인 — 일반 로그인 화면의 열과 버튼을 그대로 쓴다. */
+.login .review-login__form {
+  gap: 12px;
+}
+
+.review-login__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.review-login__field input {
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 15px;
+}
+
+.review-login__field input:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.6);
+  outline-offset: 1px;
+}
+
+.review-login__error {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #ff8a8a;
+}
+
+.login__social.review-login__submit {
+  margin-top: 4px;
+  background: #fff;
+  color: rgba(0, 0, 0, 0.85);
+}
+
+/* 일반 로그인 화면 안에서 펼치는 아이디 로그인 — 소셜 버튼 열과 간격을 둔다. */
+.login .login__id-form {
+  margin-top: 14px;
+}

@@ -1,5 +1,9 @@
 /** 日本語UI翻訳。サーバーコンテンツと法的文書はAPIのlocale応答を別途検証する。 */
 export const japanese: Record<string, string> = {
+  '아이디로 로그인': 'IDでログイン',
+  '아이디': 'ID',
+  '비밀번호': 'パスワード',
+  '아이디 또는 비밀번호를 확인해 주세요.': 'IDまたはパスワードをご確認ください。',
   "storyIntro.innerMonologue": "私の心の声",
   "storyIntro.sceneContext": "場面の説明",
 

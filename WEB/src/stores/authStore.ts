@@ -28,6 +28,7 @@ interface AuthState {
   continueAsGuest: () => Promise<void>
   loginWithGoogle: (idToken: string) => Promise<boolean>
   loginWithKakaoCode: (code: string, redirectUri: string) => Promise<boolean>
+  loginWithId: (loginId: string, password: string) => Promise<boolean>
   signOut: () => void
   /** 회원 탈퇴. 서버 삭제가 성공해야만 로컬 정리·로그아웃한다(iOS AuthManager.deleteAccount). */
   deleteAccount: () => Promise<boolean>
@@ -135,6 +136,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         isLoading: false,
         errorMessage: error instanceof Error ? error.message : 'Kakao 로그인 인증에 실패했습니다.',
       })
+      return false
+    }
+  },
+
+  loginWithId: async (loginId, password) => {
+    set({ isLoading: true, errorMessage: null })
+    try {
+      const session = await authApi.signInWithId(loginId, password)
+      applySession(session)
+      set(memberState(session))
+      return true
+    } catch {
+      set({ isLoading: false, errorMessage: '아이디 또는 비밀번호를 확인해 주세요.' })
       return false
     }
   },

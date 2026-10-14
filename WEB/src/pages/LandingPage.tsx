@@ -60,15 +60,6 @@ const BASE_BANNERS = [
     icon: 'play_circle',
     tone: 'violet',
   },
-  {
-    eyebrow: 'NOTICE',
-    title: '안전한 이용을 위한 본인인증 안내',
-    description: '연령 확인과 안전한 서비스 이용을 위해 본인인증을 진행할 수 있어요.',
-    action: '내용 확인',
-    path: '/identity-verification',
-    icon: 'verified_user',
-    tone: 'mint',
-  },
 ] as const
 
 function fetchLandingCharacters(signal?: AbortSignal): Promise<ExploreCharacter[]> {
@@ -837,19 +828,6 @@ export default function LandingPage() {
 
         <LandingPricing onShowRefundPolicy={() => setPresentedDocument('paymentTerms')} />
 
-        <section id="notice" className="lp-section lp-section--notice">
-          <div className="lp-wrap">
-            <h2>{t('알아두실 것')}</h2>
-            <div className="lp-notice">
-              <p>
-                <b>{t('모든 캐릭터는 생성형 AI로 만든 가상 인물입니다.')}</b> {t('실존 인물을 모델로 하지 않으며, 대화·음성·이미지·영상은 AI가 만들어 낸 것입니다.')}
-              </p>
-              <p>
-                {t('이용에는 만 18세 이상 확인과 약관 동의가 필요합니다. 성인 전용 콘텐츠는 별도 본인확인을 통과한 만 19세 이상만 이용할 수 있습니다. 부적절한 콘텐츠는 앱 안에서 신고·차단할 수 있고, 접수된 신고는 검토 후 조치합니다.')}
-              </p>
-            </div>
-          </div>
-        </section>
         </main>
 
         <footer className="lp-footer">
