@@ -763,3 +763,27 @@
 .stage-transition-effect strong { font-size: 40px; }
 .stage-transition-effect.is-unlock strong { font-size: 36px; }
 .stage-transition-effect__particles i { --angle: calc(var(--particle) * 15deg); }
+
+/* 이어하기 판이 있을 때만: 진행을 버리고 새로 시작. 주 버튼보다 눈에 덜 띄게 */
+.stage-picker__restart {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--secondary-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stage-picker__restart.is-confirm {
+  color: var(--romance-rose);
+}
+
+.stage-picker__restart:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

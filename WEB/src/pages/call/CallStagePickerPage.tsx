@@ -44,6 +44,7 @@ type UnlockPhase = 'idle' | 'preparing' | 'clearing' | 'sliding' | 'unlocking' |
 
 /** 이어서 할 수 있는 열린 판. `stage` 는 그 통화가 도전 중인 단계(mission_stage). */
 interface ResumableCall {
+  callId: number
   stage: number | null
   turnsRemaining: number | null
 }
@@ -81,6 +82,10 @@ export default function CallStagePickerPage() {
   const [centeredIndex, setCenteredIndex] = useState<number | null>(null)
   const [unlockPhase, setUnlockPhase] = useState<UnlockPhase>(transition ? 'preparing' : 'idle')
   const [resumable, setResumable] = useState<ResumableCall | null>(null)
+  /** "처음부터 다시"는 진행을 버린다 — 한 번 누르면 확인 문구로 바뀌고, 다시 눌러야 판을 닫는다.
+   * 확인은 누른 그 카드에만 유효하다 — 다른 카드로 옮기면 저절로 풀린다. */
+  const [restartConfirmStage, setRestartConfirmStage] = useState<number | null>(null)
+  const [restartClosing, setRestartClosing] = useState(false)
 
   const track = useRef<HTMLDivElement | null>(null)
   const trackDrag = useDragScroll<HTMLDivElement>('x')
@@ -149,7 +154,7 @@ export default function CallStagePickerPage() {
         // 서버가 `resumed` 로 돌려주는 조건과 같다 — 내 발화가 한 번이라도 있고 run 이 살아 있다.
         // 첫 마디만 듣고 나간 판은 새로 시작하는 것과 같아 이야기부터 보여 준다.
         if (!session || !session.turns_used || !['ACTIVE', 'RESOLVING'].includes(session.run_status)) return
-        setResumable({ stage: detail.mission_stage ?? active.mission_stage, turnsRemaining: session.turns_remaining })
+        setResumable({ callId: active.call_id, stage: detail.mission_stage ?? active.mission_stage, turnsRemaining: session.turns_remaining })
       } catch {
         // 확인 못 하면 평소대로 — 통화 화면에 들어가면 서버가 어차피 같은 판을 돌려준다.
       }
@@ -316,6 +321,32 @@ export default function CallStagePickerPage() {
                     ? `जारी रखें${resumable?.turnsRemaining != null ? ` · ${resumable.turnsRemaining} मौके बाकी` : ''}` : locale === 'es-ES' ? `Continuar${resumable?.turnsRemaining != null ? ` · quedan ${resumable.turnsRemaining} turnos` : ''}`
                     : `Continue${resumable?.turnsRemaining != null ? ` · ${resumable.turnsRemaining} turns left` : ''}`)
             : t('스테이지 도전하기')
+  const restartConfirming = selected != null && restartConfirmStage === selected.index
+  const restartTitle = restartConfirming
+    ? (locale === 'ko-KR' ? '지금까지의 호감도와 대화가 사라져요 · 다시 눌러 시작'
+      : locale === 'ja-JP' ? 'これまでの好感度と会話が消えます・もう一度タップで開始'
+        : locale === 'hi-IN' ? 'अब तक का लगाव और बातचीत मिट जाएगी · शुरू करने के लिए फिर दबाएँ'
+          : locale === 'es-ES' ? 'Se perderán la afinidad y la conversación · toca de nuevo'
+            : 'Your affinity and chat so far will be lost · tap again')
+    : (locale === 'ko-KR' ? '처음부터 다시' : locale === 'ja-JP' ? '最初からやり直す' : locale === 'hi-IN' ? 'फिर से शुरू करें' : locale === 'es-ES' ? 'Empezar de nuevo' : 'Start over')
+
+  /** 열린 판을 닫고 이 단계를 새로 시작한다. 닫힌 걸 확인한 뒤에야 이야기를 연다. */
+  const restartSelected = async () => {
+    if (!selected || !resumable) return
+    if (!restartConfirming) {
+      setRestartConfirmStage(selected.index)
+      return
+    }
+    if (restartClosing) return
+    setRestartClosing(true)
+    const closed = await callApi.abandonAndWait(resumable.callId)
+    setRestartClosing(false)
+    setRestartConfirmStage(null)
+    if (!closed) return
+    setResumable(null)
+    openStory(selected)
+  }
+
   const ctaIcon = !selected ? 'videocam' : selected.isCleared ? 'check_circle' : selected.isUnlocked ? 'videocam' : 'lock'
 
   return (
@@ -502,6 +533,16 @@ export default function CallStagePickerPage() {
               <Icon name={ctaIcon} size={15} filled bold />
               {ctaTitle}
             </button>
+            {resumesSelected && !isGirlfriend && (
+              <button
+                type="button"
+                className={`stage-picker__restart${restartConfirming ? ' is-confirm' : ''}`}
+                disabled={restartClosing || unlockPhase !== 'idle'}
+                onClick={() => { void restartSelected() }}
+              >
+                {restartTitle}
+              </button>
+            )}
           </div>
         </>
       )}

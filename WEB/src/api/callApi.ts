@@ -117,6 +117,23 @@ export const callApi = {
   },
 
   /**
+   * 포기를 **기다린다**. "처음부터 다시"는 판이 닫힌 뒤에 새로 걸어야 한다 — 닫히기 전에 걸면
+   * 서버가 같은 판을 돌려줘 또 이어진다. 실패하면 false.
+   */
+  abandonAndWait: async (callId: number): Promise<boolean> => {
+    try {
+      await apiFetch<unknown>(`/api/v1/calls/${callId}/abandon`, {
+        method: 'POST',
+        body: {},
+        auth: 'required',
+      })
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  /**
    * POST /api/v1/calls/{id}/leave — 통화 화면을 떠난다. **판은 닫지 않는다**(api-svc 3ba5ad4).
    *
    * 서버는 통화를 active 로, run 을 열린 채로 두고 타임라인에 `call_leave` 마커만 남긴다. 다음

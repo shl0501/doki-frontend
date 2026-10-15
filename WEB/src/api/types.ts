@@ -533,6 +533,17 @@ export interface CallSession {
   turns_remaining: number | null
   turn_limit: number | null
   messages: CallSessionMessage[]
+  /** 이 판의 호감도. 이어하기 화면이 게이지를 0 이 아니라 지금 점수로 그린다. 공략도가 없는 판은 null. */
+  affinity?: CallSessionAffinity | null
+}
+
+/** run 스냅샷의 호감도. 턴 스트림 `assessment_ready.affinity` 와 같은 원장에서 온다. */
+export interface CallSessionAffinity {
+  score: number
+  target: number
+  last_turn_no: number | null
+  last_turn_total: number | null
+  top_category: string | null
 }
 
 /** GET /api/v1/calls/{id}. run 이 없거나 chat-svc 를 못 읽으면 session 은 null. */

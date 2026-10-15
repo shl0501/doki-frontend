@@ -22,7 +22,8 @@ import { callApi } from '../../api/callApi'
 import { characterApi } from '../../api/characterApi'
 import { conversationApi } from '../../api/conversationApi'
 import { ApiError } from '../../api/client'
-import type { CallAction, CallClips, CallStageOption, ConversationMessage } from '../../api/types'
+import type { CallAction, CallClips, CallSessionAffinity, CallStageOption, ConversationMessage } from '../../api/types'
+import type { StreamAffinity } from '../../domain/conversationTurnState'
 import { playableIdlePool } from '../../call/idlePool'
 import { TURN_WRAPUP_PROMPT_DELAY_MS } from '../../config/constants'
 import type { CallStage } from '../../domain/callStage'
@@ -74,6 +75,19 @@ import './VideoCallPage.css'
  *  여자친구 자유 통화는 미션이 아니라 예전처럼 어떤 이탈이든 `abandon` 으로 닫는다.
  */
 type GuestBlock = { kind: 'calls'; limit: number } | { kind: 'turns'; limit: number }
+
+/** 서버 스냅샷의 호감도를 턴 스트림이 주는 모양으로 옮긴다. */
+function restoredAffinity(affinity: CallSessionAffinity | null | undefined): StreamAffinity | null {
+  if (!affinity) return null
+  return {
+    score: affinity.score,
+    target: affinity.target,
+    rulesVersion: null,
+    lastTurn: affinity.last_turn_no == null
+      ? null
+      : { turnNo: affinity.last_turn_no, turnTotal: affinity.last_turn_total ?? 0, topCategory: affinity.top_category },
+  }
+}
 
 export default function VideoCallPage() {
   const { locale, t } = useLocale()
@@ -414,6 +428,7 @@ export default function VideoCallPage() {
         text: message.text,
         turnNo: message.turn_no,
       })),
+      restoredAffinity(session.affinity),
     )
     if (session.turns_remaining === 0 || session.run_status !== 'ACTIVE') setRunClosed(true)
   }, [restoreTurns])

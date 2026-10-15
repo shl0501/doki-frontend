@@ -12,7 +12,7 @@ import {
   SPEECH_TICK_MS,
 } from '../config/constants'
 import type { TurnVoice } from '../domain/callTurnVoice'
-import type { ConversationTurnEffect, StreamAssessmentReady } from '../domain/conversationTurnState'
+import type { ConversationTurnEffect, StreamAffinity, StreamAssessmentReady } from '../domain/conversationTurnState'
 import { DialogueGeneration, DialogueTurnHistory, sentencesIn } from '../domain/dialogueSentenceBuffer'
 import { DialogueSubtitleTurn } from '../domain/dialogueSubtitleTurn'
 import { useReplySuggestions } from '../hooks/useReplySuggestions'
@@ -934,7 +934,7 @@ export function useCallTurn({
    * 보이도록 그 턴의 ID 만 펼치기 범위에 넣는다. 메시지가 깔리면 `startOpening` 은 알아서 건너뛴다.
    */
   const restore = useCallback(
-    (rows: readonly { fromMe: boolean; text: string; turnNo: number }[]) => {
+    (rows: readonly { fromMe: boolean; text: string; turnNo: number }[], restoredAffinity: StreamAffinity | null = null) => {
       invalidateOpening()
       replyHistory.current.beginTurn()
       const lastTurn = rows.at(-1)?.turnNo
@@ -947,6 +947,8 @@ export function useCallTurn({
         restored.push({ id, fromMe: row.fromMe, text, turnKey: -1 })
       }
       commitMessages(restored)
+      // 다음 평가가 오기 전까지 게이지가 0 으로 떨어져 보이지 않게, 이 판의 점수로 채운다.
+      setAffinity(restoredAffinity)
     },
     [commitMessages, invalidateOpening],
   )
