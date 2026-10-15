@@ -659,7 +659,7 @@ export class RtcVoiceSession {
         sdp,
         type: 'offer',
         client_id: this.clientId,
-        options: { prebuffer_ms: 160 },
+        options: { prebuffer_ms: 400 },
       }),
     })
     if (!response.ok) throw new Error('세션을 열지 못했습니다.')
