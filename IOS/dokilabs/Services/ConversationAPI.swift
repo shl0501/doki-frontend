@@ -108,6 +108,8 @@ struct ConversationRow: Decodable, Identifiable, Equatable {
     let profilePhotoURL: String?
     /// 이 회원과 이 캐릭터의 관계 단계(0..3). 서버가 유일한 출처다.
     let stage: Int
+    /// 아직 열려 있는 통화(나갔다 돌아올 수 있는 판). 없으면 nil.
+    let activeCall: ActiveCallSummary?
 
     var id: Int { characterId }
     var photoURL: URL? { profilePhotoURL.flatMap(URL.init(string:)) }
@@ -118,6 +120,18 @@ struct ConversationRow: Decodable, Identifiable, Equatable {
         case characterName = "character_name"
         case lastMessageAt = "last_message_at"
         case profilePhotoURL = "profile_photo_url"
+        case activeCall = "active_call"
+    }
+}
+
+/// 대화 목록 줄에 실린 열린 통화. 스테이지 화면이 "이어서 하기"를 띄울지 이걸로 시작한다.
+struct ActiveCallSummary: Decodable, Equatable {
+    let callID: Int
+    let missionStage: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case callID = "call_id"
+        case missionStage = "mission_stage"
     }
 }
 

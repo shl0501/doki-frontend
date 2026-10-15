@@ -714,3 +714,9 @@
 "허용 여부는 iOS 설정에서 변경" = "Change permission in iOS Settings";
 "허용됨" = "Allowed";
 "회원번호" = "Member ID";
+
+/* 통화 이어하기 · 처음부터 다시 */
+"이어서 하기" = "Continue";
+"이어서 하기 · {n}턴 남음" = "Continue · {n} turns left";
+"처음부터 다시" = "Start over";
+"지금까지의 호감도와 대화가 사라져요 · 다시 눌러 시작" = "Your affinity and chat so far will be lost · tap again";

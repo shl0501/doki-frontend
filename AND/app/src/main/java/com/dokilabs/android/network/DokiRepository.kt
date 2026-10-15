@@ -34,6 +34,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicLong
@@ -149,6 +152,9 @@ object DokiSession {
 class DokiRepository(
     private val client: DokiApiClient = DokiApiClient(tokenProvider = { DokiSession.accessToken }),
 ) {
+    /** 화면 수명과 무관하게 끝까지 보내야 하는 요청(나가기 알림). */
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private fun localizedTermsPath(): String {
         val locale = URLEncoder.encode(selectedUILocale(), Charsets.UTF_8.name())
         return "/api/v1/terms?locale=$locale&jurisdiction=GLOBAL"
@@ -1026,8 +1032,10 @@ class DokiRepository(
                         }
                     }
                     if (!ownsPreferences(owner, version)) continue
-                    val id = JSONObject(client.post("/api/v1/conversations/$characterId/calls", accessToken = owner.token)).optInt("call_id")
-                    return@withLock if (id > 0) CallStartResult.Started(id) else CallStartResult.Failed
+                    val row = JSONObject(client.post("/api/v1/conversations/$characterId/calls", accessToken = owner.token))
+                    val id = row.optInt("call_id")
+                    // resumed: 나갔던 판으로 돌아왔다. 첫 마디는 이미 들었으니 화면이 전사로 되살린다.
+                    return@withLock if (id > 0) CallStartResult.Started(id, resumed = row.optBoolean("resumed", false)) else CallStartResult.Failed
                 }
                 @Suppress("UNREACHABLE_CODE")
                 CallStartResult.Failed
@@ -1120,6 +1128,59 @@ class DokiRepository(
     suspend fun abandonCall(callId: Int) = withContext(Dispatchers.IO) {
         runCatching { client.post("/api/v1/calls/$callId/abandon") }
         Unit
+    }
+
+    /**
+     * "처음부터 다시" — 판이 **닫힌 걸 확인**해야 한다. 닫히기 전에 새로 걸면 서버가 같은 판을
+     * 돌려줘 또 이어진다(웹 `callApi.abandonAndWait`). 실패하면 false.
+     */
+    suspend fun abandonCallAndWait(callId: Int): Boolean = withContext(Dispatchers.IO) {
+        runCatching { ensureGuestSession(); client.post("/api/v1/calls/$callId/abandon") }.isSuccess
+    }
+
+    /**
+     * 통화 화면을 떠난다. **판은 닫지 않는다**(웹 `callApi.leave`). 서버는 통화를 active 로,
+     * run 을 열린 채로 두고, 다음 `start` 가 같은 판으로 돌아와 남은 턴을 잇는다(이어하기).
+     *
+     * 화면이 닫히며 그 화면의 코루틴도 접히므로 저장소 수명의 스코프에서 보낸다. 응답은 기다리지
+     * 않는다 — 유실돼도 다음 진입은 어차피 같은 통화로 돌아간다.
+     */
+    fun leaveCall(callId: Int) {
+        backgroundScope.launch { runCatching { client.post("/api/v1/calls/$callId/leave") } }
+    }
+
+    /** `GET /calls/{id}` 의 run 세션(전사·남은 턴·호감도). 못 읽으면 null — 화면은 입력부터 잇는다. */
+    suspend fun fetchCallSession(callId: Int): CallResumeSession? = withContext(Dispatchers.IO) {
+        runCatching {
+            ensureGuestSession()
+            parseCallResumeSession(JSONObject(client.get("/api/v1/calls/$callId")))
+        }.getOrElse { error ->
+            Log.w(TAG, "call detail 실패", error)
+            null
+        }
+    }
+
+    /**
+     * 이 캐릭터와 이어서 할 수 있는 열린 판(웹 `CallStagePickerPage` 와 같은 판단). 대화 목록의
+     * `active_call` 을 보고, 그 판의 세션에 내 발화가 있고 run 이 살아 있을 때만 돌려준다.
+     * 확인 못 하면 null — 평소대로 시작해도 서버가 같은 판을 돌려준다.
+     */
+    suspend fun findResumableCall(characterId: String): ResumableCall? = withContext(Dispatchers.IO) {
+        runCatching {
+            ensureGuestSession()
+            val rows = JSONObject(client.get(DokiEndpoints.CONVERSATIONS)).optJSONArray("conversations").orEmpty()
+            val active = (0 until rows.length()).asSequence()
+                .mapNotNull { rows.optJSONObject(it) }
+                .firstOrNull { it.optInt("character_id", 0).toString() == characterId }
+                ?.optJSONObject("active_call") ?: return@runCatching null
+            val callId = active.optInt("call_id", 0).takeIf { it > 0 } ?: return@runCatching null
+            val detail = JSONObject(client.get("/api/v1/calls/$callId"))
+            val session = parseCallResumeSession(detail)?.takeIf { it.resumable } ?: return@runCatching null
+            val stage = listOf(detail, active).firstNotNullOfOrNull { row ->
+                if (row.has("mission_stage") && !row.isNull("mission_stage")) row.optInt("mission_stage") else null
+            }
+            ResumableCall(callId, stage, session.turnsRemaining)
+        }.getOrNull()
     }
 
     /** 통화에 들어가기 전 넘겨 읽는 소개 한 장. iOS `StageIntroPage` 와 같은 필드다. */

@@ -189,7 +189,10 @@ struct VideoCallView: View {
     @State private var showWrapUpConfirm = false
     /// 미션 통화의 뒤로가기 확인. 나가면 이번 판이 끝나므로 한 번 묻는다.
     /// 여자친구 자유 통화는 확인창 없이 바로 끊는다.
-    @State private var showLeaveConfirm = false
+    /// 나갔던 판으로 돌아왔다(서버 `resumed`). 첫 마디를 다시 청하지 않는다 — 서버도 409 로 막는다.
+    @State private var resumingCall = false
+    /// 이어온 판이 더 받을 수 없다(남은 턴 0·RESOLVING·이미 닫힘). 입력을 닫고 고백만 남긴다.
+    @State private var runClosed = false
     /// 서버에 기록 중인 통화. 끝낼 때 이 id 로 성패를 보낸다.
     @State private var callID: Int?
     @State private var hasUsedInitialCall = false
@@ -621,12 +624,6 @@ struct VideoCallView: View {
                 }
             )
         }
-        .alert(LocaleStore.text("통화를 끝낼까요?"), isPresented: $showLeaveConfirm) {
-            Button("취소", role: .cancel) {}
-            Button("나가기", role: .destructive) { leaveWithoutSettling() }
-        } message: {
-            Text("진행 중인 도전은 여기서 끝나요. 다시 도전하면 새 대화를 시작해요.")
-        }
         // alert 로 띄운다. confirmationDialog 는 iOS 26 에서 누른 자리에 붙는
         // 팝오버로 그려져 말꼬리가 엉뚱한 곳에 생기고 화면을 덮는다.
         .alert(LocaleStore.text("{name}에게 고백할까요?").replacingOccurrences(of: "{name}", with: "\(character.name)"), isPresented: $showConfessConfirm) {
@@ -785,12 +782,13 @@ struct VideoCallView: View {
         HStack(spacing: 8) {
             Button {
                 if result == nil {
-                    // 미션 통화는 나가면 이번 도전이 끝나므로 한 번 묻는다.
-                    // 여자친구 자유 통화는 도전권이 아니라 그냥 전화라서 확인 없이 바로 끊는다.
+                    // 미션 통화는 나가도 판이 남는다 — 다시 들어오면 남은 턴과 호감도를 잇고,
+                    // 새로 하고 싶으면 스테이지 화면의 "처음부터 다시"를 고른다. 잃는 게 없어 묻지 않는다.
+                    // 여자친구 자유 통화는 이어 할 판이 아니라 그냥 전화라서 끊는다.
                     if RelationshipStage.isGirlfriend(character.id) {
                         leaveWithoutSettling()
                     } else {
-                        showLeaveConfirm = true
+                        leaveKeepingRun()
                     }
                 } else {
                     onBack()
@@ -2079,6 +2077,8 @@ struct VideoCallView: View {
         input = ""
         callID = nil
         callRecovery = nil
+        resumingCall = false
+        runClosed = false
         let generation = openingGeneration.token
         openingTask = Task { @MainActor in
             await startCallSession()
@@ -2099,13 +2099,22 @@ struct VideoCallView: View {
         Track.callStart(characterID: character.id, stage: activeStage?.index ?? 0)
         do {
             let startedID: Int
+            var resumed = false
             if let initialCallID, !hasUsedInitialCall {
                 startedID = initialCallID
                 hasUsedInitialCall = true
             } else {
-                startedID = try await CallSessionAPI.start(characterID: cid).callID
+                let started = try await CallSessionAPI.start(characterID: cid)
+                startedID = started.callID
+                resumed = started.resumed == true
+            }
+            if resumed {
+                // 나갔던 판으로 돌아왔다. 첫 마디는 이미 들었고 지난 대화는 서버 전사가 정본이다.
+                // callID 보다 먼저 세워 둬야 callID 를 기다리던 첫 마디 요청이 물러난다.
+                resumingCall = true
             }
             callID = startedID
+            if resumed { await restoreCall(startedID) }
             startVoiceGate()
             errorMessage = nil
         } catch CallSessionError.guestLimitReached(let limit) {
@@ -2119,6 +2128,46 @@ struct VideoCallView: View {
             errorMessage = error.localizedDescription
             AppTrace.record(error, context: "통화 시작 cid=\(cid)")
         }
+    }
+
+    /// 이어하기 — `GET /calls/{id}` 의 전사·호감도로 화면을 되살린다.
+    ///
+    /// 내 발화 수가 곧 `usedTurns` 라 남은 턴도 같이 맞춰진다. 펼치기에는 마지막 턴만 담는다.
+    /// 전사를 못 받아도(chat-svc 일시 장애) 통화는 이어진다 — 입력부터 받는다.
+    /// run 이 더 받을 수 없으면(남은 턴 0·RESOLVING·닫힘) 입력을 닫고 고백만 남긴다.
+    private func restoreCall(_ id: Int) async {
+        guard let detail = try? await CallSessionAPI.detail(callID: id),
+              let session = detail.session,
+              callID == id else { return }
+        let rows = session.messages.filter {
+            ($0.role == "user" || $0.role == "character")
+                && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        let lastTurn = rows.last?.turnNo
+        replyHistory.beginTurn()
+        var restored: [ChatMessage] = []
+        for row in rows {
+            let message = ChatMessage(
+                id: nextMessageID,
+                fromMe: row.role == "user",
+                text: row.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                kind: .call
+            )
+            nextMessageID += 1
+            restored.append(message)
+            if row.turnNo == lastTurn {
+                replyHistory.record(messageID: message.id, fromMe: message.fromMe)
+            }
+        }
+        messages = restored
+        // 다음 평가가 오기 전까지 게이지가 0 으로 떨어져 보이지 않게, 이 판의 점수로 채운다.
+        affinity = session.affinity?.streamAffinity
+        affinityDelta = nil
+        if session.turnsRemaining == 0 || session.runStatus != "ACTIVE" {
+            runClosed = true
+        }
+        // 턴을 다 쓴 판으로 돌아왔으면 고백만 남았다 — 평소 마지막 턴 뒤처럼 묻는다.
+        finishIfTurnsExhausted()
     }
 
     private func retryFailedCallOperation() {
@@ -2142,21 +2191,28 @@ struct VideoCallView: View {
         }
     }
 
-    /// 통화를 끝내고 결과 화면으로 넘어간다.
+    /// 판정 없이 판을 닫고 나간다. **여자친구 자유 통화만** 쓴다.
     ///
-    /// 판정은 서버 몫이다. 앱은 끝났다는 것만 알리고 답을 기다린다.
-    /// 판정 없이 나간다.
-    ///
-    /// 예전에는 화면만 닫았다. 그러면 서버의 판이 열린 채로 남아, 다시 들어올 때
-    /// 그 판을 이어받는다 — 사흘 뒤에 들어와도 여섯 턴째 한가운데로 떨어지고 남은
-    /// 턴은 네 턴뿐이었다. 바로 위 안내문("이번 도전은 여기서 끝나고, 이어서 하려면
-    /// 처음부터 다시 도전해야 해요")이 지켜지지 않고 있었다.
+    /// 미션 통화는 이제 닫지 않는다(`leaveKeepingRun`). 예전에는 나가면 도전이 끝났는데,
+    /// 웹은 이어하기로 판을 남기고 있었고 앱만 매번 처음부터였다. 새로 하고 싶을 때는
+    /// 스테이지 화면의 "처음부터 다시"가 판을 닫는다.
     ///
     /// 서버 응답을 기다리지 않는다. 나가는 동작이 네트워크에 매달리면 안 되고,
     /// 닫히지 않아도 다음 진입에서 이어질 뿐 데이터가 깨지지는 않는다.
     private func leaveWithoutSettling() {
         if let id = callID {
             Task { await CallSessionAPI.abandon(callID: id) }
+        }
+        onBack()
+    }
+
+    /// 미션 통화에서 나간다. **판은 닫지 않는다** — 다시 들어오면 같은 판으로 돌아와
+    /// 남은 턴·호감도·지난 대화를 잇는다(웹 `callApi.leave` 와 같다).
+    ///
+    /// `leave` 는 서버 타임라인에 이탈을 남길 뿐이라 유실돼도 괜찮다. 기다리지 않는다.
+    private func leaveKeepingRun() {
+        if let id = callID {
+            Task { await CallSessionAPI.leave(callID: id) }
         }
         onBack()
     }
@@ -2700,7 +2756,7 @@ struct VideoCallView: View {
     /// 여자친구는 예외다 — 미션이 아니라 그냥 통화라서 턴 개념이 없다.
     /// 여기서 잠그면 고백 버튼도 없는 화면이라 갈 곳이 없는 막다른 길이 된다.
     private var turnsExhausted: Bool {
-        !RelationshipStage.isGirlfriend(character.id) && usedTurns >= Self.maxTurns
+        !RelationshipStage.isGirlfriend(character.id) && (usedTurns >= Self.maxTurns || runClosed)
     }
 
     /// 행동 영상도 버튼을 누르는 즉시 떠야 하므로 미리 받아 둔다.
@@ -3140,7 +3196,7 @@ struct VideoCallView: View {
                 return
             }
         }
-        guard callID != nil else { return }
+        guard callID != nil, !resumingCall else { return }
         // 회선이 붙기를 잠깐 기다린다. 못 붙어도 글자는 받는다 — 소리만 없다.
         for _ in 0..<20 where !voice.isConnected {
             guard openingGeneration.accepts(generation), callID != nil,

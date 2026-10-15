@@ -714,3 +714,9 @@
 "허용 여부는 iOS 설정에서 변경" = "Cambia el permiso en los Ajustes de iOS";
 "허용됨" = "Permitido";
 "회원번호" = "ID de miembro";
+
+/* 통화 이어하기 · 처음부터 다시 */
+"이어서 하기" = "Continuar";
+"이어서 하기 · {n}턴 남음" = "Continuar · quedan {n} turnos";
+"처음부터 다시" = "Empezar de nuevo";
+"지금까지의 호감도와 대화가 사라져요 · 다시 눌러 시작" = "Se perderán la afinidad y la conversación · toca de nuevo";
