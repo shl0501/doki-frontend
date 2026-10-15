@@ -657,7 +657,7 @@ struct CallStagePickerView: View {
                 stageStamp(
                     StageStamp(
                         icon: "lock.fill",
-                        title: "잠김",
+                        title: LocaleStore.text("잠김"),
                         detail: LocaleStore.text("곧 새로운 이야기가 열려요"),
                         tint: .black.opacity(0.55)
                     ),
@@ -812,15 +812,15 @@ struct CallStagePickerView: View {
         guard let previous = stage.previousName else {
             return StageStamp(
                 icon: "lock.fill",
-                title: "잠김",
+                title: LocaleStore.text("잠김"),
                 detail: LocaleStore.text("아직 열리지 않은 이야기예요"),
                 tint: .black.opacity(0.55)
             )
         }
         return StageStamp(
             icon: "lock.fill",
-            title: "잠김",
-            detail: LocaleStore.text("'{n}'를 먼저 넘겨야 열려요").replacingOccurrences(of: "{n}", with: "\(previous)"),
+            title: LocaleStore.text("잠김"),
+            detail: previousStageText("'{n}'를 먼저 넘겨야 열려요", previous: previous),
             tint: .black.opacity(0.55)
         )
     }
@@ -945,16 +945,25 @@ struct CallStagePickerView: View {
             }
         }
         // 깬 단계는 다시 고를 수 없다. 왜 못 누르는지를 버튼이 직접 말한다.
-        if stage.isCleared { return "클리어한 이야기예요" }
+        if stage.isCleared { return LocaleStore.text("클리어한 이야기예요") }
         guard isEffectivelyUnlocked(stage) else {
             guard let previous = stage.previousName else { return LocaleStore.text("아직 잠긴 단계예요") }
-            return LocaleStore.text("'{n}'를 넘겨야 열려요").replacingOccurrences(of: "{n}", with: "\(previous)")
+            return previousStageText("'{n}'를 넘겨야 열려요", previous: previous)
         }
         if !isGirlfriend, resumes(stage) {
             guard let left = resumable?.turnsRemaining else { return LocaleStore.text("이어서 하기") }
             return LocaleStore.text("이어서 하기 · {n}턴 남음").replacingOccurrences(of: "{n}", with: "\(left)")
         }
-        return isGirlfriend ? "여기서 만나기" : LocaleStore.text("스테이지 도전하기")
+        return isGirlfriend ? LocaleStore.text("여기서 만나기") : LocaleStore.text("스테이지 도전하기")
+    }
+
+    private func previousStageText(_ key: String, previous: String) -> String {
+        var text = LocaleStore.text(key).replacingOccurrences(of: "{n}", with: previous)
+        if let last = previous.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.last,
+           (0xAC00...0xD7A3).contains(last.value), (last.value - 0xAC00) % 28 != 0 {
+            text = text.replacingOccurrences(of: "'를", with: "'을")
+        }
+        return text
     }
 
     /// 이 카드가 열린 판의 단계인가. 서버가 단계를 안 실었으면 지금 도전할 첫 단계로 본다.

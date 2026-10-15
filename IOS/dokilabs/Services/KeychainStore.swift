@@ -4,7 +4,25 @@ import Security
 enum KeychainStore {
     private static let service = Bundle.main.bundleIdentifier ?? "com.dokilabs.dokilabs"
 
+#if DEBUG
+    // Unsigned simulator test hosts cannot access Keychain. Tests opt in explicitly;
+    // normal Debug app runs continue to use the system Keychain.
+    private static let testLock = NSLock()
+    nonisolated(unsafe) private static var testValues: [String: String]?
+
+    static func useInMemoryForTests(_ enabled: Bool) {
+        testLock.withLock { testValues = enabled ? [:] : nil }
+    }
+#endif
+
     static func save(_ value: String, account: String) {
+#if DEBUG
+        if testLock.withLock({ () -> Bool in
+            guard testValues != nil else { return false }
+            testValues?[account] = value
+            return true
+        }) { return }
+#endif
         let data = Data(value.utf8)
 
         let query: [String: Any] = [
@@ -26,6 +44,11 @@ enum KeychainStore {
     }
 
     static func load(account: String) -> String? {
+#if DEBUG
+        if let value = testLock.withLock({ testValues.map { $0[account] } }) {
+            return value
+        }
+#endif
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -41,6 +64,13 @@ enum KeychainStore {
     }
 
     static func delete(account: String) {
+#if DEBUG
+        if testLock.withLock({ () -> Bool in
+            guard testValues != nil else { return false }
+            testValues?.removeValue(forKey: account)
+            return true
+        }) { return }
+#endif
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

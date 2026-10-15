@@ -107,6 +107,7 @@ final class LocalePreferenceRaceTests: XCTestCase {
 
     override func setUp() {
         originalToken = TokenStore.accessToken; originalGuest = TokenStore.isGuest; originalLocale = LocaleStore.preferred
+        KeychainStore.useInMemoryForTests(true)
         fixtureToken = "native-locale-test-" + UUID().uuidString
         TokenStore.accessToken = fixtureToken; TokenStore.isGuest = false
         LocaleStore.preferred = "en-US"
@@ -118,6 +119,7 @@ final class LocalePreferenceRaceTests: XCTestCase {
     override func tearDown() {
         LocaleAccountProtocol.release(); session.invalidateAndCancel()
         TokenStore.accessToken = originalToken; TokenStore.isGuest = originalGuest; LocaleStore.preferred = originalLocale
+        KeychainStore.useInMemoryForTests(false)
     }
     private func held(_ kind: String, ui: String? = nil) -> XCTestExpectation {
         LocaleAccountProtocol.reset(ui: ui, hold: kind)
