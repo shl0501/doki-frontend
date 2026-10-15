@@ -1,6 +1,21 @@
 import AVFoundation
 import SwiftUI
 
+@MainActor
+private enum RecentCallAffinity {
+    static var callID: Int?
+    static var value: ConversationStreamEvent.AssessmentReady.Affinity?
+
+    static func remember(_ affinity: ConversationStreamEvent.AssessmentReady.Affinity, for id: Int) {
+        callID = id
+        value = affinity
+    }
+
+    static func affinity(for id: Int) -> ConversationStreamEvent.AssessmentReady.Affinity? {
+        callID == id ? value : nil
+    }
+}
+
 struct VideoCallView: View {
     @Environment(AuthManager.self) private var authManager
     private enum CallRecovery: Equatable {
@@ -2161,7 +2176,8 @@ struct VideoCallView: View {
         }
         messages = restored
         // 다음 평가가 오기 전까지 게이지가 0 으로 떨어져 보이지 않게, 이 판의 점수로 채운다.
-        affinity = session.affinity?.streamAffinity
+        affinity = session.affinity?.streamAffinity ?? RecentCallAffinity.affinity(for: id)
+        if let affinity { RecentCallAffinity.remember(affinity, for: id) }
         affinityDelta = nil
         if session.turnsRemaining == 0 || session.runStatus != "ACTIVE" {
             runClosed = true
@@ -3519,6 +3535,7 @@ struct VideoCallView: View {
                 finishIfTurnsExhausted()
             }
         case .affinity(let assessment):
+            if let callID { RecentCallAffinity.remember(assessment.affinity, for: callID) }
             withAnimation(.easeOut(duration: 0.35)) {
                 affinity = assessment.affinity
                 affinityDelta = assessment.affinity.lastTurn?.turnTotal
