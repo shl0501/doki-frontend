@@ -1634,6 +1634,7 @@ private fun CharacterResultRow(character: DokiCharacter, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExploreScreen(
     repository: DokiRepository,
@@ -1837,13 +1838,12 @@ private fun ExploreScreen(
                         .padding(horizontal = 9.dp, vertical = 4.dp),
                 )
             }
-            // 이름과 나이·직업은 한 줄이다. 줄을 나누면 이름이 제목처럼 커지고 그 아래
-            // 설명이 붙은 꼴이 되는데, 이 카드에서 읽어야 하는 건 사람 한 명이다.
+            // 보통 글자 크기에서는 한 줄, 큰 글자에서는 자연스럽게 다음 줄로 보낸다.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
+                FlowRow(
                     Modifier.weight(1f),
-                    verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     // 판이 없으니 밝은 장면에서는 글자가 배경에 먹힌다. 그림자로 받친다 (iOS 와 같다).
                     val textShadow = androidx.compose.ui.graphics.Shadow(
@@ -2159,7 +2159,9 @@ private fun ShortsGridScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        LocaleStore.text("게스트는 {n}편까지 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.", "Guests can watch up to {n} shorts.\nSign in to keep watching all of them.").replace("{n}", shorts.size.toString()),
+                        LocaleStore.text("게스트는 목록의 {n}편 중 {limit}편까지 재생할 수 있어요.\n로그인하면 전부 볼 수 있어요.", "Guests can play {limit} of the {n} shorts shown.\nSign in to watch them all.")
+                            .replace("{n}", shorts.size.toString())
+                            .replace("{limit}", RemoteConfig.current.guestShortsLimit.toString()),
                         color = DokiColors.SecondaryText,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
@@ -4640,7 +4642,7 @@ private fun ProfileCallCard(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .heightIn(min = 44.dp)
                 .graphicsLayer { scaleX = callScale; scaleY = callScale }
                 .clip(CircleShape)
                 .clickable(
@@ -4673,8 +4675,8 @@ private fun ProfileCallCard(
                 color = Color.White.copy(alpha = if (callEnabled) 1f else 0.5f),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.weight(1f))
             // 값은 서버 운영 설정(app_config)이 정본이다. 앱에 박아 두면 가격을 바꿀 때
             // 스토어 심사를 다시 받아야 한다. 판매 여부도 서버 설정(android.store.sells_digital_goods)이다.
             if (StorePolicy.sellsDigitalGoods) {
@@ -4695,7 +4697,7 @@ private fun ProfileStageLadder(current: Int) {
         LocaleStore.text("썸타는 중", "Growing closer"),
         LocaleStore.text("여자친구", "Girlfriend"),
     )
-    Box(Modifier.fillMaxWidth().height(52.dp)) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
         Row(
             Modifier
                 .align(Alignment.TopCenter)
@@ -4744,7 +4746,13 @@ private fun ProfileStageLadder(current: Int) {
                             Text("$step", color = Color.White.copy(alpha = if (reached) 1f else 0.62f), fontSize = 12.sp, fontWeight = FontWeight.Black)
                         }
                     }
-                    Text(name, color = Color.White.copy(alpha = if (reached) 1f else 0.62f), fontSize = 12.sp, fontWeight = if (reached) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
+                    Text(
+                        name,
+                        color = Color.White.copy(alpha = if (reached) 1f else 0.62f),
+                        fontSize = 12.sp,
+                        fontWeight = if (reached) FontWeight.Bold else FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
         }
@@ -4789,15 +4797,22 @@ private fun RowScope.ProfileFeedTabButton(
     Column(
         Modifier
             .weight(1f)
-            .height(42.dp)
+            .heightIn(min = 42.dp)
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = Color.White.copy(alpha = if (selected) 1f else 0.45f), modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(6.dp))
-            Text(title, color = Color.White.copy(alpha = if (selected) 1f else 0.45f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(
+                title,
+                color = Color.White.copy(alpha = if (selected) 1f else 0.45f),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f),
+            )
             if (count > 0) {
                 Spacer(Modifier.width(6.dp))
                 Text(
@@ -4805,7 +4820,7 @@ private fun RowScope.ProfileFeedTabButton(
                     color = Color.White.copy(alpha = if (selected) 1f else 0.6f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.height(19.dp).clip(CircleShape).background(Color.White.copy(alpha = if (selected) 0.18f else 0.1f)).padding(horizontal = 7.dp),
+                    modifier = Modifier.heightIn(min = 19.dp).clip(CircleShape).background(Color.White.copy(alpha = if (selected) 0.18f else 0.1f)).padding(horizontal = 7.dp),
                 )
             }
         }
@@ -5110,8 +5125,8 @@ private fun MorningCallTeaser(onClick: () -> Unit, enabled: Boolean) {
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(t("아침마다 여자친구가 깨워줘요", "Wake up to a call from your girlfriend"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (enabled) t("캐릭터마다 따로 신청해요", "Set it separately for each character") else t("여자친구가 되면 신청할 수 있어요", "Available once you become a couple"), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1)
+                Text(t("아침마다 여자친구가 깨워줘요", "Wake up to a call from your girlfriend"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(if (enabled) t("캐릭터마다 따로 신청해요", "Set it separately for each character") else t("여자친구가 되면 신청할 수 있어요", "Available once you become a couple"), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
             }
             // 결제가 붙기 전까지는 가격표 자리 자체를 비운다. "무료"라고 적는 것도
             // 값을 매기는 일이라, 유료가 어딘가 있다는 인상을 남긴다. 월 요금은 구독 결제가 붙어야 한다(sellsPlans).
@@ -5479,7 +5494,10 @@ private fun AccountSettingsScreen(
 
     Column(Modifier.fillMaxSize().statusBarsPadding().background(DokiColors.Background)) {
         TopBar(t("계정 설정", "Account settings"), onBack)
-        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = DokiColors.Surface),
                 border = BorderStroke(1.dp, DokiColors.Border),
@@ -6104,10 +6122,24 @@ private fun ConsentRow(
 
 @Composable
 private fun AccountInfoRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth()) {
-        Text(label, color = DokiColors.SecondaryText, fontSize = 13.sp)
-        Spacer(Modifier.weight(1f))
-        Text(value, color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    if (LocalDensity.current.fontScale >= 1.3f) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(label, color = DokiColors.SecondaryText, fontSize = 13.sp)
+            Text(
+                value,
+                color = DokiColors.PrimaryText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                textAlign = TextAlign.End,
+            )
+        }
+    } else {
+        Row(Modifier.fillMaxWidth()) {
+            Text(label, color = DokiColors.SecondaryText, fontSize = 13.sp)
+            Spacer(Modifier.weight(1f))
+            Text(value, color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
@@ -11439,7 +11471,7 @@ private fun SettingsRow(icon: ImageVector, title: String, subtitle: String?, onC
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            subtitle?.let { Text(it, color = DokiColors.SecondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            subtitle?.let { Text(it, color = DokiColors.SecondaryText, fontSize = 12.sp) }
         }
         Icon(Icons.Default.ChevronRight, null, tint = DokiColors.SecondaryText)
     }

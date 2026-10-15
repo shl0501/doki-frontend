@@ -342,7 +342,7 @@ internal object SpanishTranslations {
         "로그인에 실패했습니다. 잠시 후 다시 시도해 주세요." to "No se pudo iniciar sesión. Inténtalo de nuevo en un momento.",
         "탐색에서 하트를 누른 캐릭터가 여기에 모입니다." to "Aquí aparecerán los personajes a los que des corazón en Explorar.",
         "{n}세" to "{n} años",
-        "게스트는 {n}편까지 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요." to "Los invitados pueden ver hasta {n} shorts.\nInicia sesión para seguir viéndolos todos.",
+        "게스트는 목록의 {n}편 중 {limit}편까지 재생할 수 있어요.\n로그인하면 전부 볼 수 있어요." to "Puedes reproducir {limit} de los {n} shorts mostrados como invitado.\nInicia sesión para verlos todos.",
         "재생" to "Reproducir",
         "소리" to "Sonido",
         "더보기" to "Más",
