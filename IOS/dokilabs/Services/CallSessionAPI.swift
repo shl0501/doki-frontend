@@ -75,6 +75,28 @@ enum CallSessionAPI {
         )
     }
 
+    struct Reaction: Decodable {
+        let dialogue: String
+        let asideToken: String
+        /// 스테이지 통화에서 남은 먼저 반응 수. 여자친구 통화는 nil.
+        let remaining: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case dialogue
+            case asideToken = "aside_token"
+            case remaining
+        }
+    }
+
+    /// 사용자 행동을 보고 캐릭터가 먼저 한마디 건넨다. 턴을 쓰지 않는다.
+    /// 거절(간격·횟수·진행 중 턴·꺼짐)이나 실패는 nil — 사용자에게 보이지 않는다.
+    static func reaction(callID: Int, observation: ObservationPayload, ttsClientID: String?) async -> Reaction? {
+        guard let observationObject = observation.jsonObject else { return nil }
+        var body: [String: Any] = ["observation": observationObject]
+        if let ttsClientID { body["tts_client_id"] = ttsClientID }
+        return try? await post(path: "/api/v1/calls/\(callID)/reaction", body: body, as: Reaction.self)
+    }
+
     /// 통화 도중 나갔다. 판정 없이 판만 닫는다.
     ///
     /// `end` 와 나뉘는 이유는 결과다. 나간 판을 정산하면 나눈 이야기가 모자라

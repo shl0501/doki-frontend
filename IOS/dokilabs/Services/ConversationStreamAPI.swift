@@ -96,6 +96,8 @@ struct ConversationTurnRequest: Equatable, Sendable {
     /// 사용자 발화 턴에만 싣는다 — 오프닝 스키마는 추가 필드를 거부한다. 요청 값에 묶여
     /// 있어서 재시도·복구가 같은 요청을 다시 보낼 때 같은 관찰이 그대로 간다.
     let observation: ObservationPayload?
+    /// 이 발화 전에 캐릭터가 먼저 건넨 한마디의 서명 토큰(`/calls/{id}/reaction`). 다음 답이 그 말을 안다.
+    var asides: [String] = []
 
     init(
         kind: Kind = .message,
@@ -347,6 +349,9 @@ struct LiveConversationStreamTransport: ConversationStreamTransport {
         if let ttsClientID = request.ttsClientID { body["tts_client_id"] = ttsClientID }
         if request.kind == .message, let observation = request.observation?.jsonObject {
             body["observation"] = observation
+        }
+        if request.kind == .message, !request.asides.isEmpty {
+            body["asides"] = Array(request.asides.prefix(3))
         }
         return body
     }

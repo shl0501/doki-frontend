@@ -133,4 +133,12 @@ nonisolated struct ObservationBuffer: Sendable {
         entries.removeAll()
         sent.removeAll()
     }
+
+    /// 꺼내지 않고 들여다본다(캐릭터가 먼저 반응할 행동을 고를 때). 보낸 표시를 남기지 않는다.
+    func peek(now: Date = Date()) -> [DrainedObservation] {
+        entries.values
+            .map { DrainedObservation(item: $0.item, ago: max(0, now.timeIntervalSince($0.lastSeen)), repeated: false) }
+            .filter { $0.ago <= Self.maxAge }
+            .sorted { $0.ago < $1.ago }
+    }
 }

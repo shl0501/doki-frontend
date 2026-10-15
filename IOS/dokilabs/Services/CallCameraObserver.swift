@@ -188,6 +188,17 @@ final class CallCameraObserver: ObservableObject {
         return payload
     }
 
+    /// 캐릭터가 먼저 반응할 행동 하나(계약 v1, 항목 하나). `keys` 에 있는 공개 열쇠 중 `maxAge` 초 안에 본
+    /// 가장 최근 것. 없거나 카메라가 꺼져 있으면 nil. 꺼내지 않으므로 다음 턴에도 그대로 실린다.
+    func reactionObservation(keys: Set<String>, maxAge: TimeInterval = 1.5, now: Date = Date()) -> ObservationPayload? {
+        guard state == .running, multiplePeopleSince == nil, !keys.isEmpty else { return nil }
+        let item = buffer.peek(now: now).lazy
+            .compactMap { ObservationContract.publicItem(for: $0) }
+            .first { keys.contains($0.key) && $0.ago <= maxAge }
+        guard let item else { return nil }
+        return ObservationContract.encode(camera: .on, items: [item])
+    }
+
     private func receive(_ snapshot: ObservationSnapshot) {
         guard state == .running, !multiplePeople else { return }
         buffer.ingest(snapshot)

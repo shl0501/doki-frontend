@@ -259,6 +259,8 @@ struct VideoCallView: View {
     /// 첫 마디 요청에 `ttsClientId` 가 실리려면 그때 회선이 이미 서 있어야 한다.
     private var voice: RtcVoiceSession { sharedVoice ?? ownVoice }
     @State private var isSending = false
+    /// 캐릭터가 먼저 건넨 한마디의 토큰. 다음 발화에 asides 로 실어 답이 그 말을 알게 한다.
+    @State private var pendingAsides: [String] = []
     @State private var errorMessage: String?
     @State private var nextMessageID = 1
     /// 확정된 캐릭터 턴 뒤에만 보이는 다음 답변 후보. 누르면 입력창만 채운다.
@@ -500,6 +502,10 @@ struct VideoCallView: View {
         }
         .task {
             await loadActions()
+        }
+        .task(id: callID) {
+            // 사용자 행동을 보고 캐릭터가 먼저 한마디(서버 `call.reaction.*`). 판이 열린 뒤에만 돈다.
+            await runReactionLoop()
         }
         .task {
             guard RelationshipStage.isGirlfriend(character.id) else { return }
@@ -3305,13 +3311,15 @@ struct VideoCallView: View {
         subtitlePresenting = false
         // 지난 턴 이후 카메라가 폰 안에서 본 것(공개 열쇠만). 카메라가 꺼져 있으면 nil 이라 몸통이 지금과 같다.
         // 요청 값에 묶여 있어서 스트림 재시도·복구는 같은 관찰을 그대로 다시 보낸다.
-        let request = ConversationTurnRequest(
+        var request = ConversationTurnRequest(
             characterRef: character.id,
             message: message,
             clientMessageID: UUID().uuidString,
             ttsClientID: voice.isConnected ? voice.clientID : nil,
             observation: camera.observationForTurn()
         )
+        request.asides = pendingAsides
+        pendingAsides = []
         let turnID = try await ConversationTurnStream(
             transport: ConversationStreamAPI.live,
             awaitAssessment: !RelationshipStage.isGirlfriend(character.id)
@@ -3759,6 +3767,59 @@ struct VideoCallView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
             guard result == nil, !finishing, !wrappingUp, !didConfess, !showConfessConfirm else { return }
             showWrapUpConfirm = true
+        }
+    }
+
+    /// 지금 캐릭터가 먼저 말을 걸어도 되는가. 말하는 중·답 받는 중·자막이 흐르는 중·판이 끝나는 중이면 아니다.
+    private var reactionQuiet: Bool {
+        !isSending && !gate.open && !SpeechActivity.shared.isSpeaking && !subtitlePresenting
+            && result == nil && !finishing && !wrappingUp && !turnsExhausted
+    }
+
+    /// 사용자 행동을 보고 캐릭터가 먼저 한마디 건네기. 카메라가 켜져 있고 `quiet_seconds` 동안 조용했고
+    /// 반응할 행동(`call.reaction.keys`)이 방금 보였을 때만 묻는다. 간격·스테이지 횟수는 서버가 센다 —
+    /// 여기서는 간격만 미리 걸러 헛요청을 줄인다. 거절은 조용히 넘긴다. 턴을 쓰지 않는다.
+    private func runReactionLoop() async {
+        guard let id = callID else { return }
+        var quietSince: Date?
+        var lastAttempt: Date?
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard RemoteConfig.bool("call.reaction.enabled", fallback: false), camera.isOn else { continue }
+            let now = Date()
+            guard reactionQuiet else {
+                quietSince = nil
+                continue
+            }
+            let since = quietSince ?? now
+            quietSince = since
+            let quietSeconds = Double(max(0, RemoteConfig.int("call.reaction.quiet_seconds", fallback: 2)))
+            guard now.timeIntervalSince(since) >= quietSeconds else { continue }
+            let interval = Double(max(5, RemoteConfig.int("call.reaction.min_interval_seconds", fallback: 30)))
+            if let lastAttempt, now.timeIntervalSince(lastAttempt) < interval { continue }
+            let keys = Set(
+                RemoteConfig.string("call.reaction.keys")
+                    .split(separator: ",")
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+            )
+            guard let observation = camera.reactionObservation(keys: keys) else { continue }
+            lastAttempt = now
+            guard let reaction = await CallSessionAPI.reaction(
+                callID: id,
+                observation: observation,
+                ttsClientID: voice.isConnected ? voice.clientID : nil
+            ) else { continue }
+            // 답을 기다리는 사이 사용자가 말을 시작했으면 늦은 말이다(목소리는 응답보다 먼저 올 수 있어 사용자 쪽만 본다).
+            guard !Task.isCancelled, !isSending, !gate.open else { continue }
+            pendingAsides.append(reaction.asideToken)
+            SpeechActivity.shared.expectSoon()
+            beginSubtitleTurn()
+            turnSeq += 1
+            let turn = turnSeq
+            subtitlePresenting = true
+            _ = await presentCanonicalSubtitle(reaction.dialogue, turn: turn)
+            if reaction.remaining == 0 { return }
         }
     }
 
