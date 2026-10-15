@@ -75,16 +75,18 @@ class DokiApiClient(
         body: String,
         onOpen: (turnId: String?) -> Unit = {},
         onEventID: (String) -> Unit = {},
+        stopWhen: () -> Boolean = { false },
         onEvent: (event: String, data: String) -> Unit,
-    ): String? = streamRequest(path, body, null, onOpen, onEventID, onEvent)
+    ): String? = streamRequest(path, body, null, onOpen, onEventID, stopWhen, onEvent)
 
     /** 끊긴 POST 스트림의 durable 이벤트를 다시 읽는다. 호감도 칩 지연 복구에 쓴다. */
     fun streamGet(
         path: String,
         lastEventId: String? = null,
         onEventID: (String) -> Unit = {},
+        stopWhen: () -> Boolean = { false },
         onEvent: (event: String, data: String) -> Unit,
-    ): String? = streamRequest(path, null, lastEventId, {}, onEventID, onEvent)
+    ): String? = streamRequest(path, null, lastEventId, {}, onEventID, stopWhen, onEvent)
 
     private fun streamRequest(
         path: String,
@@ -92,6 +94,7 @@ class DokiApiClient(
         lastEventId: String?,
         onOpen: (turnId: String?) -> Unit,
         onEventID: (String) -> Unit,
+        stopWhen: () -> Boolean,
         onEvent: (event: String, data: String) -> Unit,
     ): String? {
         val normalizedBase = baseUrl.trimEnd('/')
@@ -125,6 +128,9 @@ class DokiApiClient(
                         if (data.isNotEmpty()) {
                             onEvent(event, data.toString())
                             eventID?.let(onEventID)
+                            // A turn can be complete while the server keeps the SSE socket open.
+                            // Close it after both reply and assessment are durable so the UI unlocks.
+                            if (stopWhen()) return turnId
                         }
                         event = "message"
                         eventID = null

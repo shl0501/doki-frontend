@@ -1521,7 +1521,9 @@ class DokiRepository(
             client.stream(
                 "/api/v1/conversations/$characterId/messages:stream", payload.toString(),
                 onOpen = { streamOpened = true; turnId = it },
-                onEventID = { lastEventId = it }, onEvent = handleEvent,
+                onEventID = { lastEventId = it },
+                stopWhen = { progress.terminalFailure || (progress.committed && (!awaitAffinity || affinityReceived)) },
+                onEvent = handleEvent,
             )
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -1541,7 +1543,9 @@ class DokiRepository(
                 try {
                     client.streamGet(
                         "/api/v1/conversations/$characterId/turns/$settledTurnId/events",
-                        lastEventId = lastEventId, onEventID = { lastEventId = it }, onEvent = handleEvent,
+                        lastEventId = lastEventId, onEventID = { lastEventId = it },
+                        stopWhen = { progress.terminalFailure || (progress.committed && (!awaitAffinity || affinityReceived)) },
+                        onEvent = handleEvent,
                     )
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled

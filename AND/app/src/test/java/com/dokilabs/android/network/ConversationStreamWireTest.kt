@@ -3,10 +3,57 @@ package com.dokilabs.android.network
 import org.junit.Assert.*
 import org.junit.Test
 import java.net.ServerSocket
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class ConversationStreamWireTest {
+    @Test fun completeTurnReturnsWhileServerKeepsStreamOpen() {
+        ServerSocket(0).use { server ->
+            val executor = Executors.newFixedThreadPool(2)
+            val releaseServer = CountDownLatch(1)
+            val serving = executor.submit {
+                server.accept().use { socket ->
+                    socket.soTimeout = 5000
+                    val reader = socket.getInputStream().bufferedReader()
+                    var length = 0
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.isEmpty()) break
+                        if (line.startsWith("Content-Length:", ignoreCase = true)) {
+                            length = line.substringAfter(":").trim().toInt()
+                        }
+                    }
+                    repeat(length) { reader.read() }
+                    socket.getOutputStream().apply {
+                        write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nX-Chat-Turn-ID: complete-turn\r\nConnection: keep-alive\r\n\r\n".toByteArray())
+                        write("id: 1\nevent: output_ready\ndata: {}\n\nid: 2\nevent: assessment_ready\ndata: {}\n\n".toByteArray())
+                        flush()
+                    }
+                    releaseServer.await(5, TimeUnit.SECONDS)
+                }
+            }
+            try {
+                val client = DokiApiClient(baseUrl = "http://127.0.0.1:${server.localPort}")
+                val events = mutableListOf<String>()
+                var cursor: String? = null
+                val receiving = executor.submit<String?> {
+                    client.stream("/messages:stream", "{}", onEventID = { cursor = it },
+                        stopWhen = { events.contains("output_ready") && events.contains("assessment_ready") }) { event, _ ->
+                        events += event
+                    }
+                }
+                assertEquals("complete-turn", receiving.get(2, TimeUnit.SECONDS))
+                assertEquals(listOf("output_ready", "assessment_ready"), events)
+                assertEquals("2", cursor)
+            } finally {
+                releaseServer.countDown()
+                serving.get(5, TimeUnit.SECONDS)
+                executor.shutdownNow()
+            }
+        }
+    }
+
     @Test fun interruptedPostRecoversUsingGetAndTheLastReceivedEventId() {
         ServerSocket(0).use { server ->
             val executor = Executors.newSingleThreadExecutor()
