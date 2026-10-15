@@ -17,6 +17,7 @@ class ExploreRecoveryTest {
         DokiSession.update("test-member-token", member = true)
         Locale.setDefault(Locale.US)
         val queries = mutableListOf<String?>()
+        val shortsQueries = mutableListOf<String?>()
         var failExplore = true
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
@@ -25,6 +26,9 @@ class ExploreRecoveryTest {
                     queries.add(request.requestUrl?.queryParameter("locale"))
                     return if (failExplore) MockResponse().setResponseCode(503)
                     else MockResponse().setBody("""{"characters":[],"next_cursor":null}""")
+                }
+                if (request.requestUrl?.encodedPath == DokiEndpoints.SHORTS) {
+                    shortsQueries.add(request.requestUrl?.queryParameter("locale"))
                 }
                 return MockResponse().setBody("""{"characters":[],"items":[],"conversations":[]}""")
             }
@@ -40,6 +44,7 @@ class ExploreRecoveryTest {
             assertFalse(recovered.exploreLoadFailed)
             assertTrue(recovered.characters.isEmpty())
             assertEquals(listOf("en", "en"), queries)
+            assertEquals(listOf("en", "en"), shortsQueries)
         } finally {
             server.shutdown()
             DokiSession.update(token, member = member)

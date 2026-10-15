@@ -305,6 +305,7 @@ import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
 import com.dokilabs.android.data.CallStage
+import com.dokilabs.android.data.CreditHistoryDisplay
 import com.dokilabs.android.data.CreditHistoryItem
 import com.dokilabs.android.data.BlockedCharacter
 import com.dokilabs.android.data.ChatMessage
@@ -5006,6 +5007,7 @@ private fun MyHeader(
         ?: LocaleStore.text("사용자", "User")
     val displayHandle = profile?.email?.takeIf { it.isNotBlank() } ?: "@user"
 
+    Column {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (avatarCharacter != null) {
             Avatar(avatarCharacter, 56)
@@ -5016,21 +5018,22 @@ private fun MyHeader(
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(displayName, color = DokiColors.PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text(displayHandle, color = DokiColors.SecondaryText, fontSize = 13.sp)
-        }
-        // 결제가 없는 동안은 잔액도 보이지 않는다. 0 이 떠 있으면 "충전하는 곳이
-        // 어딘가 있다"는 뜻이 되고, 사용자는 없는 화면을 찾게 된다.
-        if (StorePolicy.sellsDigitalGoods) {
-            CreditChip(profile?.creditBalance ?: 0, onClick = onTopUp)
-            Spacer(Modifier.width(8.dp))
+            Text(displayName, color = DokiColors.PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(displayHandle, color = DokiColors.SecondaryText, fontSize = 13.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton(
             onClick = onOpenSettings,
-            modifier = Modifier.size(34.dp).clip(CircleShape).background(DokiColors.Surface).border(1.dp, DokiColors.Border, CircleShape),
+            modifier = Modifier.size(48.dp).clip(CircleShape).background(DokiColors.Surface).border(1.dp, DokiColors.Border, CircleShape),
         ) {
-            Icon(Icons.Default.Settings, null, tint = DokiColors.PrimaryText, modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.Settings, contentDescription = LocaleStore.text("설정", "Settings"), tint = DokiColors.PrimaryText, modifier = Modifier.size(18.dp))
         }
+    }
+    if (StorePolicy.sellsDigitalGoods) {
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.align(Alignment.End)) { CreditChip(profile?.creditBalance ?: 0, onClick = onTopUp) }
+    }
     }
 }
 
@@ -5038,7 +5041,7 @@ private fun MyHeader(
 private fun CreditChip(amount: Int, onClick: (() -> Unit)? = null) {
     Row(
         Modifier
-            .height(34.dp)
+            .heightIn(min = 34.dp)
             .clip(CircleShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .background(DokiColors.Surface)
@@ -5242,7 +5245,12 @@ private fun PaymentHistoryScreen(repository: DokiRepository, onBack: () -> Unit)
             ) {
                 items(items, key = { it.id }) { item ->
                     val amount = item.changeAmount ?: 0
-                    val label = item.transactionType ?: if (amount >= 0) t("크레딧 충전", "Credit purchase") else t("크레딧 사용", "Credits used")
+                    val locale = LocaleStore.get(LocalContext.current)
+                    val label = CreditHistoryDisplay.label(item.transactionType, amount, locale)
+                    val created = CreditHistoryDisplay.dateTime(item.createdAt, locale)
+                    val expiry = item.expiresAt?.let {
+                        t("유효기간 {date}", "Expires {date}").replace("{date}", CreditHistoryDisplay.date(it, locale))
+                    } ?: t("유효기간 없음", "No expiration")
                     Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (amount >= 0) Icons.Default.AddCircle else Icons.Default.RemoveCircle, null,
                             tint = if (amount >= 0) Color(0xFF2CB990) else DokiColors.SecondaryText,
@@ -5250,7 +5258,8 @@ private fun PaymentHistoryScreen(repository: DokiRepository, onBack: () -> Unit)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(label, color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text("${item.createdAt} · ${item.expiresAt?.let { LocaleStore.text("유효기간 {date}", "Expires {date}").replace("{date}", it.toString()) } ?: t("유효기간 없음", "No expiration")}", color = DokiColors.SecondaryText, fontSize = 12.sp)
+                            Text(created, color = DokiColors.SecondaryText, fontSize = 12.sp)
+                            Text(expiry, color = DokiColors.SecondaryText, fontSize = 12.sp)
                         }
                         Text("${if (amount >= 0) "+" else ""}$amount", color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }

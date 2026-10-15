@@ -590,5 +590,8 @@ internal object SpanishTranslations {
         "storyIntro.replyTo" to "Responder a {name}",
         "storyIntro.send" to "Enviar",
         "storyIntro.startTalk" to "Empezar a hablar",
+        "크레딧 환불" to "Reembolso de créditos",
+        "크레딧 만료" to "Créditos vencidos",
+        "날짜 정보 없음" to "Fecha no disponible",
     )
 }

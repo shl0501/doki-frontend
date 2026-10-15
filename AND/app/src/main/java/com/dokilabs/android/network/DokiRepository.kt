@@ -277,7 +277,7 @@ class DokiRepository(
         val visited = mutableSetOf<String>()
         do {
             val page = JSONObject(client.get(DokiEndpoints.SHORTS,
-                mapOf("limit" to "50", "character_id" to item.characterId, "cursor" to cursor)))
+                mapOf("limit" to "50", "character_id" to item.characterId, "cursor" to cursor, "locale" to contentLocaleFor(selectedUILocale()))))
             val rows = page.optJSONArray("shorts").orEmpty()
             for (i in 0 until rows.length()) {
                 val row = rows.optJSONObject(i) ?: continue
@@ -300,7 +300,7 @@ class DokiRepository(
             val visited = mutableSetOf<String>()
             do {
                 val page = JSONObject(client.get(DokiEndpoints.SHORTS,
-                    mapOf("limit" to "50", "character_id" to item.character.id, "cursor" to cursor)))
+                    mapOf("limit" to "50", "character_id" to item.character.id, "cursor" to cursor, "locale" to contentLocaleFor(selectedUILocale()))))
                 val rows = page.optJSONArray("shorts").orEmpty()
                 for (i in 0 until rows.length()) {
                     val row = rows.optJSONObject(i) ?: continue
@@ -1656,7 +1656,7 @@ class DokiRepository(
     ): List<ShortItem> {
         val body = client.get(
             DokiEndpoints.SHORTS,
-            mapOf("limit" to limit.toString(), "character_id" to characterId, "cursor" to cursor),
+            mapOf("limit" to limit.toString(), "character_id" to characterId, "cursor" to cursor, "locale" to contentLocaleFor(selectedUILocale())),
         )
         val page = JSONObject(body)
         // 캐릭터별 목록(프로필 화면)은 전체 피드의 커서와 다른 흐름이라 섞지 않는다.
