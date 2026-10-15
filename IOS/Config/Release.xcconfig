@@ -4,5 +4,7 @@
 // 새 스택(웹과 같은 서버)으로 이사(2026-09-26, App Store 재제출 겸).
 // 게이트웨이는 same-origin 경로 방식 — /gateway/* 를 CloudFront 가 media 입구로 넘긴다.
 // AUDIO_BRIDGE 는 코드에서 더 이상 읽지 않는 유물이라 제거했다.
-API_BASE_URL = https:/$()/dev.dokilabs.com
-GATEWAY_BASE_URL = https:/$()/dev.dokilabs.com/gateway
+// 운영 도메인으로 교체(2026-10-15, prod 스택 라이브). Secrets.xcconfig 의 GOOGLE_IOS_CLIENT_ID 는
+// GCP dokilabs-ping-prod 의 ping-prod-ios 값이어야 한다(Debug 는 dev 프로젝트 값 그대로).
+API_BASE_URL = https:/$()/dokilabs.com
+GATEWAY_BASE_URL = https:/$()/dokilabs.com/gateway
