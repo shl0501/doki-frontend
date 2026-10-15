@@ -721,3 +721,8 @@
 "이어서 하기 · {n}턴 남음" = "Continue · {n} turns left";
 "처음부터 다시" = "Start over";
 "지금까지의 호감도와 대화가 사라져요 · 다시 눌러 시작" = "Your affinity and chat so far will be lost · tap again";
+"핀 고정 해제" = "Unpin chat";
+"알림 켜기" = "Turn on notifications";
+"알림 끄기" = "Mute notifications";
+"채팅방을 나갈까요?" = "Leave this chat?";
+"대화 목록에서 이 채팅방이 사라집니다. 대화 기록은 남습니다." = "This chat will disappear from your conversation list. Your history will remain.";
