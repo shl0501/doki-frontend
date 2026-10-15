@@ -59,6 +59,7 @@ data class DokiHomeData(
      * 세 칸만 그려지고 아래가 빈 채로 남아서, 고장 난 화면처럼 보인다.
      */
     val shortsGuestLimited: Boolean = false,
+    val exploreLoadFailed: Boolean = false,
 )
 
 data class DokiProfileData(
@@ -173,9 +174,10 @@ class DokiRepository(
             Log.w(TAG, error, t)
         }
 
-        val characters = runApi("explore", ::fetchExplore).also {
+        val exploreResult = runApi("explore", ::fetchExplore).also {
             connected = connected || it != null
-        }.orEmpty()
+        }
+        val characters = exploreResult.orEmpty()
 
         val posts = characters.mapIndexed { index, character ->
             DokiPost(
@@ -214,6 +216,7 @@ class DokiRepository(
             likedShorts = likedShorts,
             likedGallery = likedGallery,
             shortsGuestLimited = shortsGuestLimited,
+            exploreLoadFailed = exploreResult == null,
         )
     }
 
@@ -944,7 +947,7 @@ class DokiRepository(
         var cursor: String? = null
         var pages = 0
         do {
-            val page = JSONObject(client.get(DokiEndpoints.EXPLORE, mapOf("limit" to "50", "cursor" to cursor)))
+            val page = JSONObject(client.get(DokiEndpoints.EXPLORE, mapOf("limit" to "50", "cursor" to cursor, "locale" to contentLocaleFor(selectedUILocale()))))
             val characters = page.optJSONArray("characters").orEmpty()
             for (index in 0 until characters.length()) {
                 val character = characters.optJSONObject(index)?.toCharacter(result.size) ?: continue

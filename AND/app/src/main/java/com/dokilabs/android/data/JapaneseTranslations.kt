@@ -3,6 +3,7 @@ package com.dokilabs.android.data
 /** 日本語UI翻訳。キーは既存UIの韓国語原文に合わせる。 */
 internal object JapaneseTranslations {
     val values: Map<String, String> = mapOf(
+        "캐릭터를 불러오지 못했어요" to "キャラクターを読み込めませんでした",
         "알림 설정 열기" to "通知設定を開く",
         "알림 허용" to "通知を許可",
         "수신 동의는 저장됐지만, 기기 알림이 꺼져 있어 소식을 받을 수 없어요." to "受信設定は保存されましたが、端末の通知がオフのためお知らせを受け取れません。",

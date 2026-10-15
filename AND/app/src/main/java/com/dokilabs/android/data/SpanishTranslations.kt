@@ -3,6 +3,7 @@ package com.dokilabs.android.data
 /** Traducción de la interfaz al español. Las claves coinciden con el texto coreano original de la UI. */
 internal object SpanishTranslations {
     val values: Map<String, String> = mapOf(
+        "캐릭터를 불러오지 못했어요" to "No se pudieron cargar los personajes",
         "유료 콘텐츠예요" to "Contenido premium",
         "한 번 구매하면 계속 볼 수 있어요" to "Cómpralo una vez y míralo cuando quieras",
         "크레딧으로 보기" to "créditos para ver",

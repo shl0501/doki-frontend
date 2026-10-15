@@ -54,6 +54,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -581,8 +583,8 @@ private fun DokiApp() {
     val view = LocalView.current
 
     val usesDarkSystemBars = when (screen) {
+        AppScreen.Explore -> homePending || homeData.characters.isNotEmpty()
         AppScreen.Login,
-        AppScreen.Explore,
         is AppScreen.Profile,
         is AppScreen.ShortsPlayer,
         is AppScreen.CallConnecting,
@@ -791,7 +793,7 @@ private fun DokiApp() {
         is AppScreen.VideoCall -> false
         else -> true
     }
-    val overlaysBottomBar = screen == AppScreen.Explore
+    val overlaysBottomBar = screen == AppScreen.Explore && (homePending || homeData.characters.isNotEmpty())
 
     fun selectTab(tab: NavTab) {
         activeTab = tab
@@ -986,6 +988,8 @@ private fun DokiApp() {
                     },
                     posts = homeData.posts,
                     loading = homePending,
+                    loadFailed = homeData.exploreLoadFailed,
+                    onRetry = { appScope.launch { reloadHome() } },
                     index = exploreIndex,
                     onIndexChange = { exploreIndex = it },
                     onProfile = ::openProfile,
@@ -1354,6 +1358,7 @@ private fun DokiApp() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LoginScreen(
     repository: DokiRepository,
@@ -1403,8 +1408,11 @@ private fun LoginScreen(
                 ),
             ),
         )
+        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Column(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight).padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.Bottom,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // 스토어 등록명은 "핑 PING". 런처 이름(AndroidManifest label)과 여기가 같아야
@@ -1470,7 +1478,7 @@ private fun LoginScreen(
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 // 게스트도 연령을 먼저 묻는다. 회원 가입의 "만 18세 이상" 동의와 같은 기준이다(Play 연령 제한).
-                modifier = Modifier.fillMaxWidth().height(50.dp).clickable { guestAgeAsk = true }.padding(top = 15.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable { guestAgeAsk = true }.padding(vertical = 12.dp),
             )
             if (guestAgeAsk) {
                 AlertDialog(
@@ -1502,15 +1510,15 @@ private fun LoginScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 20.dp).padding(top = 14.dp),
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
             ) {
                 LoginTermsLink(t("이용약관", "Terms of Service")) { onPolicies("terms_of_service") }
-                Text("·", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp)
                 LoginTermsLink(t("개인정보처리방침", "Privacy Policy")) { onPolicies("privacy_policy") }
             }
             Spacer(Modifier.height(20.dp))
+        }
         }
     }
 }
@@ -1544,7 +1552,7 @@ private fun SocialButton(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .height(54.dp),
+            .heightIn(min = 54.dp),
         shape = CircleShape,
         border = border?.let { BorderStroke(1.dp, it) },
         colors = ButtonDefaults.buttonColors(containerColor = background, contentColor = content),
@@ -1554,7 +1562,7 @@ private fun SocialButton(
             contentDescription = null, modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(10.dp))
-        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 
@@ -1632,6 +1640,8 @@ private fun ExploreScreen(
     posts: List<DokiPost>,
     /** 홈 데이터를 아직 받는 중인가. 그동안은 빈 안내 대신 검은 화면을 둔다. */
     loading: Boolean,
+    loadFailed: Boolean,
+    onRetry: () -> Unit,
     /** 지금 보는 카드 자리. 프로필을 다녀와도 이어지도록 화면 밖에서 든다. */
     index: Int,
     onIndexChange: (Int) -> Unit,
@@ -1648,7 +1658,27 @@ private fun ExploreScreen(
         return
     }
     if (characters.isEmpty()) {
-        EmptyState(t("탐색할 캐릭터가 없습니다", "No characters to explore"), t("API 응답에 캐릭터가 없습니다.", "No characters were returned."))
+        BoxWithConstraints(
+            Modifier.fillMaxSize().background(DokiColors.Background)
+                .statusBarsPadding().navigationBarsPadding(),
+        ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight).padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            EmptyStateContent(
+                if (loadFailed) t("캐릭터를 불러오지 못했어요", "Couldn't load characters")
+                else t("탐색할 캐릭터가 없습니다", "No characters to explore"),
+                if (loadFailed) t("연결 상태를 확인하고 다시 시도해 주세요.", "Check your connection and try again.")
+                else t("API 응답에 캐릭터가 없습니다.", "No characters were returned."),
+            )
+            Button(onClick = onRetry, modifier = Modifier.padding(top = 20.dp)) {
+                Text(t("다시 시도", "Retry"))
+            }
+        }
+        }
         return
     }
 
@@ -2158,6 +2188,7 @@ private fun ShortsGridScreen(
 
 }
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 private fun ShortsPlayerScreen(
     repository: DokiRepository,
@@ -7444,6 +7475,7 @@ private fun storylineOf(stageIndex: Int, name: String): StageStoryline = when (s
 }
 
 /** 전체 화면으로 읽는 통화 직전 이야기. 마지막 줄에 도달해야 통화 버튼이 열린다. */
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 private fun StageStorySheet(
     character: DokiCharacter,
@@ -7732,6 +7764,7 @@ private suspend fun callConnectMediaUrls(
     }.distinct()
 }
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 private fun CallConnectingScreen(
     character: DokiCharacter,
@@ -7848,6 +7881,7 @@ private fun CallConnectingScreen(
     }
 }
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 private fun VideoCallScreen(
     character: DokiCharacter,
@@ -10364,6 +10398,7 @@ private fun CustomBottomBar(
     }
 }
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 private fun ResourceVideo(
     uri: String?,

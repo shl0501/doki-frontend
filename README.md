@@ -42,3 +42,37 @@ cd AND
 
 Play Console에서 이미 게시한 빌드의 DEX 파일은 교체할 수 없으므로, 최적화 수정은 새 버전에
 포함하여 출시한 뒤 해당 버전의 DEX 최적화 상태를 확인한다.
+
+## Android 네이티브 라이브러리 페이지 정렬 검증
+
+카메라 관찰 기능의 ONNX Runtime은 16KB 정렬 JNI 브리지를 포함한 1.22.0을 사용한다.
+`AND/observation/consumer-rules.pro`는 JNI가 이름으로 찾는 Java 클래스와 메서드를 R8에서 보존한다.
+네이티브 의존성을 변경할 때 최종 APK와 AAB의 64비트 ELF LOAD 세그먼트를 확인한다.
+
+```sh
+cd AND
+python3 tools/check-native-page-alignment.py app/build/outputs/apk/release/app-release.apk
+python3 tools/check-native-page-alignment.py app/build/outputs/bundle/release/app-release.aab
+```
+
+이 검사는 ELF 정렬만 확인한다. APK ZIP 정렬은 Android SDK의
+`zipalign -c -P 16 -v 4 <APK>`로 별도 확인하고, 실제 16KB 페이지 기기에서의 실행 검증도 진행한다.
+
+릴리스 JNI 연동은 Play 결제·AI 호출·권한 요청 없이 독립 실행기로 확인한다.
+기본 AndroidX 테스트 실행기는 최적화된 앱에서 제거된 의존성을 참조할 수 있으므로,
+릴리스 smoke 검사에는 테스트 APK에만 들어가는 플랫폼 Instrumentation 실행기를 사용한다.
+검사 목적으로 프로덕션 AndroidX 클래스 보존 규칙을 추가하지 않는다.
+
+```sh
+cd AND
+./gradlew -PinstrumentationBuildType=release \
+  -PinstrumentationRunner=com.dokilabs.android.NativeSmokeInstrumentation \
+  :app:assembleReleaseAndroidTest
+adb -s <QA_DEVICE> install -r app/build/outputs/apk/release/app-release.apk
+adb -s <QA_DEVICE> install -r app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
+adb -s <QA_DEVICE> shell am instrument -w \
+  com.dokilabs.android.test/com.dokilabs.android.NativeSmokeInstrumentation
+```
+
+결과의 `nativeRoundTrip=passed`를 확인한다. 앱과 테스트 APK의 서명이 같아야 한다.
+전체 계측 테스트에는 통화 진입 시나리오도 있으므로 이 검사에서 전체 테스트를 실행하지 않는다.
