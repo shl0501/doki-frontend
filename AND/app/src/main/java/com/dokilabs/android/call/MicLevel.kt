@@ -81,7 +81,7 @@ fun pcm16Rms(data: ByteArray, channels: Int = 1, stride: Int = 16): Double {
  * 그 밖의 소식(`hello` 등)은 받아쓰기와 무관하므로 null 이다.
  */
 sealed interface AsrEvent {
-    data class Transcript(val text: String, val isFinal: Boolean) : AsrEvent
+    data class Transcript(val text: String, val isFinal: Boolean, val review: Boolean = false) : AsrEvent
 
     /**
      * 게이트웨이는 공급사 오류 전문 대신 화면에 보여도 되는 문장만 보낸다. 실패를 빈 자막으로
@@ -101,6 +101,7 @@ fun parseAsrEvent(raw: String): AsrEvent? {
         "asr" -> AsrEvent.Transcript(
             text = if (obj.isNull("text")) "" else obj.optString("text"),
             isFinal = obj.optBoolean("final", false),
+            review = obj.optBoolean("review", false),
         )
         else -> null
     }

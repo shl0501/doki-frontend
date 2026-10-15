@@ -151,6 +151,7 @@ export default function VideoCallPage() {
   const [isConnected, setIsConnected] = useState(false)
   const [micMuted, setMicMuted] = useState(false)
   const [isDictating, setIsDictating] = useState(false)
+  const [partialTranscript, setPartialTranscript] = useState('')
   const [micError, setMicError] = useState<string | null>(null)
   const [showMicHelp, setShowMicHelp] = useState(false)
   /**
@@ -843,6 +844,7 @@ export default function VideoCallPage() {
   useEffect(() => {
     gate.onOpen = () => {
       if (!voice.isConnected || dictatingRef.current) return
+      setPartialTranscript('')
       dictatingRef.current = true
       setIsDictating(true)
       voice.setDictating(true)
@@ -873,22 +875,28 @@ export default function VideoCallPage() {
   }, [gate, isConnected, voice])
 
   useEffect(() => {
-    // 들은 말은 확인을 받지 않고 그대로 보낸다. 잘못 들었더라도 사용자가 고치게 하지 않는다 —
-    // 예전의 "이렇게 들었어요" 상자는 고칠 기회를 주려던 것인데, 통화 흐름만 끊었다.
-    voice.onTranscript = (said, final) => {
-      if (!final) return
+    // 중간 결과는 입력칸에 비추되 실제 입력값과 섞지 않는다. 확정된 문장만 보낸다.
+    voice.onTranscript = (said, final, review) => {
+      if (!final) {
+        setPartialTranscript(said.trim())
+        return
+      }
+      setPartialTranscript('')
       const recognized = said.trim()
 
       dictatingRef.current = false
       setIsDictating(false)
       if (!recognized || !gate.lastSpeechWasLongEnough()) return
 
-      // 타이핑하던 글이 있으면 이어 붙여 한 번에 보낸다.
+      // 타이핑하던 글이나 확인 대기 문장이 있으면 자동 전송하지 않는다.
       const manual = inputRef.current.trim()
       const text = manual ? `${manual} ${recognized}` : recognized
-      if (manual) {
-        inputRef.current = ''
-        setInput('')
+      if (review || manual) {
+        // 소음/머뭇거림이 의심되면 턴을 쓰지 않고 사용자가 고칠 수 있게 둔다.
+        inputRef.current = text
+        setInput(text)
+        inputElement.current?.focus({ preventScroll: true })
+        return
       }
       if (sendText(text)) return
       // 지금 차례가 아니면 줄 세웠다가 보낼 수 있게 되는 순간 보낸다(아래 효과).
@@ -1432,14 +1440,14 @@ export default function VideoCallPage() {
         <div className="videocall__input-row">
           <textarea
             ref={inputElement}
-            className="videocall__input"
+            className={'videocall__input' + (partialTranscript ? ' is-transcribing' : '')}
             aria-label={t('통화 메시지')}
             value={input}
             rows={1}
             enterKeyHint="send"
             disabled={turnsExhausted || callState !== 'ready' || isFinishing || didConfess}
             placeholder={
-              turnsExhausted
+              partialTranscript || (turnsExhausted
                 ? (locale === 'ko-KR'
                     ? maxTurns + '턴을 모두 썼어요'
                     : locale === 'ja-JP'
@@ -1447,7 +1455,7 @@ export default function VideoCallPage() {
                       : locale === 'hi-IN' ? `बातचीत के सभी ${maxTurns} मौके इस्तेमाल हुए` : locale === 'es-ES' ? `Usaste los ${maxTurns} turnos` : `All ${maxTurns} turns used`)
                 : callState !== 'ready'
                   ? t('통화가 연결되면 메시지를 보낼 수 있어요')
-                  : t(turn.isOpening ? '첫 마디를 듣는 중...' : '메시지 입력...')
+                  : t(turn.isOpening ? '첫 마디를 듣는 중...' : '메시지 입력...'))
             }
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {

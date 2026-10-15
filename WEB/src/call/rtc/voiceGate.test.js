@@ -60,6 +60,7 @@ test('원격 설정(voice.gate.web)으로 받은 판정값을 쓴다', () => {
     silenceToCloseMs: 1000,
     minSpeechMs: 200,
     maxSpeechMs: 45_000,
+    noiseFloorRms: 180 / 32767,
   }
   const gate = new VoiceGateState(config)
   assert.equal(gate.step(400 / 32767, 1_000, false), 'open')
@@ -84,4 +85,13 @@ test('0.1초 간격의 짧은 답변은 첫 판정도 세고, 한 번의 잡음�
   noise.step(VOICE_GATE_OPEN_RMS, 1000, false)
   noise.step(0, 2800, false)
   assert.equal(noise.lastSpeechWasLongEnough(), false)
+})
+
+test('주변 소음이 올라가면 새 발화를 여는 문턱을 올린다', () => {
+  const gate = new VoiceGateState()
+  for (let now = 1000; now < 4000; now += 100) {
+    assert.equal(gate.step(450 / 32767, now, false), null)
+  }
+  assert.equal(gate.step(500 / 32767, 4000, false), null)
+  assert.equal(gate.step(1200 / 32767, 4100, false), 'open')
 })

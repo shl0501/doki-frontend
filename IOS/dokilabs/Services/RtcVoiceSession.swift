@@ -40,7 +40,7 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     private var ctrlChannel: RTCDataChannel?
     private var asrLanguage: String?
     /// 받아쓴 문장이 갱신될 때마다 불린다. (문장, 확정 여부)
-    var onTranscript: ((String, Bool) -> Void)?
+    var onTranscript: ((String, Bool, Bool) -> Void)?
     /// 게이트웨이는 공급사 오류 전문 대신 화면에 보여도 되는 문장만 보낸다.
     /// 실패를 빈 자막으로 취급하면 VoiceGate가 계속 새 구간을 열어 같은 요청을
     /// 반복하므로, 자막과 별도 통로로 올린다.
@@ -456,6 +456,7 @@ extension RtcVoiceSession: RTCDataChannelDelegate {
         guard event == "asr" else { return }
         let text = obj["text"] as? String ?? ""
         let isFinal = obj["final"] as? Bool ?? false
-        Task { @MainActor in self.onTranscript?(text, isFinal) }
+        let review = obj["review"] as? Bool ?? false
+        Task { @MainActor in self.onTranscript?(text, isFinal, review) }
     }
 }

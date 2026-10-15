@@ -15,6 +15,7 @@ export const VOICE_GATE_SILENCE_TO_CLOSE_MS = 1800
 export const VOICE_GATE_MIN_SPEECH_MS = 350
 export const VOICE_GATE_MAX_SPEECH_MS = 45_000
 export const VOICE_GATE_TICK_MS = 100
+export const VOICE_GATE_NOISE_FLOOR_RMS = 180 / 32767
 
 export const VOICE_GATE_DEFAULT_CONFIG: VoiceGateConfig = {
   openRms: VOICE_GATE_OPEN_RMS,
@@ -22,6 +23,7 @@ export const VOICE_GATE_DEFAULT_CONFIG: VoiceGateConfig = {
   silenceToCloseMs: VOICE_GATE_SILENCE_TO_CLOSE_MS,
   minSpeechMs: VOICE_GATE_MIN_SPEECH_MS,
   maxSpeechMs: VOICE_GATE_MAX_SPEECH_MS,
+  noiseFloorRms: VOICE_GATE_NOISE_FLOOR_RMS,
 }
 
 export type VoiceGateTransition = 'open' | 'close' | null
@@ -33,17 +35,24 @@ export class VoiceGateState {
 
   private openedAt = 0
   private lastLoudAt = 0
+  private noiseFloor: number
   private readonly config: VoiceGateConfig
 
   constructor(config: VoiceGateConfig = VOICE_GATE_DEFAULT_CONFIG) {
     this.config = config
+    this.noiseFloor = config.noiseFloorRms
   }
 
   step(rms: number, now: number, characterSpeaking: boolean): VoiceGateTransition {
     if (this.muted) return null
 
     const { openRms, openRmsWhileCharacterSpeaks } = this.config
-    const threshold = this.open ? openRms : characterSpeaking ? openRmsWhileCharacterSpeaks : openRms
+    if (!this.open && rms > 0 && rms < Math.max(openRms, this.noiseFloor * 2.4)) {
+      this.noiseFloor = this.noiseFloor * 0.92 + rms * 0.08
+    }
+    const adaptiveOpen = Math.min(1800 / 32767, Math.max(openRms, this.noiseFloor * 2))
+    const adaptiveClose = Math.min(1400 / 32767, Math.max(openRms * 0.75, this.noiseFloor * 1.25))
+    const threshold = this.open ? adaptiveClose : characterSpeaking ? Math.max(openRmsWhileCharacterSpeaks, adaptiveOpen) : adaptiveOpen
 
     if (rms >= threshold) this.lastLoudAt = now
 

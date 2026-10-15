@@ -84,7 +84,7 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
     private var ctrlChannel: DataChannel? = null
 
     /** 받아쓴 문장이 갱신될 때마다 메인 스레드에서 불린다. (문장, 확정 여부) */
-    var onTranscript: ((String, Boolean) -> Unit)? = null
+    var onTranscript: ((String, Boolean, Boolean) -> Unit)? = null
 
     /** 게이트웨이가 받아쓰기에 실패했다고 알렸다. 화면에 보여도 되는 문장이 온다. */
     var onTranscriptError: ((String) -> Unit)? = null
@@ -383,7 +383,7 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
             scope.launch(Dispatchers.Main) {
                 if (ctrlChannel !== channel) return@launch
                 when (event) {
-                    is AsrEvent.Transcript -> onTranscript?.invoke(event.text, event.isFinal)
+                    is AsrEvent.Transcript -> onTranscript?.invoke(event.text, event.isFinal, event.review)
                     is AsrEvent.Failed -> onTranscriptError?.invoke(event.message)
                 }
             }

@@ -182,6 +182,13 @@ class VoiceInputTest {
         )
     }
 
+    @Test fun parsesReviewTranscriptWithoutChangingOldEvents() {
+        assertEquals(
+            AsrEvent.Transcript("음", isFinal = true, review = true),
+            parseAsrEvent("""{"event":"asr","text":"음","final":true,"review":true}"""),
+        )
+    }
+
     @Test fun missingFieldsDefaultToEmptyPartial() {
         assertEquals(AsrEvent.Transcript("", isFinal = false), parseAsrEvent("""{"event":"asr"}"""))
     }

@@ -71,6 +71,7 @@
 .videocall__input-row { display: flex; align-items: flex-end; gap: 10px; }
 .videocall__input { flex: 1 1 auto; min-width: 0; height: 48px; min-height: 48px; max-height: 48px; padding: 13px 16px; overflow-y: auto; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--primary-text); font-size: 15px; line-height: 1.5; resize: none; }
 .videocall__input::placeholder { color: var(--secondary-text); }
+.videocall__input.is-transcribing::placeholder { color: var(--primary-text); opacity: .8; }
 .videocall__input:disabled { background: var(--muted-fill); opacity: .6; }
 .videocall__send { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 5px; background: var(--muted-fill); color: var(--secondary-text); }
 .videocall__send.is-on { background: var(--romance); color: #fff; }
@@ -189,6 +190,7 @@
   .videocall__input-row { grid-column: 2; grid-row: 2; width: 100%; margin: 0; gap: 6px; }
   .videocall__input { height: 44px; min-height: 44px; max-height: 44px; padding: 10px 14px; border-color: rgba(255,255,255,.2); border-radius: 999px; background: rgba(0,0,0,.58); color: #fff; font-size: 13px; backdrop-filter: blur(8px); }
   .videocall__input::placeholder { color: rgba(255,255,255,.48); }
+  .videocall__input.is-transcribing::placeholder { color: #fff; opacity: .85; }
   .videocall__input:disabled { background: rgba(0,0,0,.42); }
   .videocall__send { width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.2); color: #fff; }
   .videocall__send.is-on { background: var(--romance-rose); }

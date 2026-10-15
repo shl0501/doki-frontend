@@ -455,12 +455,17 @@ struct VideoCallView: View {
         // 중간 결과를 입력창에 그대로 비춘다 — 끝난 뒤에 한 번에 채우면 그동안
         // 화면에 아무 반응이 없어 고장으로 읽힌다.
         .task {
-            voice.onTranscript = { said, isFinal in
+            voice.onTranscript = { said, isFinal, review in
                 // 자라는 중이든 확정이든 같은 자리에 쓴다. 입력창은 건드리지 않는다 —
                 // 손으로 치던 글이 인식 결과에 덮이면 안 된다.
-                if !said.isEmpty { dictated = said }
+                if isFinal || !said.isEmpty { dictated = said }
                 guard isFinal else { return }
                 isDictating = false
+                if review {
+                    // 의심스러운 전사는 입력창에서 확인할 수 있게 두고 턴을 쓰지 않는다.
+                    appendDictation()
+                    return
+                }
                 // 최종 자막이 도착하면 즉시 기존 메시지 전송 경로로 넘긴다.
                 // 예전에는 여기서 2초 카운트다운을 한 번 더 기다려 체감 지연이 컸다.
                 autoSendDictation()

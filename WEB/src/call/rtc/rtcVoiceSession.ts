@@ -103,7 +103,7 @@ export class RtcVoiceSession {
 
   /** 게이트웨이 STT 제어와 인식 결과가 오가는 채널. */
   private ctrlChannel: RTCDataChannel | null = null
-  onTranscript: ((text: string, final: boolean) => void) | null = null
+  onTranscript: ((text: string, final: boolean, review: boolean) => void) | null = null
   onMicrophoneError: ((message: string | null) => void) | null = null
 
   /** 사용자가 나갔다(close). 회선이 죽은 것(teardown)과 가른다 — 이게 서 있으면 재연결하지 않는다. */
@@ -482,14 +482,14 @@ export class RtcVoiceSession {
   }
 
   private parseCtrl(raw: string): void {
-    let payload: { event?: string; text?: string; final?: boolean; message?: string }
+    let payload: { event?: string; text?: string; final?: boolean; review?: boolean; message?: string }
     try {
       payload = JSON.parse(raw) as typeof payload
     } catch {
       return
     }
     if (payload.event === 'asr') {
-      this.onTranscript?.(payload.text ?? '', payload.final === true)
+      this.onTranscript?.(payload.text ?? '', payload.final === true, payload.review === true)
     } else if (payload.event === 'asr_error') {
       this.reportMicrophoneError(payload.message?.trim() || '음성을 알아듣지 못했어요. 다시 말해 주세요.')
     }

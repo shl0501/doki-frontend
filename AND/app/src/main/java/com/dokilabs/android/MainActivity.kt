@@ -8634,14 +8634,22 @@ private fun VideoCallScreen(
     // 낡으므로, 늘 최신 판의 함수를 부르게 한다.
     val autoSendLatest by rememberUpdatedState(::autoSendDictation)
     DisposableEffect(voice) {
-        voice.onTranscript = { said, isFinal ->
+        voice.onTranscript = { said, isFinal, review ->
             // 자라는 중이든 확정이든 같은 자리에 쓴다. 입력창은 건드리지 않는다 —
             // 손으로 치던 글이 인식 결과에 덮이면 안 된다.
-            if (said.isNotEmpty()) dictated = said
+            if (isFinal || said.isNotEmpty()) dictated = said
             if (isFinal) {
                 isDictating = false
-                // 최종 자막이 도착하면 즉시 기존 메시지 전송 경로로 넘긴다(iOS 와 같다).
-                autoSendLatest()
+                if (review) {
+                    // 소음/머뭇거림 의심 결과는 입력창에 남겨 사용자가 고친 뒤 보낸다.
+                    if (dictated.isNotBlank()) {
+                        draft = listOf(draft.trim(), dictated.trim()).filter { it.isNotEmpty() }.joinToString(" ")
+                        dictated = ""
+                    }
+                } else {
+                    // 최종 자막이 도착하면 즉시 기존 메시지 전송 경로로 넘긴다(iOS 와 같다).
+                    autoSendLatest()
+                }
             }
         }
         voice.onTranscriptError = { message ->

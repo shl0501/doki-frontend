@@ -35,6 +35,7 @@ const fallback = {
   silenceToCloseMs: 1800,
   minSpeechMs: 350,
   maxSpeechMs: 45000,
+  noiseFloorRms: 180 / 32767,
 }
 
 test('voice.gate.web — int16 문턱을 float RMS 로 옮기고 시간값은 그대로 쓴다', () => {
@@ -47,6 +48,7 @@ test('voice.gate.web — int16 문턱을 float RMS 로 옮기고 시간값은 �
   assert.equal(config.silenceToCloseMs, 1000)
   assert.equal(config.minSpeechMs, 200)
   assert.equal(config.maxSpeechMs, 45000)
+  assert.equal(config.noiseFloorRms, 180 / 32767)
 })
 
 test('voice.gate.web — 빠졌거나 잘못된 필드만 폴백으로 채운다', () => {

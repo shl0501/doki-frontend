@@ -53,6 +53,7 @@ export interface VoiceGateConfig {
   silenceToCloseMs: number
   minSpeechMs: number
   maxSpeechMs: number
+  noiseFloorRms: number
 }
 
 const INT16_MAX = 32767
@@ -63,7 +64,7 @@ function positiveNumber(value: unknown): number | null {
 
 /**
  * `{"open_level":380,"open_level_speaking":1800,"silence_close_ms":1000,...}` → VoiceGateConfig.
- * 빠졌거나 잘못된 필드만 폴백으로 채운다. `noise_floor` 는 웹 게이트에 대응하는 판정이 없어 쓰지 않는다.
+ * 빠졌거나 잘못된 필드만 폴백으로 채운다.
  */
 export function parseVoiceGateConfig(raw: string | undefined | null, fallback: VoiceGateConfig): VoiceGateConfig {
   if (!raw) return { ...fallback }
@@ -85,6 +86,7 @@ export function parseVoiceGateConfig(raw: string | undefined | null, fallback: V
     silenceToCloseMs: positiveNumber(source.silence_close_ms) ?? fallback.silenceToCloseMs,
     minSpeechMs: positiveNumber(source.min_speech_ms) ?? fallback.minSpeechMs,
     maxSpeechMs: positiveNumber(source.max_speech_ms) ?? fallback.maxSpeechMs,
+    noiseFloorRms: level('noise_floor') ?? fallback.noiseFloorRms,
   }
 }
 
