@@ -68,6 +68,8 @@ data class DokiProfileData(
     val shorts: List<ShortItem>,
 )
 
+data class RoomPreferences(val isPinned: Boolean, val notificationsMuted: Boolean)
+
 /** chat-svc가 한 턴을 평가한 뒤 보내는 현재 스테이지 공략도 절대값. */
 data class AffinityUpdate(
     val score: Int,
@@ -388,7 +390,8 @@ class DokiRepository(
             ChatMessage(
                 id = row.optInt("id", index),
                 fromMe = row.optString("role") in setOf("member", "user"),
-                text = row.optString("content").ifBlank { return@mapNotNull null },
+                text = row.optStringOrNull("content")?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: return@mapNotNull null,
                 createdAt = row.optString("created_at").ifBlank { null },
             )
         }.filter { StorePolicy.allows(it) }
@@ -429,7 +432,8 @@ class DokiRepository(
                 ChatMessage(
                     id = row.optInt("message_id", index),
                     fromMe = false,
-                    text = row.optString("reply").ifBlank { return@mapNotNull null },
+                    text = row.optStringOrNull("reply")?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: return@mapNotNull null,
                 )
             }
             listOf(sent) + received
@@ -1693,6 +1697,30 @@ class DokiRepository(
             ensureGuestSession()
             fetchConversations(characters)
         }
+    }
+
+    suspend fun roomPreferences(characterId: String): RoomPreferences = withContext(Dispatchers.IO) {
+        ensureGuestSession()
+        val row = JSONObject(client.get("/api/v1/conversations/$characterId/preferences"))
+        RoomPreferences(row.getBoolean("is_pinned"), row.getBoolean("notifications_muted"))
+    }
+
+    suspend fun updateRoomPreferences(
+        characterId: String,
+        isPinned: Boolean? = null,
+        notificationsMuted: Boolean? = null,
+    ): RoomPreferences = withContext(Dispatchers.IO) {
+        ensureGuestSession()
+        val body = JSONObject()
+        isPinned?.let { body.put("is_pinned", it) }
+        notificationsMuted?.let { body.put("notifications_muted", it) }
+        val row = JSONObject(client.patch("/api/v1/conversations/$characterId/preferences", body.toString()))
+        RoomPreferences(row.getBoolean("is_pinned"), row.getBoolean("notifications_muted"))
+    }
+
+    suspend fun leaveRoom(characterId: String) = withContext(Dispatchers.IO) {
+        ensureGuestSession()
+        client.post("/api/v1/conversations/$characterId/leave")
     }
 
     private fun fetchConversations(characters: List<DokiCharacter>): List<ChatRow> {

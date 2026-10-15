@@ -328,6 +328,7 @@ import com.dokilabs.android.data.StageLabels
 import com.dokilabs.android.data.applyPreferredOrder
 import com.dokilabs.android.network.DokiHomeData
 import com.dokilabs.android.network.DokiRepository
+import com.dokilabs.android.network.RoomPreferences
 import com.dokilabs.android.network.DokiSession
 import com.dokilabs.android.network.CallStartResult
 import com.dokilabs.android.network.CallClipSet
@@ -3318,6 +3319,8 @@ private fun ChatRoomScreen(
     var draft by remember { mutableStateOf("") }
     var isSending by remember { mutableStateOf(false) }
     var roomStatus by remember { mutableStateOf<String?>(null) }
+    var roomPreferences by remember(character.id) { mutableStateOf<RoomPreferences?>(null) }
+    var roomBusy by remember(character.id) { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
     var reportingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var reportDone by remember { mutableStateOf(false) }
@@ -3423,13 +3426,31 @@ private fun ChatRoomScreen(
             roomStatus = null
         }
     }
+    LaunchedEffect(character.id) {
+        try {
+            roomPreferences = repository.roomPreferences(character.id)
+        } catch (_: Exception) {
+            roomStatus = LocaleStore.text("설정을 불러오지 못했어요", "Could not load chat settings")
+        }
+    }
 
     if (confirmLeave) {
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
             title = { Text(LocaleStore.text("채팅방을 나갈까요?", "Leave this chat?")) },
-            text = { Text(LocaleStore.text("대화 목록에서 이 채팅방이 사라집니다.", "This chat will be removed from your conversation list.")) },
-            confirmButton = { Button(onClick = { confirmLeave = false; onBack() }) { Text(LocaleStore.text("나가기", "Leave")) } },
+            text = { Text(LocaleStore.text("대화 목록에서 이 채팅방이 사라집니다. 대화 기록은 남습니다.", "This chat will disappear from your conversation list. Your history will remain.")) },
+            confirmButton = { Button(onClick = {
+                confirmLeave = false
+                if (!roomBusy) scope.launch {
+                    roomBusy = true
+                    try {
+                        repository.leaveRoom(character.id)
+                        onBack()
+                    } catch (_: Exception) {
+                        roomStatus = LocaleStore.text("채팅방을 나가지 못했어요", "Could not leave the chat")
+                    } finally { roomBusy = false }
+                }
+            }) { Text(LocaleStore.text("나가기", "Leave")) } },
             dismissButton = { OutlinedButton(onClick = { confirmLeave = false }) { Text(LocaleStore.text("취소", "Cancel")) } },
         )
     }
@@ -3449,11 +3470,21 @@ private fun ChatRoomScreen(
     }
 
     Column(Modifier.fillMaxSize().background(DokiColors.Background)) {
-        RoomHeader(character, onBack, onVideoCall) { action ->
+        RoomHeader(character, onBack, onVideoCall, roomPreferences, roomBusy) { action ->
             when (action) {
-                "채팅방 나가기" -> confirmLeave = true
-                "핀 고정하기" -> roomStatus = LocaleStore.text("채팅방을 상단에 고정했어요", "Chat pinned to the top")
-                else -> roomStatus = LocaleStore.text("채팅방 알림을 설정했어요", "Chat notifications updated")
+                "leave" -> confirmLeave = true
+                "pin", "notifications" -> if (roomPreferences != null && !roomBusy) scope.launch {
+                    roomBusy = true
+                    try {
+                        roomPreferences = if (action == "pin") {
+                            repository.updateRoomPreferences(character.id, isPinned = !roomPreferences!!.isPinned)
+                        } else {
+                            repository.updateRoomPreferences(character.id, notificationsMuted = !roomPreferences!!.notificationsMuted)
+                        }
+                    } catch (_: Exception) {
+                        roomStatus = LocaleStore.text("설정을 저장하지 못했어요", "Could not save chat settings")
+                    } finally { roomBusy = false }
+                }
             }
         }
         AnimatedVisibility(roomStatus != null) {
@@ -10722,6 +10753,8 @@ private fun RoomHeader(
     character: DokiCharacter,
     onBack: () -> Unit,
     onVideoCall: () -> Unit,
+    preferences: RoomPreferences?,
+    busy: Boolean,
     onMenuAction: (String) -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -10750,10 +10783,16 @@ private fun RoomHeader(
                 Icon(Icons.Default.MoreHoriz, LocaleStore.text("채팅방 메뉴", "Chat menu"), tint = DokiColors.SecondaryText, modifier = Modifier.size(18.dp))
             }
             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                listOf("핀 고정하기", "알림 설정하기", "채팅방 나가기").forEach { action ->
+                listOf("pin", "notifications", "leave").forEach { action ->
+                    val label = when (action) {
+                        "pin" -> if (preferences?.isPinned == true) LocaleStore.text("핀 고정 해제", "Unpin chat") else LocaleStore.text("핀 고정하기", "Pin chat")
+                        "notifications" -> if (preferences?.notificationsMuted == true) LocaleStore.text("알림 켜기", "Turn on notifications") else LocaleStore.text("알림 끄기", "Mute notifications")
+                        else -> LocaleStore.text("채팅방 나가기", "Leave chat")
+                    }
                     DropdownMenuItem(
-                        text = { Text(LocaleStore.text(action, when (action) { "핀 고정하기" -> "Pin chat"; "알림 설정하기" -> "Turn on notifications"; else -> "Leave chat" }), color = if (action == "채팅방 나가기") DokiColors.LikePink else DokiColors.PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                        text = { Text(label, color = if (action == "leave") DokiColors.LikePink else DokiColors.PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
                         onClick = { showMenu = false; onMenuAction(action) },
+                        enabled = !busy && (action == "leave" || preferences != null),
                     )
                 }
             }
