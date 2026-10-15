@@ -54,6 +54,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -303,6 +305,7 @@ import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
 import com.dokilabs.android.data.CallStage
+import com.dokilabs.android.data.CreditHistoryDisplay
 import com.dokilabs.android.data.CreditHistoryItem
 import com.dokilabs.android.data.BlockedCharacter
 import com.dokilabs.android.data.ChatMessage
@@ -325,6 +328,7 @@ import com.dokilabs.android.data.StageLabels
 import com.dokilabs.android.data.applyPreferredOrder
 import com.dokilabs.android.network.DokiHomeData
 import com.dokilabs.android.network.DokiRepository
+import com.dokilabs.android.network.RoomPreferences
 import com.dokilabs.android.network.DokiSession
 import com.dokilabs.android.network.CallStartResult
 import com.dokilabs.android.network.ResumableCall
@@ -582,8 +586,8 @@ private fun DokiApp() {
     val view = LocalView.current
 
     val usesDarkSystemBars = when (screen) {
+        AppScreen.Explore -> homePending || homeData.characters.isNotEmpty()
         AppScreen.Login,
-        AppScreen.Explore,
         is AppScreen.Profile,
         is AppScreen.ShortsPlayer,
         is AppScreen.CallConnecting,
@@ -792,7 +796,7 @@ private fun DokiApp() {
         is AppScreen.VideoCall -> false
         else -> true
     }
-    val overlaysBottomBar = screen == AppScreen.Explore
+    val overlaysBottomBar = screen == AppScreen.Explore && (homePending || homeData.characters.isNotEmpty())
 
     fun selectTab(tab: NavTab) {
         activeTab = tab
@@ -987,6 +991,8 @@ private fun DokiApp() {
                     },
                     posts = homeData.posts,
                     loading = homePending,
+                    loadFailed = homeData.exploreLoadFailed,
+                    onRetry = { appScope.launch { reloadHome() } },
                     index = exploreIndex,
                     onIndexChange = { exploreIndex = it },
                     onProfile = ::openProfile,
@@ -1355,6 +1361,7 @@ private fun DokiApp() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LoginScreen(
     repository: DokiRepository,
@@ -1404,8 +1411,11 @@ private fun LoginScreen(
                 ),
             ),
         )
+        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Column(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight).padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.Bottom,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // 스토어 등록명은 "핑 PING". 런처 이름(AndroidManifest label)과 여기가 같아야
@@ -1471,7 +1481,7 @@ private fun LoginScreen(
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 // 게스트도 연령을 먼저 묻는다. 회원 가입의 "만 18세 이상" 동의와 같은 기준이다(Play 연령 제한).
-                modifier = Modifier.fillMaxWidth().height(50.dp).clickable { guestAgeAsk = true }.padding(top = 15.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable { guestAgeAsk = true }.padding(vertical = 12.dp),
             )
             if (guestAgeAsk) {
                 AlertDialog(
@@ -1503,15 +1513,15 @@ private fun LoginScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 20.dp).padding(top = 14.dp),
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
             ) {
                 LoginTermsLink(t("이용약관", "Terms of Service")) { onPolicies("terms_of_service") }
-                Text("·", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp)
                 LoginTermsLink(t("개인정보처리방침", "Privacy Policy")) { onPolicies("privacy_policy") }
             }
             Spacer(Modifier.height(20.dp))
+        }
         }
     }
 }
@@ -1545,7 +1555,7 @@ private fun SocialButton(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .height(54.dp),
+            .heightIn(min = 54.dp),
         shape = CircleShape,
         border = border?.let { BorderStroke(1.dp, it) },
         colors = ButtonDefaults.buttonColors(containerColor = background, contentColor = content),
@@ -1555,7 +1565,7 @@ private fun SocialButton(
             contentDescription = null, modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(10.dp))
-        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 
@@ -1626,6 +1636,7 @@ private fun CharacterResultRow(character: DokiCharacter, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExploreScreen(
     repository: DokiRepository,
@@ -1633,6 +1644,8 @@ private fun ExploreScreen(
     posts: List<DokiPost>,
     /** 홈 데이터를 아직 받는 중인가. 그동안은 빈 안내 대신 검은 화면을 둔다. */
     loading: Boolean,
+    loadFailed: Boolean,
+    onRetry: () -> Unit,
     /** 지금 보는 카드 자리. 프로필을 다녀와도 이어지도록 화면 밖에서 든다. */
     index: Int,
     onIndexChange: (Int) -> Unit,
@@ -1649,7 +1662,27 @@ private fun ExploreScreen(
         return
     }
     if (characters.isEmpty()) {
-        EmptyState(t("탐색할 캐릭터가 없습니다", "No characters to explore"), t("API 응답에 캐릭터가 없습니다.", "No characters were returned."))
+        BoxWithConstraints(
+            Modifier.fillMaxSize().background(DokiColors.Background)
+                .statusBarsPadding().navigationBarsPadding(),
+        ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight).padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            EmptyStateContent(
+                if (loadFailed) t("캐릭터를 불러오지 못했어요", "Couldn't load characters")
+                else t("탐색할 캐릭터가 없습니다", "No characters to explore"),
+                if (loadFailed) t("연결 상태를 확인하고 다시 시도해 주세요.", "Check your connection and try again.")
+                else t("API 응답에 캐릭터가 없습니다.", "No characters were returned."),
+            )
+            Button(onClick = onRetry, modifier = Modifier.padding(top = 20.dp)) {
+                Text(t("다시 시도", "Retry"))
+            }
+        }
+        }
         return
     }
 
@@ -1807,13 +1840,12 @@ private fun ExploreScreen(
                         .padding(horizontal = 9.dp, vertical = 4.dp),
                 )
             }
-            // 이름과 나이·직업은 한 줄이다. 줄을 나누면 이름이 제목처럼 커지고 그 아래
-            // 설명이 붙은 꼴이 되는데, 이 카드에서 읽어야 하는 건 사람 한 명이다.
+            // 보통 글자 크기에서는 한 줄, 큰 글자에서는 자연스럽게 다음 줄로 보낸다.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
+                FlowRow(
                     Modifier.weight(1f),
-                    verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     // 판이 없으니 밝은 장면에서는 글자가 배경에 먹힌다. 그림자로 받친다 (iOS 와 같다).
                     val textShadow = androidx.compose.ui.graphics.Shadow(
@@ -2129,7 +2161,9 @@ private fun ShortsGridScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        LocaleStore.text("게스트는 {n}편까지 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.", "Guests can watch up to {n} shorts.\nSign in to keep watching all of them.").replace("{n}", shorts.size.toString()),
+                        LocaleStore.text("게스트는 목록의 {n}편 중 {limit}편까지 재생할 수 있어요.\n로그인하면 전부 볼 수 있어요.", "Guests can play {limit} of the {n} shorts shown.\nSign in to watch them all.")
+                            .replace("{n}", shorts.size.toString())
+                            .replace("{limit}", RemoteConfig.current.guestShortsLimit.toString()),
                         color = DokiColors.SecondaryText,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
@@ -2159,6 +2193,7 @@ private fun ShortsGridScreen(
 
 }
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 private fun ShortsPlayerScreen(
     repository: DokiRepository,
@@ -3285,6 +3320,8 @@ private fun ChatRoomScreen(
     var draft by remember { mutableStateOf("") }
     var isSending by remember { mutableStateOf(false) }
     var roomStatus by remember { mutableStateOf<String?>(null) }
+    var roomPreferences by remember(character.id) { mutableStateOf<RoomPreferences?>(null) }
+    var roomBusy by remember(character.id) { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
     var reportingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var reportDone by remember { mutableStateOf(false) }
@@ -3390,13 +3427,31 @@ private fun ChatRoomScreen(
             roomStatus = null
         }
     }
+    LaunchedEffect(character.id) {
+        try {
+            roomPreferences = repository.roomPreferences(character.id)
+        } catch (_: Exception) {
+            roomStatus = LocaleStore.text("설정을 불러오지 못했어요", "Could not load chat settings")
+        }
+    }
 
     if (confirmLeave) {
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
             title = { Text(LocaleStore.text("채팅방을 나갈까요?", "Leave this chat?")) },
-            text = { Text(LocaleStore.text("대화 목록에서 이 채팅방이 사라집니다.", "This chat will be removed from your conversation list.")) },
-            confirmButton = { Button(onClick = { confirmLeave = false; onBack() }) { Text(LocaleStore.text("나가기", "Leave")) } },
+            text = { Text(LocaleStore.text("대화 목록에서 이 채팅방이 사라집니다. 대화 기록은 남습니다.", "This chat will disappear from your conversation list. Your history will remain.")) },
+            confirmButton = { Button(onClick = {
+                confirmLeave = false
+                if (!roomBusy) scope.launch {
+                    roomBusy = true
+                    try {
+                        repository.leaveRoom(character.id)
+                        onBack()
+                    } catch (_: Exception) {
+                        roomStatus = LocaleStore.text("채팅방을 나가지 못했어요", "Could not leave the chat")
+                    } finally { roomBusy = false }
+                }
+            }) { Text(LocaleStore.text("나가기", "Leave")) } },
             dismissButton = { OutlinedButton(onClick = { confirmLeave = false }) { Text(LocaleStore.text("취소", "Cancel")) } },
         )
     }
@@ -3416,11 +3471,21 @@ private fun ChatRoomScreen(
     }
 
     Column(Modifier.fillMaxSize().background(DokiColors.Background)) {
-        RoomHeader(character, onBack, onVideoCall) { action ->
+        RoomHeader(character, onBack, onVideoCall, roomPreferences, roomBusy) { action ->
             when (action) {
-                "채팅방 나가기" -> confirmLeave = true
-                "핀 고정하기" -> roomStatus = LocaleStore.text("채팅방을 상단에 고정했어요", "Chat pinned to the top")
-                else -> roomStatus = LocaleStore.text("채팅방 알림을 설정했어요", "Chat notifications updated")
+                "leave" -> confirmLeave = true
+                "pin", "notifications" -> if (roomPreferences != null && !roomBusy) scope.launch {
+                    roomBusy = true
+                    try {
+                        roomPreferences = if (action == "pin") {
+                            repository.updateRoomPreferences(character.id, isPinned = !roomPreferences!!.isPinned)
+                        } else {
+                            repository.updateRoomPreferences(character.id, notificationsMuted = !roomPreferences!!.notificationsMuted)
+                        }
+                    } catch (_: Exception) {
+                        roomStatus = LocaleStore.text("설정을 저장하지 못했어요", "Could not save chat settings")
+                    } finally { roomBusy = false }
+                }
             }
         }
         AnimatedVisibility(roomStatus != null) {
@@ -4609,7 +4674,7 @@ private fun ProfileCallCard(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .heightIn(min = 44.dp)
                 .graphicsLayer { scaleX = callScale; scaleY = callScale }
                 .clip(CircleShape)
                 .clickable(
@@ -4642,8 +4707,8 @@ private fun ProfileCallCard(
                 color = Color.White.copy(alpha = if (callEnabled) 1f else 0.5f),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.weight(1f))
             // 값은 서버 운영 설정(app_config)이 정본이다. 앱에 박아 두면 가격을 바꿀 때
             // 스토어 심사를 다시 받아야 한다. 판매 여부도 서버 설정(android.store.sells_digital_goods)이다.
             if (StorePolicy.sellsDigitalGoods) {
@@ -4664,7 +4729,7 @@ private fun ProfileStageLadder(current: Int) {
         LocaleStore.text("썸타는 중", "Growing closer"),
         LocaleStore.text("여자친구", "Girlfriend"),
     )
-    Box(Modifier.fillMaxWidth().height(52.dp)) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
         Row(
             Modifier
                 .align(Alignment.TopCenter)
@@ -4713,7 +4778,13 @@ private fun ProfileStageLadder(current: Int) {
                             Text("$step", color = Color.White.copy(alpha = if (reached) 1f else 0.62f), fontSize = 12.sp, fontWeight = FontWeight.Black)
                         }
                     }
-                    Text(name, color = Color.White.copy(alpha = if (reached) 1f else 0.62f), fontSize = 12.sp, fontWeight = if (reached) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
+                    Text(
+                        name,
+                        color = Color.White.copy(alpha = if (reached) 1f else 0.62f),
+                        fontSize = 12.sp,
+                        fontWeight = if (reached) FontWeight.Bold else FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
         }
@@ -4758,15 +4829,22 @@ private fun RowScope.ProfileFeedTabButton(
     Column(
         Modifier
             .weight(1f)
-            .height(42.dp)
+            .heightIn(min = 42.dp)
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = Color.White.copy(alpha = if (selected) 1f else 0.45f), modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(6.dp))
-            Text(title, color = Color.White.copy(alpha = if (selected) 1f else 0.45f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(
+                title,
+                color = Color.White.copy(alpha = if (selected) 1f else 0.45f),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f),
+            )
             if (count > 0) {
                 Spacer(Modifier.width(6.dp))
                 Text(
@@ -4774,7 +4852,7 @@ private fun RowScope.ProfileFeedTabButton(
                     color = Color.White.copy(alpha = if (selected) 1f else 0.6f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.height(19.dp).clip(CircleShape).background(Color.White.copy(alpha = if (selected) 0.18f else 0.1f)).padding(horizontal = 7.dp),
+                    modifier = Modifier.heightIn(min = 19.dp).clip(CircleShape).background(Color.White.copy(alpha = if (selected) 0.18f else 0.1f)).padding(horizontal = 7.dp),
                 )
             }
         }
@@ -4976,6 +5054,7 @@ private fun MyHeader(
         ?: LocaleStore.text("사용자", "User")
     val displayHandle = profile?.email?.takeIf { it.isNotBlank() } ?: "@user"
 
+    Column {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (avatarCharacter != null) {
             Avatar(avatarCharacter, 56)
@@ -4986,21 +5065,22 @@ private fun MyHeader(
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(displayName, color = DokiColors.PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text(displayHandle, color = DokiColors.SecondaryText, fontSize = 13.sp)
-        }
-        // 결제가 없는 동안은 잔액도 보이지 않는다. 0 이 떠 있으면 "충전하는 곳이
-        // 어딘가 있다"는 뜻이 되고, 사용자는 없는 화면을 찾게 된다.
-        if (StorePolicy.sellsDigitalGoods) {
-            CreditChip(profile?.creditBalance ?: 0, onClick = onTopUp)
-            Spacer(Modifier.width(8.dp))
+            Text(displayName, color = DokiColors.PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(displayHandle, color = DokiColors.SecondaryText, fontSize = 13.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton(
             onClick = onOpenSettings,
-            modifier = Modifier.size(34.dp).clip(CircleShape).background(DokiColors.Surface).border(1.dp, DokiColors.Border, CircleShape),
+            modifier = Modifier.size(48.dp).clip(CircleShape).background(DokiColors.Surface).border(1.dp, DokiColors.Border, CircleShape),
         ) {
-            Icon(Icons.Default.Settings, null, tint = DokiColors.PrimaryText, modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.Settings, contentDescription = LocaleStore.text("설정", "Settings"), tint = DokiColors.PrimaryText, modifier = Modifier.size(18.dp))
         }
+    }
+    if (StorePolicy.sellsDigitalGoods) {
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.align(Alignment.End)) { CreditChip(profile?.creditBalance ?: 0, onClick = onTopUp) }
+    }
     }
 }
 
@@ -5008,7 +5088,7 @@ private fun MyHeader(
 private fun CreditChip(amount: Int, onClick: (() -> Unit)? = null) {
     Row(
         Modifier
-            .height(34.dp)
+            .heightIn(min = 34.dp)
             .clip(CircleShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .background(DokiColors.Surface)
@@ -5077,8 +5157,8 @@ private fun MorningCallTeaser(onClick: () -> Unit, enabled: Boolean) {
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(t("아침마다 여자친구가 깨워줘요", "Wake up to a call from your girlfriend"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (enabled) t("캐릭터마다 따로 신청해요", "Set it separately for each character") else t("여자친구가 되면 신청할 수 있어요", "Available once you become a couple"), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1)
+                Text(t("아침마다 여자친구가 깨워줘요", "Wake up to a call from your girlfriend"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(if (enabled) t("캐릭터마다 따로 신청해요", "Set it separately for each character") else t("여자친구가 되면 신청할 수 있어요", "Available once you become a couple"), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
             }
             // 결제가 붙기 전까지는 가격표 자리 자체를 비운다. "무료"라고 적는 것도
             // 값을 매기는 일이라, 유료가 어딘가 있다는 인상을 남긴다. 월 요금은 구독 결제가 붙어야 한다(sellsPlans).
@@ -5212,7 +5292,12 @@ private fun PaymentHistoryScreen(repository: DokiRepository, onBack: () -> Unit)
             ) {
                 items(items, key = { it.id }) { item ->
                     val amount = item.changeAmount ?: 0
-                    val label = item.transactionType ?: if (amount >= 0) t("크레딧 충전", "Credit purchase") else t("크레딧 사용", "Credits used")
+                    val locale = LocaleStore.get(LocalContext.current)
+                    val label = CreditHistoryDisplay.label(item.transactionType, amount, locale)
+                    val created = CreditHistoryDisplay.dateTime(item.createdAt, locale)
+                    val expiry = item.expiresAt?.let {
+                        t("유효기간 {date}", "Expires {date}").replace("{date}", CreditHistoryDisplay.date(it, locale))
+                    } ?: t("유효기간 없음", "No expiration")
                     Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (amount >= 0) Icons.Default.AddCircle else Icons.Default.RemoveCircle, null,
                             tint = if (amount >= 0) Color(0xFF2CB990) else DokiColors.SecondaryText,
@@ -5220,7 +5305,8 @@ private fun PaymentHistoryScreen(repository: DokiRepository, onBack: () -> Unit)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(label, color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text("${item.createdAt} · ${item.expiresAt?.let { LocaleStore.text("유효기간 {date}", "Expires {date}").replace("{date}", it.toString()) } ?: t("유효기간 없음", "No expiration")}", color = DokiColors.SecondaryText, fontSize = 12.sp)
+                            Text(created, color = DokiColors.SecondaryText, fontSize = 12.sp)
+                            Text(expiry, color = DokiColors.SecondaryText, fontSize = 12.sp)
                         }
                         Text("${if (amount >= 0) "+" else ""}$amount", color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
@@ -5440,7 +5526,10 @@ private fun AccountSettingsScreen(
 
     Column(Modifier.fillMaxSize().statusBarsPadding().background(DokiColors.Background)) {
         TopBar(t("계정 설정", "Account settings"), onBack)
-        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = DokiColors.Surface),
                 border = BorderStroke(1.dp, DokiColors.Border),
@@ -6065,10 +6154,24 @@ private fun ConsentRow(
 
 @Composable
 private fun AccountInfoRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth()) {
-        Text(label, color = DokiColors.SecondaryText, fontSize = 13.sp)
-        Spacer(Modifier.weight(1f))
-        Text(value, color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    if (LocalDensity.current.fontScale >= 1.3f) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(label, color = DokiColors.SecondaryText, fontSize = 13.sp)
+            Text(
+                value,
+                color = DokiColors.PrimaryText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                textAlign = TextAlign.End,
+            )
+        }
+    } else {
+        Row(Modifier.fillMaxWidth()) {
+            Text(label, color = DokiColors.SecondaryText, fontSize = 13.sp)
+            Spacer(Modifier.weight(1f))
+            Text(value, color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
@@ -7510,6 +7613,7 @@ private fun storylineOf(stageIndex: Int, name: String): StageStoryline = when (s
 }
 
 /** 전체 화면으로 읽는 통화 직전 이야기. 마지막 줄에 도달해야 통화 버튼이 열린다. */
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 private fun StageStorySheet(
     character: DokiCharacter,
@@ -7798,6 +7902,7 @@ private suspend fun callConnectMediaUrls(
     }.distinct()
 }
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 private fun CallConnectingScreen(
     character: DokiCharacter,
@@ -7914,6 +8019,7 @@ private fun CallConnectingScreen(
     }
 }
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 private fun VideoCallScreen(
     character: DokiCharacter,
@@ -10449,6 +10555,7 @@ private fun CustomBottomBar(
     }
 }
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 private fun ResourceVideo(
     uri: String?,
@@ -10731,6 +10838,8 @@ private fun RoomHeader(
     character: DokiCharacter,
     onBack: () -> Unit,
     onVideoCall: () -> Unit,
+    preferences: RoomPreferences?,
+    busy: Boolean,
     onMenuAction: (String) -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -10759,10 +10868,16 @@ private fun RoomHeader(
                 Icon(Icons.Default.MoreHoriz, LocaleStore.text("채팅방 메뉴", "Chat menu"), tint = DokiColors.SecondaryText, modifier = Modifier.size(18.dp))
             }
             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                listOf("핀 고정하기", "알림 설정하기", "채팅방 나가기").forEach { action ->
+                listOf("pin", "notifications", "leave").forEach { action ->
+                    val label = when (action) {
+                        "pin" -> if (preferences?.isPinned == true) LocaleStore.text("핀 고정 해제", "Unpin chat") else LocaleStore.text("핀 고정하기", "Pin chat")
+                        "notifications" -> if (preferences?.notificationsMuted == true) LocaleStore.text("알림 켜기", "Turn on notifications") else LocaleStore.text("알림 끄기", "Mute notifications")
+                        else -> LocaleStore.text("채팅방 나가기", "Leave chat")
+                    }
                     DropdownMenuItem(
-                        text = { Text(LocaleStore.text(action, when (action) { "핀 고정하기" -> "Pin chat"; "알림 설정하기" -> "Turn on notifications"; else -> "Leave chat" }), color = if (action == "채팅방 나가기") DokiColors.LikePink else DokiColors.PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                        text = { Text(label, color = if (action == "leave") DokiColors.LikePink else DokiColors.PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
                         onClick = { showMenu = false; onMenuAction(action) },
+                        enabled = !busy && (action == "leave" || preferences != null),
                     )
                 }
             }
@@ -11480,7 +11595,7 @@ private fun SettingsRow(icon: ImageVector, title: String, subtitle: String?, onC
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = DokiColors.PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            subtitle?.let { Text(it, color = DokiColors.SecondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            subtitle?.let { Text(it, color = DokiColors.SecondaryText, fontSize = 12.sp) }
         }
         Icon(Icons.Default.ChevronRight, null, tint = DokiColors.SecondaryText)
     }

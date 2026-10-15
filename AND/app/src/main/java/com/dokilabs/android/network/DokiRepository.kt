@@ -62,6 +62,7 @@ data class DokiHomeData(
      * 세 칸만 그려지고 아래가 빈 채로 남아서, 고장 난 화면처럼 보인다.
      */
     val shortsGuestLimited: Boolean = false,
+    val exploreLoadFailed: Boolean = false,
 )
 
 data class DokiProfileData(
@@ -69,6 +70,8 @@ data class DokiProfileData(
     val posts: List<DokiPost>,
     val shorts: List<ShortItem>,
 )
+
+data class RoomPreferences(val isPinned: Boolean, val notificationsMuted: Boolean)
 
 /** chat-svc가 한 턴을 평가한 뒤 보내는 현재 스테이지 공략도 절대값. */
 data class AffinityUpdate(
@@ -179,9 +182,10 @@ class DokiRepository(
             Log.w(TAG, error, t)
         }
 
-        val characters = runApi("explore", ::fetchExplore).also {
+        val exploreResult = runApi("explore", ::fetchExplore).also {
             connected = connected || it != null
-        }.orEmpty()
+        }
+        val characters = exploreResult.orEmpty()
 
         val posts = characters.mapIndexed { index, character ->
             DokiPost(
@@ -220,6 +224,7 @@ class DokiRepository(
             likedShorts = likedShorts,
             likedGallery = likedGallery,
             shortsGuestLimited = shortsGuestLimited,
+            exploreLoadFailed = exploreResult == null,
         )
     }
 
@@ -280,7 +285,7 @@ class DokiRepository(
         val visited = mutableSetOf<String>()
         do {
             val page = JSONObject(client.get(DokiEndpoints.SHORTS,
-                mapOf("limit" to "50", "character_id" to item.characterId, "cursor" to cursor)))
+                mapOf("limit" to "50", "character_id" to item.characterId, "cursor" to cursor, "locale" to contentLocaleFor(selectedUILocale()))))
             val rows = page.optJSONArray("shorts").orEmpty()
             for (i in 0 until rows.length()) {
                 val row = rows.optJSONObject(i) ?: continue
@@ -303,7 +308,7 @@ class DokiRepository(
             val visited = mutableSetOf<String>()
             do {
                 val page = JSONObject(client.get(DokiEndpoints.SHORTS,
-                    mapOf("limit" to "50", "character_id" to item.character.id, "cursor" to cursor)))
+                    mapOf("limit" to "50", "character_id" to item.character.id, "cursor" to cursor, "locale" to contentLocaleFor(selectedUILocale()))))
                 val rows = page.optJSONArray("shorts").orEmpty()
                 for (i in 0 until rows.length()) {
                     val row = rows.optJSONObject(i) ?: continue
@@ -391,7 +396,8 @@ class DokiRepository(
             ChatMessage(
                 id = row.optInt("id", index),
                 fromMe = row.optString("role") in setOf("member", "user"),
-                text = row.optString("content").ifBlank { return@mapNotNull null },
+                text = row.optStringOrNull("content")?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: return@mapNotNull null,
                 createdAt = row.optString("created_at").ifBlank { null },
             )
         }.filter { StorePolicy.allows(it) }
@@ -432,7 +438,8 @@ class DokiRepository(
                 ChatMessage(
                     id = row.optInt("message_id", index),
                     fromMe = false,
-                    text = row.optString("reply").ifBlank { return@mapNotNull null },
+                    text = row.optStringOrNull("reply")?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: return@mapNotNull null,
                 )
             }
             listOf(sent) + received
@@ -950,7 +957,7 @@ class DokiRepository(
         var cursor: String? = null
         var pages = 0
         do {
-            val page = JSONObject(client.get(DokiEndpoints.EXPLORE, mapOf("limit" to "50", "cursor" to cursor)))
+            val page = JSONObject(client.get(DokiEndpoints.EXPLORE, mapOf("limit" to "50", "cursor" to cursor, "locale" to contentLocaleFor(selectedUILocale()))))
             val characters = page.optJSONArray("characters").orEmpty()
             for (index in 0 until characters.length()) {
                 val character = characters.optJSONObject(index)?.toCharacter(result.size) ?: continue
@@ -1579,7 +1586,9 @@ class DokiRepository(
             client.stream(
                 "/api/v1/conversations/$characterId/messages:stream", payload.toString(),
                 onOpen = { streamOpened = true; turnId = it },
-                onEventID = { lastEventId = it }, onEvent = handleEvent,
+                onEventID = { lastEventId = it },
+                stopWhen = { progress.terminalFailure || (progress.committed && (!awaitAffinity || affinityReceived)) },
+                onEvent = handleEvent,
             )
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -1599,7 +1608,9 @@ class DokiRepository(
                 try {
                     client.streamGet(
                         "/api/v1/conversations/$characterId/turns/$settledTurnId/events",
-                        lastEventId = lastEventId, onEventID = { lastEventId = it }, onEvent = handleEvent,
+                        lastEventId = lastEventId, onEventID = { lastEventId = it },
+                        stopWhen = { progress.terminalFailure || (progress.committed && (!awaitAffinity || affinityReceived)) },
+                        onEvent = handleEvent,
                     )
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
@@ -1714,7 +1725,7 @@ class DokiRepository(
     ): List<ShortItem> {
         val body = client.get(
             DokiEndpoints.SHORTS,
-            mapOf("limit" to limit.toString(), "character_id" to characterId, "cursor" to cursor),
+            mapOf("limit" to limit.toString(), "character_id" to characterId, "cursor" to cursor, "locale" to contentLocaleFor(selectedUILocale())),
         )
         val page = JSONObject(body)
         // 캐릭터별 목록(프로필 화면)은 전체 피드의 커서와 다른 흐름이라 섞지 않는다.
@@ -1747,6 +1758,30 @@ class DokiRepository(
             ensureGuestSession()
             fetchConversations(characters)
         }
+    }
+
+    suspend fun roomPreferences(characterId: String): RoomPreferences = withContext(Dispatchers.IO) {
+        ensureGuestSession()
+        val row = JSONObject(client.get("/api/v1/conversations/$characterId/preferences"))
+        RoomPreferences(row.getBoolean("is_pinned"), row.getBoolean("notifications_muted"))
+    }
+
+    suspend fun updateRoomPreferences(
+        characterId: String,
+        isPinned: Boolean? = null,
+        notificationsMuted: Boolean? = null,
+    ): RoomPreferences = withContext(Dispatchers.IO) {
+        ensureGuestSession()
+        val body = JSONObject()
+        isPinned?.let { body.put("is_pinned", it) }
+        notificationsMuted?.let { body.put("notifications_muted", it) }
+        val row = JSONObject(client.patch("/api/v1/conversations/$characterId/preferences", body.toString()))
+        RoomPreferences(row.getBoolean("is_pinned"), row.getBoolean("notifications_muted"))
+    }
+
+    suspend fun leaveRoom(characterId: String) = withContext(Dispatchers.IO) {
+        ensureGuestSession()
+        client.post("/api/v1/conversations/$characterId/leave")
     }
 
     private fun fetchConversations(characters: List<DokiCharacter>): List<ChatRow> {

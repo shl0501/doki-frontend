@@ -3,6 +3,7 @@ package com.dokilabs.android.data
 /** Traducción de la interfaz al español. Las claves coinciden con el texto coreano original de la UI. */
 internal object SpanishTranslations {
     val values: Map<String, String> = mapOf(
+        "캐릭터를 불러오지 못했어요" to "No se pudieron cargar los personajes",
         "유료 콘텐츠예요" to "Contenido premium",
         "한 번 구매하면 계속 볼 수 있어요" to "Cómpralo una vez y míralo cuando quieras",
         "크레딧으로 보기" to "créditos para ver",
@@ -340,7 +341,7 @@ internal object SpanishTranslations {
         "로그인에 실패했습니다. 잠시 후 다시 시도해 주세요." to "No se pudo iniciar sesión. Inténtalo de nuevo en un momento.",
         "탐색에서 하트를 누른 캐릭터가 여기에 모입니다." to "Aquí aparecerán los personajes a los que des corazón en Explorar.",
         "{n}세" to "{n} años",
-        "게스트는 {n}편까지 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요." to "Los invitados pueden ver hasta {n} shorts.\nInicia sesión para seguir viéndolos todos.",
+        "게스트는 목록의 {n}편 중 {limit}편까지 재생할 수 있어요.\n로그인하면 전부 볼 수 있어요." to "Puedes reproducir {limit} de los {n} shorts mostrados como invitado.\nInicia sesión para verlos todos.",
         "재생" to "Reproducir",
         "소리" to "Sonido",
         "더보기" to "Más",
@@ -592,5 +593,8 @@ internal object SpanishTranslations {
         "storyIntro.replyTo" to "Responder a {name}",
         "storyIntro.send" to "Enviar",
         "storyIntro.startTalk" to "Empezar a hablar",
+        "크레딧 환불" to "Reembolso de créditos",
+        "크레딧 만료" to "Créditos vencidos",
+        "날짜 정보 없음" to "Fecha no disponible",
     )
 }
