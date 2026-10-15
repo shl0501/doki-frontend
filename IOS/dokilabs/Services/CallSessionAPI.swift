@@ -25,11 +25,107 @@ enum CallSessionAPI {
     struct Session: Decodable {
         let callID: Int
         let missionStage: Int?
+        /// 나갔던 판으로 돌아왔고 그 판에 내 발화가 있다(이어하기). 첫 마디를 다시 청하지 않고
+        /// `detail` 의 전사를 깐 뒤 입력부터 잇는다. 첫 마디만 듣고 나간 판은 false 다.
+        let resumed: Bool?
 
         enum CodingKeys: String, CodingKey {
             case callID = "call_id"
             case missionStage = "mission_stage"
+            case resumed
         }
+    }
+
+    /// `GET /calls/{id}`. 통화에 묶인 chat-svc run 의 지금 모습. 못 읽으면 session 이 nil.
+    struct Detail: Decodable {
+        let callID: Int
+        let status: String?
+        let missionStage: Int?
+        let session: RunSession?
+
+        enum CodingKeys: String, CodingKey {
+            case callID = "call_id"
+            case status
+            case missionStage = "mission_stage"
+            case session
+        }
+    }
+
+    struct RunSession: Decodable {
+        /// chat-svc 원문. ACTIVE | RESOLVING | COMPLETED | ABANDONED
+        let runStatus: String
+        let turnsUsed: Int?
+        /// 0 이면 발화는 못 받고 고백(정산)만 남았다.
+        let turnsRemaining: Int?
+        let turnLimit: Int?
+        let messages: [RunMessage]
+        /// 이 판의 호감도. 공략도가 없는 판은 nil.
+        let affinity: RunAffinity?
+
+        enum CodingKeys: String, CodingKey {
+            case runStatus = "run_status"
+            case turnsUsed = "turns_used"
+            case turnsRemaining = "turns_remaining"
+            case turnLimit = "turn_limit"
+            case messages, affinity
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            runStatus = try c.decode(String.self, forKey: .runStatus)
+            turnsUsed = try c.decodeIfPresent(Int.self, forKey: .turnsUsed)
+            turnsRemaining = try c.decodeIfPresent(Int.self, forKey: .turnsRemaining)
+            turnLimit = try c.decodeIfPresent(Int.self, forKey: .turnLimit)
+            messages = try c.decodeIfPresent([RunMessage].self, forKey: .messages) ?? []
+            // 호감도 블록이 어긋나도 전사는 살린다 — 게이지만 비어 시작한다.
+            affinity = try? c.decodeIfPresent(RunAffinity.self, forKey: .affinity)
+        }
+    }
+
+    /// 전사 한 줄. turn 0 은 캐릭터 첫 마디다.
+    struct RunMessage: Decodable {
+        let turnNo: Int
+        let role: String
+        let text: String
+
+        enum CodingKeys: String, CodingKey {
+            case turnNo = "turn_no"
+            case role, text
+        }
+    }
+
+    struct RunAffinity: Decodable {
+        let score: Int
+        let target: Int
+        let lastTurnNo: Int?
+        let lastTurnTotal: Int?
+        let topCategory: String?
+
+        enum CodingKeys: String, CodingKey {
+            case score, target
+            case lastTurnNo = "last_turn_no"
+            case lastTurnTotal = "last_turn_total"
+            case topCategory = "top_category"
+        }
+
+        /// 턴 스트림 `assessment_ready` 가 주는 모양으로. 게이지가 둘을 같은 값으로 그린다.
+        var streamAffinity: ConversationStreamEvent.AssessmentReady.Affinity {
+            .init(
+                score: score,
+                target: target,
+                rulesVersion: nil,
+                lastTurn: lastTurnNo.map {
+                    .init(turnNo: $0, turnTotal: lastTurnTotal ?? 0, topCategory: topCategory)
+                }
+            )
+        }
+    }
+
+    /// 열린 판이 이어서 할 수 있는가. 내 발화가 한 번이라도 있고 run 이 살아 있어야 한다 —
+    /// 서버가 `resumed` 를 돌려주는 조건과 같다. 첫 마디만 듣고 나간 판은 새로 하는 것과 같다.
+    static func isResumable(_ session: RunSession?) -> Bool {
+        guard let session, (session.turnsUsed ?? 0) > 0 else { return false }
+        return session.runStatus == "ACTIVE" || session.runStatus == "RESOLVING"
     }
 
     struct Outcome: Decodable {
@@ -61,6 +157,21 @@ enum CallSessionAPI {
         try await LocaleStore.prepareForNewCall(transport: transport)
         guard owner == TokenStore.sessionGeneration else { throw URLError(.cancelled) }
         return try await post(path: "/api/v1/conversations/\(characterID)/calls", body: [:], as: Session.self, transport: transport)
+    }
+
+    /// GET /api/v1/calls/{id} — 이어하기 재진입과 스테이지 화면의 "이어서 하기"가 읽는다.
+    static func detail(callID: Int, transport: URLSession = .shared) async throws -> Detail {
+        await GuestSession.ensure()
+        var (data, status, requestToken) = try await rawGet(path: "/api/v1/calls/\(callID)", transport: transport)
+        if status == 401 {
+            guard requestToken == TokenStore.accessToken else { throw URLError(.cancelled) }
+            await GuestSession.refresh(ifCurrentTokenIs: requestToken)
+            (data, status, _) = try await rawGet(path: "/api/v1/calls/\(callID)", transport: transport)
+        }
+        guard (200..<300).contains(status) else {
+            throw CallSessionError.server(message: serverMessage(from: data, statusCode: status))
+        }
+        return try JSONDecoder().decode(Detail.self, from: data)
     }
 
     /// 통화를 끝내고 미션 성패를 알린다.
@@ -97,26 +208,41 @@ enum CallSessionAPI {
         return try? await post(path: "/api/v1/calls/\(callID)/reaction", body: body, as: Reaction.self)
     }
 
-    /// 통화 도중 나갔다. 판정 없이 판만 닫는다.
+    /// 판정 없이 판만 닫는다. 여자친구 자유 통화를 끊을 때와 "처음부터 다시"가 쓴다.
     ///
-    /// `end` 와 나뉘는 이유는 결과다. 나간 판을 정산하면 나눈 이야기가 모자라
-    /// 언제나 실패가 되는데, 앱은 "이번 도전은 여기서 끝난다"고만 알렸지
-    /// "졌다"고는 하지 않았다.
+    /// `end` 와 나뉘는 이유는 결과다. 닫는 판을 정산하면 나눈 이야기가 모자라
+    /// 언제나 실패가 된다.
     ///
-    /// 실패해도 알리지 않는다 — 사용자는 이미 나가는 중이고, 여기서 오류를 띄우면
-    /// 나가지도 못한 채 붙잡히는 꼴이 된다.
-    static func abandon(callID: Int) async {
+    /// 닫혔으면 true. "처음부터 다시"는 이걸 기다린다 — 닫히기 전에 새로 걸면 서버가
+    /// 같은 판을 돌려줘 또 이어진다. 나가는 길에서는 기다리지 않고 결과도 버린다.
+    @discardableResult
+    static func abandon(callID: Int) async -> Bool {
+        await simplePost(path: "/api/v1/calls/\(callID)/abandon")
+    }
+
+    /// 통화 화면을 떠난다. **판은 닫지 않는다**(api-svc `POST /calls/{id}/leave`).
+    ///
+    /// 서버는 통화를 active 로, run 을 열린 채로 두고 타임라인에 이탈만 남긴다. 다음
+    /// `start` 가 같은 판으로 돌아와 남은 턴과 호감도를 잇는다(이어하기). 멱등이라 유실돼도
+    /// 다음 진입은 어차피 같은 판이다 — 응답을 기다리지 않는다.
+    static func leave(callID: Int) async {
+        await simplePost(path: "/api/v1/calls/\(callID)/leave")
+    }
+
+    /// 본문 없는 POST. 실패는 false 로만 알린다 — 오류를 띄울 자리가 아닌 호출들이다.
+    private static func simplePost(path: String) async -> Bool {
         await GuestSession.ensure()
 
-        var request = URLRequest(
-            url: AppConfig.apiBaseURL.appending(path: "/api/v1/calls/\(callID)/abandon")
-        )
+        var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: path))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token = TokenStore.accessToken {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
-        _ = try? await URLSession.shared.data(for: request)
+        request.httpBody = Data("{}".utf8)
+        guard let (_, response) = try? await URLSession.shared.data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode else { return false }
+        return (200..<300).contains(status)
     }
 
     private static func post<T: Decodable>(
@@ -172,6 +298,21 @@ enum CallSessionAPI {
             throw URLError(.badServerResponse)
         }
         AuthLog.info("Call session POST | path=\(path) status=\(http.statusCode)")
+        return (data, http.statusCode, requestToken)
+    }
+
+    private static func rawGet(path: String, transport: URLSession) async throws -> (Data, Int, String?) {
+        var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: path))
+        request.httpMethod = "GET"
+        request.timeoutInterval = 15
+        let requestToken = TokenStore.accessToken
+        if let token = requestToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        let (data, response) = try await transport.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw URLError(.badServerResponse)
+        }
         return (data, http.statusCode, requestToken)
     }
 

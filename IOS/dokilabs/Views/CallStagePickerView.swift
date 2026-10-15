@@ -340,6 +340,19 @@ struct CallStagePickerView: View {
     /// 성공 직후에는 완료 카드와 새 카드를 순서대로 보여 준다.
     @State private var unlockPhase: StageUnlockAnimationPhase = .idle
     @State private var didPlayUnlockTransition = false
+    /// 나갔다 돌아올 수 있는 열린 판. 그 단계 버튼이 "이어서 하기"가 된다(웹과 같다).
+    @State private var resumable: ResumableCall?
+    /// "처음부터 다시"는 진행을 버린다 — 한 번 누르면 확인 문구로 바뀌고 다시 눌러야 판을 닫는다.
+    /// 확인은 누른 그 카드에만 유효하다 — 다른 카드로 넘기면 저절로 풀린다.
+    @State private var restartConfirmStage: Int?
+    @State private var restartClosing = false
+
+    /// 이어서 할 수 있는 열린 판. `stage` 는 그 통화가 도전 중인 단계(mission_stage).
+    private struct ResumableCall: Equatable {
+        let callID: Int
+        let stage: Int?
+        let turnsRemaining: Int?
+    }
 
     /// 양옆 카드가 걸쳐 보이는 폭.
     private static let peek: CGFloat = 26
@@ -411,6 +424,9 @@ struct CallStagePickerView: View {
         .task(id: "\(character.id)-\(reloadID)") {
             await loadCatalog()
             await playUnlockTransitionIfNeeded()
+        }
+        .task(id: "resume-\(character.id)-\(reloadID)") {
+            await loadResumable()
         }
         .onDisappear {
             onStoryVisibilityChanged(false)
@@ -641,7 +657,7 @@ struct CallStagePickerView: View {
                 stageStamp(
                     StageStamp(
                         icon: "lock.fill",
-                        title: "잠김",
+                        title: LocaleStore.text("잠김"),
                         detail: LocaleStore.text("곧 새로운 이야기가 열려요"),
                         tint: .black.opacity(0.55)
                     ),
@@ -796,15 +812,15 @@ struct CallStagePickerView: View {
         guard let previous = stage.previousName else {
             return StageStamp(
                 icon: "lock.fill",
-                title: "잠김",
+                title: LocaleStore.text("잠김"),
                 detail: LocaleStore.text("아직 열리지 않은 이야기예요"),
                 tint: .black.opacity(0.55)
             )
         }
         return StageStamp(
             icon: "lock.fill",
-            title: "잠김",
-            detail: LocaleStore.text("'{n}'를 먼저 넘겨야 열려요").replacingOccurrences(of: "{n}", with: "\(previous)"),
+            title: LocaleStore.text("잠김"),
+            detail: previousStageText("'{n}'를 먼저 넘겨야 열려요", previous: previous),
             tint: .black.opacity(0.55)
         )
     }
@@ -838,6 +854,41 @@ struct CallStagePickerView: View {
     // MARK: - CTA
 
     private var ctaBar: some View {
+        VStack(spacing: 0) {
+            ctaButton
+            if let stage = selected, resumes(stage), !isGirlfriend {
+                restartButton(stage)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
+        .background(AppTheme.background)
+    }
+
+    /// 이어하기 판이 있을 때만: 진행을 버리고 이 단계를 새로 시작한다. 주 버튼보다 덜 띄게.
+    private func restartButton(_ stage: CallStage) -> some View {
+        let confirming = restartConfirmStage == stage.index
+        return Button {
+            Task { await restart(stage) }
+        } label: {
+            Text(confirming
+                 ? LocaleStore.text("지금까지의 호감도와 대화가 사라져요 · 다시 눌러 시작")
+                 : LocaleStore.text("처음부터 다시"))
+                .font(.app(14, weight: .semibold))
+                .foregroundStyle(confirming ? AppTheme.romancePink : AppTheme.secondaryText)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(restartClosing || (unlockTransition != nil && unlockPhase != .revealed))
+        .opacity(restartClosing ? 0.5 : 1)
+        .padding(.top, 4)
+    }
+
+    private var ctaButton: some View {
         let stage = selected
         let transitionBlocksInput = unlockTransition != nil && unlockPhase != .revealed
         let playable = stage.map(isEffectivelyPlayable) == true && !transitionBlocksInput
@@ -850,7 +901,8 @@ struct CallStagePickerView: View {
         return Button {
             guard let stage, isEffectivelyPlayable(stage), !transitionBlocksInput else { return }
             // 여자친구는 도전이 아니라 그냥 만나는 거라 이야기를 다시 펴지 않는다.
-            if isGirlfriend { onStart(stage) } else { storyStage = stage }
+            // 이어서 하는 판도 이미 읽은 이야기라 바로 건다.
+            if isGirlfriend || resumes(stage) { onStart(stage) } else { storyStage = stage }
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: ctaIcon(stage))
@@ -878,10 +930,6 @@ struct CallStagePickerView: View {
         .buttonStyle(SpringPressButtonStyle())
         .disabled(!playable)
         .animation(.easeOut(duration: 0.2), value: playable)
-        .padding(.horizontal, 20)
-        .padding(.top, 14)
-        .padding(.bottom, 10)
-        .background(AppTheme.background)
     }
 
     private func ctaTitle(_ stage: CallStage?) -> String {
@@ -897,12 +945,65 @@ struct CallStagePickerView: View {
             }
         }
         // 깬 단계는 다시 고를 수 없다. 왜 못 누르는지를 버튼이 직접 말한다.
-        if stage.isCleared { return "클리어한 이야기예요" }
+        if stage.isCleared { return LocaleStore.text("클리어한 이야기예요") }
         guard isEffectivelyUnlocked(stage) else {
             guard let previous = stage.previousName else { return LocaleStore.text("아직 잠긴 단계예요") }
-            return LocaleStore.text("'{n}'를 넘겨야 열려요").replacingOccurrences(of: "{n}", with: "\(previous)")
+            return previousStageText("'{n}'를 넘겨야 열려요", previous: previous)
         }
-        return isGirlfriend ? "여기서 만나기" : LocaleStore.text("스테이지 도전하기")
+        if !isGirlfriend, resumes(stage) {
+            guard let left = resumable?.turnsRemaining else { return LocaleStore.text("이어서 하기") }
+            return LocaleStore.text("이어서 하기 · {n}턴 남음").replacingOccurrences(of: "{n}", with: "\(left)")
+        }
+        return isGirlfriend ? LocaleStore.text("여기서 만나기") : LocaleStore.text("스테이지 도전하기")
+    }
+
+    private func previousStageText(_ key: String, previous: String) -> String {
+        var text = LocaleStore.text(key).replacingOccurrences(of: "{n}", with: previous)
+        if let last = previous.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.last,
+           (0xAC00...0xD7A3).contains(last.value), (last.value - 0xAC00) % 28 != 0 {
+            text = text.replacingOccurrences(of: "'를", with: "'을")
+        }
+        return text
+    }
+
+    /// 이 카드가 열린 판의 단계인가. 서버가 단계를 안 실었으면 지금 도전할 첫 단계로 본다.
+    private func resumes(_ stage: CallStage) -> Bool {
+        guard let resumable, isEffectivelyPlayable(stage) else { return false }
+        if let open = resumable.stage { return open == stage.index }
+        return stage.index == stages.first(where: isEffectivelyPlayable)?.index
+    }
+
+    /// 나갔다 돌아온 판이 있는가. 여자친구 자유 통화는 이어하기 대상이 아니다.
+    /// 확인 못 하면 평소대로 — 통화 화면에 들어가면 서버가 어차피 같은 판을 돌려준다.
+    private func loadResumable() async {
+        resumable = nil
+        guard !isGirlfriend, let cid = Int(character.id) else { return }
+        guard let rows = try? await ConversationAPI.list(),
+              let active = rows.first(where: { $0.characterId == cid })?.activeCall,
+              let detail = try? await CallSessionAPI.detail(callID: active.callID),
+              CallSessionAPI.isResumable(detail.session) else { return }
+        resumable = ResumableCall(
+            callID: active.callID,
+            stage: detail.missionStage ?? active.missionStage,
+            turnsRemaining: detail.session?.turnsRemaining
+        )
+    }
+
+    /// 첫 탭은 확인 문구로 바꾸기만 한다. 두 번째 탭에 판을 닫고, 닫힌 걸 확인한 뒤에야
+    /// 이야기를 연다 — 닫히기 전에 걸면 서버가 같은 판을 돌려줘 또 이어진다.
+    private func restart(_ stage: CallStage) async {
+        guard let open = resumable, !restartClosing else { return }
+        guard restartConfirmStage == stage.index else {
+            restartConfirmStage = stage.index
+            return
+        }
+        restartClosing = true
+        let closed = await CallSessionAPI.abandon(callID: open.callID)
+        restartClosing = false
+        restartConfirmStage = nil
+        guard closed else { return }
+        resumable = nil
+        storyStage = stage
     }
 
     private func ctaIcon(_ stage: CallStage?) -> String {

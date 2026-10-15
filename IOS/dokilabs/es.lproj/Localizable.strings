@@ -505,7 +505,7 @@
 "게스트" = "Invitado";
 "게스트 (로그인 안 함)" = "Invitado (sin iniciar sesión)";
 "게스트 로그인에 실패했습니다." = "No se pudo entrar como invitado.";
-"게스트는 {n}번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요." = "Los invitados pueden hacer hasta {n} llamadas.\nInicia sesión para seguir hablando.";
+"게스트는 {n}번까지 통화할 수 있어요.\n로그인하면 새 통화를 시작할 수 있어요." = "Los invitados pueden hacer hasta {n} llamadas.\nInicia sesión para empezar una nueva llamada.";
 "게스트는 {n}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요." = "Los invitados pueden abrir hasta {n} shorts.\nInicia sesión para seguir viéndolos todos.";
 "게시물" = "Publicaciones";
 "결과 저장에 실패했어요. 다시 시도하면 같은 통화를 안전하게 정산해요." = "No se pudo guardar el resultado. Reintenta para cerrar la misma llamada de forma segura.";
@@ -552,7 +552,7 @@
 "로그인이 취소되었습니다." = "Se canceló el inicio de sesión.";
 "로그인이 필요합니다." = "Inicia sesión.";
 "로그인하고 고백할까요?" = "¿Iniciar sesión para confesarte?";
-"로그인하면 이어서 대화하고 고백할 수 있어요." = "Inicia sesión para seguir hablando y confesarte.";
+"로그인하면 새 통화에서 대화하고 고백할 수 있어요." = "Inicia sesión para hablar y confesarte en una nueva llamada.";
 "마음은 서로 안다. 이제 남은 건 말로 하는 일뿐." = "Los dos saben lo que sienten. Solo falta decirlo.";
 "마이크 꺼짐" = "Micrófono apagado";
 "마이크 끄기" = "Desactivar micrófono";
@@ -602,6 +602,7 @@
 "스테이지 {n}" = "Etapa {n}";
 "스테이지 {n} 완료 시 공개" = "Se desbloquea al superar la etapa {n}";
 "스테이지 도전하기" = "Comenzar etapa";
+"여기서 만나기" = "Encontrarse aquí";
 "스테이지를 클리어했어요" = "Etapa superada";
 "신청하기" = "Configurar";
 "썸타는 사이가 되어라" = "Lleguen a ser algo más que amigos";
@@ -714,3 +715,14 @@
 "허용 여부는 iOS 설정에서 변경" = "Cambia el permiso en los Ajustes de iOS";
 "허용됨" = "Permitido";
 "회원번호" = "ID de miembro";
+
+/* 통화 이어하기 · 처음부터 다시 */
+"이어서 하기" = "Continuar";
+"이어서 하기 · {n}턴 남음" = "Continuar · quedan {n} turnos";
+"처음부터 다시" = "Empezar de nuevo";
+"지금까지의 호감도와 대화가 사라져요 · 다시 눌러 시작" = "Se perderán la afinidad y la conversación · toca de nuevo";
+"핀 고정 해제" = "Desfijar chat";
+"알림 켜기" = "Activar notificaciones";
+"알림 끄기" = "Silenciar notificaciones";
+"채팅방을 나갈까요?" = "¿Salir de este chat?";
+"대화 목록에서 이 채팅방이 사라집니다. 대화 기록은 남습니다." = "Este chat desaparecerá de tu lista. El historial se conservará.";

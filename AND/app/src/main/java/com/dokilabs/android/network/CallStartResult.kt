@@ -9,7 +9,8 @@ import org.json.JSONObject
  * 되지만, 한도는 몇 번을 눌러도 같은 벽이다. 섞으면 "다시 시도"만 계속 누르게 된다.
  */
 sealed interface CallStartResult {
-    data class Started(val callId: Int) : CallStartResult
+    /** [resumed] — 나갔던 판으로 돌아왔다(서버 `resumed`). 첫 마디를 다시 청하지 않고 전사로 되살린다. */
+    data class Started(val callId: Int, val resumed: Boolean = false) : CallStartResult
     /** 게스트가 체험 통화를 다 썼다. [limit] 은 서버가 알려 준 횟수. */
     data class GuestLimit(val limit: Int) : CallStartResult
     data object Failed : CallStartResult

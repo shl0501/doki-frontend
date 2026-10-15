@@ -327,6 +327,7 @@ import com.dokilabs.android.network.DokiHomeData
 import com.dokilabs.android.network.DokiRepository
 import com.dokilabs.android.network.DokiSession
 import com.dokilabs.android.network.CallStartResult
+import com.dokilabs.android.network.ResumableCall
 import com.dokilabs.android.network.CallClipSet
 import com.dokilabs.android.network.ReplySuggestionItem
 import com.dokilabs.android.auth.GoogleLogin
@@ -7122,6 +7123,24 @@ private fun CallStagePickerScreen(
     var unlockPhase by remember(transition) {
         mutableStateOf(if (transition == null) StageUnlockPhase.Idle else StageUnlockPhase.Preparing)
     }
+    /*
+     * 나갔다 돌아올 수 있는 열린 판. 그 단계 버튼이 "이어서 하기"가 된다(iOS·웹과 같다).
+     * 확인 못 하면 평소대로 — 통화 화면에 들어가면 서버가 어차피 같은 판을 돌려준다.
+     */
+    var resumable by remember(character.id) { mutableStateOf<ResumableCall?>(null) }
+    LaunchedEffect(character.id, girlfriend) {
+        resumable = if (girlfriend) null else repository.findResumableCall(character.id)
+    }
+    /** "처음부터 다시"는 진행을 버린다 — 한 번 누르면 확인 문구로 바뀌고 다시 눌러야 판을 닫는다. */
+    var restartConfirmStage by remember { mutableStateOf<Int?>(null) }
+    var restartClosing by remember { mutableStateOf(false) }
+    /** 이 카드가 열린 판의 단계인가. 서버가 단계를 안 실었으면 지금 도전할 첫 단계로 본다. */
+    fun resumes(stage: CallStage): Boolean {
+        val open = resumable ?: return false
+        if (girlfriend || !stage.playable) return false
+        open.stage?.let { return it == stage.index }
+        return stage.index == stages.firstOrNull { it.playable }?.index
+    }
 
     LaunchedEffect(loaded, transition) {
         if (transition == null) return@LaunchedEffect
@@ -7277,10 +7296,16 @@ private fun CallStagePickerScreen(
              * 못 누르는 버튼은 왜 못 누르는지를 직접 말한다 (iOS ctaTitle).
              */
             val current = stages[pagerState.currentPage]
+            val currentResumes = resumes(current)
+            // 확인은 누른 그 카드에만 유효하다 — 다른 카드로 넘기면 저절로 풀린다.
+            LaunchedEffect(pagerState.currentPage) { restartConfirmStage = null }
             Button(
-                onClick = { if (girlfriend) onStart(current, artwork[current.index]?.photoUrl) else storyStage = current },
+                // 이어서 하는 판은 이미 읽은 이야기라 바로 건다.
+                onClick = { if (girlfriend || currentResumes) onStart(current, artwork[current.index]?.photoUrl) else storyStage = current },
                 enabled = current.playable && unlockPhase == StageUnlockPhase.Idle,
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 12.dp).height(54.dp),
+                modifier = Modifier.fillMaxWidth()
+                    .then(if (currentResumes) Modifier else Modifier.navigationBarsPadding())
+                    .padding(horizontal = 22.dp, vertical = 12.dp).height(54.dp),
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = DokiColors.RomancePink, disabledContainerColor = DokiColors.MutedFill, disabledContentColor = DokiColors.SecondaryText),
             ) {
@@ -7299,10 +7324,51 @@ private fun CallStagePickerScreen(
                         current.cleared -> LocaleStore.text("클리어한 이야기예요", "Story completed")
                         current.locked -> current.previousName?.let { LocaleStore.text("'{name}'를 넘겨야 열려요", "Complete '{name}' to unlock").replace("{name}", it) } ?: LocaleStore.text("아직 잠긴 단계예요", "This stage is still locked")
                         girlfriend -> LocaleStore.text("여기서 만나기", "Meet here")
+                        currentResumes -> resumable?.turnsRemaining
+                            ?.let { LocaleStore.text("이어서 하기 · {n}턴 남음", "Continue · {n} turns left").replace("{n}", it.toString()) }
+                            ?: LocaleStore.text("이어서 하기", "Continue")
                         else -> LocaleStore.text("스테이지 도전하기", "Start stage")
                     },
                     fontWeight = FontWeight.Bold,
                 )
+            }
+            /*
+             * 이어하기 판이 있을 때만: 진행을 버리고 이 단계를 새로 시작한다. 주 버튼보다 덜 띄게.
+             * 첫 탭은 확인 문구로 바꾸기만 하고, 두 번째 탭에 판을 닫는다. 닫힌 걸 확인한 뒤에야
+             * 이야기를 연다 — 닫히기 전에 걸면 서버가 같은 판을 돌려줘 또 이어진다.
+             */
+            if (currentResumes) {
+                val confirming = restartConfirmStage == current.index
+                TextButton(
+                    onClick = {
+                        val open = resumable ?: return@TextButton
+                        if (!confirming) {
+                            restartConfirmStage = current.index
+                            return@TextButton
+                        }
+                        restartClosing = true
+                        scope.launch {
+                            val closed = repository.abandonCallAndWait(open.callId)
+                            restartClosing = false
+                            restartConfirmStage = null
+                            if (closed) {
+                                resumable = null
+                                storyStage = current
+                            }
+                        }
+                    },
+                    enabled = !restartClosing && unlockPhase == StageUnlockPhase.Idle,
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 8.dp).heightIn(min = 44.dp),
+                ) {
+                    Text(
+                        if (confirming) t("지금까지의 호감도와 대화가 사라져요 · 다시 눌러 시작", "Your affinity and chat so far will be lost · tap again")
+                        else t("처음부터 다시", "Start over"),
+                        color = if (confirming) DokiColors.RomancePink else DokiColors.SecondaryText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
         storyStage?.takeIf { !it.locked || it.cleared }?.let { selected ->
@@ -7937,7 +8003,6 @@ private fun VideoCallScreen(
     LaunchedEffect(character.id) { stageCatalog = repository.fetchStageCatalog(character.id) }
     /** 이번 통화에서 갈아입은 세트. null 이면 들어온 그대로. */
     var wornStage by remember { mutableStateOf<Int?>(null) }
-    var confirmEnd by remember { mutableStateOf(false) }
     var confirmConfess by remember { mutableStateOf(false) }
     var showWrapUpConfirm by remember { mutableStateOf(false) }
     var wrapUpPromptShown by remember { mutableStateOf(false) }
@@ -7948,6 +8013,11 @@ private fun VideoCallScreen(
     var callStartFailed by remember { mutableStateOf(false) }
     /** 다시 시도할 때마다 올려서 판 열기를 새로 돌린다. */
     var callStartAttempt by remember { mutableIntStateOf(0) }
+    /**
+     * 판을 열어 본 결과. null 은 아직 모름, false 는 새 판, true 는 나갔던 판으로 돌아옴(이어하기).
+     * 첫 마디는 새 판일 때만 청한다 — 돌아온 판은 이미 들었고 서버도 409 로 막는다.
+     */
+    var resumedCall by remember { mutableStateOf<Boolean?>(null) }
     var outcome by remember { mutableStateOf<CallOutcome?>(null) }
     // 다시 도전하는 값. 서버 운영 설정이 정본이고 못 받으면 0 이다(iOS `PricingConfig.value("call_retry_cost")`).
     var retryCost by remember { mutableIntStateOf(0) }
@@ -8085,7 +8155,8 @@ private fun VideoCallScreen(
      *
      * 첫 마디는 사용자의 턴이 아니다. usedTurns 를 올리지 않는다.
      */
-    LaunchedEffect(character.id) {
+    LaunchedEffect(character.id, resumedCall) {
+        if (resumedCall != false) return@LaunchedEffect
         hint = ""
         subtitles.beginTurn()
         // 첫 마디는 앱이 요청한다 — 소리가 오기 전부터 '곧 말한다'로 둔다(iOS expectSoon).
@@ -8119,10 +8190,33 @@ private fun VideoCallScreen(
         callStartFailed = false
         if (initialCallId != null) {
             callId = initialCallId
+            if (resumedCall == null) resumedCall = false
             return@LaunchedEffect
         }
         when (val started = repository.startCall(character.id)) {
-            is CallStartResult.Started -> callId = started.callId
+            is CallStartResult.Started -> {
+                callId = started.callId
+                if (started.resumed) {
+                    // 나갔던 판이다. 지난 대화·남은 턴·호감도를 서버 전사로 깐다. 못 읽으면 입력부터 잇는다.
+                    repository.fetchCallSession(started.callId)?.let { session ->
+                        // 자막에는 마지막 턴만 보이게 그 턴의 첫 줄부터 펼친다.
+                        val lastTurn = session.lines.lastOrNull()?.turnNo
+                        var lastTurnStart: Int? = null
+                        for (line in session.lines) {
+                            if (line.turnNo == lastTurn && lastTurnStart == null) lastTurnStart = callLog.size
+                            callLog += CallLine(fromMe = line.fromMe, text = line.text)
+                            val who = if (line.fromMe) LocaleStore.text("나", "Me") else character.name
+                            transcript.value = transcript.value + "$who: ${line.text}"
+                        }
+                        lastTurnStart?.let { subtitleTurnStart = it }
+                        usedTurns = session.restoredUsedTurns(maxTurns)
+                        affinity = session.affinity
+                    }
+                    resumedCall = true
+                } else if (resumedCall == null) {
+                    resumedCall = false
+                }
+            }
             // 재시도로 풀릴 일이 아니다. "다시 시도해 주세요"를 띄우면 눌러도 계속 같은 벽에
             // 부딪힌다 — 무엇을 하면 되는지를 말해야 한다(iOS 와 같다).
             is CallStartResult.GuestLimit -> {
@@ -8473,7 +8567,7 @@ private fun VideoCallScreen(
      * 열린 채 남고 판도 닫히지 않았다(abandonCall 누락). 여기서 먼저 받아 버튼과 똑같이 처리한다.
      *   - 판정 중: 무시한다. 결과가 곧 뜬다.
      *   - 결과를 본 뒤: 결과 화면의 닫기와 같다.
-     *   - 통화 중: 고백했으면 바로 나가고, 아니면 종료를 묻는다.
+     *   - 통화 중: 고백했으면 바로 나가고, 미션 통화는 판을 열어 둔 채 나간다(이어하기).
      */
     /*
      * 판정 없이 나간다(iOS `leaveWithoutSettling`). 판이 열려 있으면 abandon 으로 닫는다 —
@@ -8486,14 +8580,19 @@ private fun VideoCallScreen(
     }
 
     /*
-     * 뒤로(화면 버튼·기기 뒤로가기 공통). 미션 통화는 나가면 이번 도전이 끝나므로 한 번 묻는다.
-     * 여자친구 통화는 도전권이 아니라 그냥 전화라서 확인 없이 바로 끊는다(iOS headerBar).
+     * 뒤로(화면 버튼·기기 뒤로가기 공통). 미션 통화는 판을 닫지 않고 나간다 — 다시 들어오면 이어진다.
+     * 여자친구 통화는 도전권이 아니라 그냥 전화라서 바로 끊는다(iOS headerBar).
      */
     fun requestLeave() {
         when {
             didConfess -> onBack()
             girlfriendCall -> leaveWithoutSettling()
-            else -> confirmEnd = true
+            // 미션 통화는 나가도 판을 닫지 않는다 — 다시 들어오면 이어서 하고, 새로 하려면 단계
+            // 화면의 "처음부터 다시"를 고른다(웹 `callApi.leave`). 잃는 게 없으니 묻지 않는다.
+            else -> {
+                callId?.let(repository::leaveCall)
+                onBack()
+            }
         }
     }
 
@@ -8572,20 +8671,6 @@ private fun VideoCallScreen(
                     onBack()
                 }) { Text(t("나가기", "Leave")) }
             },
-        )
-    }
-    if (confirmEnd) {
-        AlertDialog(
-            onDismissRequest = { confirmEnd = false },
-            title = { Text(t("통화를 종료할까요?", "End the call?")) },
-            text = { Text(t("진행 중인 도전은 여기서 끝나요. 다시 도전하면 새 대화를 시작해요.", "This attempt will end. Trying again starts a new conversation.")) },
-            confirmButton = {
-                Button(onClick = {
-                    confirmEnd = false
-                    leaveWithoutSettling()
-                }) { Text(t("종료", "End")) }
-            },
-            dismissButton = { OutlinedButton(onClick = { confirmEnd = false }) { Text(t("계속 통화", "Keep talking")) } },
         )
     }
     if (confirmConfess) {

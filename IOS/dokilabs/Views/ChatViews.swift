@@ -416,6 +416,9 @@ struct ChatRoomView: View {
     @State private var historyCharacterID: String?
     @State private var input = ""
     @State private var showMenu = false
+    @State private var roomPreferences: ConversationPreferences?
+    @State private var isUpdatingRoom = false
+    @State private var showLeaveConfirmation = false
     @State private var isSending = false
     /// 아직 확정되지 않은 캐릭터 대사. 문장이 확정되면 지워지고 말풍선으로 바뀐다.
     @State private var draft: String?
@@ -553,6 +556,10 @@ struct ChatRoomView: View {
         }
         .task(id: character.id) { await loadConversation() }
         .task(id: character.id) { await loadPhoto() }
+        .task(id: character.id) {
+            guard let cid = Int(character.id) else { return }
+            roomPreferences = try? await ConversationAPI.preferences(characterID: cid)
+        }
         .onDisappear {
             invalidateOpening()
             hideReplySuggestions()
@@ -564,6 +571,18 @@ struct ChatRoomView: View {
             Button("확인", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
+        }
+        .confirmationDialog(
+            LocaleStore.text("채팅방을 나갈까요?"),
+            isPresented: $showLeaveConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("나가기", role: .destructive) {
+                Task { await leaveRoom() }
+            }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text(LocaleStore.text("대화 목록에서 이 채팅방이 사라집니다. 대화 기록은 남습니다."))
         }
     }
 
@@ -711,24 +730,69 @@ struct ChatRoomView: View {
 
     private var roomMenu: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach([LocaleStore.text("핀 고정하기"), LocaleStore.text("알림 설정하기"), LocaleStore.text("채팅방 나가기")], id: \.self) { item in
-                Button {
-                    showMenu = false
-                } label: {
-                    Text(item)
-                        .font(.app(12, weight: .semibold))
-                        .foregroundStyle(item == "채팅방 나가기" ? .pink : AppTheme.primaryText)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                }
-                .buttonStyle(.plain)
+            roomMenuButton(roomPreferences?.isPinned == true ? "핀 고정 해제" : "핀 고정하기") {
+                Task { await updateRoom(isPinned: !(roomPreferences?.isPinned ?? false)) }
             }
+            .disabled(roomPreferences == nil || isUpdatingRoom)
+            roomMenuButton(roomPreferences?.notificationsMuted == true ? "알림 켜기" : "알림 끄기") {
+                Task { await updateRoom(notificationsMuted: !(roomPreferences?.notificationsMuted ?? false)) }
+            }
+            .disabled(roomPreferences == nil || isUpdatingRoom)
+            roomMenuButton("채팅방 나가기", destructive: true) {
+                showLeaveConfirmation = true
+            }
+            .disabled(isUpdatingRoom)
         }
         .frame(width: 130)
         .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
         .overlay { RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1) }
         .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+    }
+
+    private func roomMenuButton(
+        _ title: String,
+        destructive: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            showMenu = false
+            action()
+        } label: {
+            Text(LocaleStore.text(title))
+                .font(.app(12, weight: .semibold))
+                .foregroundStyle(destructive ? .pink : AppTheme.primaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func updateRoom(isPinned: Bool? = nil, notificationsMuted: Bool? = nil) async {
+        guard let cid = Int(character.id), !isUpdatingRoom else { return }
+        isUpdatingRoom = true
+        defer { isUpdatingRoom = false }
+        do {
+            roomPreferences = try await ConversationAPI.updatePreferences(
+                characterID: cid,
+                isPinned: isPinned,
+                notificationsMuted: notificationsMuted
+            )
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func leaveRoom() async {
+        guard let cid = Int(character.id), !isUpdatingRoom else { return }
+        isUpdatingRoom = true
+        defer { isUpdatingRoom = false }
+        do {
+            try await ConversationAPI.leave(characterID: cid)
+            onBack()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     @ViewBuilder

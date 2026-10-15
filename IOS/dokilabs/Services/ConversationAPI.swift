@@ -108,6 +108,8 @@ struct ConversationRow: Decodable, Identifiable, Equatable {
     let profilePhotoURL: String?
     /// 이 회원과 이 캐릭터의 관계 단계(0..3). 서버가 유일한 출처다.
     let stage: Int
+    /// 아직 열려 있는 통화(나갔다 돌아올 수 있는 판). 없으면 nil.
+    let activeCall: ActiveCallSummary?
 
     var id: Int { characterId }
     var photoURL: URL? { profilePhotoURL.flatMap(URL.init(string:)) }
@@ -118,11 +120,33 @@ struct ConversationRow: Decodable, Identifiable, Equatable {
         case characterName = "character_name"
         case lastMessageAt = "last_message_at"
         case profilePhotoURL = "profile_photo_url"
+        case activeCall = "active_call"
+    }
+}
+
+/// 대화 목록 줄에 실린 열린 통화. 스테이지 화면이 "이어서 하기"를 띄울지 이걸로 시작한다.
+struct ActiveCallSummary: Decodable, Equatable {
+    let callID: Int
+    let missionStage: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case callID = "call_id"
+        case missionStage = "mission_stage"
     }
 }
 
 struct ConversationListResponse: Decodable {
     let conversations: [ConversationRow]
+}
+
+struct ConversationPreferences: Decodable {
+    let isPinned: Bool
+    let notificationsMuted: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case isPinned = "is_pinned"
+        case notificationsMuted = "notifications_muted"
+    }
 }
 
 /// 대화 이력 한 건. role 은 보낸 주체(member/character).
@@ -226,6 +250,31 @@ enum ConversationAPI {
         return try decoder().decode(ConversationListResponse.self, from: data).conversations
     }
 
+    static func preferences(characterID: Int) async throws -> ConversationPreferences {
+        let data = try await get(path: "/api/v1/conversations/\(characterID)/preferences")
+        return try decoder().decode(ConversationPreferences.self, from: data)
+    }
+
+    static func updatePreferences(
+        characterID: Int,
+        isPinned: Bool? = nil,
+        notificationsMuted: Bool? = nil
+    ) async throws -> ConversationPreferences {
+        var body: [String: Bool] = [:]
+        if let isPinned { body["is_pinned"] = isPinned }
+        if let notificationsMuted { body["notifications_muted"] = notificationsMuted }
+        let data = try await mutate(
+            path: "/api/v1/conversations/\(characterID)/preferences",
+            method: "PATCH",
+            body: try JSONSerialization.data(withJSONObject: body)
+        )
+        return try decoder().decode(ConversationPreferences.self, from: data)
+    }
+
+    static func leave(characterID: Int) async throws {
+        _ = try await mutate(path: "/api/v1/conversations/\(characterID)/leave", method: "POST")
+    }
+
     /// GET /api/v1/conversations/{id}/messages — 화면이 그리는 순서(오래된 것부터)로 맞춰 준다.
     ///
     /// **예전에는 무조건 뒤집었다.** 서버가 최신순으로 준다고 보고 `reversed()` 를 걸어
@@ -292,6 +341,34 @@ enum ConversationAPI {
         } catch let error as URLError {
             throw ConversationAPIError.server(message: networkMessage(for: error))
         }
+    }
+
+    private static func mutate(path: String, method: String, body: Data? = nil) async throws -> Data {
+        await GuestSession.ensure()
+        func send() async throws -> (Data, Int, String?) {
+            var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: path))
+            request.httpMethod = method
+            request.httpBody = body
+            request.timeoutInterval = 15
+            if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+            let token = TokenStore.accessToken
+            if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+                return (data, (response as? HTTPURLResponse)?.statusCode ?? -1, token)
+            } catch let error as URLError {
+                throw ConversationAPIError.server(message: networkMessage(for: error))
+            }
+        }
+        var (data, status, token) = try await send()
+        if status == 401 {
+            await GuestSession.refresh(ifCurrentTokenIs: token)
+            (data, status, token) = try await send()
+        }
+        guard (200..<300).contains(status) else {
+            throw ConversationAPIError.server(message: serverMessage(from: data, statusCode: status))
+        }
+        return data
     }
 
     private static func serverMessage(from data: Data, statusCode: Int) -> String {

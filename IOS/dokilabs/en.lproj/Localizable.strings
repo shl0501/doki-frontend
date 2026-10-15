@@ -505,7 +505,7 @@
 "게스트" = "Guest";
 "게스트 (로그인 안 함)" = "Guest (not signed in)";
 "게스트 로그인에 실패했습니다." = "Guest login failed.";
-"게스트는 {n}번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요." = "Guests can make up to {n} calls.\nLog in to keep talking.";
+"게스트는 {n}번까지 통화할 수 있어요.\n로그인하면 새 통화를 시작할 수 있어요." = "Guests can make up to {n} calls.\nSign in to start a new call.";
 "게스트는 {n}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요." = "Guests can open up to {n} shorts.\nSign in to keep watching all of them.";
 "게시물" = "Posts";
 "결과 저장에 실패했어요. 다시 시도하면 같은 통화를 안전하게 정산해요." = "Could not save the result. Retry to safely settle the same call.";
@@ -552,7 +552,7 @@
 "로그인이 취소되었습니다." = "Login was canceled.";
 "로그인이 필요합니다." = "Please sign in.";
 "로그인하고 고백할까요?" = "Sign in to confess?";
-"로그인하면 이어서 대화하고 고백할 수 있어요." = "Sign in to keep talking and confess.";
+"로그인하면 새 통화에서 대화하고 고백할 수 있어요." = "Sign in to talk and confess in a new call.";
 "마음은 서로 안다. 이제 남은 건 말로 하는 일뿐." = "You both know how you feel. All that's left is to say it.";
 "마이크 꺼짐" = "Mic off";
 "마이크 끄기" = "Turn mic off";
@@ -602,6 +602,7 @@
 "스테이지 {n}" = "Stage {n}";
 "스테이지 {n} 완료 시 공개" = "Unlocks after clearing stage {n}";
 "스테이지 도전하기" = "Start stage";
+"여기서 만나기" = "Meet here";
 "스테이지를 클리어했어요" = "Stage cleared";
 "신청하기" = "Set up";
 "썸타는 사이가 되어라" = "Become more than friends";
@@ -714,3 +715,14 @@
 "허용 여부는 iOS 설정에서 변경" = "Change permission in iOS Settings";
 "허용됨" = "Allowed";
 "회원번호" = "Member ID";
+
+/* 통화 이어하기 · 처음부터 다시 */
+"이어서 하기" = "Continue";
+"이어서 하기 · {n}턴 남음" = "Continue · {n} turns left";
+"처음부터 다시" = "Start over";
+"지금까지의 호감도와 대화가 사라져요 · 다시 눌러 시작" = "Your affinity and chat so far will be lost · tap again";
+"핀 고정 해제" = "Unpin chat";
+"알림 켜기" = "Turn on notifications";
+"알림 끄기" = "Mute notifications";
+"채팅방을 나갈까요?" = "Leave this chat?";
+"대화 목록에서 이 채팅방이 사라집니다. 대화 기록은 남습니다." = "This chat will disappear from your conversation list. Your history will remain.";
