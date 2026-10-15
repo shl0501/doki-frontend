@@ -655,7 +655,12 @@ export class RtcVoiceSession {
     const response = await fetch(`${GATEWAY_BASE_URL}/api/session`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sdp, type: 'offer', client_id: this.clientId }),
+      body: JSON.stringify({
+        sdp,
+        type: 'offer',
+        client_id: this.clientId,
+        options: { prebuffer_ms: 160 },
+      }),
     })
     if (!response.ok) throw new Error('세션을 열지 못했습니다.')
     const answer = (await response.json()) as GatewaySessionAnswer
