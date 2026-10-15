@@ -505,7 +505,7 @@
 "게스트" = "Invitado";
 "게스트 (로그인 안 함)" = "Invitado (sin iniciar sesión)";
 "게스트 로그인에 실패했습니다." = "No se pudo entrar como invitado.";
-"게스트는 {n}번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요." = "Los invitados pueden hacer hasta {n} llamadas.\nInicia sesión para seguir hablando.";
+"게스트는 {n}번까지 통화할 수 있어요.\n로그인하면 새 통화를 시작할 수 있어요." = "Los invitados pueden hacer hasta {n} llamadas.\nInicia sesión para empezar una nueva llamada.";
 "게스트는 {n}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요." = "Los invitados pueden abrir hasta {n} shorts.\nInicia sesión para seguir viéndolos todos.";
 "게시물" = "Publicaciones";
 "결과 저장에 실패했어요. 다시 시도하면 같은 통화를 안전하게 정산해요." = "No se pudo guardar el resultado. Reintenta para cerrar la misma llamada de forma segura.";
@@ -552,7 +552,7 @@
 "로그인이 취소되었습니다." = "Se canceló el inicio de sesión.";
 "로그인이 필요합니다." = "Inicia sesión.";
 "로그인하고 고백할까요?" = "¿Iniciar sesión para confesarte?";
-"로그인하면 이어서 대화하고 고백할 수 있어요." = "Inicia sesión para seguir hablando y confesarte.";
+"로그인하면 새 통화에서 대화하고 고백할 수 있어요." = "Inicia sesión para hablar y confesarte en una nueva llamada.";
 "마음은 서로 안다. 이제 남은 건 말로 하는 일뿐." = "Los dos saben lo que sienten. Solo falta decirlo.";
 "마이크 꺼짐" = "Micrófono apagado";
 "마이크 끄기" = "Desactivar micrófono";

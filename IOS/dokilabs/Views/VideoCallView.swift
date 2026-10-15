@@ -1634,10 +1634,10 @@ struct VideoCallView: View {
         switch block {
         case .calls(let n):
             title = LocaleStore.text("체험 통화를 모두 썼어요")
-            body = LocaleStore.text("게스트는 {n}번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요.").replacingOccurrences(of: "{n}", with: "\(n)")
+            body = LocaleStore.text("게스트는 {n}번까지 통화할 수 있어요.\n로그인하면 새 통화를 시작할 수 있어요.").replacingOccurrences(of: "{n}", with: "\(n)")
         case .turns:
             title = LocaleStore.text("여기까지가 체험이에요")
-            body = LocaleStore.text("로그인하면 이어서 대화하고 고백할 수 있어요.")
+            body = LocaleStore.text("로그인하면 새 통화에서 대화하고 고백할 수 있어요.")
         }
         return guestWallBody(title: title, body: body)
     }

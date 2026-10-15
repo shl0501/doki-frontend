@@ -505,7 +505,7 @@
 "게스트" = "Guest";
 "게스트 (로그인 안 함)" = "Guest (not signed in)";
 "게스트 로그인에 실패했습니다." = "Guest login failed.";
-"게스트는 {n}번까지 통화할 수 있어요.\n로그인하면 이어서 대화할 수 있어요." = "Guests can make up to {n} calls.\nLog in to keep talking.";
+"게스트는 {n}번까지 통화할 수 있어요.\n로그인하면 새 통화를 시작할 수 있어요." = "Guests can make up to {n} calls.\nSign in to start a new call.";
 "게스트는 {n}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요." = "Guests can open up to {n} shorts.\nSign in to keep watching all of them.";
 "게시물" = "Posts";
 "결과 저장에 실패했어요. 다시 시도하면 같은 통화를 안전하게 정산해요." = "Could not save the result. Retry to safely settle the same call.";
@@ -552,7 +552,7 @@
 "로그인이 취소되었습니다." = "Login was canceled.";
 "로그인이 필요합니다." = "Please sign in.";
 "로그인하고 고백할까요?" = "Sign in to confess?";
-"로그인하면 이어서 대화하고 고백할 수 있어요." = "Sign in to keep talking and confess.";
+"로그인하면 새 통화에서 대화하고 고백할 수 있어요." = "Sign in to talk and confess in a new call.";
 "마음은 서로 안다. 이제 남은 건 말로 하는 일뿐." = "You both know how you feel. All that's left is to say it.";
 "마이크 꺼짐" = "Mic off";
 "마이크 끄기" = "Turn mic off";
