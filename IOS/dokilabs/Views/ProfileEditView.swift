@@ -16,6 +16,10 @@ struct ProfileEditView: View {
         ("female", "여성"), ("male", "남성"), ("none", "선택 안 함"),
     ]
 
+    private var latestBirthDate: Date {
+        Calendar.current.date(byAdding: .year, value: -16, to: Date()) ?? Date()
+    }
+
     private var canSubmit: Bool {
         isLoaded && !nickname.trimmingCharacters(in: .whitespaces).isEmpty && !isSubmitting
     }
@@ -37,7 +41,7 @@ struct ProfileEditView: View {
                     }
 
                     field("생년월일") {
-                        DatePicker("", selection: $birthDate, in: ...Date(), displayedComponents: .date)
+                        DatePicker("", selection: $birthDate, in: ...latestBirthDate, displayedComponents: .date)
                             .datePickerStyle(.compact)
                             .labelsHidden()
                     }

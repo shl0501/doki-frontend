@@ -156,7 +156,7 @@ export interface ConsentItemDef {
 }
 
 export const CONSENT_ITEMS: ConsentItemDef[] = [
-  { id: 'age', title: '만 18세 이상입니다', isRequired: true, document: null },
+  { id: 'age', title: '만 16세 이상입니다', isRequired: true, document: null },
   { id: 'tos', title: '서비스 이용약관 동의', isRequired: true, document: 'termsOfService' },
   { id: 'privacy', title: '개인정보 수집·이용 동의', isRequired: true, document: 'privacyConsent' },
   { id: 'marketing', title: '광고성 정보 앱 푸시 수신 동의', isRequired: false, document: 'marketing' },

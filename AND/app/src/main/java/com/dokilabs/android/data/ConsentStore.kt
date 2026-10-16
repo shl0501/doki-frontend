@@ -40,7 +40,7 @@ data class ConsentItem(
 ) {
     companion object {
         val all = listOf(
-            ConsentItem("age", "만 18세 이상입니다", true, null),
+            ConsentItem("age", "만 16세 이상입니다", true, null),
             ConsentItem("tos", "서비스 이용약관 동의", true, "서비스 이용약관"),
             ConsentItem("privacy", "개인정보 수집·이용 동의", true, "개인정보 수집·이용 동의"),
             ConsentItem("marketing", "광고성 정보 앱 푸시 수신 동의", false, "광고성 정보 앱 푸시 수신 동의"),

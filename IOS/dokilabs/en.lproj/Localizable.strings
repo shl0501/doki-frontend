@@ -196,12 +196,12 @@
 "시작하기" = "Get started";
 "저장하지 못했어요" = "Could not save";
 "1900년생 이후부터 가입할 수 있습니다." = "Your birth year must be 1900 or later.";
-"만 18세 이상만 가입할 수 있습니다." = "You must be at least 18 years old.";
+"만 16세 이상만 가입할 수 있습니다." = "You must be at least 16 years old.";
 "(필수)" = "(Required)";
 "(선택)" = "(Optional)";
 "저장 중…" = "Saving…";
 "동의하고 시작하기" = "Agree and continue";
-"만 18세 이상입니다" = "I am at least 18 years old";
+"만 16세 이상입니다" = "I am at least 16 years old";
 "서비스 이용약관 동의" = "Agree to the Terms of Service";
 "개인정보 수집·이용 동의" = "Consent to personal data collection and use";
 "광고성 정보 앱 푸시 수신 동의" = "Consent to promotional push notifications";
@@ -395,11 +395,11 @@
 "대화 시작하기" = "Start talking";
 
 /* 게스트 연령 확인 (LoginView) */
-"만 18세 이상인가요?" = "Are you 18 or older?";
-"PING 은 만 18세 이상만 이용할 수 있어요." = "PING is only for people aged 18 and over.";
-"예, 만 18세 이상이에요" = "Yes, I'm 18 or older";
+"만 16세 이상인가요?" = "Are you 16 or older?";
+"PING 은 만 16세 이상만 이용할 수 있어요." = "PING is only for people aged 16 and over.";
+"예, 만 16세 이상이에요" = "Yes, I'm 16 or older";
 "아니요" = "No";
-"만 18세 미만은 PING 을 이용할 수 없어요." = "You must be 18 or older to use PING.";
+"만 16세 미만은 PING 을 이용할 수 없어요." = "You must be 16 or older to use PING.";
 
 /* 크레딧 충전(인앱결제) */
 "상품을 불러오지 못했어요. 잠시 후 다시 시도해 주세요." = "Couldn't load products. Please try again later.";

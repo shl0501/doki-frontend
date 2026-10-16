@@ -21,7 +21,7 @@ struct ProfileSetupView: View {
     ) ?? Date()
 
     private var latestBirthDate: Date {
-        Calendar.current.date(byAdding: .year, value: -18, to: Date()) ?? Date()
+        Calendar.current.date(byAdding: .year, value: -16, to: Date()) ?? Date()
     }
 
     private var canSubmit: Bool {
@@ -196,7 +196,7 @@ struct ProfileSetupView: View {
             return
         }
         if birthDate > latestBirthDate {
-            errorMessage = String(localized: "만 18세 이상만 가입할 수 있습니다.")
+            errorMessage = String(localized: "만 16세 이상만 가입할 수 있습니다.")
             return
         }
         isSubmitting = true
