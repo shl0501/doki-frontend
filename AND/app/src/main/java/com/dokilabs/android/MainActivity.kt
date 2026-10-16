@@ -1480,16 +1480,16 @@ private fun LoginScreen(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
-                // 게스트도 연령을 먼저 묻는다. 회원 가입의 "만 18세 이상" 동의와 같은 기준이다(Play 연령 제한).
+                // 게스트도 연령을 먼저 묻는다. 회원 가입의 "만 16세 이상" 동의와 같은 기준이다(Play 연령 제한).
                 modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable { guestAgeAsk = true }.padding(vertical = 12.dp),
             )
             if (guestAgeAsk) {
                 AlertDialog(
                     onDismissRequest = { guestAgeAsk = false },
-                    title = { Text(t("만 18세 이상인가요?", "Are you 18 or older?")) },
-                    text = { Text(t("PING 은 만 18세 이상만 이용할 수 있어요.", "PING is only for people aged 18 and over.")) },
+                    title = { Text(t("만 16세 이상인가요?", "Are you 16 or older?")) },
+                    text = { Text(t("PING 은 만 16세 이상만 이용할 수 있어요.", "PING is only for people aged 16 and over.")) },
                     confirmButton = {
-                        Button(onClick = { guestAgeAsk = false; onGuest() }) { Text(t("예, 만 18세 이상이에요", "Yes, I'm 18 or older")) }
+                        Button(onClick = { guestAgeAsk = false; onGuest() }) { Text(t("예, 만 16세 이상이에요", "Yes, I'm 16 or older")) }
                     },
                     dismissButton = {
                         OutlinedButton(onClick = { guestAgeAsk = false; guestAgeBlocked = true }) { Text(t("아니요", "No")) }
@@ -1499,7 +1499,7 @@ private fun LoginScreen(
             if (guestAgeBlocked) {
                 AlertDialog(
                     onDismissRequest = { guestAgeBlocked = false },
-                    text = { Text(t("만 18세 미만은 PING 을 이용할 수 없어요.", "You must be 18 or older to use PING.")) },
+                    text = { Text(t("만 16세 미만은 PING 을 이용할 수 없어요.", "You must be 16 or older to use PING.")) },
                     confirmButton = { Button(onClick = { guestAgeBlocked = false }) { Text(t("확인", "OK")) } },
                 )
             }
@@ -5645,7 +5645,7 @@ private fun ProfileEditSheet(
     val context = LocalContext.current
     val validBirthday = birthDate.isBlank() || runCatching {
         val date = java.time.LocalDate.parse(birthDate)
-        !date.isAfter(java.time.LocalDate.now()) && date.year >= 1900
+        !date.isAfter(java.time.LocalDate.now().minusYears(16)) && date.year >= 1900
     }.getOrDefault(false)
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = DokiColors.Surface) {
@@ -5674,7 +5674,8 @@ private fun ProfileEditSheet(
                     IconButton(onClick = {
                         val date = runCatching { java.time.LocalDate.parse(birthDate) }.getOrNull() ?: java.time.LocalDate.of(2000, 1, 1)
                         android.app.DatePickerDialog(context, { _, y, m, d -> birthDate = java.time.LocalDate.of(y, m + 1, d).toString() }, date.year, date.monthValue - 1, date.dayOfMonth).apply {
-                            datePicker.maxDate = System.currentTimeMillis()
+                            datePicker.maxDate = java.time.LocalDate.now().minusYears(16)
+                                .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
                         }.show()
                     }) { Icon(Icons.Default.DateRange, t("날짜 선택", "Choose date")) }
                 },
@@ -5817,7 +5818,7 @@ private fun ProfileSetupScreen(
                 // Compose의 문자열과 OS locale 환경도 선택한 언어로 즉시 맞춘다.
                 activity?.recreate()
             }
-            // 서버 검증(만 18세 등)에 걸리면 그대로 띄운다. 메시지를 못 읽으면 일반 문구.
+            // 서버 검증(만 16세 등)에 걸리면 그대로 띄운다. 메시지를 못 읽으면 일반 문구.
             else errorMessage = ok.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
                 ?: t("잠시 후 다시 시도해 주세요.", "Please try again shortly.")
         }
@@ -6072,7 +6073,7 @@ private fun TermsConsentScreen(
         items.forEach { item ->
             ConsentRow(
                 title = "${when (item.id) {
-                    "age" -> t("만 18세 이상입니다", "I am at least 18 years old")
+                    "age" -> t("만 16세 이상입니다", "I am at least 16 years old")
                     "tos" -> t("서비스 이용약관 동의", "Agree to the Terms of Service")
                     "privacy" -> t("개인정보 수집·이용 동의", "Consent to personal data collection and use")
                     "marketing" -> t("광고성 정보 앱 푸시 수신 동의", "Consent to promotional push notifications")
