@@ -35,6 +35,8 @@ export const japanese: Record<string, string> = {
   "storyIntro.send": "送る",
   "storyIntro.startTalk": "話してみる",
   "storyIntro.now": "今",
+  "storyIntro.peekHint": "{name}のプロフィール写真をタップしてみて",
+  "storyIntro.close": "閉じる",
   "storyIntro.skipShort": "スキップ",
   "storyIntro.previousLine": "前の文 {n} / {total}",
 

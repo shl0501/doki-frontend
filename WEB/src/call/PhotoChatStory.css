@@ -162,3 +162,29 @@
 .pc-review { display: block; margin: 0 auto 6px; font-size: 11px; font-weight: 600; letter-spacing: 0; color: #ffffffb3; text-align: center; }
 .pc-prologue .pc-review { position: absolute; left: 0; right: 0; top: calc(max(6px, env(safe-area-inset-top)) + 44px); }
 .pc-prologue__text.is-review, .pc-caption.is-review { opacity: .72; }
+
+/* 프로필 사진 훔쳐보기(profile PHOTO) — docs/specs/2026-10-14-stage-intro-tuning.md §3.
+   채팅방에서 그녀의 작은 프로필 원형이 맥박치고, 누르면 그 자리에서 카톡 프로필처럼 화면 가득 열린다. */
+.pc-her .pc-avatar.is-peek { cursor: pointer; box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--pc-pink); animation: pc-peek 1.1s ease-in-out infinite; }
+@keyframes pc-peek { 50% { box-shadow: 0 0 0 2px #fff, 0 0 0 7px #ff578a55; transform: scale(1.08); } }
+.pc-peek-hint { align-self: center; font-size: 11.5px; font-weight: 600; color: var(--pc-pink-ink); background: var(--pc-pink-soft); border: 1px solid #ffd0de; border-radius: 20px; padding: 4px 12px; animation: pc-rise .45s ease both; }
+.pc-tapdot { position: absolute; z-index: 8; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: #ffffffb3; pointer-events: none; animation: pc-tap .45s ease-out forwards; }
+@keyframes pc-tap { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+.pc-profile { position: absolute; z-index: 9; overflow: hidden; border-radius: 50%; background: #1b1b1f; color: #fff; cursor: pointer;
+  transition-property: left, top, width, height, border-radius; transition-duration: .55s; transition-timing-function: cubic-bezier(.6,0,.2,1); }
+.pc-profile.is-full { left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; }
+.pc-profile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; }
+.pc-profile__ui { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: stretch; opacity: 0; transition: opacity .25s .35s; }
+.pc-profile.is-full .pc-profile__ui { opacity: 1; }
+.pc-profile__x { align-self: flex-start; margin: max(10px, env(safe-area-inset-top)) 0 0 10px; width: 40px; height: 40px; border-radius: 50%; border: 0; padding: 0; background: #0006; color: #fff; font-size: 18px; }
+.pc-profile__foot { padding: 28px 22px 48px; text-align: center; background: linear-gradient(transparent, #000c 50%); }
+.pc-profile__foot b { display: block; font-size: 20px; font-weight: 600; }
+.pc-profile__foot span { display: block; margin-top: 6px; font-size: 14px; color: #ddd; }
+/* reduce motion: 맥박·퍼짐 없이, 열고 닫기는 페이드로. */
+.pc-profile.is-fade { left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; opacity: 0; transition: opacity .25s ease; }
+.pc-profile.is-fade.is-full { opacity: 1; }
+.pc-profile.is-fade .pc-profile__ui { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pc-her .pc-avatar.is-peek { animation: none; }
+  .pc-tapdot { display: none; }
+}

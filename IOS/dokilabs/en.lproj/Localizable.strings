@@ -458,6 +458,9 @@
 "모닝콜 받기" = "Answer morning call";
 "모닝콜이 왔어요" = "Your morning call is here";
 
+/* 만남 전 이야기 · 프로필 훔쳐보기 (2026-10-14) */
+"%@의 프로필 사진을 눌러 보세요" = "Tap %@'s profile photo";
+
 /* 화면에 한국어로 고정돼 있던 문구 (2026-10-15) */
 "'{n}'를 넘겨야 열려요" = "Complete '{n}' to unlock";
 "'{n}'를 먼저 넘겨야 열려요" = "Complete '{n}' first to unlock";

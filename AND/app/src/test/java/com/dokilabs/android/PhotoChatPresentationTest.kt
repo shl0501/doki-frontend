@@ -72,6 +72,50 @@ class PhotoChatPresentationTest {
         assertEquals(listOf(2, 5, 6), photoChatFeed(panels).map { it.no })
     }
 
+    @Test fun defaultTimingIsFasterTextAndInstantErase() {
+        // 2026-10-18: 글자 속도 다시 2배(33→17 · 41→21 · 첫마디 44→22), 프롤로그는 한 번에 비운다.
+        val base = PhotoChatTiming()
+        assertEquals(17L, base.charMs)
+        assertEquals(21L, base.subCharMs)
+        assertEquals(22L, base.endingCharMs)
+        assertEquals(0L, base.eraseCharMs)
+    }
+
+    @Test fun serverTimingOverridesNewKeys() {
+        val timing = PhotoChatTiming.from(mapOf("erase_char_ms" to 14, "ending_char_ms" to 60, "char_ms" to 45, "sub_char_ms" to -1))
+        assertEquals(14L, timing.eraseCharMs)
+        assertEquals(60L, timing.endingCharMs)
+        assertEquals(45L, timing.charMs)
+        assertEquals(21L, timing.subCharMs)   // 음수는 버린다
+    }
+
+    @Test fun profilePhotoIsParsedTolerantly() {
+        val panels = parseStageIntroPanels(JSONArray("""[
+            {"no": 1, "type": "PHOTO", "image": "https://example.com/p.png", "text": "프로필",
+             "profile": {"name": "인포 지우", "status": "상담은 카톡 채널로 편하게 :)", "future": 1}},
+            {"no": 2, "type": "PHOTO", "image": "https://example.com/q.png", "profile": {"name": "지우", "status": null}},
+            {"no": 3, "type": "PHOTO", "image": "https://example.com/r.png", "profile": null},
+            {"no": 4, "type": "PHOTO", "image": "https://example.com/s.png"},
+            {"no": 5, "type": "PHOTO", "image": "https://example.com/t.png", "profile": {"status": "이름 없음"}},
+            {"no": 6, "type": "PHOTO", "image": "https://example.com/u.png", "profile": "bad"}
+        ]"""))
+        assertEquals(DokiRepository.StageIntroProfile("인포 지우", "상담은 카톡 채널로 편하게 :)"), panels[0].profile)
+        assertEquals(DokiRepository.StageIntroProfile("지우", null), panels[1].profile)
+        assertNull(panels[2].profile); assertNull(panels[3].profile); assertNull(panels[4].profile); assertNull(panels[5].profile)
+        assertEquals(listOf(true, true, false, false, false, false), panels.map(::isProfilePhoto))
+    }
+
+    @Test fun profilePhotoIsAvatarAndNotAScenePhoto() {
+        val feed = listOf(
+            DokiRepository.StageIntroPanel(1, "MESSAGE", "hi", null),
+            DokiRepository.StageIntroPanel(2, "PHOTO", "p", "https://example.com/profile.png", profile = DokiRepository.StageIntroProfile("지우")),
+            DokiRepository.StageIntroPanel(3, "PHOTO", "s", "https://example.com/scene.png"),
+        )
+        assertEquals(listOf("https://example.com/scene.png"), photoChatScenePhotos(feed))
+        assertEquals("https://example.com/profile.png", photoChatAvatar(feed, "https://example.com/given.png", null))
+        assertEquals("https://example.com/given.png", photoChatAvatar(feed.filterNot(::isProfilePhoto), "https://example.com/given.png", null))
+    }
+
     @Test fun allTwentyOneSampleStagesParseAsPhotoChat() {
         // debug 자산과 같은 파일(docs/specs/stage-photo-chat-all.json). 테스트 작업 디렉터리는 app/.
         val file = java.io.File("src/debug/assets/stage-photo-chat-all.json")
@@ -88,5 +132,8 @@ class PhotoChatPresentationTest {
         }
         assertEquals(setOf("sera-1", "haeun-1", "somin-1", "jian-1", "gyuri-1", "harin-1"), chatless.toSet())
         assertEquals(setOf("gyuri-1", "gyuri-2", "gyuri-3", "harin-1", "harin-2", "harin-3"), photoless.toSet())
+        // 서연 1단계에는 프로필 사진 훔쳐보기 예시가 하나 있다.
+        val seoyeon = photoChatFeed(parseStageIntroPanels(json.getJSONArray("seoyeon-1")))
+        assertEquals(1, seoyeon.count(::isProfilePhoto))
     }
 }

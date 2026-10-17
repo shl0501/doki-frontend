@@ -55,6 +55,8 @@ export const hindi: Record<string, string> = {
   "storyIntro.send": "भेजें",
   "storyIntro.startTalk": "बातचीत शुरू करें",
   "storyIntro.now": "अभी",
+  "storyIntro.peekHint": "{name} की प्रोफ़ाइल फ़ोटो पर टैप करें",
+  "storyIntro.close": "बंद करें",
   "storyIntro.skipShort": "छोड़ें",
   "storyIntro.previousLine": "पिछली पंक्ति {n} / {total}",
 

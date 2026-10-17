@@ -99,12 +99,16 @@ internal const val PHOTO_CHAT_LAYOUT = "photo_chat"
 internal fun isPhotoChatLayout(panels: List<DokiRepository.StageIntroPanel>): Boolean =
     panels.firstNotNullOfOrNull { it.presentation }?.layout == PHOTO_CHAT_LAYOUT
 
-/** 명세의 `timing` 기본값(ms). 서버의 `presentation.timing` 이 키별로 덮는다. 모르는 키는 무시한다. */
+/**
+ * 명세의 `timing` 기본값(ms). 서버의 `presentation.timing` 이 키별로 덮는다. 모르는 키는 무시한다.
+ * 앱 재심사 없이 서버로 바꿀 수 있게 값은 기본값으로만 둔다(docs/specs/2026-10-14-stage-intro-tuning.md §4).
+ */
 internal data class PhotoChatTiming(
     val typingMs: Long = 600,
     val messageGapMs: Long = 900,
-    val charMs: Long = 45,
-    val subCharMs: Long = 55,
+    // 2026-10-18 글 써지는 속도를 다시 2배로(33→17 · 41→21, 처음 45·55). 서버 timing 덮어쓰기는 그대로 이긴다.
+    val charMs: Long = 17,
+    val subCharMs: Long = 21,
     val prologueHoldMs: Long = 1000,
     val subHoldMs: Long = 900,
     val photoLoadingMs: Long = 1300,
@@ -112,6 +116,10 @@ internal data class PhotoChatTiming(
     val expandMs: Long = 750,
     val crossfadeMs: Long = 1600,
     val choiceConfirmMs: Long = 320,
+    /** 프롤로그 글을 지울 때 글자당 ms. 0 이면 한 번에 비운다(2026-10-14). 14 면 예전처럼 뒤에서부터 지운다. */
+    val eraseCharMs: Long = 0,
+    /** 첫마디(ending_line) 글자 속도. 2026-10-18 다시 2배(60→44→22). */
+    val endingCharMs: Long = 22,
 ) {
     companion object {
         fun from(overrides: Map<String, Int>): PhotoChatTiming {
@@ -129,10 +137,31 @@ internal data class PhotoChatTiming(
                 expandMs = pick("expand_ms", base.expandMs),
                 crossfadeMs = pick("crossfade_ms", base.crossfadeMs),
                 choiceConfirmMs = pick("choice_confirm_ms", base.choiceConfirmMs),
+                eraseCharMs = pick("erase_char_ms", base.eraseCharMs),
+                endingCharMs = pick("ending_char_ms", base.endingCharMs),
             )
         }
     }
 }
+
+/** PHOTO 중 그녀의 프로필 사진(`profile`). 장면 사진이 아니다 — 채팅방에서만 원형을 눌러 훔쳐본다. */
+internal fun isProfilePhoto(panel: DokiRepository.StageIntroPanel): Boolean =
+    panel.type == "PHOTO" && !panel.image.isNullOrBlank() && panel.profile != null
+
+/** 채팅방의 그녀 원형: 그 단계 feed 에 프로필 사진이 있으면 그 사진, 없으면 받은 프로필 → 마지막 장면 사진 → 무대 사진. */
+internal fun photoChatAvatar(feed: List<DokiRepository.StageIntroPanel>, avatarUrl: String?, stagePhoto: String?): String? =
+    feed.firstOrNull(::isProfilePhoto)?.image ?: avatarUrl ?: photoChatScenePhotos(feed).lastOrNull() ?: stagePhoto
+
+/** 장면 배경으로 쓰는 사진들. 프로필 사진은 넣지 않는다. */
+internal fun photoChatScenePhotos(feed: List<DokiRepository.StageIntroPanel>): List<String> =
+    feed.filter { it.type == "PHOTO" && !isProfilePhoto(it) }.mapNotNull { it.image }
+
+// 프로필 사진 훔쳐보기(docs/specs/2026-10-14-stage-intro-tuning.md §3)
+private const val PEEK_WAIT_MS = 600L
+private const val PEEK_TAP_MS = 220L
+private const val PEEK_EXPAND_MS = 550
+private const val PEEK_OPEN_MS = 560L
+private const val PEEK_AFTER_MS = 300L
 
 private val KnownTypes = setOf("MONOLOGUE", "MESSAGE", "CHOICE", "PHOTO", "TRANSITION", "ARRIVAL")
 
@@ -173,6 +202,9 @@ private data class ThinkItem(override val id: Int, val text: String) : ChatItem
 private data class SysItem(override val id: Int, val text: String) : ChatItem
 private class PhotoItem(override val id: Int, val url: String, val time: String) : ChatItem { var loading by mutableStateOf(true) }
 
+/** 원형 자리(`from`, 창 좌표)에서 화면 가득 열리는 프로필 사진. */
+private data class ProfileOpen(val image: String, val name: String, val status: String?, val from: Rect)
+
 /** 화면이 그리는 상태. 타임라인 코루틴만 바꾼다. */
 private class PhotoChatUi {
     var mode by mutableStateOf(Mode.Prologue)
@@ -197,11 +229,25 @@ private class PhotoChatUi {
     var expandUrl by mutableStateOf<String?>(null)
     var expandFrom by mutableStateOf<Rect?>(null)
     val expand = Animatable(0f)
+    /** 맥박치는 원형이 달린 말풍선 id. null 이면 훔쳐보기 중이 아니다. */
+    var peekId by mutableStateOf<Int?>(null)
+    /** 원형을 누른 자리(창 좌표 중심)에 퍼지는 흰 원. 누를 때마다 새 키. */
+    var tapDot by mutableStateOf<Pair<Int, Offset>?>(null)
+    var profile by mutableStateOf<ProfileOpen?>(null)
+    /** 다 열렸는가 — ✕·이름·상태가 나타난다. */
+    var profileFull by mutableStateOf(false)
+    /** 0 = 원형 자리, 1 = 화면 가득. reduce motion 에서는 크기 대신 투명도. */
+    val profileT = Animatable(0f)
     // 아래는 그리기와 무관한 값 — 상태로 두지 않는다.
     var shotBounds: Rect? = null
     var rootBounds: Rect = Rect.Zero
     var bannerTap: CompletableDeferred<Unit>? = null
     var choiceTap: CompletableDeferred<Int>? = null
+    /** 맥박치는 원형을 눌렀다(그 원형의 창 좌표). */
+    var peekTap: CompletableDeferred<Rect>? = null
+    var peekBounds: Rect? = null
+    /** 다 열린 프로필 사진을 눌렀다. 다 열리기 전에는 null 이라 탭이 무시된다. */
+    var profileClose: CompletableDeferred<Unit>? = null
     private var nextId = 0
     fun id() = nextId++
 }
@@ -211,7 +257,9 @@ private class TapGate {
     var skip = false
     var instant = false
     var wake: (() -> Unit)? = null
-    fun tap() { wake?.invoke() ?: run { skip = true } }
+    /** 프로필 훔쳐보기 중: 원형을 눌러야 진행한다. 평소 넘기기는 아무 일도 하지 않는다. */
+    var blocked = false
+    fun tap() { if (blocked) return; wake?.invoke() ?: run { skip = true } }
 }
 
 @Composable
@@ -235,8 +283,8 @@ internal fun PhotoChatStory(
     val reduced = remember { runCatching { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false) }
     val prologue = remember(panels) { storyProloguePanels(panels).filter { !it.text.isNullOrBlank() } }
     val feed = remember(panels) { photoChatFeed(panels) }
-    val photos = remember(feed) { feed.filter { it.type == "PHOTO" }.mapNotNull { it.image } }
-    val avatar = avatarUrl ?: photos.lastOrNull() ?: stagePhoto
+    val photos = remember(feed) { photoChatScenePhotos(feed) }
+    val avatar = photoChatAvatar(feed, avatarUrl, stagePhoto)
     val ui = remember(panels) { PhotoChatUi() }
     val gate = remember(panels) { TapGate() }
 
@@ -263,12 +311,15 @@ internal fun PhotoChatStory(
             // 디버그 자동 재생: 확인 지점에서 잠깐 멈춰 화면을 찍을 시간을 준다. 운영 경로는 onQaMarker 가 null 이라 그냥 지나간다.
             mark = { marker -> onQaMarker?.let { it(marker); if (autoplay) delay(2500) } },
             awaitImage = { url -> withTimeoutOrNull(4000) { context.imageLoader.execute(ImageRequest.Builder(context).data(url).build()) } },
+            characterName = characterName,
         )
     }
 
     if (autoplay) {
         LaunchedEffect(ui.banner) { if (ui.banner != null) { delay(1500); ui.bannerTap?.complete(Unit) } }
         LaunchedEffect(ui.sheet) { if (ui.sheet != null) { delay(4000); ui.choiceTap?.complete(0) } }
+        LaunchedEffect(ui.peekId) { if (ui.peekId != null) { delay(1500); ui.peekTap?.complete(ui.peekBounds ?: Rect.Zero) } }
+        LaunchedEffect(ui.profileFull) { if (ui.profileFull) { delay(2500); ui.profileClose?.complete(Unit) } }
     }
 
     Box(
@@ -301,6 +352,8 @@ internal fun PhotoChatStory(
                     .clip(RoundedCornerShape(lerp(16.dp, 0.dp, t))),
             )
         }
+        ui.tapDot?.let { (key, center) -> key(key) { TapRipple(center - ui.rootBounds.topLeft) { if (ui.tapDot?.first == key) ui.tapDot = null } } }
+        ui.profile?.let { ProfileOverlay(ui, it, reduced) }
     }
 }
 
@@ -316,6 +369,7 @@ private suspend fun runTimeline(
     fallbackPhoto: String?,
     mark: suspend (String) -> Unit,
     awaitImage: suspend (String) -> Unit,
+    characterName: String,
 ) {
     // 채팅 없는 편(본편에 MESSAGE 가 없다): 배너·흰 채팅방 없이 어두운 화면에서 이어 간다.
     val chatless = feed.none { it.type == "MESSAGE" && !it.text.isNullOrBlank() }
@@ -373,19 +427,28 @@ private suspend fun runTimeline(
         return panel.choices[index]
     }
 
-    /** 어두운 화면 가운데 글: 앞 글을 뒤에서부터 지우고 한 글자씩 쓴 뒤 머문다(누르면 바로). */
+    /**
+     * 어두운 화면 가운데 글: 앞 글을 비우고 300ms 쉰 뒤 다음 글을 한 글자씩 쓴다. 쉬는 중 누르면 바로 다음 글로 —
+     * 다음 글은 평소처럼 써진다. `erase_char_ms` 가 0(기본, 2026-10-14)이면 한 번에 비우고, 0보다 크면
+     * 그 간격으로 뒤에서부터 지운다(지우는 중 누르면 바로 비우고 다음 글은 한 번에 — 예전 동작).
+     */
     suspend fun eraseCentered() {
         if (ui.prologueText.isEmpty()) return
         if (gate.instant || reduced) { ui.prologueText = ""; return }
-        val full = ui.prologueText
-        var end = full.length
-        while (end > 0) {
-            if (gate.skip) { gate.skip = false; gate.instant = true; break }
-            end = full.offsetByCodePoints(end, -1)
-            ui.prologueText = full.substring(0, end); delay(14)
+        gate.skip = false
+        if (timing.eraseCharMs > 0) {
+            val full = ui.prologueText
+            var end = full.length
+            while (end > 0) {
+                if (gate.skip) { gate.skip = false; gate.instant = true; ui.prologueText = ""; return }
+                end = full.offsetByCodePoints(end, -1)
+                ui.prologueText = full.substring(0, end); delay(timing.eraseCharMs)
+            }
         }
         ui.prologueText = ""
-        if (!gate.instant) delay(300)
+        var wait = 300L
+        while (wait > 0 && !gate.skip) { delay(minOf(15L, wait)); wait -= 15 }
+        gate.skip = false
     }
     suspend fun sayCentered(text: String, onTyped: suspend () -> Unit = {}) {
         eraseCentered()
@@ -446,11 +509,48 @@ private suspend fun runTimeline(
         val line = endingLine?.takeIf { it.isNotBlank() }
         val lineText = line ?: arrival?.text?.takeIf { it.isNotBlank() }
         lineText?.let {
-            showCaption(it, 60, quoted = line != null, big = true); delay(500)
+            showCaption(it, timing.endingCharMs, quoted = line != null, big = true); delay(500)
         }
         ui.showAccept = true
         finished = true
         delay(900); mark("ending")
+    }
+
+    /**
+     * 프로필 사진 훔쳐보기: 가장 최근 그녀 말풍선의 원형이 맥박치고, 누르면 그 자리에서 화면 가득 열린다.
+     * 다 열린 뒤 아무 데나 누르면 거꾸로 닫히고 이야기가 이어진다.
+     */
+    suspend fun peekProfile(panel: DokiRepository.StageIntroPanel) {
+        val url = panel.image ?: return
+        val target = ui.items.lastOrNull { it is HerItem || it is PhotoItem } ?: return
+        val tapped = CompletableDeferred<Rect>()
+        gate.blocked = true
+        try {
+            ui.peekBounds = null; ui.peekTap = tapped; ui.peekId = target.id
+            val from = tapped.await()
+            ui.peekTap = null; ui.peekId = null
+            if (!reduced) {
+                ui.tapDot = ui.id() to from.center
+                delay(PEEK_TAP_MS)
+            }
+            ui.profileT.snapTo(0f)
+            ui.profile = ProfileOpen(url, panel.profile?.name?.takeIf { it.isNotBlank() } ?: characterName, panel.profile?.status, from)
+            ui.profileFull = true
+            ui.profileT.animateTo(1f, if (reduced) tween(250) else tween(PEEK_EXPAND_MS, easing = ExpandEase))
+            delay(PEEK_OPEN_MS - (if (reduced) 250 else PEEK_EXPAND_MS))   // 커지는 중의 탭은 무시한다
+            val close = CompletableDeferred<Unit>()
+            ui.profileClose = close
+            close.await()
+            ui.profileClose = null
+            ui.profileFull = false
+            ui.profileT.animateTo(0f, if (reduced) tween(250) else tween(PEEK_EXPAND_MS, easing = ExpandEase))
+            delay(10)
+            ui.profile = null
+            delay(PEEK_AFTER_MS)
+        } finally {
+            gate.blocked = false; gate.skip = false
+            ui.peekTap = null; ui.peekId = null; ui.profileClose = null
+        }
     }
 
     for (panel in feed) {
@@ -485,6 +585,11 @@ private suspend fun runTimeline(
             }
             "PHOTO" -> {
                 val url = panel.image ?: continue
+                // 프로필 사진은 장면이 아니다 — 채팅방에서만 훔쳐보고, 다른 화면에서는 건너뛴다.
+                if (isProfilePhoto(panel)) {
+                    if (ui.mode == Mode.Chat) { delay(PEEK_WAIT_MS); peekProfile(panel) }
+                    continue
+                }
                 if (ui.mode == Mode.Prologue) {
                     // 채팅 없는 편의 첫 사진: 사진 메시지·펼치기 없이 어두운 화면에서 밝아진다.
                     fadeIntoScene(url)
@@ -640,8 +745,9 @@ private fun ChatLayer(ui: PhotoChatUi, name: String, avatar: String?, reduced: B
                 Modifier.fillMaxWidth().wrapContentHeight(Alignment.Bottom, unbounded = true).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                ui.items.forEach { item -> key(item.id) { Rise(reduced) { ChatRow(item, avatar, ui) } } }
+                ui.items.forEach { item -> key(item.id) { Rise(reduced) { ChatRow(item, avatar, ui, reduced) } } }
                 if (ui.typing) Rise(reduced) { TypingDots(reduced) }
+                if (ui.peekId != null) Rise(reduced) { PeekHint(name) }
             }
         }
         Box(Modifier.fillMaxWidth()) {
@@ -656,14 +762,14 @@ private fun ChatLayer(ui: PhotoChatUi, name: String, avatar: String?, reduced: B
 }
 
 @Composable
-private fun ChatRow(item: ChatItem, avatar: String?, ui: PhotoChatUi) {
+private fun ChatRow(item: ChatItem, avatar: String?, ui: PhotoChatUi, reduced: Boolean) {
     when (item) {
         is SysItem -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(item.text, color = Muted, fontSize = 10.5.sp, modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color.White)
                 .border(1.dp, Line, RoundedCornerShape(20.dp)).padding(horizontal = 10.dp, vertical = 3.dp))
         }
         is HerItem -> Row(verticalAlignment = Alignment.Bottom) {
-            Avatar(avatar, 30.dp, bordered = true)
+            HerAvatar(item.id, avatar, ui, reduced)
             Spacer(Modifier.width(7.dp))
             val shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)
             Text(item.text, color = Ink, fontSize = 13.5.sp, lineHeight = 20.sp,
@@ -684,7 +790,7 @@ private fun ChatRow(item: ChatItem, avatar: String?, ui: PhotoChatUi) {
                 modifier = Modifier.widthIn(max = 232.dp).clip(shape).background(PinkSoft).border(1.dp, Color(0xFFFFD0DE), shape).padding(horizontal = 12.dp, vertical = 8.dp))
         }
         is PhotoItem -> Row(verticalAlignment = Alignment.Bottom) {
-            Avatar(avatar, 30.dp, bordered = true)
+            HerAvatar(item.id, avatar, ui, reduced)
             Spacer(Modifier.width(7.dp))
             val blur by animateDpAsState(if (item.loading) 12.dp else 0.dp, tween(500), label = "shot-blur")
             val zoom by animateFloatAsState(if (item.loading) 1.1f else 1f, tween(500), label = "shot-zoom")
@@ -696,6 +802,107 @@ private fun ChatRow(item: ChatItem, avatar: String?, ui: PhotoChatUi) {
             }
             Spacer(Modifier.width(7.dp))
             BubbleTime(item.time)
+        }
+    }
+}
+
+/** 말풍선 옆 그녀 원형. 훔쳐보기 대상이면 분홍 테두리로 맥박치고 눌린다. */
+@Composable
+private fun HerAvatar(id: Int, avatar: String?, ui: PhotoChatUi, reduced: Boolean) {
+    if (ui.peekId != id) { Avatar(avatar, 30.dp, bordered = true); return }
+    // box-shadow 0 0 0 2px #fff, 0 0 0 4px #FF578A → 50% 지점 7px #FF578A55 · scale 1.08 · 1.1s 반복
+    val pulse = rememberInfiniteTransition(label = "peek")
+    val raw by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(550, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse), label = "peek-ring")
+    val p = if (reduced) 0f else raw
+    val label = chrome("storyIntro.peekHint", "{name}의 프로필 사진을 눌러 보세요", "Tap {name}'s profile photo")
+    Box(
+        Modifier.size(30.dp)
+            .onGloballyPositioned { ui.peekBounds = it.boundsInWindow() }
+            .graphicsLayer { scaleX = 1f + 0.08f * p; scaleY = scaleX }
+            .drawBehind {
+                val r = size.minDimension / 2
+                drawCircle(Pink.copy(alpha = 1f - (1f - 0x55 / 255f) * p), radius = r + (4f + 3f * p).dp.toPx())
+                drawCircle(Color.White, radius = r + 2.dp.toPx())
+            }
+            .clip(CircleShape)
+            .clickable { ui.peekBounds?.let { ui.peekTap?.complete(it) } }
+            .semantics { contentDescription = label },
+    ) { Avatar(avatar, 30.dp, bordered = true) }
+}
+
+/** 채팅 맨 아래 안내 칩: "{이름}의 프로필 사진을 눌러 보세요". */
+@Composable
+private fun PeekHint(name: String) {
+    val shape = RoundedCornerShape(50)
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text(
+            chrome("storyIntro.peekHint", "{name}의 프로필 사진을 눌러 보세요", "Tap {name}'s profile photo").replace("{name}", name),
+            color = PinkInk, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(shape).background(PinkSoft).border(1.dp, Color(0xFFFFD0DE), shape).padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/** 원형을 누른 자리에 흰 반투명 원(46)이 0.45s 동안 1.5배로 퍼지며 사라진다. `center` 는 화면(루트) 좌표. */
+@Composable
+private fun TapRipple(center: Offset, onDone: () -> Unit) {
+    val t = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { t.animateTo(1f, tween(450, easing = androidx.compose.animation.core.LinearOutSlowInEasing)); onDone() }
+    val density = LocalDensity.current
+    val half = with(density) { 23.dp.toPx() }
+    Box(
+        Modifier.offset { IntOffset((center.x - half).roundToInt(), (center.y - half).roundToInt()) }.size(46.dp)
+            .graphicsLayer { val s = 0.3f + 1.2f * t.value; scaleX = s; scaleY = s; alpha = 1f - t.value }
+            .clip(CircleShape).background(Color.White.copy(alpha = 0.7f)),
+    )
+}
+
+/**
+ * 프로필 사진: 원형 자리에서 화면 전체로 커진다(모서리 원 → 0). 다 커지면 ✕ 와 이름·상태가 나타나고,
+ * 그 뒤 아무 데나(✕ 포함) 누르면 닫힌다. reduce motion 에서는 크기 변화 없이 흐려졌다 나타난다.
+ */
+@Composable
+private fun ProfileOverlay(ui: PhotoChatUi, open: ProfileOpen, reduced: Boolean) {
+    val density = LocalDensity.current
+    val t = ui.profileT.value
+    val root = ui.rootBounds
+    val chromeAlpha by animateFloatAsState(if (ui.profileFull) 1f else 0f, tween(250, delayMillis = if (ui.profileFull && !reduced) 350 else 0), label = "profile-ui")
+    val box = if (reduced) Modifier.fillMaxSize().alpha(t) else {
+        val from = open.from
+        val x = (from.left - root.left) * (1 - t)
+        val y = (from.top - root.top) * (1 - t)
+        val w = from.width + (root.width - from.width) * t
+        val h = from.height + (root.height - from.height) * t
+        val radius = minOf(from.width, from.height) / 2f * (1 - t)
+        Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }
+            .size(with(density) { w.toDp() }, with(density) { h.toDp() })
+            .clip(RoundedCornerShape(with(density) { radius.toDp() }))
+    }
+    Box(
+        box.background(Color(0xFF1B1B1F))
+            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { ui.profileClose?.complete(Unit) },
+    ) {
+        AsyncImage(model = open.image, contentDescription = null, contentScale = ContentScale.Crop, alignment = FaceAlignment, modifier = Modifier.fillMaxSize())
+        if (chromeAlpha > 0f) Box(Modifier.fillMaxSize().alpha(chromeAlpha)) {
+            val close = chrome("storyIntro.close", "닫기", "Close")
+            Box(
+                Modifier.align(Alignment.TopStart).statusBarsPadding().padding(10.dp).size(40.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.4f))
+                    .clickable { ui.profileClose?.complete(Unit) }
+                    .semantics { contentDescription = close },
+                contentAlignment = Alignment.Center,
+            ) { Text("✕", color = Color.White, fontSize = 18.sp) }
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.8f)))
+                    .navigationBarsPadding().padding(start = 22.dp, end = 22.dp, top = 28.dp, bottom = 48.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(open.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                open.status?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, color = Color(0xFFDDDDDD), fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
         }
     }
 }

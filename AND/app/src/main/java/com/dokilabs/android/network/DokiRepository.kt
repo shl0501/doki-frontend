@@ -1214,7 +1214,11 @@ class DokiRepository(
         val no: Int, val type: String, val text: String?, val image: String?,
         val choices: List<StageIntroChoice> = emptyList(),
         val presentation: StageIntroPresentation? = null, val label: String? = null, val actionText: String? = null,
+        /** PHOTO 에만 온다 — 이 사진이 그녀의 카톡 프로필 사진(docs/specs/2026-10-14-stage-intro-tuning.md §3). */
+        val profile: StageIntroProfile? = null,
     )
+    /** 프로필 사진 위에 얹는 이름·상태 메시지. `name` 이 없으면 프로필로 읽지 않는다. */
+    data class StageIntroProfile(val name: String, val status: String? = null)
 
     /**
      * 스테이지 카드 한 장이 쓰는 그림과 이야기. 영상이 없으면 사진으로 떨어진다.

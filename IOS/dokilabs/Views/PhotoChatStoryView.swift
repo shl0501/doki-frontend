@@ -34,12 +34,16 @@ struct PhotoChatStoryView: View {
         let sorted = panels.sorted { $0.no < $1.no }
         let prologue = StageIntroFlow.prologue(sorted).map { $0.text ?? "" }.filter { !$0.isEmpty }
         let feed = StageIntroFlow.known(StageIntroFlow.feed(sorted))
-        let photos = feed.filter { $0.type == "PHOTO" }.compactMap(\.imageURL)
-        self.avatar = avatar ?? photos.last ?? fallbackPhoto
+        // 프로필 사진 패널(profile)은 장면 사진이 아니다 — 장면 목록에서 빼고, 그녀의 프로필 원형에 쓴다.
+        let photos = feed.filter { $0.type == "PHOTO" && !$0.isProfilePhoto }.compactMap(\.imageURL)
+        let profilePhoto = feed.first { $0.isProfilePhoto && $0.imageURL != nil }?.imageURL
+        self.avatar = profilePhoto ?? avatar ?? photos.last ?? fallbackPhoto
         // 장면에 들어갈 사진: 마지막 PHOTO → 무대 사진 → 프로필 사진. 셋 다 없으면 어두운 배경.
         let scenePhoto = photos.last ?? fallbackPhoto ?? avatar
         var urls = photos
         if let scenePhoto, !urls.contains(scenePhoto) { urls.append(scenePhoto) }
+        // 펼칠 때 바로 보이게 프로필 사진도 미리 받는다.
+        if let profilePhoto, !urls.contains(profilePhoto) { urls.append(profilePhoto) }
         self.prefetch = urls
         _runner = State(initialValue: PhotoChatRunner(
             prologue: prologue, feed: feed, chipTime: presentation.time, endingLine: presentation.endingLine,
@@ -64,6 +68,7 @@ struct PhotoChatStoryView: View {
                                     onStart: onStart, onBack: onBack)
             }
             ExpandingPhoto(runner: runner)
+            ProfilePeek(runner: runner, characterName: characterName)
             // 채팅방 밖(어두운 화면·장면)의 답장 시트. 채팅방 안 시트는 ChatLayer 가 아래 칸에 그린다.
             if runner.mode != .chat, let choices = runner.choices {
                 VStack(spacing: 0) {
@@ -91,8 +96,8 @@ struct PhotoChatStoryView: View {
 struct PhotoChatTiming: Equatable {
     var typing = 600
     var messageGap = 900
-    var char = 45
-    var subChar = 55
+    var char = 17
+    var subChar = 21
     var prologueHold = 1000
     var subHold = 900
     var photoLoading = 1300
@@ -100,6 +105,10 @@ struct PhotoChatTiming: Equatable {
     var expand = 750
     var crossfade = 1600
     var choiceConfirm = 320
+    /// 첫마디(ending) 글자 속도.
+    var endingChar = 22
+    /// 프롤로그 글 지우는 간격. 0 이면 한 번에 비운다, 0보다 크면 그 간격으로 뒤에서부터 한 글자씩(예전 방식).
+    var eraseChar = 0
 
     init(_ overrides: [String: Int]? = nil) {
         for (key, value) in overrides ?? [:] where value >= 0 {
@@ -115,6 +124,8 @@ struct PhotoChatTiming: Equatable {
             case "expand_ms": expand = value
             case "crossfade_ms": crossfade = value
             case "choice_confirm_ms": choiceConfirm = value
+            case "ending_char_ms": endingChar = value
+            case "erase_char_ms": eraseChar = value
             default: continue
             }
         }
@@ -167,6 +178,19 @@ final class PhotoChatRunner {
     private(set) var subtitleVisible = true
     private(set) var showAccept = false
     private(set) var images: [URL: UIImage] = [:]
+    /// 프로필 훔쳐보기: 맥박치는 그녀 프로필 원형(말풍선 id)과 안내 칩.
+    private(set) var peekID: Int?
+    private(set) var peekHint = false
+    /// 원형을 누른 자리에 퍼지는 흰 원(말풍선 id).
+    private(set) var rippleID: Int?
+    /// 펼쳐진(펼쳐지는) 프로필 사진. nil 이면 덮개 없음.
+    private(set) var profileURL: URL?
+    private(set) var profileInfo: StageIntroPanelProfile?
+    private(set) var profileExpanded = false
+    private(set) var profileDetails = false
+    /// 말풍선 옆 프로필 원형의 화면 좌표(말풍선 id 별). 프로필 펼치기가 여기서 시작한다.
+    @ObservationIgnored var avatarFrames: [Int: CGRect] = [:]
+    @ObservationIgnored private(set) var profileFrame: CGRect = .zero
 
     @ObservationIgnored private var failed: Set<URL> = []
     @ObservationIgnored private var skip = false
@@ -174,6 +198,10 @@ final class PhotoChatRunner {
     @ObservationIgnored private var tapWaiting = false
     @ObservationIgnored private var tapped = false
     @ObservationIgnored private var bannerTapped = false
+    @ObservationIgnored private var avatarTapped = false
+    @ObservationIgnored private var profileClosable = false
+    @ObservationIgnored private var profileTapped = false
+    @ObservationIgnored private var peeking = false
     @ObservationIgnored private var picked: Int?
     @ObservationIgnored private var nextID = 0
     @ObservationIgnored private var done = false
@@ -198,7 +226,14 @@ final class PhotoChatRunner {
 
     // 입력
     /// 글이 써지는 중이면 그 글을 바로 다 보여 주고, 프롤로그가 머무는 중이면 다음 문장으로 넘긴다.
-    func tap() { if tapWaiting { tapped = true } else { skip = true } }
+    /// 프로필 원형을 기다리는 동안·펼친 동안에는 아무 일도 하지 않는다(원형·덮개를 눌러야 진행).
+    func tap() {
+        guard !peeking else { return }
+        if tapWaiting { tapped = true } else { skip = true }
+    }
+    func tapAvatar(_ id: Int) { if id == peekID { avatarTapped = true } }
+    /// 다 펼친 뒤(560ms 이후)의 탭만 닫는다. 펼쳐지는 중의 탭은 무시.
+    func tapProfile() { if profileClosable { profileTapped = true } }
     func tapBanner() { bannerTapped = true }
     func choose(_ index: Int) {
         guard let choices, choices.indices.contains(index), chosen == nil, picked == nil else { return }
@@ -276,6 +311,11 @@ final class PhotoChatRunner {
                 }
             case "PHOTO":
                 guard let url = panel.imageURL else { continue }
+                if let profile = panel.profile {
+                    // 프로필 사진은 채팅방에서만 훔쳐본다. 프롤로그·장면에서는 건너뛴다.
+                    if mode == .chat { try await pause(600); try await peekProfile(url, profile) }
+                    continue
+                }
                 if mode == .chat { try await sendPhoto(url) }
                 else if mode == .prologue { try await revealFromDark(url) }
                 else { try await crossfade(to: url) }
@@ -310,7 +350,7 @@ final class PhotoChatRunner {
         return options[index]
     }
 
-    /// 어두운 화면 가운데 글 한 문장. 앞 문장이 있으면 뒤에서부터 지우고 쓴다(프롤로그와 같다).
+    /// 어두운 화면 가운데 글 한 문장. 앞 문장이 있으면 한 번에 비우고 쓴다(프롤로그와 같다).
     private func darkLine(_ text: String) async throws {
         guard !text.isEmpty else { return }
         try await clearDark()
@@ -318,18 +358,25 @@ final class PhotoChatRunner {
         if try await tapWait(timing.prologueHold) { instant = true; skip = false }
     }
 
+    /// 앞 문장을 한 번에 비우고 300ms 쉰다. 쉬는 중에 누르면 바로 다음 줄로.
+    /// 서버 `erase_char_ms` 가 0보다 크면 그 간격으로 뒤에서부터 지운다(예전 방식, 누르면 바로 비움).
     private func clearDark() async throws {
         guard !prologueText.isEmpty else { return }
-        if instant || reduceMotion { prologueText = ""; return }
-        var chars = Array(prologueText)
-        while !chars.isEmpty {
-            if skip { skip = false; instant = true; break }
-            chars.removeLast()
-            prologueText = String(chars)
-            try await pause(14)
+        if timing.eraseChar > 0 && !instant && !reduceMotion {
+            var chars = Array(prologueText)
+            while !chars.isEmpty {
+                if skip { skip = false; instant = true; break }
+                chars.removeLast()
+                prologueText = String(chars)
+                try await pause(timing.eraseChar)
+            }
         }
         prologueText = ""
-        if !instant { try await pause(300) }
+        if instant { return }
+        skip = false
+        var left = 300
+        while left > 0 && !skip { try await pause(min(15, left)); left -= 15 }
+        skip = false
     }
 
     /// 채팅 없는 편의 첫 사진: 사진 메시지·펼치기 없이 어두운 화면에서 사진으로 밝아진다.
@@ -379,6 +426,58 @@ final class PhotoChatRunner {
         try await pause(400)
     }
 
+    /// 프로필 훔쳐보기: 가장 최근 그녀 말풍선의 프로필 원형이 맥박치고 → 누르면 그 자리에서 화면 가득 펼쳐지고
+    /// → 다 펼친 뒤 아무 데나 누르면 원형 자리로 줄어든다. 그녀 말풍선이 하나도 없으면 건너뛴다.
+    private func peekProfile(_ url: URL, _ profile: StageIntroPanelProfile) async throws {
+        guard let target = items.last(where: { $0.kind == .her || $0.kind == .photo })?.id else { return }
+        peeking = true
+        defer { peeking = false }
+        avatarTapped = false
+        withAnimation(motion(.easeOut(duration: 0.45)) ?? .easeOut(duration: 0.2)) { peekID = target; peekHint = true }
+        while !avatarTapped { try await pause(30) }
+        avatarTapped = false
+
+        if !reduceMotion { rippleID = target }
+        withAnimation(.easeOut(duration: 0.2)) { peekHint = false }
+        try await pause(reduceMotion ? 0 : 220)
+        peekID = nil
+        try await waitImage(url, upTo: 6000)
+
+        profileFrame = avatarFrames[target] ?? .zero
+        profileInfo = profile
+        profileExpanded = false
+        profileDetails = false
+        profileTapped = false
+        profileClosable = false
+        profileURL = url
+        rippleID = nil
+        if reduceMotion || profileFrame.width == 0 {
+            withAnimation(.easeInOut(duration: 0.3)) { profileExpanded = true; profileDetails = true }
+        } else {
+            try await pause(40) // 원형 자리에 먼저 한 번 그려지게
+            withAnimation(.timingCurve(0.6, 0, 0.2, 1, duration: 0.55)) { profileExpanded = true }
+            withAnimation(.easeOut(duration: 0.25).delay(0.35)) { profileDetails = true }
+        }
+        try await pause(560)
+        profileClosable = true
+        while !profileTapped { try await pause(30) }
+        profileClosable = false
+        profileTapped = false
+
+        if reduceMotion || profileFrame.width == 0 {
+            withAnimation(.easeInOut(duration: 0.3)) { profileExpanded = false; profileDetails = false }
+            try await pause(300)
+        } else {
+            withAnimation(.easeOut(duration: 0.15)) { profileDetails = false }
+            withAnimation(.timingCurve(0.6, 0, 0.2, 1, duration: 0.55)) { profileExpanded = false }
+            try await pause(560)
+        }
+        var cut = Transaction()
+        cut.disablesAnimations = true
+        withTransaction(cut) { profileURL = nil; profileInfo = nil }
+        try await pause(300)
+    }
+
     private func crossfade(to url: URL) async throws {
         try await pause(300)
         try await waitImage(url, upTo: 10_000)
@@ -426,10 +525,10 @@ final class PhotoChatRunner {
             try await pause(250)
         }
         if let line = endingLine?.trimmingCharacters(in: .whitespacesAndNewlines), !line.isEmpty {
-            try await caption(line, quoted: true, large: true, speed: 60, hold: 500)
+            try await caption(line, quoted: true, large: true, speed: timing.endingChar, hold: 500)
         } else if let arrival = arrival?.trimmingCharacters(in: .whitespacesAndNewlines), !arrival.isEmpty {
             // ending_line 이 없는 편(하린 1~3): 버튼만 덩그러니 남지 않게 도착 문장을 첫마디 자리에 다시 쓴다(따옴표 없이). WEB 과 같다.
-            try await caption(arrival, large: true, speed: 60, hold: 500)
+            try await caption(arrival, large: true, speed: timing.endingChar, hold: 500)
         }
         withAnimation(motion(.timingCurve(0.22, 1, 0.36, 1, duration: 0.6))) { showAccept = true }
     }
@@ -508,6 +607,8 @@ final class PhotoChatRunner {
             try await pause(200)
             if banner != nil && !bannerTapped { try await pause(3000); tapBanner() }
             if choices != nil && picked == nil && chosen == nil { try await pause(3000); choose(0) }
+            if let id = peekID, !avatarTapped { try await pause(3000); tapAvatar(id) }
+            if profileClosable && !profileTapped { try await pause(2500); tapProfile() }
         }
     }
     #endif
@@ -535,13 +636,17 @@ private enum PC {
 private extension VerticalAlignment {
     enum PhotoFocus: AlignmentID { static func defaultValue(in d: ViewDimensions) -> CGFloat { d.height * 0.18 } }
     static let photoFocus = VerticalAlignment(PhotoFocus.self)
+    /// 펼친 프로필 사진은 세로 15% 기준(CSS object-position 50% 15%).
+    enum ProfileFocus: AlignmentID { static func defaultValue(in d: ViewDimensions) -> CGFloat { d.height * 0.15 } }
+    static let profileFocus = VerticalAlignment(ProfileFocus.self)
 }
 
 private struct FocusedPhoto: View {
     let image: UIImage?
+    var focus: VerticalAlignment = .photoFocus
     var body: some View {
         Color.clear
-            .overlay(alignment: Alignment(horizontal: .center, vertical: .photoFocus)) {
+            .overlay(alignment: Alignment(horizontal: .center, vertical: focus)) {
                 if let image { Image(uiImage: image).resizable().scaledToFill() }
             }
             .clipped()
@@ -705,6 +810,16 @@ private struct ChatLayer: View {
                         if runner.typingDots {
                             HStack { TypingBubble(); Spacer() }.padding(.leading, 37).transition(.opacity)
                         }
+                        if runner.peekHint {
+                            Text("\(characterName)의 프로필 사진을 눌러 보세요")
+                                .font(.app(11.5, weight: .semibold)).foregroundStyle(PC.pinkInk)
+                                .padding(.horizontal, 12).padding(.vertical, 4)
+                                .background(PC.pinkSoft, in: Capsule())
+                                .overlay(Capsule().stroke(PC.pinkBorder, lineWidth: 1))
+                                .padding(.top, 4)
+                                .transition(.opacity.combined(with: .offset(y: 8)))
+                                .accessibilityIdentifier("stage-intro-profile-hint")
+                        }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 10)
                     .fixedSize(horizontal: false, vertical: true)
@@ -776,7 +891,7 @@ private struct ChatLayer: View {
                 .frame(maxWidth: .infinity)
         case .her:
             HStack(alignment: .bottom, spacing: 7) {
-                Avatar(url: avatar, size: 30).overlay(Circle().stroke(PC.line, lineWidth: 1))
+                PeekAvatar(runner: runner, id: item.id, url: avatar, name: characterName)
                 Text(item.text).font(.app(13.5)).lineSpacing(3)
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(Color.white, in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 4, bottomTrailingRadius: 18, topTrailingRadius: 18))
@@ -811,7 +926,7 @@ private struct ChatLayer: View {
             .padding(.top, 2)
         case .photo:
             HStack(alignment: .bottom, spacing: 7) {
-                Avatar(url: avatar, size: 30).overlay(Circle().stroke(PC.line, lineWidth: 1))
+                PeekAvatar(runner: runner, id: item.id, url: avatar, name: characterName)
                 PhotoMessage(runner: runner, item: item)
                 timeLabel(item.time)
                 Spacer(minLength: 0)
@@ -826,6 +941,59 @@ private struct ChatLayer: View {
                 .background(Color.white.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
                 .fixedSize()
         }
+    }
+}
+
+/// 그녀 말풍선 옆 프로필 원형(30). 프로필 훔쳐보기 차례면 분홍 테두리로 맥박치고, 누르면 흰 원이 퍼진다.
+private struct PeekAvatar: View {
+    let runner: PhotoChatRunner
+    let id: Int
+    let url: URL?
+    let name: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let peek = runner.peekID == id
+        // box-shadow 0 0 0 2px #fff, 0 0 0 4px #FF578A → 50% 지점 7px #FF578A55 · scale 1.08, 1.1s 반복.
+        TimelineView(.animation(paused: !peek || reduceMotion)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate / 1.1
+            let k = peek && !reduceMotion ? (1 - cos((t - t.rounded(.down)) * 2 * .pi)) / 2 : 0
+            Avatar(url: url, size: 30)
+                .overlay(Circle().stroke(PC.line, lineWidth: 1))
+                .background {
+                    if peek {
+                        ZStack {
+                            Circle().fill(PC.pink.opacity(1 - k * 0.667)).padding(-(4 + 3 * k))
+                            Circle().fill(Color.white).padding(-2)
+                        }
+                    }
+                }
+                .scaleEffect(1 + 0.08 * k)
+        }
+        .overlay { if runner.rippleID == id { TapRipple() } }
+        .zIndex(peek ? 1 : 0)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { runner.avatarFrames[id] = $0 }
+        .contentShape(Circle().inset(by: -8))
+        .highPriorityGesture(TapGesture().onEnded { runner.tapAvatar(id) }, including: peek ? .all : .subviews)
+        .accessibilityElement(children: .ignore)
+        .accessibilityHidden(!peek)
+        .accessibilityLabel(Text("\(name)의 프로필 사진"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { runner.tapAvatar(id) }
+        .accessibilityIdentifier("stage-intro-profile-avatar")
+    }
+}
+
+/// 누른 자리에 흰 반투명 원(46)이 0.45s 동안 1.5배로 퍼지며 사라진다.
+private struct TapRipple: View {
+    @State private var on = false
+    var body: some View {
+        Circle().fill(Color.white.opacity(0.7))
+            .frame(width: 46, height: 46)
+            .scaleEffect(on ? 1.5 : 0.3)
+            .opacity(on ? 0 : 1)
+            .allowsHitTesting(false)
+            .onAppear { withAnimation(.easeOut(duration: 0.45)) { on = true } }
     }
 }
 
@@ -988,6 +1156,76 @@ private struct ExpandingPhoto: View {
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
+    }
+}
+
+/// 프로필 원형 자리에서 화면 전체로 커지는 그녀의 프로필 사진(원 → 모서리 0). 다 커지면 ✕·이름·상태.
+/// 덮개가 떠 있는 동안 화면 어디를 눌러도(✕ 포함) runner.tapProfile — 닫을지는 runner 가 정한다.
+private struct ProfilePeek: View {
+    let runner: PhotoChatRunner
+    let characterName: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            if let url = runner.profileURL {
+                GeometryReader { proxy in
+                    let origin = proxy.frame(in: .global).origin
+                    let start = runner.profileFrame.offsetBy(dx: -origin.x, dy: -origin.y)
+                    let fade = reduceMotion || start.width == 0
+                    let open = runner.profileExpanded || fade
+                    let rect = open ? CGRect(origin: .zero, size: proxy.size) : start
+                    ZStack {
+                        Color(red: 0.106, green: 0.106, blue: 0.122) // #1b1b1f
+                        FocusedPhoto(image: runner.images[url], focus: .profileFocus)
+                    }
+                    .frame(width: rect.width, height: rect.height)
+                    .clipShape(RoundedRectangle(cornerRadius: open ? 0 : rect.width / 2))
+                    .position(x: rect.midX, y: rect.midY)
+                    .opacity(fade ? (runner.profileExpanded ? 1 : 0) : 1)
+                }
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+
+                details.opacity(runner.profileDetails ? 1 : 0)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { runner.tapProfile() }
+        .allowsHitTesting(runner.profileURL != nil)
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var details: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button { runner.tapProfile() } label: {
+                    Text(verbatim: "✕").font(.system(size: 18)).foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(Color.black.opacity(0.4)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("닫기"))
+                .accessibilityIdentifier("stage-intro-profile-close")
+                Spacer()
+            }
+            .padding(.top, 10).padding(.leading, 10)
+            Spacer()
+            VStack(spacing: 6) {
+                Text(verbatim: runner.profileInfo?.name ?? characterName).font(.app(20, weight: .semibold)).foregroundStyle(.white)
+                if let status = runner.profileInfo?.status {
+                    Text(verbatim: status).font(.app(14)).foregroundStyle(Color(white: 0.867)).multilineTextAlignment(.center)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 22).padding(.top, 28).padding(.bottom, 48)
+            .background(
+                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(0.8), location: 0.5),
+                                       .init(color: .black.opacity(0.8), location: 1)], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea(edges: .bottom)
+            )
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 

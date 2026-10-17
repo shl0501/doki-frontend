@@ -6,7 +6,7 @@ import org.json.JSONObject
 /**
  * 스테이지 카드의 `intro_panels` 를 읽는다. Android 의존이 없는 순수 함수라 JVM 단위 테스트에서 그대로 돈다.
  *
- * 모르는 키는 무시하고, `presentation` 의 새 선택 칸(`layout`·`ending_line`·`timing`)이 없는 옛 응답도 그대로 읽힌다.
+ * 모르는 키는 무시하고, `presentation` 의 새 선택 칸(`layout`·`ending_line`·`timing`)·PHOTO 의 `profile` 이 없는 옛 응답도 그대로 읽힌다.
  */
 internal fun parseStageIntroPanels(rows: JSONArray?): List<DokiRepository.StageIntroPanel> =
     (0 until (rows?.length() ?: 0)).mapNotNull { j ->
@@ -20,6 +20,10 @@ internal fun parseStageIntroPanels(rows: JSONArray?): List<DokiRepository.StageI
             label = panelRow.introString("label"),
             actionText = panelRow.introString("action_text"),
             presentation = panelRow.optJSONObject("presentation")?.let(::parseStageIntroPresentation),
+            // 없거나 null 이거나 name 이 비면 평범한 장면 사진이다.
+            profile = panelRow.optJSONObject("profile")?.let { row ->
+                row.introString("name")?.let { DokiRepository.StageIntroProfile(it, row.introString("status")) }
+            },
             choices = panelRow.optJSONArray("choices")?.let { choices ->
                 (0 until choices.length()).mapNotNull choiceRow@{ k ->
                     val choice = choices.optJSONObject(k) ?: return@choiceRow null

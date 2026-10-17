@@ -589,6 +589,8 @@ internal object SpanishTranslations {
         "매력" to "Encanto",
         "진심" to "Sinceridad",
         "확신" to "Seguridad",
+        "storyIntro.peekHint" to "Toca la foto de perfil de {name}",
+        "storyIntro.close" to "Cerrar",
         "storyIntro.now" to "ahora",
         "storyIntro.replyTo" to "Responder a {name}",
         "storyIntro.send" to "Enviar",

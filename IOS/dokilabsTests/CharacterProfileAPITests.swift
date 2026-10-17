@@ -157,3 +157,35 @@ extension CharacterProfileAPITests {
         XCTAssertEqual(CallAudioDevice.voiceProcessingConfigKey, "call.voice_processing_enabled")
     }
 }
+
+extension CharacterProfileAPITests {
+    /// 2026-10-18 조정: 글자 속도 기본값 다시 2배(17·21·22). 서버 덮어쓰기는 그대로 이긴다.
+    func testPhotoChatTimingDefaultsAreFasterAndServerStillWins() {
+        let base = PhotoChatTiming()
+        XCTAssertEqual(base.char, 17)
+        XCTAssertEqual(base.subChar, 21)
+        XCTAssertEqual(base.endingChar, 22)
+        XCTAssertEqual(base.eraseChar, 0) // 0 = 프롤로그 글을 한 번에 비운다
+        let overridden = PhotoChatTiming(["char_ms": 50, "sub_char_ms": 70, "ending_char_ms": 60, "erase_char_ms": 14])
+        XCTAssertEqual(overridden.char, 50)
+        XCTAssertEqual(overridden.subChar, 70)
+        XCTAssertEqual(overridden.endingChar, 60)
+        XCTAssertEqual(overridden.eraseChar, 14)
+        XCTAssertEqual(PhotoChatTiming(["erase_char_ms": -1]).eraseChar, 0) // 음수는 무시
+    }
+
+    /// PHOTO 의 선택 칸 `profile`: 없거나·null·모양이 틀려도 패널은 살고 profile 만 nil.
+    func testPhotoPanelProfileDecodesAndStaysTolerant() throws {
+        let data = #"[{"no":1,"type":"PHOTO","image":"https://x.test/p.png","text":"t","profile":{"name":"인포 지우","status":"상담은 카톡 채널로 편하게 :)"}},{"no":2,"type":"PHOTO","image":"https://x.test/q.png","profile":{"name":"지우","status":null}},{"no":3,"type":"PHOTO","image":"https://x.test/r.png","profile":null},{"no":4,"type":"PHOTO","image":"https://x.test/s.png","profile":{"status":"이름 없음"}},{"no":5,"type":"PHOTO","image":"https://x.test/u.png","profile":"broken"},{"no":6,"type":"PHOTO","image":"https://x.test/v.png"},{"no":7,"type":"MONOLOGUE","text":"m","profile":{"name":"x"}}]"#.data(using: .utf8)!
+        let panels = try JSONDecoder().decode([StageIntroPanel].self, from: data)
+        XCTAssertEqual(panels.count, 7)
+        XCTAssertEqual(panels[0].profile, StageIntroPanelProfile(name: "인포 지우", status: "상담은 카톡 채널로 편하게 :)"))
+        XCTAssertEqual(panels[1].profile, StageIntroPanelProfile(name: "지우", status: nil))
+        XCTAssertNil(panels[2].profile)
+        XCTAssertNil(panels[3].profile)
+        XCTAssertNil(panels[4].profile)
+        XCTAssertNil(panels[5].profile)
+        XCTAssertEqual(panels.map(\.isProfilePhoto), [true, true, false, false, false, false, false])
+        XCTAssertEqual(panels[0].imageURL?.absoluteString, "https://x.test/p.png")
+    }
+}

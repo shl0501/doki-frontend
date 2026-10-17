@@ -88,13 +88,56 @@ struct StageIntroPanel: Decodable, Equatable, Identifiable {
     var choices: [StageIntroChoice]? = nil
     var label: String? = nil
     var actionText: String? = nil
+    /// PHOTO 에만 온다: 이 사진이 그녀의 카톡 프로필 사진이다(photo_chat 의 프로필 훔쳐보기).
+    var profile: StageIntroPanelProfile? = nil
     enum CodingKeys: String, CodingKey {
-        case no, type, text, image, choices, label, presentation
+        case no, type, text, image, choices, label, presentation, profile
         case actionText = "action_text"
     }
 
     var id: Int { no }
     var imageURL: URL? { image.flatMap(URL.init(string:)) }
+    /// 프로필 사진 패널인가. 장면 사진 목록에 넣지 않는다.
+    var isProfilePhoto: Bool { type == "PHOTO" && profile != nil }
+}
+
+extension StageIntroPanel {
+    /// `profile` 은 새로 붙은 선택 칸이라 모양이 틀려도(이름 없음·문자열 아님) nil 로 떨어지고 패널은 살린다.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        no = try c.decode(Int.self, forKey: .no)
+        type = try c.decode(String.self, forKey: .type)
+        text = try c.decodeIfPresent(String.self, forKey: .text)
+        image = try c.decodeIfPresent(String.self, forKey: .image)
+        presentation = try c.decodeIfPresent(StageIntroPresentation.self, forKey: .presentation)
+        choices = try c.decodeIfPresent([StageIntroChoice].self, forKey: .choices)
+        label = try c.decodeIfPresent(String.self, forKey: .label)
+        actionText = try c.decodeIfPresent(String.self, forKey: .actionText)
+        profile = try? c.decodeIfPresent(StageIntroPanelProfile.self, forKey: .profile)
+    }
+}
+
+/// 프로필 사진 패널의 이름·상태 메시지. `name` 필수, `status` 선택.
+struct StageIntroPanelProfile: Decodable, Equatable {
+    let name: String
+    var status: String? = nil
+    enum CodingKeys: String, CodingKey { case name, status }
+
+    init(name: String, status: String? = nil) {
+        self.name = name
+        self.status = status
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let name = try c.decode(String.self, forKey: .name).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            throw DecodingError.dataCorruptedError(forKey: .name, in: c, debugDescription: "profile.name 이 비었다")
+        }
+        self.name = name
+        let status = (try? c.decodeIfPresent(String.self, forKey: .status))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.status = status?.isEmpty == false ? status : nil
+    }
 }
 
 struct CallStageOption: Decodable, Identifiable, Equatable {

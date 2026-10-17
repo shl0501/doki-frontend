@@ -726,3 +726,6 @@
 "알림 끄기" = "Silenciar notificaciones";
 "채팅방을 나갈까요?" = "¿Salir de este chat?";
 "대화 목록에서 이 채팅방이 사라집니다. 대화 기록은 남습니다." = "Este chat desaparecerá de tu lista. El historial se conservará.";
+
+/* 만남 전 이야기 · 프로필 훔쳐보기 (2026-10-14) */
+"%@의 프로필 사진을 눌러 보세요" = "Toca la foto de perfil de %@";

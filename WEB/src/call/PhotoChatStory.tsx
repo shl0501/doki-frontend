@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEve
 import type { StageIntroChoice, StageIntroPanel, StageIntroPresentation } from '../api/types'
 import { useLocale } from '../i18n/LocaleProvider'
 import { knownStoryPanels } from './stageIntroFlow'
+import { photoChatTiming } from './photoChatTiming'
 import './PhotoChatStory.css'
 
 /**
@@ -18,41 +19,26 @@ import './PhotoChatStory.css'
  * 예전에는 다 써진 글에서 누르면 다음 글이 타이핑 없이 한 번에 튀어나왔다("퍽"). 누름 하나가
  * 두 걸음(넘기기 + 다 보이기)을 했기 때문이다.
  */
-export const PHOTO_CHAT_TIMING = {
-  typing_ms: 600,
-  message_gap_ms: 900,
-  char_ms: 45,
-  sub_char_ms: 55,
-  prologue_hold_ms: 1000,
-  sub_hold_ms: 900,
-  photo_loading_ms: 1300,
-  photo_hold_ms: 900,
-  expand_ms: 750,
-  crossfade_ms: 1600,
-  choice_confirm_ms: 320,
-}
-export type PhotoChatTiming = typeof PHOTO_CHAT_TIMING
-
-/** 서버 `timing` 으로 기본값을 덮는다. 모르는 키·숫자가 아닌 값은 버린다. */
-export function photoChatTiming(override?: Record<string, number> | null): PhotoChatTiming {
-  const result = { ...PHOTO_CHAT_TIMING }
-  for (const key of Object.keys(result) as (keyof PhotoChatTiming)[]) {
-    const value = override?.[key]
-    if (typeof value === 'number' && Number.isFinite(value) && value >= 0) result[key] = value
-  }
-  return result
-}
+export { PHOTO_CHAT_TIMING, photoChatTiming, type PhotoChatTiming } from './photoChatTiming'
 
 /** 시안 고정값 — 명세에 timing 키가 없는 간격들. */
-const ERASE_MS = 14
 const THOUGHT_HOLD_MS = 2200
-const ENDING_CHAR_MS = 60
+/** 프로필 훔쳐보기(docs/specs/2026-10-14-stage-intro-tuning.md §3). */
+const PEEK_WAIT_MS = 600
+const PEEK_TAP_MS = 220
+const PEEK_OPEN_MS = 560
+const PEEK_AFTER_MS = 300
+
+/** PHOTO 패널 중 그녀의 프로필 사진(`profile`)인가. 장면 사진이 아니다. */
+export const isProfilePhoto = (panel: StageIntroPanel) => panel.type === 'PHOTO' && !!panel.image && !!panel.profile
 
 type ItemKind = 'sys' | 'her' | 'me' | 'think' | 'shot'
 interface ChatItem { id: number; kind: ItemKind; text?: string; time?: string; image?: string; loading?: boolean }
 /** slot: 버튼 자리를 비워 둔 위치(버튼 위 30)에 놓는다 — 첫마디, 또는 첫마디가 없는 편의 도착 자막. */
 interface Caption { text: string; quote: boolean; ending: boolean; out: boolean; slot?: boolean }
 interface Grow { image: string; left: number; top: number; width: number; height: number; full: boolean }
+/** 프로필 원형 자리에서 화면 가득 열리는 프로필 사진. fade 면 크기 변화 없이 흐려졌다 나타난다(reduce motion). */
+interface ProfileView { image: string; name: string; status: string | null; left: number; top: number; width: number; height: number; full: boolean; fade: boolean }
 interface View {
   mode: 'prologue' | 'chat' | 'scene'
   proText: string
@@ -77,8 +63,13 @@ interface View {
   grow: Grow | null
   caption: Caption | null
   accept: boolean
+  /** 맥박치는 프로필 원형이 달린 말풍선 id. null 이면 훔쳐보기 중이 아니다. */
+  peek: number | null
+  /** 원형을 누른 자리에 퍼지는 흰 원. key 는 매번 새로 그리기 위해. */
+  tapDot: { x: number; y: number; key: number } | null
+  profile: ProfileView | null
 }
-const INITIAL: View = { mode: 'prologue', proText: '', pop: 0, banner: null, items: [], typing: false, sheet: null, darkOut: false, bg: -1, prevBg: -1, bgCut: false, review: null, grow: null, caption: null, accept: false }
+const INITIAL: View = { mode: 'prologue', proText: '', pop: 0, banner: null, items: [], typing: false, sheet: null, darkOut: false, bg: -1, prevBg: -1, bgCut: false, review: null, grow: null, caption: null, accept: false, peek: null, tapDot: null, profile: null }
 
 export type PhotoChatPhase = 'prologue' | 'story' | 'arrival'
 
@@ -92,8 +83,12 @@ interface TapHandlers {
   back: (() => void) | null
   /** 오른쪽 — 다시 보는 중이면 한 글 앞으로 가고 true. 아니면 false(평소 넘기기). */
   forward: (() => boolean) | null
+  /** 맥박치는 프로필 원형을 눌렀다. 훔쳐보기 중일 때만 채워진다 — 그동안 평소 넘기기는 아무 일도 안 한다. */
+  peek: ((avatar: HTMLElement) => void) | null
+  /** 열린 프로필 사진의 아무 데나(✕ 포함) 눌렀다. */
+  closeProfile: (() => void) | null
 }
-const NO_TAP: TapHandlers = { skip: false, wake: null, banner: null, choice: null, back: null, forward: null }
+const NO_TAP: TapHandlers = { skip: false, wake: null, banner: null, choice: null, back: null, forward: null, peek: null, closeProfile: null }
 interface PhotoChatStoryProps {
   prologue: StageIntroPanel[]
   feed: StageIntroPanel[]
@@ -135,12 +130,14 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
   const storyPanels = useMemo(() => knownStoryPanels(props.feed), [props.feed])
   /** 장면 배경 목록: 패널의 PHOTO 순서 그대로. 사진이 없는 편은 무대 사진 → 프로필 사진 한 장, 둘 다 없으면 비운다(어두운 배경). */
   const scenePhotos = useMemo(() => {
-    const photos = storyPanels.filter(p => p.type === 'PHOTO' && p.image).map(p => p.image as string)
+    const photos = storyPanels.filter(p => p.type === 'PHOTO' && p.image && !isProfilePhoto(p)).map(p => p.image as string)
     if (photos.length) return photos
     const fallback = props.fallbackPhoto || props.avatar
     return fallback ? [fallback] : []
   }, [storyPanels, props.fallbackPhoto, props.avatar])
-  const face = props.avatar || storyPanels.filter(p => p.type === 'PHOTO' && p.image).at(-1)?.image || props.fallbackPhoto || null
+  // 그 단계 feed 에 프로필 사진(profile PHOTO)이 있으면 채팅방의 그녀 원형은 그 사진이다(그녀의 카톡 프로필).
+  const face = storyPanels.find(isProfilePhoto)?.image || props.avatar
+    || storyPanels.filter(p => p.type === 'PHOTO' && p.image && !isProfilePhoto(p)).at(-1)?.image || props.fallbackPhoto || null
   // 러너는 마운트 때 한 번만 돈다(부모가 스테이지마다 key 로 새로 마운트). 최신 값은 ref 로 읽는다.
   const input = useRef({ props, timing: tempo, story: storyPanels, scenes: scenePhotos, avatar: face })
   useEffect(() => { input.current = { props, timing: tempo, story: storyPanels, scenes: scenePhotos, avatar: face } })
@@ -152,6 +149,8 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const prefetched: HTMLImageElement[] = []
     let nextId = 0
+    /** 가장 최근 그녀 말풍선(.her/.photo) id — 훔쳐보기 때 그 원형이 맥박친다. */
+    let lastHerId: number | null = null
     /** 지나간 글(어두운 화면의 글·장면 자막). 왼쪽을 누르면 거꾸로 다시 본다. */
     const lines: { text: string; quote: boolean }[] = []
     /** 지금 화면의 글이 다 써져 `lines` 의 마지막이 됐는가. */
@@ -220,6 +219,7 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
       const id = nextId++
       if (!alive) return id
       if (item.text) lastText = item.text
+      if (item.kind === 'her' || item.kind === 'shot') lastHerId = id
       patch(v => ({ items: [...v.items, { ...item, id }], typing: false }))
       await sleep(wait)
       return id
@@ -303,7 +303,7 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
       }
       if (line) {
         setCaption('', true, true)
-        await typeInto(s => setCaption(s, true, true), line, ENDING_CHAR_MS)
+        await typeInto(s => setCaption(s, true, true), line, timing.ending_char_ms)
         await sleep(500); if (!alive) return
       }
       patch({ accept: true })
@@ -313,22 +313,25 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
     let proShown = ''
     const setPro = (text: string) => { proShown = text; patch({ proText: text }) }
     /**
-     * 앞 문장을 뒤에서부터 빠르게 지운다. 지우는 중 누르면 바로 비우고 다음 문장으로 — 다음 문장은
-     * 평소처럼 써진다(예전에는 한 번에 튀어나왔다).
+     * 앞 문장을 비우고 300ms 쉰다. 쉬는 중 누르면 바로 다음 문장으로 — 다음 문장은 평소처럼 써진다.
+     * `erase_char_ms` 가 0(기본, 2026-10-14)이면 한 번에 비우고, 0보다 크면 그 간격으로 뒤에서부터 지운다
+     * (지우는 중 누르면 바로 비우고 쉬지 않는다).
      */
     const eraseDark = async () => {
       if (!proShown) return
       if (reduced) { setPro(''); return }
       tap.current.skip = false
-      let skipped = false
-      const letters = Array.from(proShown)
-      for (let i = letters.length; i >= 0; i--) {
-        if (!alive) return
-        if (tap.current.skip) { tap.current.skip = false; skipped = true; break }
-        setPro(letters.slice(0, i).join('')); await sleep(ERASE_MS)
+      if (timing.erase_char_ms > 0) {
+        const letters = Array.from(proShown)
+        for (let i = letters.length; i >= 0; i--) {
+          if (!alive) return
+          if (tap.current.skip) { tap.current.skip = false; setPro(''); return }
+          setPro(letters.slice(0, i).join('')); await sleep(timing.erase_char_ms)
+        }
       }
       setPro('')
-      if (!skipped) await sleep(300)
+      await sleep(300, () => tap.current.skip)
+      tap.current.skip = false
     }
     const darkLine = async (text: string) => {
       await eraseDark(); if (!alive) return
@@ -339,6 +342,43 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
       await tapWait(timing.prologue_hold_ms)
     }
     const hasChat = story.some(p => p.type === 'MESSAGE')
+
+    /**
+     * 프로필 사진 훔쳐보기: 가장 최근 그녀 말풍선의 원형이 맥박치고, 누르면 그 자리에서 화면 가득
+     * 열린다. 다 열린 뒤(PEEK_OPEN_MS) 아무 데나 누르면 거꾸로 닫히고 이야기가 이어진다.
+     */
+    const peekProfile = (panel: StageIntroPanel) => new Promise<void>(resolve => {
+      if (lastHerId === null || !panel.image) { resolve(); return }
+      const image = panel.image
+      const profile = panel.profile
+      patch({ peek: lastHerId })
+      tap.current.peek = async target => {
+        tap.current.peek = null
+        const frame = root.current?.getBoundingClientRect()
+        const box = target.getBoundingClientRect()
+        patch({ peek: null })
+        if (!frame || !alive) { resolve(); return }
+        const spot = { left: box.left - frame.left, top: box.top - frame.top, width: box.width, height: box.height }
+        if (!reduced) {
+          patch(v => ({ tapDot: { x: spot.left + spot.width / 2, y: spot.top + spot.height / 2, key: (v.tapDot?.key ?? 0) + 1 } }))
+          window.setTimeout(() => patch({ tapDot: null }), 450)
+          await sleep(PEEK_TAP_MS); if (!alive) return
+        }
+        patch({ profile: { image, name: profile?.name || initial.characterName, status: profile?.status || null, ...spot, full: false, fade: reduced } })
+        await nextFrame(); if (!alive) return
+        patch(v => ({ profile: v.profile && { ...v.profile, full: true } }))
+        // 커지는 중의 탭은 무시한다 — 다 열린 뒤에만 닫힌다.
+        await sleep(PEEK_OPEN_MS); if (!alive) return
+        tap.current.closeProfile = async () => {
+          tap.current.closeProfile = null
+          patch(v => ({ profile: v.profile && { ...v.profile, full: false } }))
+          await sleep(reduced ? 250 : PEEK_OPEN_MS); if (!alive) return
+          patch({ profile: null })
+          await sleep(PEEK_AFTER_MS)
+          resolve()
+        }
+      }
+    })
 
     const run = async () => {
       phase('prologue')
@@ -401,6 +441,11 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
           }
         } else if (panel.type === 'PHOTO') {
           if (!panel.image) continue
+          // 프로필 사진은 장면이 아니다 — 채팅방에서만 훔쳐보고, 다른 화면에서는 건너뛴다.
+          if (isProfilePhoto(panel)) {
+            if (modeNow() === 'chat') { await sleep(PEEK_WAIT_MS); if (!alive) return; await peekProfile(panel) }
+            continue
+          }
           const index = photoNo++
           if (modeNow() === 'prologue') {
             await revealScene(index)
@@ -445,6 +490,8 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
    */
   const onTap = (event: MouseEvent<HTMLDivElement>) => {
     if ((event.target as Element).closest('button,[data-tap]')) return
+    // 훔쳐보기 중: 원형을 눌러야 진행한다. 넘기기는 아무 일도 하지 않는다.
+    if (tap.current.peek || view.profile) return
     const frame = event.currentTarget.getBoundingClientRect()
     const left = event.clientX - frame.left < frame.width / 2
     if (left && view.mode !== 'chat') { tap.current.back?.(); return }
@@ -457,6 +504,7 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
   const back = (light: boolean) => <button type="button" className={`pc-back ${light ? 'pc-back--light' : ''}`} aria-label={t('뒤로가기')} onClick={props.onBack}>
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
   </button>
+  const peekHint = t('storyIntro.peekHint').replace('{name}', name)
   const sheetTitle = view.sheet?.title || t('storyIntro.replyTo').replace('{name}', name)
   const sheet = view.sheet && <div className="pc-sheet" role="group" aria-label={sheetTitle}>
     <span className="pc-sheet__grab" aria-hidden="true" />
@@ -503,8 +551,16 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
         <button type="button" className="pc-chat__skip" disabled={!props.canStart} onClick={props.onStart}>{t('storyIntro.skipShort')}</button>
       </header>
       <div className="pc-chat__messages" aria-live="polite">
-        {view.items.map(item => <ChatRow key={item.id} item={item} picture={picture('pc-avatar--30')} thoughtLabel={t('storyIntro.thought')} />)}
+        {view.items.map(item => <ChatRow key={item.id} item={item} thoughtLabel={t('storyIntro.thought')}
+          picture={item.id === view.peek && face
+            ? <span className="pc-avatar pc-avatar--30 is-peek" data-tap="peek" role="button" tabIndex={0} aria-label={peekHint}
+                onClick={event => tap.current.peek?.(event.currentTarget)}
+                onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); tap.current.peek?.(event.currentTarget) } }}>
+                <img src={face} alt="" />
+              </span>
+            : picture('pc-avatar--30')} />)}
         {view.typing && <span className="pc-typing" aria-hidden="true"><i /><i /><i /></span>}
+        {view.peek !== null && <div className="pc-peek-hint">{peekHint}</div>}
       </div>
       <div className="pc-chat__bottom">{sheet || <div className="pc-chat__input">{t('메시지 입력...')}</div>}</div>
     </section>}
@@ -533,6 +589,18 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
     {view.grow && <div className={`pc-grow ${view.grow.full ? 'is-full' : ''}`} aria-hidden="true"
       style={view.grow.full ? undefined : { left: view.grow.left, top: view.grow.top, width: view.grow.width, height: view.grow.height }}>
       <img src={view.grow.image} alt="" />
+    </div>}
+
+    {view.tapDot && <div key={view.tapDot.key} className="pc-tapdot" aria-hidden="true" style={{ left: view.tapDot.x, top: view.tapDot.y }} />}
+    {view.profile && <div data-tap="profile" role="dialog" aria-label={view.profile.name}
+      className={`pc-profile ${view.profile.full ? 'is-full' : ''} ${view.profile.fade ? 'is-fade' : ''}`}
+      style={view.profile.full || view.profile.fade ? undefined : { left: view.profile.left, top: view.profile.top, width: view.profile.width, height: view.profile.height }}
+      onClick={() => tap.current.closeProfile?.()}>
+      <img src={view.profile.image} alt="" />
+      <div className="pc-profile__ui">
+        <button type="button" className="pc-profile__x" aria-label={t('storyIntro.close')}>✕</button>
+        <div className="pc-profile__foot"><b>{view.profile.name}</b>{view.profile.status && <span>{view.profile.status}</span>}</div>
+      </div>
     </div>}
   </div>
 }

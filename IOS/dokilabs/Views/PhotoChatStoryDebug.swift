@@ -9,7 +9,7 @@ import SwiftUI
 ///   또는 SIMCTL_CHILD_DOKILABS_DEBUG_SCREEN=photo-chat xcrun simctl launch booted com.dokilabs.dokilabs -photoChatStage gyuri-1
 ///   표지부터: photo-chat-cover-<key>
 enum PhotoChatSamples {
-    static let keys = ["seoyeon-1", "seoyeon-2", "seoyeon-3", "sera-1", "sera-2", "sera-3", "haeun-1", "haeun-2", "haeun-3", "somin-1", "somin-2", "somin-3", "jian-1", "jian-2", "jian-3", "gyuri-1", "gyuri-2", "gyuri-3", "harin-1", "harin-2", "harin-3"]
+    static let keys = ["seoyeon-1", "seoyeon-1-profile", "seoyeon-2", "seoyeon-3", "sera-1", "sera-2", "sera-3", "haeun-1", "haeun-2", "haeun-3", "somin-1", "somin-2", "somin-3", "jian-1", "jian-2", "jian-3", "gyuri-1", "gyuri-2", "gyuri-3", "harin-1", "harin-2", "harin-3"]
     /// 표지 영상 확인용 실제 클립(서연). 나머지 스테이지는 사진만 깔린다.
     static let videos: [String: URL] = [
         "seoyeon-2": URL(string: "https://cdn.dev.dokilabs.com/api-svc/characters/2/profile/9fb8d1576b6e4ec1875ecf90794c564e/original.mp4")!,
@@ -27,7 +27,29 @@ enum PhotoChatSamples {
         (try? JSONDecoder().decode([String: [StageIntroPanel]].self, from: Data(json.utf8))) ?? [:]
     }()
 
-    static func panels(_ key: String) -> [StageIntroPanel] { all[key] ?? [] }
+    static func panels(_ key: String) -> [StageIntroPanel] {
+        if key == profileKey { return profileSample }
+        return all[key] ?? []
+    }
+
+    /// 프로필 훔쳐보기 확인용: 서연 1 의 두 번째 메시지 뒤에 `profile` PHOTO 를 끼운다(서버 패널에는 아직 없다).
+    ///   SIMCTL_CHILD_DOKILABS_DEBUG_SCREEN=photo-chat-seoyeon-1-profile xcrun simctl launch booted com.dokilabs.dokilabs
+    static let profileKey = "seoyeon-1-profile"
+    private static var profileSample: [StageIntroPanel] {
+        let base = all["seoyeon-1"] ?? []
+        var result: [StageIntroPanel] = []
+        for p in base {
+            result.append(StageIntroPanel(no: p.no > 4 ? p.no + 1 : p.no, type: p.type, text: p.text, image: p.image,
+                                          presentation: p.presentation, choices: p.choices, label: p.label, actionText: p.actionText))
+            if p.no == 4 {
+                result.append(StageIntroPanel(
+                    no: 5, type: "PHOTO", text: "카톡 프로필 속, 창가에서 웃고 있는 서연.",
+                    image: "https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/2/stage_intro/ab7b487451794602a9a8c9206672f8f6/original.png",
+                    profile: StageIntroPanelProfile(name: "이서연", status: "오늘은 조금 일찍 나왔어요 :)")))
+            }
+        }
+        return result
+    }
 
     private static let json = #"""
 {
@@ -1981,6 +2003,7 @@ struct DebugPhotoChatCoverScreen: View {
     }
 }
 
+#Preview("서연 1 · 프로필 훔쳐보기") { DebugPhotoChatScreen(key: PhotoChatSamples.profileKey, autoplay: false) }
 #Preview("서연 2") { DebugPhotoChatScreen(key: "seoyeon-2", autoplay: false) }
 #Preview("세라 1 · 채팅 없음") { DebugPhotoChatScreen(key: "sera-1", autoplay: false) }
 #Preview("규리 1 · 채팅·사진 없음") { DebugPhotoChatScreen(key: "gyuri-1", autoplay: false) }

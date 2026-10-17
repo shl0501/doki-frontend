@@ -763,6 +763,8 @@ internal object JapaneseTranslations {
         "storyIntro.send" to "送る",
         "storyIntro.startTalk" to "話してみる",
         "storyIntro.now" to "今",
+        "storyIntro.peekHint" to "{name}のプロフィール写真をタップしてみて",
+        "storyIntro.close" to "閉じる",
         // Play 심사 대응 — 게스트 연령 확인·통화 중 신고
         "만 16세 이상인가요?" to "16歳以上ですか？",
         "PING 은 만 16세 이상만 이용할 수 있어요." to "PINGは16歳以上の方のみご利用いただけます。",

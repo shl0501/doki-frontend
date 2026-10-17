@@ -3524,3 +3524,23 @@ export const SAMPLE_PHOTO_CHAT_PANELS: Record<string, StageIntroPanel[]> = {
     }
   ]
 }
+
+/*
+ * 프로필 사진 훔쳐보기(PHOTO 의 `profile`) 샘플 — docs/specs/2026-10-14-stage-intro-tuning.md §3.
+ * 서연 1단계 photo_chat 의 첫 두 메시지 뒤에 끼운다. 뒤 패널 번호는 하나씩 민다.
+ */
+{
+  const panels = SAMPLE_PHOTO_CHAT_PANELS['seoyeon-1']
+  const after = panels.findIndex(p => p.no === 4)
+  if (after >= 0 && !panels.some(p => p.profile)) {
+    const shifted = panels.map(p => (p.no > 4 ? { ...p, no: p.no + 1 } : p))
+    shifted.splice(after + 1, 0, {
+      no: 5,
+      type: 'PHOTO',
+      text: '카톡 프로필 속, 꽃을 든 채 웃고 있는 서연.',
+      image: 'https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/2/stage_intro/c254be327f234908b4de270198a61997/original.png',
+      profile: { name: '이서연', status: '오늘도 좋은 하루 :)' },
+    })
+    SAMPLE_PHOTO_CHAT_PANELS['seoyeon-1'] = shifted
+  }
+}

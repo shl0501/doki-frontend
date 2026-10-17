@@ -35,6 +35,16 @@
   },
   {
    "no": 5,
+   "type": "PHOTO",
+   "text": "카톡 프로필 속, 꽃을 든 채 웃고 있는 서연.",
+   "image": "https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/2/stage_intro/c254be327f234908b4de270198a61997/original.png",
+   "profile": {
+    "name": "이서연",
+    "status": "오늘도 좋은 하루 :)"
+   }
+  },
+  {
+   "no": 6,
    "type": "CHOICE",
    "text": "어떤 말로 답할까요?",
    "choices": [
@@ -53,50 +63,50 @@
    ]
   },
   {
-   "no": 6,
+   "no": 7,
    "type": "MESSAGE",
    "text": "커피는 오시면 같이 고를까요?\n천천히 오셔도 괜찮아요."
   },
   {
-   "no": 7,
+   "no": 8,
    "type": "MESSAGE",
    "text": "참, 저 오늘 이렇게 입고 왔어요.\n찾기 쉬우시라고 ㅎㅎ"
   },
   {
-   "no": 8,
+   "no": 9,
    "type": "PHOTO",
    "text": "약속 장소로 가던 서연. 사진으로 먼저 알게 된 얼굴.",
    "image": "https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/2/stage_intro/c254be327f234908b4de270198a61997/original.png"
   },
   {
-   "no": 9,
+   "no": 10,
    "type": "MONOLOGUE",
    "text": "사진으로 먼저 알게 된 얼굴.\n선배가 보내 준 사진보다, 더 잘 웃는다."
   },
   {
-   "no": 10,
+   "no": 11,
    "type": "PHOTO",
    "text": "선배가 보내준 사진. 설명보다 오래 들여다봤다.",
    "image": "https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/2/stage_intro/ab7b487451794602a9a8c9206672f8f6/original.png"
   },
   {
-   "no": 11,
+   "no": 12,
    "type": "MONOLOGUE",
    "text": "선배가 보내 준 사진을 다시 떠올렸다.\n설명보다 오래 들여다봤던 얼굴."
   },
   {
-   "no": 12,
+   "no": 13,
    "type": "MONOLOGUE",
    "text": "문 앞에 섰다.\n사진으로 보던 사람이, 이 안에 있다."
   },
   {
-   "no": 13,
+   "no": 14,
    "type": "PHOTO",
    "text": "카페 창가, 내 맞은편에 앉아 있는 서연.",
    "image": "https://d2vnjr9ky4ygi1.cloudfront.net/api-svc/characters/2/stage_intro/f674fa63cc304162adea5c71866d2f21/original.png"
   },
   {
-   "no": 14,
+   "no": 15,
    "type": "ARRIVAL",
    "text": "문이 열리는 소리에,\n창가에 앉아 있던 그녀가 고개를 든다.",
    "label": "카페, 창가 맞은편",

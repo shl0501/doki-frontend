@@ -40,6 +40,8 @@ const korean: Record<string, string> = {
   "storyIntro.send": "보내기",
   "storyIntro.startTalk": "대화 시작하기",
   "storyIntro.now": "지금",
+  "storyIntro.peekHint": "{name}의 프로필 사진을 눌러 보세요",
+  "storyIntro.close": "닫기",
   "storyIntro.skipShort": "건너뛰기",
   "storyIntro.previousLine": "이전 글 {n} / {total}",
 
@@ -146,6 +148,8 @@ const english: Record<string, string> = {
   "storyIntro.send": "Send",
   "storyIntro.startTalk": "Start talking",
   "storyIntro.now": "now",
+  "storyIntro.peekHint": "Tap {name}'s profile photo",
+  "storyIntro.close": "Close",
   "storyIntro.skipShort": "Skip",
   "storyIntro.previousLine": "Previous line {n} / {total}",
 

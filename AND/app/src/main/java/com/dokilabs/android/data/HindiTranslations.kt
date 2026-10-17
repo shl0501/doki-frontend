@@ -769,6 +769,8 @@ internal object HindiTranslations {
         "storyIntro.send" to "भेजें",
         "storyIntro.startTalk" to "बातचीत शुरू करें",
         "storyIntro.now" to "अभी",
+        "storyIntro.peekHint" to "{name} की प्रोफ़ाइल फ़ोटो पर टैप करें",
+        "storyIntro.close" to "बंद करें",
         // Play 심사 대응 — 게스트 연령 확인·통화 중 신고
         "만 16세 이상인가요?" to "क्या आपकी उम्र 16 वर्ष या उससे अधिक है?",
         "PING 은 만 16세 이상만 이용할 수 있어요." to "PING केवल 16 वर्ष और उससे अधिक उम्र के लोगों के लिए है।",

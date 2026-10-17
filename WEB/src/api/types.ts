@@ -119,6 +119,16 @@ export interface StageIntroPanel {
   choices?: StageIntroChoice[] | null
   label?: string | null
   action_text?: string | null
+  /**
+   * PHOTO 에만 온다 — 이 사진이 그녀의 카톡 프로필 사진이라는 표시(docs/specs/2026-10-14-stage-intro-tuning.md §3).
+   * 있으면 photo_chat 채팅방에서 프로필 원형을 눌러 크게 보는 장면이 되고, 장면 사진 목록에는 들어가지 않는다.
+   */
+  profile?: StageIntroProfile | null
+}
+
+export interface StageIntroProfile {
+  name: string
+  status?: string | null
 }
 
 /** CharacterProfileAPI.CallStageOption — 서버가 내려주는 스테이지 카드 한 장. */
