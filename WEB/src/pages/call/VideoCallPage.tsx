@@ -383,6 +383,12 @@ export default function VideoCallPage() {
     onMoodChange,
     onReplyLanded,
     awaitAffinity: !isGirlfriend,
+    loadAffinity: useCallback(async (signal: AbortSignal) => {
+      const id = callId.current
+      if (id === null) return null
+      const detail = await callApi.detail(id, signal)
+      return restoredAffinity(detail.session?.affinity)
+    }, []),
     // 새 통화인데 서버가 지난 판의 run 을 물려받은 경우(열린 run 재사용) — 서버 전사로 맞춘다.
     onOpeningAlreadyPlayed: useCallback(() => {
       if (callId.current !== null) void restoreCallRef.current(callId.current)

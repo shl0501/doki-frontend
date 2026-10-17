@@ -99,6 +99,8 @@ interface Options {
   onReplyLanded?: () => void
   /** 미션 통화만 평가 칩을 기다린다. 자유 통화에는 공략도 계약이 없다. */
   awaitAffinity?: boolean
+  /** 답변 확정 후 평가 결과를 통화 원장에서 읽는다. 평가 지연은 다음 턴을 막지 않는다. */
+  loadAffinity?: (signal: AbortSignal) => Promise<StreamAffinity | null>
   /**
    * 첫 마디를 청했더니 서버가 "이 run 은 이미 대화가 오갔다"(409 OPENING_ALREADY_PLAYED)고 했다.
    * 화면은 0턴인데 대화 엔진은 지난 판을 잇고 있다는 뜻이라, 부른 쪽이 서버 전사로 화면을 맞춘다.
@@ -128,6 +130,7 @@ export function useCallTurn({
   onMoodChange,
   onReplyLanded,
   awaitAffinity = false,
+  loadAffinity,
   onOpeningAlreadyPlayed,
   onDailyReplyLimit,
   pickFallbackClip: pickFallback,
@@ -150,6 +153,7 @@ export function useCallTurn({
   /** 턴 키별 소리 출처. 다시 듣기 버튼이 이것만 본다. */
   const [voiceTurns, setVoiceTurns] = useState<Record<number, TurnVoice>>({})
   const [affinity, setAffinity] = useState<StreamAssessmentReady['affinity'] | null>(null)
+  const affinityPoll = useRef<AbortController | null>(null)
 
   /**
    * 확정 응답 뒤의 추천 답변 — 다른 메시지 상태와 마찬가지로 **턴 키**에 묶는다.
@@ -662,17 +666,42 @@ export function useCallTurn({
           signal,
         },
         applyTurnEffect,
-        { awaitAssessment: awaitAffinity },
+        // output_ready가 대화 턴의 완료다. 평가 워커가 늦거나 실패해도 입력을 풀어야 한다.
+        { awaitAssessment: false },
       )
       if (import.meta.env.DEV) console.info('[call:tts-request]', { kind: 'message', accepted: true, turnId })
       // 소리를 회선으로 보냈다면 그 턴의 조각이 원장에 남는다 — 다시 듣기의 열쇠.
       recordTurnVoice(key, { turnId, voiced: sentTts })
       if (!streamedThisTurn.current) throw new StreamError(200, 'EMPTY_STREAM')
+      if (awaitAffinity && loadAffinity && !signal.aborted && key === turnKey.current) {
+        affinityPoll.current?.abort()
+        const controller = new AbortController()
+        affinityPoll.current = controller
+        const expectedTurn = messagesRef.current.filter((row) => row.fromMe).length
+        void (async () => {
+          for (const delay of [1000, 2000, 4000, 8000, 12000, 12000]) {
+            await new Promise<void>((resolve) => setTimeout(resolve, delay))
+            if (controller.signal.aborted) return
+            try {
+              const latest = await loadAffinity(controller.signal)
+              if (controller.signal.aborted || !latest?.lastTurn) continue
+              setAffinity((current) =>
+                (current?.lastTurn?.turnNo ?? -1) > latest.lastTurn!.turnNo ? current : latest,
+              )
+              if (latest.lastTurn.turnNo >= expectedTurn) return
+            } catch {
+              if (controller.signal.aborted) return
+              // 일시적인 스냅샷 오류는 다음 폴링에서 복구한다.
+            }
+          }
+        })()
+      }
       if (!signal.aborted && key === turnKey.current) beginReplySuggestions(turnId)
     },
     [
       applyTurnEffect,
       awaitAffinity,
+      loadAffinity,
       beginReplySuggestions,
       characterId,
       recordTurnVoice,
@@ -955,6 +984,7 @@ export function useCallTurn({
 
   /** 재도전 — 턴과 자막·오프닝 상태를 비운다(iOS restartConversation 의 이 훅 몫). */
   const reset = useCallback(() => {
+    affinityPoll.current?.abort()
     invalidateOpening()
     hideReplySuggestions()
     abort.current?.abort()
@@ -982,6 +1012,7 @@ export function useCallTurn({
 
   useEffect(
     () => () => {
+      affinityPoll.current?.abort()
       abort.current?.abort()
       openingAbort.current?.abort()
       activePacer.current?.reset()
