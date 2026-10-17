@@ -74,7 +74,6 @@ export default function ExplorePage() {
   }, [loadFeed])
 
   const current = feed.length > 0 ? feed[((index % feed.length) + feed.length) % feed.length] : null
-  const cafeCharacter = feed.find((character) => character.handle === 'jung-daon')
   const characterId = current ? String(current.id) : ''
   const isGirlfriend = characterId ? stages[characterId] === 3 : false
   const isLiked = likedIds.has(characterId)
@@ -231,16 +230,6 @@ export default function ExplorePage() {
 
   return (
     <div className="explore">
-      {cafeCharacter && (
-        <button
-          type="button"
-          className="explore__web-character"
-          onClick={() => navigate(`/characters/${cafeCharacter.id}`)}
-        >
-          <span>웹에서 먼저 만나는 새 캐릭터</span>
-          <strong>카페 알바생 정다온 →</strong>
-        </button>
-      )}
       <SwipeDeck
         feed={feed}
         index={index}
