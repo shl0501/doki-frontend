@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { CALL_IDLE_SPEAKING_RATE } from '../../config/constants'
 import { nextIdleIndex } from '../idlePool'
 import './CallVideoStage.css'
 
@@ -88,6 +89,7 @@ export function CallVideoStage({
   useEffect(() => {
     const video = idleRef.current
     if (!video || !idleSrc) return
+    video.playbackRate = CALL_IDLE_SPEAKING_RATE
     void video.play().catch(() => {
       /* 자동재생 거절 — 통화는 사용자 제스처 뒤라 보통 여기 안 온다 */
     })

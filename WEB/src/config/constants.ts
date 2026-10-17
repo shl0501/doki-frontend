@@ -40,6 +40,9 @@ export const EDGE_BACK_ANIM_MS = 220
 /** 클립 배속 — 10초짜리 감정 클립이 늘어져 보여서 (VideoCallView.clipRate) */
 export const CLIP_RATE = 1.4
 
+/** 통화 대기 영상과 발화 영상의 재생 속도. 감정·행동 클립에는 적용하지 않는다. */
+export const CALL_IDLE_SPEAKING_RATE = 1.25
+
 /**
  * 여자친구 단계 번호는 원격 설정 `game.girlfriend_stage` 가 원본이다 — 폴백과 파서는
  * `domain/remoteConfigValues.ts`, 읽는 쪽은 `useGirlfriendStage()`/`remoteConfig.girlfriendStage()`.

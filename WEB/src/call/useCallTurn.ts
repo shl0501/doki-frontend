@@ -5,6 +5,7 @@ import { StreamError } from '../api/conversationStreamApi'
 import { TEXT_CHAT_DISABLED_MESSAGE, webLimitOf } from '../domain/webDailyLimit'
 import { runConversationTurn } from '../api/conversationTurnStream'
 import {
+  CALL_IDLE_SPEAKING_RATE,
   CLIP_RATE,
   GATEWAY_BUSY_POLL_MS,
   GATEWAY_BUSY_REMAINING_S,
@@ -59,7 +60,7 @@ import { StreamTextPacer } from './streamTextPacer'
  *
  * ## 클립 타이밍
  *  - emotion: 고른 즉시 튼다(배속). 말과 겹쳐도 화면은 살아 있다.
- *  - speaking: 원속도로 틀고, **무음 0.8초 + 이 턴의 문장을 다 보낸 뒤**에 끊는다.
+ *  - speaking: 대기 영상과 같은 속도로 틀고, **무음 0.8초 + 이 턴의 문장을 다 보낸 뒤**에 끊는다.
  *    문장 사이 틈에 끊겼다가 다시 말하면 되살린다.
  *  - 남은 발화 판단은 200ms 마다 게이트웨이 `GET /api/sessions` busy/queue_len.
  */
@@ -357,7 +358,7 @@ export function useCallTurn({
       // 틈 사이에 끊겼다가 다시 말하기 시작했다. 영상도 되살린다.
       if (now && current === null && armedSpeaking.current) {
         const armed = armedSpeaking.current
-        setOverlay({ url: armed.url, playing: true, rate: 1, kind: 'speaking', mood: armed.mood })
+        setOverlay({ url: armed.url, playing: true, rate: CALL_IDLE_SPEAKING_RATE, kind: 'speaking', mood: armed.mood })
       }
 
       if (!now && settled && speechDispatchDone.current && current?.kind === 'speaking' && current.playing) {
