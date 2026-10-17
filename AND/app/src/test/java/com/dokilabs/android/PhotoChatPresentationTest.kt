@@ -73,11 +73,11 @@ class PhotoChatPresentationTest {
     }
 
     @Test fun defaultTimingIsFasterTextAndInstantErase() {
-        // 2026-10-18: 글자 속도 33ms 로 통일(프롤로그·자막·첫마디), 프롤로그는 한 번에 비운다.
+        // 2026-10-18: 글자 속도 45ms 로 통일(프롤로그·자막·첫마디), 프롤로그는 한 번에 비운다.
         val base = PhotoChatTiming()
-        assertEquals(33L, base.charMs)
-        assertEquals(33L, base.subCharMs)
-        assertEquals(33L, base.endingCharMs)
+        assertEquals(45L, base.charMs)
+        assertEquals(45L, base.subCharMs)
+        assertEquals(45L, base.endingCharMs)
         assertEquals(0L, base.eraseCharMs)
     }
 
@@ -86,7 +86,7 @@ class PhotoChatPresentationTest {
         assertEquals(14L, timing.eraseCharMs)
         assertEquals(60L, timing.endingCharMs)
         assertEquals(45L, timing.charMs)
-        assertEquals(33L, timing.subCharMs)   // 음수는 버린다
+        assertEquals(45L, timing.subCharMs)   // 음수는 버린다
     }
 
     @Test fun profilePhotoIsParsedTolerantly() {

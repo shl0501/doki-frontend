@@ -5,9 +5,9 @@
 export const PHOTO_CHAT_TIMING = {
   typing_ms: 600,
   message_gap_ms: 900,
-  // 2026-10-18 글 써지는 속도를 33ms 하나로 맞춘다(프롤로그·자막·첫마디, 처음 45·55·60). 서버 timing 덮어쓰기는 그대로 이긴다.
-  char_ms: 33,
-  sub_char_ms: 33,
+  // 2026-10-18 글 써지는 속도를 45ms 하나로 맞춘다(프롤로그·자막·첫마디, 처음 45·55·60). 서버 timing 덮어쓰기는 그대로 이긴다.
+  char_ms: 45,
+  sub_char_ms: 45,
   prologue_hold_ms: 1000,
   sub_hold_ms: 900,
   photo_loading_ms: 1300,
@@ -17,8 +17,8 @@ export const PHOTO_CHAT_TIMING = {
   choice_confirm_ms: 320,
   /** 프롤로그 글을 지울 때 글자당 ms. 0 이면 한 번에 비운다(2026-10-14). 14 면 예전처럼 뒤에서부터 지운다. */
   erase_char_ms: 0,
-  /** 첫마디(ending_line) 글자 속도. 2026-10-18 33ms 로 통일(처음 60). */
-  ending_char_ms: 33,
+  /** 첫마디(ending_line) 글자 속도. 2026-10-18 45ms 로 통일(처음 60). */
+  ending_char_ms: 45,
 }
 export type PhotoChatTiming = typeof PHOTO_CHAT_TIMING
 

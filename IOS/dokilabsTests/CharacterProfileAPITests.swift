@@ -159,12 +159,12 @@ extension CharacterProfileAPITests {
 }
 
 extension CharacterProfileAPITests {
-    /// 2026-10-18 조정: 글자 속도 기본값 33ms 로 통일. 서버 덮어쓰기는 그대로 이긴다.
+    /// 2026-10-18 조정: 글자 속도 기본값 45ms 로 통일. 서버 덮어쓰기는 그대로 이긴다.
     func testPhotoChatTimingDefaultsAreFasterAndServerStillWins() {
         let base = PhotoChatTiming()
-        XCTAssertEqual(base.char, 33)
-        XCTAssertEqual(base.subChar, 33)
-        XCTAssertEqual(base.endingChar, 33)
+        XCTAssertEqual(base.char, 45)
+        XCTAssertEqual(base.subChar, 45)
+        XCTAssertEqual(base.endingChar, 45)
         XCTAssertEqual(base.eraseChar, 0) // 0 = 프롤로그 글을 한 번에 비운다
         let overridden = PhotoChatTiming(["char_ms": 50, "sub_char_ms": 70, "ending_char_ms": 60, "erase_char_ms": 14])
         XCTAssertEqual(overridden.char, 50)

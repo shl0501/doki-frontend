@@ -96,8 +96,8 @@ struct PhotoChatStoryView: View {
 struct PhotoChatTiming: Equatable {
     var typing = 600
     var messageGap = 900
-    var char = 33
-    var subChar = 33
+    var char = 45
+    var subChar = 45
     var prologueHold = 1000
     var subHold = 900
     var photoLoading = 1300
@@ -106,7 +106,7 @@ struct PhotoChatTiming: Equatable {
     var crossfade = 1600
     var choiceConfirm = 320
     /// 첫마디(ending) 글자 속도.
-    var endingChar = 33
+    var endingChar = 45
     /// 프롤로그 글 지우는 간격. 0 이면 한 번에 비운다, 0보다 크면 그 간격으로 뒤에서부터 한 글자씩(예전 방식).
     var eraseChar = 0
 
