@@ -174,6 +174,21 @@ extension CharacterProfileAPITests {
         XCTAssertEqual(PhotoChatTiming(["erase_char_ms": -1]).eraseChar, 0) // 음수는 무시
     }
 
+    /// 13개 키 모두 웹 WEB/src/call/photoChatTiming.ts 와 같은 기본값, 같은 서버 키로 덮인다.
+    func testPhotoChatTimingDefaultsAndKeysMatchWeb() {
+        let web: [String: Int] = [
+            "typing_ms": 600, "message_gap_ms": 900, "char_ms": 45, "sub_char_ms": 45,
+            "prologue_hold_ms": 1000, "sub_hold_ms": 900, "photo_loading_ms": 1300, "photo_hold_ms": 900,
+            "expand_ms": 750, "crossfade_ms": 1600, "choice_confirm_ms": 320, "erase_char_ms": 0, "ending_char_ms": 45,
+        ]
+        XCTAssertEqual(PhotoChatTiming(), PhotoChatTiming(web))
+        // 키마다 1 을 더해 덮으면 모두 바뀐다 — 키 이름이 하나라도 틀리면 기본값과 같아진다.
+        let b = PhotoChatTiming(), t = PhotoChatTiming(web.mapValues { $0 + 1 })
+        XCTAssertEqual(
+            [t.typing, t.messageGap, t.char, t.subChar, t.prologueHold, t.subHold, t.photoLoading, t.photoHold, t.expand, t.crossfade, t.choiceConfirm, t.eraseChar, t.endingChar],
+            [b.typing, b.messageGap, b.char, b.subChar, b.prologueHold, b.subHold, b.photoLoading, b.photoHold, b.expand, b.crossfade, b.choiceConfirm, b.eraseChar, b.endingChar].map { $0 + 1 })
+    }
+
     /// PHOTO 의 선택 칸 `profile`: 없거나·null·모양이 틀려도 패널은 살고 profile 만 nil.
     func testPhotoPanelProfileDecodesAndStaysTolerant() throws {
         let data = #"[{"no":1,"type":"PHOTO","image":"https://x.test/p.png","text":"t","profile":{"name":"인포 지우","status":"상담은 카톡 채널로 편하게 :)"}},{"no":2,"type":"PHOTO","image":"https://x.test/q.png","profile":{"name":"지우","status":null}},{"no":3,"type":"PHOTO","image":"https://x.test/r.png","profile":null},{"no":4,"type":"PHOTO","image":"https://x.test/s.png","profile":{"status":"이름 없음"}},{"no":5,"type":"PHOTO","image":"https://x.test/u.png","profile":"broken"},{"no":6,"type":"PHOTO","image":"https://x.test/v.png"},{"no":7,"type":"MONOLOGUE","text":"m","profile":{"name":"x"}}]"#.data(using: .utf8)!

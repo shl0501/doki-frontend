@@ -81,6 +81,25 @@ class PhotoChatPresentationTest {
         assertEquals(0L, base.eraseCharMs)
     }
 
+    /** 13개 키 모두 웹 WEB/src/call/photoChatTiming.ts 와 같은 기본값, 같은 서버 키로 덮인다. */
+    @Test fun timingDefaultsAndKeysMatchWeb() {
+        val web = mapOf(
+            "typing_ms" to 600, "message_gap_ms" to 900, "char_ms" to 45, "sub_char_ms" to 45,
+            "prologue_hold_ms" to 1000, "sub_hold_ms" to 900, "photo_loading_ms" to 1300, "photo_hold_ms" to 900,
+            "expand_ms" to 750, "crossfade_ms" to 1600, "choice_confirm_ms" to 320, "erase_char_ms" to 0, "ending_char_ms" to 45,
+        )
+        assertEquals(PhotoChatTiming(), PhotoChatTiming.from(web))
+        // 키마다 1 을 더해 덮으면 모두 바뀐다 — 키 이름이 하나라도 틀리면 기본값과 같아진다.
+        val bumped = PhotoChatTiming.from(web.mapValues { it.value + 1 })
+        val base = PhotoChatTiming()
+        assertEquals(
+            listOf(base.typingMs, base.messageGapMs, base.charMs, base.subCharMs, base.prologueHoldMs, base.subHoldMs, base.photoLoadingMs,
+                base.photoHoldMs, base.expandMs, base.crossfadeMs, base.choiceConfirmMs, base.eraseCharMs, base.endingCharMs).map { it + 1 },
+            listOf(bumped.typingMs, bumped.messageGapMs, bumped.charMs, bumped.subCharMs, bumped.prologueHoldMs, bumped.subHoldMs, bumped.photoLoadingMs,
+                bumped.photoHoldMs, bumped.expandMs, bumped.crossfadeMs, bumped.choiceConfirmMs, bumped.eraseCharMs, bumped.endingCharMs),
+        )
+    }
+
     @Test fun serverTimingOverridesNewKeys() {
         val timing = PhotoChatTiming.from(mapOf("erase_char_ms" to 14, "ending_char_ms" to 60, "char_ms" to 45, "sub_char_ms" to -1))
         assertEquals(14L, timing.eraseCharMs)

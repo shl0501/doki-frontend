@@ -194,7 +194,6 @@ final class PhotoChatRunner {
 
     @ObservationIgnored private var failed: Set<URL> = []
     @ObservationIgnored private var skip = false
-    @ObservationIgnored private var instant = false
     @ObservationIgnored private var tapWaiting = false
     @ObservationIgnored private var tapped = false
     @ObservationIgnored private var bannerTapped = false
@@ -301,13 +300,16 @@ final class PhotoChatRunner {
                 if mode == .prologue {
                     // 채팅 없는 편: 고른 문장과 반응을 가운데 글로 차례로 쓴다.
                     try await darkLine(answer.text)
-                    try await darkLine(inner ? answer.response : "“\(answer.response)”")
+                    if !answer.response.isEmpty { try await darkLine(inner ? answer.response : "“\(answer.response)”") }
                 } else if mode == .chat {
                     push(.me, answer.text, time: nextTime())
                     try await pause(500)
-                    if inner { push(.think, answer.response); try await pause(thinkHold) } else { try await her(answer.response) }
+                    if answer.response.isEmpty {}
+                    else if inner { push(.think, answer.response); try await pause(thinkHold) } else { try await her(answer.response) }
                 } else {
-                    try await caption(answer.response, quoted: !inner)
+                    // 웹: 고른 말 → 반응을 자막으로 차례로. 그녀에게 건넨 말(반응이 MESSAGE)일 때만 따옴표.
+                    try await caption(answer.text, quoted: !inner)
+                    if !answer.response.isEmpty { try await caption(answer.response, quoted: !inner) }
                 }
             case "PHOTO":
                 guard let url = panel.imageURL else { continue }
@@ -355,45 +357,49 @@ final class PhotoChatRunner {
         guard !text.isEmpty else { return }
         try await clearDark()
         try await type(text, speed: timing.char, pop: true) { prologueText = $0 }
-        if try await tapWait(timing.prologueHold) { instant = true; skip = false }
+        // 머무는 중 누르면 바로 다음 글로 — 다음 글은 평소처럼 써진다(웹과 같다).
+        _ = try await tapWait(timing.prologueHold)
     }
 
     /// 앞 문장을 한 번에 비우고 300ms 쉰다. 쉬는 중에 누르면 바로 다음 줄로.
-    /// 서버 `erase_char_ms` 가 0보다 크면 그 간격으로 뒤에서부터 지운다(예전 방식, 누르면 바로 비움).
+    /// 서버 `erase_char_ms` 가 0보다 크면 그 간격으로 뒤에서부터 지운다(누르면 바로 비우고 쉬지 않는다). 웹 eraseDark 와 같다.
     private func clearDark() async throws {
         guard !prologueText.isEmpty else { return }
-        if timing.eraseChar > 0 && !instant && !reduceMotion {
+        if reduceMotion { prologueText = ""; return }
+        skip = false
+        if timing.eraseChar > 0 {
+            // 다 보인 글부터 빈 글까지 한 걸음마다 쉰다(웹과 같은 횟수).
             var chars = Array(prologueText)
-            while !chars.isEmpty {
-                if skip { skip = false; instant = true; break }
-                chars.removeLast()
+            while true {
+                if skip { skip = false; prologueText = ""; return }
                 prologueText = String(chars)
                 try await pause(timing.eraseChar)
+                if chars.isEmpty { break }
+                chars.removeLast()
             }
         }
         prologueText = ""
-        if instant { return }
-        skip = false
         var left = 300
         while left > 0 && !skip { try await pause(min(15, left)); left -= 15 }
         skip = false
     }
 
     /// 채팅 없는 편의 첫 사진: 사진 메시지·펼치기 없이 어두운 화면에서 사진으로 밝아진다.
-    private func revealFromDark(_ url: URL) async throws {
+    /// 웹 revealScene: crossfade_ms(reduce motion 0) 뒤 400ms 더 쉰다.
+    private func revealFromDark(_ url: URL?) async throws {
         try await clearDark()
-        instant = false
         try await waitImage(url, upTo: 10_000)
         withAnimation(motion(.easeInOut(duration: Double(timing.crossfade) / 1000))) {
             mode = .scene; sceneURL = url
         }
-        try await pause(timing.crossfade)
+        try await pause(reduceMotion ? 0 : timing.crossfade)
         try await pause(400)
     }
 
     /// 입력 중 → 흐린 사진 메시지(로딩) → 선명 → 말풍선 자리에서 화면 가득 펼침 → 장면 모드.
     private func sendPhoto(_ url: URL) async throws {
-        let last = items.last(where: { $0.kind != .time && $0.kind != .photo })?.text.count ?? 0
+        // 웹 lastText: 마지막으로 쌓인 글(시간 칩 포함). 사진 말풍선은 글이 없어 건너뛴다.
+        let last = items.last(where: { $0.kind != .photo })?.text.count ?? 0
         try await pause(max(900, last * 30))
         withAnimation(motion(.easeOut(duration: 0.25))) { typingDots = true }
         try await pause(timing.typing)
@@ -404,7 +410,8 @@ final class PhotoChatRunner {
         if let index = items.firstIndex(where: { $0.id == id }) {
             withAnimation(motion(.easeOut(duration: 0.5))) { items[index].loading = false }
         }
-        try await pause(timing.photoHold)
+        // 흐림이 걷히는 0.5s + photo_hold_ms (웹과 같다)
+        try await pause(500 + timing.photoHold)
 
         if !reduceMotion, images[url] != nil, photoFrame.width > 0 {
             expanded = false
@@ -452,7 +459,7 @@ final class PhotoChatRunner {
         profileURL = url
         rippleID = nil
         if reduceMotion || profileFrame.width == 0 {
-            withAnimation(.easeInOut(duration: 0.3)) { profileExpanded = true; profileDetails = true }
+            withAnimation(.easeInOut(duration: 0.25)) { profileExpanded = true; profileDetails = true }
         } else {
             try await pause(40) // 원형 자리에 먼저 한 번 그려지게
             withAnimation(.timingCurve(0.6, 0, 0.2, 1, duration: 0.55)) { profileExpanded = true }
@@ -465,8 +472,8 @@ final class PhotoChatRunner {
         profileTapped = false
 
         if reduceMotion || profileFrame.width == 0 {
-            withAnimation(.easeInOut(duration: 0.3)) { profileExpanded = false; profileDetails = false }
-            try await pause(300)
+            withAnimation(.easeInOut(duration: 0.25)) { profileExpanded = false; profileDetails = false }
+            try await pause(250)
         } else {
             withAnimation(.easeOut(duration: 0.15)) { profileDetails = false }
             withAnimation(.timingCurve(0.6, 0, 0.2, 1, duration: 0.55)) { profileExpanded = false }
@@ -489,46 +496,53 @@ final class PhotoChatRunner {
         try await pause(600)
     }
 
-    /// 자막은 한 번에 하나. 앞 것이 남아 있으면 흐려진 뒤 새 글을 쓴다.
+    /// 자막은 한 번에 하나. 앞 것이 남아 있으면 흐려지기 시작하고(0.6s) 400ms 뒤 새 글을 쓴다(웹과 같다).
+    /// `hold` 를 주지 않으면 sub_hold_ms 를 머물고, 머무는 중 누르면 바로 다음 글로(웹 subtitle).
     private func caption(_ text: String, quoted: Bool = false, large: Bool = false, speed: Int? = nil, hold: Int? = nil) async throws {
         if !subtitle.isEmpty && subtitleVisible {
-            withAnimation(motion(.easeOut(duration: 0.3))) { subtitleVisible = false }
-            try await pause(reduceMotion ? 0 : 300)
+            withAnimation(motion(.easeInOut(duration: 0.6))) { subtitleVisible = false }
+            try await pause(400)
         }
         subtitle = ""
         subtitleQuoted = quoted
         subtitleLarge = large
         subtitleVisible = true
         try await type(text, speed: speed ?? timing.subChar) { subtitle = $0 }
-        try await pause(hold ?? timing.subHold)
+        if let hold { try await pause(hold) } else { _ = try await tapWait(timing.subHold) }
     }
 
     private func ending(arrival: String?) async throws {
         withAnimation(motion(.easeInOut(duration: 0.3))) { choices = nil }
-        if mode == .prologue { try await clearDark(); instant = false }
-        if mode != .scene {
-            // 사진이 하나도 없던 스테이지 — 마지막 사진(없으면 무대 사진)으로 장면에 들어간다.
+        if mode == .prologue {
+            // 채팅 없는 편: 어두운 화면이 걷히며 마지막 사진으로(웹 revealScene — crossfade_ms + 400).
+            try await revealFromDark(fallbackPhoto)
+        } else if mode != .scene {
+            // 채팅방에서 바로 장면으로 바꾸고 600ms 쉰다(웹과 같다).
             try await waitImage(fallbackPhoto, upTo: 6000)
             withAnimation(motion(.easeInOut(duration: 0.6))) {
                 mode = .scene; sceneURL = fallbackPhoto; items = []; typingDots = false
             }
             try await pause(600)
         }
-        if let arrival = arrival?.trimmingCharacters(in: .whitespacesAndNewlines), !arrival.isEmpty {
-            try await caption(arrival, hold: 1100)
+        let arrivalText = arrival?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !arrivalText.isEmpty {
+            // 웹: sub_hold_ms(누르면 깨움) 뒤 모자란 만큼 더 — 합쳐 max(1100, sub_hold_ms).
+            try await caption(arrivalText)
+            try await pause(max(0, 1100 - timing.subHold))
         }
-        if !subtitle.isEmpty {
-            withAnimation(motion(.easeOut(duration: 0.7))) { subtitleVisible = false }
-            try await pause(reduceMotion ? 0 : 700)
-            subtitle = ""
-            subtitleVisible = true
-            try await pause(250)
-        }
+        // 도착 자막이 없어도 웹처럼 700 + 250 을 쉰다. 흐려짐은 0.6s(웹 transition).
+        withAnimation(motion(.easeInOut(duration: 0.6))) { subtitleVisible = false }
+        try await pause(700)
+        subtitle = ""
+        subtitleVisible = true
+        try await pause(250)
         if let line = endingLine?.trimmingCharacters(in: .whitespacesAndNewlines), !line.isEmpty {
             try await caption(line, quoted: true, large: true, speed: timing.endingChar, hold: 500)
-        } else if let arrival = arrival?.trimmingCharacters(in: .whitespacesAndNewlines), !arrival.isEmpty {
-            // ending_line 이 없는 편(하린 1~3): 버튼만 덩그러니 남지 않게 도착 문장을 첫마디 자리에 다시 쓴다(따옴표 없이). WEB 과 같다.
-            try await caption(arrival, large: true, speed: timing.endingChar, hold: 500)
+        } else if !arrivalText.isEmpty {
+            // ending_line 이 없는 편(하린 1~3): 도착 문장을 버튼 위 자리에 바로 다시 둔다(따옴표 없이, 써지지 않고) — 웹과 같다.
+            subtitleQuoted = false
+            subtitleLarge = false
+            subtitle = arrivalText
         }
         withAnimation(motion(.timingCurve(0.22, 1, 0.36, 1, duration: 0.6))) { showAccept = true }
     }
@@ -543,6 +557,7 @@ final class PhotoChatRunner {
 
     /// 머무는 동안 화면을 누르면 true.
     private func tapWait(_ ms: Int) async throws -> Bool {
+        skip = false
         tapped = false
         tapWaiting = true
         defer { tapWaiting = false }
@@ -559,11 +574,8 @@ final class PhotoChatRunner {
     private func type(_ text: String, speed: Int, pop: Bool = false, into set: (String) -> Void) async throws {
         let chars = Array(text)
         skip = false
-        if reduceMotion || instant || chars.isEmpty || speed == 0 {
-            let thumpNow = instant && pop && !reduceMotion
-            instant = false
+        if reduceMotion || chars.isEmpty || speed == 0 {
             set(text)
-            if thumpNow { thump += 1 }
             return
         }
         for i in 1...chars.count {

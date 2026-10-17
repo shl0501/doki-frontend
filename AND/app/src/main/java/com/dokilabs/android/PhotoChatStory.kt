@@ -255,7 +255,6 @@ private class PhotoChatUi {
 /** 화면을 누른 것. 글이 써지는 중이면 그 글을 다 보이게(skip), 머무는 중이면 깨운다(wake). */
 private class TapGate {
     var skip = false
-    var instant = false
     var wake: (() -> Unit)? = null
     /** 프로필 훔쳐보기 중: 원형을 눌러야 진행한다. 평소 넘기기는 아무 일도 하지 않는다. */
     var blocked = false
@@ -378,7 +377,7 @@ private suspend fun runTimeline(
 
     suspend fun typeInto(value: String, charMs: Long, set: (String) -> Unit) {
         gate.skip = false
-        if (reduced || gate.instant) { gate.instant = false; set(value); ui.pop++; return }
+        if (reduced) { set(value); return }
         val built = StringBuilder()
         var i = 0
         while (i < value.length) {
@@ -391,6 +390,7 @@ private suspend fun runTimeline(
         }
     }
     suspend fun tapWait(ms: Long): Boolean {
+        gate.skip = false
         val woke = CompletableDeferred<Unit>()
         gate.wake = { gate.wake = null; woke.complete(Unit) }
         val result = withTimeoutOrNull(ms) { woke.await() } != null
@@ -403,10 +403,15 @@ private suspend fun runTimeline(
         push(HerItem(ui.id(), text, bubbleTime), timing.messageGapMs)
     }
     suspend fun showCaption(text: String, charMs: Long, quoted: Boolean = false, big: Boolean = false) {
-        // 자막은 한 번에 하나. 앞 것이 있으면 흐려지며 사라진 뒤 쓴다.
-        if (ui.caption.isNotEmpty()) { ui.captionOut = true; delay(600) }
+        // 자막은 한 번에 하나. 앞 것이 있으면 흐려지기 시작하고 400ms 뒤 바꾼다(웹과 같다).
+        if (ui.caption.isNotEmpty()) { ui.captionOut = true; delay(400) }
         ui.caption = ""; ui.captionQuoted = quoted; ui.captionBig = big; ui.captionOut = false
         typeInto(text, charMs) { ui.caption = it }
+    }
+    /** 장면 자막 한 줄: 써지고 sub_hold_ms 머문다. 머무는 중 누르면 바로 다음 글로(웹 subtitle). */
+    suspend fun subtitle(text: String, quoted: Boolean = false) {
+        showCaption(text, timing.subCharMs, quoted)
+        tapWait(timing.subHoldMs)
     }
     fun enterScene(url: String?, fadeMs: Int) {
         ui.sceneFadeMs = fadeMs; ui.sceneImage = url
@@ -430,19 +435,21 @@ private suspend fun runTimeline(
     /**
      * 어두운 화면 가운데 글: 앞 글을 비우고 300ms 쉰 뒤 다음 글을 한 글자씩 쓴다. 쉬는 중 누르면 바로 다음 글로 —
      * 다음 글은 평소처럼 써진다. `erase_char_ms` 가 0(기본, 2026-10-14)이면 한 번에 비우고, 0보다 크면
-     * 그 간격으로 뒤에서부터 지운다(지우는 중 누르면 바로 비우고 다음 글은 한 번에 — 예전 동작).
+     * 그 간격으로 뒤에서부터 지운다(지우는 중 누르면 바로 비운다). 웹 eraseDark 와 같다.
      */
     suspend fun eraseCentered() {
         if (ui.prologueText.isEmpty()) return
-        if (gate.instant || reduced) { ui.prologueText = ""; return }
+        if (reduced) { ui.prologueText = ""; return }
         gate.skip = false
         if (timing.eraseCharMs > 0) {
+            // 웹처럼 다 보인 글부터 빈 글까지 한 걸음마다 쉰다. 누르면 바로 비우고 쉬지 않는다 — 다음 글은 평소처럼 써진다.
             val full = ui.prologueText
             var end = full.length
-            while (end > 0) {
-                if (gate.skip) { gate.skip = false; gate.instant = true; ui.prologueText = ""; return }
-                end = full.offsetByCodePoints(end, -1)
+            while (true) {
+                if (gate.skip) { gate.skip = false; ui.prologueText = ""; return }
                 ui.prologueText = full.substring(0, end); delay(timing.eraseCharMs)
+                if (end == 0) break
+                end = full.offsetByCodePoints(end, -1)
             }
         }
         ui.prologueText = ""
@@ -454,17 +461,18 @@ private suspend fun runTimeline(
         eraseCentered()
         typeInto(text, timing.charMs) { ui.prologueText = it }
         onTyped()
-        if (tapWait(timing.prologueHoldMs)) { gate.instant = true; gate.skip = false }
+        tapWait(timing.prologueHoldMs)
     }
     /** 어두운 화면에서 사진(또는 어두운 배경)으로 천천히 밝아지며 장면 모드로. */
     suspend fun fadeIntoScene(url: String?) {
-        gate.instant = false
         eraseCentered()
         url?.let { awaitImage(it) }
         enterScene(null, 0)
         delay(60)
         ui.sceneFadeMs = if (reduced) 0 else timing.crossfadeMs.toInt(); ui.sceneImage = url
-        delay(if (url == null || reduced) 300 else timing.crossfadeMs)
+        // 웹 revealScene: crossfade_ms(reduce motion 0) 뒤 400ms 더 쉰다. 사진이 없어도 같다.
+        delay(if (reduced) 0 else timing.crossfadeMs)
+        delay(400)
     }
 
     // ── 1. 프롤로그 ──
@@ -474,7 +482,6 @@ private suspend fun runTimeline(
         sayCentered(panel.text.orEmpty()) { if (index == 0) mark("prologue") }
     }
     if (!chatless) {
-        gate.instant = false
         val firstMessage = feed.first { it.type == "MESSAGE" && !it.text.isNullOrBlank() }
         delay(300)
         val tapped = CompletableDeferred<Unit>()
@@ -499,17 +506,21 @@ private suspend fun runTimeline(
             Mode.Chat -> { enterScene(fallbackPhoto, 600); delay(600) }
             Mode.Scene -> Unit
         }
-        arrival?.text?.takeIf { it.isNotBlank() }?.let {
-            showCaption(it, timing.subCharMs); markScene(); delay(1100)
-            ui.captionOut = true; delay(700)
+        val arrivalText = arrival?.text?.takeIf { it.isNotBlank() }
+        arrivalText?.let {
+            // 웹: 자막(sub_hold_ms, 누르면 깨움) 뒤 모자란 만큼 더 — 합쳐 max(1100, sub_hold_ms).
+            subtitle(it); markScene(); delay(maxOf(0L, 1100 - timing.subHoldMs))
         }
+        // 도착 자막이 없어도 웹처럼 700 + 250 을 쉰다.
+        ui.captionOut = true; delay(700)
         ui.caption = ""; ui.captionOut = false; delay(250)
         ui.ending = true
-        // 첫마디가 없는 편은 도착 문장을 같은 자리·같은 크기로 다시 쓴다(따옴표 없이) — 버튼만 덩그러니 남지 않게. 웹·iOS 와 같다.
         val line = endingLine?.takeIf { it.isNotBlank() }
-        val lineText = line ?: arrival?.text?.takeIf { it.isNotBlank() }
-        lineText?.let {
-            showCaption(it, timing.endingCharMs, quoted = line != null, big = true); delay(500)
+        if (line != null) {
+            showCaption(line, timing.endingCharMs, quoted = true, big = true); delay(500)
+        } else if (arrivalText != null) {
+            // 첫마디가 없는 편: 도착 문장을 버튼 위 자리에 바로 다시 둔다(따옴표 없이, 써지지 않고) — 웹과 같다.
+            ui.captionQuoted = false; ui.captionBig = false; ui.caption = arrivalText
         }
         ui.showAccept = true
         finished = true
@@ -561,26 +572,29 @@ private suspend fun runTimeline(
             "MESSAGE" -> if (text.isNotBlank()) {
                 if (ui.mode == Mode.Chat) { herMessage(text); if (ui.items.count { it is HerItem } >= 2) markChat("chat") }
                 else if (ui.mode == Mode.Prologue) { sayCentered("\u201C$text\u201D") }
-                else { showCaption(text, timing.subCharMs, quoted = true); delay(timing.subHoldMs) }
+                else subtitle(text, quoted = true)
             }
             "MONOLOGUE", "TRANSITION" -> if (text.isNotBlank()) {
                 if (ui.mode == Mode.Chat) push(ThinkItem(ui.id(), text), 2200)
                 else if (ui.mode == Mode.Prologue) { sayCentered(text) { markChat("dark") } }
-                else { showCaption(text, timing.subCharMs); markScene(); delay(timing.subHoldMs) }
+                else { subtitle(text); markScene() }
             }
             "CHOICE" -> {
                 val choice = pick(panel)
                 if (ui.mode == Mode.Chat) {
                     push(MeItem(ui.id(), choice.text, bubbleTime), 500)
-                    if (choice.responseType == "MONOLOGUE") push(ThinkItem(ui.id(), choice.response), 2200)
+                    if (choice.response.isBlank()) Unit
+                    else if (choice.responseType == "MONOLOGUE") push(ThinkItem(ui.id(), choice.response), 2200)
                     else herMessage(choice.response)
                 } else if (ui.mode == Mode.Prologue) {
                     // 어두운 화면: 고른 문장 → 반응을 가운데 글로 차례로
                     sayCentered(choice.text)
-                    sayCentered(if (choice.responseType == "MONOLOGUE") choice.response else "\u201C${choice.response}\u201D")
+                    if (choice.response.isNotBlank()) sayCentered(if (choice.responseType == "MONOLOGUE") choice.response else "\u201C${choice.response}\u201D")
                 } else {
-                    showCaption(choice.response, timing.subCharMs, quoted = choice.responseType != "MONOLOGUE")
-                    delay(timing.subHoldMs)
+                    // 웹: 고른 말 → 반응을 자막으로 차례로. 그녀에게 건넨 말(반응이 MESSAGE)일 때만 따옴표.
+                    val spoken = choice.responseType != "MONOLOGUE"
+                    subtitle(choice.text, quoted = spoken)
+                    if (choice.response.isNotBlank()) subtitle(choice.response, quoted = spoken)
                 }
             }
             "PHOTO" -> {
@@ -595,16 +609,18 @@ private suspend fun runTimeline(
                     fadeIntoScene(url)
                 } else if (ui.mode == Mode.Chat) {
                     // 그녀가 사진을 보낸다: 입력 중 → 로딩 → 선명 → 화면 가득
-                    val last = when (val item = ui.items.lastOrNull()) {
-                        is HerItem -> item.text; is MeItem -> item.text; is ThinkItem -> item.text; else -> ""
-                    }
+                    // 웹 lastText: 마지막으로 쌓인 글(시간 칩 포함). 사진 말풍선은 글이 없어 건너뛴다.
+                    val last = ui.items.asReversed().firstNotNullOfOrNull { item ->
+                        when (item) { is HerItem -> item.text; is MeItem -> item.text; is ThinkItem -> item.text; is SysItem -> item.text; else -> null }
+                    }.orEmpty()
                     delay(maxOf(900L, last.codePointCount(0, last.length) * 30L))
                     ui.typing = true; delay(timing.typingMs)
                     val shot = PhotoItem(ui.id(), url, bubbleTime)
                     ui.shotBounds = null
                     push(shot, timing.photoLoadingMs)
                     shot.loading = false
-                    delay(timing.photoHoldMs)
+                    // 흐림이 걷히는 0.5s + photo_hold_ms (웹과 같다)
+                    delay(500 + timing.photoHoldMs)
                     awaitImage(url)
                     val from = ui.shotBounds
                     if (from != null && !reduced) {
@@ -1014,7 +1030,8 @@ private fun SceneLayer(ui: PhotoChatUi, name: String, avatar: String?, canStart:
             contentAlignment = Alignment.BottomCenter,
         ) {
             Box(Modifier.fillMaxWidth().heightIn(min = 84.dp), contentAlignment = Alignment.BottomCenter) {
-                val captionAlpha by animateFloatAsState(if (ui.captionOut) 0f else 1f, tween(600), label = "caption")
+                // 흐려질 때만 0.6s(웹 transition). 새 자막은 흐림 없이 바로 또렷하게 — 웹처럼.
+                val captionAlpha by animateFloatAsState(if (ui.captionOut) 0f else 1f, tween(if (ui.captionOut && !reduced) 600 else 0), label = "caption")
                 if (ui.caption.isNotEmpty()) {
                     val shown = if (ui.captionQuoted) "“${ui.caption}”" else ui.caption
                     Caption(shown, ui.captionBig, ui.sceneImage, rootSize, rootPos, Modifier.alpha(captionAlpha))
