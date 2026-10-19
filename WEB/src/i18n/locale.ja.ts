@@ -1,5 +1,6 @@
 /** 日本語UI翻訳。サーバーコンテンツと法的文書はAPIのlocale応答を別途検証する。 */
 export const japanese: Record<string, string> = {
+  'call.voiceReview': '認識された言葉を確認してから送信してください。',
   '아이디로 로그인': 'IDでログイン',
   '아이디': 'ID',
   '비밀번호': 'パスワード',

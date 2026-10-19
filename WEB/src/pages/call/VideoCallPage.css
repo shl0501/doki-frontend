@@ -76,6 +76,7 @@
 .videocall__send { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 5px; background: var(--muted-fill); color: var(--secondary-text); }
 .videocall__send.is-on { background: var(--romance); color: #fff; }
 .videocall__input-hint { display: flex; justify-content: flex-end; gap: 7px; color: var(--secondary-text); font-size: 12px; line-height: 1.4; }
+.videocall__voice-review { width: min(980px, 100%); margin-inline: auto; color: var(--romance); font-size: 12px; line-height: 1.4; }
 .videocall__input-hint span { opacity: .5; }
 .videocall__error { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--secondary-text); font-size: 12px; line-height: 1.5; }
 .videocall__error span { flex: 1; min-width: 0; }
@@ -195,6 +196,7 @@
   .videocall__send { width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.2); color: #fff; }
   .videocall__send.is-on { background: var(--romance-rose); }
   .videocall__input-hint { display: none; }
+  .videocall__voice-review { position: absolute; right: 14px; bottom: calc(100% + 8px); left: 14px; width: auto; margin: 0; padding: 9px 11px; border-radius: 12px; background: rgba(0,0,0,.7); color: #fff; font-size: 11px; }
   .videocall__error { gap: 8px; font-size: 11px; }
   .videocall__error button { font-size: 12px; }
 

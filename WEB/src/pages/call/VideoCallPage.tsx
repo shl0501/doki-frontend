@@ -12,6 +12,7 @@ import { callMediaCache } from '../../call/media/callMediaCache'
 import { RtcVoiceSession } from '../../call/rtc/rtcVoiceSession'
 import { SpeechActivity } from '../../call/rtc/speechActivity'
 import { VOICE_GATE_DEFAULT_CONFIG, VoiceGate } from '../../call/rtc/voiceGate'
+import { shouldReviewOverlappingReply } from '../../call/rtc/transcriptReview'
 import { parseVoiceGateConfig } from '../../domain/remoteConfigValues'
 import { peekAudioContext } from '../../call/rtc/audioContext'
 import { AffinityMeter } from '../../call/AffinityMeter'
@@ -152,6 +153,7 @@ export default function VideoCallPage() {
   const [micMuted, setMicMuted] = useState(false)
   const [isDictating, setIsDictating] = useState(false)
   const [partialTranscript, setPartialTranscript] = useState('')
+  const [voiceReviewPending, setVoiceReviewPending] = useState(false)
   const [micError, setMicError] = useState<string | null>(null)
   const [showMicHelp, setShowMicHelp] = useState(false)
   /**
@@ -247,6 +249,7 @@ export default function VideoCallPage() {
   const openedOpening = useRef(false)
   const inputRef = useRef('')
   const dictatingRef = useRef(false)
+  const speechOverlappedCharacterRef = useRef(false)
   /** 말은 끝났는데 아직 보낼 수 없는 차례(첫 마디·앞 턴 처리 중)에 들은 말. 보낼 수 있게 되면 바로 보낸다. */
   const pendingVoiceRef = useRef('')
   const allowNavigation = useRef(false)
@@ -837,6 +840,7 @@ export default function VideoCallPage() {
     if (isGuest) guestCallGate.spend()
     replay.stop()
     void turn.send(text)
+    setVoiceReviewPending(false)
     return true
   }, [canSubmit, guestLimit, isGuest, replay, turn])
 
@@ -851,6 +855,7 @@ export default function VideoCallPage() {
   useEffect(() => {
     gate.onOpen = () => {
       if (!voice.isConnected || dictatingRef.current) return
+      speechOverlappedCharacterRef.current = speech.isSpeaking
       setPartialTranscript('')
       dictatingRef.current = true
       setIsDictating(true)
@@ -866,7 +871,7 @@ export default function VideoCallPage() {
       gate.onOpen = null
       gate.onClose = null
     }
-  }, [gate, voice])
+  }, [gate, speech, voice])
 
   useEffect(() => {
     if (!isConnected || !voice.hasMicrophone) return
@@ -890,6 +895,8 @@ export default function VideoCallPage() {
       }
       setPartialTranscript('')
       const recognized = said.trim()
+      const overlappedCharacter = speechOverlappedCharacterRef.current
+      speechOverlappedCharacterRef.current = false
 
       dictatingRef.current = false
       setIsDictating(false)
@@ -898,10 +905,11 @@ export default function VideoCallPage() {
       // 타이핑하던 글이나 확인 대기 문장이 있으면 자동 전송하지 않는다.
       const manual = inputRef.current.trim()
       const text = manual ? `${manual} ${recognized}` : recognized
-      if (review || manual) {
+      if (review || manual || shouldReviewOverlappingReply(recognized, overlappedCharacter)) {
         // 소음/머뭇거림이 의심되면 턴을 쓰지 않고 사용자가 고칠 수 있게 둔다.
         inputRef.current = text
         setInput(text)
+        setVoiceReviewPending(true)
         inputElement.current?.focus({ preventScroll: true })
         return
       }
@@ -953,6 +961,7 @@ export default function VideoCallPage() {
     setWrappingUp(false)
     wrappingUpRef.current = false
     setInput('')
+    setVoiceReviewPending(false)
     inputRef.current = ''
     pendingVoiceRef.current = ''
     setIsDictating(false)
@@ -1465,7 +1474,10 @@ export default function VideoCallPage() {
                   ? t('통화가 연결되면 메시지를 보낼 수 있어요')
                   : t(turn.isOpening ? '첫 마디를 듣는 중...' : '메시지 입력...'))
             }
-            onChange={(event) => setInput(event.target.value)}
+            onChange={(event) => {
+              setInput(event.target.value)
+              if (!event.target.value.trim()) setVoiceReviewPending(false)
+            }}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
@@ -1477,6 +1489,7 @@ export default function VideoCallPage() {
             {turn.isSending ? <div className="spinner" /> : <Icon name="arrow_upward" size={20} />}
           </button>
         </div>
+        {voiceReviewPending && <p className="videocall__voice-review" role="status">{t('call.voiceReview')}</p>}
         <p className="videocall__input-hint">{t('Enter로 전송')} <span>·</span> {t('Shift + Enter로 줄바꿈')}</p>
       </footer>
 
