@@ -18,6 +18,7 @@
   color: var(--secondary-text);
   padding-bottom: 18px;
 }
+.recharge__paypal-test-toggle { width: 100%; margin-bottom: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; color: var(--primary-text); background: var(--surface); font-size: 13px; font-weight: 600; }
 
 .recharge__notice {
   margin: -6px 0 16px;
