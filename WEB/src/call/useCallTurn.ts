@@ -5,7 +5,6 @@ import { StreamError } from '../api/conversationStreamApi'
 import { TEXT_CHAT_DISABLED_MESSAGE, webLimitOf } from '../domain/webDailyLimit'
 import { runConversationTurn } from '../api/conversationTurnStream'
 import {
-  CALL_VIDEO_RATE,
   GATEWAY_BUSY_POLL_MS,
   GATEWAY_BUSY_REMAINING_S,
   SPEECH_GAP_TOLERANCE_MS,
@@ -16,6 +15,7 @@ import type { ConversationTurnEffect, StreamAffinity, StreamAssessmentReady } fr
 import { DialogueGeneration, DialogueTurnHistory, sentencesIn } from '../domain/dialogueSentenceBuffer'
 import { DialogueSubtitleTurn } from '../domain/dialogueSubtitleTurn'
 import { useReplySuggestions } from '../hooks/useReplySuggestions'
+import { remoteConfig } from '../stores/remoteConfigStore'
 import { callMediaCache } from './media/callMediaCache'
 import { ensureAudioContext } from './rtc/audioContext'
 import type { RtcVoiceSession } from './rtc/rtcVoiceSession'
@@ -361,7 +361,7 @@ export function useCallTurn({
       // 틈 사이에 끊겼다가 다시 말하기 시작했다. 영상도 되살린다.
       if (now && current === null && armedSpeaking.current) {
         const armed = armedSpeaking.current
-        setOverlay({ url: armed.url, playing: true, rate: CALL_VIDEO_RATE, kind: 'speaking', mood: armed.mood })
+        setOverlay({ url: armed.url, playing: true, rate: remoteConfig.callVideoRate(characterId, stage), kind: 'speaking', mood: armed.mood })
       }
 
       if (!now && settled && speechDispatchDone.current && current?.kind === 'speaking' && current.playing) {
@@ -414,7 +414,7 @@ export function useCallTurn({
    */
   const playActionClip = useCallback((remoteUrl: string) => {
     setActionLoading(false)
-    setOverlay({ url: prepareOverlayUrl(remoteUrl), playing: true, rate: CALL_VIDEO_RATE, kind: 'action', mood: null })
+    setOverlay({ url: prepareOverlayUrl(remoteUrl), playing: true, rate: remoteConfig.callVideoRate(characterId, stage), kind: 'action', mood: null })
   }, [prepareOverlayUrl])
 
   /* ------------------------------ 음성 ------------------------------ */
@@ -502,7 +502,7 @@ export function useCallTurn({
         // 중복 요청하지 않고, 원격 스트리밍 중에는 배경 캐시만 잠시 멈춘다.
         const playable = prepareOverlayUrl(remote)
         armedSpeaking.current = null
-        setOverlay({ url: playable, playing: true, rate: CALL_VIDEO_RATE, kind: 'emotion', mood: chosen.mood })
+        setOverlay({ url: playable, playing: true, rate: remoteConfig.callVideoRate(characterId, stage), kind: 'emotion', mood: chosen.mood })
       })()
     },
     [characterId, prepareOverlayUrl, stage],

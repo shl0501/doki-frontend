@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CALL_VIDEO_RATE } from '../../config/constants'
 import { nextIdleIndex } from '../idlePool'
 import './CallVideoStage.css'
 
@@ -38,6 +37,8 @@ interface CallVideoStageProps {
   /** 실제로 트는 중인가. false 면 물려만 두고 안 보인다. */
   overlayPlaying: boolean
   overlayRate: number
+  /** 대기 영상 배속 — 캐릭터마다 다르다(원격 설정 `call.video_rate`). */
+  idleRate: number
   muted: boolean
   onOverlayReady: () => void
   onOverlayEnded: () => void
@@ -48,6 +49,7 @@ export function CallVideoStage({
   overlayUrl,
   overlayPlaying,
   overlayRate,
+  idleRate,
   muted,
   onOverlayReady,
   onOverlayEnded,
@@ -89,11 +91,11 @@ export function CallVideoStage({
   useEffect(() => {
     const video = idleRef.current
     if (!video || !idleSrc) return
-    video.playbackRate = CALL_VIDEO_RATE
+    video.playbackRate = idleRate
     void video.play().catch(() => {
       /* 자동재생 거절 — 통화는 사용자 제스처 뒤라 보통 여기 안 온다 */
     })
-  }, [idleSrc])
+  }, [idleSrc, idleRate])
 
   /* URL이 바뀌어도 현재 보이는 레이어는 새 레이어의 첫 프레임 전까지 남겨 둔다. */
   useEffect(() => {

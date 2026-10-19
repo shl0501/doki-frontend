@@ -8079,6 +8079,9 @@ private fun VideoCallScreen(
     LaunchedEffect(character.id) { stageCatalog = repository.fetchStageCatalog(character.id) }
     /** 이번 통화에서 갈아입은 세트. null 이면 들어온 그대로. */
     var wornStage by remember { mutableStateOf<Int?>(null) }
+    // 서버가 정한 이 캐릭터·단계의 영상 속도(`call.video_rate`). 단계는 영상 묶음을 고르는 값과 같다(갈아입었으면 그 단계).
+    // 없으면 null — 아래 박힌 속도를 그대로 쓴다.
+    val callVideoRate = RemoteConfig.current.callVideoRate(character.id, wornStage ?: stage?.index)
     var confirmConfess by remember { mutableStateOf(false) }
     var showWrapUpConfirm by remember { mutableStateOf(false) }
     var wrapUpPromptShown by remember { mutableStateOf(false) }
@@ -8954,6 +8957,7 @@ private fun VideoCallScreen(
             modifier = Modifier.fillMaxSize(),
             isPlaying = !actionFrameReady && outcome == null,
             isMuted = actionClip != null,
+            playbackSpeed = callVideoRate ?: 1f,
         )
         actionClip?.let { selected ->
             ResourceVideo(
@@ -8961,7 +8965,7 @@ private fun VideoCallScreen(
                 modifier = Modifier.fillMaxSize(),
                 isMuted = false,
                 repeat = false,
-                playbackSpeed = 1.4f,
+                playbackSpeed = callVideoRate ?: 1.4f,
                 hideUntilFirstFrame = true,
                 onFirstFrame = { if (actionClip == selected) actionFrameReady = true },
                 onEnded = {

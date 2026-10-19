@@ -266,6 +266,21 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
 
     val actionCategories: List<CallActionCategory> get() = CallActionCategory.parseList(raw["action.categories"])
 
+    /**
+     * 통화 화면 영상 재생 속도(`call.video_rate`, `{"default": 1.25, "characters": {"12": 1.1}}`).
+     * `characters` 키는 `"id"` 또는 `"id:단계"`(예: `"5:2"`). 캐릭터·단계 값 → 캐릭터 값 → `default` 순으로 보고, 0.5~2.0 밖이거나 JSON 이 깨졌으면 null —
+     * 그때 화면은 오늘 박혀 있던 속도(대기 1배·클립 1.4배)를 그대로 쓴다.
+     */
+    fun callVideoRate(characterId: String, stage: Int? = null): Float? {
+        val json = string("call.video_rate")?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
+        fun valid(value: Any?): Float? =
+            (value as? Number)?.toDouble()?.takeIf { it.isFinite() && it in 0.5..2.0 }?.toFloat()
+        val characters = json.optJSONObject("characters")
+        return stage?.let { valid(characters?.opt("$characterId:$it")) }
+            ?: valid(characters?.opt(characterId))
+            ?: valid(json.opt("default"))
+    }
+
     /** 문의 메일. 회사 정보(`company_info`)의 메일과 맞춘다. */
     val supportEmail: String get() = string("support_email") ?: DEFAULT_SUPPORT_EMAIL
 

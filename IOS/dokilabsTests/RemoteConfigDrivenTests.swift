@@ -24,6 +24,31 @@ final class RemoteConfigDrivenTests: XCTestCase {
         XCTAssertEqual(tuning.noiseFloor, 180)   // 빠짐 → 기본값
     }
 
+    // MARK: - call.video_rate
+
+    func testCallVideoRateResolvesCharacterThenDefaultThenNil() {
+        let json = #"{"default": 1.25, "characters": {"12": 1.1, "9": 3.0, "7": "fast"}}"#
+        XCTAssertEqual(CallVideoRate.resolve(json: json, characterID: "12"), 1.1)
+        XCTAssertEqual(CallVideoRate.resolve(json: json, characterID: "9"), 1.25)   // 범위 밖 → default
+        XCTAssertEqual(CallVideoRate.resolve(json: json, characterID: "7"), 1.25)   // 숫자 아님 → default
+        XCTAssertEqual(CallVideoRate.resolve(json: json, characterID: "3"), 1.25)
+        XCTAssertNil(CallVideoRate.resolve(json: #"{"default": 0.2}"#, characterID: "3"))
+        XCTAssertNil(CallVideoRate.resolve(json: #"{"default": true}"#, characterID: "3"))
+        XCTAssertNil(CallVideoRate.resolve(json: "", characterID: "3"))
+        XCTAssertNil(CallVideoRate.resolve(json: "not json", characterID: "3"))
+    }
+
+    func testCallVideoRateStageKeyBeatsCharacterKey() {
+        let json = #"{"default": 1.25, "characters": {"5": 1.1, "5:2": 1.6, "5:3": 9}}"#
+        XCTAssertEqual(CallVideoRate.resolve(json: json, characterID: "5", stage: 2), 1.6)
+        XCTAssertEqual(CallVideoRate.resolve(json: json, characterID: "5", stage: 3), 1.1)   // 범위 밖 → 캐릭터 값
+        XCTAssertEqual(CallVideoRate.resolve(json: json, characterID: "5", stage: 1), 1.1)   // 단계 키 없음 → 캐릭터 값
+        XCTAssertEqual(CallVideoRate.resolve(json: json, characterID: "5", stage: nil), 1.1) // 단계 모름 → 캐릭터 값
+        XCTAssertEqual(CallVideoRate.resolve(json: json, characterID: "8", stage: 2), 1.25)  // → default
+        XCTAssertEqual(CallVideoRate.resolve(json: #"{"characters": {"8:2": 0.8}}"#, characterID: "8", stage: 2), 0.8)
+        XCTAssertNil(CallVideoRate.resolve(json: #"{"characters": {"8:2": 0.8}}"#, characterID: "8", stage: 1))
+    }
+
     // MARK: - action.categories
 
     private let serverList: [CallActionCategory] = [

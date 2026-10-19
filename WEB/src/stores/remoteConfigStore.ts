@@ -4,12 +4,15 @@ import { systemApi } from '../api/systemApi'
 import { GUEST_SHORTS_LIMIT_FALLBACK } from '../domain/guestGates'
 import { creditPolicyCopy, type CreditPolicyCopy } from '../domain/creditPolicyCopy'
 import type { AppLocale } from '../i18n/locale'
+import { CALL_VIDEO_RATE } from '../config/constants'
 import {
+  CALL_VIDEO_RATE_KEY,
   CREDIT_EXPIRE_MONTHS_FALLBACK,
   SELF_CANCEL_DAYS_FALLBACK,
   parseActionCategories,
   parseExplorePreferredOrder,
   parseGirlfriendStage,
+  resolveCallVideoRate,
   type ResolvedActionCategory,
 } from '../domain/remoteConfigValues'
 
@@ -87,6 +90,10 @@ export const remoteConfig = {
   explorePreferredOrder(): number[] {
     return parseExplorePreferredOrder(useRemoteConfigStore.getState().values['explore.preferred_order'])
   },
+  /** 이 캐릭터·단계의 통화 영상 배속 (`call.video_rate`, 폴백 CALL_VIDEO_RATE). 오버레이를 트는 순간 읽는다. */
+  callVideoRate(characterId: number, stage?: number | null): number {
+    return resolveCallVideoRate(useRemoteConfigStore.getState().values[CALL_VIDEO_RATE_KEY], characterId, stage, CALL_VIDEO_RATE)
+  },
 }
 
 /**
@@ -155,4 +162,9 @@ export function useCreditPolicyCopy(locale: AppLocale): CreditPolicyCopy {
   const months = useRemoteInt('credit.paid_expire_months', CREDIT_EXPIRE_MONTHS_FALLBACK)
   const days = useRemoteInt('payment.self_cancel_days', SELF_CANCEL_DAYS_FALLBACK)
   return useMemo(() => creditPolicyCopy(locale, months, days), [locale, months, days])
+}
+
+/** 이 캐릭터·단계의 통화 영상 배속 — 대기 영상처럼 렌더에서 구독할 때. */
+export function useCallVideoRate(characterId: number, stage?: number | null): number {
+  return useRemoteConfigStore((state) => resolveCallVideoRate(state.values[CALL_VIDEO_RATE_KEY], characterId, stage, CALL_VIDEO_RATE))
 }

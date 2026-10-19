@@ -138,6 +138,13 @@ struct VideoCallView: View {
     private static let clipRate: Float = 1.4
     /// 지금 클립에 적용할 배속. 말하기 클립은 입 모양이 소리와 맞아야 해 원속도로 둔다.
     @State private var followupRate: Float = 1.4
+    /// 서버 app_config(call.video_rate)가 이 캐릭터에 정한 배속. nil 이면 위 상수 규칙 그대로.
+    /// 지금 도는 단계(activeStage)를 넘긴다 — 통화 중 갈아입으면 그 단계 값으로 바뀐다.
+    private var configuredVideoRate: Float? {
+        CallVideoRate.current(characterID: character.id, stage: activeStage?.index)
+    }
+    /// 감정·행동 클립 배속. 서버 값이 있으면 그것, 없으면 clipRate.
+    private var effectiveClipRate: Float { configuredVideoRate ?? Self.clipRate }
     /// 재생이 끝나면 idle 을 이 무드로 잇는다. 좋은 클립 뒤엔 좋은 idle.
     @State private var followupMood: String?
     /// 곰곰히 클립을 번갈아 쓰기 위한 커서. 지금은 클립이 하나뿐이라 늘 같은 것이
@@ -791,7 +798,8 @@ struct VideoCallView: View {
             isMuted: muted,
             posterURL: posterURL,
             onResponsePlaybackStarted: handleResponsePlaybackStarted,
-            onResponsePlayingChanged: { isResponsePlaying = $0 }
+            onResponsePlayingChanged: { isResponsePlaying = $0 },
+            rateOverride: configuredVideoRate
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -2787,7 +2795,7 @@ struct VideoCallView: View {
         AppTrace.send("지정 행동 \(action.label)")
         followupRange = nil
         followupMood = nil
-        followupRate = Self.clipRate
+        followupRate = effectiveClipRate
         followupStartedAt = Date()
 
         // 선택된 프레임에 플레이어를 바로 시작한다. 캐시에 없으면 원격으로 스트리밍하고,
@@ -3657,6 +3665,7 @@ struct VideoCallView: View {
                 if pick.kind == "speaking" {
                     // 감정이 안 잡힌 평범한 말 — 말하는 영상을 TTS 가 나오는 동안만.
                     // 원속도로 틀되, 소리가 멎으면 아래 티커가 곧바로 끊는다.
+                    // 서버 배속(call.video_rate)도 여기엔 안 건다 — 입 모양이 소리와 어긋난다.
                     followupRange = nil
                     followupRate = 1.0
                     followupKind = "speaking"
@@ -3671,7 +3680,7 @@ struct VideoCallView: View {
                     // 영상은 아래에 계속 있으므로 바로 재생을 시작해도 첫 프레임 전까지
                     // 검은 화면은 생기지 않는다.
                     followupRange = nil
-                    followupRate = Self.clipRate
+                    followupRate = effectiveClipRate
                     followupKind = "emotion"
                     startFollowup(playable)
                 }
@@ -4504,5 +4513,39 @@ private struct MissionSuccessHalo: View {
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .onAppear { expanded = true }
+    }
+}
+
+/// 통화 화면 영상 배속. 서버 app_config `call.video_rate` JSON 을 읽는다.
+///
+/// `{"default": 1.25, "characters": {"12": 1.1, "9": 1.3}}` — 둘 다 생략할 수 있다.
+/// `characters` 키는 "캐릭터id" 또는 "캐릭터id:단계"(예: "5:2").
+/// 캐릭터·단계 값 → 캐릭터 값 → default 순으로 보고, 0.5~2.0 밖이거나 숫자가 아니면 없는 것으로 친다.
+/// 끝내 없으면 nil — 부르는 쪽이 지금 상수(감정·행동 1.4, 대기·발화 원속도)로 돈다.
+/// 발화(말하기) 클립은 값이 있어도 원속도다 — 입 모양이 소리와 맞아야 한다.
+enum CallVideoRate {
+    static let validRange: ClosedRange<Double> = 0.5...2.0
+
+    static func current(characterID: String, stage: Int?) -> Float? {
+        resolve(json: RemoteConfig.string("call.video_rate"), characterID: characterID, stage: stage)
+    }
+
+    /// 단계를 모르면 stage 를 nil 로 넘긴다 — 캐릭터 값으로 떨어진다.
+    static func resolve(json: String, characterID: String, stage: Int? = nil) -> Float? {
+        guard let data = json.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        func rate(_ value: Any?) -> Float? {
+            guard let number = value as? NSNumber,
+                  CFGetTypeID(number) != CFBooleanGetTypeID()
+            else { return nil }
+            let v = number.doubleValue
+            return v.isFinite && validRange.contains(v) ? Float(v) : nil
+        }
+        if let characters = object["characters"] as? [String: Any] {
+            if let stage, let r = rate(characters["\(characterID):\(stage)"]) { return r }
+            if let r = rate(characters[characterID]) { return r }
+        }
+        return rate(object["default"])
     }
 }

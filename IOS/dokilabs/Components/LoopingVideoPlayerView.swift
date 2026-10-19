@@ -531,6 +531,8 @@ struct CallSessionVideoPlayerView: UIViewRepresentable {
     var onResponsePlaybackStarted: ((UUID) -> Void)?
     /// 응답 시퀀스(reaction -> speaking -> followup) 재생 중인지 알린다.
     var onResponsePlayingChanged: ((Bool) -> Void)?
+    /// 서버가 정한 캐릭터별 배속(call.video_rate). nil 이면 기본 규칙(대기 원속도·연출 1.4).
+    var rateOverride: Float? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -543,6 +545,8 @@ struct CallSessionVideoPlayerView: UIViewRepresentable {
             videoGravity: videoGravity
         )
         view.setMuted(isMuted)
+        // 대기 영상을 틀기 전에 넣어야 첫 바퀴부터 그 속도로 돈다.
+        view.setRateOverride(rateOverride)
         view.setIdleURLs(idleURLs)
         view.setPosterURL(posterURL)
         view.onResponsePlaybackStarted = { id in
@@ -597,6 +601,7 @@ struct CallSessionVideoPlayerView: UIViewRepresentable {
         }
         uiView.setMuted(isMuted)
         uiView.setVideoGravity(videoGravity)
+        uiView.setRateOverride(rateOverride)
         uiView.ensurePlaying()
     }
 
@@ -647,10 +652,24 @@ final class CallSessionPlayerContainerView: UIView {
         static let quick: Float = 1.4
     }
 
+    /// 서버가 정한 캐릭터별 배속(call.video_rate). 있으면 대기·반응·감정을 모두 이 속도로 튼다.
+    private var rateOverride: Float?
+
     /// 지금 틀어야 할 속도. 무엇을 재생 중인지에 따라 갈린다.
+    /// 발화 클립은 서버 배속이 있어도 원속도다 — 입 모양이 소리와 어긋난다.
     private var currentRate: Float {
-        guard mode == .response, !isSpeakingClip else { return PlaybackRate.normal }
-        return PlaybackRate.quick
+        if mode == .response, isSpeakingClip { return PlaybackRate.normal }
+        if let rateOverride { return rateOverride }
+        return mode == .response ? PlaybackRate.quick : PlaybackRate.normal
+    }
+
+    func setRateOverride(_ rate: Float?) {
+        guard rate != rateOverride else { return }
+        rateOverride = rate
+        // 이미 돌고 있으면 바로 바꾼다. 멈춰 있거나 갈아 끼우는 중이면 다음 재생이 이 값을 쓴다.
+        if activePlayer.rate != 0, !isTransitioning {
+            activePlayer.rate = currentRate
+        }
     }
 
     /// 지금 도는 응답이 발화 클립인가. `speechDuration` 이 있는 항목이 발화다.

@@ -41,7 +41,7 @@ import {
 } from '../../domain/webDailyLimit'
 import { useAuthStore } from '../../stores/authStore'
 import { useAudienceStore } from '../../stores/audienceStore'
-import { remoteConfig, useGirlfriendStage } from '../../stores/remoteConfigStore'
+import { remoteConfig, useCallVideoRate, useGirlfriendStage } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './VideoCallPage.css'
@@ -229,6 +229,7 @@ export default function VideoCallPage() {
     return wardrobeCatalog?.stage(stageIndex) ?? { index: stageIndex, name: locale === 'ko-KR' ? `스테이지 ${stageIndex}` : locale === 'ja-JP' ? `ステージ ${stageIndex}` : locale === 'hi-IN' ? `स्टेज ${stageIndex}` : locale === 'es-ES' ? `Etapa ${stageIndex}` : `Stage ${stageIndex}`, isUnlocked: true, isCleared: false, isPlayable: true }
   }, [liveStage, locale, stageIndex, wardrobeCatalog])
   const activeIndex = activeStage?.index ?? stageIndex
+  const idleRate = useCallVideoRate(numericId, activeIndex)
 
   const callId = useRef<number | null>(null)
   const startingCall = useRef(false)
@@ -1243,6 +1244,7 @@ export default function VideoCallPage() {
             overlayUrl={turn.overlay?.url ?? null}
             overlayPlaying={turn.overlay?.playing ?? false}
             overlayRate={turn.overlay?.rate ?? 1}
+            idleRate={idleRate}
             muted
             onOverlayReady={turn.handleOverlayReady}
             onOverlayEnded={turn.handleOverlayEnded}

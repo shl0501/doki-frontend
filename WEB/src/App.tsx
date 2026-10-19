@@ -33,6 +33,7 @@ const ForceUpdatePage = lazy(() => import('./pages/ForceUpdatePage'))
 // 데브 전용 미리보기 — 라우트 자체가 개발 빌드에서만 등록된다.
 const CallVisualPreviewPage = lazy(() => import('./pages/dev/CallVisualPreviewPage'))
 const StageIntroPreviewPage = lazy(() => import('./pages/dev/StageIntroPreviewPage'))
+const VideoRateTunerPage = lazy(() => import('./pages/dev/VideoRateTunerPage'))
 const ExplorePage = lazy(() => import('./pages/explore/ExplorePage'))
 // 핵심 탭은 메인 번들에 둔다. 배포 전에 열린 탭이 이후 숏츠를 처음 누를 때
 // 사라진 lazy chunk를 요청해 빈 화면이 되는 경로를 원천 차단한다.
@@ -242,6 +243,7 @@ export default function App() {
           <Route path="/account-deletion" element={<AccountDeletionPage />} />
           {import.meta.env.DEV && <Route path="/dev/call-visuals" element={<CallVisualPreviewPage />} />}
           {import.meta.env.DEV && <Route path="/dev/stage-intro" element={<StageIntroPreviewPage />} />}
+          {import.meta.env.DEV && <Route path="/dev/video-rate" element={<VideoRateTunerPage />} />}
 
           <Route element={<AuthGate />}>
             <Route element={<AppShell />}>

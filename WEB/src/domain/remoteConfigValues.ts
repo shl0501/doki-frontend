@@ -138,3 +138,52 @@ export function parseActionCategories(raw: string | undefined | null, locale: st
   }
   return out.length > 0 ? out : null
 }
+
+/**
+ * 통화 영상 배속 (`call.video_rate`) — 캐릭터마다 영상 템포가 달라 원격으로 맞춘다.
+ *
+ * 값은 JSON 문자열 `{"default": 1.25, "characters": {"12": 1.1, "12:2": 1.3}}`(둘 다 선택). 키는 캐릭터 id 이거나
+ * `캐릭터id:단계` — 단계 값이 캐릭터 값을 이긴다(단계마다 의상·장소가 달라 템포도 다르다). 0.5~2 밖이거나 숫자가 아니면
+ * 그 항목은 없는 것으로 본다. iOS·Android 도 같은 키·같은 규칙이다. 조절 화면: `/dev/video-rate`.
+ */
+export const CALL_VIDEO_RATE_KEY = 'call.video_rate'
+export const CALL_VIDEO_RATE_MIN = 0.5
+export const CALL_VIDEO_RATE_MAX = 2
+
+export interface CallVideoRates {
+  default: number | null
+  characters: Record<string, number>
+}
+
+const validRate = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) && value >= CALL_VIDEO_RATE_MIN && value <= CALL_VIDEO_RATE_MAX ? value : null
+
+export function parseCallVideoRates(raw: string | undefined): CallVideoRates {
+  const empty: CallVideoRates = { default: null, characters: {} }
+  if (!raw) return empty
+  try {
+    const value = JSON.parse(raw) as { default?: unknown; characters?: unknown }
+    if (!value || typeof value !== 'object') return empty
+    const characters: Record<string, number> = {}
+    if (value.characters && typeof value.characters === 'object') {
+      for (const [id, rate] of Object.entries(value.characters as Record<string, unknown>)) {
+        const valid = validRate(rate)
+        if (valid !== null) characters[id] = valid
+      }
+    }
+    return { default: validRate(value.default), characters }
+  } catch {
+    return empty
+  }
+}
+
+/** `characters` 맵의 키 — 단계를 주면 `id:단계`. */
+export const callVideoRateKey = (characterId: number, stage?: number | null) =>
+  stage ? `${characterId}:${stage}` : String(characterId)
+
+/** 이 캐릭터(·단계)의 통화 영상 배속. 단계 값 → 캐릭터 값 → default → 앱 내장값 순. */
+export function resolveCallVideoRate(raw: string | undefined, characterId: number, stage: number | null | undefined, fallback: number): number {
+  const rates = parseCallVideoRates(raw)
+  return (stage ? rates.characters[callVideoRateKey(characterId, stage)] : undefined)
+    ?? rates.characters[String(characterId)] ?? rates.default ?? fallback
+}
