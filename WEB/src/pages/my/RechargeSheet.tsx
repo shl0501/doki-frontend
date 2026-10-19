@@ -14,6 +14,7 @@ import { preregisterApi } from '../../api/preregisterApi'
 import { Sheet } from '../../components/Sheet'
 import { TermsDocumentSheet } from '../../components/TermsDocumentSheet'
 import { buildCreditPackages, type CreditPackage } from '../../config/sampleData'
+import { PORTONE_PAYMENT_CHANNEL_TYPE } from '../../config/env'
 import { formatNumber } from '../../domain/korean'
 import { formatCurrency } from '../../domain/money'
 import type { TermsDocumentId } from '../../domain/termsDocuments'
@@ -97,9 +98,9 @@ export function RechargeSheet({
   const paypalLoadedFor = useRef<string | null>(null)
   const paymentMethod = resolveOrderPaymentMethod(order, catalogMethod)
   const isPayPal = paymentMethod === 'paypal'
-  // dev.dokilabs.com 은 KG이니시스 테스트 채널을 사용한다. 테스트 승인도 카드에서
-  // 실제 출금된 뒤 PG 정책에 따라 자동 취소될 수 있으므로 결제 전부터 알린다.
-  const isTestCardCheckout = !isPayPal && window.location.hostname === 'dev.dokilabs.com'
+  // 전환 중 옛 config.json 에는 채널 타입이 없으므로 기존 개발 사이트 안내를 유지한다.
+  const isTestCardCheckout = !isPayPal && (PORTONE_PAYMENT_CHANNEL_TYPE === 'TEST'
+    || (!PORTONE_PAYMENT_CHANNEL_TYPE && window.location.hostname === 'dev.dokilabs.com'))
 
   useEffect(() => {
     if (!open) return

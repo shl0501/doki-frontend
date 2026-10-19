@@ -7,6 +7,7 @@ import { pendingFlow } from '../../payments/pendingFlow'
 import { preregisterOffer } from '../../domain/preregisterOffer'
 import { useLocale } from '../../i18n/LocaleProvider'
 import { formatCurrency } from '../../domain/money'
+import { PORTONE_PAYMENT_CHANNEL_TYPE } from '../../config/env'
 import './PaymentPages.css'
 
 type ReturnState =
@@ -77,7 +78,8 @@ export default function PaymentReturnPage() {
 
   const paid = state.kind === 'done' && state.payment.status === 'paid'
   const pending = state.kind === 'done' && state.payment.status === 'pending'
-  const testCardPayment = window.location.hostname === 'dev.dokilabs.com'
+  const testCardPayment = (PORTONE_PAYMENT_CHANNEL_TYPE === 'TEST'
+    || (!PORTONE_PAYMENT_CHANNEL_TYPE && window.location.hostname === 'dev.dokilabs.com'))
     && state.kind === 'done' && state.payment.currency === 'KRW'
 
   return (

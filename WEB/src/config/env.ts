@@ -36,6 +36,8 @@ export let KAKAO_JS_KEY = ''
 /** 포트원 V2 공개 식별값. API Secret·웹훅 Secret은 절대 config.json에 싣지 않는다. */
 export let PORTONE_STORE_ID = ''
 export let PORTONE_PAYMENT_CHANNEL_KEY = ''
+/** TEST/LIVE. 비어 있으면 기존 개발 사이트의 TEST 안내를 유지한다. */
+export let PORTONE_PAYMENT_CHANNEL_TYPE = ''
 export let PORTONE_IDENTITY_CHANNEL_KEY = ''
 
 const CONFIG_PATH = '/config.json'
@@ -63,5 +65,6 @@ export async function loadRuntimeConfig(): Promise<void> {
   KAKAO_JS_KEY = config.KAKAO_JS_KEY
   PORTONE_STORE_ID = config.PORTONE_STORE_ID
   PORTONE_PAYMENT_CHANNEL_KEY = config.PORTONE_PAYMENT_CHANNEL_KEY
+  PORTONE_PAYMENT_CHANNEL_TYPE = config.PORTONE_PAYMENT_CHANNEL_TYPE
   PORTONE_IDENTITY_CHANNEL_KEY = config.PORTONE_IDENTITY_CHANNEL_KEY
 }
