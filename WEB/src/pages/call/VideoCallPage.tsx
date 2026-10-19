@@ -28,7 +28,6 @@ import type { StreamAffinity } from '../../domain/conversationTurnState'
 import { playableIdlePool } from '../../call/idlePool'
 import { TURN_WRAPUP_PROMPT_DELAY_MS } from '../../config/constants'
 import type { CallStage } from '../../domain/callStage'
-import { canReplay, replayAnchors, replaySource, type ReplaySource } from '../../domain/callTurnVoice'
 import { buildCallStageCatalog, type CallStageCatalog } from '../../domain/callStageCatalog'
 import { guestTurnLimit, stageBadgeText, turnLimit } from '../../domain/callMission'
 import { guestCallGate } from '../../domain/guestGates'
@@ -711,24 +710,7 @@ export default function VideoCallPage() {
     ]
   }, [currentCallHistoryMessages, pastCallMessages, t])
 
-  const anchors = useMemo(() => replayAnchors(turn.messages), [turn.messages])
-  const replayGate = {
-    isSending: turn.isSending,
-    isOpening: turn.isOpening,
-    subtitlePresenting: turn.subtitlePresenting,
-    speaking: replay.speaking,
-  }
-  const replayFor = (message: CallMessage): { source: ReplaySource | null; disabled: boolean; active: boolean } => {
-    const source = anchors.has(message.id) ? replaySource(turn.voiceTurns[message.turnKey]) : null
-    return {
-      source,
-      disabled: !canReplay(source, replayGate),
-      active: replay.active?.turnKey === message.turnKey,
-    }
-  }
-
   const latest = currentTurnMessages.filter(message => !message.fromMe).at(-1) ?? null
-  const latestReplay = latest ? replayFor(latest) : { source: null, disabled: true, active: false }
 
   // 펼친 목록은 맨 아래에 붙어 있을 때만 따라간다. 위로 올려 읽는 중이면 밀어내지 않는다.
   useEffect(() => {
@@ -1273,17 +1255,6 @@ export default function VideoCallPage() {
                 name={name}
                 onTap={() => { setShowTranscript(true); setHistoryAtBottom(true) }}
               />
-              {latestReplay.source && (
-                <ReplayButton
-                  active={latestReplay.active}
-                  disabled={latestReplay.disabled}
-                  onClick={() =>
-                    latestReplay.active
-                      ? replay.stop()
-                      : latestReplay.source && replay.play(latest.turnKey, latestReplay.source)
-                  }
-                />
-              )}
             </div>
           )}
         </section>
@@ -1312,22 +1283,10 @@ export default function VideoCallPage() {
                 if (message.kind === 'divider') {
                   return <div key={message.id} className="videocall__history-divider">{message.text}</div>
                 }
-                const replayState = replayFor(message)
                 return (
                   <div key={message.id} className="videocall__transcript-row">
                     <strong className={message.fromMe ? 'is-mine' : undefined}>
                       {message.fromMe ? t('나') : name}
-                      {replayState.source && (
-                        <ReplayButton
-                          active={replayState.active}
-                          disabled={replayState.disabled}
-                          onClick={() =>
-                            replayState.active
-                              ? replay.stop()
-                              : replayState.source && replay.play(message.turnKey, replayState.source)
-                          }
-                        />
-                      )}
                     </strong>
                     <span>{message.text}</span>
                   </div>
@@ -1668,21 +1627,6 @@ export default function VideoCallPage() {
 
 
     </div>
-  )
-}
-
-function ReplayButton({ active, disabled, onClick }: { active: boolean; disabled: boolean; onClick: () => void }) {
-  const { t } = useLocale()
-  return (
-    <button
-      type="button"
-      className={'videocall__replay' + (active ? ' is-active' : '')}
-      aria-label={t(active ? '재생 중지' : '다시 듣기')}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <Icon name={active ? 'stop_circle' : 'replay'} size={15} bold />
-    </button>
   )
 }
 
