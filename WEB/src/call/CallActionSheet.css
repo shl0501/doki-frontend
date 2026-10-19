@@ -97,21 +97,8 @@
 }
 
 .action-card__price,
-.action-card__adult {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 4px 9px;
-  border-radius: var(--r-pill);
-  background: rgba(37, 137, 73, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  font-size: 12px;
-  font-weight: 700;
-}
-
 .action-card__price { margin-left: auto; }
 .action-card__price.is-paid { background: rgba(0, 0, 0, 0.62); }
-.action-card__adult { background: rgba(199, 48, 76, 0.86); }
 
 .action-card__label {
   padding: 0 4px;

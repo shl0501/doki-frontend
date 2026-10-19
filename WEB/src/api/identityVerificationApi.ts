@@ -18,7 +18,7 @@ export interface IdentityVerificationResult {
   viewer_country?: string
 }
 
-export type AdultGate = 'identity' | 'self_declare' | 'blocked'
+export type AdultGate = 'identity' | 'self_declare' | 'blocked' | 'underage'
 
 export interface AdultSelfDeclarationResult {
   adult_gate: AdultGate | null

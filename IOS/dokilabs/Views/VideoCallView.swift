@@ -2000,22 +2000,6 @@ struct VideoCallView: View {
                 // 살짝 어둡게 + 픽셀 느낌 오버레이
                 Color.black.opacity(0.18)
 
-                if action.isAdult {
-                    VStack {
-                        HStack {
-                            Text("19+")
-                                .font(.app(11, weight: .bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Color.red.opacity(0.78), in: Capsule())
-                            Spacer()
-                        }
-                        Spacer()
-                    }
-                    .padding(8)
-                }
-
                 // 우하단 가격 뱃지
                 VStack(spacing: 0) {
                     Spacer()

@@ -145,8 +145,6 @@ internal fun PaidContentSheet(
     onPurchased: () -> Unit,
     /** 게스트 — 로그인 화면으로. */
     onLogin: () -> Unit,
-    /** 본인인증이 필요하다(서버 403 IDENTITY_VERIFICATION_REQUIRED). */
-    onVerifyIdentity: () -> Unit,
     /** 충전하러 간다. 결제가 붙은 뒤에만 불린다. */
     onRecharge: () -> Unit = {},
     /** 서버 가격이 바뀌었다(409). 부모가 항목을 다시 받으면 새 가격으로 시트가 다시 선다. */
@@ -182,11 +180,6 @@ internal fun PaidContentSheet(
                 throw error
             } catch (error: Exception) {
                 val next = purchaseFailureOf(error.message)
-                if (next is PurchaseFailure.Verify) {
-                    onDismiss()
-                    onVerifyIdentity()
-                    return@launch
-                }
                 if (next is PurchaseFailure.Insufficient) next.available?.let { balance = it }
                 failure = next
                 if (next is PurchaseFailure.PriceChanged) {
@@ -204,7 +197,7 @@ internal fun PaidContentSheet(
         is PurchaseFailure.Insufficient ->
             if (StorePolicy.canTopUp) t("크레딧이 부족해요. 충전한 뒤 다시 구매해 주세요.", "Not enough credits. Top up and try again.")
             else t("크레딧이 부족해요.", "Not enough credits.")
-        PurchaseFailure.Minor -> t("미성년 회원은 이 콘텐츠를 구매할 수 없어요.", "Members under 19 can't buy this content.")
+        PurchaseFailure.Minor -> t("이 콘텐츠는 구매할 수 없어요.", "This content can't be purchased.")
         PurchaseFailure.PriceChanged -> t("가격이 바뀌었어요. 닫고 다시 열어 주세요.", "The price changed. Close and open it again.")
         PurchaseFailure.Login -> t("로그인이 필요해요.", "Please sign in.")
         PurchaseFailure.Verify, PurchaseFailure.Other -> t("구매하지 못했어요. 잠시 후 다시 시도해 주세요.", "Couldn't complete the purchase. Please try again.")

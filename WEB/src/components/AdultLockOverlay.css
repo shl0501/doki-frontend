@@ -26,34 +26,13 @@
   pointer-events: none;
 }
 
-/* 배지만으로는 왜 가려졌는지 알 수 없다. 타일이 좁아도 읽히게 작게 둔다. */
+/* 타일이 좁아도 안내를 읽을 수 있게 작게 둔다. */
 .adult-lock__hint {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: -0.01em;
   color: rgba(255, 255, 255, 0.92);
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
-}
-
-.adult-lock__badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: #e5484d;
-  color: #fff;
-  font-size: 15px;
-  font-weight: 900;
-  letter-spacing: -0.02em;
-  flex: none;
-}
-
-.adult-lock--compact .adult-lock__badge {
-  width: 26px;
-  height: 26px;
-  font-size: 12px;
 }
 
 .adult-lock strong {

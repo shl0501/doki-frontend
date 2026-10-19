@@ -14,7 +14,7 @@ import './CallActionSheet.css'
 /**
  * 행동 시트. iOS `VideoCallView.actionSheet` 대응.
  *
- * 카드는 **모자이크(블러) 처리된 미리보기 + 무료/가격·성인 배지**다. 잠긴 영상은
+ * 카드는 **모자이크(블러) 처리된 미리보기 + 무료/가격 표시**다. 잠긴 영상은
  * 서버가 원본 URL을 주지 않으므로 플레이어 대신 잠금 배경만 그린다.
  *
  * 미리보기는 `<video muted autoplay loop>` 를 블러로 덮는다. 카드가 17개까지 가는
@@ -98,7 +98,6 @@ export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSh
                   {visibleActions.map((action) => {
                     // 웹은 비공개 구역 밖의 특별행동을 가격 0 으로 준다(해외 무료 접속자도) — 무료로 표시한다.
                     const paid = action.access_tier === 'paid' && action.credit_price !== 0
-                    const adult = action.audience_rating === 'ADULT'
                     // 무료로 바로 열리는 칸에는 자물쇠를 달지 않는다 — 인증·연령 잠금만 자물쇠다.
                     const lockedForReal = action.locked && !(action.lock_reason === 'purchase_required' && !paid)
                     return (
@@ -108,7 +107,6 @@ export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSh
                           <span className="action-card__mask" />
                           {lockedForReal && <Icon name="lock" size={22} />}
                           <span className="action-card__badges">
-                            {adult && <span className="action-card__adult">19+</span>}
                             <span className={`action-card__price${paid ? ' is-paid' : ''}`}>
                               {paid && <Icon name="diamond" size={9} filled bold />}
                               {paid ? (action.credit_price ?? '—') : t('무료')}

@@ -19,6 +19,7 @@ import './SettingsDetailPage.css'
 import { localeLabel, type AppLocale } from '../../i18n/locale'
 import { useLocale } from '../../i18n/LocaleProvider'
 import { memberApi } from '../../api/memberApi'
+import { useAudienceStore } from '../../stores/audienceStore'
 
 /**
  * 설정 상세. iOS `SettingsDetailView` 대응 — 행 8종이 전부 시트로 이어진다.
@@ -32,6 +33,7 @@ export default function SettingsDetailPage() {
   const status = useAuthStore((state) => state.status)
   const signOut = useAuthStore((state) => state.signOut)
   const isGuest = status === 'guest'
+  const viewerCountry = useAudienceStore((state) => state.viewerCountry)
 
   const [showsTermsPolicies, setShowsTermsPolicies] = useState(false)
   const [showsAccountSettings, setShowsAccountSettings] = useState(false)
@@ -138,7 +140,7 @@ export default function SettingsDetailPage() {
           <section key={section.id} className="settings-detail__section">
             <h2>{t(section.title)}</h2>
             <div className="settings-detail__rows">
-              {section.items.map((item) => (
+              {section.items.filter((item) => item.title !== '본인인증' || viewerCountry === 'KR').map((item) => (
                 <button
                   key={item.id}
                   type="button"

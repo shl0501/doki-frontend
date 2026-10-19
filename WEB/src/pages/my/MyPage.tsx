@@ -244,7 +244,7 @@ function MemberBody() {
       </header>
 
       {/* ---------- 본인인증 ---------- */}
-      {identity && !identity.verified && (
+      {identity?.viewer_country === 'KR' && !identity.verified && (
         <button
           type="button"
           className="my__identity"
@@ -255,7 +255,7 @@ function MemberBody() {
           </span>
           <span className="my__membership-text">
             <strong>{t('본인인증을 완료해 주세요')}</strong>
-            <span>{t('크레딧 결제와 성인 콘텐츠 이용에 필요해요')}</span>
+            <span>{t('크레딧 결제에 필요해요')}</span>
           </span>
           <Icon name="chevron_right" size={14} bold />
         </button>
@@ -263,7 +263,7 @@ function MemberBody() {
       {identity?.verified && (
         <div className="my__identity my__identity--done" role="status">
           <Icon name="verified_user" size={16} filled bold />
-          <span>{t(identity.is_adult ? '본인인증 완료 · 성인 확인됨' : '본인인증 완료')}</span>
+          <span>{t('본인인증 완료')}</span>
         </div>
       )}
 

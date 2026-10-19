@@ -16,17 +16,18 @@ import { identityVerificationApi, type AdultGate } from '../api/identityVerifica
  */
 interface AudienceState {
   adultVerified: boolean
+  viewerCountry: string | null
   /** 잠금 안내 종류. adultVerified 이면 null. */
   adultGate: AdultGate | null
   /** 전역 안내 시트(자기 신고·지역 차단)가 열려 있으면 그 종류. */
-  gatePrompt: 'self_declare' | 'blocked' | null
+  gatePrompt: 'self_declare' | 'blocked' | 'underage' | null
   /** 자기 신고가 끝났을 때 부를 것. 없으면 페이지를 다시 불러온다. */
   onGateCleared: (() => void) | null
   /** 인증 주체가 바뀔 때(App.tsx) 서버 기록으로 다시 맞춘다. */
   refresh: (isMember: boolean) => Promise<void>
   /** 본인인증 완료 화면이 성공 직후 부른다 — 재조회 없이 즉시 풀린다. */
   markAdultVerified: () => void
-  openGatePrompt: (kind: 'self_declare' | 'blocked', onCleared?: () => void) => void
+  openGatePrompt: (kind: 'self_declare' | 'blocked' | 'underage', onCleared?: () => void) => void
   closeGatePrompt: () => void
   /** "예"를 눌렀을 때 — 서버에 신고하고 상태를 다시 맞춘다. 열렸으면 true. */
   declareAdult: () => Promise<boolean>
@@ -37,6 +38,7 @@ let refreshSequence = 0
 
 export const useAudienceStore = create<AudienceState>((set, get) => ({
   adultVerified: false,
+  viewerCountry: null,
   adultGate: 'identity',
   gatePrompt: null,
   onGateCleared: null,
@@ -44,7 +46,7 @@ export const useAudienceStore = create<AudienceState>((set, get) => ({
   refresh: async (isMember) => {
     const sequence = ++refreshSequence
     if (!isMember) {
-      set({ adultVerified: false, adultGate: 'identity' })
+      set({ adultVerified: false, adultGate: 'identity', viewerCountry: null })
       return
     }
     try {
@@ -52,15 +54,15 @@ export const useAudienceStore = create<AudienceState>((set, get) => ({
       if (sequence !== refreshSequence) return
       if (identity.adult_gate !== undefined) {
         const gate = identity.adult_gate ?? null
-        set({ adultVerified: gate === null, adultGate: gate })
+        set({ adultVerified: gate === null, adultGate: gate, viewerCountry: identity.viewer_country ?? null })
         return
       }
       // 옛 서버 — 본인인증만 본다.
       const verified = identity.verified && identity.is_adult
-      set({ adultVerified: verified, adultGate: verified ? null : 'identity' })
+      set({ adultVerified: verified, adultGate: verified ? null : 'identity', viewerCountry: identity.viewer_country ?? null })
     } catch {
       if (sequence !== refreshSequence) return
-      set({ adultVerified: false, adultGate: 'identity' })
+      set({ adultVerified: false, adultGate: 'identity', viewerCountry: null })
     }
   },
 

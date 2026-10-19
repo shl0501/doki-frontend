@@ -29,7 +29,7 @@ export function OverseasLoginAgeGate({ children }: { children: ReactNode }) {
   if (status !== 'member') {
     return <>{children}<ConfirmDialog
       open={declined}
-      title={t('loginAge.underage')}
+      title={t('adultGate.selfDeclare.lockTitle')}
       actions={[{ label: t('adultGate.ok'), cancel: true, onClick: () => setDeclined(false) }]}
     /></>
   }
@@ -104,7 +104,7 @@ function MemberAgeCheck({ memberId, retry, leave, children }: {
       </div> : <ConfirmDialog
         open
         title={t('adultGate.selfDeclare.title')}
-        message={state === 'error' || saveFailed ? t('adultGate.failed') : t('loginAge.message')}
+        message={state === 'error' || saveFailed ? t('adultGate.failed') : t('adultGate.selfDeclare.message')}
         actions={state === 'error' ? [
           { label: t('loginAge.retry'), onClick: retry },
           { label: t('loginAge.cancel'), cancel: true, onClick: () => leave() },

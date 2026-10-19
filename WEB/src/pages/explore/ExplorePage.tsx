@@ -201,7 +201,7 @@ export default function ExplorePage() {
             <div className="explore__row">
               <button type="button" className="explore__cta pressable" onClick={requestAdultVerification}>
                 <Icon name="verified_user" size={13} filled bold />
-                {t('성인인증 하고 보기')}
+                {t('본인인증하고 보기')}
               </button>
             </div>
           ) : (

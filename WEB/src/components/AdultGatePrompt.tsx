@@ -40,12 +40,12 @@ export function AdultGatePrompt() {
     }
   }
 
-  if (prompt === 'blocked') {
+  if (prompt === 'blocked' || prompt === 'underage') {
     return (
       <ConfirmDialog
         open
-        title={t('adultGate.blocked.lockTitle')}
-        message={t('adultGate.blocked.message')}
+        title={t(prompt === 'underage' ? 'adultGate.underage' : 'adultGate.blocked.lockTitle')}
+        message={prompt === 'underage' ? undefined : t('adultGate.blocked.message')}
         actions={[{ label: t('adultGate.ok'), cancel: true, onClick: dismiss }]}
       />
     )

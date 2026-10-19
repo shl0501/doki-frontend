@@ -29,7 +29,7 @@ export function useAdultLock() {
   const requestAdultVerification = useCallback((onCleared?: unknown) => {
     const returnTo = `${location.pathname}${location.search}`
     if (isMember) {
-      if (adultGate === 'self_declare' || adultGate === 'blocked') {
+      if (adultGate === 'self_declare' || adultGate === 'blocked' || adultGate === 'underage') {
         useAudienceStore.getState().openGatePrompt(
           adultGate,
           typeof onCleared === 'function' ? (onCleared as () => void) : undefined,

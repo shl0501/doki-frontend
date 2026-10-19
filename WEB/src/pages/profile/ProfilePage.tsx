@@ -51,7 +51,7 @@ const PROFILE_FAILURE_VIEWS: Record<ProfileFailure, { icon: string; title: strin
   identityRequired: {
     icon: 'lock',
     title: '본인인증이 필요한 캐릭터예요',
-    body: '성인 전용 캐릭터는 본인인증을 마친 만 19세 이상만 볼 수 있어요.',
+    body: '본인인증 후 볼 수 있어요.',
     action: '본인인증 하러 가기',
   },
   selfDeclareRequired: {
@@ -69,7 +69,7 @@ const PROFILE_FAILURE_VIEWS: Record<ProfileFailure, { icon: string; title: strin
   adultRequired: {
     icon: 'lock',
     title: '이용할 수 없는 캐릭터예요',
-    body: '미성년 회원은 성인 전용 캐릭터를 볼 수 없어요.',
+    body: '이 캐릭터는 지금 볼 수 없어요.',
     action: '탐색으로 가기',
   },
   unavailable: {

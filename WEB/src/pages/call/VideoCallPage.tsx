@@ -1063,7 +1063,7 @@ export default function VideoCallPage() {
       } else if (cause instanceof ApiError && cause.code === 'REGION_RESTRICTED') {
         useAudienceStore.getState().openGatePrompt('blocked')
       } else if (cause instanceof ApiError && cause.code === 'ADULT_REQUIRED') {
-        setActionNotice({ title: '이용할 수 없는 콘텐츠예요', message: '미성년 회원은 성인 특별행동을 이용할 수 없습니다.' })
+        setActionNotice({ title: '이용할 수 없는 콘텐츠예요', message: '이 행동은 이용할 수 없어요.' })
       } else if (cause instanceof ApiError && cause.code === 'INSUFFICIENT_CREDIT') {
         setActionNotice({ title: '크레딧이 부족해요', message: '크레딧을 충전한 뒤 다시 해금해 주세요.', recharge: true })
       } else {
@@ -1089,7 +1089,7 @@ export default function VideoCallPage() {
       return
     }
     if (action.lock_reason === 'adult_required') {
-      setActionNotice({ title: '이용할 수 없는 콘텐츠예요', message: '미성년 회원은 성인 특별행동을 이용할 수 없습니다.' })
+      setActionNotice({ title: '이용할 수 없는 콘텐츠예요', message: '이 행동은 이용할 수 없어요.' })
       return
     }
     // 해외 접속(2026-10-07): 통화를 끊지 않고 그 자리에서 18세 이상 확인 → 목록만 다시 받는다.
@@ -1512,7 +1512,7 @@ export default function VideoCallPage() {
       <ConfirmDialog
         open={showActionIdentityPrompt}
         title={t(isGuest ? '로그인이 필요해요' : '본인인증이 필요해요')}
-        message={t(isGuest ? '성인 특별행동은 로그인하고 본인인증한 뒤 이용할 수 있어요.' : '성인 특별행동을 보려면 휴대폰 본인인증으로 연령을 확인해 주세요.')}
+        message={t(isGuest ? '로그인하고 본인인증한 뒤 이용할 수 있어요.' : '이 행동을 보려면 본인인증을 완료해 주세요.')}
         actions={[
           { label: t(isGuest ? '로그인하러 가기' : '본인인증 하러 가기'), onClick: leaveForIdentity },
           { label: t('나중에'), cancel: true, onClick: () => setShowActionIdentityPrompt(false) },

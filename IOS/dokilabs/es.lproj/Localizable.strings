@@ -380,7 +380,7 @@
 "%lld 크레딧으로 구매" = "Comprar por %lld créditos";
 "크레딧이 부족해요. 충전한 뒤 다시 구매해 주세요." = "No tienes suficientes créditos. Recarga e inténtalo de nuevo.";
 "크레딧이 부족해요." = "No tienes suficientes créditos.";
-"미성년 회원은 이 콘텐츠를 구매할 수 없어요." = "Los miembros menores de 19 años no pueden comprar este contenido.";
+"이 콘텐츠는 구매할 수 없어요." = "Este contenido no se puede comprar.";
 "가격이 바뀌었어요. 닫고 다시 열어 주세요." = "El precio cambió. Ciérralo y ábrelo de nuevo.";
 "로그인이 필요해요." = "Inicia sesión.";
 "구매하지 못했어요. 잠시 후 다시 시도해 주세요." = "No se pudo completar la compra. Inténtalo de nuevo.";

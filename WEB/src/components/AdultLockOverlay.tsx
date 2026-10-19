@@ -26,26 +26,26 @@ export function AdultLockOverlay({ compact = false, onVerify }: AdultLockOverlay
     // 배지만 있으면 왜 가려졌는지 눌러 봐야 안다. 한 줄 안내를 같이 둔다.
     return (
       <div className="adult-lock adult-lock--compact" aria-hidden="true">
-        <span className="adult-lock__badge">19</span>
-        <span className="adult-lock__hint">{t('성인인증 필요')}</span>
+        <span className="adult-lock__hint">{t(gate === 'underage' ? 'adultGate.underage' : gate === 'blocked' ? 'adultGate.blocked.lockTitle' : gate === 'self_declare' ? 'adultGate.selfDeclare.lockTitle' : '본인인증 필요')}</span>
       </div>
     )
   }
 
   return (
     <div className="adult-lock">
-      <span className="adult-lock__badge">19</span>
       <strong>
-        {gate === 'blocked'
+        {gate === 'underage'
+          ? t('adultGate.underage')
+          : gate === 'blocked'
           ? t('adultGate.blocked.lockTitle')
           : gate === 'self_declare'
             ? t('adultGate.selfDeclare.lockTitle')
-            : t('성인 인증 후 볼 수 있어요')}
+            : t('본인인증 후 볼 수 있어요')}
       </strong>
-      {onVerify && gate !== 'blocked' && (
+      {onVerify && gate !== 'blocked' && gate !== 'underage' && (
         <button type="button" className="adult-lock__cta pressable" onClick={onVerify}>
           <Icon name="verified_user" size={14} filled bold />
-          {gate === 'self_declare' ? t('adultGate.selfDeclare.cta') : t('성인인증 하기')}
+          {gate === 'self_declare' ? t('adultGate.selfDeclare.cta') : t('본인인증 하기')}
         </button>
       )}
     </div>
