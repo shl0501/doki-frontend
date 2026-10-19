@@ -21,9 +21,19 @@ const assessment = {
   score: 42, target: 50, rulesVersion: 'affinity-rules-v1',
   lastTurn: { turnNo: 6, turnTotal: 7, topCategory: 'CARE' },
 }
-const render = (usedTurns) => renderToStaticMarkup(
-  createElement(LocaleProvider, null, createElement(AffinityMeter, { affinity: assessment, usedTurns })),
+const render = (usedTurns, value = assessment) => renderToStaticMarkup(
+  createElement(LocaleProvider, null, createElement(AffinityMeter, { affinity: value, usedTurns })),
 )
+
+test('JEV score without a category renders the signed turn change', () => {
+  const html = render(1, {
+    score: 6, target: 50, rulesVersion: 'affinity-rules-v2',
+    lastTurn: { turnNo: 1, turnTotal: 6, topCategory: null },
+  })
+  assert.match(html, /role="meter"/)
+  assert.match(html, /aria-valuenow="6"/)
+  assert.match(html, /\+6/)
+})
 
 test('sixth reply renders the score, progress and signed assessment', () => {
   const html = render(6)

@@ -40,7 +40,7 @@ function CallLayoutPreview() {
   const [connected, setConnected] = useState(false)
   const [keyboard, setKeyboard] = useState(false)
   const [affinityScore, setAffinityScore] = useState<number | null>(null)
-  const affinity = affinityScore === null ? null : { score: affinityScore, target: 50, rulesVersion: 'affinity-rules-v1', lastTurn: { turnNo: 3, turnTotal: affinityScore === 25 ? -5 : 8, topCategory: affinityScore === 25 ? null : 'CARE' } }
+  const affinity = affinityScore === null ? null : { score: affinityScore, target: 50, rulesVersion: 'affinity-rules-v2', lastTurn: { turnNo: 3, turnTotal: affinityScore === 25 ? -5 : 8, topCategory: null } }
   const [input, setInput] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
   const longText = '길게 인식된 문장도 영상의 크기를 바꾸지 않고 안내 안에서 읽을 수 있어야 합니다. '.repeat(20)
