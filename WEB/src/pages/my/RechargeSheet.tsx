@@ -92,8 +92,6 @@ export function RechargeSheet({
   const [notice, setNotice] = useState<string | null>(null)
   /** 서버가 접속 국가로 정한 결제수단. 새 필드가 없는 옛 서버면 card. */
   const [catalogMethod, setCatalogMethod] = useState<PaymentMethod>('card')
-  const [catalogCountry, setCatalogCountry] = useState<string | null>(null)
-  const [devPayPalKr, setDevPayPalKr] = useState(false)
   const [paymentAvailable, setPaymentAvailable] = useState(true)
   /** PayPal 버튼을 그려 달라고 요청한 주문(paymentId). 같은 주문을 두 번 그리지 않는다. */
   const [paypalOrderId, setPaypalOrderId] = useState<string | null>(null)
@@ -117,19 +115,14 @@ export function RechargeSheet({
         currency: pack.currency,
         badge: packages.length < 2 ? null : index === 1 ? '인기' : index === packages.length - 1 ? '베스트' : null,
       }))
-    const applyCatalogPolicy = (catalog: { paymentMethod: PaymentMethod; paymentAvailable: boolean; country: string | null }) => {
+    const applyCatalogPolicy = (catalog: { paymentMethod: PaymentMethod; paymentAvailable: boolean }) => {
       setCatalogMethod(catalog.paymentMethod)
-      // 서버가 아직 시험 모드를 지원하지 않으면 카드 주문으로 잘못 진행하지 않는다.
-      setPaymentAvailable(catalog.paymentAvailable && (!devPayPalKr || catalog.paymentMethod === 'paypal'))
-      setCatalogCountry(catalog.country)
+      setPaymentAvailable(catalog.paymentAvailable)
     }
     const loadRegular = () =>
-      paymentApi.catalog(controller.signal, devPayPalKr).then((catalog) => {
+      paymentApi.catalog(controller.signal).then((catalog) => {
         applyCatalogPolicy(catalog)
         setServerPackages(toPackages(catalog.packages))
-        if (devPayPalKr && catalog.paymentMethod !== 'paypal') {
-          setNotice('PayPal 시험 결제가 서버에서 열리지 않았어요.')
-        }
       }).catch(() => {
         // 서버 가격표를 못 읽으면 유효한 app_config 폴백만 그대로 사용한다.
       })
@@ -140,7 +133,7 @@ export function RechargeSheet({
     }
 
     // 특가 경로도 결제수단·결제 가능 여부는 상시 가격표 응답에서 받는다.
-    void paymentApi.catalog(controller.signal, devPayPalKr).then(applyCatalogPolicy).catch(() => undefined)
+    void paymentApi.catalog(controller.signal).then(applyCatalogPolicy).catch(() => undefined)
 
     void preregisterApi.offers(controller.signal).then((offers) => {
       const packages = toPackages(offers).map((pack) => ({ ...pack, badge: null }))
@@ -166,7 +159,7 @@ export function RechargeSheet({
     return () => controller.abort()
     // 열릴 때 한 번 싣는다. 부모가 넘기는 콜백이 바뀌었다고 다시 싣지 않는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, locale, offerPackageId, devPayPalKr])
+  }, [open, locale, offerPackageId])
 
   const close = () => {
     if (checkoutState === 'paying') return
@@ -184,8 +177,6 @@ export function RechargeSheet({
     setNotice(null)
     setServerPackages(null)
     setCatalogMethod('card')
-    setCatalogCountry(null)
-    setDevPayPalKr(false)
     setPaymentAvailable(true)
     resetPayPal()
     onClose()
@@ -242,7 +233,7 @@ export function RechargeSheet({
       let activeOrder = order
       if (!activeOrder) {
         await consentApi.recordAction('payment', key)
-        activeOrder = await paymentApi.createOrder(packageId, key, undefined, devPayPalKr)
+        activeOrder = await paymentApi.createOrder(packageId, key)
         pendingFlow.savePayment(activeOrder)
         setOrder(activeOrder)
       }
@@ -334,25 +325,6 @@ export function RechargeSheet({
         {checkoutState === 'selecting' ? (
           <>
             <p className="recharge__balance">{t('보유')} {formatNumber(balance)} {t('크레딧')}</p>
-            {window.location.hostname === 'dev.dokilabs.com' && catalogCountry === 'KR' && offerPackageId === null && (
-              <button
-                type="button"
-                className="recharge__paypal-test-toggle"
-                onClick={() => {
-                  setPaymentAvailable(false)
-                  setServerPackages(null)
-                  setNotice(null)
-                  setDevPayPalKr((current) => !current)
-                }}
-              >
-                {devPayPalKr ? '국내 카드 결제로 돌아가기' : 'PayPal 실결제 시험 (USD)'}
-              </button>
-            )}
-            {devPayPalKr && (
-              <p className="recharge__test-notice" role="status">
-                PayPal 실결제 주문입니다. 한국 PayPal 계정끼리는 결제가 제한될 수 있습니다. 결제 전 USD 금액을 확인해 주세요.
-              </p>
-            )}
             {notice && <p className="recharge__notice">{notice}</p>}
             {!paymentAvailable && (
               <p className="recharge__unavailable" role="status">{t('현재 지역에서는 결제할 수 없어요')}</p>
