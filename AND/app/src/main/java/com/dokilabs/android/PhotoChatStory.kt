@@ -1030,6 +1030,14 @@ private fun SceneLayer(ui: PhotoChatUi, name: String, avatar: String?, canStart:
         Crossfade(targetState = ui.sceneImage, animationSpec = tween(ui.sceneFadeMs), label = "scene-photo") { url ->
             AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, alignment = SceneAlignment, modifier = Modifier.fillMaxSize())
         }
+        // 건너뛰기는 어느 화면에서나 상단에 있다(프롤로그·채팅과 같은 길). 사진 위라 흐린 바탕을 깐다.
+        if (canStart) Text(
+            LocaleStore.text("건너뛰기", "Skip"), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp,
+            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(14.dp)
+                .clip(RoundedCornerShape(20.dp)).background(Color(0x400C0D10))
+                .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(20.dp))
+                .clickable(onClick = onStart).padding(horizontal = 12.dp, vertical = 6.dp),
+        )
         // 자막: 평소엔 하단에서 64 위. 마지막 대사는 버튼(하단 22 + 높이 52) 윗변에서 30 위.
         Box(
             Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 22.dp)

@@ -1293,14 +1293,28 @@ private struct SceneLayer: View {
             .contentShape(Rectangle())
             .onTapGesture { runner.tap() }
 
-            Button(action: onBack) {
-                Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44)
-                    .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+            HStack {
+                Button(action: onBack) {
+                    Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44)
+                        .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+                }
+                .foregroundStyle(.white)
+                .accessibilityLabel(Text("뒤로가기"))
+                .accessibilityIdentifier("stage-intro-back")
+                Spacer()
+                // 건너뛰기는 어느 화면에서나 상단에 있다(프롤로그·채팅과 같은 길). 사진 위라 흐린 바탕을 깐다.
+                Button(action: onStart) {
+                    Text("건너뛰기").font(.app(11)).foregroundStyle(.white.opacity(0.8))
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Capsule().fill(Color(red: 0.05, green: 0.05, blue: 0.06).opacity(0.25)))
+                        .overlay(Capsule().stroke(.white.opacity(0.2), lineWidth: 1))
+                        .frame(minHeight: 44)
+                }
+                .disabled(!canStart || started)
+                .opacity(canStart ? 1 : 0.4)
+                .accessibilityIdentifier("stage-intro-skip")
             }
-            .foregroundStyle(.white)
-            .padding(.leading, 8)
-            .accessibilityLabel(Text("뒤로가기"))
-            .accessibilityIdentifier("stage-intro-back")
+            .padding(.horizontal, 8)
         }
     }
 

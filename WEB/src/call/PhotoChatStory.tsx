@@ -572,7 +572,9 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
     </section>}
 
     {view.mode === 'scene' && <section className={`pc-scene ${view.accept || caption?.ending || caption?.slot ? 'has-accept' : ''}`} aria-label={t('storyIntro.photo')}>
-      <div className="pc-scene__bar">{back(true)}</div>
+      <div className="pc-scene__bar">{back(true)}
+        <button type="button" className="pc-skip" disabled={!props.canStart} onClick={props.onStart}>{t('storyIntro.skipShort')}</button>
+      </div>
       <div className="pc-scene__bottom">
         <div className="pc-caption-box" aria-live="polite">
           {view.review
