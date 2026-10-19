@@ -1,6 +1,5 @@
 /** Traducción de la interfaz al español (neutro latinoamericano, tuteo). El contenido del servidor y los documentos legales se validan aparte con la respuesta de la API. */
 export const spanish: Record<string, string> = {
-  'call.voiceReview': 'Revisa las palabras reconocidas antes de enviarlas.',
   "storyIntro.peekHint": "Toca la foto de perfil de {name}",
   "storyIntro.close": "Cerrar",
   "storyIntro.innerMonologue": "Mi voz interior",

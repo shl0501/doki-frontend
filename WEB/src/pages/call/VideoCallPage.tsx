@@ -12,7 +12,7 @@ import { callMediaCache } from '../../call/media/callMediaCache'
 import { RtcVoiceSession } from '../../call/rtc/rtcVoiceSession'
 import { SpeechActivity } from '../../call/rtc/speechActivity'
 import { VOICE_GATE_DEFAULT_CONFIG, VoiceGate } from '../../call/rtc/voiceGate'
-import { shouldReviewOverlappingReply } from '../../call/rtc/transcriptReview'
+import { isOverlappingBackchannel } from '../../call/rtc/transcriptReview'
 import { parseVoiceGateConfig } from '../../domain/remoteConfigValues'
 import { peekAudioContext } from '../../call/rtc/audioContext'
 import { AffinityMeter } from '../../call/AffinityMeter'
@@ -153,7 +153,6 @@ export default function VideoCallPage() {
   const [micMuted, setMicMuted] = useState(false)
   const [isDictating, setIsDictating] = useState(false)
   const [partialTranscript, setPartialTranscript] = useState('')
-  const [voiceReviewPending, setVoiceReviewPending] = useState(false)
   const [micError, setMicError] = useState<string | null>(null)
   const [showMicHelp, setShowMicHelp] = useState(false)
   /**
@@ -250,6 +249,7 @@ export default function VideoCallPage() {
   const inputRef = useRef('')
   const dictatingRef = useRef(false)
   const speechOverlappedCharacterRef = useRef(false)
+  const pendingSpeechSegmentsRef = useRef<{ overlappedCharacter: boolean; longEnough: boolean }[]>([])
   /** 말은 끝났는데 아직 보낼 수 없는 차례(첫 마디·앞 턴 처리 중)에 들은 말. 보낼 수 있게 되면 바로 보낸다. */
   const pendingVoiceRef = useRef('')
   const allowNavigation = useRef(false)
@@ -840,7 +840,6 @@ export default function VideoCallPage() {
     if (isGuest) guestCallGate.spend()
     replay.stop()
     void turn.send(text)
-    setVoiceReviewPending(false)
     return true
   }, [canSubmit, guestLimit, isGuest, replay, turn])
 
@@ -863,6 +862,10 @@ export default function VideoCallPage() {
     }
     gate.onClose = () => {
       if (!dictatingRef.current) return
+      pendingSpeechSegmentsRef.current.push({
+        overlappedCharacter: speechOverlappedCharacterRef.current,
+        longEnough: gate.lastSpeechWasLongEnough(),
+      })
       dictatingRef.current = false
       setIsDictating(false)
       voice.setDictating(false)
@@ -890,26 +893,29 @@ export default function VideoCallPage() {
     // 중간 결과는 입력칸에 비추되 실제 입력값과 섞지 않는다. 확정된 문장만 보낸다.
     voice.onTranscript = (said, final, review) => {
       if (!final) {
-        setPartialTranscript(said.trim())
+        const partial = said.trim()
+        gate.setCompletionHint(partial)
+        setPartialTranscript(isOverlappingBackchannel(partial, speechOverlappedCharacterRef.current) ? '' : partial)
         return
       }
-      setPartialTranscript('')
+      if (!dictatingRef.current) setPartialTranscript('')
       const recognized = said.trim()
-      const overlappedCharacter = speechOverlappedCharacterRef.current
-      speechOverlappedCharacterRef.current = false
-
-      dictatingRef.current = false
-      setIsDictating(false)
-      if (!recognized || !gate.lastSpeechWasLongEnough()) return
+      const segment = pendingSpeechSegmentsRef.current.shift()
+      if (!segment || !recognized || !segment.longEnough) return
+      // The STT service marks filler-only or steady-noise segments as suspect.
+      // They should not become a draft or a call turn.
+      if (review) return
+      // A standalone backchannel during character speech is neither a new user
+      // turn nor a draft message. Longer replies are still handled normally.
+      if (isOverlappingBackchannel(recognized, segment.overlappedCharacter)) return
 
       // 타이핑하던 글이나 확인 대기 문장이 있으면 자동 전송하지 않는다.
       const manual = inputRef.current.trim()
       const text = manual ? `${manual} ${recognized}` : recognized
-      if (review || manual || shouldReviewOverlappingReply(recognized, overlappedCharacter)) {
-        // 소음/머뭇거림이 의심되면 턴을 쓰지 않고 사용자가 고칠 수 있게 둔다.
+      if (manual) {
+        // 이미 타이핑하던 내용에는 인식된 말을 이어 붙이고 사용자가 확인한다.
         inputRef.current = text
         setInput(text)
-        setVoiceReviewPending(true)
         inputElement.current?.focus({ preventScroll: true })
         return
       }
@@ -935,6 +941,7 @@ export default function VideoCallPage() {
     if (!canSubmit || !pendingVoiceRef.current) return
     const text = pendingVoiceRef.current
     pendingVoiceRef.current = ''
+    pendingSpeechSegmentsRef.current = []
     sendText(text)
   }, [canSubmit, sendText])
 
@@ -961,7 +968,6 @@ export default function VideoCallPage() {
     setWrappingUp(false)
     wrappingUpRef.current = false
     setInput('')
-    setVoiceReviewPending(false)
     inputRef.current = ''
     pendingVoiceRef.current = ''
     setIsDictating(false)
@@ -1474,10 +1480,7 @@ export default function VideoCallPage() {
                   ? t('통화가 연결되면 메시지를 보낼 수 있어요')
                   : t(turn.isOpening ? '첫 마디를 듣는 중...' : '메시지 입력...'))
             }
-            onChange={(event) => {
-              setInput(event.target.value)
-              if (!event.target.value.trim()) setVoiceReviewPending(false)
-            }}
+            onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
@@ -1489,7 +1492,6 @@ export default function VideoCallPage() {
             {turn.isSending ? <div className="spinner" /> : <Icon name="arrow_upward" size={20} />}
           </button>
         </div>
-        {voiceReviewPending && <p className="videocall__voice-review" role="status">{t('call.voiceReview')}</p>}
         <p className="videocall__input-hint">{t('Enter로 전송')} <span>·</span> {t('Shift + Enter로 줄바꿈')}</p>
       </footer>
 

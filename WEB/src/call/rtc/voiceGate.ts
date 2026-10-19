@@ -4,14 +4,15 @@
  * 브라우저 AnalyserNode 의 RMS 는 -1...1 float 이므로 iOS int16 RMS 문턱을 32767 로 나눴다.
  * 캐릭터가 말하는 동안에는 스피커 잔향이 사용자 말로 잡히지 않도록 시작 문턱만 높인다.
  *
- * 판정값은 원격 설정 `voice.gate.web`(JSON, int16 문턱)이 원본이다 — `voice.gate` 는 앱 전용이라 읽지 않는다. 아래 상수는 그 **폴백**이고,
- * 빠졌거나 잘못된 필드만 이 값으로 채운다(`domain/remoteConfigValues.parseVoiceGateConfig`).
+ * 판정값은 원격 설정 `voice.gate.web`(JSON, int16 문턱)을 읽는다. `voice.gate` 는 앱 전용이다.
+ * 발화 종료 대기는 웹에서 최대 500ms 로 제한하고, 아래 나머지 상수는 설정의 폴백이다.
  */
 import type { VoiceGateConfig } from '../../domain/remoteConfigValues.ts'
 
 export const VOICE_GATE_OPEN_RMS = 500 / 32767
 export const VOICE_GATE_OPEN_RMS_WHILE_CHARACTER_SPEAKS = 1800 / 32767
-export const VOICE_GATE_SILENCE_TO_CLOSE_MS = 1800
+export const VOICE_GATE_SILENCE_TO_CLOSE_MS = 500
+export const VOICE_GATE_COMPLETE_SENTENCE_CLOSE_MS = 350
 export const VOICE_GATE_MIN_SPEECH_MS = 350
 export const VOICE_GATE_MAX_SPEECH_MS = 45_000
 export const VOICE_GATE_TICK_MS = 100
@@ -28,6 +29,13 @@ export const VOICE_GATE_DEFAULT_CONFIG: VoiceGateConfig = {
 
 export type VoiceGateTransition = 'open' | 'close' | null
 
+/** Streaming STT punctuation is a hint, never a final transcript. */
+export function hasCompleteSentenceHint(text: string): boolean {
+  const trimmed = text.trim()
+  const contentLength = [...trimmed].filter((char) => /[\p{L}\p{N}]/u.test(char)).length
+  return contentLength >= 4 && /[.!?。！？]["'”’）)]?$/u.test(trimmed)
+}
+
 /** 시간 판정만 떼어 둔 상태 기계. 브라우저 오디오 없이도 회귀 테스트할 수 있다. */
 export class VoiceGateState {
   open = false
@@ -35,6 +43,8 @@ export class VoiceGateState {
 
   private openedAt = 0
   private lastLoudAt = 0
+  private completionHint = false
+  private openedDuringCharacterSpeech = false
   private noiseFloor: number
   private readonly config: VoiceGateConfig
 
@@ -60,12 +70,20 @@ export class VoiceGateState {
       if (rms < threshold) return null
       this.openedAt = now
       this.lastLoudAt = now
+      this.completionHint = false
+      this.openedDuringCharacterSpeech = characterSpeaking
       this.open = true
       return 'open'
     }
 
-    if (now - this.openedAt >= this.config.maxSpeechMs || now - this.lastLoudAt >= this.config.silenceToCloseMs) {
+    const fastClose = this.completionHint && !this.openedDuringCharacterSpeech && !characterSpeaking && this.lastSpeechWasLongEnough()
+    const silenceToCloseMs = Math.min(
+      this.config.silenceToCloseMs,
+      fastClose ? VOICE_GATE_COMPLETE_SENTENCE_CLOSE_MS : VOICE_GATE_SILENCE_TO_CLOSE_MS,
+    )
+    if (now - this.openedAt >= this.config.maxSpeechMs || now - this.lastLoudAt >= silenceToCloseMs) {
       this.open = false
+      this.completionHint = false
       return 'close'
     }
     return null
@@ -75,13 +93,19 @@ export class VoiceGateState {
     this.muted = value
     if (!value || !this.open) return null
     this.open = false
+    this.completionHint = false
     return 'close'
   }
 
   stop(): VoiceGateTransition {
     if (!this.open) return null
     this.open = false
+    this.completionHint = false
     return 'close'
+  }
+
+  setCompletionHint(text: string): void {
+    if (this.open) this.completionHint = hasCompleteSentenceHint(text)
   }
 
   lastSpeechWasLongEnough(): boolean {
@@ -138,6 +162,10 @@ export class VoiceGate {
 
   lastSpeechWasLongEnough(): boolean {
     return this.state.lastSpeechWasLongEnough()
+  }
+
+  setCompletionHint(text: string): void {
+    this.state.setCompletionHint(text)
   }
 
   private tick(): void {

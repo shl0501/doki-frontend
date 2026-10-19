@@ -10,7 +10,6 @@ const supported: AppLocale[] = ['ko-KR', 'en-US', 'ja-JP', 'hi-IN', 'es-ES']
 /** 새 UI는 문장 자체 대신 안정적인 의미 키를 쓴다. 기존 한국어 키는 순차 이전 중이다. */
 const korean: Record<string, string> = {
   "storyIntro.innerMonologue": "나의 독백",
-  "call.voiceReview": "인식한 말을 확인하고 보내 주세요.",
   "storyIntro.sceneContext": "상황 설명",
 
 "storyIntro.cover": "이야기 표지",
@@ -875,7 +874,6 @@ const english: Record<string, string> = {
   '호감도': 'Affinity',
   '대화 후 반영': 'Updated after the conversation',
   'Enter로 전송': 'Press Enter to send',
-  'call.voiceReview': 'Check the recognized words before sending.',
   'Shift + Enter로 줄바꿈': 'Shift + Enter for a new line',
   '소리 켜기': 'Turn sound on',
   '소리 끄기': 'Turn sound off',
