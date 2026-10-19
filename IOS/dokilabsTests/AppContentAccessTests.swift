@@ -36,14 +36,14 @@ final class AppContentAccessTests: XCTestCase {
         }
     }
 
-    func testRemoteCategoriesCannotRestoreWebOnlyTabs() {
+    func testRemoteCategoriesKeepFourTabsButDoNotExposePrivateActions() {
         let candidates = ["private", "allure", "new_category", "aegyo", "allure", "mature"].map {
             CallActionCategory(id: $0, titles: ["ko": $0], descriptions: [:])
         }
-        XCTAssertEqual(CallActionCategory.appCategories(from: candidates).map(\.id), ["allure", "aegyo"])
+        XCTAssertEqual(CallActionCategory.appCategories(from: candidates).map(\.id), ["aegyo", "touch", "allure", "private"])
         let onlyWeb = candidates.filter { ["private", "mature"].contains($0.id) }
-        XCTAssertEqual(CallActionCategory.appCategories(from: onlyWeb).map(\.id), ["aegyo", "touch", "allure"])
-        XCTAssertEqual(CallActionCategory.resolve(actionCategory: "private", legacyCategory: nil, clipKey: "", in: onlyWeb).id, "aegyo")
+        XCTAssertEqual(CallActionCategory.appCategories(from: onlyWeb).map(\.id), ["aegyo", "touch", "allure", "private"])
+        XCTAssertEqual(CallActionCategory.resolve(actionCategory: "private", legacyCategory: nil, clipKey: "", in: onlyWeb).id, "private")
     }
 
     func testRestrictedMessageIsTranslatedForAllAppLanguages() {

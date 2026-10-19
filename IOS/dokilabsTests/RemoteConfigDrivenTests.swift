@@ -65,7 +65,7 @@ final class RemoteConfigDrivenTests: XCTestCase {
         let unknown = CallActionCategory.resolve(
             actionCategory: "brand_new", legacyCategory: nil, clipKey: "", in: serverList
         )
-        XCTAssertEqual(unknown.id, "allure")
+        XCTAssertEqual(unknown.id, "aegyo")
     }
 
     func testClipKeyFallbackOnlyWhenServerSendsNothing() {
@@ -81,8 +81,8 @@ final class RemoteConfigDrivenTests: XCTestCase {
     }
 
     func testBuiltInCategoriesMatchTodaysTabs() {
-        XCTAssertEqual(CallActionCategory.builtIn.map(\.id), ["aegyo", "touch", "allure"])
-        XCTAssertEqual(CallActionCategory.builtIn.map { $0.titles["ko"] }, ["애교", "장난", "포즈"])
+        XCTAssertEqual(CallActionCategory.builtIn.map(\.id), ["aegyo", "touch", "allure", "private"])
+        XCTAssertEqual(CallActionCategory.builtIn.map { $0.titles["ko"] }, ["애교", "상호작용", "매력", "스페셜"])
     }
 
     // MARK: - 유료 콘텐츠

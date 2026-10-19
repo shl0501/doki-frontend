@@ -90,8 +90,7 @@ struct CallAction: Decodable, Identifiable, Equatable {
 
 /// 특별 행동 선택창의 탭 하나.
 ///
-/// 앱에서 제공하는 세 분류의 이름·설명·순서는 서버 설정을 따른다.
-/// 성인·웹 전용 분류는 원격 설정이나 캐시에도 불구하고 iOS에 표시하지 않는다.
+/// 네 분류의 이름·설명은 서버 설정을 따르고 순서는 고정한다. 콘텐츠 노출 제한은 CallAction에서 처리한다.
 struct CallActionCategory: Decodable, Identifiable, Hashable {
     let id: String
     /// 언어 코드(ko·en·ja·hi) -> 문구.
@@ -141,17 +140,15 @@ struct CallActionCategory: Decodable, Identifiable, Hashable {
         return nil
     }
 
-    /// 현재 앱에서 제공하는 분류만 원격 설정에 반영한다.
+    /// 서버 문구를 반영하고 빠진 탭은 기본값으로 채운다.
     static var all: [CallActionCategory] {
         guard let remote = RemoteConfig.json("action.categories", as: [Failable].self) else { return builtIn }
         return appCategories(from: remote.compactMap(\.value))
     }
 
     static func appCategories(from candidates: [CallActionCategory]) -> [CallActionCategory] {
-        let supported: Set<String> = ["aegyo", "touch", "allure"]
-        var seen = Set<String>()
-        let list = candidates.filter { supported.contains($0.id) && seen.insert($0.id).inserted }
-        return list.isEmpty ? builtIn : list
+        let byID = Dictionary(candidates.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return builtIn.map { byID[$0.id] ?? $0 }
     }
 
     /// 항목 하나가 깨져도 목록 전체를 버리지 않게 감싼다.
@@ -162,7 +159,7 @@ struct CallActionCategory: Decodable, Identifiable, Hashable {
         }
     }
 
-    /// 앱의 기본 세 탭. 유효한 원격 설정이 없을 때 사용한다.
+    /// 앱의 기본 네 탭. 원격 설정이 없거나 일부만 있을 때 사용한다.
     static let builtIn: [CallActionCategory] = [
         CallActionCategory(
             id: "aegyo",
@@ -174,7 +171,7 @@ struct CallActionCategory: Decodable, Identifiable, Hashable {
         ),
         CallActionCategory(
             id: "touch",
-            titles: ["ko": LocaleStore.text("장난"), "en": "Playful", "ja": "いたずら", "hi": "शरारत", "es": "Travesuras"],
+            titles: ["ko": "상호작용", "en": "Interaction", "ja": "インタラクション", "hi": "इंटरैक्शन", "es": "Interacción"],
             descriptions: [
                 "ko": LocaleStore.text("장난스럽게 다가오는 반응이에요."), "en": "Playful reactions coming your way.",
                 "ja": "いたずらっぽく近づく反応です。", "hi": "शरारती अंदाज़ में पास आने वाली प्रतिक्रियाएँ।", "es": "Reacciones traviesas que se acercan a ti.",
@@ -182,10 +179,18 @@ struct CallActionCategory: Decodable, Identifiable, Hashable {
         ),
         CallActionCategory(
             id: "allure",
-            titles: ["ko": LocaleStore.text("포즈"), "en": "Pose", "ja": "ポーズ", "hi": "पोज़", "es": "Pose"],
+            titles: ["ko": "매력", "en": "Charm", "ja": "魅力", "hi": "आकर्षण", "es": "Encanto"],
             descriptions: [
                 "ko": LocaleStore.text("카메라를 보며 짓는 포즈예요."), "en": "Poses for the camera.",
                 "ja": "カメラを見ながらのポーズです。", "hi": "कैमरे की ओर देखते हुए पोज़।", "es": "Poses mirando a la cámara.",
+            ]
+        ),
+        CallActionCategory(
+            id: "private",
+            titles: ["ko": "스페셜", "en": "Special", "ja": "スペシャル", "hi": "स्पेशल", "es": "Especial"],
+            descriptions: [
+                "ko": "더 많은 행동을 준비하고 있어요.", "en": "More actions are on the way.",
+                "ja": "もっと多くの動きを準備しています。", "hi": "और भी एक्शन जल्द आ रहे हैं।", "es": "Estamos preparando más acciones.",
             ]
         ),
     ]
@@ -202,7 +207,7 @@ struct CallActionCategory: Decodable, Identifiable, Hashable {
         in categories: [CallActionCategory] = all
     ) -> CallActionCategory {
         let list = appCategories(from: categories)
-        let first = list[0]
+        let first = list.first { $0.id != "private" } ?? list[0]
         func find(_ id: String) -> CallActionCategory? { list.first { $0.id == id } }
 
         if let raw = actionCategory?.trimmingCharacters(in: .whitespaces).lowercased(), !raw.isEmpty {

@@ -81,7 +81,7 @@ data class CallActionCategory(
             ),
             CallActionCategory(
                 "touch",
-                mapOf("ko" to "장난", "en" to "Playful", "ja" to "いたずら", "hi" to "शरारत", "es" to "Travesuras"),
+                mapOf("ko" to "상호작용", "en" to "Interaction", "ja" to "インタラクション", "hi" to "इंटरैक्शन", "es" to "Interacción"),
                 mapOf(
                     "ko" to "장난스럽게 다가오는 반응이에요.", "en" to "Playful reactions coming your way.",
                     "ja" to "いたずらっぽく近づく反応です。", "hi" to "शरारती अंदाज़ में पास आने वाली प्रतिक्रियाएँ।", "es" to "Reacciones traviesas que se acercan a ti.",
@@ -89,7 +89,7 @@ data class CallActionCategory(
             ),
             CallActionCategory(
                 "allure",
-                mapOf("ko" to "포즈", "en" to "Pose", "ja" to "ポーズ", "hi" to "पोज़", "es" to "Pose"),
+                mapOf("ko" to "매력", "en" to "Charm", "ja" to "魅力", "hi" to "आकर्षण", "es" to "Encanto"),
                 mapOf(
                     "ko" to "카메라를 보며 짓는 포즈예요.", "en" to "Poses for the camera.",
                     "ja" to "カメラを見ながらのポーズです。", "hi" to "कैमरे की ओर देखते हुए पोज़।", "es" to "Poses mirando a la cámara.",

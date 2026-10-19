@@ -113,7 +113,7 @@ class RemoteConfigTest {
         assertEquals(CallActionCategory.DEFAULTS, CallActionCategory.parseList("{oops"))
         assertEquals(CallActionCategory.DEFAULTS, CallActionCategory.parseList("[]"))
         assertEquals(CallActionCategory.DEFAULTS, CallActionCategory.parseList("""[{"title":"x"}]"""))
-        assertEquals(listOf("애교", "장난", "포즈", "스페셜"), CallActionCategory.DEFAULTS.map { it.title("ko") })
+        assertEquals(listOf("애교", "상호작용", "매력", "스페셜"), CallActionCategory.DEFAULTS.map { it.title("ko") })
     }
 
     @Test

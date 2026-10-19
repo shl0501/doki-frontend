@@ -9737,34 +9737,7 @@ private fun CallActionSheet(
                 Icon(Icons.Default.Close, LocaleStore.text("특별 행동 닫기", "Close special actions"), tint = Color.White.copy(alpha = 0.8f))
             }
         }
-        if (actions.isEmpty()) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 40.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(
-                    Icons.Default.AutoAwesome,
-                    null,
-                    tint = Color.White.copy(alpha = 0.35f),
-                    modifier = Modifier.size(34.dp),
-                )
-                // iOS actionEmptyState 와 같은 문구.
-                Text(
-                    LocaleStore.text("아직 준비된 행동이 없어요", "No actions available yet"),
-                    color = Color.White.copy(alpha = 0.75f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    LocaleStore.text("이 캐릭터의 고유 행동은 곧 추가될 예정이에요", "Actions unique to this character are coming soon"),
-                    color = Color.White.copy(alpha = 0.45f),
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        } else {
-            Row(
+        Row(
                 Modifier.fillMaxWidth().height(49.dp)
                     .border(
                         width = 1.dp,
@@ -9780,7 +9753,7 @@ private fun CallActionSheet(
                         verticalArrangement = Arrangement.Bottom,
                     ) {
                         Text(
-                            category.title(language) + if (actions.none { tabOf(it) == index }) " · " + LocaleStore.text("준비 중", "Coming soon") else "",
+                            category.title(language),
                             color = Color.White.copy(alpha = if (pagerState.currentPage == index) 1f else 0.4f),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
@@ -9858,7 +9831,6 @@ private fun CallActionSheet(
                     }
                 }
             }
-        }
     }
 }
 }

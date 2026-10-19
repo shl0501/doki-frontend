@@ -1776,19 +1776,15 @@ struct VideoCallView: View {
             .padding(.top, 10)
             .padding(.bottom, 5)
 
-            if actions.isEmpty {
-                actionEmptyState
-            } else {
-                actionCategoryTabs
+            actionCategoryTabs
 
-                TabView(selection: $selectedActionCategory) {
-                    ForEach(CallActionCategory.all) { category in
-                        actionCategoryPage(category)
-                            .tag(category.id)
-                    }
+            TabView(selection: $selectedActionCategory) {
+                ForEach(CallActionCategory.all) { category in
+                    actionCategoryPage(category)
+                        .tag(category.id)
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
             }
+            .tabViewStyle(.page(indexDisplayMode: .never))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.opacity(0.76))
@@ -1803,8 +1799,11 @@ struct VideoCallView: View {
                     }
                 } label: {
                     VStack(spacing: 0) {
-                        Text(category.title + (actions.contains { $0.actionCategory.id == category.id } ? "" : CallActionCategory.comingSoonSuffix))
+                        Text(category.title)
                             .font(.app(13, weight: .bold))
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                            .multilineTextAlignment(.center)
                             .foregroundStyle(
                                 selectedActionCategory == category.id
                                     ? .white
@@ -1877,7 +1876,7 @@ struct VideoCallView: View {
     private func actionCategoryEmptyState(_ category: CallActionCategory) -> some View {
         VStack(spacing: 8) {
             Spacer()
-            Image(systemName: category.id == "private" ? "heart.fill" : "hand.tap.fill")
+            Image(systemName: category.id == "private" ? "sparkles" : "hand.tap.fill")
                 .font(.system(size: 24, weight: .regular))
                 .foregroundStyle(Color(red: 0.71, green: 0.61, blue: 1))
                 .frame(width: 58, height: 58)
