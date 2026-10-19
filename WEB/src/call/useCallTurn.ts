@@ -341,6 +341,10 @@ export function useCallTurn({
     [appendMessage, removeMessages, revealSubtitle, setPresenting],
   )
 
+  // 통화 영상 배속(캐릭터·단계별 원격 설정). 타이머·콜백이 다시 만들어지지 않게 ref 로 지금 값을 읽는다.
+  const rateTarget = useRef({ characterId, stage })
+  useEffect(() => { rateTarget.current = { characterId, stage } }, [characterId, stage])
+
   /* ----------------------- speaking 클립 컷 틱 ----------------------- */
 
   /**
@@ -361,7 +365,7 @@ export function useCallTurn({
       // 틈 사이에 끊겼다가 다시 말하기 시작했다. 영상도 되살린다.
       if (now && current === null && armedSpeaking.current) {
         const armed = armedSpeaking.current
-        setOverlay({ url: armed.url, playing: true, rate: remoteConfig.callVideoRate(characterId, stage), kind: 'speaking', mood: armed.mood })
+        setOverlay({ url: armed.url, playing: true, rate: remoteConfig.callVideoRate(rateTarget.current.characterId, rateTarget.current.stage), kind: 'speaking', mood: armed.mood })
       }
 
       if (!now && settled && speechDispatchDone.current && current?.kind === 'speaking' && current.playing) {
@@ -414,7 +418,7 @@ export function useCallTurn({
    */
   const playActionClip = useCallback((remoteUrl: string) => {
     setActionLoading(false)
-    setOverlay({ url: prepareOverlayUrl(remoteUrl), playing: true, rate: remoteConfig.callVideoRate(characterId, stage), kind: 'action', mood: null })
+    setOverlay({ url: prepareOverlayUrl(remoteUrl), playing: true, rate: remoteConfig.callVideoRate(rateTarget.current.characterId, rateTarget.current.stage), kind: 'action', mood: null })
   }, [prepareOverlayUrl])
 
   /* ------------------------------ 음성 ------------------------------ */
@@ -502,7 +506,7 @@ export function useCallTurn({
         // 중복 요청하지 않고, 원격 스트리밍 중에는 배경 캐시만 잠시 멈춘다.
         const playable = prepareOverlayUrl(remote)
         armedSpeaking.current = null
-        setOverlay({ url: playable, playing: true, rate: remoteConfig.callVideoRate(characterId, stage), kind: 'emotion', mood: chosen.mood })
+        setOverlay({ url: playable, playing: true, rate: remoteConfig.callVideoRate(rateTarget.current.characterId, rateTarget.current.stage), kind: 'emotion', mood: chosen.mood })
       })()
     },
     [characterId, prepareOverlayUrl, stage],
