@@ -74,8 +74,13 @@ const INITIAL: View = { mode: 'prologue', proText: '', pop: 0, banner: null, ite
 export type PhotoChatPhase = 'prologue' | 'story' | 'arrival'
 
 /** 화면 누르기를 러너에 잇는 손잡이. 러너가 마운트 때 채우고 언마운트 때 비운다. */
+/** 넘긴 직후 무시하는 시간. 앞 자막이 흐려지는 400ms + 다음 자막 첫 글자 몇 개. */
+const TAP_GRACE_MS = 700
+
 interface TapHandlers {
   skip: boolean
+  /** 다 써진 글을 눌러 넘긴 직후 이때(ms)까지의 탭은 무시 — 연타가 다음 글을 한 번에 띄우지 않게. */
+  graceUntil: number
   wake: (() => void) | null
   banner: (() => void) | null
   choice: ((id: string) => void) | null
@@ -88,7 +93,7 @@ interface TapHandlers {
   /** 열린 프로필 사진의 아무 데나(✕ 포함) 눌렀다. */
   closeProfile: (() => void) | null
 }
-const NO_TAP: TapHandlers = { skip: false, wake: null, banner: null, choice: null, back: null, forward: null, peek: null, closeProfile: null }
+const NO_TAP: TapHandlers = { skip: false, graceUntil: 0, wake: null, banner: null, choice: null, back: null, forward: null, peek: null, closeProfile: null }
 interface PhotoChatStoryProps {
   prologue: StageIntroPanel[]
   feed: StageIntroPanel[]
@@ -196,7 +201,7 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
     const tapWait = async (ms: number) => {
       let woke = false
       tap.current.skip = false
-      tap.current.wake = () => { woke = true }
+      tap.current.wake = () => { woke = true; tap.current.graceUntil = Date.now() + TAP_GRACE_MS }
       await sleep(ms, () => woke)
       tap.current.wake = null
       return woke
@@ -496,6 +501,7 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
     const left = event.clientX - frame.left < frame.width / 2
     if (left && view.mode !== 'chat') { tap.current.back?.(); return }
     if (tap.current.forward?.()) return
+    if (Date.now() < tap.current.graceUntil) return
     if (tap.current.wake) tap.current.wake()
     else tap.current.skip = true
   }

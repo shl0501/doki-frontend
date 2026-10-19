@@ -258,7 +258,14 @@ private class TapGate {
     var wake: (() -> Unit)? = null
     /** 프로필 훔쳐보기 중: 원형을 눌러야 진행한다. 평소 넘기기는 아무 일도 하지 않는다. */
     var blocked = false
-    fun tap() { if (blocked) return; wake?.invoke() ?: run { skip = true } }
+    /** 다 써진 글을 눌러 넘긴 직후 이때까지의 탭(연타)은 무시 — 다음 글이 한 번에 뜨지 않고 써지게(웹 TAP_GRACE_MS). */
+    var graceUntil = 0L
+    fun tap() {
+        if (blocked) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now < graceUntil) return
+        wake?.let { graceUntil = now + 700; it() } ?: run { skip = true }
+    }
 }
 
 @Composable

@@ -195,6 +195,7 @@ final class PhotoChatRunner {
     @ObservationIgnored private var failed: Set<URL> = []
     @ObservationIgnored private var skip = false
     @ObservationIgnored private var tapWaiting = false
+    @ObservationIgnored private var graceUntil = Date.distantPast
     @ObservationIgnored private var tapped = false
     @ObservationIgnored private var bannerTapped = false
     @ObservationIgnored private var avatarTapped = false
@@ -228,7 +229,9 @@ final class PhotoChatRunner {
     /// 프로필 원형을 기다리는 동안·펼친 동안에는 아무 일도 하지 않는다(원형·덮개를 눌러야 진행).
     func tap() {
         guard !peeking else { return }
-        if tapWaiting { tapped = true } else { skip = true }
+        // 다 써진 글을 눌러 넘긴 직후의 탭(연타)은 무시한다 — 다음 글이 한 번에 뜨지 않고 써지게(웹 TAP_GRACE_MS).
+        if Date() < graceUntil { return }
+        if tapWaiting { tapped = true; graceUntil = Date().addingTimeInterval(0.7) } else { skip = true }
     }
     func tapAvatar(_ id: Int) { if id == peekID { avatarTapped = true } }
     /// 다 펼친 뒤(560ms 이후)의 탭만 닫는다. 펼쳐지는 중의 탭은 무시.
