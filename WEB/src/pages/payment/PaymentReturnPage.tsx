@@ -77,6 +77,8 @@ export default function PaymentReturnPage() {
 
   const paid = state.kind === 'done' && state.payment.status === 'paid'
   const pending = state.kind === 'done' && state.payment.status === 'pending'
+  const testCardPayment = window.location.hostname === 'dev.dokilabs.com'
+    && state.kind === 'done' && state.payment.currency === 'KRW'
 
   return (
     <div className="payment-page">
@@ -108,6 +110,11 @@ export default function PaymentReturnPage() {
             </span>
             <h1>{t(paid ? '결제가 완료됐어요' : pending ? '결제를 확인 중이에요' : '결제가 완료되지 않았어요')}</h1>
             <p>{state.payment.message ?? t(paid ? '구매한 크레딧을 바로 사용할 수 있어요.' : '잠시 후 다시 확인해 주세요.')}</p>
+            {testCardPayment && paid && (
+              <p className="payment-result__test-notice" role="status">
+                {t('개발 사이트의 테스트 결제입니다. KG이니시스에서 카드 결제를 자동 취소하므로 취소 안내가 올 수 있습니다. 실결제는 dokilabs.com에서 진행해 주세요.')}
+              </p>
+            )}
             <dl className="payment-summary">
               <div><dt>{t('상품')}</dt><dd>{t(state.payment.order_name)}</dd></div>
               <div><dt>{t('결제 금액')}</dt><dd>{formatCurrency(state.payment.amount, state.payment.currency, locale)}</dd></div>

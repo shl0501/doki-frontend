@@ -2,6 +2,17 @@
   padding: 0 20px 20px;
 }
 
+.recharge__test-notice {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--muted-fill);
+  color: var(--primary-text);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
 .recharge__balance {
   font-size: 13px;
   color: var(--secondary-text);

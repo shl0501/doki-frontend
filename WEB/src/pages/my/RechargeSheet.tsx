@@ -97,6 +97,9 @@ export function RechargeSheet({
   const paypalLoadedFor = useRef<string | null>(null)
   const paymentMethod = resolveOrderPaymentMethod(order, catalogMethod)
   const isPayPal = paymentMethod === 'paypal'
+  // dev.dokilabs.com 은 KG이니시스 테스트 채널을 사용한다. 테스트 승인도 카드에서
+  // 실제 출금된 뒤 PG 정책에 따라 자동 취소될 수 있으므로 결제 전부터 알린다.
+  const isTestCardCheckout = !isPayPal && window.location.hostname === 'dev.dokilabs.com'
 
   useEffect(() => {
     if (!open) return
@@ -313,6 +316,11 @@ export function RechargeSheet({
       detent={checkoutState === 'selecting' ? 'medium' : 'large'}
     >
       <div className="recharge">
+        {isTestCardCheckout && (
+          <p className="recharge__test-notice" role="status">
+            {t('테스트 결제 환경입니다. 카드에서 실제 결제됐다가 KG이니시스 정책에 따라 자동 취소됩니다. 실결제는 dokilabs.com에서 진행해 주세요.')}
+          </p>
+        )}
         {checkoutState === 'selecting' ? (
           <>
             <p className="recharge__balance">{t('보유')} {formatNumber(balance)} {t('크레딧')}</p>
@@ -489,7 +497,7 @@ export function RechargeSheet({
               >
                 {checkoutState === 'paying'
                   ? t('결제 확인 중…')
-                  : `${formatCurrency(order?.total_amount ?? selected.priceWon, order?.currency ?? selected.currency, locale)} ${t(isPayPal ? 'PayPal로 결제하기' : '결제하기')}`}
+                  : `${formatCurrency(order?.total_amount ?? selected.priceWon, order?.currency ?? selected.currency, locale)} ${t(isPayPal ? 'PayPal로 결제하기' : isTestCardCheckout ? '테스트 결제하기' : '결제하기')}`}
               </button>
             )}
             <p className="recharge__secure">

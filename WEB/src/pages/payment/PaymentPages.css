@@ -43,6 +43,16 @@
   line-height: 1.6;
 }
 
+.payment-result > .payment-result__test-notice {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--muted-fill);
+  color: var(--primary-text);
+  font-size: 12px;
+}
+
 .payment-summary {
   width: 100%;
   margin: 30px 0 8px;
