@@ -119,7 +119,8 @@ export function RechargeSheet({
       }))
     const applyCatalogPolicy = (catalog: { paymentMethod: PaymentMethod; paymentAvailable: boolean; country: string | null }) => {
       setCatalogMethod(catalog.paymentMethod)
-      setPaymentAvailable(catalog.paymentAvailable)
+      // 서버가 아직 시험 모드를 지원하지 않으면 카드 주문으로 잘못 진행하지 않는다.
+      setPaymentAvailable(catalog.paymentAvailable && (!devPayPalKr || catalog.paymentMethod === 'paypal'))
       setCatalogCountry(catalog.country)
     }
     const loadRegular = () =>
