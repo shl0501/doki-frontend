@@ -284,3 +284,18 @@
 .videocall__mic-toast-action { flex: none; min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--romance-rose); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
 .videocall__mic-toast-close { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: rgba(255,255,255,.7); cursor: pointer; }
 .videocall__mic-toast-close:hover { background: rgba(255,255,255,.12); }
+
+/* 여자친구 통화 — 분 단위 가격 안내(작게)와 크레딧 소진 막 (2026-10-21) */
+.videocall__rate-hint { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; color: var(--secondary-text); font-size: 11px; font-weight: 600; opacity: .8; }
+.videocall__credit-out { position: absolute; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 40px 24px; background: rgba(0,0,0,.9); color: #fff; text-align: center; backdrop-filter: blur(6px); }
+.videocall__credit-out-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: rgba(168,140,255,.18); color: rgb(196,178,255); }
+.videocall__credit-out h2 { font-size: 24px; font-weight: 600; }
+.videocall__credit-out p { max-width: 420px; font-size: 14px; line-height: 1.7; color: rgba(255,255,255,.65); }
+.videocall__credit-out .videocall__credit-out-rate { color: rgb(196,178,255); font-size: 13px; font-weight: 650; }
+.videocall__credit-out .videocall__credit-out-error { color: #ff8a8a; font-size: 13px; }
+.videocall__credit-out-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
+.videocall__credit-out-actions button { min-width: 132px; min-height: 46px; padding: 0 20px; border-radius: 999px; font-size: 15px; font-weight: 650; }
+.videocall__credit-out-primary { background: rgb(168,140,255); color: #fff; }
+.videocall__credit-out-end { border: 1px solid rgba(255,255,255,.28); color: #fff; }
+.videocall__credit-out-retry { min-height: 40px; color: rgba(255,255,255,.6); font-size: 13px; text-decoration: underline; }
+.videocall__credit-out-retry:disabled { opacity: .5; }

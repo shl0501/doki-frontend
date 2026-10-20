@@ -48,6 +48,8 @@ test('다른 실패는 한도로 읽지 않는다', () => {
 test('한도·막힘만 재시도와 폴백을 건너뛴다', () => {
   assert.equal(isFinalTurnRefusal('DAILY_REPLY_LIMIT_REACHED'), true)
   assert.equal(isFinalTurnRefusal('TEXT_CHAT_DISABLED'), true)
+  // 크레딧 소진은 충전 전까지 같은 402 다 — 재시도·폴백하지 않는다.
+  assert.equal(isFinalTurnRefusal('INSUFFICIENT_CREDIT'), true)
   assert.equal(isFinalTurnRefusal('GENERATION_CAPACITY_EXCEEDED'), false)
   assert.equal(isFinalTurnRefusal('CHAT_STREAM_NOT_AVAILABLE'), false)
   assert.equal(isFinalTurnRefusal(null), false)

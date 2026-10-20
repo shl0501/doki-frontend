@@ -5,12 +5,14 @@ import { getLocale } from '../i18n/locale'
 import { CALL_END_TIMEOUT_MS, FOLLOWUP_CLIP_TIMEOUT_MS } from '../config/constants'
 import type {
   CallAction,
+  CallActionList,
   CallActionPurchase,
   CallActionsResponse,
   CallClips,
   CallDetailResponse,
   CallEndResponse,
   CallStartResponse,
+  CallTickResponse,
   FollowupPick,
 } from './types'
 
@@ -48,12 +50,26 @@ export const callApi = {
     characterId: number,
     stage?: number | null,
     signal?: AbortSignal,
-  ): Promise<CallAction[]> => {
+  ): Promise<CallAction[]> => (await callApi.actionList(characterId, stage, signal)).actions,
+
+  /**
+   * 행동 목록과 시트 전체 잠금(`locked_reason`, 2026-10-21). 여자친구 전이면 "girlfriend_required" —
+   * 시트가 통째로 잠긴다. 옛 서버는 두 필드를 보내지 않아 null 로 온다.
+   */
+  actionList: async (
+    characterId: number,
+    stage?: number | null,
+    signal?: AbortSignal,
+  ): Promise<CallActionList> => {
     const response = await apiFetch<CallActionsResponse>(
       `/api/v1/characters/${characterId}/special-clips`,
       { query: { stage: stage ?? undefined }, auth: 'optional', signal },
     )
-    return response.actions ?? []
+    return {
+      actions: response.actions ?? [],
+      girlfriend: typeof response.girlfriend === 'boolean' ? response.girlfriend : null,
+      lockedReason: typeof response.locked_reason === 'string' ? response.locked_reason : null,
+    }
   },
 
   /** 유료 특별행동 한 편을 크레딧으로 영구 해금한다. */
@@ -83,6 +99,19 @@ export const callApi = {
       auth: 'required',
     })
   },
+
+  /**
+   * POST /api/v1/calls/{id}/tick — 여자친구 통화의 다음 1분을 산다(2026-10-21 계약).
+   * 이용권이 남아 있으면 그대로 200, 끝났으면 1분치를 내고 200, 모자라면 402 INSUFFICIENT_CREDIT.
+   * 여자친구 통화가 아니거나 가격 0 이면 `per_minute: 0, billed_until: null`.
+   */
+  tick: (callId: number, signal?: AbortSignal) =>
+    apiFetch<CallTickResponse>(`/api/v1/calls/${callId}/tick`, {
+      method: 'POST',
+      body: {},
+      auth: 'required',
+      signal,
+    }),
 
   /**
    * POST /api/v1/calls/{id}/end — 성패를 알린다. 성공이면 서버가 단계를 올리고 새 값을 준다.

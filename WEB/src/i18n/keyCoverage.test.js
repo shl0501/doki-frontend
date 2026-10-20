@@ -13,6 +13,7 @@ import * as webDailyLimit from '../domain/webDailyLimit.ts'
 import { APP_ONLY_NOTICE } from '../domain/appOnlyFeature.ts'
 import { BUILTIN_REPORT_REASONS } from '../domain/reportReasons.ts'
 import { CALL_ACTION_CATEGORIES } from '../domain/callActionCategory.ts'
+import { GIRLFRIEND_LOCK_MESSAGE, GIRLFRIEND_LOCK_TITLE } from '../domain/callActionAccess.ts'
 import { missionObjective } from '../domain/callMission.ts'
 import { stageShortLabel } from '../domain/callStage.ts'
 
@@ -90,6 +91,8 @@ function variableKeys() {
     webDailyLimit.DAILY_REPLY_LIMIT_MESSAGE,
     webDailyLimit.TEXT_CHAT_DISABLED_MESSAGE,
     APP_ONLY_NOTICE,
+    GIRLFRIEND_LOCK_TITLE,
+    GIRLFRIEND_LOCK_MESSAGE,
     ...BUILTIN_REPORT_REASONS.map((reason) => reason.title),
     ...CALL_ACTION_CATEGORIES.flatMap((category) => [category.title, category.description]),
     ...[1, 2, 3].map(missionObjective),

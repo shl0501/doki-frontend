@@ -3,6 +3,7 @@ import { callApi } from '../api/callApi'
 import { conversationApi } from '../api/conversationApi'
 import { StreamError } from '../api/conversationStreamApi'
 import { TEXT_CHAT_DISABLED_MESSAGE, webLimitOf } from '../domain/webDailyLimit'
+import { creditShortageOf } from '../domain/callCredit'
 import { runConversationTurn } from '../api/conversationTurnStream'
 import {
   GATEWAY_BUSY_POLL_MS,
@@ -112,6 +113,12 @@ interface Options {
    */
   onDailyReplyLimit?: () => void
   /**
+   * 크레딧이 모자라 턴·첫 마디를 받지 않았다(402 INSUFFICIENT_CREDIT, 여자친구 통화의 분 단위 과금).
+   * 오류 줄을 띄우지 않고 부른 쪽이 "크레딧 소진" 막을 띄운다. 접수되지 않은 내 말은 화면에서 걷고
+   * 그 글을 넘긴다(첫 마디면 null) — 충전 뒤 다시 보낼 수 있게.
+   */
+  onInsufficientCredit?: (rejectedText: string | null) => void
+  /**
    * 서버가 감정 클립을 못 골랐을 때(none·실패·타임아웃) 대신 틀 한 편. 한 턴에 최소 한 편은 움직이게
    * 한다 — `domain/fallbackClip`. 직전에 대신 튼 키를 넘기면 그것은 피한다.
    */
@@ -133,6 +140,7 @@ export function useCallTurn({
   loadAffinity,
   onOpeningAlreadyPlayed,
   onDailyReplyLimit,
+  onInsufficientCredit,
   pickFallbackClip: pickFallback,
 }: Options) {
   const [messages, setMessages] = useState<CallMessage[]>([])
@@ -221,6 +229,10 @@ export function useCallTurn({
   useEffect(() => {
     onDailyReplyLimitRef.current = onDailyReplyLimit
   }, [onDailyReplyLimit])
+  const onInsufficientCreditRef = useRef(onInsufficientCredit)
+  useEffect(() => {
+    onInsufficientCreditRef.current = onInsufficientCredit
+  }, [onInsufficientCredit])
   const pickFallbackRef = useRef(pickFallback)
   useEffect(() => {
     pickFallbackRef.current = pickFallback
@@ -798,7 +810,7 @@ export function useCallTurn({
       // 보내는 순간 추천은 무효다 — 답변이 오기를 기다렸다 감추지 않는다.
       hideReplySuggestions()
       beginSubtitleTurn()
-      appendMessage(true, trimmed)
+      const mineId = appendMessage(true, trimmed)
       lastUserMessage.current = trimmed
       setIsSending(true)
 
@@ -826,6 +838,13 @@ export function useCallTurn({
         return true
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') return false
+        // 크레딧 소진 — 서버가 스트림 전에 거절했다. 접수되지 않은 말은 걷고 화면이 막을 띄운다.
+        if (creditShortageOf(error)) {
+          resetTurnSubtitle()
+          removeMessages([mineId])
+          onInsufficientCreditRef.current?.(trimmed)
+          return false
+        }
         // 오늘 대화를 다 썼다 — 오류가 아니라 하루의 끝이다. 통화를 접는 일은 화면이 맡는다.
         const limit = webLimitOf(error)
         if (limit?.kind === 'reply') {
@@ -854,6 +873,8 @@ export function useCallTurn({
       invalidateOpening,
       isSending,
       legacyTurn,
+      removeMessages,
+      resetTurnSubtitle,
       stopSpeech,
       streamTurn,
     ],
@@ -922,6 +943,10 @@ export function useCallTurn({
         if (error instanceof StreamError && error.code === 'OPENING_ALREADY_PLAYED' && openingGeneration.current.accepts(generation)) {
           resetTurnSubtitle()
           onOpeningAlreadyPlayedRef.current?.()
+        } else if (creditShortageOf(error) && openingGeneration.current.accepts(generation)) {
+          // 첫 마디부터 크레딧이 모자라다 — 충전 뒤 화면이 다시 청한다.
+          resetTurnSubtitle()
+          onInsufficientCreditRef.current?.(null)
         } else if (webLimitOf(error)?.kind === 'reply' && openingGeneration.current.accepts(generation)) {
           // 첫 마디부터 하루 한도에 걸렸다 — 이 통화에서는 더 나눌 대화가 없다.
           resetTurnSubtitle()
@@ -985,6 +1010,20 @@ export function useCallTurn({
     },
     [commitMessages, invalidateOpening],
   )
+
+  /**
+   * 크레딧 소진 — 하던 말과 진행 중인 응답을 모두 멈춘다. 대화 기록은 그대로 둔다(충전 뒤 이어간다).
+   * 흐르던 꼬리 자막·초안은 걷고, 추천도 걷는다.
+   */
+  const halt = useCallback(() => {
+    invalidateOpening()
+    abort.current?.abort()
+    stopSpeech()
+    hideReplySuggestions()
+    resetTurnSubtitle()
+    releaseOverlayBandwidth()
+    setOverlay(null)
+  }, [hideReplySuggestions, invalidateOpening, releaseOverlayBandwidth, resetTurnSubtitle, stopSpeech])
 
   /** 재도전 — 턴과 자막·오프닝 상태를 비운다(iOS restartConversation 의 이 훅 몫). */
   const reset = useCallback(() => {
@@ -1056,6 +1095,7 @@ export function useCallTurn({
     hideSuggestions: hideReplySuggestions,
     presentFinalDialogue,
     stopSpeech,
+    halt,
     restore,
     reset,
   }

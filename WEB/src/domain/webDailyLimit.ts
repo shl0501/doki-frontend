@@ -62,7 +62,8 @@ export function webLimitOf(error: unknown): WebLimit | null {
  * 화면은 예전(비스트리밍) 경로로 내려가지 않는다 — 내려가면 같은 한도에 한 번 더 부딪힌다.
  */
 export function isFinalTurnRefusal(code: string | null | undefined): boolean {
-  return code === DAILY_REPLY_LIMIT_REACHED || code === TEXT_CHAT_DISABLED
+  // 크레딧 소진(402 INSUFFICIENT_CREDIT, 여자친구 통화의 분 단위 과금)도 충전 전에는 같은 답이다.
+  return code === DAILY_REPLY_LIMIT_REACHED || code === TEXT_CHAT_DISABLED || code === 'INSUFFICIENT_CREDIT'
 }
 
 /** 무료(가격 0)로 열 수 있는가. 가격을 모르면(null) 무료로 치지 않는다. */

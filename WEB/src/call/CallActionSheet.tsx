@@ -9,6 +9,13 @@ import {
 } from '../domain/callActionCategory'
 import { useLocale } from '../i18n/LocaleProvider'
 import { useActionCategories } from '../stores/remoteConfigStore'
+import {
+  GIRLFRIEND_LOCK_MESSAGE,
+  GIRLFRIEND_LOCK_TITLE,
+  actionBadge,
+  isGirlfriendLockedSheet,
+  showsActionLock,
+} from '../domain/callActionAccess'
 import './CallActionSheet.css'
 
 /**
@@ -23,11 +30,13 @@ import './CallActionSheet.css'
 interface CallActionSheetProps {
   open: boolean
   actions: CallAction[]
+  /** 응답 최상위 `locked_reason`. "girlfriend_required" 면 시트 전체를 잠근다. */
+  lockedReason?: string | null
   onClose: () => void
   onPick: (action: CallAction) => void
 }
 
-export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSheetProps) {
+export function CallActionSheet({ open, actions, lockedReason = null, onClose, onPick }: CallActionSheetProps) {
   const { locale, t } = useLocale()
   // 탭 이름·설명·순서는 원격 설정 `action.categories`(현재 언어, 없으면 ko). 없으면 내장 네 구역.
   const remoteCategories = useActionCategories(locale)
@@ -47,7 +56,11 @@ export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSh
     onClose()
   }
 
+  // 여자친구 전에는 시트 전체가 잠긴다(2026-10-21) — 항목을 눌러도 아무것도 하지 않는다.
+  const girlfriendLocked = isGirlfriendLockedSheet(lockedReason, actions)
+
   const pick = (action: CallAction) => {
+    if (girlfriendLocked) return
     onPick(action)
   }
 
@@ -60,7 +73,13 @@ export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSh
         </div>
         <button type="button" aria-label={t('행동 닫기')} onClick={close}><Icon name="close" size={22} /></button>
       </div>
-      {actions.length === 0 ? (
+      {girlfriendLocked ? (
+        <div className="action-sheet__girlfriend-lock" role="status">
+          <span className="action-sheet__girlfriend-lock-icon"><Icon name="lock" size={34} filled /></span>
+          <p className="action-sheet__girlfriend-lock-title">{t(GIRLFRIEND_LOCK_TITLE)}</p>
+          <p className="action-sheet__girlfriend-lock-sub">{t(GIRLFRIEND_LOCK_MESSAGE)}</p>
+        </div>
+      ) : actions.length === 0 ? (
         <div className="action-sheet__empty">
           <Icon name="auto_fix_high" size={34} />
           <p className="action-sheet__empty-title">{t('아직 준비된 행동이 없어요')}</p>
@@ -96,10 +115,11 @@ export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSh
                 <p className="action-sheet__description">{selectedOption.description}</p>
                 <div className="action-sheet__grid">
                   {visibleActions.map((action) => {
-                    // 웹은 비공개 구역 밖의 특별행동을 가격 0 으로 준다(해외 무료 접속자도) — 무료로 표시한다.
-                    const paid = action.access_tier === 'paid' && action.credit_price !== 0
-                    // 무료로 바로 열리는 칸에는 자물쇠를 달지 않는다 — 인증·연령 잠금만 자물쇠다.
-                    const lockedForReal = action.locked && !(action.lock_reason === 'purchase_required' && !paid)
+                    // 사야 열리는 칸(프라이빗)만 가격을 단다. 가격 0(웹·해외 무료)과 여자친구에게 열린 칸은 무료.
+                    const badge = actionBadge(action, selectedCategory === 'private')
+                    const paid = badge.kind === 'price'
+                    // 무료로 바로 열리는 칸에는 자물쇠를 달지 않는다 — 인증·연령 잠금과 유료 칸만 자물쇠다.
+                    const lockedForReal = showsActionLock(action)
                     return (
                       <button key={action.id} type="button" className="action-card" onClick={() => pick(action)}>
                         <span className="action-card__preview">
@@ -109,7 +129,9 @@ export function CallActionSheet({ open, actions, onClose, onPick }: CallActionSh
                           <span className="action-card__badges">
                             <span className={`action-card__price${paid ? ' is-paid' : ''}`}>
                               {paid && <Icon name="diamond" size={9} filled bold />}
-                              {paid ? (action.credit_price ?? '—') : t('무료')}
+                              {badge.kind === 'price'
+                                ? t('action.price').replace('{n}', String(badge.price))
+                                : t(badge.kind === 'owned' ? 'action.owned' : '무료')}
                             </span>
                           </span>
                         </span>
