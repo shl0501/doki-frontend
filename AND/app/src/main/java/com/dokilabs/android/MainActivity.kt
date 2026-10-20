@@ -333,6 +333,8 @@ import com.dokilabs.android.network.DokiRepository
 import com.dokilabs.android.network.RoomPreferences
 import com.dokilabs.android.network.DokiSession
 import com.dokilabs.android.network.CallStartResult
+import com.dokilabs.android.network.CreditShortfall
+import com.dokilabs.android.network.insufficientCreditFrom
 import com.dokilabs.android.network.ResumableCall
 import com.dokilabs.android.network.CallClipSet
 import com.dokilabs.android.network.ReplySuggestionItem
@@ -3386,6 +3388,9 @@ private fun ChatRoomScreen(
     var reportDone by remember { mutableStateOf(false) }
     var replySuggestions by remember(character.id) { mutableStateOf(emptyList<ReplySuggestionItem>()) }
     var replySuggestionGeneration by remember(character.id) { mutableIntStateOf(0) }
+    // 메시지 값이 모자라 서버가 받지 않았다(402). 보내려던 글은 입력창에 그대로 두고 충전을 권한다.
+    var creditShort by remember(character.id) { mutableStateOf<CreditShortfall?>(null) }
+    var showChatTopUp by remember { mutableStateOf(false) }
 
     fun hideReplySuggestions() {
         replySuggestionGeneration += 1
@@ -3411,8 +3416,16 @@ private fun ChatRoomScreen(
         draft = ""
         isSending = true
         sendError = null
+        creditShort = null
         val pendingMessage = ChatMessage(System.nanoTime().toInt(), true, text)
         messages = messages + pendingMessage
+
+        // 크레딧 부족(402)은 서버가 메시지를 받지 않은 것이다 — 말풍선을 거두고 글을 입력창에 되돌린다.
+        fun rejectForCredit(shortfall: CreditShortfall) {
+            messages = messages.filterNot { it.id == pendingMessage.id }
+            if (draft.isBlank()) draft = text
+            creditShort = shortfall
+        }
         scope.launch {
             try {
                 val replyMessageIds = mutableSetOf<Int>()
@@ -3426,16 +3439,23 @@ private fun ChatRoomScreen(
                 }
                 if (streamed.committed) {
                     beginReplySuggestions(streamed.turnId)
+                } else if (streamed.creditShort) {
+                    rejectForCredit(
+                        streamed.creditShortfall ?: CreditShortfall(required = null, available = null),
+                    )
                 } else if (streamed.fallbackAllowed) {
                     try {
                         val replies = repository.sendMessage(character.id, text)
                         messages = messages + replies.filter { !it.fromMe }
                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                    catch (_: Exception) {
-                        messages = messages.filterNot { it.id == pendingMessage.id }
-                        if (draft.isBlank()) draft = text
-                        sendError = LocaleStore.text("응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
-                            "Couldn't get a response. Check your connection and try again.")
+                    catch (error: Exception) {
+                        val shortfall = insufficientCreditFrom(error.message)
+                        if (shortfall != null) rejectForCredit(shortfall) else {
+                            messages = messages.filterNot { it.id == pendingMessage.id }
+                            if (draft.isBlank()) draft = text
+                            sendError = LocaleStore.text("응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+                                "Couldn't get a response. Check your connection and try again.")
+                        }
                     }
                 } else {
                     if (!streamed.opened || streamed.terminalFailure) {
@@ -3616,11 +3636,34 @@ private fun ChatRoomScreen(
         }
         // 이미지/영상 요청 버튼은 두지 않는다 — iOS 채팅방에 없다.
         ReplySuggestionBar(replySuggestions, onSelect = { draft = it })
+        // 메시지 한 개 가격(원격 설정 price.chat_message_cost). 가격을 보이는 빌드에서만 — 다른 가격 표시와 같은 규칙.
+        val messagePrice = RemoteConfig.current.chatMessageCost
+        creditShort?.let { shortfall ->
+            ChatCreditShortBanner(
+                price = chatMessagePrice(shortfall, messagePrice).takeIf { StorePolicy.sellsDigitalGoods },
+                onTopUp = if (StorePolicy.canTopUp) ({ showChatTopUp = true }) else null,
+            )
+        }
+        if (messagePrice > 0 && StorePolicy.sellsDigitalGoods) ChatMessagePriceHint(messagePrice)
         ChatInput(
             value = draft,
             onValueChange = { draft = it },
             enabled = !isSending && !historyLoading && !historyFailed && failedTurnId == null,
             onSend = { submitMessage(draft) },
+        )
+    }
+    if (showChatTopUp && StorePolicy.canTopUp) {
+        var topUpMemberId by remember { mutableStateOf<Int?>(null) }
+        LaunchedEffect(Unit) { topUpMemberId = repository.loadMemberProfile()?.id }
+        com.dokilabs.android.billing.CreditTopUpSheet(
+            repository = repository,
+            memberId = topUpMemberId,
+            onGranted = {
+                showChatTopUp = false
+                // 충전됐다. 글은 입력창에 남아 있으니 사용자가 다시 보내면 된다.
+                creditShort = null
+            },
+            onDismiss = { showChatTopUp = false },
         )
     }
 }

@@ -767,3 +767,7 @@
 "출석하지 못했어요. 잠시 후 다시 시도해 주세요." = "No se pudo registrar la asistencia. Inténtalo de nuevo en un momento.";
 "+{n} 크레딧" = "+{n} créditos";
 "{n}일" = "Día {n}";
+
+/* 채팅 메시지 과금 */
+"메시지 1개 {n}크레딧" = "{n} créditos por mensaje";
+"메시지 1개에 {n}크레딧" = "Cada mensaje cuesta {n} créditos";

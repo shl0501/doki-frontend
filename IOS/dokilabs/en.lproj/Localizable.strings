@@ -782,3 +782,7 @@
 "결제는 완료됐고 크레딧 지급을 기다리고 있어요. 추가 구매 없이 지급을 다시 시도해 주세요." = "Your purchase is complete; credit delivery is pending. Retry delivery without purchasing again.";
 "크레딧 지급 다시 시도" = "Retry credit delivery";
 "로컬 상품 미리보기예요. 실제 구매와 크레딧 지급은 Sandbox에서 검증해 주세요." = "Local product preview. Verify purchase and credit delivery in Sandbox.";
+
+/* 채팅 메시지 과금 */
+"메시지 1개 {n}크레딧" = "{n} credits per message";
+"메시지 1개에 {n}크레딧" = "Each message costs {n} credits";
