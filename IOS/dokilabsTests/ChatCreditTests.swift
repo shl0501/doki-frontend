@@ -1,7 +1,7 @@
 import XCTest
 @testable import dokilabs
 
-/// 채팅 메시지 과금(api-svc #185): 402 → 크레딧 부족 상태, 입력창 위 안내 노출 기준.
+/// 채팅 메시지 과금(api-svc #185): 402 → 크레딧 부족 상태.
 final class ChatCreditTests: XCTestCase {
     func testCreditShortageIsRecognizedFromEverySendPath() {
         // 예전 전송(ConversationAPI.send)은 금액을 싣는다.
@@ -28,26 +28,9 @@ final class ChatCreditTests: XCTestCase {
         XCTAssertNil(ChatMessageCredit.shortage(from: URLError(.timedOut)))
     }
 
-    func testShortageDetailPrefersServerAmountThenRemoteConfig() {
-        let en = "en-US"
-        let original = LocaleStore.preferred
-        LocaleStore.preferred = en
-        defer { LocaleStore.preferred = original }
-        XCTAssertEqual(ChatMessageCredit.shortageDetail(.init(required: 10, available: 2), fallbackCost: 7), "Each message costs 10 credits")
-        XCTAssertEqual(ChatMessageCredit.shortageDetail(.init(required: nil, available: nil), fallbackCost: 7), "Each message costs 7 credits")
-        XCTAssertNil(ChatMessageCredit.shortageDetail(.init(required: nil, available: nil), fallbackCost: 0))
-    }
-
-    func testHintShowsOnlyWhenMessagesCostCredits() {
-        XCTAssertNil(ChatMessageCredit.hint(cost: 0))
-        XCTAssertNil(ChatMessageCredit.hint(cost: -1))
-        XCTAssertNotNil(ChatMessageCredit.hint(cost: 10))
-        XCTAssertTrue(ChatMessageCredit.hint(cost: 10)?.contains("10") == true)
-    }
-
     func testChatCreditStringsAreTranslated() {
         for locale in LocaleStore.supported where locale != "ko-KR" {
-            for key in ["메시지 1개 {n}크레딧", "메시지 1개에 {n}크레딧", "크레딧이 부족해요", "충전하기"] {
+            for key in ["크레딧이 부족해요", "충전하기"] {
                 XCTAssertNotEqual(LocaleStore.text(key, locale: locale), key, "\(locale): \(key)")
             }
         }

@@ -127,13 +127,3 @@ enum CallBillingSchedule {
         return max(until.timeIntervalSince(now) - leadSeconds, minimumSeconds)
     }
 }
-
-enum CallCreditPricing {
-    /// 여자친구 통화 1분 가격. 서버 원격 설정이 원본이고 0 이면 과금하지 않는다.
-    static var girlfriendPerMinute: Int { PricingConfig.value("girlfriend_call_per_minute") }
-
-    /// "1분 30크레딧" 같은 작은 안내.
-    static func perMinuteLabel(_ perMinute: Int) -> String {
-        LocaleStore.text("1분 {n}크레딧").replacingOccurrences(of: "{n}", with: "\(perMinute)")
-    }
-}

@@ -179,7 +179,6 @@ import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Block
@@ -3636,15 +3635,9 @@ private fun ChatRoomScreen(
         }
         // 이미지/영상 요청 버튼은 두지 않는다 — iOS 채팅방에 없다.
         ReplySuggestionBar(replySuggestions, onSelect = { draft = it })
-        // 메시지 한 개 가격(원격 설정 price.chat_message_cost). 가격을 보이는 빌드에서만 — 다른 가격 표시와 같은 규칙.
-        val messagePrice = RemoteConfig.current.chatMessageCost
-        creditShort?.let { shortfall ->
-            ChatCreditShortBanner(
-                price = chatMessagePrice(shortfall, messagePrice).takeIf { StorePolicy.sellsDigitalGoods },
-                onTopUp = if (StorePolicy.canTopUp) ({ showChatTopUp = true }) else null,
-            )
+        if (creditShort != null) {
+            ChatCreditShortBanner(onTopUp = if (StorePolicy.canTopUp) ({ showChatTopUp = true }) else null)
         }
-        if (messagePrice > 0 && StorePolicy.sellsDigitalGoods) ChatMessagePriceHint(messagePrice)
         ChatInput(
             value = draft,
             onValueChange = { draft = it },
@@ -3697,12 +3690,6 @@ private fun ProfileScreen(
         })
     }
     var isLoadingProfile by remember(character.id) { mutableStateOf(true) }
-    // 통화 한 번에 드는 크레딧. 서버 운영 설정이 정본이고, 값을 못 받으면 0 으로 둔다
-    // (iOS `PricingConfig.value("call_credit_cost")` 와 같다 — 정해지기 전의 표시가 0 이다).
-    var callCreditCost by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        callCreditCost = RemoteConfig.ensureFresh(repository::loadAppConfig).int("price.call_credit_cost") ?: 0
-    }
     var feedTab by remember(character.id) { mutableStateOf(ProfileFeedTab.Posts) }
     /** 프로필을 다시 받는다. 처음 열 때와 유료 글을 산 뒤에 부른다. */
     suspend fun reloadProfile() {
@@ -3946,7 +3933,6 @@ private fun ProfileScreen(
                         ProfileCallCard(
                             character = currentCharacter,
                             isGirlfriend = isGirlfriend,
-                            callCreditCost = callCreditCost,
                             onVideoCall = onVideoCall,
                         )
                     }
@@ -4726,7 +4712,6 @@ private fun ProfileFeedTileView(tile: ProfileFeedTile, onPlayShort: (Int) -> Uni
 private fun ProfileCallCard(
     character: DokiCharacter,
     isGirlfriend: Boolean,
-    callCreditCost: Int,
     onVideoCall: () -> Unit,
 ) {
     val stage = (character.stage ?: 0).coerceIn(0, 3)
@@ -4811,15 +4796,6 @@ private fun ProfileCallCard(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
-            // 값은 서버 운영 설정(app_config)이 정본이다. 앱에 박아 두면 가격을 바꿀 때
-            // 스토어 심사를 다시 받아야 한다. 판매 여부도 서버 설정(android.store.sells_digital_goods)이다.
-            if (StorePolicy.sellsDigitalGoods) {
-                Row(Modifier.height(24.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.22f)).padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Diamond, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(12.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("$callCreditCost", color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-            }
         }
     }
 }
@@ -8335,12 +8311,6 @@ private fun VideoCallScreen(
     LaunchedEffect(outcome) {
         outcome?.takeIf { it.settled }?.let { com.dokilabs.android.data.RelationshipStages.record(character.id, it.stage) }
     }
-    // 다시 도전하는 값. 서버 운영 설정이 정본이고 못 받으면 0 이다(iOS `PricingConfig.value("call_retry_cost")`).
-    var retryCost by remember { mutableIntStateOf(0) }
-    // 결과가 뜬 뒤에 받으면 0 이 잠깐 보였다가 바뀐다. 통화에 들어올 때 미리 받아 둔다.
-    LaunchedEffect(Unit) {
-        retryCost = RemoteConfig.ensureFresh(repository::loadAppConfig).int("price.call_retry_cost") ?: 0
-    }
     var finishing by remember { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
     /** 말이 시작되고 끝나는 때를 스스로 보는 판정기(iOS `VoiceGate`). */
@@ -9461,7 +9431,6 @@ private fun VideoCallScreen(
                 onNextStage = { next -> onStageCleared(stage?.index ?: result.stage, next, result.stage) },
                 onRetry = { stage?.let { again -> voice.close(); onRetryStage(again) } },
                 canRetry = stage != null,
-                retryCost = retryCost,
                 onProfile = {
                     voice.close()
                     onProfile()
@@ -9563,15 +9532,6 @@ private fun VideoCallScreen(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                )
-                // 여자친구 통화는 1분마다 크레딧이 나간다(원격 설정 price.girlfriend_call_per_minute). 가격을
-                // 보이는 빌드에서만 작게 알린다 — 다른 가격 표시와 같은 규칙(StorePolicy.sellsDigitalGoods).
-                val perMinute = RemoteConfig.current.girlfriendCallPerMinute
-                if (perMinute > 0 && StorePolicy.sellsDigitalGoods) Text(
-                    perMinuteLabel(perMinute),
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 10.sp,
-                    maxLines = 1,
                 )
             } else Column(
                 Modifier
@@ -9950,7 +9910,6 @@ private fun VideoCallScreen(
         // 크레딧 소진 막. 입력줄까지 덮어 손이 닿지 않게 맨 위에 얹는다.
         if (creditExhausted) {
             CallCreditExhaustedOverlay(
-                perMinute = if (StorePolicy.sellsDigitalGoods) callBilling?.perMinute?.takeIf { it > 0 } ?: RemoteConfig.current.girlfriendCallPerMinute else 0,
                 canTopUp = StorePolicy.canTopUp,
                 busy = creditRechecking,
                 message = creditRecheckMessage,
@@ -10417,8 +10376,6 @@ private fun CallResultOverlay(
     completedStage: Int,
     nextStage: CallStage?,
     canRetry: Boolean,
-    /** 다시 도전하는 데 드는 크레딧(서버 `price.call_retry_cost`). iOS 처럼 버튼에 붙여 보인다. */
-    retryCost: Int,
     onNextStage: (CallStage) -> Unit,
     onRetry: () -> Unit,
     /** 실패했을 때 프로필로 보낸다 — "좋아하는 걸 알아보라"는 안내와 짝이다(iOS `onProfile`). */
@@ -10579,25 +10536,12 @@ private fun CallResultOverlay(
                         .background(DokiColors.CallButtonGradient)
                         .clickable(interactionSource = retryInteraction, indication = null) { onRetry() }
                         .padding(horizontal = 18.dp),
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Default.Refresh, null, tint = Color.White, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(t("다시 도전하기", "Try again"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.weight(1f))
-                    // 다시 하는 데 드는 값. 누르기 전에 보여야 한다(iOS diamond 칩). Play 결제가 없으면 값을 보이지 않는다.
-                    if (StorePolicy.sellsDigitalGoods) Row(
-                        Modifier
-                            .height(24.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.22f))
-                            .padding(horizontal = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Default.Diamond, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(10.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("$retryCost", color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
                 }
                 Spacer(Modifier.height(10.dp))
             }
@@ -12113,7 +12057,7 @@ private fun DebugSuccessVisualPreview(initial: String) {
     var previewPhoto by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { previewPhoto = DokiRepository().fetchStageCatalog("2")?.artwork?.get(1)?.photoUrl }
     if (phase == "success") {
-        CallResultOverlay(CallOutcome(true, 1, null, null), "이서연", null, 1, CallStage(2, "썸타는 중", ""), false, 0,
+        CallResultOverlay(CallOutcome(true, 1, null, null), "이서연", null, 1, CallStage(2, "썸타는 중", ""), false,
             onNextStage = { phase = "clear" }, onRetry = {}, onProfile = {}, onClose = { phase = "clear" })
     } else if (phase == "final") {
         GirlfriendRevealAndroid("이서연", previewPhoto, onClose = { phase = "success" })

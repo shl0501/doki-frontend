@@ -25,7 +25,6 @@ import { RechargeSheet } from '../my/RechargeSheet'
 import { PAYMENTS_ENABLED } from '../../config/constants'
 import {
   BILLING_TICK_RETRY_MS,
-  GIRLFRIEND_PER_MINUTE_KEY,
   creditShortageOf,
   nextTickDelay,
   parseCallBilling,
@@ -60,7 +59,7 @@ import {
 } from '../../domain/webDailyLimit'
 import { useAuthStore } from '../../stores/authStore'
 import { useAudienceStore } from '../../stores/audienceStore'
-import { remoteConfig, useCallVideoRate, useGirlfriendStage, usePrice } from '../../stores/remoteConfigStore'
+import { remoteConfig, useCallVideoRate, useGirlfriendStage } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import type { AppLocale } from '../../i18n/locale'
@@ -251,16 +250,11 @@ export default function VideoCallPage() {
   const [creditExhausted, setCreditExhausted] = useState(false)
   const creditExhaustedRef = useRef(false)
   const [creditResume, setCreditResume] = useState<'idle' | 'checking' | 'short' | 'failed'>('idle')
-  /** 서버가 이 통화에 매긴 분당 가격. 0 이면 분 단위 과금이 없는 통화다(스테이지 도전·웹 무료 등). */
-  const [billedPerMinute, setBilledPerMinute] = useState(0)
   /** 통화 화면 위에서 여는 충전 시트 — 무엇 때문에 열었는지에 따라 충전 뒤 할 일이 다르다. */
   const [rechargeFor, setRechargeFor] = useState<'start' | 'exhausted' | 'action' | null>(null)
   const [rechargeBalance, setRechargeBalance] = useState(0)
   /** 특별행동 시트 전체 잠금(응답 `locked_reason`, 여자친구 전이면 "girlfriend_required"). */
   const [actionsLockedReason, setActionsLockedReason] = useState<string | null>(null)
-  // 안내 문구의 가격은 원격 설정 값(price.girlfriend_call_per_minute), 없으면 서버가 준 값.
-  const configuredPerMinute = usePrice(GIRLFRIEND_PER_MINUTE_KEY)
-  const perMinuteLabel = configuredPerMinute > 0 ? configuredPerMinute : billedPerMinute
 
   /** 통화 중에 갈아입은 단계. null 이면 아직 시작값 그대로다. */
   const [liveStage, setLiveStage] = useState<CallStage | null>(null)
@@ -488,7 +482,6 @@ export default function VideoCallPage() {
   }, [clearBillingTick])
   const applyBilling = useCallback((billing: CallBilling | null) => {
     billingRef.current = billing
-    setBilledPerMinute(billing?.perMinute ?? 0)
     clearBillingTick()
     const delay = nextTickDelay(billing, Date.now())
     if (delay === null || creditExhaustedRef.current) return
@@ -1420,13 +1413,6 @@ export default function VideoCallPage() {
               {t(micMuted || !voice.hasMicrophone ? '마이크 꺼짐' : isDictating ? '음성 인식 중' : '마이크 켜짐 · 자동 감지')}
             </span>
           )}
-          {/* 여자친구 통화의 분 단위 가격 — 서버가 이 통화에 과금할 때만 작게 */}
-          {billedPerMinute > 0 && perMinuteLabel > 0 && (
-            <span className="videocall__rate-hint">
-              <Icon name="diamond" size={10} filled bold />
-              {t('callCredit.hint').replace('{n}', String(perMinuteLabel))}
-            </span>
-          )}
         </div>
         {!isGirlfriend && (
           <div className="videocall__mission">
@@ -1866,9 +1852,6 @@ export default function VideoCallPage() {
         <div className="videocall__credit-out" role="alertdialog" aria-modal="true" aria-labelledby="call-credit-out-title">
           <span className="videocall__credit-out-icon"><Icon name="diamond" size={28} filled /></span>
           <h2 id="call-credit-out-title">{t('callCredit.exhaustedTitle')}</h2>
-          {perMinuteLabel > 0 && (
-            <p className="videocall__credit-out-rate">{t('callCredit.perMinute').replace('{n}', String(perMinuteLabel))}</p>
-          )}
           <p>{t('callCredit.exhaustedBody')}</p>
           {creditResume === 'short' && <p className="videocall__credit-out-error" role="alert">{t('callCredit.stillShort')}</p>}
           {creditResume === 'failed' && <p className="videocall__credit-out-error" role="alert">{t('callCredit.resumeFailed')}</p>}

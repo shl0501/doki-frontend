@@ -17,9 +17,6 @@ export const BILLING_TICK_LEAD_MS = 5_000
 /** tick 이 실패(402 아님)했을 때 다시 부르는 간격. */
 export const BILLING_TICK_RETRY_MS = 15_000
 
-/** 원격 설정 키 — 여자친구 통화 1분 가격. 0 이면 차감 없음. */
-export const GIRLFRIEND_PER_MINUTE_KEY = 'girlfriend_call_per_minute'
-
 export interface CreditShortage {
   required: number | null
   available: number | null

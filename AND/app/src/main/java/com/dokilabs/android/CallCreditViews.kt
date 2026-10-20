@@ -42,10 +42,6 @@ import com.dokilabs.android.ui.DokiColors
  * 그림은 여기에 따로 둔다 — 통화 화면은 상태와 콜백만 넘긴다.
  */
 
-/** "1분 N크레딧"(여자친구 통화 머리 아래 작게). */
-internal fun perMinuteLabel(perMinute: Int): String =
-    LocaleStore.text("1분 {n}크레딧", "{n} credits/min").replace("{n}", perMinute.toString())
-
 /**
  * 통화 시작이 크레딧 부족(402)으로 막혔다. 새 통화는 만들어지지 않았다.
  * 충전을 열 수 없으면([canTopUp] false) 안내만 하고 나가게 한다 — 눌러도 아무 일 없는 버튼을 두지 않는다.
@@ -83,12 +79,10 @@ internal fun CallStartCreditDialog(
 /**
  * 여자친구 통화 중 크레딧이 떨어졌다. 통화 화면 전체를 덮어 입력·버튼을 막는다.
  *
- * [perMinute] 가 0 이면(가격을 모르거나 판매를 안 보이는 빌드) 가격 줄은 뺀다.
  * [busy] 는 충전 뒤 tick 을 다시 부르는 중. [message] 는 그 결과(아직 모자람·망 오류).
  */
 @Composable
 internal fun CallCreditExhaustedOverlay(
-    perMinute: Int,
     canTopUp: Boolean,
     busy: Boolean,
     message: String?,
@@ -119,12 +113,6 @@ internal fun CallCreditExhaustedOverlay(
                 LocaleStore.text("크레딧이 모두 소진됐어요", "You've run out of credits"),
                 color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             )
-            if (perMinute > 0) {
-                Text(
-                    LocaleStore.text("1분에 {n}크레딧", "{n} credits per minute").replace("{n}", perMinute.toString()),
-                    color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, textAlign = TextAlign.Center,
-                )
-            }
             Text(
                 if (canTopUp) LocaleStore.text("충전하면 통화를 이어갈 수 있어요.", "Top up to keep the call going.")
                 else LocaleStore.text("크레딧이 생기면 통화를 이어갈 수 있어요.", "You can continue once you have credits."),
