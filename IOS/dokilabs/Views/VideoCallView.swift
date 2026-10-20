@@ -1920,7 +1920,7 @@ struct VideoCallView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text(category.description)
+                        Text(categoryPageDescription(category, hasItems: true))
                             .font(.app(12))
                             .foregroundStyle(.white.opacity(0.46))
                             .padding(.horizontal, 2)
@@ -1974,6 +1974,13 @@ struct VideoCallView: View {
         }
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// 탭 머리말. 스페셜 탭의 기본 문구("더 많은 행동을 준비하고 있어요.")는 비었을 때의 말이라,
+    /// 항목이 들어오면(원격 설정 `ios.private_actions_enabled` 가 켜졌을 때) 사서 소장하는 탭이라는 안내로 바꾼다.
+    private func categoryPageDescription(_ category: CallActionCategory, hasItems: Bool) -> String {
+        guard category.id == "private", hasItems else { return category.description }
+        return LocaleStore.text("크레딧으로 열면 언제든 다시 볼 수 있어요.")
     }
 
     private func actionCategoryEmptyState(_ category: CallActionCategory) -> some View {
@@ -2121,7 +2128,7 @@ struct VideoCallView: View {
                     Spacer()
                     HStack(spacing: 3) {
                         if action.needsPurchase {
-                            // 사야 열리는 항목(프라이빗). 자물쇠와 가격을 함께 — "10 크레딧".
+                            // 사야 열리는 항목(스페셜 탭). 자물쇠와 가격을 함께 — "10 크레딧".
                             Image(systemName: "lock.fill")
                                 .font(.system(size: 9, weight: .bold))
                             Text(LocaleStore.text("{n} 크레딧").replacingOccurrences(of: "{n}", with: "\(priceFor(action))"))

@@ -188,6 +188,7 @@ final class CallCreditTests: XCTestCase {
             "통화를 시작하려면 {n} 크레딧이 필요해요.",
             "여자친구가 되면 특별 행동이 열려요",
             "{n} 크레딧",
+            "크레딧으로 열면 언제든 다시 볼 수 있어요.",
         ]
         for locale in LocaleStore.supported where locale != "ko-KR" {
             for key in keys {

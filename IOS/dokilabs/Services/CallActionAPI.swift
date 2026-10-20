@@ -24,21 +24,33 @@ struct CallAction: Decodable, Identifiable, Equatable {
     var isPaid: Bool { accessTier?.lowercased() == "paid" }
     /// 여자친구가 되기 전이라 잠긴 항목. 눌러도 아무 일도 하지 않는다.
     var isGirlfriendLocked: Bool { lockReason?.lowercased() == CallActionsResponse.girlfriendRequired }
-    /// 크레딧으로 사면 열리는 항목(여자친구의 프라이빗 등).
+    /// 크레딧으로 사면 열리는 항목(여자친구의 스페셜 탭 등).
     var needsPurchase: Bool { locked == true && lockReason?.lowercased() == "purchase_required" }
     var isAdult: Bool {
         audienceRating?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "ADULT"
     }
 
+    /// 스페셜 탭(서버 분류 `private`) 항목을 iOS 에서 보일지. 서버 원격 설정 `ios.private_actions_enabled` 가
+    /// 정본이고 기본은 꺼짐(#97 정책 그대로). 켜면 서버도 iOS 에 이 항목을 내려 주기 시작한다 —
+    /// 잠긴 채 "N 크레딧"으로 보이고 기존 구매 흐름으로 산다.
+    static var privateActionsEnabled: Bool {
+        RemoteConfig.bool("ios.private_actions_enabled", fallback: false)
+    }
+
     /// 서버 차단에 더해 iOS에서도 성인·웹 전용 행동을 제외한다.
     /// 등급이 없는 이전 응답은 허용하되 알 수 없는 명시적 등급은 닫는다.
     var isAvailableInApp: Bool {
+        isAvailableInApp(privateActionsEnabled: Self.privateActionsEnabled)
+    }
+
+    func isAvailableInApp(privateActionsEnabled: Bool) -> Bool {
         if let audienceRating {
             guard audienceRating.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "ALL" else {
                 return false
             }
         }
-        let webOnlyCategories: Set<String> = ["private", "mature"]
+        // mature 는 늘 웹 전용이다. private 은 원격 설정이 켜졌을 때만 앱에서 연다.
+        let webOnlyCategories: Set<String> = privateActionsEnabled ? ["mature"] : ["private", "mature"]
         for category in [serverActionCategory, serverCategory].compactMap({ $0 }) {
             if webOnlyCategories.contains(category.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
                 return false
@@ -317,12 +329,21 @@ enum CallActionAPI {
     /// 캐릭터의 활성 고유 행동을 순서대로 불러온다. 실패 시 throw(호출부에서 빈 목록 유지).
     /// `stage` 는 이 통화가 도는 단계다. 단계마다 의상·장소가 통째로 다르므로
     /// 화면이 고른 값을 반드시 넘긴다 — 안 넘기면 서버가 회원 단계로 추측한다.
-    static func fetch(characterID: Int, stage: Int?, transport: URLSession = .shared) async throws -> [CallAction] {
-        try await fetchList(characterID: characterID, stage: stage, transport: transport).actions
+    static func fetch(
+        characterID: Int, stage: Int?, transport: URLSession = .shared,
+        privateActionsEnabled: Bool = CallAction.privateActionsEnabled
+    ) async throws -> [CallAction] {
+        try await fetchList(
+            characterID: characterID, stage: stage, transport: transport,
+            privateActionsEnabled: privateActionsEnabled
+        ).actions
     }
 
     /// 목록과 함께 시트 전체의 잠금(`locked_reason`)까지 읽는다. 항목은 앱에서 열 수 있는 것만 남긴다.
-    static func fetchList(characterID: Int, stage: Int?, transport: URLSession = .shared) async throws -> CallActionsResponse {
+    static func fetchList(
+        characterID: Int, stage: Int?, transport: URLSession = .shared,
+        privateActionsEnabled: Bool = CallAction.privateActionsEnabled
+    ) async throws -> CallActionsResponse {
         var url = AppConfig.apiBaseURL.appending(path: "/api/v1/characters/\(characterID)/special-clips")
         if let stage {
             url = url.appending(queryItems: [URLQueryItem(name: "stage", value: String(stage))])
@@ -341,7 +362,7 @@ enum CallActionAPI {
             throw URLError(.badServerResponse)
         }
         let decoded = try JSONDecoder().decode(CallActionsResponse.self, from: data)
-        let available = decoded.actions.filter(\.isAvailableInApp)
+        let available = decoded.actions.filter { $0.isAvailableInApp(privateActionsEnabled: privateActionsEnabled) }
         return CallActionsResponse(
             characterId: decoded.characterId,
             actions: available,
