@@ -760,3 +760,12 @@
 "{name}은(는) 아직 지금 언어로 말하지 못해요. {lang}(으)로 바꾸면 바로 통화할 수 있어요." = "{name} can't speak your language yet. Switch to {lang} to start the call.";
 "{name}은(는) 아직 지금 언어로 말하지 못해요." = "{name} can't speak your language yet.";
 "{lang}(으)로 바꾸고 통화하기" = "Switch to {lang} and call";
+
+/* MY 출석 보상 */
+"출석 체크" = "Daily check-in";
+"{n}일 연속" = "{n}-day streak";
+"오늘 출석 완료 · 내일 또 만나요" = "Checked in today · See you tomorrow";
+"출석하고 {n}크레딧 받기" = "Check in and get {n} credits";
+"출석하지 못했어요. 잠시 후 다시 시도해 주세요." = "Couldn't check in. Please try again in a moment.";
+"+{n} 크레딧" = "+{n} credits";
+"{n}일" = "Day {n}";
