@@ -54,17 +54,21 @@ enum ConsentAPI {
         )
     }
 
+    /// 401 이면 토큰을 한 번 갱신하고 다시 보낸다. 그래도 401 이면 세션이 끝난 것이다 —
+    /// 다른 서버에서 받은 토큰이 Keychain 에 남은 경우(빌드가 가리키는 서버가 바뀜)가 그렇다.
     private static func send(
         path: String,
         method: String,
-        body: [String: Any]?
+        body: [String: Any]?,
+        retried: Bool = false
     ) async throws -> Response {
         let url = AppConfig.apiBaseURL.appending(path: path)
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.timeoutInterval = 15
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let token = TokenStore.accessToken {
+        let token = TokenStore.accessToken
+        if let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         if let body {
@@ -72,8 +76,13 @@ enum ConsentAPI {
         }
 
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse,
-              (200..<300).contains(http.statusCode) else {
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        if http.statusCode == 401 {
+            guard !retried else { throw AuthAPIError.sessionRejected }
+            await GuestSession.refresh(ifCurrentTokenIs: token)
+            return try await send(path: path, method: method, body: body, retried: true)
+        }
+        guard (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
         let decoder = JSONDecoder()
