@@ -217,7 +217,7 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
 
     /**
      * 본인인증 진입점(`app.identity_verification`): MY 카드·성인 잠금의 "본인인증하기"·구매 시 인증 안내.
-     * 웹 본인인증으로 보내는 길이라 심사 중에는 꺼 두고(기본), 켤 때 앱을 다시 배포하지 않게 코드는 늘 들고 있는다.
+     * 앱 안 본인인증(KCP WebView)으로 보내는 길이라 심사 중에는 꺼 두고(기본), 켤 때 앱을 다시 배포하지 않게 코드는 늘 들고 있는다.
      */
     val identityVerificationEnabled: Boolean get() = bool("app.identity_verification", false)
 
