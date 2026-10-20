@@ -642,6 +642,53 @@ private fun DokiApp() {
     var consentSaveFailed by remember { mutableStateOf(false) }
     /** 동의를 마친 뒤 프로필 입력이 남아 있는가. 신규 가입이면서 닉네임이 빈 계정만 true 다. */
     var pendingProfileSetup by remember { mutableStateOf(false) }
+    /** 동의 여부를 서버에서 확인하지 못했는가. 그러면 들여보내지 않고 게이트에 세운다. */
+    var consentCheckFailed by remember { mutableStateOf(false) }
+    var consentChecking by remember { mutableStateOf(false) }
+
+    /*
+     * 로그인 직후 어디로 보낼지 정한다 — 프로필 입력, 약관 동의, 아니면 앱.
+     *
+     * 프로필·약관 버전·동의 기록 중 하나라도 못 받았으면 **들여보내지 않는다**.
+     * 못 받은 걸 "동의 불필요"로 읽으면 동의 없이 앱에 들어가게 된다. 서버가 동의를
+     * 확인해 줬을 때만 게이트를 건너뛴다(iOS `TermsConsentView` 와 같다).
+     */
+    suspend fun routeAfterSignIn() {
+        consentChecking = true
+        val me = repository.loadMemberProfile()
+        val version = repository.loadConsentVersion()
+        val memberId = me?.id
+        val serverConsented = if (memberId != null && version != null) {
+            repository.hasCurrentConsent(version)
+        } else null
+        consentChecking = false
+        if (memberId == null || version == null || serverConsented == null) {
+            pendingProfileSetup = false
+            pendingConsentMemberId = 0
+            pendingConsentVersion = 0
+            consentCheckFailed = true
+            screen = AppScreen.TermsConsent
+            return
+        }
+        consentCheckFailed = false
+        val needed = !serverConsented
+        // 소셜 닉네임이 있는 신규 계정과 생년월일이 없는 기존 계정도
+        // 연령 확인을 건너뛰지 않도록 서버 프로필 완성 여부를 본다.
+        pendingProfileSetup = me.nickname.isNullOrBlank() || me.birthDate.isNullOrBlank()
+        pendingConsentMemberId = if (needed) memberId else 0
+        pendingConsentVersion = if (needed) version else 0
+        if (pendingProfileSetup) {
+            screen = AppScreen.ProfileSetup
+        } else if (needed) {
+            screen = AppScreen.TermsConsent
+        } else {
+            screen = AppScreen.Explore
+            activeTab = NavTab.Explore
+            // 시작할 때 받아 둔 건 게스트 몫이다(숏츠 3편, 빈 팔로잉).
+            // 회원이 됐으면 다시 받아야 그 사람의 화면이 된다.
+            reloadHome()
+        }
+    }
     LaunchedEffect(screen) {
         if (screen == AppScreen.TermsConsent && consentDocuments.isEmpty()) {
             consentDocuments = repository.loadTerms()
@@ -874,11 +921,25 @@ private fun DokiApp() {
                     loadFailed = consentLoadFailed,
                     isSaving = consentSaving,
                     saveFailed = consentSaveFailed,
+                    checking = consentChecking,
+                    checkFailed = consentCheckFailed,
                     onRetry = {
                         consentLoadFailed = false
                         appScope.launch {
                             consentDocuments = repository.loadTerms()
                             consentLoadFailed = consentDocuments.isEmpty()
+                        }
+                    },
+                    onRetryCheck = {
+                        if (!consentChecking) appScope.launch {
+                            consentCheckFailed = false
+                            if (consentDocuments.isEmpty()) {
+                                consentLoadFailed = false
+                                consentDocuments = repository.loadTerms()
+                                consentLoadFailed = consentDocuments.isEmpty()
+                            }
+                            // 프로필·버전·동의 기록을 처음부터 다시 본다.
+                            routeAfterSignIn()
                         }
                     },
                     onAgree = { marketing ->
@@ -938,35 +999,7 @@ private fun DokiApp() {
                             repository.restorePreferredLocale(LocaleStore.get(context))?.let {
                                 if (repository.isPreferenceIntentCurrent(localeVersion, localeToken)) LocaleStore.set(context, it)
                             }
-                            val me = repository.loadMemberProfile()
-                            val version = repository.loadConsentVersion() ?: 0
-                            val memberId = me?.id
-                            val serverConsented = if (memberId != null && version > 0) {
-                                repository.hasCurrentConsent(version)
-                            } else null
-                            val needed = memberId != null && version > 0 &&
-                                serverConsented != true
-                            // 소셜 닉네임이 있는 신규 계정과 생년월일이 없는 기존 계정도
-                            // 연령 확인을 건너뛰지 않도록 서버 프로필 완성 여부를 본다.
-                            pendingProfileSetup = me != null &&
-                                (me.nickname.isNullOrBlank() || me.birthDate.isNullOrBlank())
-                            pendingConsentMemberId = 0
-                            pendingConsentVersion = 0
-                            if (needed && memberId != null) {
-                                pendingConsentMemberId = memberId
-                                pendingConsentVersion = version
-                            }
-                            if (pendingProfileSetup) {
-                                screen = AppScreen.ProfileSetup
-                            } else if (needed) {
-                                screen = AppScreen.TermsConsent
-                            } else {
-                                screen = AppScreen.Explore
-                                activeTab = NavTab.Explore
-                                // 시작할 때 받아 둔 건 게스트 몫이다(숏츠 3편, 빈 팔로잉).
-                                // 회원이 됐으면 다시 받아야 그 사람의 화면이 된다.
-                                reloadHome()
-                            }
+                            routeAfterSignIn()
                         }
                     },
                     onGuest = {
@@ -5957,7 +5990,10 @@ private fun TermsConsentScreen(
     loadFailed: Boolean,
     isSaving: Boolean,
     saveFailed: Boolean,
+    checking: Boolean,
+    checkFailed: Boolean,
     onRetry: () -> Unit,
+    onRetryCheck: () -> Unit,
     onAgree: (marketing: Boolean) -> Unit,
 ) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
@@ -6014,7 +6050,20 @@ private fun TermsConsentScreen(
                 .padding(12.dp),
         )
 
-        if (!documentsReady) {
+        if (checkFailed || checking) {
+            // 동의 여부를 모르면 동의를 받을 수도, 건너뛸 수도 없다 — 확인부터 다시 한다.
+            Text(
+                t(if (checking) "약관 동의 여부를 확인하는 중이에요" else "약관 동의 여부를 확인하지 못했어요", if (checking) "Checking your consent status" else "Could not check your consent status"),
+                color = DokiColors.SecondaryText,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 20.dp),
+            )
+            if (checkFailed) {
+                OutlinedButton(onClick = onRetryCheck, modifier = Modifier.padding(top = 10.dp)) {
+                    Text(t("다시 시도", "Try again"))
+                }
+            }
+        } else if (!documentsReady) {
             Text(
                 t(if (loadFailed) "약관을 불러오지 못했어요" else "최신 약관을 불러오는 중이에요", if (loadFailed) "Could not load the terms" else "Loading the latest terms"),
                 color = DokiColors.SecondaryText,
@@ -6070,7 +6119,7 @@ private fun TermsConsentScreen(
         }
         Button(
             onClick = { onAgree("marketing" in checked) },
-            enabled = requiredOk && documentsReady && !isSaving,
+            enabled = requiredOk && documentsReady && !isSaving && !checking && !checkFailed,
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = DokiColors.RomancePink),
             modifier = Modifier.fillMaxWidth().height(54.dp),
