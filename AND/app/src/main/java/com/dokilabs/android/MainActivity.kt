@@ -6,7 +6,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.Image
-import androidx.compose.material.icons.filled.ArrowOutward
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.ArrowForward
@@ -492,6 +491,11 @@ private fun DokiApp() {
     }
     /** 비어 있는 이유가 "아직 못 받아서"인가. 받기를 마친 뒤에 비면 그때 빈 안내를 띄운다. */
     val homePending = !homeLoaded || homeLoading
+    // 본인인증을 마치면 성인 잠금이 걸려 있던 숏츠·캐릭터를 다시 받는다 — 막이 바로 걷힌다.
+    val identityCompletions = IdentityVerificationFlow.completions
+    LaunchedEffect(identityCompletions) {
+        if (identityCompletions > 0 && homeLoaded) runCatching { reloadHome() }
+    }
     var screen by remember {
         mutableStateOf<AppScreen>(
             // 게스트로 둘러보던 사람도, 로그인해 둔 사람도 로그인 화면을 다시 볼 이유가 없다.
@@ -3704,6 +3708,11 @@ private fun ProfileScreen(
         reloadProfile()
         isLoadingProfile = false
     }
+    // 본인인증을 마치면 성인 잠금이던 글을 다시 받는다.
+    val identityCompletions = IdentityVerificationFlow.completions
+    LaunchedEffect(identityCompletions) {
+        if (identityCompletions > 0) reloadProfile()
+    }
 
     val currentCharacter = profileCharacter
     /*
@@ -4994,8 +5003,8 @@ private fun SettingsScreen(
     }
 
     // 본인인증 상태. null 은 아직 모름 — 모르는 동안은 카드를 그리지 않는다. 인증한 사람에게
-    // "하세요"가 잠깐이라도 비치면 안 된다. 인증은 웹(브라우저)에서 하고 돌아오므로, 화면으로
-    // 돌아올 때마다 다시 읽어 바로 "완료"로 바뀌게 한다.
+    // "하세요"가 잠깐이라도 비치면 안 된다. 인증은 앱 안 본인인증 화면에서 하고 돌아오므로, 화면으로
+    // 돌아올 때(ON_RESUME)와 인증이 끝났을 때(IdentityVerificationFlow.completions) 다시 읽는다.
     var identity by remember { mutableStateOf<IdentityStatus?>(null) }
     val identityScope = rememberCoroutineScope()
     val identityContext = LocalContext.current
@@ -5008,6 +5017,13 @@ private fun SettingsScreen(
         }
         identityLifecycleOwner.lifecycle.addObserver(observer)
         onDispose { identityLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    // 인증이 끝나면 카드와 잔액(사전신청 보너스)을 바로 다시 읽는다.
+    val identityCompletions = IdentityVerificationFlow.completions
+    LaunchedEffect(identityCompletions) {
+        if (identityCompletions == 0) return@LaunchedEffect
+        repository.loadIdentityStatus()?.let { identity = it }
+        repository.loadMemberProfile()?.let { memberProfile = it }
     }
 
     /*
@@ -5087,10 +5103,7 @@ private fun SettingsScreen(
         // 세우지 않는다 — 웹으로 내보내는 링크도, "결제·성인 콘텐츠에 필요" 문구도 두지 않는다.
         identity?.takeIf { RemoteConfig.current.identityVerificationEnabled }?.let { status ->
             item {
-                IdentityCard(status = status, onVerify = {
-                    // 앱에는 인증창이 없다. 웹의 본인인증 화면을 브라우저로 연다.
-                    identityContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${webBaseUrl()}/identity-verification")))
-                })
+                IdentityCard(status = status, onVerify = { openIdentityVerification(identityContext) })
             }
         }
         // 플랜은 구독 결제가 붙어야 열린다(sellsPlans). 크레딧 충전과 별개다.
@@ -8539,7 +8552,8 @@ private fun VideoCallScreen(
 
     // 행동은 버튼을 누르는 즉시 떠야 하므로 통화에 들어올 때 미리 받아 둔다(iOS loadActions).
     // 갈아입으면 그 단계의 행동 세트로 다시 받는다.
-    LaunchedEffect(character.id, stage?.index, wornStage) {
+    // 본인인증을 마치고 돌아오면(IdentityVerificationFlow.completions) 성인 잠금이 풀린 목록으로 다시 받는다.
+    LaunchedEffect(character.id, stage?.index, wornStage, IdentityVerificationFlow.completions) {
         val list = repository.fetchCallActionList(character.id, wornStage ?: stage?.index)
         actions = list.items
         actionsGirlfriendLocked = list.girlfriendLocked
@@ -9207,9 +9221,11 @@ private fun VideoCallScreen(
                         // 여자친구 전에는 특별행동이 모두 잠긴다(서버 lock_reason). 구매로 열 수 없다.
                         reason == com.dokilabs.android.data.GIRLFRIEND_REQUIRED_REASON -> actionAccessMessage =
                             LocaleStore.text("여자친구가 되면 특별 행동이 열려요", "Special actions unlock once she's your girlfriend")
-                        adult && reason == "identity_verification_required" -> actionAccessMessage =
-                            if (DokiSession.isMember) LocaleStore.text("이 행동을 보려면 웹의 MY > 본인인증을 완료해 주세요.", "To view this action, verify your identity on the web in MY > Identity verification.")
-                            else LocaleStore.text("로그인하고 본인인증한 뒤 이용할 수 있어요.", "Sign in and verify your identity to use this.")
+                        // 본인인증 전 — 앱 안 본인인증(KCP) 화면을 바로 연다. 인증 진입점이 꺼져 있으면 이용 불가만 알린다.
+                        adult && reason == "identity_verification_required" ->
+                            if (!DokiSession.isMember) actionAccessMessage = LocaleStore.text("로그인하고 본인인증한 뒤 이용할 수 있어요.", "Sign in and verify your identity to use this.")
+                            else if (RemoteConfig.current.identityVerificationEnabled) openIdentityVerification(gateContext)
+                            else actionAccessMessage = LocaleStore.text("이 콘텐츠는 앱에서 이용할 수 없어요.", "This content isn't available in the app.")
                         adult && reason == "adult_required" -> actionAccessMessage = LocaleStore.text("이 행동은 이용할 수 없어요.", "This action isn't available.")
                         reason == "purchase_required" && StorePolicy.sellsDigitalGoods -> pendingActionPurchase = action
                         else -> actionAccessMessage = LocaleStore.text("이 특별행동을 지금 열 수 없습니다. 잠시 후 다시 시도해 주세요.", "This special action can't be opened right now. Please try again shortly.")
@@ -9248,7 +9264,11 @@ private fun VideoCallScreen(
                                     }
                                     actionAccessMessage = when {
                                         "GIRLFRIEND_REQUIRED" in raw -> LocaleStore.text("여자친구가 되면 특별 행동이 열려요", "Special actions unlock once she's your girlfriend")
-                                        adult && "IDENTITY_VERIFICATION_REQUIRED" in raw -> LocaleStore.text("이 행동을 보려면 먼저 본인인증이 필요해요.", "Verify your identity first to view this action.")
+                                        adult && "IDENTITY_VERIFICATION_REQUIRED" in raw && RemoteConfig.current.identityVerificationEnabled -> {
+                                            openIdentityVerification(gateContext)
+                                            null
+                                        }
+                                        adult && "IDENTITY_VERIFICATION_REQUIRED" in raw -> LocaleStore.text("이 콘텐츠는 앱에서 이용할 수 없어요.", "This content isn't available in the app.")
                                         adult && "ADULT_REQUIRED" in raw -> LocaleStore.text("이 행동은 이용할 수 없어요.", "This action isn't available.")
                                         // 충전할 곳이 없으면 충전하라고 보내지 않는다(열려 있으면 위에서 충전 안내로 갔다).
                                         "INSUFFICIENT_CREDIT" in raw -> LocaleStore.text("크레딧이 부족해요.", "Not enough credits.")
@@ -11808,18 +11828,13 @@ private fun LikedMediaViewer(
     }
 }
 
-/** 웹 서비스 주소. API 와 같은 호스트다(운영은 둘 다 dev.dokilabs.com). 로컬 개발은 포트가 틀리지만 거기서 본인인증을 할 일은 없다. */
-/** 본인인증은 웹에서만 열린다(포트원). MY 의 본인인증 카드와 같은 길이다. */
-private fun openIdentityVerification(context: Context) {
-    // 서버 설정(app.identity_verification)이 켜졌을 때만 웹 본인인증으로 보낸다. 심사 중인 빌드에서 웹 유도로 읽히지 않게
-    // 기본은 꺼 두고, 켤 때 앱을 다시 배포하지 않도록 진입점은 늘 들고 있는다.
-    if (!RemoteConfig.current.identityVerificationEnabled) return
-    runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${webBaseUrl()}/identity-verification")))
-    }
-}
+/**
+ * 본인인증은 앱 안 WebView 의 KCP 창에서 한다([IdentityVerificationActivity]). 외부 브라우저로 보내지 않는다.
+ * 서버 설정(app.identity_verification)이 꺼져 있으면 아무 일도 하지 않는다.
+ */
+private fun openIdentityVerification(context: Context) = IdentityVerificationFlow.open(context)
 
-/** 성인 인증 전이라 못 보는 숏츠를 덮는 막. 인증은 웹으로 보낸다. */
+/** 성인 인증 전이라 못 보는 숏츠를 덮는 막. 인증은 앱 안 본인인증 화면으로 보낸다. */
 @Composable
 private fun AdultLockOverlay(onVerify: () -> Unit, modifier: Modifier = Modifier) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
@@ -11850,11 +11865,6 @@ private fun AdultLockOverlay(onVerify: () -> Unit, modifier: Modifier = Modifier
             Text(t("로그인하고 본인인증한 뒤 볼 수 있어요", "Sign in and verify your identity to watch"), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, textAlign = TextAlign.Center)
         }
     }
-}
-
-private fun webBaseUrl(): String {
-    val api = Uri.parse(BuildConfig.API_BASE_URL)
-    return "${api.scheme}://${api.authority}"
 }
 
 /**
@@ -11902,7 +11912,7 @@ private fun IdentityCard(status: IdentityStatus, onVerify: () -> Unit) {
             Text(t("본인인증을 완료해 주세요", "Verify your identity"), color = DokiColors.Background, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text(t("크레딧 결제와 일부 콘텐츠 이용에 필요해요", "Required for credit purchases and some content"), color = DokiColors.Background.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1)
         }
-        Icon(Icons.Default.ArrowOutward, null, tint = DokiColors.Background.copy(alpha = 0.9f), modifier = Modifier.size(18.dp))
+        Icon(Icons.Default.ChevronRight, null, tint = DokiColors.Background.copy(alpha = 0.9f), modifier = Modifier.size(18.dp))
     }
 }
 

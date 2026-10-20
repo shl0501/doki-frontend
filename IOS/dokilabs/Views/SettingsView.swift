@@ -23,11 +23,15 @@ struct SettingsView: View {
     @State private var identity: IdentityAPI.Status?
     @State private var identityLoadFailed = false
 
-    /// 본인인증 진입점(`app.identity_verification`). 웹 본인인증으로 보내는 길이라 심사 중에는 꺼 두고(기본),
+    /// 본인인증 진입점(`app.identity_verification`). 앱 안 본인인증(KCP WebView)으로 보내는 길이라 심사 중에는 꺼 두고(기본),
     /// 켤 때 앱을 다시 배포하지 않게 코드는 늘 들고 있는다(Android `identityVerificationEnabled` 와 같은 키).
     private var identityVerificationEnabled: Bool {
         RemoteConfig.bool("app.identity_verification", fallback: false)
     }
+    /// 앱 안 본인인증(KCP) 시트. 외부 브라우저로 보내지 않는다.
+    @State private var showIdentityVerification = false
+    /// 본인인증 시트가 닫힌 뒤 띄울 결과 안내.
+    @State private var identityNotice: String?
     @State private var showRecharge = false
     @State private var showPaymentHistory = false
     /// 고객문의. 설정 상세의 「고객센터」와 같은 화면을 연다 — 두 자리가 같은 일을
@@ -146,7 +150,7 @@ struct SettingsView: View {
         .background(AppTheme.background)
         .task { await loadMe() }
         .task { await loadIdentity() }
-        // 웹에서 본인인증을 마치고 돌아오면 바로 "완료"로 바뀌어야 한다.
+        // 다른 기기·웹에서 본인인증을 마치고 돌아와도 바로 "완료"로 바뀌어야 한다.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await loadIdentity() } }
         }
@@ -167,6 +171,30 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showPaymentHistory) {
             PaymentHistoryView()
+        }
+        .fullScreenCover(isPresented: $showIdentityVerification) {
+            IdentityVerificationSheet { outcome in
+                showIdentityVerification = false
+                if case .verified = outcome {
+                    Task {
+                        await loadIdentity()
+                        await loadMe()
+                    }
+                }
+                // 시트가 내려간 뒤에 띄워야 알림이 시트와 함께 사라지지 않는다.
+                if let message = outcome.message {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { identityNotice = message }
+                }
+            }
+        }
+        .alert(
+            Text("본인인증"),
+            isPresented: Binding(get: { identityNotice != nil }, set: { if !$0 { identityNotice = nil } }),
+            presenting: identityNotice
+        ) { _ in
+            Button("확인", role: .cancel) { identityNotice = nil }
+        } message: { message in
+            Text(verbatim: message)
         }
     }
 
@@ -249,7 +277,7 @@ struct SettingsView: View {
                 .overlay { RoundedRectangle(cornerRadius: 14).stroke(AppTheme.border, lineWidth: 1) }
             } else {
                 Button {
-                    UIApplication.shared.open(IdentityAPI.verificationPageURL)
+                    showIdentityVerification = true
                 } label: {
                     HStack(spacing: 14) {
                         Image(systemName: "checkmark.shield.fill")
@@ -270,7 +298,7 @@ struct SettingsView: View {
 
                         Spacer()
 
-                        Image(systemName: "arrow.up.right")
+                        Image(systemName: "chevron.right")
                             .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(AppTheme.background.opacity(0.9))
                     }

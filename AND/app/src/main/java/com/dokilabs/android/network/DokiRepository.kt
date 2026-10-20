@@ -23,6 +23,7 @@ import com.dokilabs.android.data.DokiPost
 import com.dokilabs.android.data.PostMedia
 import com.dokilabs.android.data.LikedGalleryMedia
 import com.dokilabs.android.data.LikedShort
+import com.dokilabs.android.data.IdentityConfirmResult
 import com.dokilabs.android.data.IdentityStatus
 import com.dokilabs.android.data.MemberProfile
 import com.dokilabs.android.data.contentLocaleFor
@@ -449,8 +450,8 @@ class DokiRepository(
         }
 
     /**
-     * 본인인증 상태. 포트원 본인인증창은 웹에서만 열리므로 앱은 상태를 읽고 웹으로 보내는
-     * 데서 멈춘다. 인증은 회원 계정에 묶여서, 웹에서 끝내고 돌아오면 여기서 바로 완료로 읽힌다.
+     * 본인인증 상태. 인증 자체는 앱 안 WebView([com.dokilabs.android.IdentityVerificationActivity])가
+     * 띄우는 KCP 창에서 하고, 끝나면 [confirmIdentityVerification] 이 서버에 확정한다.
      */
     suspend fun loadIdentityStatus(): IdentityStatus? = withContext(Dispatchers.IO) {
         ensureGuestSession()
@@ -462,6 +463,54 @@ class DokiRepository(
             )
         }
     }
+
+    /**
+     * 본인인증 개인정보 수집·이용 동의를 남긴다(`POST /members/me/consent/actions`).
+     * 인증창을 띄우기 **전에** 그 인증 건 id 에 묶어 둔다. 동의는 인증이 아니다.
+     */
+    suspend fun recordIdentityConsent(identityVerificationId: String): Boolean = withContext(Dispatchers.IO) {
+        if (!DokiSession.isMember) return@withContext false
+        runApi("identity consent") {
+            client.post(
+                "/api/v1/members/me/consent/actions",
+                JSONObject()
+                    .put("action", "identity_verification")
+                    .put("request_id", identityVerificationId)
+                    .put("source", "android")
+                    // 동의 화면(서버 페이지)은 국내 KCP 문서 하나만 보여 준다.
+                    .put("locale", "ko-KR")
+                    .put("jurisdiction", "KR")
+                    .toString(),
+            )
+            true
+        } ?: false
+    }
+
+    /**
+     * KCP 창이 끝난 뒤 인증 건을 서버에 확정한다(`POST /identity/verify`). 서버가 포트원에 직접
+     * 물어 성인 여부를 정한다 — 앱이 보내는 것은 id 하나뿐이다.
+     */
+    suspend fun confirmIdentityVerification(identityVerificationId: String): IdentityConfirmResult =
+        withContext(Dispatchers.IO) {
+            try {
+                val row = JSONObject(
+                    client.post(
+                        "/api/v1/identity/verify",
+                        JSONObject().put("identity_verification_id", identityVerificationId).toString(),
+                        timeoutSeconds = 30,
+                    ),
+                )
+                IdentityConfirmResult.Verified(
+                    isAdult = row.optBoolean("is_adult"),
+                    bonusCredits = row.optInt("preregister_bonus_credits", 0),
+                )
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "identity verify failed: ${error.message}", error)
+                IdentityConfirmResult.failureOf(error.message)
+            }
+        }
 
     /**
      * 출석 상태(`GET /members/me/attendance`). 게스트·실패·모양이 틀리면 null — MY 탭은 카드를 숨긴다.
