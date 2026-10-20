@@ -25,6 +25,11 @@ def releaseKeyPassword = localProps.getProperty('RELEASE_KEY_PASSWORD', '')
 def hasReleaseSigning = releaseStoreFile && rootProject.file(releaseStoreFile).exists()
 
 android {
+    // 통화 카메라 관찰 모델(observation 모듈 assets)은 압축하지 않는다. MediaPipe·ONNX 가 파일 디스크립터로 바로 여는데,
+    // 압축돼 있으면 "probably compressed" 로 못 열어 "카메라를 켜지 못했어요"가 떴다.
+    androidResources {
+        noCompress += ['task', 'onnx', 'tflite']
+    }
     namespace 'com.dokilabs.android'
     compileSdk 36
     // Opt in when checking JNI against the actual minified release APK.
