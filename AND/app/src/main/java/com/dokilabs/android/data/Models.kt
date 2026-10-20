@@ -320,6 +320,36 @@ object StageLabels {
     fun of(characterId: String): Map<Int, String> = labels[characterId].orEmpty()
 }
 
+/**
+ * 회원·캐릭터 쌍의 관계 단계 캐시. iOS `RelationshipStage`(전역 캐시)·웹 `stageStore` 대응. 2026-10-21
+ *
+ * 예전 안드로이드는 화면마다 들고 다니는 [DokiCharacter.stage] 만 봤다. 그 값은 그 객체를 받은
+ * 순간의 사진이라, 마지막 단계를 깨 여자친구가 된 뒤에도 탐색·프로필에서 받아 둔 캐릭터는 2단계로
+ * 남았다 — 그 캐릭터로 통화를 걸면 단계 선택(도전) 화면과 호감도 게이지가 다시 떴다. iOS·웹은 서버가
+ * 준 단계를 캐릭터 id 로 한곳에 모아 두고 거기서 읽어서 바로 여자친구 모드로 바뀐다.
+ *
+ * 값은 **오르기만 한다**(max 병합). 관계는 내려가지 않으므로 낮은 값은 '내 응답이 아니다'라는 뜻이다
+ * (토큰 없이 부른 조회가 0 을 준 적이 있다). 주인이 바뀔 때(세션 교체)만 비운다.
+ */
+object RelationshipStages {
+    private val stages = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+
+    @Synchronized fun record(characterId: String, stage: Int?) {
+        if (stage == null || stage <= 0 || characterId.isBlank()) return
+        if (stage > (stages[characterId] ?: 0)) stages[characterId] = stage
+    }
+
+    fun of(characterId: String): Int? = stages[characterId]
+
+    /** 이 캐릭터에 대해 아는 가장 높은 단계. 객체가 들고 온 값과 캐시 중 큰 쪽이다. */
+    fun effective(character: DokiCharacter): Int? =
+        listOfNotNull(character.stage, stages[character.id]).maxOrNull()
+
+    fun clear() {
+        stages.clear()
+    }
+}
+
 /** 단계 목록(이름은 앱에 박힌 기본값). 서버 단계 카탈로그를 못 받았을 때만 쓴다. */
 object StaticData {
     val plans: List<SubscriptionPlan> get() {

@@ -143,6 +143,8 @@ object DokiSession {
 
     @Synchronized fun update(token: String?, member: Boolean = false) {
         val previousMemberToken = accessToken.takeIf { isMember }
+        // 주인이 바뀌면 관계 단계 캐시를 비운다. 안 그러면 새 계정이 앞 사람의 여자친구를 물려받는다.
+        if (token?.takeIf { it.isNotBlank() } != accessToken) com.dokilabs.android.data.RelationshipStages.clear()
         accessToken = token?.takeIf { it.isNotBlank() }
         isMember = accessToken != null && member
         restored = false
@@ -1335,6 +1337,7 @@ class DokiRepository(
                 val body = JSONObject(client.get("/api/v1/characters/$characterId", mapOf("locale" to contentLocaleFor(selectedUILocale()))))
                 val rows = body.optJSONArray("stages") ?: return@runApi null
                 val relationshipStage = body.optInt("stage", 0)
+                com.dokilabs.android.data.RelationshipStages.record(characterId, relationshipStage)
                 data class ParsedRow(val index: Int, val label: String, val isBonus: Boolean, val unlocked: Boolean, val art: StageArtwork)
                 val parsed = (0 until rows.length()).mapNotNull { i ->
                     val row = rows.optJSONObject(i) ?: return@mapNotNull null
@@ -1797,6 +1800,7 @@ class DokiRepository(
             val row = rows.optJSONObject(index) ?: return@mapNotNull null
             val characterId = row.optInt("character_id", 0).toString()
             val rowStage = if (row.has("stage") && !row.isNull("stage")) row.optInt("stage") else null
+            com.dokilabs.android.data.RelationshipStages.record(characterId, rowStage)
             val known = characters.firstOrNull { it.id == characterId }
             // 관계 단계는 이 응답이 정본이다(회원·캐릭터 쌍). 탐색 목록에서 가져온 캐릭터는
             // 단계가 비어 있거나 낡았을 수 있어 덮어쓴다 — 단 내려가지는 않는다(iOS
@@ -1986,7 +1990,7 @@ class DokiRepository(
             isFollowing = optBoolean("is_following", false),
             callEnabled = optBoolean("call_enabled", true),
             profileCard = parseProfileCard(this),
-        )
+        ).also { com.dokilabs.android.data.RelationshipStages.record(it.id, it.stage) }
     }
 
     private fun JSONObject.bestVariantUrl(): String? {
