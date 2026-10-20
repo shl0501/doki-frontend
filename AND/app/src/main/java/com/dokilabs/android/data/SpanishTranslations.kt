@@ -9,6 +9,8 @@ internal object SpanishTranslations {
         "크레딧으로 보기" to "créditos para ver",
         "크레딧이 부족해요. 충전한 뒤 다시 구매해 주세요." to "No tienes suficientes créditos. Recarga e inténtalo de nuevo.",
         "크레딧이 부족해요." to "No tienes suficientes créditos.",
+        "크레딧이 부족해요" to "No tienes suficientes créditos",
+        "충전한 뒤 다시 해금해 주세요." to "Recarga y vuelve a desbloquearlo.",
         "이 콘텐츠는 구매할 수 없어요." to "Este contenido no se puede comprar.",
         "가격이 바뀌었어요. 닫고 다시 열어 주세요." to "El precio cambió. Ciérralo y ábrelo de nuevo.",
         "로그인이 필요해요." to "Inicia sesión.",

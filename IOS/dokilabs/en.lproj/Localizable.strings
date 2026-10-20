@@ -729,3 +729,6 @@
 "알림 끄기" = "Mute notifications";
 "채팅방을 나갈까요?" = "Leave this chat?";
 "대화 목록에서 이 채팅방이 사라집니다. 대화 기록은 남습니다." = "This chat will disappear from your conversation list. Your history will remain.";
+
+"크레딧이 부족해요" = "Not enough credits";
+"충전한 뒤 다시 해금해 주세요." = "Top up, then unlock it again.";

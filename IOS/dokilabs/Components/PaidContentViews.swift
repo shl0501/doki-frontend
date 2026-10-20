@@ -99,6 +99,8 @@ struct PaidContentSheet: View {
     @State private var failure: PaidPurchaseFailure?
     /// 시트를 열 때 한 번 만든다 — 같은 시트에서 다시 눌러도 한 번만 산다.
     @State private var purchaseKey = PaidContentAPI.newPurchaseKey()
+    /// 모자라면 이 자리에서 바로 충전한다. 충전이 끝나면 잔액을 새로 받아 구매 버튼이 돌아온다.
+    @State private var showRecharge = false
 
     private var price: Int { target.offer.price }
     private var isShort: Bool {
@@ -170,6 +172,15 @@ struct PaidContentSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .task { await loadBalance() }
+        .sheet(isPresented: $showRecharge) {
+            CreditRechargeSheet(
+                onGranted: { newBalance in
+                    balance = newBalance
+                    failure = nil
+                },
+                onClose: { showRecharge = false }
+            )
+        }
     }
 
     private var preview: some View {
@@ -243,9 +254,9 @@ struct PaidContentSheet: View {
                 Text("로그인하고 구매하기")
             }
         } else if isShort {
-            // 충전(판매)이 열려 있을 때만 충전 버튼을 둔다. 닫혀 있으면 안내 문구만 남긴다.
-            if AppConfig.paymentsEnabled {
-                primaryLabel(action: onClose) {
+            // 충전(인앱결제)이 열려 있을 때만 충전 버튼을 둔다. 닫혀 있으면 안내 문구만 남긴다.
+            if AppConfig.creditPurchaseEnabled {
+                primaryLabel(action: { showRecharge = true }) {
                     Text("크레딧 충전하기")
                 }
             }
@@ -284,7 +295,7 @@ struct PaidContentSheet: View {
         guard let failure else { return nil }
         switch failure {
         case .insufficient:
-            return AppConfig.paymentsEnabled
+            return AppConfig.creditPurchaseEnabled
                 ? "크레딧이 부족해요. 충전한 뒤 다시 구매해 주세요."
                 : "크레딧이 부족해요."
         case .minor, .verify:
