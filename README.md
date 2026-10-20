@@ -17,6 +17,12 @@ API 동작(정렬·페이지네이션·게스트 정책)은 세 클라이언트 
 
 추천 답변의 API·조회 취소·입력창 선택 계약은 [클라이언트 문서](docs/reply-suggestions.md)를 따른다.
 
+## iOS 크레딧 인앱결제
+
+iOS 충전 화면은 StoreKit 2 소모성 상품을 사용한다. 상품 ID는 서버의 `/api/v1/credits/packages`에서 받고 가격은 App Store가 돌려준 현지 가격을 보여 준다. 구매 전 `/api/v1/payments/iap/apple/status`로 판매 스위치와 Apple 검증 설정을 확인하고 회원별 `appAccountToken`을 거래에 싣는다. 서버가 크레딧 지급을 확인한 뒤에만 거래를 완료한다.
+
+지급 요청에 실패한 거래는 앱 실행·로그인·복귀 때 재전송하고 충전 화면에서 수동으로 다시 시도할 수 있다. `dokilabs IAP Local` 스킴은 로컬 상품 미리보기용이며 실제 크레딧을 지급하지 않는다. 실제 Sandbox 구매와 서버 지급·중복 방지·환불 회수는 TestFlight 또는 개발 서명 기기에서 검증한다.
+
 
 ## Android 릴리스 최적화 검증
 
