@@ -155,11 +155,22 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
         val withMicrophone = micGranted()
         enterCallAudioMode(communication = withMicrophone)
         ensureFactory()
-        val iceServers = config.iceServers.map { server ->
-            PeerConnection.IceServer.builder(server.urls)
+        val iceServers = config.iceServers.flatMap { server ->
+            fun build(urls: List<String>, hostname: String?) = PeerConnection.IceServer.builder(urls)
+                .apply { hostname?.let { setHostname(it) } }
                 .setUsername(server.username.orEmpty())
                 .setPassword(server.credential.orEmpty())
                 .createIceServer()
+            // 안드로이드 WebRTC 는 TURN 이름을 스스로 풀지 못하고("TURN host lookup received
+            // error") TLS TURN(turns:) 소켓도 만들지 못한다. 그대로 넘기면 릴레이 후보가 0개인
+            // offer 가 나가 회선이 영영 안 열리고 캐릭터 소리가 나지 않았다(force_relay).
+            // 그래서 앱이 이름을 IP 로 풀어 넘기고, 같은 coturn 의 평문 포트도 함께 준다.
+            // hostname 을 단 항목에는 IP 주소만 담을 수 있어(WebRTC 규칙) 원래 주소는 따로 둔다.
+            val relay = relayTurnUrls(server.urls)
+            listOfNotNull(
+                relay?.let { build(it.urls, it.hostname) },
+                build(server.urls, null),
+            )
         }
 
         val rtcConfig = PeerConnection.RTCConfiguration(iceServers).apply {
@@ -568,7 +579,38 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
         override fun onRenegotiationNeeded() {}
     }
 
+    private class RelayTurn(val urls: List<String>, val hostname: String)
+
+    /**
+     * `turns:turn1.dev.dokilabs.com:5349?transport=tcp` 를
+     * `turn:<IP>:3478?transport=udp`·`turn:<IP>:3478?transport=tcp`·`turns:<IP>:5349?transport=tcp`
+     * (+ hostname) 로 바꾼다. 평문 3478 은 coturn 기본 포트이고 dev·운영 보안 그룹이 연다.
+     * 이름을 못 풀면 null — 원래 주소만 쓴다.
+     */
+    private suspend fun relayTurnUrls(urls: List<String>): RelayTurn? =
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            var hostname: String? = null
+            val out = LinkedHashSet<String>()
+            for (url in urls) {
+                val (scheme, host, rest) = TURN_URL.matchEntire(url)?.destructured ?: continue
+                if (host.startsWith("[") || host.all { it.isDigit() || it == '.' }) continue
+                val address = runCatching {
+                    java.net.InetAddress.getAllByName(host).let { all ->
+                        all.firstOrNull { it is java.net.Inet4Address } ?: all.firstOrNull()
+                    }
+                }.getOrNull() ?: continue
+                val ip = address.hostAddress?.let { if (address is java.net.Inet6Address) "[$it]" else it } ?: continue
+                hostname = hostname ?: host
+                out += "turn:$ip:$PLAIN_TURN_PORT?transport=udp"
+                out += "turn:$ip:$PLAIN_TURN_PORT?transport=tcp"
+                out += "$scheme:$ip$rest"
+            }
+            hostname?.let { RelayTurn(out.toList(), it) }
+        }
+
     private companion object {
+        val TURN_URL = Regex("^(turns?):([^:?]+)(.*)$")
+        const val PLAIN_TURN_PORT = 3478
         const val TAG = "doki.rtc"
         const val GATHER_GRACE_MS = 500L
         const val GATHER_MAX_MS = 5000L
