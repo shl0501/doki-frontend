@@ -302,6 +302,9 @@ struct VideoCallView: View {
     @State private var selectedActionCategory: String = CallActionCategory.all.first?.id ?? "aegyo"
     @State private var pendingActionPurchase: CallAction?
     @State private var actionAccessMessage: String?
+    /// 특별행동 해금이 크레딧 부족으로 막혔다. 충전이 열려 있으면 그 자리에서 충전으로 보낸다.
+    @State private var actionCreditShort = false
+    @State private var showActionRecharge = false
     @State private var purchasingAction = false
     /// 입력창 포커스. 대화 로그를 누르면 여기로 옮겨 키보드를 올린다.
     @FocusState private var inputFocused: Bool
@@ -686,6 +689,21 @@ struct VideoCallView: View {
             Button("확인", role: .cancel) { actionAccessMessage = nil }
         } message: {
             Text(actionAccessMessage ?? "")
+        }
+        .alert(LocaleStore.text("크레딧이 부족해요"), isPresented: $actionCreditShort) {
+            if AppConfig.creditPurchaseEnabled {
+                Button("나중에", role: .cancel) {}
+                Button(LocaleStore.text("크레딧 충전하기")) { showActionRecharge = true }
+            } else {
+                Button("확인", role: .cancel) {}
+            }
+        } message: {
+            if AppConfig.creditPurchaseEnabled {
+                Text("충전한 뒤 다시 해금해 주세요.")
+            }
+        }
+        .sheet(isPresented: $showActionRecharge) {
+            CreditRechargeSheet(onClose: { showActionRecharge = false })
         }
         .alert("마이크 접근이 꺼져 있어요", isPresented: $showMicrophoneSettings) {
             Button("설정으로 이동") {
@@ -1948,7 +1966,7 @@ struct VideoCallView: View {
                 case "IDENTITY_VERIFICATION_REQUIRED", "ADULT_REQUIRED", "PLATFORM_RESTRICTED":
                     actionAccessMessage = LocaleStore.text("이 콘텐츠는 앱에서 이용할 수 없어요.")
                 case "INSUFFICIENT_CREDIT":
-                    actionAccessMessage = LocaleStore.text("크레딧이 부족해요.")
+                    actionCreditShort = true
                 default:
                     actionAccessMessage = error.localizedDescription
                 }

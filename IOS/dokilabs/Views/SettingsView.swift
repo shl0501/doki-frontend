@@ -18,10 +18,6 @@ struct SettingsView: View {
     @State private var creditBalance: Int?
     @State private var me: MemberMe?
     @State private var showRecharge = false
-    /// 크레딧 충전(StoreKit). 상품·결제 상태는 저장소가 들고 있다.
-    @State private var purchases = CreditPurchaseStore.shared
-    /// 충전 시트 아래 한 줄 안내(취소·승인 대기·실패·완료).
-    @State private var rechargeNotice: LocalizedStringKey?
     @State private var showPaymentHistory = false
     /// 고객문의. 설정 상세의 「고객센터」와 같은 화면을 연다 — 두 자리가 같은 일을
     /// 하는데 한쪽만 열리면 눌러 본 사람은 고장으로 읽는다.
@@ -77,10 +73,6 @@ struct SettingsView: View {
     }
 
     private let shortThumbWidth: CGFloat = 112
-    private let packageColumns = [
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10),
-    ]
 
     var body: some View {
         // 게스트에게는 이 탭에 보여 줄 것이 없다. 좋아요·관심 캐릭터·멤버십은 전부
@@ -129,8 +121,11 @@ struct SettingsView: View {
         .sheet(isPresented: $showSupport) {
             SupportView()
         }
-        .sheet(isPresented: $showRecharge, onDismiss: { rechargeNotice = nil }) {
-            rechargeSheet
+        .sheet(isPresented: $showRecharge) {
+            CreditRechargeSheet(
+                onGranted: { creditBalance = $0 },
+                onClose: { showRecharge = false }
+            )
         }
         // 백그라운드 재전송(Transaction.updates·unfinished)으로 지급되면 잔액도 따라온다.
         .onReceive(NotificationCenter.default.publisher(for: .creditBalanceChanged)) { note in
@@ -613,79 +608,6 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - 크레딧 충전
-
-    private var rechargeSheet: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                Text("크레딧 충전")
-                    .font(.app(19, weight: .bold))
-                    .foregroundStyle(AppTheme.primaryText)
-                Spacer()
-                Button { showRecharge = false } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(AppTheme.secondaryText)
-                        .frame(width: 32, height: 32)
-                        .background(AppTheme.mutedFill, in: Circle())
-                }
-                .buttonStyle(.plain)
-            }
-
-            Text(LocaleStore.text("보유 {n} 크레딧").replacingOccurrences(of: "{n}", with: "\(creditBalance?.formatted() ?? "—")"))
-                .font(.app(13))
-                .foregroundStyle(AppTheme.secondaryText)
-
-            if purchases.loadFailed && !purchases.items.isEmpty {
-                Text("상품을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.")
-                    .font(.app(13)).foregroundStyle(AppTheme.secondaryText)
-                Button("다시 시도") { Task { await purchases.loadProducts() } }
-                    .disabled(purchases.isLoading || purchases.purchasingProductID != nil)
-            }
-            if purchases.items.isEmpty {
-                Group {
-                    if purchases.isLoading {
-                        ProgressView()
-                    } else {
-                        Text(purchases.loadFailed
-                             ? "상품을 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
-                             : "지금은 구매할 수 있는 상품이 없어요.")
-                            .font(.app(13))
-                            .foregroundStyle(AppTheme.secondaryText)
-                            .multilineTextAlignment(.center)
-                        Button("다시 시도") {
-                            Task { await purchases.loadProducts() }
-                        }
-                        .disabled(purchases.isLoading || purchases.purchasingProductID != nil)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 30)
-            } else {
-                LazyVGrid(columns: packageColumns, spacing: 10) {
-                    ForEach(purchases.items) { item in
-                        creditPackageCard(item)
-                    }
-                }
-            }
-
-            if let rechargeNotice {
-                Text(rechargeNotice)
-                    .font(.app(13))
-                    .foregroundStyle(AppTheme.secondaryText)
-                    .frame(maxWidth: .infinity)
-                    .multilineTextAlignment(.center)
-            }
-
-            Spacer(minLength: 0)
-        }
-        .task { await purchases.loadProducts() }
-        .padding(20)
-        .background(AppTheme.background)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-    }
-
     private func sectionHeader(title: String, icon: String, tint: Color, action: (() -> Void)?) -> some View {
         HStack(spacing: 6) {
             Image(systemName: icon)
@@ -787,60 +709,6 @@ struct SettingsView: View {
                     }
             }
         }
-    }
-
-    private func buy(_ item: CreditPurchaseStore.Item) async {
-        rechargeNotice = nil
-        switch await purchases.purchase(item) {
-        case .granted(let balance):
-            creditBalance = balance
-            rechargeNotice = "충전이 완료됐어요."
-            await loadMe()
-        case .cancelled:
-            break
-        case .pending:
-            rechargeNotice = "승인을 기다리고 있어요. 승인되면 크레딧이 들어와요."
-        case .failed:
-            rechargeNotice = "결제를 완료하지 못했어요. 결제된 경우 잠시 후 자동으로 반영돼요."
-        }
-    }
-
-    private func creditPackageCard(_ item: CreditPurchaseStore.Item) -> some View {
-        let busy = purchases.purchasingProductID != nil
-        let mine = purchases.purchasingProductID == item.productID
-        return Button {
-            Task { await buy(item) }
-        } label: {
-            ZStack(alignment: .topTrailing) {
-                VStack(spacing: 6) {
-                    Text("\(item.credits.formatted())")
-                        .font(.app(22, weight: .bold))
-                        .foregroundStyle(AppTheme.primaryText)
-                    Text("크레딧")
-                        .font(.app(12))
-                        .foregroundStyle(AppTheme.secondaryText)
-                    Group {
-                        if mine {
-                            ProgressView()
-                        } else {
-                            Text(verbatim: item.displayPrice)
-                        }
-                    }
-                    .font(.app(13, weight: .semibold))
-                    .foregroundStyle(AppTheme.primaryText)
-                    .padding(.top, 4)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 20)
-                .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        .disabled(busy)
-        .opacity(busy && !mine ? 0.55 : 1)
     }
 
     private func settingsMenuRow(_ item: SettingsMenuItem) -> some View {

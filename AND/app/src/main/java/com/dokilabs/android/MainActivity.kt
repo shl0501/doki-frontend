@@ -854,6 +854,20 @@ private fun DokiApp() {
         }
     }
 
+    // 유료 콘텐츠를 사려다 크레딧이 모자랄 때 여는 충전 시트. 예전에는 MY 탭으로 보내기만 해서
+    // 거기서 충전 버튼을 다시 찾아야 했고, 보던 숏츠·프로필도 잃었다. 지금 화면 위에 바로 띄운다.
+    var showRootTopUp by remember { mutableStateOf(false) }
+    if (showRootTopUp && StorePolicy.canTopUp) {
+        var topUpMemberId by remember { mutableStateOf<Int?>(null) }
+        LaunchedEffect(Unit) { topUpMemberId = repository.loadMemberProfile()?.id }
+        com.dokilabs.android.billing.CreditTopUpSheet(
+            repository = repository,
+            memberId = topUpMemberId,
+            onGranted = {},
+            onDismiss = { showRootTopUp = false },
+        )
+    }
+
     /*
      * 강제 업데이트 게이트 (iOS `ForceUpdateView`). 서버 설정(app.min_version)보다
      * 낮은 버전은 여기서 막는다. 닫기가 없다 — 구버전이 서버와 어긋난 채 돌아다니는 걸
@@ -1089,7 +1103,7 @@ private fun DokiApp() {
                     onItemUpdated = { fresh ->
                         homeData = homeData.copy(shorts = homeData.shorts.map { if (it.id == fresh.id) fresh.copy(character = it.character) else it })
                     },
-                    onRecharge = { selectTab(NavTab.Profile) },
+                    onRecharge = { showRootTopUp = true },
                     onBack = { screen = shortsReturn },
                     onProfile = ::openProfile,
                     onVideoCall = ::openVideoCall,
@@ -1226,7 +1240,7 @@ private fun DokiApp() {
                     onVideoCall = { openVideoCall(current.character) },
                     onPlayShort = ::openShortsPlayer,
                     onLogin = ::leaveToLogin,
-                    onRecharge = { selectTab(NavTab.Profile) },
+                    onRecharge = { showRootTopUp = true },
                 )
 
                 is AppScreen.ChatRoom -> ChatRoomScreen(
@@ -8093,6 +8107,9 @@ private fun VideoCallScreen(
     var actions by remember { mutableStateOf<List<CallActionItem>>(emptyList()) }
     var pendingActionPurchase by remember { mutableStateOf<CallActionItem?>(null) }
     var actionAccessMessage by remember { mutableStateOf<String?>(null) }
+    /** 해금이 크레딧 부족으로 막혔다. 충전이 열려 있으면 통화를 떠나지 않고 그 자리에서 충전한다. */
+    var actionCreditShort by remember { mutableStateOf(false) }
+    var showActionTopUp by remember { mutableStateOf(false) }
     /** 통화 중 신고. 통화를 끊지 않고 마지막 AI 발화를 신고한다. */
     var showCallReport by remember { mutableStateOf(false) }
     var callReportDone by remember { mutableStateOf(false) }
@@ -8919,11 +8936,15 @@ private fun VideoCallScreen(
                                     pendingActionPurchase = null
                                     val raw = error.message.orEmpty()
                                     val adult = StorePolicy.adultContentEnabled
+                                    if ("INSUFFICIENT_CREDIT" in raw && StorePolicy.canTopUp) {
+                                        actionCreditShort = true
+                                        return@onFailure
+                                    }
                                     actionAccessMessage = when {
                                         adult && "IDENTITY_VERIFICATION_REQUIRED" in raw -> LocaleStore.text("이 행동을 보려면 먼저 본인인증이 필요해요.", "Verify your identity first to view this action.")
                                         adult && "ADULT_REQUIRED" in raw -> LocaleStore.text("이 행동은 이용할 수 없어요.", "This action isn't available.")
-                                        // 충전할 곳이 없으면 충전하라고 보내지 않는다.
-                                        "INSUFFICIENT_CREDIT" in raw -> if (StorePolicy.canTopUp) LocaleStore.text("크레딧이 부족해요. MY에서 충전한 뒤 다시 시도해 주세요.", "Not enough credits. Top up in MY and try again.") else LocaleStore.text("크레딧이 부족해요.", "Not enough credits.")
+                                        // 충전할 곳이 없으면 충전하라고 보내지 않는다(열려 있으면 위에서 충전 안내로 갔다).
+                                        "INSUFFICIENT_CREDIT" in raw -> LocaleStore.text("크레딧이 부족해요.", "Not enough credits.")
                                         else -> LocaleStore.text("특별행동을 해금하지 못했습니다. 잠시 후 다시 시도해 주세요.", "Couldn't unlock the special action. Please try again shortly.")
                                     }
                                 }
@@ -8955,6 +8976,32 @@ private fun VideoCallScreen(
             onDismissRequest = { callReportDone = false },
             text = { Text(t("신고가 접수되었습니다. 검토 후 조치할게요.", "Your report was received. We'll review it.")) },
             confirmButton = { Button(onClick = { callReportDone = false }) { Text(t("확인", "OK")) } },
+        )
+    }
+    if (actionCreditShort) {
+        AlertDialog(
+            onDismissRequest = { actionCreditShort = false },
+            title = { Text(LocaleStore.text("크레딧이 부족해요", "Not enough credits")) },
+            text = { Text(LocaleStore.text("충전한 뒤 다시 해금해 주세요.", "Top up, then unlock it again.")) },
+            confirmButton = {
+                Button(onClick = { actionCreditShort = false; showActionTopUp = true }) {
+                    Text(LocaleStore.text("크레딧 충전하기", "Top up credits"))
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { actionCreditShort = false }) { Text(LocaleStore.text("나중에", "Later")) }
+            },
+        )
+    }
+    if (showActionTopUp && StorePolicy.canTopUp) {
+        // 결제 계정 표시(obfuscatedAccountId)에 회원 id 를 싣는다. 못 받으면 없이 간다.
+        var topUpMemberId by remember { mutableStateOf<Int?>(null) }
+        LaunchedEffect(Unit) { topUpMemberId = repository.loadMemberProfile()?.id }
+        com.dokilabs.android.billing.CreditTopUpSheet(
+            repository = repository,
+            memberId = topUpMemberId,
+            onGranted = {},
+            onDismiss = { showActionTopUp = false },
         )
     }
     actionAccessMessage?.let { message ->

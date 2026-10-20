@@ -4,9 +4,9 @@ enum AppConfig {
     /// 아직 제공하지 않는 구독·모닝콜 요금 진입점을 숨긴다.
     static let paymentsEnabled = false
 
-    /// 상품 등록 및 실제 구매·크레딧 지급 검증을 마친 제출 빌드에서만 켠다.
-    /// 현재 App Store Connect 상품 등록이 미완료라 원격 설정만으로 구매를 열 수 없다.
-    static let creditPurchaseBuildEnabled = false
+    /// 이 빌드에 StoreKit 크레딧 충전이 들어 있는가. 실제로 열지는 서버 `payment.iap_enabled` 가 정한다.
+    /// 스토어에 없는 상품(심사 전·ID 오타)은 충전 시트에서 빠지므로, 상품이 안 잡히면 빈 시트가 뜬다.
+    static let creditPurchaseBuildEnabled = true
 
     /// 검증된 구매 빌드에서도 운영 설정을 확인한다. 실패하거나 미설정이면 닫는다.
     static var creditPurchaseEnabled: Bool {
