@@ -645,5 +645,29 @@ internal object SpanishTranslations {
         "로그인이 풀렸어요. 다시 로그인한 뒤 시도해 주세요." to "Se cerró tu sesión. Inicia sesión de nuevo e inténtalo otra vez.",
         "지금은 본인인증을 할 수 없어요. 잠시 후 다시 시도해 주세요." to "La verificación de identidad no está disponible ahora. Inténtalo más tarde.",
         "이 콘텐츠는 앱에서 이용할 수 없어요." to "Este contenido no está disponible en la app.",
+
+        // ── 번역 누락 보강(2026-10-21, fix/android-translations) ──
+        // 감사 스크립트가 찾은, 화면에서 영어로 떨어지던 키. 이 블록 안에서만 추가한다.
+        "대화 목록에서 이 채팅방이 사라집니다. 대화 기록은 남습니다." to "Este chat desaparecerá de tu lista de conversaciones. Tu historial se conservará.",
+        "설정을 불러오지 못했어요" to "No se pudo cargar la configuración",
+        "설정을 저장하지 못했어요" to "No se pudo guardar la configuración",
+        "알림 켜기" to "Activar notificaciones",
+        "알림 끄기" to "Silenciar notificaciones",
+        "채팅방을 나가지 못했어요" to "No se pudo salir del chat",
+        "핀 고정 해제" to "Desfijar chat",
+        "소리 켜기" to "Activar sonido",
+        "소리 끄기" to "Silenciar",
+        "시작하기" to "Empezar",
+        "동의하고 시작하기" to "Aceptar y continuar",
+        "(필수)" to "(Obligatorio)",
+        "(선택)" to "(Opcional)",
+        "약관 동의 여부를 확인하는 중이에요" to "Comprobando tu consentimiento",
+        "약관 동의 여부를 확인하지 못했어요" to "No se pudo comprobar tu consentimiento",
+        "약관을 불러오지 못했어요" to "No se pudieron cargar los términos",
+        "최신 약관을 불러오는 중이에요" to "Cargando los términos más recientes",
+        "저장" to "Guardar",
+        "저장 중..." to "Guardando...",
+        "저장 중…" to "Guardando…",
+        "탈퇴하기" to "Eliminar cuenta",
     )
 }
