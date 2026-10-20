@@ -1635,7 +1635,7 @@ class DokiRepository(
         var replyDelivered = false
         var fallbackAllowed = false
         var acceptedDelivered = false
-        var creditShort = false
+        var creditShort: CreditShortfall? = null
         val handleEvent: (String, String) -> Unit = { event, data ->
             if (event == "accepted" && !acceptedDelivered) {
                 acceptedDelivered = true
@@ -1677,7 +1677,7 @@ class DokiRepository(
             // are failures, and never cause a second generation request.
             fallbackAllowed = !streamOpened && listOf("HTTP 404:", "HTTP 405:", "HTTP 501:")
                 .any { error.message.orEmpty().startsWith(it) }
-            creditShort = !streamOpened && insufficientCreditFrom(error.message) != null
+            creditShort = if (streamOpened) null else insufficientCreditFrom(error.message)
             Log.w(TAG, "chat turn stream failed; opened=$streamOpened", error)
         }
         val settledTurnId = turnId
@@ -1702,8 +1702,9 @@ class DokiRepository(
         }
         progress.result(streamOpened, turnId, fallbackAllowed).let { result ->
             // 접수 전에 막혔다 — 다시 시도로는 안 풀리는 실패다(충전해야 한다).
-            if (creditShort) result.copy(creditShort = true, terminalFailure = true, failureCode = INSUFFICIENT_CREDIT_CODE)
-            else result
+            creditShort?.let { shortfall ->
+                result.copy(creditShort = true, creditShortfall = shortfall, terminalFailure = true, failureCode = INSUFFICIENT_CREDIT_CODE)
+            } ?: result
         }
     }
 
