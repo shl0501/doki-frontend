@@ -55,6 +55,7 @@ import com.dokilabs.android.data.purchaseFailureOf
 import com.dokilabs.android.network.DokiRepository
 import com.dokilabs.android.network.DokiSession
 import com.dokilabs.android.ui.DokiColors
+import com.dokilabs.android.data.RemoteConfig
 import com.dokilabs.android.data.StorePolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -145,6 +146,8 @@ internal fun PaidContentSheet(
     onPurchased: () -> Unit,
     /** 게스트 — 로그인 화면으로. */
     onLogin: () -> Unit,
+    /** 본인인증이 필요하다(서버 403 IDENTITY_VERIFICATION_REQUIRED). */
+    onVerifyIdentity: () -> Unit,
     /** 충전하러 간다. 결제가 붙은 뒤에만 불린다. */
     onRecharge: () -> Unit = {},
     /** 서버 가격이 바뀌었다(409). 부모가 항목을 다시 받으면 새 가격으로 시트가 다시 선다. */
@@ -180,6 +183,11 @@ internal fun PaidContentSheet(
                 throw error
             } catch (error: Exception) {
                 val next = purchaseFailureOf(error.message)
+                if (next is PurchaseFailure.Verify && RemoteConfig.current.identityVerificationEnabled) {
+                    onDismiss()
+                    onVerifyIdentity()
+                    return@launch
+                }
                 if (next is PurchaseFailure.Insufficient) next.available?.let { balance = it }
                 failure = next
                 if (next is PurchaseFailure.PriceChanged) {

@@ -313,6 +313,7 @@ import com.dokilabs.android.data.ChatMessage
 import com.dokilabs.android.data.ChatRow
 import com.dokilabs.android.data.DokiCharacter
 import com.dokilabs.android.data.DokiPost
+import com.dokilabs.android.data.IdentityStatus
 import com.dokilabs.android.data.PostMedia
 import com.dokilabs.android.data.LikedGalleryMedia
 import com.dokilabs.android.data.LikedShort
@@ -2508,6 +2509,7 @@ private fun ShortsPlayerScreen(
         }
         if (item.adultLocked && StorePolicy.adultContentEnabled) {
             AdultLockOverlay(
+                onVerify = { openIdentityVerification(context) },
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 40.dp),
             )
         }
@@ -2674,6 +2676,7 @@ private fun ShortsPlayerScreen(
                     }
                 },
                 onLogin = onSignOut,
+                onVerifyIdentity = { openIdentityVerification(context) },
                 onRecharge = onRecharge,
                 onPriceChanged = { scope.launch { reload()?.let { fresh -> purchaseTarget = fresh } } },
             )
@@ -4095,6 +4098,7 @@ private fun ProfileScreen(
                     }
                 },
                 onLogin = onLogin,
+                onVerifyIdentity = { openIdentityVerification(profileContext) },
                 onRecharge = onRecharge,
                 onPriceChanged = {
                     scope.launch {
@@ -4954,6 +4958,23 @@ private fun SettingsScreen(
         )
     }
 
+    // 본인인증 상태. null 은 아직 모름 — 모르는 동안은 카드를 그리지 않는다. 인증한 사람에게
+    // "하세요"가 잠깐이라도 비치면 안 된다. 인증은 웹(브라우저)에서 하고 돌아오므로, 화면으로
+    // 돌아올 때마다 다시 읽어 바로 "완료"로 바뀌게 한다.
+    var identity by remember { mutableStateOf<IdentityStatus?>(null) }
+    val identityScope = rememberCoroutineScope()
+    val identityContext = LocalContext.current
+    val identityLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(identityLifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && (RemoteConfig.current.identityVerificationEnabled)) {
+                identityScope.launch { repository.loadIdentityStatus()?.let { identity = it } }
+            }
+        }
+        identityLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { identityLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     /*
      * 좋아요한 것만 이어서 훑는 전체화면(iOS `LikedMediaViewer`). 숏츠와 게시물이
      * 같은 형태로 흐르므로 화면 하나로 합쳤다 — 둘 다 "내가 좋아한 것"이고,
@@ -4994,6 +5015,16 @@ private fun SettingsScreen(
                 onOpenSettings = onOpenSettings,
                 onTopUp = if (StorePolicy.canTopUp) ({ showTopUp = true }) else null,
             )
+        }
+        // 본인인증은 크레딧 결제와 성인 콘텐츠에만 쓰인다. 둘 다 없는 안드로이드(Play) 빌드에서는 카드를
+        // 세우지 않는다 — 웹으로 내보내는 링크도, "결제·성인 콘텐츠에 필요" 문구도 두지 않는다.
+        identity?.takeIf { RemoteConfig.current.identityVerificationEnabled }?.let { status ->
+            item {
+                IdentityCard(status = status, onVerify = {
+                    // 앱에는 인증창이 없다. 웹의 본인인증 화면을 브라우저로 연다.
+                    identityContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${webBaseUrl()}/identity-verification")))
+                })
+            }
         }
         // 플랜은 구독 결제가 붙어야 열린다(sellsPlans). 크레딧 충전과 별개다.
         if (StorePolicy.sellsPlans) {
@@ -11550,9 +11581,20 @@ private fun LikedMediaViewer(
     }
 }
 
-/** 앱에서 이용할 수 없는 콘텐츠를 덮는 막. */
+/** 웹 서비스 주소. API 와 같은 호스트다(운영은 둘 다 dev.dokilabs.com). 로컬 개발은 포트가 틀리지만 거기서 본인인증을 할 일은 없다. */
+/** 본인인증은 웹에서만 열린다(포트원). MY 의 본인인증 카드와 같은 길이다. */
+private fun openIdentityVerification(context: Context) {
+    // 서버 설정(app.identity_verification)이 켜졌을 때만 웹 본인인증으로 보낸다. 심사 중인 빌드에서 웹 유도로 읽히지 않게
+    // 기본은 꺼 두고, 켤 때 앱을 다시 배포하지 않도록 진입점은 늘 들고 있는다.
+    if (!RemoteConfig.current.identityVerificationEnabled) return
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${webBaseUrl()}/identity-verification")))
+    }
+}
+
+/** 성인 인증 전이라 못 보는 숏츠를 덮는 막. 인증은 웹으로 보낸다. */
 @Composable
-private fun AdultLockOverlay(modifier: Modifier = Modifier) {
+private fun AdultLockOverlay(onVerify: () -> Unit, modifier: Modifier = Modifier) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     Column(
         modifier
@@ -11562,7 +11604,78 @@ private fun AdultLockOverlay(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(t("이 콘텐츠는 앱에서 이용할 수 없어요.", "This content isn't available in the app."), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        // 본인인증이 꺼져 있으면(기본) 인증으로 보내지 않고 이용 불가만 알린다.
+        if (!RemoteConfig.current.identityVerificationEnabled) {
+            Text(t("이 콘텐츠는 앱에서 이용할 수 없어요.", "This content isn't available in the app."), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            return@Column
+        }
+        Text(t("본인인증이 필요한 콘텐츠예요", "Identity verification required"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        if (DokiSession.isMember) {
+            Button(
+                onClick = onVerify,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = DokiColors.AccentBlue),
+                modifier = Modifier.padding(top = 4.dp).height(40.dp),
+            ) {
+                Text(t("본인인증하기", "Verify identity"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        } else {
+            Text(t("로그인하고 본인인증한 뒤 볼 수 있어요", "Sign in and verify your identity to watch"), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+private fun webBaseUrl(): String {
+    val api = Uri.parse(BuildConfig.API_BASE_URL)
+    return "${api.scheme}://${api.authority}"
+}
+
+/**
+ * 본인인증 — 결제와 성인 콘텐츠의 관문이라 MY 맨 위에 둔다. 미인증이면 멤버십 카드와
+ * 같은 크기의 진한 카드, 인증했으면 얇은 상태 줄. iOS `SettingsView.identitySection` 과 같다.
+ */
+@Composable
+private fun IdentityCard(status: IdentityStatus, onVerify: () -> Unit) {
+    fun t(ko: String, en: String) = LocaleStore.text(ko, en)
+    if (status.verified) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(DokiColors.Surface)
+                .border(1.dp, DokiColors.Border, RoundedCornerShape(14.dp))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Default.Verified, null, tint = DokiColors.SecondaryText, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                t("본인인증 완료", "Identity verified"),
+                color = DokiColors.SecondaryText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        return
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onVerify)
+            .background(DokiColors.PrimaryText)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(DokiColors.Background.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Verified, null, tint = DokiColors.Background, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(t("본인인증을 완료해 주세요", "Verify your identity"), color = DokiColors.Background, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(t("크레딧 결제와 일부 콘텐츠 이용에 필요해요", "Required for credit purchases and some content"), color = DokiColors.Background.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1)
+        }
+        Icon(Icons.Default.ArrowOutward, null, tint = DokiColors.Background.copy(alpha = 0.9f), modifier = Modifier.size(18.dp))
     }
 }
 
