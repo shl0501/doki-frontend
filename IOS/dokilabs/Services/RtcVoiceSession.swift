@@ -17,34 +17,17 @@ import WebRTC
 ///   2. `/api/session`  offer 를 보내고 answer 와 session_id 를 받는다
 ///   3. 다리에 등록      client_id → session_id. 이걸 알아야 서버가 발화를 쏜다
 @MainActor
-final class RtcVoiceSession: NSObject, ObservableObject {
-    /// 이 회선을 가리키는 이름. 세션보다 오래 살아야 해서 앱이 만든다 —
-    /// 망이 끊겨 세션이 갈려도 서버는 이 값으로 같은 사용자를 찾는다.
-    let clientID: String
-
-    @Published private(set) var state: String = "idle"
-    @Published private(set) var isConnected = false
-
+final class RtcVoiceSession: CallVoiceSession {
     private let reconnectSleep: @Sendable (TimeInterval) async throws -> Void
     private let transport: URLSession
     private var peer: RTCPeerConnection?
     /// 지금까지 모인 ICE 후보 수. 수집을 언제 끊을지 여기서 판단한다.
     private var gatheredCandidates = 0
-    /// 게이트웨이가 발급한 세션 id. 끼어들기로 하던 말을 버릴 때(`/flush`) 이 값이
-    /// 필요하다 — 게이트웨이는 client_id 가 아니라 session_id 로 세션을 찾는다.
-    private(set) var sessionID: String?
-
     /// 올려 보내는 마이크. 말할 구간에만 켠다.
     private var micTrack: RTCAudioTrack?
     /// 받아쓴 글자가 돌아오는 통로.
     private var ctrlChannel: RTCDataChannel?
     private var asrLanguage: String?
-    /// 받아쓴 문장이 갱신될 때마다 불린다. (문장, 확정 여부)
-    var onTranscript: ((String, Bool, Bool) -> Void)?
-    /// 게이트웨이는 공급사 오류 전문 대신 화면에 보여도 되는 문장만 보낸다.
-    /// 실패를 빈 자막으로 취급하면 VoiceGate가 계속 새 구간을 열어 같은 요청을
-    /// 반복하므로, 자막과 별도 통로로 올린다.
-    var onTranscriptError: ((String) -> Void)?
     private var instanceURL: String?
 
     /// 다시 붙는 중인가. 겹쳐 돌면 회선이 두 개 생긴다.
@@ -76,8 +59,7 @@ final class RtcVoiceSession: NSObject, ObservableObject {
          }) {
         self.reconnectSleep = reconnectSleep
         self.transport = transport
-        self.clientID = clientID
-        super.init()
+        super.init(clientID: clientID)
     }
 
 
@@ -91,7 +73,7 @@ final class RtcVoiceSession: NSObject, ObservableObject {
 
     // MARK: - 열기
 
-    func connect() async {
+    override func connect() async {
         await connect(epoch: UUID())
     }
 
@@ -191,7 +173,7 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     /// 이미 도착한 오디오도 재생되지 않도록 수신 측에서 차단한다.
     ///
     /// 사용자가 끼어들었을 때 부르고, 다음 턴이 접수되면 다시 켠다.
-    func setMuted(_ muted: Bool) {
+    override func setMuted(_ muted: Bool) {
         guard let peer else {
             trace("소리 \(muted ? "끔" : "켬") 실패 — 회선 없음")
             return
@@ -209,27 +191,21 @@ final class RtcVoiceSession: NSObject, ObservableObject {
     ///
     /// 받아쓰기 구간을 여는 판단(`VoiceGate`)이 소리를 들어야 하는데, WebRTC 는
     /// 실제로 보낼 때가 되어야 녹음을 켠다. 그 사이의 교착을 이걸로 끊는다.
-    func beginListening() { Self.audioDevice.beginMonitoring() }
+    override func beginListening() { Self.audioDevice.beginMonitoring() }
 
     /// 듣기를 멈춘다. 통화 화면을 나갈 때.
-    func endListening() { Self.audioDevice.endMonitoring() }
+    override func endListening() { Self.audioDevice.endMonitoring() }
 
     /// 말할 구간을 연다/닫는다.
     ///
     /// 회선은 통화 내내 열려 있지만 **받아쓰기는 이 구간에만** 돈다. 늘 받아쓰면
     /// 옆사람 말이나 TV 소리가 한 턴을 먹는데, 한 통화가 열 턴뿐이라 그 한 번이
     /// 판을 끝낸다. 요금도 통화 시간만큼 나간다.
-    func setAsrLanguage(_ language: String?) {
+    override func setAsrLanguage(_ language: String?) {
         asrLanguage = language
     }
 
-    static func asrCtrlPayload(_ on: Bool, language: String?) -> [String: String] {
-        var payload = ["event": on ? "asr_start" : "asr_stop"]
-        if on, let language, !language.isEmpty { payload["language"] = language }
-        return payload
-    }
-
-    func setDictating(_ on: Bool) {
+    override func setDictating(_ on: Bool) {
         micTrack?.isEnabled = on
         sendCtrl(Self.asrCtrlPayload(on, language: asrLanguage))
     }
@@ -250,7 +226,7 @@ final class RtcVoiceSession: NSObject, ObservableObject {
         trace("ctrl 보냄 \(payload)")
     }
 
-    func close() {
+    override func close() {
         closedByUser = true
         connectionEpoch = UUID()
         connecting = false

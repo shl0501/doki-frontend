@@ -20,7 +20,7 @@ struct ContentView: View {
     /// 이번 통화의 음성 회선. 연결 화면이 먼저 열고 통화 화면이 이어받는다 —
     /// 첫 마디를 소리로 들으려면 `ttsClientId` 가 그 요청에 실려야 하고,
     /// 그러려면 회선이 요청보다 먼저 서 있어야 한다.
-    @State private var callVoice: RtcVoiceSession?
+    @State private var callVoice: CallVoiceSession?
     @State private var callStageReturnScreen: AppScreen = .chat
     @State private var showCallEntryError = false
     @State private var showMicrophoneEntry = false
@@ -542,7 +542,7 @@ struct ContentView: View {
         callStage = stage
         // 통화마다 새 회선이다. 지난 통화의 client_id 를 물려 쓰면 서버가 옛 세션으로
         // 소리를 쏜다.
-        callVoice = RtcVoiceSession(clientID: "call-\(UUID().uuidString.prefix(8))")
+        callVoice = CallVoiceSession.make(clientID: "call-\(UUID().uuidString.prefix(8))")
         // 통화를 나오면 단계 선택으로 돌아간다.
         //
         // 전에는 그 앞 화면(탐색·채팅)까지 한 번에 나갔다. 그런데 통화를 마치고

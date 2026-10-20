@@ -28,7 +28,7 @@ struct VideoCallView: View {
     /// 이건 '시작값'일 뿐이다 — 지금 도는 단계는 `activeStage` 를 봐야 한다.
     var stage: CallStage? = nil
     /// 연결 화면이 이미 연 음성 회선. 없으면 이 화면이 새로 만든다.
-    var sharedVoice: RtcVoiceSession? = nil
+    var sharedVoice: CallVoiceSession? = nil
     /// 모닝콜 수락 API가 이미 만든 통화. 다시 시작 API를 호출하지 않는다.
     var initialCallID: Int? = nil
     let onBack: () -> Void
@@ -279,10 +279,10 @@ struct VideoCallView: View {
     /// client_id 는 세션보다 오래 살아야 해서 앱이 만든다 — 망이 끊겨 WebRTC 세션이
     /// 갈려도 서버는 이 값으로 같은 회선을 찾는다.
     /// 이 화면이 만드는 예비 회선. 연결 화면을 안 거치고 들어온 경로에서만 쓴다.
-    @StateObject private var ownVoice = RtcVoiceSession(clientID: "call-\(UUID().uuidString.prefix(8))")
+    @StateObject private var ownVoice = CallVoiceSession.make(clientID: "call-\(UUID().uuidString.prefix(8))")
     /// 실제로 쓰는 회선. 연결 화면이 이미 열어 둔 게 있으면 그걸 이어받는다 —
     /// 첫 마디 요청에 `ttsClientId` 가 실리려면 그때 회선이 이미 서 있어야 한다.
-    private var voice: RtcVoiceSession { sharedVoice ?? ownVoice }
+    private var voice: CallVoiceSession { sharedVoice ?? ownVoice }
     @State private var isSending = false
     /// 캐릭터가 먼저 건넨 한마디의 토큰. 다음 발화에 asides 로 실어 답이 그 말을 알게 한다.
     @State private var pendingAsides: [String] = []

@@ -12,7 +12,7 @@ struct CallConnectingView: View {
     let character: Character
     let stage: CallStage
     /// 이번 통화의 음성 회선. 첫 마디를 소리로 들으려면 요청보다 먼저 서 있어야 한다.
-    let voice: RtcVoiceSession?
+    let voice: CallVoiceSession?
     let onConnected: () -> Void
     let onCancel: () -> Void
 
