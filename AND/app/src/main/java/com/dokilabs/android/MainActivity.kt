@@ -6,7 +6,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.Image
-import androidx.compose.material.icons.filled.ArrowOutward
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.ArrowForward
@@ -179,7 +178,6 @@ import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Block
@@ -493,6 +491,11 @@ private fun DokiApp() {
     }
     /** 비어 있는 이유가 "아직 못 받아서"인가. 받기를 마친 뒤에 비면 그때 빈 안내를 띄운다. */
     val homePending = !homeLoaded || homeLoading
+    // 본인인증을 마치면 성인 잠금이 걸려 있던 숏츠·캐릭터를 다시 받는다 — 막이 바로 걷힌다.
+    val identityCompletions = IdentityVerificationFlow.completions
+    LaunchedEffect(identityCompletions) {
+        if (identityCompletions > 0 && homeLoaded) runCatching { reloadHome() }
+    }
     var screen by remember {
         mutableStateOf<AppScreen>(
             // 게스트로 둘러보던 사람도, 로그인해 둔 사람도 로그인 화면을 다시 볼 이유가 없다.
@@ -3636,15 +3639,9 @@ private fun ChatRoomScreen(
         }
         // 이미지/영상 요청 버튼은 두지 않는다 — iOS 채팅방에 없다.
         ReplySuggestionBar(replySuggestions, onSelect = { draft = it })
-        // 메시지 한 개 가격(원격 설정 price.chat_message_cost). 가격을 보이는 빌드에서만 — 다른 가격 표시와 같은 규칙.
-        val messagePrice = RemoteConfig.current.chatMessageCost
-        creditShort?.let { shortfall ->
-            ChatCreditShortBanner(
-                price = chatMessagePrice(shortfall, messagePrice).takeIf { StorePolicy.sellsDigitalGoods },
-                onTopUp = if (StorePolicy.canTopUp) ({ showChatTopUp = true }) else null,
-            )
+        if (creditShort != null) {
+            ChatCreditShortBanner(onTopUp = if (StorePolicy.canTopUp) ({ showChatTopUp = true }) else null)
         }
-        if (messagePrice > 0 && StorePolicy.sellsDigitalGoods) ChatMessagePriceHint(messagePrice)
         ChatInput(
             value = draft,
             onValueChange = { draft = it },
@@ -3697,12 +3694,6 @@ private fun ProfileScreen(
         })
     }
     var isLoadingProfile by remember(character.id) { mutableStateOf(true) }
-    // 통화 한 번에 드는 크레딧. 서버 운영 설정이 정본이고, 값을 못 받으면 0 으로 둔다
-    // (iOS `PricingConfig.value("call_credit_cost")` 와 같다 — 정해지기 전의 표시가 0 이다).
-    var callCreditCost by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        callCreditCost = RemoteConfig.ensureFresh(repository::loadAppConfig).int("price.call_credit_cost") ?: 0
-    }
     var feedTab by remember(character.id) { mutableStateOf(ProfileFeedTab.Posts) }
     /** 프로필을 다시 받는다. 처음 열 때와 유료 글을 산 뒤에 부른다. */
     suspend fun reloadProfile() {
@@ -3716,6 +3707,11 @@ private fun ProfileScreen(
         isLoadingProfile = true
         reloadProfile()
         isLoadingProfile = false
+    }
+    // 본인인증을 마치면 성인 잠금이던 글을 다시 받는다.
+    val identityCompletions = IdentityVerificationFlow.completions
+    LaunchedEffect(identityCompletions) {
+        if (identityCompletions > 0) reloadProfile()
     }
 
     val currentCharacter = profileCharacter
@@ -3946,7 +3942,6 @@ private fun ProfileScreen(
                         ProfileCallCard(
                             character = currentCharacter,
                             isGirlfriend = isGirlfriend,
-                            callCreditCost = callCreditCost,
                             onVideoCall = onVideoCall,
                         )
                     }
@@ -4726,7 +4721,6 @@ private fun ProfileFeedTileView(tile: ProfileFeedTile, onPlayShort: (Int) -> Uni
 private fun ProfileCallCard(
     character: DokiCharacter,
     isGirlfriend: Boolean,
-    callCreditCost: Int,
     onVideoCall: () -> Unit,
 ) {
     val stage = (character.stage ?: 0).coerceIn(0, 3)
@@ -4811,15 +4805,6 @@ private fun ProfileCallCard(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
-            // 값은 서버 운영 설정(app_config)이 정본이다. 앱에 박아 두면 가격을 바꿀 때
-            // 스토어 심사를 다시 받아야 한다. 판매 여부도 서버 설정(android.store.sells_digital_goods)이다.
-            if (StorePolicy.sellsDigitalGoods) {
-                Row(Modifier.height(24.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.22f)).padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Diamond, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(12.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("$callCreditCost", color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-            }
         }
     }
 }
@@ -5018,8 +5003,8 @@ private fun SettingsScreen(
     }
 
     // 본인인증 상태. null 은 아직 모름 — 모르는 동안은 카드를 그리지 않는다. 인증한 사람에게
-    // "하세요"가 잠깐이라도 비치면 안 된다. 인증은 웹(브라우저)에서 하고 돌아오므로, 화면으로
-    // 돌아올 때마다 다시 읽어 바로 "완료"로 바뀌게 한다.
+    // "하세요"가 잠깐이라도 비치면 안 된다. 인증은 앱 안 본인인증 화면에서 하고 돌아오므로, 화면으로
+    // 돌아올 때(ON_RESUME)와 인증이 끝났을 때(IdentityVerificationFlow.completions) 다시 읽는다.
     var identity by remember { mutableStateOf<IdentityStatus?>(null) }
     val identityScope = rememberCoroutineScope()
     val identityContext = LocalContext.current
@@ -5032,6 +5017,13 @@ private fun SettingsScreen(
         }
         identityLifecycleOwner.lifecycle.addObserver(observer)
         onDispose { identityLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    // 인증이 끝나면 카드와 잔액(사전신청 보너스)을 바로 다시 읽는다.
+    val identityCompletions = IdentityVerificationFlow.completions
+    LaunchedEffect(identityCompletions) {
+        if (identityCompletions == 0) return@LaunchedEffect
+        repository.loadIdentityStatus()?.let { identity = it }
+        repository.loadMemberProfile()?.let { memberProfile = it }
     }
 
     /*
@@ -5111,10 +5103,7 @@ private fun SettingsScreen(
         // 세우지 않는다 — 웹으로 내보내는 링크도, "결제·성인 콘텐츠에 필요" 문구도 두지 않는다.
         identity?.takeIf { RemoteConfig.current.identityVerificationEnabled }?.let { status ->
             item {
-                IdentityCard(status = status, onVerify = {
-                    // 앱에는 인증창이 없다. 웹의 본인인증 화면을 브라우저로 연다.
-                    identityContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${webBaseUrl()}/identity-verification")))
-                })
+                IdentityCard(status = status, onVerify = { openIdentityVerification(identityContext) })
             }
         }
         // 플랜은 구독 결제가 붙어야 열린다(sellsPlans). 크레딧 충전과 별개다.
@@ -8335,12 +8324,6 @@ private fun VideoCallScreen(
     LaunchedEffect(outcome) {
         outcome?.takeIf { it.settled }?.let { com.dokilabs.android.data.RelationshipStages.record(character.id, it.stage) }
     }
-    // 다시 도전하는 값. 서버 운영 설정이 정본이고 못 받으면 0 이다(iOS `PricingConfig.value("call_retry_cost")`).
-    var retryCost by remember { mutableIntStateOf(0) }
-    // 결과가 뜬 뒤에 받으면 0 이 잠깐 보였다가 바뀐다. 통화에 들어올 때 미리 받아 둔다.
-    LaunchedEffect(Unit) {
-        retryCost = RemoteConfig.ensureFresh(repository::loadAppConfig).int("price.call_retry_cost") ?: 0
-    }
     var finishing by remember { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
     /** 말이 시작되고 끝나는 때를 스스로 보는 판정기(iOS `VoiceGate`). */
@@ -8569,7 +8552,8 @@ private fun VideoCallScreen(
 
     // 행동은 버튼을 누르는 즉시 떠야 하므로 통화에 들어올 때 미리 받아 둔다(iOS loadActions).
     // 갈아입으면 그 단계의 행동 세트로 다시 받는다.
-    LaunchedEffect(character.id, stage?.index, wornStage) {
+    // 본인인증을 마치고 돌아오면(IdentityVerificationFlow.completions) 성인 잠금이 풀린 목록으로 다시 받는다.
+    LaunchedEffect(character.id, stage?.index, wornStage, IdentityVerificationFlow.completions) {
         val list = repository.fetchCallActionList(character.id, wornStage ?: stage?.index)
         actions = list.items
         actionsGirlfriendLocked = list.girlfriendLocked
@@ -9108,9 +9092,8 @@ private fun VideoCallScreen(
             },
         )
     }
-    callStartCreditShort?.takeIf { outcome == null && !showCallTopUp }?.let { shortfall ->
+    callStartCreditShort?.takeIf { outcome == null && !showCallTopUp }?.let {
         CallStartCreditDialog(
-            shortfall = shortfall,
             canTopUp = StorePolicy.canTopUp,
             onTopUp = { showCallTopUp = true },
             onLeave = {
@@ -9238,9 +9221,11 @@ private fun VideoCallScreen(
                         // 여자친구 전에는 특별행동이 모두 잠긴다(서버 lock_reason). 구매로 열 수 없다.
                         reason == com.dokilabs.android.data.GIRLFRIEND_REQUIRED_REASON -> actionAccessMessage =
                             LocaleStore.text("여자친구가 되면 특별 행동이 열려요", "Special actions unlock once she's your girlfriend")
-                        adult && reason == "identity_verification_required" -> actionAccessMessage =
-                            if (DokiSession.isMember) LocaleStore.text("이 행동을 보려면 웹의 MY > 본인인증을 완료해 주세요.", "To view this action, verify your identity on the web in MY > Identity verification.")
-                            else LocaleStore.text("로그인하고 본인인증한 뒤 이용할 수 있어요.", "Sign in and verify your identity to use this.")
+                        // 본인인증 전 — 앱 안 본인인증(KCP) 화면을 바로 연다. 인증 진입점이 꺼져 있으면 이용 불가만 알린다.
+                        adult && reason == "identity_verification_required" ->
+                            if (!DokiSession.isMember) actionAccessMessage = LocaleStore.text("로그인하고 본인인증한 뒤 이용할 수 있어요.", "Sign in and verify your identity to use this.")
+                            else if (RemoteConfig.current.identityVerificationEnabled) openIdentityVerification(gateContext)
+                            else actionAccessMessage = LocaleStore.text("이 콘텐츠는 앱에서 이용할 수 없어요.", "This content isn't available in the app.")
                         adult && reason == "adult_required" -> actionAccessMessage = LocaleStore.text("이 행동은 이용할 수 없어요.", "This action isn't available.")
                         reason == "purchase_required" && StorePolicy.sellsDigitalGoods -> pendingActionPurchase = action
                         else -> actionAccessMessage = LocaleStore.text("이 특별행동을 지금 열 수 없습니다. 잠시 후 다시 시도해 주세요.", "This special action can't be opened right now. Please try again shortly.")
@@ -9279,7 +9264,11 @@ private fun VideoCallScreen(
                                     }
                                     actionAccessMessage = when {
                                         "GIRLFRIEND_REQUIRED" in raw -> LocaleStore.text("여자친구가 되면 특별 행동이 열려요", "Special actions unlock once she's your girlfriend")
-                                        adult && "IDENTITY_VERIFICATION_REQUIRED" in raw -> LocaleStore.text("이 행동을 보려면 먼저 본인인증이 필요해요.", "Verify your identity first to view this action.")
+                                        adult && "IDENTITY_VERIFICATION_REQUIRED" in raw && RemoteConfig.current.identityVerificationEnabled -> {
+                                            openIdentityVerification(gateContext)
+                                            null
+                                        }
+                                        adult && "IDENTITY_VERIFICATION_REQUIRED" in raw -> LocaleStore.text("이 콘텐츠는 앱에서 이용할 수 없어요.", "This content isn't available in the app.")
                                         adult && "ADULT_REQUIRED" in raw -> LocaleStore.text("이 행동은 이용할 수 없어요.", "This action isn't available.")
                                         // 충전할 곳이 없으면 충전하라고 보내지 않는다(열려 있으면 위에서 충전 안내로 갔다).
                                         "INSUFFICIENT_CREDIT" in raw -> LocaleStore.text("크레딧이 부족해요.", "Not enough credits.")
@@ -9461,7 +9450,6 @@ private fun VideoCallScreen(
                 onNextStage = { next -> onStageCleared(stage?.index ?: result.stage, next, result.stage) },
                 onRetry = { stage?.let { again -> voice.close(); onRetryStage(again) } },
                 canRetry = stage != null,
-                retryCost = retryCost,
                 onProfile = {
                     voice.close()
                     onProfile()
@@ -9563,15 +9551,6 @@ private fun VideoCallScreen(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                )
-                // 여자친구 통화는 1분마다 크레딧이 나간다(원격 설정 price.girlfriend_call_per_minute). 가격을
-                // 보이는 빌드에서만 작게 알린다 — 다른 가격 표시와 같은 규칙(StorePolicy.sellsDigitalGoods).
-                val perMinute = RemoteConfig.current.girlfriendCallPerMinute
-                if (perMinute > 0 && StorePolicy.sellsDigitalGoods) Text(
-                    perMinuteLabel(perMinute),
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 10.sp,
-                    maxLines = 1,
                 )
             } else Column(
                 Modifier
@@ -9950,7 +9929,6 @@ private fun VideoCallScreen(
         // 크레딧 소진 막. 입력줄까지 덮어 손이 닿지 않게 맨 위에 얹는다.
         if (creditExhausted) {
             CallCreditExhaustedOverlay(
-                perMinute = if (StorePolicy.sellsDigitalGoods) callBilling?.perMinute?.takeIf { it > 0 } ?: RemoteConfig.current.girlfriendCallPerMinute else 0,
                 canTopUp = StorePolicy.canTopUp,
                 busy = creditRechecking,
                 message = creditRecheckMessage,
@@ -10417,8 +10395,6 @@ private fun CallResultOverlay(
     completedStage: Int,
     nextStage: CallStage?,
     canRetry: Boolean,
-    /** 다시 도전하는 데 드는 크레딧(서버 `price.call_retry_cost`). iOS 처럼 버튼에 붙여 보인다. */
-    retryCost: Int,
     onNextStage: (CallStage) -> Unit,
     onRetry: () -> Unit,
     /** 실패했을 때 프로필로 보낸다 — "좋아하는 걸 알아보라"는 안내와 짝이다(iOS `onProfile`). */
@@ -10579,25 +10555,12 @@ private fun CallResultOverlay(
                         .background(DokiColors.CallButtonGradient)
                         .clickable(interactionSource = retryInteraction, indication = null) { onRetry() }
                         .padding(horizontal = 18.dp),
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Default.Refresh, null, tint = Color.White, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(t("다시 도전하기", "Try again"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.weight(1f))
-                    // 다시 하는 데 드는 값. 누르기 전에 보여야 한다(iOS diamond 칩). Play 결제가 없으면 값을 보이지 않는다.
-                    if (StorePolicy.sellsDigitalGoods) Row(
-                        Modifier
-                            .height(24.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.22f))
-                            .padding(horizontal = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Default.Diamond, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(10.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("$retryCost", color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
                 }
                 Spacer(Modifier.height(10.dp))
             }
@@ -11865,18 +11828,13 @@ private fun LikedMediaViewer(
     }
 }
 
-/** 웹 서비스 주소. API 와 같은 호스트다(운영은 둘 다 dev.dokilabs.com). 로컬 개발은 포트가 틀리지만 거기서 본인인증을 할 일은 없다. */
-/** 본인인증은 웹에서만 열린다(포트원). MY 의 본인인증 카드와 같은 길이다. */
-private fun openIdentityVerification(context: Context) {
-    // 서버 설정(app.identity_verification)이 켜졌을 때만 웹 본인인증으로 보낸다. 심사 중인 빌드에서 웹 유도로 읽히지 않게
-    // 기본은 꺼 두고, 켤 때 앱을 다시 배포하지 않도록 진입점은 늘 들고 있는다.
-    if (!RemoteConfig.current.identityVerificationEnabled) return
-    runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${webBaseUrl()}/identity-verification")))
-    }
-}
+/**
+ * 본인인증은 앱 안 WebView 의 KCP 창에서 한다([IdentityVerificationActivity]). 외부 브라우저로 보내지 않는다.
+ * 서버 설정(app.identity_verification)이 꺼져 있으면 아무 일도 하지 않는다.
+ */
+private fun openIdentityVerification(context: Context) = IdentityVerificationFlow.open(context)
 
-/** 성인 인증 전이라 못 보는 숏츠를 덮는 막. 인증은 웹으로 보낸다. */
+/** 성인 인증 전이라 못 보는 숏츠를 덮는 막. 인증은 앱 안 본인인증 화면으로 보낸다. */
 @Composable
 private fun AdultLockOverlay(onVerify: () -> Unit, modifier: Modifier = Modifier) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
@@ -11907,11 +11865,6 @@ private fun AdultLockOverlay(onVerify: () -> Unit, modifier: Modifier = Modifier
             Text(t("로그인하고 본인인증한 뒤 볼 수 있어요", "Sign in and verify your identity to watch"), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, textAlign = TextAlign.Center)
         }
     }
-}
-
-private fun webBaseUrl(): String {
-    val api = Uri.parse(BuildConfig.API_BASE_URL)
-    return "${api.scheme}://${api.authority}"
 }
 
 /**
@@ -11959,7 +11912,7 @@ private fun IdentityCard(status: IdentityStatus, onVerify: () -> Unit) {
             Text(t("본인인증을 완료해 주세요", "Verify your identity"), color = DokiColors.Background, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text(t("크레딧 결제와 일부 콘텐츠 이용에 필요해요", "Required for credit purchases and some content"), color = DokiColors.Background.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1)
         }
-        Icon(Icons.Default.ArrowOutward, null, tint = DokiColors.Background.copy(alpha = 0.9f), modifier = Modifier.size(18.dp))
+        Icon(Icons.Default.ChevronRight, null, tint = DokiColors.Background.copy(alpha = 0.9f), modifier = Modifier.size(18.dp))
     }
 }
 
@@ -12113,7 +12066,7 @@ private fun DebugSuccessVisualPreview(initial: String) {
     var previewPhoto by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { previewPhoto = DokiRepository().fetchStageCatalog("2")?.artwork?.get(1)?.photoUrl }
     if (phase == "success") {
-        CallResultOverlay(CallOutcome(true, 1, null, null), "이서연", null, 1, CallStage(2, "썸타는 중", ""), false, 0,
+        CallResultOverlay(CallOutcome(true, 1, null, null), "이서연", null, 1, CallStage(2, "썸타는 중", ""), false,
             onNextStage = { phase = "clear" }, onRetry = {}, onProfile = {}, onClose = { phase = "clear" })
     } else if (phase == "final") {
         GirlfriendRevealAndroid("이서연", previewPhoto, onClose = { phase = "success" })

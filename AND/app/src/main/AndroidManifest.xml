@@ -54,6 +54,15 @@
             </intent-filter>
         </activity>
 
+        <!-- 휴대폰 본인인증(KCP). 서버 페이지를 앱 안 WebView 로 띄운다 — 외부 브라우저로 나가지 않는다.
+             PASS 앱에 다녀와도 이 화면이 남아 있게 같은 작업에 쌓고, 키보드가 입력칸을 가리지 않게 줄인다. -->
+        <activity
+            android:name=".IdentityVerificationActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="uiMode|keyboard|keyboardHidden|orientation|screenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- 잠금 화면 모닝콜 수신 화면. 알림의 full-screen intent 로만 열린다. 앱 작업과 섞이지
              않게 따로 두고 최근 앱 목록에도 남기지 않는다. -->
         <activity

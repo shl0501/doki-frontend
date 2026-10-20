@@ -217,7 +217,7 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
 
     /**
      * 본인인증 진입점(`app.identity_verification`): MY 카드·성인 잠금의 "본인인증하기"·구매 시 인증 안내.
-     * 웹 본인인증으로 보내는 길이라 심사 중에는 꺼 두고(기본), 켤 때 앱을 다시 배포하지 않게 코드는 늘 들고 있는다.
+     * 앱 안 본인인증(KCP WebView)으로 보내는 길이라 심사 중에는 꺼 두고(기본), 켤 때 앱을 다시 배포하지 않게 코드는 늘 들고 있는다.
      */
     val identityVerificationEnabled: Boolean get() = bool("app.identity_verification", false)
 
@@ -259,18 +259,6 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
 
     /** 이 관계 단계부터 여자친구다. */
     val girlfriendStage: Int get() = positiveInt("game.girlfriend_stage", DEFAULT_GIRLFRIEND_STAGE)
-
-    /**
-     * 여자친구 통화 1분 가격(`price.girlfriend_call_per_minute`). 0 이면 받지 않는다. 못 받으면 0 —
-     * 실제 차감은 서버가 하고, 이 값은 통화 화면의 "1분 N크레딧" 안내에만 쓴다.
-     */
-    val girlfriendCallPerMinute: Int get() = int("price.girlfriend_call_per_minute")?.coerceAtLeast(0) ?: 0
-
-    /**
-     * 채팅방 메시지 한 개 가격(`price.chat_message_cost`). 0 이면 받지 않는다. 못 받거나 틀리면 0 —
-     * 실제 차감은 서버가 하고, 이 값은 채팅방의 "메시지 1개 N크레딧" 안내에만 쓴다.
-     */
-    val chatMessageCost: Int get() = int("price.chat_message_cost")?.coerceAtLeast(0) ?: 0
 
     /** 탐색에서 앞에 세울 캐릭터 id(순서대로). 숫자가 아닌 칸은 버린다. */
     val explorePreferredOrder: List<String>

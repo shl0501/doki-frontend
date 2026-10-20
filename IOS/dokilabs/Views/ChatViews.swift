@@ -550,7 +550,6 @@ struct ChatRoomView: View {
             }
 
             replySuggestionBar
-            chatCostHint
             composerBar
         }
         .background(AppTheme.background)
@@ -586,11 +585,6 @@ struct ChatRoomView: View {
                 Button(LocaleStore.text("충전하기")) { showCreditRecharge = true }
             } else {
                 Button(LocaleStore.text("확인"), role: .cancel) {}
-            }
-        } message: {
-            if let creditShortage,
-               let detail = ChatMessageCredit.shortageDetail(creditShortage, fallbackCost: ChatMessageCredit.cost) {
-                Text(detail)
             }
         }
         .sheet(isPresented: $showCreditRecharge) {
@@ -673,19 +667,6 @@ struct ChatRoomView: View {
     // 하필 이 줄이 제출용 채팅 스크린샷에도 찍혀 있어 심사원이 누를 자리에 있었다.
     //
     // 기능을 붙일 때 되살린다. 그때는 버튼에 실제 동작이 있어야 한다.
-
-    /// 입력창 위 "메시지 1개 N크레딧". 가격이 0 이면 아무것도 그리지 않는다.
-    @ViewBuilder
-    private var chatCostHint: some View {
-        if let hint = ChatMessageCredit.hint(cost: ChatMessageCredit.cost) {
-            Text(hint)
-                .font(.app(11, weight: .medium))
-                .foregroundStyle(AppTheme.secondaryText)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 2)
-        }
-    }
 
     private var composerBar: some View {
         HStack(alignment: .bottom, spacing: 10) {

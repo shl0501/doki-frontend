@@ -208,12 +208,9 @@ final class CallCreditTests: XCTestCase {
     func testNewCreditStringsAreTranslated() {
         let keys = [
             "크레딧이 부족해요",
-            "1분 {n}크레딧",
-            "1분에 {n}크레딧",
             "크레딧이 모두 소진됐어요",
             "충전하기",
             "통화 종료",
-            "통화를 시작하려면 {n} 크레딧이 필요해요.",
             "여자친구가 되면 특별 행동이 열려요",
             "{n} 크레딧",
             "크레딧으로 열면 언제든 다시 볼 수 있어요.",

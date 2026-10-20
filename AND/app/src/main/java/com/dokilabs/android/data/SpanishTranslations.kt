@@ -465,7 +465,6 @@ internal object SpanishTranslations {
         "무슨 얘길 할지 모르겠다면" to "¿No sabes de qué hablar?",
         "프로필에 {name} 좋아하는 것과 TMI가 적혀 있어요. 아무 말이나 꺼내는 것보다 그 사람이 좋아하는 이야기를 꺼내는 쪽이 훨씬 잘 통해요." to "En el perfil de {name} aparecen sus gustos y curiosidades. Sacar un tema que le guste funciona mucho mejor que decir cualquier cosa.",
         "마지막으로 고백할까요?" to "¿Te declaras para terminar?",
-        "이 행동을 보려면 웹의 MY > 본인인증을 완료해 주세요." to "Para ver esta acción, verifica tu identidad en la web en MY > Verificación de identidad.",
         "로그인하고 본인인증한 뒤 이용할 수 있어요." to "Inicia sesión y verifica tu identidad para usarlo.",
         "이 행동은 이용할 수 없어요." to "Esta acción no está disponible.",
         "이 특별행동을 지금 열 수 없습니다. 잠시 후 다시 시도해 주세요." to "Ahora no se puede abrir esta acción especial. Inténtalo de nuevo en un momento.",
@@ -607,7 +606,6 @@ internal object SpanishTranslations {
 
         // 통화 크레딧(2026-10-21)·특별행동 여자친구 잠금
         "1분 {n}크레딧" to "{n} créditos/min",
-        "통화를 시작하려면 크레딧이 더 필요해요. (필요 {n})" to "Necesitas más créditos para iniciar la llamada. (Se necesitan {n})",
         "통화를 시작하려면 크레딧이 더 필요해요." to "Necesitas más créditos para iniciar la llamada.",
         "크레딧이 모두 소진됐어요" to "Te quedaste sin créditos",
         "1분에 {n}크레딧" to "{n} créditos por minuto",
@@ -632,5 +630,20 @@ internal object SpanishTranslations {
         "메시지 1개 {n}크레딧" to "{n} créditos por mensaje",
         "크레딧이 부족해요 · 메시지 1개에 {n}크레딧" to "No tienes suficientes créditos · {n} créditos por mensaje",
         "충전하기" to "Recargar",
+        "로그인한 뒤 본인인증할 수 있어요." to "Inicia sesión para verificar tu identidad.",
+        "본인인증" to "Verificación de identidad",
+        "동의를 저장하지 못했어요. 잠시 후 다시 시도해 주세요." to "No se pudo guardar tu consentimiento. Inténtalo de nuevo en un momento.",
+        "본인인증이 완료되지 않았어요" to "La verificación de identidad no se completó",
+        "본인인증이 완료되지 않았어요." to "La verificación de identidad no se completó.",
+        "본인인증 결과를 확인하지 못했어요. 잠시 후 다시 시도해 주세요." to "No se pudo confirmar el resultado de la verificación. Inténtalo de nuevo en un momento.",
+        "본인인증이 완료됐어요" to "Identidad verificada",
+        "성인 콘텐츠는 만 19세가 되는 해부터 볼 수 있어요." to "El contenido para adultos está disponible desde el año en que cumples 19.",
+        "사전신청 보너스 {n} 크레딧이 지급됐어요" to "Se añadieron {n} créditos de bono por prerregistro",
+        "인증 앱을 열지 못했어요." to "No se pudo abrir la app de verificación.",
+        "이미 다른 계정에서 사용된 인증이에요." to "Esta verificación ya se usó en otra cuenta.",
+        "본인인증이 완료되지 않았어요. 다시 시도해 주세요." to "La verificación de identidad no se completó. Inténtalo de nuevo.",
+        "로그인이 풀렸어요. 다시 로그인한 뒤 시도해 주세요." to "Se cerró tu sesión. Inicia sesión de nuevo e inténtalo otra vez.",
+        "지금은 본인인증을 할 수 없어요. 잠시 후 다시 시도해 주세요." to "La verificación de identidad no está disponible ahora. Inténtalo más tarde.",
+        "이 콘텐츠는 앱에서 이용할 수 없어요." to "Este contenido no está disponible en la app.",
     )
 }

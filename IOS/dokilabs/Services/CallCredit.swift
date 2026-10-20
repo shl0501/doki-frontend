@@ -18,10 +18,7 @@ struct InsufficientCreditError: LocalizedError, Equatable {
 
     static let code = "INSUFFICIENT_CREDIT"
 
-    var errorDescription: String? {
-        guard let required else { return LocaleStore.text("크레딧이 부족해요") }
-        return LocaleStore.text("크레딧이 부족해요 (필요 {n})").replacingOccurrences(of: "{n}", with: "\(required)")
-    }
+    var errorDescription: String? { LocaleStore.text("크레딧이 부족해요") }
 
     /// `{"detail":{"code":"INSUFFICIENT_CREDIT","required":N,"available":M}}` 를 알아본다.
     /// 402 가 아니거나 code 가 다르면 nil — 다른 402(구독 등)를 크레딧 부족으로 읽지 않는다.
@@ -125,15 +122,5 @@ enum CallBillingSchedule {
         guard let billing, billing.isMetered, let until = billing.billedUntil else { return nil }
         if lastTickFailed { return retrySeconds }
         return max(until.timeIntervalSince(now) - leadSeconds, minimumSeconds)
-    }
-}
-
-enum CallCreditPricing {
-    /// 여자친구 통화 1분 가격. 서버 원격 설정이 원본이고 0 이면 과금하지 않는다.
-    static var girlfriendPerMinute: Int { PricingConfig.value("girlfriend_call_per_minute") }
-
-    /// "1분 30크레딧" 같은 작은 안내.
-    static func perMinuteLabel(_ perMinute: Int) -> String {
-        LocaleStore.text("1분 {n}크레딧").replacingOccurrences(of: "{n}", with: "\(perMinute)")
     }
 }

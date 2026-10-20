@@ -214,7 +214,7 @@ data class MemberProfile(
     val contentLocale: String? = null,
 )
 
-/** GET /api/v1/identity/me — 휴대폰 본인인증 상태. 인증 자체는 웹에서만 한다. */
+/** GET /api/v1/identity/me — 휴대폰 본인인증 상태. 인증은 앱 안 WebView 의 KCP 창에서 한다. */
 data class IdentityStatus(
     val verified: Boolean,
     val isAdult: Boolean,
