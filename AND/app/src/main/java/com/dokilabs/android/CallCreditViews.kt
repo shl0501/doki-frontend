@@ -34,7 +34,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dokilabs.android.data.LocaleStore
-import com.dokilabs.android.network.CreditShortfall
 import com.dokilabs.android.ui.DokiColors
 
 /*
@@ -48,24 +47,15 @@ import com.dokilabs.android.ui.DokiColors
  */
 @Composable
 internal fun CallStartCreditDialog(
-    shortfall: CreditShortfall,
     canTopUp: Boolean,
     onTopUp: () -> Unit,
     onLeave: () -> Unit,
 ) {
-    val required = shortfall.required
     AlertDialog(
         onDismissRequest = {},
         title = { Text(LocaleStore.text("크레딧이 부족해요", "Not enough credits")) },
         text = {
-            Text(
-                if (required != null) {
-                    LocaleStore.text("통화를 시작하려면 크레딧이 더 필요해요. (필요 {n})", "You need more credits to start this call. (Needs {n})")
-                        .replace("{n}", required.toString())
-                } else {
-                    LocaleStore.text("통화를 시작하려면 크레딧이 더 필요해요.", "You need more credits to start this call.")
-                },
-            )
+            Text(LocaleStore.text("통화를 시작하려면 크레딧이 더 필요해요.", "You need more credits to start this call."))
         },
         confirmButton = {
             if (canTopUp) Button(onClick = onTopUp) { Text(LocaleStore.text("크레딧 충전하기", "Top up credits")) }

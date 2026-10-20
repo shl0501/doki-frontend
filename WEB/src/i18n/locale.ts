@@ -88,9 +88,7 @@ const korean: Record<string, string> = {
   "paid.buyButton": "크레딧으로 구매",
   // 통화 크레딧·특별행동 잠금 (2026-10-21)
   "callCredit.startShortTitle": "크레딧이 부족해요",
-  "callCredit.startShortRequired": "이 통화를 시작하려면 {n} 크레딧이 필요해요.",
   "callCredit.startShortGeneric": "크레딧을 충전한 뒤 다시 시작해 주세요.",
-  "callCredit.available": "보유 {n} 크레딧",
   "callCredit.recharge": "충전하기",
   "callCredit.exhaustedTitle": "크레딧이 모두 소진됐어요",
   "callCredit.exhaustedBody": "충전하면 지금 통화를 그대로 이어갈 수 있어요.",
@@ -1052,9 +1050,7 @@ const english: Record<string, string> = {
   "돌려 말하지 말고 제대로 고백하세요": "Don't beat around the bush—confess properly",
   // 통화 크레딧·특별행동 잠금 (2026-10-21)
   "callCredit.startShortTitle": "Not enough credits",
-  "callCredit.startShortRequired": "You need {n} credits to start this call.",
   "callCredit.startShortGeneric": "Top up your credits and start again.",
-  "callCredit.available": "Balance: {n} credits",
   "callCredit.recharge": "Top up",
   "callCredit.exhaustedTitle": "You're out of credits",
   "callCredit.exhaustedBody": "Top up to pick up this call right where you left off.",

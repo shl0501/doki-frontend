@@ -1558,10 +1558,7 @@ export default function VideoCallPage() {
               <span>
                 {t('callCredit.startShortTitle')}
                 {' · '}
-                {creditShort.required !== null
-                  ? t('callCredit.startShortRequired').replace('{n}', String(creditShort.required))
-                  : t('callCredit.startShortGeneric')}
-                {creditShort.available !== null && ` (${t('callCredit.available').replace('{n}', String(creditShort.available))})`}
+                {t('callCredit.startShortGeneric')}
               </span>
               <button type="button" onClick={() => goBackFromCall()}>
                 {t('나가기')}

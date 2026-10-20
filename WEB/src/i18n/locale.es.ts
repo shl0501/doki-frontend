@@ -900,9 +900,7 @@ export const spanish: Record<string, string> = {
   "돌려 말하지 말고 제대로 고백하세요": "No te andes con rodeos: confiésate como se debe",
   // 통화 크레딧·특별행동 잠금 (2026-10-21)
   "callCredit.startShortTitle": "No tienes suficientes créditos",
-  "callCredit.startShortRequired": "Necesitas {n} créditos para empezar esta llamada.",
   "callCredit.startShortGeneric": "Recarga créditos y vuelve a empezar.",
-  "callCredit.available": "Saldo: {n} créditos",
   "callCredit.recharge": "Recargar",
   "callCredit.exhaustedTitle": "Te quedaste sin créditos",
   "callCredit.exhaustedBody": "Recarga para seguir esta llamada justo donde la dejaste.",

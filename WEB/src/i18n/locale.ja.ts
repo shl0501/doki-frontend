@@ -908,9 +908,7 @@ export const japanese: Record<string, string> = {
   "핑 PING 문의": "PING お問い合わせ",
   // 통화 크레딧·특별행동 잠금 (2026-10-21)
   "callCredit.startShortTitle": "クレジットが足りません",
-  "callCredit.startShortRequired": "この通話を始めるには{n}クレジットが必要です。",
   "callCredit.startShortGeneric": "クレジットをチャージしてからもう一度始めてください。",
-  "callCredit.available": "保有 {n}クレジット",
   "callCredit.recharge": "チャージする",
   "callCredit.exhaustedTitle": "クレジットがなくなりました",
   "callCredit.exhaustedBody": "チャージすると、この通話をそのまま続けられます。",

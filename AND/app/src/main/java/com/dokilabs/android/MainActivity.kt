@@ -9078,9 +9078,8 @@ private fun VideoCallScreen(
             },
         )
     }
-    callStartCreditShort?.takeIf { outcome == null && !showCallTopUp }?.let { shortfall ->
+    callStartCreditShort?.takeIf { outcome == null && !showCallTopUp }?.let {
         CallStartCreditDialog(
-            shortfall = shortfall,
             canTopUp = StorePolicy.canTopUp,
             onTopUp = { showCallTopUp = true },
             onLeave = {

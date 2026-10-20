@@ -903,9 +903,7 @@ export const hindi: Record<string, string> = {
   "관심 등록": "पसंदीदा में जोड़ें",
   // 통화 크레딧·특별행동 잠금 (2026-10-21)
   "callCredit.startShortTitle": "क्रेडिट कम हैं",
-  "callCredit.startShortRequired": "यह कॉल शुरू करने के लिए {n} क्रेडिट चाहिए।",
   "callCredit.startShortGeneric": "क्रेडिट टॉप-अप करके फिर से शुरू करें।",
-  "callCredit.available": "बैलेंस: {n} क्रेडिट",
   "callCredit.recharge": "टॉप-अप करें",
   "callCredit.exhaustedTitle": "आपके क्रेडिट खत्म हो गए",
   "callCredit.exhaustedBody": "टॉप-अप करें और यही कॉल वहीं से जारी रखें।",

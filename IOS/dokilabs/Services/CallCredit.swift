@@ -18,10 +18,7 @@ struct InsufficientCreditError: LocalizedError, Equatable {
 
     static let code = "INSUFFICIENT_CREDIT"
 
-    var errorDescription: String? {
-        guard let required else { return LocaleStore.text("크레딧이 부족해요") }
-        return LocaleStore.text("크레딧이 부족해요 (필요 {n})").replacingOccurrences(of: "{n}", with: "\(required)")
-    }
+    var errorDescription: String? { LocaleStore.text("크레딧이 부족해요") }
 
     /// `{"detail":{"code":"INSUFFICIENT_CREDIT","required":N,"available":M}}` 를 알아본다.
     /// 402 가 아니거나 code 가 다르면 nil — 다른 402(구독 등)를 크레딧 부족으로 읽지 않는다.

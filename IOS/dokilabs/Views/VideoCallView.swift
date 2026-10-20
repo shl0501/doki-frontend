@@ -2573,18 +2573,9 @@ struct VideoCallView: View {
         let detail: String
         let exitTitle: String
         switch block {
-        case .start(let shortage):
+        case .start:
             title = LocaleStore.text("크레딧이 부족해요")
-            if let required = shortage.required {
-                var line = LocaleStore.text("통화를 시작하려면 {n} 크레딧이 필요해요.")
-                    .replacingOccurrences(of: "{n}", with: "\(required)")
-                if let available = shortage.available {
-                    line += "\n" + LocaleStore.text("보유 {n} 크레딧").replacingOccurrences(of: "{n}", with: "\(available)")
-                }
-                detail = line
-            } else {
-                detail = LocaleStore.text("충전하면 바로 통화할 수 있어요.")
-            }
+            detail = LocaleStore.text("충전하면 바로 통화할 수 있어요.")
             exitTitle = LocaleStore.text("돌아가기")
         case .exhausted:
             title = LocaleStore.text("크레딧이 모두 소진됐어요")
