@@ -184,7 +184,8 @@ struct TermsConsentView: View {
                     marketingOptIn: checkedIds.contains("marketing")
                 )
                 isSubmitting = false
-                showsSaveError = !saved
+                // 세션이 만료돼 로그아웃됐으면 로그인 화면이 이유를 알린다.
+                showsSaveError = !saved && authManager.isAuthenticated
             }
         } label: {
             Text(LocalizedStringKey(isSubmitting ? "저장 중…" : "동의하고 시작하기"))

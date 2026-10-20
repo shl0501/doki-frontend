@@ -54,7 +54,8 @@ struct LoginView: View {
         .background {
             GoogleSignInAnchor(viewController: $presenter)
         }
-        .onChange(of: authManager.errorMessage) { _, message in
+        // initial: 세션 만료로 로그아웃되며 넘어온 메시지는 이 화면이 뜨기 전에 이미 들어 있다.
+        .onChange(of: authManager.errorMessage, initial: true) { _, message in
             showsErrorAlert = message != nil
         }
         .sheet(item: $presentedDocument) { document in

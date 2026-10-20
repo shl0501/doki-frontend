@@ -94,6 +94,10 @@ final class AuthManager {
             let serverConsent = response.consent
             needsTermsConsent = serverConsent?.requiredTermsAgreedAt == nil
                 || (serverConsent?.termsVersion ?? 0) < response.currentVersion
+        } catch AuthAPIError.sessionRejected {
+            // 토큰 갱신까지 거절됐다. 로컬 기록으로 동의 화면을 띄우면 저장이 영원히
+            // 401 이라 갇힌다 — 로그인 화면으로 보낸다.
+            expireSession()
         } catch {
             // 서버가 잠시 닿지 않으면 기존 로컬 기록과 is_new_user로 판단한다.
             needsTermsConsent = requiresTermsConsent(for: member)
@@ -110,9 +114,19 @@ final class AuthManager {
             ConsentStore.applyServerResponse(memberId: member.id, response)
             needsTermsConsent = false
             return true
+        } catch AuthAPIError.sessionRejected {
+            expireSession()
+            return false
         } catch {
             return false
         }
+    }
+
+    /// 서버가 저장된 세션을 받지 않는다. 로그아웃하고 로그인 화면에서 이유를 알린다.
+    private func expireSession() {
+        AuthLog.warning("member session rejected by server — signing out")
+        signOut()
+        errorMessage = AuthAPIError.sessionRejected.localizedDescription
     }
 
     /// 닉네임 또는 생년월일이 없으면 프로필 입력을 완료해야 한다.
