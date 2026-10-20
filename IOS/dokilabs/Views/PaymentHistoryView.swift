@@ -21,7 +21,7 @@ struct PaymentHistoryView: View {
                             Image(systemName: item.isCredit ? "plus.circle.fill" : "minus.circle.fill")
                                 .foregroundStyle(item.isCredit ? .green : AppTheme.secondaryText)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(item.transactionType ?? (item.isCredit ? "크레딧 충전" : LocaleStore.text("크레딧 사용")))
+                                Text(LocaleStore.text(item.transactionType ?? (item.isCredit ? "충전" : "사용")))
                                     .font(.app(15, weight: .semibold))
                                 Text("\(item.createdAt.formatted(date: .numeric, time: .shortened)) · \(item.expiryText)")
                                     .font(.app(12))

@@ -24,15 +24,12 @@ struct CreditHistoryItem: Decodable, Identifiable {
     var isCredit: Bool { (changeAmount ?? 0) >= 0 }
     var expiryText: String {
         guard let expiresAt else { return LocaleStore.text("유효기간 없음") }
-        return LocaleStore.text("유효기간 {date}").replacingOccurrences(of: "{date}", with: Self.dateFormatter.string(from: expiresAt))
-    }
-
-    private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ko_KR")
-        formatter.dateFormat = "yyyy. M. d."
-        return formatter
-    }()
+        formatter.locale = Locale(identifier: LocaleStore.preferred)
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return LocaleStore.text("유효기간 {date}").replacingOccurrences(of: "{date}", with: formatter.string(from: expiresAt))
+    }
 }
 
 enum CreditAPI {

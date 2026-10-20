@@ -729,11 +729,11 @@ struct SettingsView: View {
                     .background(AppTheme.mutedFill, in: Circle())
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(item.title)
+                    Text(LocaleStore.text(item.title))
                         .font(.app(14, weight: .semibold))
                         .foregroundStyle(item.destructive ? AppTheme.urgentRed : AppTheme.primaryText)
                     if let subtitle = item.subtitle {
-                        Text(subtitle)
+                        Text(LocaleStore.text(subtitle))
                             .font(.app(12))
                             .foregroundStyle(AppTheme.secondaryText)
                             .lineLimit(1)

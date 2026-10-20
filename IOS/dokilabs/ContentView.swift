@@ -161,7 +161,8 @@ struct ContentView: View {
         case .searchResults(let query):
             SearchResultsView(
                 query: query,
-                onBack: { screen = .search }
+                onBack: { screen = .search },
+                onProfile: openProfile
             )
 
         case .shorts:

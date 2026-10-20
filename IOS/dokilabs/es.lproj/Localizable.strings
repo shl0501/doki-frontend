@@ -729,3 +729,7 @@
 
 /* 만남 전 이야기 · 프로필 훔쳐보기 (2026-10-14) */
 "%@의 프로필 사진을 눌러 보세요" = "Toca la foto de perfil de %@";
+"충전" = "Recarga";
+"사용" = "Uso";
+"만료" = "Caducado";
+"환불" = "Reembolso";
