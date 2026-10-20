@@ -27,8 +27,12 @@ object StorePolicy {
      */
     val sellsDigitalGoods: Boolean get() = RemoteConfig.current.androidSellsDigitalGoods
 
-    /** 성인 콘텐츠(ADULT 등급·성인 인증 잠금·19+ 배지). */
-    val adultContentEnabled: Boolean get() = RemoteConfig.current.androidAdultContent
+    /**
+     * 성인 콘텐츠(ADULT 등급·본인인증 잠금). 서버 스위치 `android.adult_content_enabled`(서버도 같은 값으로
+     * 잠금 항목을 내려 준다) 또는 옛 앱 키 `android.store.adult_content` 중 하나가 켜지면 연다.
+     */
+    val adultContentEnabled: Boolean
+        get() = RemoteConfig.current.androidAdultContentEnabled || RemoteConfig.current.androidAdultContent
 
     /**
      * 크레딧 충전(Play 인앱결제, 소모성 상품). 셋이 모두 켜져야 열린다.

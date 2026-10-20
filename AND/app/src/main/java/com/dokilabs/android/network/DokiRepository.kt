@@ -10,6 +10,8 @@ import com.dokilabs.android.data.PaidOffer
 import com.dokilabs.android.data.StageLabels
 import com.dokilabs.android.data.purchaseRequestBody
 import com.dokilabs.android.data.StorePolicy
+import com.dokilabs.android.data.ContentLock
+import com.dokilabs.android.data.LockSubject
 import com.dokilabs.android.data.CallOutcome
 import com.dokilabs.android.data.ChatMessage
 import com.dokilabs.android.data.CallStage
@@ -430,11 +432,16 @@ class DokiRepository(
             val payload = JSONObject().put("message", message)
             if (stage != null) payload.put("stage", stage)
             if (!ttsClientId.isNullOrBlank()) payload.put("tts_client_id", ttsClientId)
-            val response = client.post(
-                "/api/v1/conversations/$characterId/messages",
-                payload.toString(),
-                timeoutSeconds = SEND_MESSAGE_TIMEOUT_SECONDS,
-            )
+            val response = try {
+                client.post(
+                    "/api/v1/conversations/$characterId/messages",
+                    payload.toString(),
+                    timeoutSeconds = SEND_MESSAGE_TIMEOUT_SECONDS,
+                )
+            } catch (failure: java.io.IOException) {
+                ContentLock.promptFromFailure(failure.message, LockSubject.Character, characterId)
+                throw failure
+            }
             val replies = JSONObject(response).optJSONArray("replies").orEmpty()
             val sent = ChatMessage(System.nanoTime().toInt(), true, message)
             val received = (0 until replies.length()).mapNotNull { index ->
@@ -1133,6 +1140,7 @@ class DokiRepository(
             // 게스트가 체험 분량을 다 썼다. 다른 실패와 섞으면 "통화가 안 된다"로 보이고,
             // 정작 가입하면 된다는 것을 알릴 수 없다(iOS `CallSessionError.guestLimitReached`).
             guestCallLimitFrom(t.message)?.let { CallStartResult.GuestLimit(it) }
+                ?: ContentLock.reasonFromFailure(t.message)?.let { CallStartResult.Locked(it) }
                 ?: voiceLanguageUnavailableFrom(t.message)
                 ?: insufficientCreditFrom(t.message)?.let { CallStartResult.CreditShort(it) }
                 ?: CallStartResult.Failed
@@ -1996,7 +2004,13 @@ class DokiRepository(
     }
 
     private fun fetchCharacterProfile(characterId: String): DokiCharacter {
-        val body = JSONObject(client.get("/api/v1/characters/$characterId", mapOf("locale" to contentLocaleFor(selectedUILocale()))))
+        val body = try {
+            JSONObject(client.get("/api/v1/characters/$characterId", mapOf("locale" to contentLocaleFor(selectedUILocale()))))
+        } catch (failure: java.io.IOException) {
+            // 본인인증 잠금(403)이면 안내 시트를 띄운다. 목록이 잠금을 몰랐던 경우(캐시·딥링크)의 안전망이다.
+            ContentLock.promptFromFailure(failure.message, LockSubject.Character, characterId)
+            throw failure
+        }
         body.optJSONArray("stages")?.let { recordStageLabels(characterId, it) }
         return body.toCharacter(0)
     }
@@ -2050,6 +2064,7 @@ class DokiRepository(
                 media = media,
                 paid = row.paidFields(),
                 audienceRating = row.optStringOrNull("audience_rating") ?: "ALL",
+                lockReason = ContentLock.normalize(row.optStringOrNull("lock_reason")),
             )
         }.filter { StorePolicy.allows(it) }
     }
@@ -2080,6 +2095,7 @@ class DokiRepository(
         isPhoto = optStringOrNull("media_type") == "image",
         paid = paidFields(),
         audienceRating = optStringOrNull("audience_rating") ?: "ALL",
+        lockReason = ContentLock.normalize(optStringOrNull("lock_reason")),
     )
 
     private inline fun <T> runApi(label: String, block: () -> T): T? =
@@ -2116,6 +2132,8 @@ class DokiRepository(
             isFollowing = optBoolean("is_following", false),
             callEnabled = optBoolean("call_enabled", true),
             profileCard = parseProfileCard(this),
+            locked = optBoolean("locked", false),
+            lockReason = ContentLock.normalize(optStringOrNull("lock_reason")),
         ).also { com.dokilabs.android.data.RelationshipStages.record(it.id, it.stage) }
     }
 

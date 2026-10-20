@@ -197,4 +197,15 @@ class RemoteConfigTest {
         assertTrue(sellsOnly.androidSellsDigitalGoods)
         assertFalse(sellsOnly.androidAdultContent)
     }
+
+    @Test fun androidReadsItsOwnIdentityAndAdultSwitches() {
+        // 안드로이드 본인인증 진입점은 `android.identity_verification` 만 본다 — iOS 키(`app.identity_verification`)와 나뉘었다.
+        assertFalse(RemoteConfigValues().identityVerificationEnabled)
+        assertFalse(RemoteConfigValues(mapOf("app.identity_verification" to "true")).identityVerificationEnabled)
+        assertTrue(RemoteConfigValues(mapOf("android.identity_verification" to "true")).identityVerificationEnabled)
+        assertFalse(RemoteConfigValues(mapOf("android.identity_verification" to "yes")).identityVerificationEnabled)
+
+        assertFalse(RemoteConfigValues().androidAdultContentEnabled)
+        assertTrue(RemoteConfigValues(mapOf("android.adult_content_enabled" to "true")).androidAdultContentEnabled)
+    }
 }

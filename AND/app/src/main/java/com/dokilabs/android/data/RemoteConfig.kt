@@ -207,6 +207,13 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
     val androidAdultContent: Boolean get() = bool("android.store.adult_content", DEFAULT_ANDROID_ADULT_CONTENT)
 
     /**
+     * 서버가 안드로이드에 본인인증 잠금 캐릭터·숏츠·게시글을 내려 주는가(`android.adult_content_enabled`).
+     * 서버와 같은 스위치다 — 켜지면 잠긴 항목을 자물쇠로 그리고, 누르면 본인인증 안내 시트를 띄운다.
+     * 못 받으면 꺼짐.
+     */
+    val androidAdultContentEnabled: Boolean get() = bool("android.adult_content_enabled", false)
+
+    /**
      * 통화 화면에 '카메라 켜기'(손짓·표정 관찰)를 띄울지. 분류기가 아직 시험 모델이라 기본은 꺼짐 —
      * 서버에서 켜면 새 빌드 없이 열린다. 디버그 빌드는 이 값과 상관없이 띄운다.
      */
@@ -216,10 +223,14 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
     val callReactionEnabled: Boolean get() = bool("call.reaction.enabled", false)
 
     /**
-     * 본인인증 진입점(`app.identity_verification`): MY 카드·성인 잠금의 "본인인증하기"·구매 시 인증 안내.
-     * 앱 안 본인인증(KCP WebView)으로 보내는 길이라 심사 중에는 꺼 두고(기본), 켤 때 앱을 다시 배포하지 않게 코드는 늘 들고 있는다.
+     * 본인인증 진입점(`android.identity_verification`): MY 카드·잠금 안내의 "본인인증하기"·구매 시 인증 안내.
+     * 앱 안 본인인증(KCP WebView)으로 보내는 길이라 꺼 두고(기본) 서버에서 켠다. 켤 때 앱을 다시 배포하지
+     * 않게 코드는 늘 들고 있는다.
+     *
+     * iOS 는 `app.identity_verification` 을 읽는다. 두 앱의 심사·공개 시점이 달라 2026-10-21 에 키를 나눴다 —
+     * 안드로이드는 공용 키를 더 보지 않는다.
      */
-    val identityVerificationEnabled: Boolean get() = bool("app.identity_verification", false)
+    val identityVerificationEnabled: Boolean get() = bool("android.identity_verification", false)
 
     /**
      * 통화 음성 회선(`call.voice_transport`): `ws`(기본) 또는 `webrtc`. 앱 재배포 없이 되돌리는 스위치다.

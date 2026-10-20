@@ -113,7 +113,12 @@ class DokiApiClient(
         val request = if (body == null) builder.get().build() else builder.post(body.toRequestBody(json)).build()
         streaming.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code}: ${response.body?.string().orEmpty()}")
+                val failure = "HTTP ${response.code}: ${response.body?.string().orEmpty()}"
+                // 대화 스트림이 본인인증 잠금(403)으로 막혔으면 안내 시트를 띄운다.
+                com.dokilabs.android.data.ContentLock.promptFromFailure(
+                    failure, com.dokilabs.android.data.LockSubject.Character,
+                )
+                throw IOException(failure)
             }
             val turnId = response.header("X-Chat-Turn-ID")
             onOpen(turnId)

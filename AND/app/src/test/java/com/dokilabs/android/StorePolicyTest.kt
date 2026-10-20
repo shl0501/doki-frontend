@@ -130,4 +130,19 @@ class StorePolicyTest {
         assertFalse(StorePolicy.allows(locked, sells = false))
         assertTrue(StorePolicy.allows(locked, sells = true))
     }
+
+    @Test fun serverAdultSwitchOpensLockedAdultItems() {
+        val before = RemoteConfig.current
+        try {
+            // 서버 스위치(`android.adult_content_enabled`) 하나로 잠긴 성인 편이 목록에 남는다(자물쇠로 그린다).
+            RemoteConfig.setForTest(RemoteConfigValues(mapOf("android.adult_content_enabled" to "true")))
+            assertTrue(StorePolicy.adultContentEnabled)
+            assertTrue(StorePolicy.allows(short(rating = "ADULT")))
+            RemoteConfig.setForTest(RemoteConfigValues())
+            assertFalse(StorePolicy.adultContentEnabled)
+            assertFalse(StorePolicy.allows(short(rating = "ADULT")))
+        } finally {
+            RemoteConfig.setForTest(before)
+        }
+    }
 }

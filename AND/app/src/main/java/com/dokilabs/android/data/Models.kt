@@ -50,6 +50,13 @@ data class DokiCharacter(
     val callEnabled: Boolean = true,
     /** 프로필 카드 뒷면에 쓰는 상세 정보. 목록 응답과 구버전 서버에는 없어서 기본값이 비어 있다. */
     val profileCard: DokiProfileCard = DokiProfileCard(),
+    /**
+     * 본인인증 전이라 아직 못 만나는 캐릭터(서버 `locked`). 서버가 얼굴 축소본만 주고 영상은 주지 않는다.
+     * 누르면 프로필·통화 대신 본인인증 안내 시트를 띄운다([ContentLock]).
+     */
+    val locked: Boolean = false,
+    /** 서버 `lock_reason`(`identity_verification_required` 등). 열려 있으면 null. */
+    val lockReason: String? = null,
 )
 
 /**
@@ -120,9 +127,18 @@ data class DokiPost(
     val paid: PaidFields = PaidFields(),
     /** 서버가 준 이용 등급("ALL"|"ADULT"). */
     val audienceRating: String = "ALL",
+    /** 본인인증 잠금 사유(서버 `lock_reason`). 열려 있으면 null. 유료 잠금과 별개다. */
+    val lockReason: String? = null,
 ) {
     /** 아직 안 산 유료 글이면 그 상품. 잠겼어도 상품 정보가 없으면 null 이다. */
     val paidOffer: PaidOffer? get() = paidOfferOf(paid)
+
+    /** 본인인증 전이라 못 보는 글. 서버가 원본 주소 없이 흐린 사본만 준다. */
+    val adultLocked: Boolean
+        get() = lockReason != null || (
+            audienceRating.equals("ADULT", ignoreCase = true) && paidOffer == null &&
+                fullUrl.isNullOrBlank() && media.isEmpty()
+            )
 }
 
 /** 게시글 미디어 한 장. iOS `GalleryPost.Item`. */
@@ -175,14 +191,18 @@ data class ShortItem(
     val paid: PaidFields = PaidFields(),
     /** 서버가 준 이용 등급("ALL"|"ADULT"). */
     val audienceRating: String = "ALL",
+    /** 본인인증 잠금 사유(서버 `lock_reason`). 열려 있으면 null. 유료 잠금(`paid`)과 별개다. */
+    val lockReason: String? = null,
 ) {
     /** 아직 안 산 유료 편이면 그 상품. */
     val paidOffer: PaidOffer? get() = paidOfferOf(paid)
 
     /** 성인 인증 전이라 못 보는 편. 유료 잠금이 아닌데 볼 주소가 없는 성인 편이다. */
     val adultLocked: Boolean
-        get() = audienceRating.equals("ADULT", ignoreCase = true) && paidOffer == null &&
-            videoUrl.isNullOrBlank()
+        get() = lockReason != null || (
+            audienceRating.equals("ADULT", ignoreCase = true) && paidOffer == null &&
+                videoUrl.isNullOrBlank()
+            )
 }
 
 data class LikedShort(

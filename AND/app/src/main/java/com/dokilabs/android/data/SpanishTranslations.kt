@@ -637,7 +637,6 @@ internal object SpanishTranslations {
         "본인인증이 완료되지 않았어요." to "La verificación de identidad no se completó.",
         "본인인증 결과를 확인하지 못했어요. 잠시 후 다시 시도해 주세요." to "No se pudo confirmar el resultado de la verificación. Inténtalo de nuevo en un momento.",
         "본인인증이 완료됐어요" to "Identidad verificada",
-        "성인 콘텐츠는 만 19세가 되는 해부터 볼 수 있어요." to "El contenido para adultos está disponible desde el año en que cumples 19.",
         "사전신청 보너스 {n} 크레딧이 지급됐어요" to "Se añadieron {n} créditos de bono por prerregistro",
         "인증 앱을 열지 못했어요." to "No se pudo abrir la app de verificación.",
         "이미 다른 계정에서 사용된 인증이에요." to "Esta verificación ya se usó en otra cuenta.",
@@ -645,6 +644,15 @@ internal object SpanishTranslations {
         "로그인이 풀렸어요. 다시 로그인한 뒤 시도해 주세요." to "Se cerró tu sesión. Inicia sesión de nuevo e inténtalo otra vez.",
         "지금은 본인인증을 할 수 없어요. 잠시 후 다시 시도해 주세요." to "La verificación de identidad no está disponible ahora. Inténtalo más tarde.",
         "이 콘텐츠는 앱에서 이용할 수 없어요." to "Este contenido no está disponible en la app.",
+        "새 캐릭터 {n}명이 열렸어요" to "Se desbloquearon {n} personajes nuevos",
+        "본인인증을 하면 만날 수 있어요" to "Verifica tu identidad para conocerla",
+        "본인인증을 하면 볼 수 있어요" to "Verifica tu identidad para verlo",
+        "로그인한 뒤 본인인증을 할 수 있어요" to "Inicia sesión para verificar tu identidad",
+        "지금은 앱에서 열 수 없어요" to "Por ahora no se puede abrir en la app",
+        "곧 열릴 예정이에요" to "Estará disponible pronto",
+        "이 계정으로는 열 수 없어요" to "No se puede abrir con esta cuenta",
+        "본인인증하고 만나기" to "Verificar para conocerla",
+        "이 계정으로는 열 수 없는 콘텐츠가 있어요." to "Hay contenido que no se puede abrir con esta cuenta.",
 
         // ── 번역 누락 보강(2026-10-21, fix/android-translations) ──
         // 감사 스크립트가 찾은, 화면에서 영어로 떨어지던 키. 이 블록 안에서만 추가한다.

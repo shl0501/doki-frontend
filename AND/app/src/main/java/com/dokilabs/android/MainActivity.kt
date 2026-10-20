@@ -100,6 +100,10 @@ import androidx.compose.material.icons.filled.HeartBroken
 import com.dokilabs.android.data.CallOutcome
 import com.dokilabs.android.data.LocaleStore
 import com.dokilabs.android.data.StorePolicy
+import com.dokilabs.android.data.ContentLock
+import com.dokilabs.android.data.ContentLockPrompt
+import com.dokilabs.android.data.LockSheetMode
+import com.dokilabs.android.data.LockSubject
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.FastForward
@@ -480,11 +484,14 @@ private fun DokiApp() {
      */
     var homeLoading by remember { mutableStateOf(false) }
     var homeLoaded by remember { mutableStateOf(false) }
+    /** 본인인증 뒤 새로 열려 앞에 세울 캐릭터. 불러올 때 한 번 정한다 — 열어 볼 때마다 순서가 튀지 않게. */
+    var frontNewIds by remember { mutableStateOf(ContentLock.newCharacterIds) }
     suspend fun reloadHome() {
         homeLoading = true
         try {
             homeData = repository.loadHome()
             homeLoaded = true
+            frontNewIds = ContentLock.newCharacterIds
         } finally {
             homeLoading = false
         }
@@ -492,9 +499,23 @@ private fun DokiApp() {
     /** 비어 있는 이유가 "아직 못 받아서"인가. 받기를 마친 뒤에 비면 그때 빈 안내를 띄운다. */
     val homePending = !homeLoaded || homeLoading
     // 본인인증을 마치면 성인 잠금이 걸려 있던 숏츠·캐릭터를 다시 받는다 — 막이 바로 걷힌다.
+    // 잠겨 있던 캐릭터가 열렸으면 몇 명인지 알리고 NEW 를 달아 맨 앞에 세운다(처음 열어 볼 때까지).
     val identityCompletions = IdentityVerificationFlow.completions
     LaunchedEffect(identityCompletions) {
-        if (identityCompletions > 0 && homeLoaded) runCatching { reloadHome() }
+        if (identityCompletions > 0 && homeLoaded) runCatching {
+            val before = homeData.characters
+            reloadHome()
+            val opened = ContentLock.newlyUnlocked(before, homeData.characters)
+            if (opened.isNotEmpty()) {
+                ContentLock.markNew(opened)
+                frontNewIds = ContentLock.newCharacterIds
+                android.widget.Toast.makeText(
+                    context,
+                    LocaleStore.text("새 캐릭터 {n}명이 열렸어요", "{n} new characters unlocked").replace("{n}", opened.size.toString()),
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
     }
     var screen by remember {
         mutableStateOf<AppScreen>(
@@ -629,12 +650,29 @@ private fun DokiApp() {
         }
     }
 
+    /**
+     * 잠긴 캐릭터(본인인증 전)면 프로필·채팅·통화로 가지 않고 안내 시트를 띄운다. 열린 캐릭터를
+     * 처음 열면 NEW 를 뗀다. 막았으면 true.
+     */
+    fun interceptLocked(character: DokiCharacter): Boolean {
+        if (character.locked) {
+            ContentLock.prompt(
+                ContentLockPrompt(LockSubject.Character, character.lockReason ?: ContentLock.IDENTITY, character.id),
+            )
+            return true
+        }
+        ContentLock.markSeen(character.id)
+        return false
+    }
+
     fun openProfile(character: DokiCharacter) {
+        if (interceptLocked(character)) return
         previousScreen = screen
         screen = AppScreen.Profile(character)
     }
 
     fun openChat(character: DokiCharacter) {
+        if (interceptLocked(character)) return
         previousScreen = screen
         screen = AppScreen.ChatRoom(character)
     }
@@ -779,6 +817,7 @@ private fun DokiApp() {
      * 사이에 어울리지 않는다. 마음이 바뀌면 통화하다 바꾼다(통화 화면의 갈아입기).
      */
     fun openVideoCall(character: DokiCharacter) {
+        if (interceptLocked(character)) return
         val source = screen
         callEntryJob?.cancel()
         callEntryJob = null
@@ -910,6 +949,17 @@ private fun DokiApp() {
             com.dokilabs.android.billing.PlayBillingManager.init(context)
             com.dokilabs.android.billing.PlayBillingManager.recoverUnconsumed()
         }
+    }
+    // 본인인증 잠금 안내(잠긴 캐릭터·숏츠·게시글을 눌렀거나 서버가 403 으로 막았을 때).
+    ContentLock.pending?.let { prompt ->
+        ContentLockSheet(
+            prompt = prompt,
+            onVerify = {
+                ContentLock.dismiss()
+                openIdentityVerification(context)
+            },
+            onDismiss = { ContentLock.dismiss() },
+        )
     }
     val morningBearer = DokiSession.accessToken.takeIf { DokiSession.isMember }
     morningCall?.takeIf {
@@ -1046,8 +1096,12 @@ private fun DokiApp() {
                 AppScreen.Explore -> ExploreScreen(
                     repository = repository,
                     // 앞에 세울 캐릭터는 서버 설정(`explore.preferred_order`)이 정한다. 나머지는 서버 순서.
-                    characters = remember(homeData.characters, RemoteConfig.current) {
-                        applyPreferredOrder(homeData.characters, RemoteConfig.current.explorePreferredOrder) { it.id }
+                    // 본인인증 뒤 새로 열린 캐릭터는 그보다도 앞에 선다(NEW, 처음 열어 볼 때까지).
+                    characters = remember(homeData.characters, RemoteConfig.current, frontNewIds) {
+                        ContentLock.frontNew(
+                            applyPreferredOrder(homeData.characters, RemoteConfig.current.explorePreferredOrder) { it.id },
+                            frontNewIds,
+                        )
                     },
                     posts = homeData.posts,
                     loading = homePending,
@@ -1696,7 +1750,8 @@ private fun CharacterResultRow(character: DokiCharacter, onClick: () -> Unit) {
             Text(character.name, color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text(character.description, color = DokiColors.SecondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Icon(Icons.Default.ChevronRight, null, tint = DokiColors.SecondaryText)
+        // 잠긴 캐릭터는 자물쇠만 단다(글자·나이 숫자 없이). 누르면 본인인증 안내 시트.
+        Icon(if (character.locked) Icons.Default.Lock else Icons.Default.ChevronRight, null, tint = DokiColors.SecondaryText)
     }
 }
 
@@ -1767,8 +1822,9 @@ private fun ExploreScreen(
     val count = characters.size
     val backIndex = if (drag.x > 0) (index - 1 + count) % count else (index + 1) % count
     val nextCharacter = characters[backIndex]
-    val post = posts.getOrNull(index % maxOf(posts.size, 1))
-    val nextPost = posts.getOrNull(backIndex % maxOf(posts.size, 1))
+    // 대표 사진은 캐릭터 id 로 찾는다. 목록 순서(앞에 세울 캐릭터)가 바뀌어도 남의 사진이 깔리지 않게.
+    val post = posts.firstOrNull { it.characterId == character.id }
+    val nextPost = posts.firstOrNull { it.characterId == nextCharacter.id }
     val isGirlfriend = isGirlfriend(character)
     val isLiked = likedIds.contains(character.id)
 
@@ -1804,6 +1860,11 @@ private fun ExploreScreen(
     }
 
     fun toggleLike() {
+        // 잠긴 캐릭터는 팔로우도 서버가 막는다(403). 누르면 안내 시트로 보낸다.
+        if (character.locked) {
+            onProfile(character)
+            return
+        }
         val willFollow = !isLiked
         likedIds = if (willFollow) likedIds + character.id else likedIds - character.id
         if (willFollow) likeBurst += 1
@@ -1891,6 +1952,20 @@ private fun ExploreScreen(
                 .navigationBarsPadding()
                 .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 88.dp),
         ) {
+            // 본인인증 뒤 새로 열린 캐릭터. 처음 열어 볼 때까지 단다.
+            if (character.id in ContentLock.newCharacterIds && !character.locked) {
+                Text(
+                    "NEW",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .padding(bottom = 6.dp)
+                        .clip(CircleShape)
+                        .background(DokiColors.AccentBlue)
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                )
+            }
             if (isGirlfriend) {
                 Text(
                     t("여자친구", "Girlfriend"),
@@ -1976,7 +2051,9 @@ private fun ExploreScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val callEnabled = character.callEnabled
+                // 잠긴 캐릭터는 통화 대신 본인인증 안내로 간다(openVideoCall 이 시트를 띄운다).
+                val locked = character.locked
+                val callEnabled = character.callEnabled || locked
                 val callInteraction = remember { MutableInteractionSource() }
                 val callPressed by callInteraction.collectIsPressedAsState()
                 val callScale by animateFloatAsState(
@@ -2001,6 +2078,7 @@ private fun ExploreScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             when {
+                                locked -> Icons.Default.Lock
                                 !callEnabled -> Icons.Default.VideocamOff
                                 isGirlfriend -> Icons.Default.Videocam
                                 else -> Icons.Default.Favorite
@@ -2013,6 +2091,7 @@ private fun ExploreScreen(
                         // 아직 여자친구가 아니면 이 통화는 그냥 통화가 아니라 미션이다.
                         Text(
                             when {
+                                locked -> t("본인인증하고 만나기", "Verify to meet")
                                 !callEnabled -> t("통화 준비 중", "Call coming soon")
                                 isGirlfriend -> t("통화하기", "Call")
                                 else -> t("여자친구 만들기", "Become a couple")
@@ -2060,7 +2139,8 @@ private fun ExploreCardMedia(
 ) {
     Box(modifier.background(Color.Black)) {
         DokiImage(imageUrl, null, ContentScale.Crop, Modifier.fillMaxSize())
-        if (!character.videoUrl.isNullOrBlank()) {
+        // 잠긴 캐릭터는 서버가 영상을 주지 않는다(얼굴 축소본만). 혹시 남은 주소가 있어도 틀지 않는다.
+        if (!character.locked && !character.videoUrl.isNullOrBlank()) {
             ResourceVideo(uri = character.videoUrl, isPlaying = isPlaying,
                 hideUntilFirstFrame = true, modifier = Modifier.fillMaxSize())
         }
@@ -2077,6 +2157,22 @@ private fun ExploreCardMedia(
                     ),
                 ),
         )
+        // 잠긴 캐릭터 표시는 자물쇠 하나뿐이다 — 글자·나이 숫자를 달지 않는다(대표 지시).
+        if (character.locked) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 64.dp, end = 18.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.Lock, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+        }
     }
 }
 
@@ -2190,6 +2286,8 @@ private fun ShortsGridScreen(
                 item.paidOffer?.takeIf { StorePolicy.sellsDigitalGoods }?.let { offer ->
                     PaidLockChip(offer.price, Modifier.align(Alignment.BottomStart).padding(6.dp))
                 }
+                // 본인인증 전이라 못 보는 편. 흐린 사본 위에 자물쇠만 단다.
+                if (item.adultLocked) ContentLockBadge(Modifier.align(Alignment.BottomStart).padding(6.dp))
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
@@ -2520,6 +2618,7 @@ private fun ShortsPlayerScreen(
         }
         if (item.adultLocked && StorePolicy.adultContentEnabled) {
             AdultLockOverlay(
+                reason = item.lockReason,
                 onVerify = { openIdentityVerification(context) },
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 40.dp),
             )
@@ -3964,11 +4063,14 @@ private fun ProfileScreen(
                         emptyTitle = t("아직 올라온 게시물이 없어요", "No posts yet"),
                         onPlayShort = onPlayShort,
                         onOpenPost = { post ->
-                            if (post.paidOffer != null) {
+                            if (post.adultLocked) {
+                                // 본인인증 전이라 원본이 없다. 뷰어 대신 인증 안내 시트.
+                                ContentLock.prompt(ContentLockPrompt(LockSubject.Content, post.lockReason ?: ContentLock.IDENTITY, post.characterId))
+                            } else if (post.paidOffer != null) {
                                 purchasePost = post
                             } else {
                                 val list = feedTiles.mapNotNull { (it as? ProfileFeedTile.Post)?.post }
-                                    .filter { it.paidOffer == null }
+                                    .filter { it.paidOffer == null && !it.adultLocked }
                                 viewer = list to list.indexOfFirst { it.id == post.id }.coerceAtLeast(0)
                             }
                         },
@@ -3983,12 +4085,14 @@ private fun ProfileScreen(
                                 emptyTitle = t("아직 너에게만 보여준 게 없어요", "No exclusive posts yet"),
                                 onPlayShort = onPlayShort,
                                 onOpenPost = { post ->
-                                    if (post.paidOffer != null) {
+                                    if (post.adultLocked) {
+                                        ContentLock.prompt(ContentLockPrompt(LockSubject.Content, post.lockReason ?: ContentLock.IDENTITY, post.characterId))
+                                    } else if (post.paidOffer != null) {
                                         // 아직 안 산 글은 뷰어 대신 구매 시트. 원본 주소가 없어 뷰어가 빈다.
                                         purchasePost = post
                                     } else {
                                         val list = girlfriendOnlyTiles.mapNotNull { (it as? ProfileFeedTile.Post)?.post }
-                                            .filter { it.paidOffer == null }
+                                            .filter { it.paidOffer == null && !it.adultLocked }
                                         viewer = list to list.indexOfFirst { it.id == post.id }.coerceAtLeast(0)
                                     }
                                 },
@@ -4700,6 +4804,7 @@ private fun ProfileFeedTileView(tile: ProfileFeedTile, onPlayShort: (Int) -> Uni
                 tile.post.paidOffer?.takeIf { StorePolicy.sellsDigitalGoods }?.let { offer ->
                     PaidLockChip(offer.price, Modifier.align(Alignment.BottomStart).padding(6.dp))
                 }
+                if (tile.post.adultLocked) ContentLockBadge(Modifier.align(Alignment.TopEnd).padding(6.dp))
             }
         }
         is ProfileFeedTile.Short -> {
@@ -4712,8 +4817,20 @@ private fun ProfileFeedTileView(tile: ProfileFeedTile, onPlayShort: (Int) -> Uni
                 )
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.38f)))))
                 Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(30.dp))
+                if (tile.short.adultLocked) ContentLockBadge(Modifier.align(Alignment.TopEnd).padding(6.dp))
             }
         }
+    }
+}
+
+/** 본인인증 잠금 표시 — 자물쇠 하나. 글자·나이 숫자를 달지 않는다(대표 지시). */
+@Composable
+private fun ContentLockBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(24.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Default.Lock, null, tint = Color.White, modifier = Modifier.size(13.dp))
     }
 }
 
@@ -8543,6 +8660,12 @@ private fun VideoCallScreen(
                 callId = null
                 callStartCreditShort = started.shortfall
             }
+            // 본인인증 잠금. 다시 시도로는 안 풀린다 — 인증 안내 시트를 띄운다(나가기는 실패 화면이 준다).
+            is CallStartResult.Locked -> {
+                callId = null
+                callStartFailed = true
+                ContentLock.prompt(ContentLockPrompt(LockSubject.Character, started.reason, character.id))
+            }
             CallStartResult.Failed -> {
                 callId = null
                 callStartFailed = true
@@ -11830,14 +11953,18 @@ private fun LikedMediaViewer(
 
 /**
  * 본인인증은 앱 안 WebView 의 KCP 창에서 한다([IdentityVerificationActivity]). 외부 브라우저로 보내지 않는다.
- * 서버 설정(app.identity_verification)이 꺼져 있으면 아무 일도 하지 않는다.
+ * 서버 설정(android.identity_verification)이 꺼져 있으면 아무 일도 하지 않는다.
  */
 private fun openIdentityVerification(context: Context) = IdentityVerificationFlow.open(context)
 
-/** 성인 인증 전이라 못 보는 숏츠를 덮는 막. 인증은 앱 안 본인인증 화면으로 보낸다. */
+/**
+ * 본인인증 전이라 못 보는 숏츠를 덮는 막. 자물쇠와 짧은 안내만 — 나이 숫자·등급 문구는 쓰지 않는다.
+ * 인증은 앱 안 본인인증 화면으로 보낸다(`android.identity_verification` 이 꺼져 있으면 안내만).
+ */
 @Composable
-private fun AdultLockOverlay(onVerify: () -> Unit, modifier: Modifier = Modifier) {
+private fun AdultLockOverlay(onVerify: () -> Unit, modifier: Modifier = Modifier, reason: String? = null) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
+    val mode = ContentLock.sheetMode(reason, RemoteConfig.current.identityVerificationEnabled, DokiSession.isMember)
     Column(
         modifier
             .clip(RoundedCornerShape(20.dp))
@@ -11846,13 +11973,11 @@ private fun AdultLockOverlay(onVerify: () -> Unit, modifier: Modifier = Modifier
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // 본인인증이 꺼져 있으면(기본) 인증으로 보내지 않고 이용 불가만 알린다.
-        if (!RemoteConfig.current.identityVerificationEnabled) {
-            Text(t("이 콘텐츠는 앱에서 이용할 수 없어요.", "This content isn't available in the app."), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            return@Column
-        }
-        Text(t("본인인증이 필요한 콘텐츠예요", "Identity verification required"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        if (DokiSession.isMember) {
+        Icon(Icons.Default.Lock, null, tint = Color.White, modifier = Modifier.size(26.dp))
+        val (title, detail) = lockSheetTexts(LockSubject.Content, mode)
+        Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        detail?.let { Text(it, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, textAlign = TextAlign.Center) }
+        if (mode == LockSheetMode.Verify) {
             Button(
                 onClick = onVerify,
                 shape = CircleShape,
@@ -11861,8 +11986,67 @@ private fun AdultLockOverlay(onVerify: () -> Unit, modifier: Modifier = Modifier
             ) {
                 Text(t("본인인증하기", "Verify identity"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
-        } else {
-            Text(t("로그인하고 본인인증한 뒤 볼 수 있어요", "Sign in and verify your identity to watch"), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** 잠금 안내의 제목·보조 문구. 나이 숫자·등급 문구 없이 중립적으로만 쓴다(대표 지시). */
+private fun lockSheetTexts(subject: LockSubject, mode: LockSheetMode): Pair<String, String?> {
+    fun t(ko: String, en: String) = LocaleStore.text(ko, en)
+    val verifyTitle = when (subject) {
+        LockSubject.Character -> t("본인인증을 하면 만날 수 있어요", "Verify your identity to meet this character")
+        LockSubject.Content -> t("본인인증을 하면 볼 수 있어요", "Verify your identity to view this")
+    }
+    return when (mode) {
+        LockSheetMode.Verify -> verifyTitle to null
+        LockSheetMode.SignInFirst -> verifyTitle to t("로그인한 뒤 본인인증을 할 수 있어요", "Sign in first to verify your identity")
+        LockSheetMode.NotYetAvailable -> t("지금은 앱에서 열 수 없어요", "This isn't available in the app yet") to
+            t("곧 열릴 예정이에요", "It's coming soon")
+        LockSheetMode.NotAllowed -> t("이 계정으로는 열 수 없어요", "This can't be opened with this account") to null
+    }
+}
+
+/**
+ * 잠긴 캐릭터·숏츠·게시글을 눌렀을 때(또는 서버가 403 으로 막았을 때) 뜨는 시트.
+ * [본인인증하기] 는 앱 안 KCP 로 보낸다. 진입점이 꺼져 있으면 버튼 없이 "아직" 안내만 한다.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ContentLockSheet(prompt: ContentLockPrompt, onVerify: () -> Unit, onDismiss: () -> Unit) {
+    fun t(ko: String, en: String) = LocaleStore.text(ko, en)
+    val mode = ContentLock.sheetMode(prompt.reason, RemoteConfig.current.identityVerificationEnabled, DokiSession.isMember)
+    val (title, detail) = lockSheetTexts(prompt.subject, mode)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = DokiColors.Surface,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier.size(52.dp).clip(CircleShape).background(DokiColors.RomancePink.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.Lock, null, tint = DokiColors.RomancePink, modifier = Modifier.size(24.dp))
+            }
+            Text(title, color = DokiColors.PrimaryText, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            detail?.let { Text(it, color = DokiColors.SecondaryText, fontSize = 13.sp, textAlign = TextAlign.Center) }
+            if (mode == LockSheetMode.Verify) {
+                Button(
+                    onClick = onVerify,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = DokiColors.RomancePink),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(50.dp),
+                ) {
+                    Text(t("본인인증하기", "Verify identity"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text(t("닫기", "Close"), color = DokiColors.SecondaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }

@@ -28,6 +28,11 @@ sealed interface CallStartResult {
      * 다시 시도해도 같다 — 충전해야 열린다.
      */
     data class CreditShort(val shortfall: CreditShortfall) : CallStartResult
+    /**
+     * 본인인증 잠금으로 막혔다(서버 403 `IDENTITY_VERIFICATION_REQUIRED`·`ADULT_REQUIRED` 등).
+     * [reason] 은 `lock_reason` 값이다. 다시 시도로는 안 풀린다 — 인증 안내 시트를 띄운다.
+     */
+    data class Locked(val reason: String) : CallStartResult
     data object Failed : CallStartResult
 }
 
