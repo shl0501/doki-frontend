@@ -44,7 +44,7 @@ interface GridMetrics {
 
 export default function ShortsGridPage() {
   const navigate = useNavigate()
-  const { t } = useLocale()
+  const { locale, t } = useLocale()
   const items = useGlobalShortsStore((state) => state.items)
   const isLoaded = useGlobalShortsStore((state) => state.isLoaded)
   const isLoading = useGlobalShortsStore((state) => state.isLoading)
@@ -69,7 +69,7 @@ export default function ShortsGridPage() {
   const isExtendingGrid = useRef(false)
   const didRestorePosition = useRef(false)
 
-  const audienceKey = authStatus === 'member' ? `member:${memberId ?? 'unknown'}` : authStatus
+  const audienceKey = `${authStatus === 'member' ? `member:${memberId ?? 'unknown'}` : authStatus}:${locale}`
   useEffect(() => {
     if (authStatus === 'booting') return
     if (useGlobalShortsStore.getState().audienceKey !== audienceKey) {

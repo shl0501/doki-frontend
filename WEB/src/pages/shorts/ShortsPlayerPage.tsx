@@ -89,9 +89,9 @@ function ShortsPlayerInner({ storeKey, entryKey }: { storeKey: string | null; en
 
   useEffect(() => {
     if (authStatus === 'booting') return
-    if (storeKey === null) void ensureAudience(authStatus === 'member' ? `member:${memberId ?? 'unknown'}` : authStatus)
+    if (storeKey === null) void ensureAudience(`${authStatus === 'member' ? `member:${memberId ?? 'unknown'}` : authStatus}:${locale}`)
     else void load()
-  }, [authStatus, memberId, ensureAudience, load, storeKey])
+  }, [authStatus, memberId, ensureAudience, load, storeKey, locale])
 
   useEffect(() => {
     if (!isGuest) setGuestWall(false)

@@ -173,7 +173,7 @@ export default function ProfilePage() {
     setProfileState('loading')
     const controller = new AbortController()
     void characterApi
-      .profile(numericId, controller.signal)
+      .profile(numericId, controller.signal, locale)
       .then((profile) => {
         setDetail(profile)
         setIsFollowing(profile.is_following === true)
@@ -187,7 +187,7 @@ export default function ProfilePage() {
         setProfileState(error instanceof ApiError ? classifyProfileFailure(error.status, error.code) : 'error')
       })
     return () => controller.abort()
-  }, [numericId, characterId, applyStage, reloadKey])
+  }, [numericId, characterId, applyStage, reloadKey, locale])
 
   useEffect(() => {
     if (numericId === null) {
@@ -197,12 +197,12 @@ export default function ProfilePage() {
     setLoadingPosts(true)
     const controller = new AbortController()
     void galleryApi
-      .fetch(numericId, 30, controller.signal)
+      .fetch(numericId, 30, controller.signal, locale)
       .then(setPosts)
       .catch(() => setPosts([]))
       .finally(() => setLoadingPosts(false))
     return () => controller.abort()
-  }, [numericId, reloadKey])
+  }, [numericId, reloadKey, locale])
 
   /* ------------------------------ 파생 ------------------------------ */
 

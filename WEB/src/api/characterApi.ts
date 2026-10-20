@@ -13,10 +13,10 @@ export const characterApi = {
    * 스테이지 카탈로그·관계 단계가 이 응답에 실리는데, 통화를 마친 직후 캐시된 옛 값을 읽으면
    * 방금 깬 단계가 잠긴 채로 보인다.
    */
-  profile: (characterId: number, signal?: AbortSignal) =>
+  profile: (characterId: number, signal?: AbortSignal, locale = getLocale()) =>
     apiFetch<CharacterProfileDetail>(`/api/v1/characters/${characterId}`, {
       auth: 'optional',
-      query: { locale: contentLocaleFor(getLocale()) },
+      query: { locale: contentLocaleFor(locale) },
       signal,
       timeoutMs: CHARACTER_PROFILE_TIMEOUT_MS,
       cache: 'no-store',

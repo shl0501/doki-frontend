@@ -6,10 +6,10 @@ import type { GalleryListResponse, GalleryPost } from './types'
 /** iOS `GalleryAPI.swift` 대응. */
 export const galleryApi = {
   /** GET /api/v1/characters/{id}/gallery */
-  fetch: async (characterId: number, limit = 30, signal?: AbortSignal): Promise<GalleryPost[]> => {
+  fetch: async (characterId: number, limit = 30, signal?: AbortSignal, locale = getLocale()): Promise<GalleryPost[]> => {
     const response = await apiFetch<GalleryListResponse>(
       `/api/v1/characters/${characterId}/gallery`,
-      { query: { limit, locale: contentLocaleFor(getLocale()) }, auth: 'optional', signal },
+      { query: { limit, locale: contentLocaleFor(locale) }, auth: 'optional', signal },
     )
     return response.items ?? []
   },
