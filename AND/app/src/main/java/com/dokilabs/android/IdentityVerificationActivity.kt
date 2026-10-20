@@ -72,7 +72,7 @@ object IdentityVerificationFlow {
     }
 
     /**
-     * 본인인증 진입점. 서버 설정(`app.identity_verification`)이 꺼져 있으면 아무것도 하지 않는다 —
+     * 본인인증 진입점. 서버 설정(`android.identity_verification`)이 꺼져 있으면 아무것도 하지 않는다 —
      * 심사 중인 빌드에서 인증으로 보내는 길이 보이지 않게 기본은 꺼 두고, 켤 때 앱을 다시 배포하지
      * 않도록 진입점은 늘 들고 있는다.
      */
@@ -271,7 +271,8 @@ class IdentityVerificationActivity : ComponentActivity() {
                         append(LocaleStore.text("본인인증이 완료됐어요", "Identity verified"))
                         if (!result.isAdult) {
                             append("\n")
-                            append(LocaleStore.text("성인 콘텐츠는 만 19세가 되는 해부터 볼 수 있어요.", "Adult content is available from the year you turn 19."))
+                            // 나이 숫자·등급 문구는 쓰지 않는다(대표 지시 2026-10-21).
+                            append(LocaleStore.text("이 계정으로는 열 수 없는 콘텐츠가 있어요.", "Some content can't be opened with this account."))
                         }
                         if (result.bonusCredits > 0) {
                             append("\n")
