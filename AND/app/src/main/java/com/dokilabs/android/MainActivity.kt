@@ -65,6 +65,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -177,7 +178,6 @@ import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.AccountBox
@@ -347,7 +347,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private fun isGirlfriend(character: DokiCharacter): Boolean = isGirlfriendStage(character.stage)
+/**
+ * 여자친구인가. 캐릭터 객체가 들고 온 단계만 보면 낡을 수 있어서(받은 뒤에 단계가 오른 경우)
+ * 전역 캐시([RelationshipStages])와 큰 쪽을 본다 — iOS `RelationshipStage.isGirlfriend(id)` 와 같다.
+ */
+private fun isGirlfriend(character: DokiCharacter): Boolean =
+    isGirlfriendStage(com.dokilabs.android.data.RelationshipStages.effective(character))
 
 private data class StageUnlockTransition(
     val completedStageIndex: Int,
@@ -781,7 +786,7 @@ private fun DokiApp() {
         }
         // 들고 있는 관계 단계가 여자친구 아래로 분명하면 묻지 않고 고르기로 간다.
         // 모르면(null) 서버에 물어서 정한다(iOS `CallEntryPolicy.route`).
-        val cached = character.stage
+        val cached = com.dokilabs.android.data.RelationshipStages.effective(character)
         if (cached != null && !isGirlfriendStage(cached)) {
             screen = AppScreen.CallStagePicker(character)
             return
@@ -8115,6 +8120,25 @@ private fun VideoCallScreen(
     // 글로 보낸 뒤 키보드를 내린다. 남아 있으면 캐릭터 얼굴과 자막을 가린 채 다음 말을 듣게 된다.
     val callKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val callFocus = androidx.compose.ui.platform.LocalFocusManager.current
+    /*
+     * 키보드가 올라와도 영상(캐릭터 얼굴)은 제자리에 둔다. 2026-10-21
+     *
+     * 매니페스트에 windowSoftInputMode 가 없어 시스템이 adjustPan 으로 골랐다 — 입력칸을 보이게
+     * 하려고 창 전체를 키보드 높이만큼 밀어 올려서, 영상·헤더까지 화면 밖으로 올라갔다.
+     * 통화 화면에 있는 동안만 adjustResize 로 바꾼다. edge-to-edge 라 창 크기는 그대로고
+     * 키보드 높이는 IME 인셋으로만 온다 — 아래 하단 묶음의 imePadding() 이 그만큼 입력줄을
+     * 올린다. 나가면 원래 모드로 되돌린다(채팅방 등 다른 화면의 동작은 그대로).
+     */
+    val callWindowView = LocalView.current
+    DisposableEffect(callWindowView) {
+        val window = (callWindowView.context as? Activity)?.window
+        val previous = window?.attributes?.softInputMode
+        window?.setSoftInputMode(
+            (previous ?: 0) and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv() or
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+        )
+        onDispose { previous?.let { window.setSoftInputMode(it) } }
+    }
     /** 게스트 체험 끝. 통화 화면 위를 덮는다 — 뒤에서 대기 영상이 계속 돌면 통화가 되는 줄 알고 기다린다. */
     var guestBlock by remember { mutableStateOf<GuestCallBlock?>(null) }
     var showGuestConfessPrompt by remember { mutableStateOf(false) }
@@ -8126,7 +8150,8 @@ private fun VideoCallScreen(
      * 가운데를 좌우 사이에 Spacer 로 끼우지 않고 오버레이로 얹는 이유는 iOS 와 같다:
      * 양옆 버튼 폭이 달라서 그 사이의 가운데가 화면 가운데가 아니다.
      *
-     * 아래쪽은 자막 → '말하는 중' → 입력줄 순서로 쌓는다. 배경 그라데이션은 **위에만**
+     * 아래쪽은 자막 → 입력줄 순서로 쌓는다('말하는 중' 표시는 2026-10-21 뺐다 — 판정기·자막은
+     * voice.speech.isSpeaking 을 직접 읽으므로 그대로다). 배경 그라데이션은 **위에만**
      * 건다. 아래를 어둡게 덮으면 얼굴이 묻히는데, 이 화면의 주인공은 얼굴이다.
      */
     var showChatLog by remember { mutableStateOf(true) }
@@ -8206,6 +8231,11 @@ private fun VideoCallScreen(
      */
     var resumedCall by remember { mutableStateOf<Boolean?>(null) }
     var outcome by remember { mutableStateOf<CallOutcome?>(null) }
+    // 정산이 준 관계 단계를 전역 캐시에 올린다. 여기서 여자친구가 되면 이 캐릭터를 들고 있는
+    // 모든 화면(탐색·프로필·채팅)이 곧바로 여자친구 모드로 바뀐다(iOS `RelationshipStage.apply`).
+    LaunchedEffect(outcome) {
+        outcome?.takeIf { it.settled }?.let { com.dokilabs.android.data.RelationshipStages.record(character.id, it.stage) }
+    }
     // 다시 도전하는 값. 서버 운영 설정이 정본이고 못 받으면 0 이다(iOS `PricingConfig.value("call_retry_cost")`).
     var retryCost by remember { mutableIntStateOf(0) }
     // 결과가 뜬 뒤에 받으면 0 이 잠깐 보였다가 바뀐다. 통화에 들어올 때 미리 받아 둔다.
@@ -8214,7 +8244,6 @@ private fun VideoCallScreen(
     }
     var finishing by remember { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
-    var isSpeaking by remember { mutableStateOf(false) }
     /** 말이 시작되고 끝나는 때를 스스로 보는 판정기(iOS `VoiceGate`). */
     // 문턱은 서버 설정(`voice.gate`). 통화 도중 값이 바뀌어도 이번 통화는 처음 값으로 간다.
     val voiceGate = remember { VoiceGate(RemoteConfig.current.voiceGate) }
@@ -8469,19 +8498,6 @@ private fun VideoCallScreen(
     // 옷장 카탈로그. 여자친구일 때만 받는다 (iOS loadWardrobe).
     LaunchedEffect(character.id) {
         if (isGirlfriend(character)) wardrobe = repository.fetchStageArtwork(character.id)
-    }
-
-    /*
-     * 캐릭터가 말하는 동안 '말하는 중'을 띄운다. 내려오는 소리를 직접 잰 값이다
-     * (CallVoice.speech — 재생하는 소리의 RMS, 250ms 여운, 요청 후 8초 기대 창).
-     * 예전에는 게이트웨이 busy 를 0.4초마다 물었는데, 늦게 알고 실패하면 '안 말한다'로 쳤다.
-     * 값이 같으면 상태가 안 바뀌므로 50ms 로 봐도 다시 그리지 않는다.
-     */
-    LaunchedEffect(voice) {
-        while (true) {
-            isSpeaking = voice.speech.isSpeaking
-            delay(50)
-        }
     }
 
     /*
@@ -9445,6 +9461,9 @@ private fun VideoCallScreen(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                // 키보드가 뜨면 자막·입력줄 묶음만 그 위로 올라간다. 영상은 움직이지 않는다.
+                // navigationBarsPadding 이 먼저 먹은 만큼은 빼고 더한다(겹치지 않는다).
+                .imePadding()
                 .padding(bottom = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -9520,21 +9539,6 @@ private fun VideoCallScreen(
                             )
                         }
                     }
-                }
-            }
-            AnimatedVisibility(isSpeaking) {
-                Row(
-                    Modifier
-                        .padding(bottom = 8.dp)
-                        .height(28.dp)
-                        .clip(CircleShape)
-                        .background(DokiColors.CallGreen)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Default.Equalizer, null, tint = Color.White, modifier = Modifier.size(11.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(LocaleStore.text("말하는 중", "Speaking"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
             // 판이 선 뒤에만 띄운다(iOS 는 callID 가 있을 때만 그린다).
