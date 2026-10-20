@@ -8,6 +8,8 @@ import Foundation
 enum CallSessionError: LocalizedError {
     /// 게스트 체험 분량을 다 썼다. 가입하면 이어서 할 수 있다.
     case guestLimitReached(limit: Int)
+    /// 크레딧이 모자라 서버가 통화를 열지 않았다(402). 충전하면 된다.
+    case insufficientCredit(InsufficientCreditError)
     /// 서버가 거절한 이유. 통화 시작 화면이 원인을 숨기지 않고 그대로 알려 준다.
     case server(message: String)
 
@@ -17,6 +19,8 @@ enum CallSessionError: LocalizedError {
             return nil
         case .server(let message):
             return message
+        case .insufficientCredit(let shortage):
+            return shortage.errorDescription
         }
     }
 }
@@ -28,11 +32,23 @@ enum CallSessionAPI {
         /// 나갔던 판으로 돌아왔고 그 판에 내 발화가 있다(이어하기). 첫 마디를 다시 청하지 않고
         /// `detail` 의 전사를 깐 뒤 입력부터 잇는다. 첫 마디만 듣고 나간 판은 false 다.
         let resumed: Bool?
+        /// 여자친구 통화의 이용권(첫 1분은 시작할 때 냈다). 과금이 없는 통화는 nil.
+        let billing: CallBilling?
 
         enum CodingKeys: String, CodingKey {
             case callID = "call_id"
             case missionStage = "mission_stage"
             case resumed
+            case billing
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            callID = try c.decode(Int.self, forKey: .callID)
+            missionStage = try c.decodeIfPresent(Int.self, forKey: .missionStage)
+            resumed = try c.decodeIfPresent(Bool.self, forKey: .resumed)
+            // 이용권 블록이 어긋나도 통화는 연다 — 다음 턴에서 서버가 다시 확인한다.
+            billing = (try? c.decodeIfPresent(CallBilling.self, forKey: .billing)) ?? nil
         }
     }
 
@@ -201,11 +217,44 @@ enum CallSessionAPI {
 
     /// 사용자 행동을 보고 캐릭터가 먼저 한마디 건넨다. 턴을 쓰지 않는다.
     /// 거절(간격·횟수·진행 중 턴·꺼짐)이나 실패는 nil — 사용자에게 보이지 않는다.
-    static func reaction(callID: Int, observation: ObservationPayload, ttsClientID: String?) async -> Reaction? {
+    /// 크레딧 부족(402)만은 던진다 — 여자친구 통화가 그 자리에서 소진 상태로 넘어가야 한다.
+    static func reaction(callID: Int, observation: ObservationPayload, ttsClientID: String?) async throws -> Reaction? {
         guard let observationObject = observation.jsonObject else { return nil }
         var body: [String: Any] = ["observation": observationObject]
         if let ttsClientID { body["tts_client_id"] = ttsClientID }
-        return try? await post(path: "/api/v1/calls/\(callID)/reaction", body: body, as: Reaction.self)
+        do {
+            return try await post(path: "/api/v1/calls/\(callID)/reaction", body: body, as: Reaction.self)
+        } catch CallSessionError.insufficientCredit(let shortage) {
+            throw shortage
+        } catch {
+            return nil
+        }
+    }
+
+    /// `POST /calls/{id}/tick` — 여자친구 통화의 다음 1분을 산다(이미 낸 시간 안이면 그대로 통과).
+    ///
+    /// 여자친구 통화가 아니거나 가격이 0 이면 서버가 `per_minute: 0` 을 준다.
+    static func tick(callID: Int, transport: URLSession = .shared) async -> CallTickResult {
+        struct Body: Decodable {
+            let billing: CallBilling
+            let creditBalance: Int?
+
+            enum CodingKeys: String, CodingKey { case creditBalance = "credit_balance" }
+
+            init(from decoder: Decoder) throws {
+                billing = try CallBilling(from: decoder)
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                creditBalance = try? c.decodeIfPresent(Int.self, forKey: .creditBalance)
+            }
+        }
+        do {
+            let body = try await post(path: "/api/v1/calls/\(callID)/tick", body: [:], as: Body.self, transport: transport)
+            return .billed(body.billing, creditBalance: body.creditBalance)
+        } catch CallSessionError.insufficientCredit(let shortage) {
+            return .insufficient(shortage)
+        } catch {
+            return .failed
+        }
     }
 
     /// 판정 없이 판만 닫는다. 여자친구 자유 통화를 끊을 때와 "처음부터 다시"가 쓴다.
@@ -270,6 +319,9 @@ enum CallSessionAPI {
            let detail = body["detail"] as? [String: Any],
            (detail["code"] as? String) == "GUEST_CALL_LIMIT_REACHED" {
             throw CallSessionError.guestLimitReached(limit: detail["limit"] as? Int ?? 3)
+        }
+        if let shortage = InsufficientCreditError.parse(status: statusCode, data: data) {
+            throw CallSessionError.insufficientCredit(shortage)
         }
         guard (200..<300).contains(statusCode) else {
             throw CallSessionError.server(message: serverMessage(from: data, statusCode: statusCode))

@@ -233,6 +233,35 @@ struct VideoCallView: View {
     /// 시작 또는 종료 실패 뒤 같은 작업을 다시 실행하기 위한 상태.
     @State private var callRecovery: CallRecovery?
 
+    // MARK: 통화 크레딧
+    /// 여자친구 통화의 이용권. 시작 응답·tick 이 채운다. 과금이 없는 통화는 nil.
+    @State private var billing: CallBilling?
+    /// 다음 1분을 미리 사는 순환. 통화 하나에 하나만 돈다.
+    @State private var billingTask: Task<Void, Never>?
+    /// 크레딧 때문에 막아 세운 지점. 값이 있으면 충전 안내를 덮고 입력·응답을 전부 막는다.
+    @State private var creditBlock: CreditBlock?
+    @State private var showCallRecharge = false
+    /// 막에서 다시 확인하는 중(tick·통화 시작).
+    @State private var creditRetrying = false
+    /// 다시 확인했지만 여전히 모자라거나 서버에 닿지 못했다.
+    @State private var creditRetryNotice: String?
+    /// 보내는 중인 턴. 크레딧이 떨어지면 받던 답을 화면에 더 쓰지 않게 끊는다.
+    @State private var sendTask: Task<Void, Never>?
+
+    /// 크레딧이 모자라 더 나아가지 못하는 지점.
+    private enum CreditBlock: Equatable {
+        /// 통화를 열지 못했다(402). 새 통화 행은 만들어지지 않았다.
+        case start(InsufficientCreditError)
+        /// 여자친구 통화 중 다음 1분을 사지 못했다.
+        case exhausted
+    }
+
+    /// 여자친구 통화의 1분 가격. 받은 이용권이 있으면 그 값, 없으면 원격 설정.
+    private var perMinuteCredit: Int {
+        if let billing, billing.perMinute > 0 { return billing.perMinute }
+        return CallCreditPricing.girlfriendPerMinute
+    }
+
     /// 게스트가 더 나아가지 못하는 지점.
     ///
     /// 둘 다 "가입하면 이어서 할 수 있다"로 끝나지만 어디서 멈췄는지에 따라 할 말이
@@ -304,6 +333,8 @@ struct VideoCallView: View {
     @State private var actionAccessMessage: String?
     /// 특별행동 해금이 크레딧 부족으로 막혔다. 충전이 열려 있으면 그 자리에서 충전으로 보낸다.
     @State private var actionCreditShort = false
+    /// 여자친구가 되기 전이라 특별행동 시트가 통째로 잠겼다(서버 `locked_reason`).
+    @State private var actionsGirlfriendLocked = false
     @State private var showActionRecharge = false
     @State private var purchasingAction = false
     /// 입력창 포커스. 대화 로그를 누르면 여기로 옮겨 키보드를 올린다.
@@ -341,7 +372,7 @@ struct VideoCallView: View {
     }
 
     var body: some View {
-        withCameraLifecycle(ZStack {
+        withCreditLifecycle(withCameraLifecycle(ZStack {
             videoBackground
                 .ignoresSafeArea()
 
@@ -379,6 +410,14 @@ struct VideoCallView: View {
                 guestWall(block)
                     .transition(.opacity)
                     .zIndex(11)
+            }
+
+            // 크레딧이 떨어졌다. 통화 화면은 뒤에 두되 아무것도 받지 않는다 —
+            // 막을 걷는 길은 충전 뒤 다시 확인하는 것과 통화를 끝내는 것뿐이다.
+            if let block = creditBlock {
+                creditWall(block)
+                    .transition(.opacity)
+                    .zIndex(12)
             }
 
             VStack(spacing: 0) {
@@ -443,7 +482,7 @@ struct VideoCallView: View {
             // 응답을 기다리는 동안 스피너를 띄우지 않는다. 대기 영상이 이미 돌고 있어서
             // 화면이 멈춘 것처럼 보이지 않는데, 그 위에 스피너를 덮으면 오히려 통화가
             // 끊긴 것처럼 읽힌다. 입력 잠금(inputBar 의 disabled)만으로 충분하다.
-        })
+        }))
         .background(.black)
         .animation(.easeInOut(duration: 0.2), value: showChatLog)
         .animation(.easeOut(duration: 0.18), value: inputFocused)
@@ -466,6 +505,8 @@ struct VideoCallView: View {
         // 화면에 아무 반응이 없어 고장으로 읽힌다.
         .task {
             voice.onTranscript = { said, isFinal, review in
+                // 크레딧이 떨어진 뒤 늦게 도착한 인식 결과로 턴을 보내지 않는다.
+                guard creditBlock == nil else { return }
                 // 자라는 중이든 확정이든 같은 자리에 쓴다. 입력창은 건드리지 않는다 —
                 // 손으로 치던 글이 인식 결과에 덮이면 안 된다.
                 if isFinal || !said.isEmpty { dictated = said }
@@ -491,6 +532,10 @@ struct VideoCallView: View {
         }
         .onDisappear {
             hideReplySuggestions()
+            billingTask?.cancel()
+            billingTask = nil
+            sendTask?.cancel()
+            sendTask = nil
             affinityDeltaTask?.cancel()
             affinityDeltaTask = nil
             dictationSendTask?.cancel()
@@ -917,10 +962,20 @@ struct VideoCallView: View {
         // 대신 이름과, 지금 어느 단계에서 만나고 있는지를 보여준다.
         if RelationshipStage.isGirlfriend(character.id) {
             // 이미 여자친구다. 단계도 미션도 끝난 얘기라 이름만 남긴다.
-            Text(character.name)
-                .font(.app(17, weight: .bold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
+            // 1분마다 크레딧이 나가는 통화라 그 값만 작게 붙인다.
+            VStack(spacing: 2) {
+                Text(character.name)
+                    .font(.app(17, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                if perMinuteCredit > 0 {
+                    Text(CallCreditPricing.perMinuteLabel(perMinuteCredit))
+                        .font(.app(10, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.6))
+                        .lineLimit(1)
+                }
+            }
+            .allowsHitTesting(false)
         } else {
             // 통화 중에는 단계 번호와 턴 수만 남긴다. 관계 단계 문구는 진입 전 화면에서
             // 이미 보여 주므로 여기까지 반복하면 영상 위 헤더만 불필요하게 커진다.
@@ -1794,15 +1849,19 @@ struct VideoCallView: View {
             .padding(.top, 10)
             .padding(.bottom, 5)
 
-            actionCategoryTabs
+            if actionsGirlfriendLocked {
+                actionGirlfriendLock
+            } else {
+                actionCategoryTabs
 
-            TabView(selection: $selectedActionCategory) {
-                ForEach(CallActionCategory.all) { category in
-                    actionCategoryPage(category)
-                        .tag(category.id)
+                TabView(selection: $selectedActionCategory) {
+                    ForEach(CallActionCategory.all) { category in
+                        actionCategoryPage(category)
+                            .tag(category.id)
+                    }
                 }
+                .tabViewStyle(.page(indexDisplayMode: .never))
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.opacity(0.76))
@@ -1891,6 +1950,32 @@ struct VideoCallView: View {
         }
     }
 
+    /// 여자친구 전 — 시트 전체를 덮는 큰 잠금. 탭과 목록은 보여 주지 않는다.
+    private var actionGirlfriendLock: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            Image(systemName: "lock.fill")
+                .font(.system(size: 46, weight: .semibold))
+                .foregroundStyle(AppTheme.romancePink)
+                .frame(width: 104, height: 104)
+                .background(.white.opacity(0.06), in: Circle())
+                .overlay { Circle().stroke(AppTheme.romancePink.opacity(0.35), lineWidth: 1) }
+                .padding(.bottom, 6)
+            Text(LocaleStore.text("여자친구가 되면 특별 행동이 열려요"))
+                .font(.app(18, weight: .bold))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+            Text(LocaleStore.text("스테이지를 모두 깨고 여자친구가 되어 보세요."))
+                .font(.app(13))
+                .foregroundStyle(.white.opacity(0.55))
+                .multilineTextAlignment(.center)
+            Spacer()
+            Spacer()
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     private func actionCategoryEmptyState(_ category: CallActionCategory) -> some View {
         VStack(spacing: 8) {
             Spacer()
@@ -1922,6 +2007,8 @@ struct VideoCallView: View {
     }
 
     private func handleActionTap(_ action: CallAction) {
+        // 여자친구가 되기 전에는 무엇을 눌러도 아무 일도 하지 않는다. 이유는 시트의 잠금막이 말한다.
+        guard !actionsGirlfriendLocked, !action.isGirlfriendLocked else { return }
         guard action.isAvailableInApp else {
             showActions = false
             actionAccessMessage = LocaleStore.text("이 콘텐츠는 앱에서 이용할 수 없어요.")
@@ -1967,6 +2054,10 @@ struct VideoCallView: View {
                     actionAccessMessage = LocaleStore.text("이 콘텐츠는 앱에서 이용할 수 없어요.")
                 case "INSUFFICIENT_CREDIT":
                     actionCreditShort = true
+                case "GIRLFRIEND_REQUIRED":
+                    // 서버가 관계 단계로 막았다. 시트를 잠긴 모습으로 바꿔 둔다.
+                    actionsGirlfriendLocked = true
+                    actionAccessMessage = LocaleStore.text("여자친구가 되면 특별 행동이 열려요")
                 default:
                     actionAccessMessage = error.localizedDescription
                 }
@@ -2029,7 +2120,15 @@ struct VideoCallView: View {
                 VStack(spacing: 0) {
                     Spacer()
                     HStack(spacing: 3) {
-                        if action.isPaid {
+                        if action.needsPurchase {
+                            // 사야 열리는 항목(프라이빗). 자물쇠와 가격을 함께 — "10 크레딧".
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text(LocaleStore.text("{n} 크레딧").replacingOccurrences(of: "{n}", with: "\(priceFor(action))"))
+                        } else if action.locked == true {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 9, weight: .bold))
+                        } else if action.isPaid, action.owned != true {
                             Image(systemName: "diamond.fill")
                                 .font(.system(size: 9, weight: .bold))
                             Text("\(priceFor(action))")
@@ -2042,7 +2141,8 @@ struct VideoCallView: View {
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
                     .background(
-                        action.isPaid ? Color.black.opacity(0.5) : Color.green.opacity(0.65),
+                        action.locked == true || (action.isPaid && action.owned != true)
+                            ? Color.black.opacity(0.5) : Color.green.opacity(0.65),
                         in: Capsule()
                     )
                     .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
@@ -2106,6 +2206,11 @@ struct VideoCallView: View {
         input = ""
         callID = nil
         callRecovery = nil
+        billingTask?.cancel()
+        billingTask = nil
+        billing = nil
+        creditBlock = nil
+        creditRetryNotice = nil
         resumingCall = false
         runClosed = false
         let generation = openingGeneration.token
@@ -2129,13 +2234,18 @@ struct VideoCallView: View {
         do {
             let startedID: Int
             var resumed = false
+            var startedBilling: CallBilling?
+            // 모닝콜처럼 다른 API 가 연 통화는 이용권을 모른다. 바로 한 번 물어 알아낸다.
+            var billingUnknown = false
             if let initialCallID, !hasUsedInitialCall {
                 startedID = initialCallID
                 hasUsedInitialCall = true
+                billingUnknown = RelationshipStage.isGirlfriend(character.id)
             } else {
                 let started = try await CallSessionAPI.start(characterID: cid)
                 startedID = started.callID
                 resumed = started.resumed == true
+                startedBilling = started.billing
             }
             if resumed {
                 // 나갔던 판으로 돌아왔다. 첫 마디는 이미 들었고 지난 대화는 서버 전사가 정본이다.
@@ -2143,9 +2253,17 @@ struct VideoCallView: View {
                 resumingCall = true
             }
             callID = startedID
+            billing = startedBilling
+            creditBlock = nil
             if resumed { await restoreCall(startedID) }
             startVoiceGate()
+            startBillingTicker(tickNow: billingUnknown)
             errorMessage = nil
+        } catch CallSessionError.insufficientCredit(let shortage) {
+            // 다시 시도해도 같은 벽이다. 일반 오류 창 대신 얼마가 모자란지와 충전 길을 보여 준다.
+            callRecovery = nil
+            withAnimation(.easeOut(duration: 0.2)) { creditBlock = .start(shortage) }
+            AppTrace.send("통화 시작 크레딧 부족 필요=\(shortage.required ?? -1) 보유=\(shortage.available ?? -1)")
         } catch CallSessionError.guestLimitReached(let limit) {
             // 재시도로 풀릴 일이 아니다. "다시 시도해 주세요" 를 띄우면 눌러도 계속
             // 같은 벽에 부딪힌다 — 무엇을 하면 되는지를 말해야 한다.
@@ -2245,6 +2363,279 @@ struct VideoCallView: View {
             Task { await CallSessionAPI.leave(callID: id) }
         }
         onBack()
+    }
+
+    // MARK: - 통화 크레딧
+
+    /// 충전 시트. `body` 의 수식어 사슬이 길어 따로 둔다.
+    private func withCreditLifecycle<Content: View>(_ content: Content) -> some View {
+        content
+            .sheet(isPresented: $showCallRecharge) {
+                CreditRechargeSheet(
+                    onGranted: { _ in
+                        // 충전이 끝났다. 시트를 내리고 바로 다시 확인한다 — 막이 걷히는 것이 곧 완료 표시다.
+                        showCallRecharge = false
+                        retryAfterCredit()
+                    },
+                    onClose: { showCallRecharge = false }
+                )
+            }
+            .onChange(of: creditBlock) { _, block in
+                if block != nil { camera.stop() }
+            }
+    }
+
+    /// 다음 1분을 미리 사는 순환을 (다시) 건다.
+    ///
+    /// `tickNow` 는 이용권을 모르는 통화(모닝콜이 연 판)에서 첫 확인을 바로 하라는 뜻이다.
+    private func startBillingTicker(tickNow: Bool = false) {
+        billingTask?.cancel()
+        billingTask = nil
+        guard let id = callID, creditBlock == nil else { return }
+        guard tickNow || CallBillingSchedule.nextDelay(for: billing, now: Date()) != nil else { return }
+        billingTask = Task { @MainActor in
+            await runBillingLoop(callID: id, tickNow: tickNow)
+        }
+    }
+
+    /// 이용권이 끝나기 5초 전에 tick 을 부른다. 실패하면 15초마다 다시 묻는다.
+    /// 402 면 소진 상태로 넘어가고 순환을 멈춘다 — 충전 뒤 `retryAfterCredit` 이 다시 건다.
+    private func runBillingLoop(callID id: Int, tickNow: Bool) async {
+        var lastTickFailed = false
+        var first = tickNow
+        while !Task.isCancelled {
+            if !first {
+                guard let delay = CallBillingSchedule.nextDelay(
+                    for: billing, now: Date(), lastTickFailed: lastTickFailed
+                ) else { return }
+                do {
+                    try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                } catch {
+                    return
+                }
+            }
+            first = false
+            guard !Task.isCancelled, callID == id, creditBlock == nil else { return }
+            switch await CallSessionAPI.tick(callID: id) {
+            case .billed(let next, _):
+                guard !Task.isCancelled, callID == id else { return }
+                lastTickFailed = false
+                billing = next.isMetered ? next : nil
+                if !next.isMetered { return }
+            case .insufficient:
+                guard !Task.isCancelled, callID == id else { return }
+                enterCreditExhausted()
+                return
+            case .failed:
+                lastTickFailed = true
+            }
+        }
+    }
+
+    /// 크레딧이 떨어졌다. 통화가 받는 것과 내는 것을 전부 멈춘다.
+    ///
+    ///     받아쓰기·마이크    판정기를 끄고 구간을 닫는다
+    ///     캐릭터 목소리      게이트웨이 대기열을 버리고 음소거(stopSpeech)
+    ///     입력·전송          막이 덮고, 입력창·버튼도 잠근다
+    ///     진행 중인 답       받던 턴을 끊고 흐르던 자막을 걷는다
+    private func enterCreditExhausted() {
+        guard creditBlock == nil else { return }
+        AppTrace.send("통화 크레딧 소진 — 입력·응답 정지")
+        withAnimation(.easeOut(duration: 0.2)) { creditBlock = .exhausted }
+        creditRetryNotice = nil
+        billingTask?.cancel()
+        billingTask = nil
+
+        dictationSendTask?.cancel()
+        dictationSendTask = nil
+        dictationCountdown = nil
+        gate.stop()
+        if isDictating { voice.setDictating(false) }
+        isDictating = false
+        dictated = ""
+        voice.endListening()
+
+        stopSpeech()
+        sendTask?.cancel()
+        sendTask = nil
+        invalidateOpening()
+        hideReplySuggestions()
+        inputFocused = false
+
+        activePacer?.reset()
+        activePacer = nil
+        provisionalSubtitle = nil
+        removeMessages(ids: subtitleTurn.cancel())
+        subtitlePresenting = false
+        turnSeq += 1
+    }
+
+    /// 충전 뒤(또는 막의 [다시 시도]) 다시 확인한다. 통과하면 막을 걷고 통화를 잇는다.
+    private func retryAfterCredit() {
+        guard let block = creditBlock, !creditRetrying else { return }
+        creditRetrying = true
+        creditRetryNotice = nil
+        switch block {
+        case .start:
+            // 통화 행이 아직 없다. 시작부터 다시 — 첫 마디도 그 뒤에 청한다.
+            let generation = openingGeneration.token
+            openingTask?.cancel()
+            openingStarted = false
+            openingTask = Task { @MainActor in
+                await startCallSession()
+                creditRetrying = false
+                if creditBlock != nil {
+                    creditRetryNotice = LocaleStore.text("아직 크레딧이 부족해요")
+                }
+                guard callID != nil, openingGeneration.accepts(generation) else { return }
+                await loadGreetingIfNeeded(generation: generation)
+            }
+        case .exhausted:
+            guard let id = callID else {
+                creditRetrying = false
+                return
+            }
+            Task { @MainActor in
+                let result = await CallSessionAPI.tick(callID: id)
+                creditRetrying = false
+                guard callID == id else { return }
+                switch result {
+                case .billed(let next, _):
+                    billing = next.isMetered ? next : nil
+                    resumeAfterCredit()
+                case .insufficient:
+                    creditRetryNotice = LocaleStore.text("아직 크레딧이 부족해요")
+                case .failed:
+                    creditRetryNotice = LocaleStore.text("확인하지 못했어요. 잠시 후 다시 시도해 주세요.")
+                }
+            }
+        }
+    }
+
+    /// 막을 걷고 통화를 다시 돌린다. 마이크·다음 tick·(못 들었으면) 첫 마디.
+    private func resumeAfterCredit() {
+        withAnimation(.easeOut(duration: 0.2)) { creditBlock = nil }
+        creditRetryNotice = nil
+        startVoiceGate()
+        startBillingTicker()
+        if messages.isEmpty, !resumingCall {
+            openingStarted = false
+            let generation = openingGeneration.token
+            openingTask = Task { @MainActor in
+                await loadGreetingIfNeeded(generation: generation)
+            }
+        }
+    }
+
+    /// 크레딧 막. 통화 시작이 막혔을 때와 통화 중 떨어졌을 때 할 말만 다르다.
+    private func creditWall(_ block: CreditBlock) -> some View {
+        let title: String
+        let detail: String
+        let exitTitle: String
+        switch block {
+        case .start(let shortage):
+            title = LocaleStore.text("크레딧이 부족해요")
+            if let required = shortage.required {
+                var line = LocaleStore.text("통화를 시작하려면 {n} 크레딧이 필요해요.")
+                    .replacingOccurrences(of: "{n}", with: "\(required)")
+                if let available = shortage.available {
+                    line += "\n" + LocaleStore.text("보유 {n} 크레딧").replacingOccurrences(of: "{n}", with: "\(available)")
+                }
+                detail = line
+            } else {
+                detail = LocaleStore.text("충전하면 바로 통화할 수 있어요.")
+            }
+            exitTitle = LocaleStore.text("돌아가기")
+        case .exhausted:
+            title = LocaleStore.text("크레딧이 모두 소진됐어요")
+            detail = perMinuteCredit > 0
+                ? LocaleStore.text("1분에 {n}크레딧").replacingOccurrences(of: "{n}", with: "\(perMinuteCredit)")
+                : LocaleStore.text("충전하면 바로 통화할 수 있어요.")
+            exitTitle = LocaleStore.text("통화 종료")
+        }
+        return ZStack {
+            Color.black.opacity(0.82).ignoresSafeArea()
+            VStack(spacing: 14) {
+                Spacer()
+
+                Image(systemName: "diamond.fill")
+                    .font(.system(size: 38, weight: .regular))
+                    .foregroundStyle(AppTheme.romancePink)
+                    .padding(.bottom, 4)
+
+                Text(title)
+                    .font(.app(20, weight: .bold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+
+                Text(detail)
+                    .font(.app(14))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
+
+                if let creditRetryNotice {
+                    Text(creditRetryNotice)
+                        .font(.app(12, weight: .semibold))
+                        .foregroundStyle(Self.warmOrange)
+                        .multilineTextAlignment(.center)
+                }
+
+                if AppConfig.creditPurchaseEnabled {
+                    Button {
+                        showCallRecharge = true
+                    } label: {
+                        Text(LocaleStore.text("충전하기"))
+                            .font(.app(15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 50)
+                            .background(AppTheme.romancePink, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 40)
+                    .padding(.top, 10)
+                }
+
+                Button {
+                    retryAfterCredit()
+                } label: {
+                    HStack(spacing: 6) {
+                        if creditRetrying { ProgressView().tint(.white) }
+                        Text(LocaleStore.text("다시 시도"))
+                    }
+                    .font(.app(15, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(.plain)
+                .disabled(creditRetrying)
+                .padding(.horizontal, 40)
+                .padding(.top, AppConfig.creditPurchaseEnabled ? 0 : 10)
+
+                Button(exitTitle) {
+                    switch block {
+                    case .start:
+                        creditBlock = nil
+                        onBack()
+                    case .exhausted:
+                        if RelationshipStage.isGirlfriend(character.id) {
+                            leaveWithoutSettling()
+                        } else {
+                            leaveKeepingRun()
+                        }
+                    }
+                }
+                .font(.app(15, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.5))
+                .padding(.top, 4)
+
+                Spacer()
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 
     /// 마이크 버튼. 누르면 듣고, 다시 누르면 멈춰 인식한 문장을 입력창에 붙인다.
@@ -2549,10 +2940,12 @@ struct VideoCallView: View {
 
     /// 고백은 통화의 클라이맥스라 항상 떠 있으면 무게가 없어진다.
     private var inputBar: some View {
-        // 입력 중에는 왼쪽 버튼 셋을 접는다. 키보드가 올라온 동안은 쓰는 게 일이라
-        // 자막·마이크·행동은 잠깐 비켜 주고, 그 폭을 입력창이 다 차지한다.
+        // 입력 중에도 왼쪽 버튼(자막·마이크·행동·갈아입기)은 그대로 둔다. 2026-10-21
+        // 예전에는 포커스가 잡히면 버튼을 접고 그 폭을 입력창이 다 차지했는데, 사용자에게는
+        // "입력창을 누르면 길게 늘어나 옆 버튼 자리를 먹는다"로 보였다(버그 신고). 입력창은
+        // 제 폭을 지키고, 길게 치면 옆이 아니라 위로(최대 5줄) 자란다.
         HStack(alignment: .bottom, spacing: 8) {
-            if !inputFocused {
+            Group {
                 // 자막 켜고 끄기.
                 //
                 // 예전에는 이 버튼이 자막을 켜고 키보드를 올리기만 했다. 끄는 자리가
@@ -2596,7 +2989,7 @@ struct VideoCallView: View {
                         .scaleEffect(isDictating ? 1.06 : 1)
                 }
                 .buttonStyle(SpringPressButtonStyle(pressedScale: 0.92))
-                .disabled(turnsExhausted)
+                .disabled(turnsExhausted || creditBlock != nil)
                 .accessibilityLabel(gate.muted ? "마이크 켜기" : LocaleStore.text("마이크 끄기"))
 
                 // 고유 행동 바텀시트 열기 — 통화 화면 공통 컴포넌트라 등록된 행동 유무와 무관하게 항상 있다.
@@ -2672,7 +3065,8 @@ struct VideoCallView: View {
                 // 탭해도 포커스가 안 잡혀서 키보드가 아예 안 올라온다 — 통화 중엔
                 // isResponsePlaying 이 대부분 참이라 사실상 늘 잠겨 있었다.
                 // 막아야 하는 건 '보내기'지 '치는 것'이 아니다.
-                .disabled(turnsExhausted)
+                // 크레딧이 떨어졌을 때는 예외다 — 그때는 치는 것도 막는다.
+                .disabled(turnsExhausted || creditBlock != nil)
 
             Button(action: sendMessage) {
                 Image(systemName: "arrow.up")
@@ -2779,6 +3173,7 @@ struct VideoCallView: View {
             && !finishing
             && !didConfess
             && !turnsExhausted
+            && creditBlock == nil
     }
 
     /// 10턴을 다 썼는가. 다 썼으면 더 보내지 못하고 고백만 남는다.
@@ -2797,7 +3192,9 @@ struct VideoCallView: View {
     private func loadActions() async {
         guard actions.isEmpty, let cid = Int(character.id) else { return }
         do {
-            actions = try await CallActionAPI.fetch(characterID: cid, stage: activeStage?.index)
+            let list = try await CallActionAPI.fetchList(characterID: cid, stage: activeStage?.index)
+            actions = list.actions
+            actionsGirlfriendLocked = list.isGirlfriendLocked
             prefetchActionVideos()
         } catch {
             // 행동 없거나 실패 시 버튼 줄 숨김(빈 목록 유지)
@@ -3049,7 +3446,9 @@ struct VideoCallView: View {
                 + clips.backgroundURLs(mood: mood))
                 .filter { !CallMediaCache.shared.isCached($0) }
             CallMediaCache.shared.startDraining(rest)
-            actions = (try? await CallActionAPI.fetch(characterID: cid, stage: index)) ?? []
+            let list = try? await CallActionAPI.fetchList(characterID: cid, stage: index)
+            actions = list?.actions ?? []
+            actionsGirlfriendLocked = list?.isGirlfriendLocked ?? false
             prefetchActionVideos()
         }
     }
@@ -3246,6 +3645,8 @@ struct VideoCallView: View {
         // 없다. 생성 첫 마디는 일반 턴처럼 회선으로 소리가 온다.
         do {
             try await streamOpening(generation: generation)
+        } catch let error where InsufficientCreditError.matches(error) {
+            enterCreditExhausted()
         } catch {
             // 첫 마디는 없어도 통화는 된다. 화면에 오류를 띄우지 않는다.
         }
@@ -3314,7 +3715,7 @@ struct VideoCallView: View {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         // `isSending` 은 **접수 왕복**이 겹치는 것만 막는다(같은 글이 두 번 가는 것).
         // 캐릭터가 말하는 중인지는 보지 않는다 — 그건 끼어들 수 있어야 한다.
-        guard !trimmed.isEmpty, !isSending else { return }
+        guard !trimmed.isEmpty, !isSending, creditBlock == nil else { return }
         hideReplySuggestions()
 
         // 아직 말하는 중에 끼어들었다. 하던 말을 끊는다 — 새 질문을 던졌는데 지난
@@ -3322,7 +3723,7 @@ struct VideoCallView: View {
         stopSpeech()
         invalidateOpening()
         beginSubtitleTurn()
-        appendMessage(fromMe: true, text: trimmed)
+        let sentMessageID = appendMessage(fromMe: true, text: trimmed)
         if authManager.isGuest { GuestCallGate.spend() }
         Track.callMessage(characterID: character.id, turn: usedTurns)
         input = ""
@@ -3332,7 +3733,7 @@ struct VideoCallView: View {
         // 보낸 뒤에도 키보드가 화면 절반을 차지하고 있을 이유가 없다.
         inputFocused = false
 
-        Task {
+        sendTask = Task {
             isSending = true
             defer { isSending = false }
 
@@ -3340,6 +3741,12 @@ struct VideoCallView: View {
                 try await send(message: trimmed)
             } catch is CancellationError {
                 return
+            } catch let error where InsufficientCreditError.matches(error) {
+                // 서버가 턴을 받지 않았다. 보낸 말은 입력창으로 돌려 둔다 — 충전한 뒤
+                // 그대로 다시 보내면 된다.
+                removeMessages(ids: [sentMessageID])
+                if input.isEmpty { input = trimmed }
+                enterCreditExhausted()
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -3365,6 +3772,9 @@ struct VideoCallView: View {
             return
         } catch let error as ConversationStreamAPI.StreamError where error.shouldFallBack {
             // 위임 대상이 아니거나 서버가 스트림을 껐다. 예전 경로로 내려간다.
+        } catch let error as ConversationStreamAPI.StreamError where error.isInsufficientCredit {
+            // 크레딧이 모자라 턴을 받지 않았다. 예전 경로로 내려가도 같은 402 다.
+            throw error
         } catch {
             if streamedThisTurn {
                 // 대사를 이미 받아 화면과 음성에 썼다. 다시 보내면 같은 말을 두 번
@@ -3444,6 +3854,8 @@ struct VideoCallView: View {
     }
 
     private func applyCallTurnEffect(_ effect: ConversationTurnEffect, sentAt: Date) {
+        // 크레딧이 떨어졌으면 받던 답을 더 쓰지 않는다 — 자막도, 소리를 다시 켜는 것도.
+        guard creditBlock == nil else { return }
         switch effect {
         case .accepted:
             // 끼어들며 껐던 소리를 되살린다. 새 음성은 이 뒤에 오므로 옛 소리가
@@ -3862,6 +4274,7 @@ struct VideoCallView: View {
     private var reactionQuiet: Bool {
         !isSending && !gate.open && !SpeechActivity.shared.isSpeaking && !subtitlePresenting
             && result == nil && !finishing && !wrappingUp && !turnsExhausted
+            && creditBlock == nil
     }
 
     /// 사용자 행동을 보고 캐릭터가 먼저 한마디 건네기. 카메라가 켜져 있고 `quiet_seconds` 동안 조용했고
@@ -3893,11 +4306,19 @@ struct VideoCallView: View {
             )
             guard let observation = camera.reactionObservation(keys: keys) else { continue }
             lastAttempt = now
-            guard let reaction = await CallSessionAPI.reaction(
-                callID: id,
-                observation: observation,
-                ttsClientID: voice.isConnected ? voice.clientID : nil
-            ) else { continue }
+            let reply: CallSessionAPI.Reaction?
+            do {
+                reply = try await CallSessionAPI.reaction(
+                    callID: id,
+                    observation: observation,
+                    ttsClientID: voice.isConnected ? voice.clientID : nil
+                )
+            } catch {
+                // 크레딧 부족(402)만 여기로 온다. 다른 거절은 nil 로 조용히 넘어간다.
+                enterCreditExhausted()
+                continue
+            }
+            guard let reaction = reply, creditBlock == nil else { continue }
             // 답을 기다리는 사이 사용자가 말을 시작했으면 늦은 말이다(목소리는 응답보다 먼저 올 수 있어 사용자 쪽만 본다).
             guard !Task.isCancelled, !isSending, !gate.open else { continue }
             pendingAsides.append(reaction.asideToken)

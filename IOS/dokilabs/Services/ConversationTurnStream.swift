@@ -189,7 +189,7 @@ struct ConversationTurnStream: Sendable {
                 if state.phase == .failed, !state.retryableFailure { throw ConversationStreamAPI.StreamError.server(status: 200, code: "FAILED") }
             } catch is CancellationError {
                 throw CancellationError()
-            } catch let error as ConversationStreamAPI.StreamError where error.shouldFallBack {
+            } catch let error as ConversationStreamAPI.StreamError where error.shouldFallBack || error.isInsufficientCredit {
                 throw error
             } catch {
                 // 답변 정본은 이미 확정됐고 호감도 칩만 늦은 경우, 화면의 자막을 지우지 않는다.
