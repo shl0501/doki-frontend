@@ -216,6 +216,12 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
     val callReactionEnabled: Boolean get() = bool("call.reaction.enabled", false)
 
     /**
+     * 본인인증 진입점(`app.identity_verification`): MY 카드·성인 잠금의 "본인인증하기"·구매 시 인증 안내.
+     * 웹 본인인증으로 보내는 길이라 심사 중에는 꺼 두고(기본), 켤 때 앱을 다시 배포하지 않게 코드는 늘 들고 있는다.
+     */
+    val identityVerificationEnabled: Boolean get() = bool("app.identity_verification", false)
+
+    /**
      * 통화 음성 회선(`call.voice_transport`): `ws`(기본) 또는 `webrtc`. 앱 재배포 없이 되돌리는 스위치다.
      * 못 받거나 모르는 값이면 `ws` — 안드로이드 WebRTC 는 TURN 을 못 써서 회선이 안 열렸다(2026-10-20).
      */
