@@ -926,4 +926,12 @@ export const hindi: Record<string, string> = {
   "callLanguage.message": "{name} अभी आपकी भाषा में बात नहीं कर सकती।",
   "callLanguage.messageSwitch": "{name} अभी आपकी भाषा में बात नहीं कर सकती। {lang} पर स्विच करें और तुरंत कॉल करें।",
   "callLanguage.switch": "{lang} पर स्विच करके कॉल करें",
+  // MY 탭 출석 보상 (2026-10-21)
+  "attendance.title": "डेली चेक-इन",
+  "attendance.day": "दिन {n}",
+  "attendance.claim": "चेक-इन करें और {n} क्रेडिट पाएँ",
+  "attendance.done": "आज का चेक-इन पूरा · कल फिर मिलते हैं",
+  "attendance.toast": "+{n} क्रेडिट",
+  "attendance.streak": "लगातार {n} दिन",
+  "attendance.failed": "चेक-इन नहीं हो सका। थोड़ी देर बाद फिर कोशिश करें।",
 }

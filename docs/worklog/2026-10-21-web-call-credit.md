@@ -40,3 +40,10 @@
   "이 언어로는 아직 통화할 수 없어요" + [<언어>(으)로 바꾸고 통화하기][나가기]. 한국어를 먼저 권한다.
 - 바꾸기는 설정 화면과 같다: 화면 언어 변경, 회원은 `updatePreferences`(게스트는 `callApi.start` 가 화면 언어로
   대화 언어를 맞춤) 뒤 그 자리에서 통화 시작을 다시 부른다. 해석은 `domain/callVoiceLanguage.ts`.
+
+## 추가 2 — MY 탭 출석 카드
+
+- `GET/POST /api/v1/members/me/attendance`. MY 헤더(크레딧) 바로 아래 `pages/my/AttendanceCard.tsx`.
+  7칸(보상·받은 칸 체크·오늘 칸 강조), [출석하고 N크레딧 받기] / "오늘 출석 완료 · 내일 또 만나요",
+  받으면 "+N 크레딧" 토스트와 잔액 갱신. enabled=false·GET 실패·게스트면 카드를 그리지 않는다.
+- 해석은 `domain/attendance.ts`. 서버가 없거나 옛 서버면(404) 카드가 안 보일 뿐이다.

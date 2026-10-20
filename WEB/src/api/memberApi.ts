@@ -95,6 +95,17 @@ function saveSelection(context: PreferenceContext, selection: Selection, signal?
 
 /** iOS `MemberAPI.swift` 대응. 크레딧 잔액의 유일한 출처다(별도 credits API 는 안 쓴다). */
 export const memberApi = {
+  /** GET /api/v1/members/me/attendance — MY 탭 출석 카드 상태(2026-10-21). 해석은 `domain/attendance`. */
+  attendance: (signal?: AbortSignal) =>
+    apiFetch<unknown>('/api/v1/members/me/attendance', { auth: 'required', cache: 'no-store', signal }),
+
+  /**
+   * POST /api/v1/members/me/attendance — 오늘 출석하고 보상을 받는다. 같은 날 두 번째는 200 already=true.
+   * 꺼져 있으면 403 ATTENDANCE_DISABLED, 게스트는 403 GUEST_NOT_ALLOWED.
+   */
+  attend: () =>
+    apiFetch<unknown>('/api/v1/members/me/attendance', { method: 'POST', body: {}, auth: 'required' }),
+
   /** GET /api/v1/members/me */
   me: (signal?: AbortSignal) =>
     apiFetch<MemberMe>('/api/v1/members/me', { auth: 'required', signal }),

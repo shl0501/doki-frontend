@@ -923,4 +923,12 @@ export const spanish: Record<string, string> = {
   "callLanguage.message": "{name} todavía no habla tu idioma.",
   "callLanguage.messageSwitch": "{name} todavía no habla tu idioma. Cambia a {lang} para empezar la llamada.",
   "callLanguage.switch": "Cambiar a {lang} y llamar",
+  // MY 탭 출석 보상 (2026-10-21)
+  "attendance.title": "Asistencia diaria",
+  "attendance.day": "Día {n}",
+  "attendance.claim": "Marca asistencia y gana {n} créditos",
+  "attendance.done": "Asistencia de hoy lista · Nos vemos mañana",
+  "attendance.toast": "+{n} créditos",
+  "attendance.streak": "{n} días seguidos",
+  "attendance.failed": "No pudimos registrar tu asistencia. Inténtalo de nuevo en un momento.",
 }

@@ -109,6 +109,14 @@ const korean: Record<string, string> = {
   "callLanguage.message": "{name}은(는) 아직 지금 언어로 말하지 못해요.",
   "callLanguage.messageSwitch": "{name}은(는) 아직 지금 언어로 말하지 못해요. {lang}(으)로 바꾸면 바로 통화할 수 있어요.",
   "callLanguage.switch": "{lang}(으)로 바꾸고 통화하기",
+  // MY 탭 출석 보상 (2026-10-21)
+  "attendance.title": "출석 체크",
+  "attendance.day": "{n}일",
+  "attendance.claim": "출석하고 {n}크레딧 받기",
+  "attendance.done": "오늘 출석 완료 · 내일 또 만나요",
+  "attendance.toast": "+{n} 크레딧",
+  "attendance.streak": "{n}일 연속",
+  "attendance.failed": "출석하지 못했어요. 잠시 후 다시 시도해 주세요.",
 }
 
 export function detectLocale(): AppLocale {
@@ -1067,6 +1075,14 @@ const english: Record<string, string> = {
   "callLanguage.message": "{name} can't speak your language yet.",
   "callLanguage.messageSwitch": "{name} can't speak your language yet. Switch to {lang} to start the call.",
   "callLanguage.switch": "Switch to {lang} and call",
+  // MY 탭 출석 보상 (2026-10-21)
+  "attendance.title": "Daily check-in",
+  "attendance.day": "Day {n}",
+  "attendance.claim": "Check in for {n} credits",
+  "attendance.done": "Checked in today · See you tomorrow",
+  "attendance.toast": "+{n} credits",
+  "attendance.streak": "{n}-day streak",
+  "attendance.failed": "Couldn't check in. Please try again in a moment.",
   "여자친구가 되면 특별 행동이 열려요": "Special actions unlock when she becomes your girlfriend",
   "스테이지를 깨고 여자친구가 되면 특별 행동을 볼 수 있어요.": "Clear the stages until she becomes your girlfriend to unlock special actions.",
 }

@@ -931,4 +931,12 @@ export const japanese: Record<string, string> = {
   "callLanguage.message": "{name}はまだ今の言語で話せません。",
   "callLanguage.messageSwitch": "{name}はまだ今の言語で話せません。{lang}に切り替えるとすぐに通話できます。",
   "callLanguage.switch": "{lang}に切り替えて通話する",
+  // MY 탭 출석 보상 (2026-10-21)
+  "attendance.title": "出席チェック",
+  "attendance.day": "{n}日目",
+  "attendance.claim": "出席して{n}クレジットもらう",
+  "attendance.done": "今日の出席完了 · また明日",
+  "attendance.toast": "+{n}クレジット",
+  "attendance.streak": "{n}日連続",
+  "attendance.failed": "出席できませんでした。しばらくしてからもう一度お試しください。",
 }
