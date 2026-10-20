@@ -437,6 +437,9 @@ struct ChatRoomView: View {
     /// 초안 말풍선의 스크롤 앵커. 메시지 id 와 겹치지 않는 값이어야 한다.
     private let draftAnchor = -1
     @State private var errorMessage: String?
+    /// 크레딧이 모자라 서버가 메시지를 받지 않았다(402). 값이 있으면 충전 안내를 띄운다.
+    @State private var creditShortage: InsufficientCreditError?
+    @State private var showCreditRecharge = false
     @State private var nextMessageID = 1
     /// 헤더·말풍선 아바타에 쓸 실제 프로필 사진. 못 받으면 기본 아트로 떨어진다.
     @State private var photoURL: URL?
@@ -547,6 +550,7 @@ struct ChatRoomView: View {
             }
 
             replySuggestionBar
+            chatCostHint
             composerBar
         }
         .background(AppTheme.background)
@@ -571,6 +575,29 @@ struct ChatRoomView: View {
             Button("확인", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
+        }
+        // 메시지 과금 402. 일반 "오류"로 띄우면 서버 코드(INSUFFICIENT_CREDIT)가 그대로 보였다.
+        .alert(LocaleStore.text("크레딧이 부족해요"), isPresented: Binding(
+            get: { creditShortage != nil },
+            set: { if !$0 { creditShortage = nil } }
+        )) {
+            if AppConfig.creditPurchaseEnabled {
+                Button(LocaleStore.text("나중에"), role: .cancel) {}
+                Button(LocaleStore.text("충전하기")) { showCreditRecharge = true }
+            } else {
+                Button(LocaleStore.text("확인"), role: .cancel) {}
+            }
+        } message: {
+            if let creditShortage,
+               let detail = ChatMessageCredit.shortageDetail(creditShortage, fallbackCost: ChatMessageCredit.cost) {
+                Text(detail)
+            }
+        }
+        .sheet(isPresented: $showCreditRecharge) {
+            CreditRechargeSheet(
+                onGranted: { _ in showCreditRecharge = false },
+                onClose: { showCreditRecharge = false }
+            )
         }
         .confirmationDialog(
             LocaleStore.text("채팅방을 나갈까요?"),
@@ -646,6 +673,19 @@ struct ChatRoomView: View {
     // 하필 이 줄이 제출용 채팅 스크린샷에도 찍혀 있어 심사원이 누를 자리에 있었다.
     //
     // 기능을 붙일 때 되살린다. 그때는 버튼에 실제 동작이 있어야 한다.
+
+    /// 입력창 위 "메시지 1개 N크레딧". 가격이 0 이면 아무것도 그리지 않는다.
+    @ViewBuilder
+    private var chatCostHint: some View {
+        if let hint = ChatMessageCredit.hint(cost: ChatMessageCredit.cost) {
+            Text(hint)
+                .font(.app(11, weight: .medium))
+                .foregroundStyle(AppTheme.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 2)
+        }
+    }
 
     private var composerBar: some View {
         HStack(alignment: .bottom, spacing: 10) {
@@ -965,9 +1005,17 @@ struct ChatRoomView: View {
 
         invalidateOpening()
         hideReplySuggestions()
-        appendMessage(fromMe: true, text: trimmed)
+        let sentMessageID = appendMessage(fromMe: true, text: trimmed)
         input = ""
         focused = false
+
+        // 크레딧이 모자라 서버가 받지 않았다(아무것도 저장하지 않는다). 내 말풍선을 걷고
+        // 친 글을 입력창으로 돌려 둔다 — 충전한 뒤 그대로 다시 보내면 된다.
+        func rejectForCredit(_ shortage: InsufficientCreditError) {
+            removeMessages(ids: [sentMessageID])
+            if input.isEmpty { input = trimmed }
+            creditShortage = shortage
+        }
 
         Task {
             isSending = true
@@ -985,6 +1033,10 @@ struct ChatRoomView: View {
                 return
             } catch let error as ConversationStreamAPI.StreamError where error.shouldFallBack {
                 draft = nil
+            } catch let error where ChatMessageCredit.shortage(from: error) != nil {
+                draft = nil
+                if let shortage = ChatMessageCredit.shortage(from: error) { rejectForCredit(shortage) }
+                return
             } catch {
                 draft = nil
                 if hasStreamedReply {
@@ -994,7 +1046,9 @@ struct ChatRoomView: View {
                 return
             }
 
-            await sendWithoutStreaming(message: trimmed)
+            if let shortage = await sendWithoutStreaming(message: trimmed) {
+                rejectForCredit(shortage)
+            }
         }
     }
 
@@ -1171,9 +1225,11 @@ struct ChatRoomView: View {
     }
 
     /// 기존 방식. 답변이 다 만들어질 때까지 기다렸다가 한 번에 받는다.
-    private func sendWithoutStreaming(message: String) async {
+    /// 크레딧 부족(402)이면 그 내용을 돌려준다. 부르는 쪽이 말풍선을 걷고 충전 안내를 띄운다.
+    @discardableResult
+    private func sendWithoutStreaming(message: String) async -> InsufficientCreditError? {
         do {
-            guard let cid = Int(character.id) else { return }
+            guard let cid = Int(character.id) else { return nil }
             let response = try await ConversationAPI.send(characterID: cid, message: message)
             // 구 API 세그먼트도 문장 경계라고 가정하지 않고 같은 말풍선 규칙을 쓴다.
             for text in DialogueSentenceBuffer.sentences(in: response.replyTexts) {
@@ -1184,8 +1240,10 @@ struct ChatRoomView: View {
                 appendPhoto(photo)
             }
         } catch {
+            if let shortage = ChatMessageCredit.shortage(from: error) { return shortage }
             errorMessage = error.localizedDescription
         }
+        return nil
     }
 
     /// 아직 확정되지 않은 대사. 흐리게 두고 커서를 붙인다.
