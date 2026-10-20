@@ -769,3 +769,7 @@
 "출석하지 못했어요. 잠시 후 다시 시도해 주세요." = "Couldn't check in. Please try again in a moment.";
 "+{n} 크레딧" = "+{n} credits";
 "{n}일" = "Day {n}";
+
+/* 채팅 메시지 과금 */
+"메시지 1개 {n}크레딧" = "{n} credits per message";
+"메시지 1개에 {n}크레딧" = "Each message costs {n} credits";
