@@ -918,4 +918,9 @@ export const spanish: Record<string, string> = {
   "action.owned": "Tuyo",
   "여자친구가 되면 특별 행동이 열려요": "Las acciones especiales se desbloquean cuando sea tu novia",
   "스테이지를 깨고 여자친구가 되면 특별 행동을 볼 수 있어요.": "Supera las etapas y conviértete en su novio para ver las acciones especiales.",
+  // 통화 언어 목소리 없음 (409 VOICE_LANGUAGE_NOT_AVAILABLE)
+  "callLanguage.title": "Las llamadas aún no están disponibles en este idioma",
+  "callLanguage.message": "{name} todavía no habla tu idioma.",
+  "callLanguage.messageSwitch": "{name} todavía no habla tu idioma. Cambia a {lang} para empezar la llamada.",
+  "callLanguage.switch": "Cambiar a {lang} y llamar",
 }

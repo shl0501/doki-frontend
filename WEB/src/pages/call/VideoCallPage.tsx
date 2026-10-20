@@ -32,6 +32,7 @@ import {
   type CallBilling,
   type CreditShortage,
 } from '../../domain/callCredit'
+import { callLanguageTarget, voiceLanguageUnavailableOf, type VoiceLanguageUnavailable } from '../../domain/callVoiceLanguage'
 import {
   GIRLFRIEND_LOCK_MESSAGE,
   GIRLFRIEND_LOCK_TITLE,
@@ -62,6 +63,7 @@ import { useAudienceStore } from '../../stores/audienceStore'
 import { remoteConfig, useCallVideoRate, useGirlfriendStage, usePrice } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { useLocale } from '../../i18n/LocaleProvider'
+import type { AppLocale } from '../../i18n/locale'
 import './VideoCallPage.css'
 
 /**
@@ -108,7 +110,7 @@ function restoredAffinity(affinity: CallSessionAffinity | null | undefined): Str
 }
 
 export default function VideoCallPage() {
-  const { locale, t } = useLocale()
+  const { locale, setLocale, t } = useLocale()
   const { characterId = '' } = useParams()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -236,6 +238,12 @@ export default function VideoCallPage() {
   const [dailyReplyLimitReached, setDailyReplyLimitReached] = useState(false)
   /** 통화 시작이 크레딧 부족으로 거절됐다(402 INSUFFICIENT_CREDIT) — 필요·보유 크레딧. */
   const [creditShort, setCreditShort] = useState<CreditShortage | null>(null)
+  /**
+   * 이 캐릭터에게 지금 언어의 목소리가 없다(409 VOICE_LANGUAGE_NOT_AVAILABLE). 다시 시도로는 안 풀린다 —
+   * 목소리가 있는 언어로 바꾸고 다시 걸게 한다(Android b2b2e51).
+   */
+  const [voiceLanguageBlock, setVoiceLanguageBlock] = useState<VoiceLanguageUnavailable | null>(null)
+  const [switchingCallLanguage, setSwitchingCallLanguage] = useState(false)
   /**
    * 여자친구 통화 중 크레딧이 떨어졌다(tick·턴·첫 마디의 402). 마이크·목소리·입력·응답을 모두 멈추고
    * 충전 막을 띄운다. 충전 뒤 tick 이 200 이면 걷고 같은 통화를 잇는다.
@@ -609,6 +617,12 @@ export default function VideoCallPage() {
       const shortage = creditShortageOf(error)
       if (shortage) {
         setCreditShort(shortage)
+        setCallState('error')
+        return false
+      }
+      const voiceLanguage = voiceLanguageUnavailableOf(error)
+      if (voiceLanguage) {
+        setVoiceLanguageBlock(voiceLanguage)
         setCallState('error')
         return false
       }
@@ -1304,6 +1318,23 @@ export default function VideoCallPage() {
   }, [isGirlfriend, navigate])
 
   /**
+   * 목소리가 있는 언어로 바꾸고 그 자리에서 다시 건다. 바꾸는 법은 설정 화면의 언어 바꾸기와 같다 —
+   * 화면 언어를 바꾸고, 회원은 계정 선호에 저장한다(게스트는 `callApi.start` 가 화면 언어로 대화 언어를 맞춘다).
+   */
+  const switchCallLanguage = useCallback(async (next: AppLocale) => {
+    if (switchingCallLanguage) return
+    setSwitchingCallLanguage(true)
+    setLocale(next)
+    try {
+      if (!isGuest) await memberApi.updatePreferences({ preferred_locale: next }).catch(() => undefined)
+      setVoiceLanguageBlock(null)
+      await startCallSession()
+    } finally {
+      setSwitchingCallLanguage(false)
+    }
+  }, [isGuest, setLocale, startCallSession, switchingCallLanguage])
+
+  /**
    * 충전 시트를 통화 화면 위에서 연다 — 통화를 끊지 않는다. 게스트는 결제할 수 없으니 로그인으로,
    * 결제가 꺼진 빌드는 예전처럼 MY 로 보낸다.
    */
@@ -1780,6 +1811,35 @@ export default function VideoCallPage() {
           { label: t('통화 종료'), onClick: leaveForLater },
         ]}
       />
+      {voiceLanguageBlock && result === null && (() => {
+        const target = callLanguageTarget(voiceLanguageBlock.available)
+        const message = (target ? t('callLanguage.messageSwitch') : t('callLanguage.message'))
+          .replace('{name}', name || t('영상통화'))
+          .replace('{lang}', target?.name ?? '')
+        return (
+          <ConfirmDialog
+            open
+            title={t('callLanguage.title')}
+            message={message}
+            actions={[
+              ...(target
+                ? [{
+                    label: switchingCallLanguage ? t('처리 중…') : t('callLanguage.switch').replace('{lang}', target.name),
+                    onClick: () => { void switchCallLanguage(target.appLocale) },
+                  }]
+                : []),
+              {
+                label: t('나가기'),
+                cancel: true,
+                onClick: () => {
+                  setVoiceLanguageBlock(null)
+                  goBackFromCall()
+                },
+              },
+            ]}
+          />
+        )
+      })()}
       <ConfirmDialog
         open={showWrapUpConfirm && !dailyReplyLimitReached}
         title={locale === 'ko-KR' ? '마지막으로 고백할까요?' : locale === 'ja-JP' ? '最後に告白しますか？' : locale === 'hi-IN' ? 'अपने दिल की बात कहने के लिए तैयार हैं?' : locale === 'es-ES' ? '¿Lista tu confesión?' : 'Ready to confess?'}

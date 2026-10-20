@@ -926,4 +926,9 @@ export const japanese: Record<string, string> = {
   "action.owned": "購入済み",
   "여자친구가 되면 특별 행동이 열려요": "彼女になると特別アクションが解放されます",
   "스테이지를 깨고 여자친구가 되면 특별 행동을 볼 수 있어요.": "ステージをクリアして彼女になってもらうと、特別アクションを見られます。",
+  // 통화 언어 목소리 없음 (409 VOICE_LANGUAGE_NOT_AVAILABLE)
+  "callLanguage.title": "この言語ではまだ通話できません",
+  "callLanguage.message": "{name}はまだ今の言語で話せません。",
+  "callLanguage.messageSwitch": "{name}はまだ今の言語で話せません。{lang}に切り替えるとすぐに通話できます。",
+  "callLanguage.switch": "{lang}に切り替えて通話する",
 }

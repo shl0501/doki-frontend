@@ -33,3 +33,10 @@
 - 순수 로직은 `domain/callCredit.ts`·`domain/callActionAccess.ts`(+ `.test.js`). 화면은 `VideoCallPage.tsx`.
 - `npm test` 의 keyCoverage 실패 1건(RechargeSheet·PaymentReturnPage 테스트 결제 문구 3개 영어 누락)은
   origin/main 에서도 같은 상태다 — 이 변경과 무관.
+
+## 추가 — 통화 언어에 목소리가 없을 때 (Android b2b2e51 이식)
+
+- 통화 시작 409 `VOICE_LANGUAGE_NOT_AVAILABLE`(`locale`, `available`) → 일반 시작 실패 대신
+  "이 언어로는 아직 통화할 수 없어요" + [<언어>(으)로 바꾸고 통화하기][나가기]. 한국어를 먼저 권한다.
+- 바꾸기는 설정 화면과 같다: 화면 언어 변경, 회원은 `updatePreferences`(게스트는 `callApi.start` 가 화면 언어로
+  대화 언어를 맞춤) 뒤 그 자리에서 통화 시작을 다시 부른다. 해석은 `domain/callVoiceLanguage.ts`.

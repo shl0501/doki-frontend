@@ -921,4 +921,9 @@ export const hindi: Record<string, string> = {
   "action.owned": "आपका",
   "여자친구가 되면 특별 행동이 열려요": "गर्लफ्रेंड बनने पर स्पेशल एक्शन खुलते हैं",
   "스테이지를 깨고 여자친구가 되면 특별 행동을 볼 수 있어요.": "स्टेज पूरे करें और उसे अपनी गर्लफ्रेंड बनाएँ, फिर स्पेशल एक्शन देखें।",
+  // 통화 언어 목소리 없음 (409 VOICE_LANGUAGE_NOT_AVAILABLE)
+  "callLanguage.title": "इस भाषा में अभी कॉल उपलब्ध नहीं है",
+  "callLanguage.message": "{name} अभी आपकी भाषा में बात नहीं कर सकती।",
+  "callLanguage.messageSwitch": "{name} अभी आपकी भाषा में बात नहीं कर सकती। {lang} पर स्विच करें और तुरंत कॉल करें।",
+  "callLanguage.switch": "{lang} पर स्विच करके कॉल करें",
 }
