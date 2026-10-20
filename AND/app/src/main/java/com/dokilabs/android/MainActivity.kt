@@ -1265,6 +1265,9 @@ private fun DokiApp() {
                     onStart = { stage, stagePhoto ->
                         beginConnecting {
                             videoCallReturn = AppScreen.CallStagePicker(current.character)
+                            // 통화를 나오며 회선을 접었으면(onBack) 새로 연다. 닫힌 회선을 그대로 넘기면
+                            // 다시 들어온 통화부터 소리가 나지 않는다.
+                            if (voiceSession.isClosed) voiceSession = CallVoices.create(context, appScope)
                             screen = AppScreen.CallConnecting(current.character, stage, stagePhoto)
                         }
                     },
@@ -1316,6 +1319,7 @@ private fun DokiApp() {
                     onRetryStage = { next ->
                         // 새 판이니 회선도 새로 연다 — clientId 가 같으면 이전 통화의
                         // 음성이 섞인다.
+                        voiceSession.close() // 앞 판의 회선이 열린 채 남지 않게 접는다
                         voiceSession = CallVoices.create(context, appScope)
                         screen = AppScreen.CallConnecting(current.character, next)
                     },
@@ -8077,6 +8081,9 @@ private fun VideoCallScreen(
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     val callLocale = LocaleStore.get(LocalContext.current)
     val gateContext = LocalContext.current
+    // 글로 보낸 뒤 키보드를 내린다. 남아 있으면 캐릭터 얼굴과 자막을 가린 채 다음 말을 듣게 된다.
+    val callKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val callFocus = androidx.compose.ui.platform.LocalFocusManager.current
     /** 게스트 체험 끝. 통화 화면 위를 덮는다 — 뒤에서 대기 영상이 계속 돌면 통화가 되는 줄 알고 기다린다. */
     var guestBlock by remember { mutableStateOf<GuestCallBlock?>(null) }
     var showGuestConfessPrompt by remember { mutableStateOf(false) }
@@ -8539,6 +8546,8 @@ private fun VideoCallScreen(
         callError = null
         if (!DokiSession.isMember) GuestCallGate.spend(gateContext)
         draft = ""
+        callKeyboard?.hide()
+        callFocus.clearFocus()
         // 넣지 않고 보낸 받아쓴 글이 다음 턴까지 남으면 헷갈린다.
         dictated = ""
         usedTurns += 1

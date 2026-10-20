@@ -123,6 +123,8 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
 
     override val isConnected: Boolean get() = state == State.CONNECTED
 
+    override val isClosed: Boolean get() = closedByUser.get()
+
     private fun moveTo(next: State) {
         if (state == next) return
         state = next

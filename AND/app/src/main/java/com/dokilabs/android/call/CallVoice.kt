@@ -32,6 +32,9 @@ interface CallVoice {
     /** 받아쓰기가 실패했다. 화면에 보여도 되는 문장이 온다. */
     var onTranscriptError: ((String) -> Unit)?
 
+    /** [close] 를 불렀다. 닫힌 회선은 다시 열리지 않는다 — 새로 만들어야 한다. */
+    val isClosed: Boolean
+
     /** 회선을 연다. 소리가 오갈 수 있게 되면 true. */
     suspend fun connect(): Boolean
 
