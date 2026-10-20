@@ -737,12 +737,8 @@
 "크레딧 결제와 일부 콘텐츠 이용에 필요해요" = "Necesario para comprar créditos y usar algunos contenidos";
 
 /* 통화 크레딧 — 스테이지 도전·여자친구 분당 과금·특별행동 잠금 */
-"크레딧이 부족해요 (필요 {n})" = "No tienes suficientes créditos (necesitas {n})";
-"1분 {n}크레딧" = "{n} créditos/min";
-"1분에 {n}크레딧" = "{n} créditos por minuto";
 "아직 크레딧이 부족해요" = "Aún no tienes suficientes créditos";
 "확인하지 못했어요. 잠시 후 다시 시도해 주세요." = "No se pudo comprobar. Inténtalo de nuevo en un momento.";
-"통화를 시작하려면 {n} 크레딧이 필요해요." = "Necesitas {n} créditos para iniciar esta llamada.";
 "충전하면 바로 통화할 수 있어요." = "Recarga para seguir con la llamada al instante.";
 "크레딧이 모두 소진됐어요" = "Te quedaste sin créditos";
 "통화 종료" = "Finalizar llamada";
@@ -769,5 +765,3 @@
 "{n}일" = "Día {n}";
 
 /* 채팅 메시지 과금 */
-"메시지 1개 {n}크레딧" = "{n} créditos por mensaje";
-"메시지 1개에 {n}크레딧" = "Cada mensaje cuesta {n} créditos";

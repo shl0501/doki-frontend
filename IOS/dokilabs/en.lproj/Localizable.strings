@@ -740,12 +740,8 @@
 "크레딧 결제와 일부 콘텐츠 이용에 필요해요" = "Required for credit purchases and some content";
 
 /* 통화 크레딧 — 스테이지 도전·여자친구 분당 과금·특별행동 잠금 */
-"크레딧이 부족해요 (필요 {n})" = "Not enough credits ({n} needed)";
-"1분 {n}크레딧" = "{n} credits/min";
-"1분에 {n}크레딧" = "{n} credits per minute";
 "아직 크레딧이 부족해요" = "Still not enough credits";
 "확인하지 못했어요. 잠시 후 다시 시도해 주세요." = "Couldn't check. Please try again in a moment.";
-"통화를 시작하려면 {n} 크레딧이 필요해요." = "You need {n} credits to start this call.";
 "충전하면 바로 통화할 수 있어요." = "Top up to continue the call right away.";
 "크레딧이 모두 소진됐어요" = "You're out of credits";
 "통화 종료" = "End call";
@@ -771,5 +767,3 @@
 "{n}일" = "Day {n}";
 
 /* 채팅 메시지 과금 */
-"메시지 1개 {n}크레딧" = "{n} credits per message";
-"메시지 1개에 {n}크레딧" = "Each message costs {n} credits";

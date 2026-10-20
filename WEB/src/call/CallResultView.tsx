@@ -2,8 +2,6 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { Icon } from '../components/Icon'
 import { missionReward } from '../domain/callMission'
 import { withParticle } from '../domain/korean'
-import { usePrice } from '../stores/remoteConfigStore'
-import { useFreeAccess } from '../stores/pricingStore'
 import { useLocale } from '../i18n/LocaleProvider'
 import './CallResultView.css'
 
@@ -51,10 +49,6 @@ export function CallResultView({
   const [finished, setFinished] = useState(false)
   /** 서버 영상이 안 틀리면 번들로 한 번 더 시도한다. */
   const [useFallbackVideo, setUseFallbackVideo] = useState(videoUrl === null)
-  // 재도전 비용은 서버 app_config(price.call_retry_cost)가 원본이다.
-  const retryCost = usePrice('call_retry_cost')
-  // 해외 무료 접속자에게는 비용 표시를 감춘다.
-  const freeAccess = useFreeAccess()
 
   const reward = missionReward(stage)
   const isFinalStage = reward.next === null
@@ -161,13 +155,6 @@ export function CallResultView({
               <button type="button" className="call-result__retry" onClick={onRetry}>
                 <Icon name="refresh" size={14} bold />
                 <strong>{t('다시 도전하기')}</strong>
-                <div className="spacer" />
-                {!freeAccess && (
-                  <span className="call-result__cost">
-                    <Icon name="diamond" size={10} filled />
-                    {retryCost}
-                  </span>
-                )}
               </button>
             )}
 

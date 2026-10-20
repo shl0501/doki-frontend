@@ -191,10 +191,6 @@ struct VideoCallView: View {
     private var usedTurns: Int { messages.filter(\.fromMe).count }
     private var remainingTurns: Int { max(Self.maxTurns - usedTurns, 0) }
 
-    /// 재도전 비용. 통화 비용과 같은 값으로 두었다 — 결국 통화를 한 번 더 하는 것이다.
-    /// 서버에 과금이 붙으면 그 값을 받아 쓴다.
-    private static var retryCreditCost: Int { PricingConfig.value("call_retry_cost") }
-
     /// 말하는 영상을 재생할지. 서버 app_config(call.play_speaking_clip), 없으면 false.
     /// 끄면 reaction -> followup 만 돌고 발화 구간은 대기 영상이 이어진다.
     /// 답변 말풍선은 영상과 무관하게 붙으므로 대화 자체는 그대로 된다.
@@ -261,12 +257,6 @@ struct VideoCallView: View {
         case start(InsufficientCreditError)
         /// 여자친구 통화 중 다음 1분을 사지 못했다.
         case exhausted
-    }
-
-    /// 여자친구 통화의 1분 가격. 받은 이용권이 있으면 그 값, 없으면 원격 설정.
-    private var perMinuteCredit: Int {
-        if let billing, billing.perMinute > 0 { return billing.perMinute }
-        return CallCreditPricing.girlfriendPerMinute
     }
 
     /// 게스트가 더 나아가지 못하는 지점.
@@ -674,7 +664,6 @@ struct VideoCallView: View {
                 hasNextStage: CallMission.reward(
                     afterStage: activeStage?.index ?? RelationshipStage.index(for: character.id) ?? 0
                 ).next != nil,
-                retryCost: Self.retryCreditCost,
                 onRetry: {
                     result = nil
                     restartConversation()
@@ -969,20 +958,11 @@ struct VideoCallView: View {
         // 대신 이름과, 지금 어느 단계에서 만나고 있는지를 보여준다.
         if RelationshipStage.isGirlfriend(character.id) {
             // 이미 여자친구다. 단계도 미션도 끝난 얘기라 이름만 남긴다.
-            // 1분마다 크레딧이 나가는 통화라 그 값만 작게 붙인다.
-            VStack(spacing: 2) {
-                Text(character.name)
-                    .font(.app(17, weight: .bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                if perMinuteCredit > 0 {
-                    Text(CallCreditPricing.perMinuteLabel(perMinuteCredit))
-                        .font(.app(10, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.6))
-                        .lineLimit(1)
-                }
-            }
-            .allowsHitTesting(false)
+            Text(character.name)
+                .font(.app(17, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .allowsHitTesting(false)
         } else {
             // 통화 중에는 단계 번호와 턴 수만 남긴다. 관계 단계 문구는 진입 전 화면에서
             // 이미 보여 주므로 여기까지 반복하면 영상 위 헤더만 불필요하게 커진다.
@@ -2593,24 +2573,13 @@ struct VideoCallView: View {
         let detail: String
         let exitTitle: String
         switch block {
-        case .start(let shortage):
+        case .start:
             title = LocaleStore.text("크레딧이 부족해요")
-            if let required = shortage.required {
-                var line = LocaleStore.text("통화를 시작하려면 {n} 크레딧이 필요해요.")
-                    .replacingOccurrences(of: "{n}", with: "\(required)")
-                if let available = shortage.available {
-                    line += "\n" + LocaleStore.text("보유 {n} 크레딧").replacingOccurrences(of: "{n}", with: "\(available)")
-                }
-                detail = line
-            } else {
-                detail = LocaleStore.text("충전하면 바로 통화할 수 있어요.")
-            }
+            detail = LocaleStore.text("충전하면 바로 통화할 수 있어요.")
             exitTitle = LocaleStore.text("돌아가기")
         case .exhausted:
             title = LocaleStore.text("크레딧이 모두 소진됐어요")
-            detail = perMinuteCredit > 0
-                ? LocaleStore.text("1분에 {n}크레딧").replacingOccurrences(of: "{n}", with: "\(perMinuteCredit)")
-                : LocaleStore.text("충전하면 바로 통화할 수 있어요.")
+            detail = LocaleStore.text("충전하면 바로 통화할 수 있어요.")
             exitTitle = LocaleStore.text("통화 종료")
         }
         return ZStack {
@@ -4483,7 +4452,6 @@ private struct CallResultView: View {
     let stage: Int
     /// 마지막 단계면 false. 다음 단계가 있을 때만 성공 연출 뒤 자동으로 넘어간다.
     let hasNextStage: Bool
-    let retryCost: Int
     let onRetry: () -> Void
     /// 성공했을 때 새로 열린 단계를 확인하러 단계 선택 화면으로 돌아간다.
     let onNextStage: () -> Void
@@ -4664,19 +4632,6 @@ private struct CallResultView: View {
                                 .font(.system(size: 14, weight: .bold))
                             Text("다시 도전하기")
                                 .font(.app(16, weight: .bold))
-
-                            Spacer()
-
-                            HStack(spacing: 4) {
-                                Image(systemName: "diamond.fill")
-                                    .font(.system(size: 10, weight: .bold))
-                                Text("\(retryCost)")
-                                    .font(.app(13, weight: .bold))
-                            }
-                            .foregroundStyle(.white.opacity(0.92))
-                            .padding(.horizontal, 9)
-                            .frame(height: 24)
-                            .background(.black.opacity(0.22), in: Capsule())
                         }
                         .foregroundStyle(.white)
                         .padding(.horizontal, 18)
@@ -4860,7 +4815,6 @@ struct DebugFinalStageSuccessScreen: View {
             characterName: characterName,
             stage: 3,
             hasNextStage: false,
-            retryCost: 0,
             onRetry: {},
             onNextStage: {},
             onProfile: {},
@@ -4961,7 +4915,6 @@ struct DebugCallStageSuccessScreen: View {
                     characterName: character.name,
                     stage: 2,
                     hasNextStage: true,
-                    retryCost: 0,
                     onRetry: {},
                     onNextStage: { phase = .stages },
                     onProfile: {},

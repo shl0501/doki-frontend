@@ -333,11 +333,6 @@ struct ProfileView: View {
     /// 서버 카탈로그 label 이 우선이고, 못 받았으면 앱 기본 이름이다.
     private var stageNames: [String] { RelationshipStage.names(for: character.id) }
 
-    /// 통화 1회(도전) 비용. 과금이 아직 구현 전이라 임시값 —
-    /// 서버가 가격을 내려주면 이 상수 대신 그 값을 쓴다.
-    // 서버 app_config(price.call_credit_cost)가 원본. 앱에 가격을 박아 두지 않는다.
-    private static var callCreditCost: Int { PricingConfig.value("call_credit_cost") }
-
     /// 현재 스테이지(1~3). 서버가 아직 안 내려주므로 nil = 아직 도전 전.
     /// GET /characters/{id}에 stage가 생기면 이 한 줄만 바꾸면 된다.
     private var stageIndex: Int? {
@@ -369,26 +364,6 @@ struct ProfileView: View {
                         .font(.app(16, weight: .bold))
 
                     Spacer()
-
-                    if callEnabled {
-                        HStack(spacing: 4) {
-                            if Self.callCreditCost > 0 {
-                                Image(systemName: "diamond.fill")
-                                    .font(.system(size: 10, weight: .bold))
-                                Text("\(Self.callCreditCost)")
-                                    .font(.app(12, weight: .bold))
-                                Text("크레딧")
-                                    .font(.app(12, weight: .bold))
-                            } else {
-                                Text("무료")
-                                    .font(.app(12, weight: .bold))
-                            }
-                        }
-                        .foregroundStyle(.white.opacity(0.92))
-                        .padding(.horizontal, 9)
-                        .frame(height: 24)
-                        .background(.black.opacity(0.22), in: Capsule())
-                    }
                 }
                 .foregroundStyle(callEnabled ? .white : .white.opacity(0.55))
                 .padding(.horizontal, 16)

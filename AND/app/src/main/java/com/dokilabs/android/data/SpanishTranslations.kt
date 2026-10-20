@@ -607,7 +607,6 @@ internal object SpanishTranslations {
 
         // 통화 크레딧(2026-10-21)·특별행동 여자친구 잠금
         "1분 {n}크레딧" to "{n} créditos/min",
-        "통화를 시작하려면 크레딧이 더 필요해요. (필요 {n})" to "Necesitas más créditos para iniciar la llamada. (Se necesitan {n})",
         "통화를 시작하려면 크레딧이 더 필요해요." to "Necesitas más créditos para iniciar la llamada.",
         "크레딧이 모두 소진됐어요" to "Te quedaste sin créditos",
         "1분에 {n}크레딧" to "{n} créditos por minuto",

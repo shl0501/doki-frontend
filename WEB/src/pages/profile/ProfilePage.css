@@ -275,19 +275,6 @@
   }
 }
 
-.profile__cost {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: var(--r-pill);
-  background: rgba(0, 0, 0, 0.22);
-  font-size: 13px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.92);
-}
-
 /* ---------- 단계 사다리 ---------- */
 
 .stage-ladder {
@@ -1207,13 +1194,6 @@
 
 .profile__call-cta .profile__call-icon {
   background: rgba(255, 255, 255, 0.15);
-}
-
-.profile__cost {
-  height: 27px;
-  padding: 0 9px;
-  background: rgba(0, 0, 0, 0.18);
-  font-size: 12px;
 }
 
 .profile__feed {
