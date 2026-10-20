@@ -8158,6 +8158,8 @@ private fun VideoCallScreen(
     var callId by remember { mutableStateOf<Int?>(null) }
     /** 판을 열지 못했다. 다시 시도하거나 나가기 전까지는 말을 보낼 수 없다(iOS `callRecovery == .start`). */
     var callStartFailed by remember { mutableStateOf(false) }
+    /** 계정 언어로는 이 캐릭터 목소리가 없다(서버 409). 다시 시도로는 안 풀리니 언어를 바꾸게 한다. */
+    var voiceLanguageBlock by remember { mutableStateOf<CallStartResult.VoiceLanguageUnavailable?>(null) }
     /** 다시 시도할 때마다 올려서 판 열기를 새로 돌린다. */
     var callStartAttempt by remember { mutableIntStateOf(0) }
     /**
@@ -8369,6 +8371,10 @@ private fun VideoCallScreen(
             is CallStartResult.GuestLimit -> {
                 callId = null
                 guestBlock = GuestCallBlock.Calls(started.limit)
+            }
+            is CallStartResult.VoiceLanguageUnavailable -> {
+                callId = null
+                voiceLanguageBlock = started
             }
             CallStartResult.Failed -> {
                 callId = null
@@ -8805,6 +8811,46 @@ private fun VideoCallScreen(
                 }) { Text(t("로그인하러 가기", "Sign in")) }
             },
             dismissButton = { OutlinedButton(onClick = { showGuestConfessPrompt = false }) { Text(t("나중에", "Later")) } },
+        )
+    }
+    voiceLanguageBlock?.takeIf { outcome == null }?.let { block ->
+        // 음성이 있는 언어 중 한국어를 먼저 권한다(모든 캐릭터의 기본 언어). 없으면 첫 번째.
+        val target = (block.available.firstOrNull { it == "ko" } ?: block.available.firstOrNull())
+            ?.let { CALL_LANGUAGE_UI[it] }
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(t("이 언어로는 아직 통화할 수 없어요", "Calls aren't available in this language yet")) },
+            text = {
+                Text(
+                    if (target != null) {
+                        t("{name}은(는) 아직 지금 언어로 말하지 못해요. {lang}(으)로 바꾸면 바로 통화할 수 있어요.",
+                            "{name} can't speak your language yet. Switch to {lang} to start the call.")
+                            .replace("{lang}", target.second)
+                    } else {
+                        t("{name}은(는) 아직 지금 언어로 말하지 못해요.", "{name} can't speak your language yet.")
+                    }.replace("{name}", character.name),
+                )
+            },
+            confirmButton = {
+                if (target != null) {
+                    Button(onClick = {
+                        val (code, _) = target
+                        val version = repository.recordLocaleSelection(code)
+                        LocaleStore.set(gateContext, code)
+                        voiceLanguageBlock = null
+                        callScope.launch {
+                            repository.updatePreferredLocale(code, !DokiSession.isMember, version)
+                            callStartAttempt += 1
+                        }
+                    }) { Text(t("{lang}(으)로 바꾸고 통화하기", "Switch to {lang} and call").replace("{lang}", target.second)) }
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = {
+                    voiceLanguageBlock = null
+                    onBack()
+                }) { Text(t("나가기", "Leave")) }
+            },
         )
     }
     if (callStartFailed && outcome == null) {
@@ -11723,3 +11769,13 @@ private fun DebugStageIntroPreview(sample: String, locked: Boolean, autoplay: Bo
             onQaMarker = { android.util.Log.i("PhotoChatQA", "marker=$it stage=$sample") })
     }
 }
+
+
+/** 서버 콘텐츠 언어 코드 → (앱 언어 코드, 그 언어로 쓴 이름). 통화 언어 안내가 쓴다. */
+private val CALL_LANGUAGE_UI = mapOf(
+    "ko" to ("ko-KR" to "한국어"),
+    "en" to ("en-US" to "English"),
+    "ja" to ("ja-JP" to "日本語"),
+    "hi" to ("hi-IN" to "हिन्दी"),
+    "es" to ("es-ES" to "Español"),
+)

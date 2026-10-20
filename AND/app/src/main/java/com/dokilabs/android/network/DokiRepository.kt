@@ -1051,7 +1051,9 @@ class DokiRepository(
             runCatching { Log.w(TAG, "call start API failed: ${t.message}", t) }
             // 게스트가 체험 분량을 다 썼다. 다른 실패와 섞으면 "통화가 안 된다"로 보이고,
             // 정작 가입하면 된다는 것을 알릴 수 없다(iOS `CallSessionError.guestLimitReached`).
-            guestCallLimitFrom(t.message)?.let { CallStartResult.GuestLimit(it) } ?: CallStartResult.Failed
+            guestCallLimitFrom(t.message)?.let { CallStartResult.GuestLimit(it) }
+                ?: voiceLanguageUnavailableFrom(t.message)
+                ?: CallStartResult.Failed
         }
     }
 
