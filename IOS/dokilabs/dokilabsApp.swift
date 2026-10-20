@@ -154,6 +154,7 @@ private struct AppRootView: View {
             // 조용한 동기화 푸시로 못 깨어났을 때의 안전망이다.
             guard phase == .active, authManager.isAuthenticated, !authManager.isGuest else { return }
             Task { await MorningCallStore.shared.refresh() }
+            Task { await CreditPurchaseStore.shared.resendUnfinished() }
         }
         .animation(.easeInOut(duration: 0.2), value: authManager.canAccessApp)
         .animation(.easeInOut(duration: 0.2), value: authManager.needsTermsConsent)

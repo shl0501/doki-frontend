@@ -766,6 +766,19 @@
 "+{n} 크레딧" = "+{n} credits";
 "{n}일" = "Day {n}";
 
+/* 인앱결제 서버 준비 및 지급 복구 */
+"회원 로그인 후 구매해 주세요." = "Please sign in before purchasing.";
+"계정이 변경됐어요. 구매한 계정으로 로그인한 뒤 다시 시도해 주세요." = "Your account changed. Sign in to the account used for the purchase and try again.";
+"구매한 계정으로 로그인한 뒤 다시 시도해 주세요." = "Sign in to the account used for the purchase and try again.";
+"결제 서버를 준비 중이에요. 잠시 후 다시 시도해 주세요." = "Purchases are being prepared. Please try again later.";
+"결제 서버를 확인하지 못했어요. 다시 시도해 주세요." = "Could not connect to the purchase server. Please try again.";
+"크레딧 지급을 확인하지 못했어요. 다시 시도해 주세요." = "Could not confirm credit delivery. Please try again.";
+"결제를 완료하지 못했어요. 다시 시도해 주세요." = "Could not complete the purchase. Please try again.";
+"결제 정보를 확인하지 못했어요. 고객문의로 연락해 주세요." = "Could not verify the purchase. Please contact support.";
+"결제는 완료됐고 크레딧 지급을 기다리고 있어요. 추가 구매 없이 지급을 다시 시도해 주세요." = "Your purchase is complete; credit delivery is pending. Retry delivery without purchasing again.";
+"크레딧 지급 다시 시도" = "Retry credit delivery";
+"로컬 상품 미리보기예요. 실제 구매와 크레딧 지급은 Sandbox에서 검증해 주세요." = "Local product preview. Verify purchase and credit delivery in Sandbox.";
+
 /* 채팅 메시지 과금 */
 /* 앱 안 본인인증(KCP) */
 "본인인증이 완료됐어요" = "Identity verified";

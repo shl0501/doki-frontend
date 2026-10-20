@@ -8,9 +8,18 @@ enum AppConfig {
     /// 스토어에 없는 상품(심사 전·ID 오타)은 충전 시트에서 빠지므로, 상품이 안 잡히면 빈 시트가 뜬다.
     static let creditPurchaseBuildEnabled = true
 
-    /// 검증된 구매 빌드에서도 운영 설정을 확인한다. 실패하거나 미설정이면 닫는다.
+    static var localStoreKitPreview: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.environment["DOKILABS_IAP_MODE"] == "local"
+        #else
+        return false
+        #endif
+    }
+
+    /// 서버 설정이 꺼졌거나 미설정이면 닫는다. 로컬 StoreKit 미리보기만 예외다.
     static var creditPurchaseEnabled: Bool {
-        creditPurchaseBuildEnabled && RemoteConfig.bool("payment.iap_enabled", fallback: false)
+        creditPurchaseBuildEnabled &&
+        (localStoreKitPreview || RemoteConfig.bool("payment.iap_enabled", fallback: false))
     }
 
     /// Google 로그인의 iOS 클라이언트 ID.

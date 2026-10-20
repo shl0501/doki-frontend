@@ -3,7 +3,7 @@
   "nonRenewingSubscriptions": [],
   "products": [
     {
-      "displayPrice": "0.99",
+      "displayPrice": "1000",
       "familyShareable": false,
       "internalID": "6740000101",
       "localizations": [
@@ -23,7 +23,7 @@
       "type": "Consumable"
     },
     {
-      "displayPrice": "4.99",
+      "displayPrice": "5000",
       "familyShareable": false,
       "internalID": "6740000102",
       "localizations": [
@@ -43,7 +43,7 @@
       "type": "Consumable"
     },
     {
-      "displayPrice": "9.99",
+      "displayPrice": "10000",
       "familyShareable": false,
       "internalID": "6740000103",
       "localizations": [
@@ -63,7 +63,7 @@
       "type": "Consumable"
     },
     {
-      "displayPrice": "19.99",
+      "displayPrice": "20000",
       "familyShareable": false,
       "internalID": "6740000104",
       "localizations": [
@@ -83,7 +83,7 @@
       "type": "Consumable"
     },
     {
-      "displayPrice": "49.99",
+      "displayPrice": "50000",
       "familyShareable": false,
       "internalID": "6740000105",
       "localizations": [
@@ -104,11 +104,11 @@
     }
   ],
   "settings": {
-    "_applicationInternalID": "6740000000",
+    "_applicationInternalID": "6804397157",
     "_developerTeamID": "",
     "_failTransactionsEnabled": false,
-    "_locale": "en_US",
-    "_storefront": "USA",
+    "_locale": "ko_KR",
+    "_storefront": "KOR",
     "_storeKitErrors": []
   },
   "subscriptionGroups": [],

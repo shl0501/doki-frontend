@@ -1,0 +1,39 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<Scheme LastUpgradeVersion="2650" version="1.7">
+  <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
+    <BuildActionEntries>
+      <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="173F1B082FE917D600A78738" BuildableName="dokilabs.app" BlueprintName="dokilabs" ReferencedContainer="container:dokilabs.xcodeproj">
+            </BuildableReference>
+      </BuildActionEntry>
+    </BuildActionEntries>
+  </BuildAction>
+  <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES">
+    <Testables>
+      <TestableReference skipped="NO">
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A17F41032FE9400000A78738" BuildableName="dokilabsTests.xctest" BlueprintName="dokilabsTests" ReferencedContainer="container:dokilabs.xcodeproj">
+            </BuildableReference>
+      </TestableReference>
+    </Testables>
+  </TestAction>
+  <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO" debugDocumentVersioning="YES" debugServiceExtension="internal" allowLocationSimulation="YES">
+    <BuildableProductRunnable runnableDebuggingMode="0">
+      <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="173F1B082FE917D600A78738" BuildableName="dokilabs.app" BlueprintName="dokilabs" ReferencedContainer="container:dokilabs.xcodeproj">
+         </BuildableReference>
+    </BuildableProductRunnable>
+    <EnvironmentVariables>
+      <EnvironmentVariable key="DOKILABS_IAP_MODE" value="local" isEnabled="YES" />
+    </EnvironmentVariables>
+    <StoreKitConfigurationFileReference identifier="../../Config/Credits.storekit" />
+  </LaunchAction>
+  <ProfileAction buildConfiguration="Release" shouldUseLaunchSchemeArgsEnv="YES" savedToolIdentifier="" useCustomWorkingDirectory="NO" debugDocumentVersioning="YES">
+    <BuildableProductRunnable runnableDebuggingMode="0">
+      <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="173F1B082FE917D600A78738" BuildableName="dokilabs.app" BlueprintName="dokilabs" ReferencedContainer="container:dokilabs.xcodeproj">
+         </BuildableReference>
+    </BuildableProductRunnable>
+  </ProfileAction>
+  <AnalyzeAction buildConfiguration="Debug">
+   </AnalyzeAction>
+  <ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="YES">
+   </ArchiveAction>
+</Scheme>

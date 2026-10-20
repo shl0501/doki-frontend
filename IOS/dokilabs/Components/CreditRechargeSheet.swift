@@ -40,6 +40,23 @@ struct CreditRechargeSheet: View {
                 .font(.app(13))
                 .foregroundStyle(AppTheme.secondaryText)
 
+            if let backendNotice = purchases.backendNotice {
+                Text(LocalizedStringKey(backendNotice))
+                    .font(.app(13))
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .accessibilityIdentifier("iap.backendNotice")
+            }
+            if purchases.hasPendingDelivery {
+                Text(LocalizedStringKey(purchases.deliveryNotice ?? "결제는 완료됐고 크레딧 지급을 기다리고 있어요. 추가 구매 없이 지급을 다시 시도해 주세요."))
+                    .font(.app(13))
+                    .foregroundStyle(AppTheme.secondaryText)
+                Button("크레딧 지급 다시 시도") {
+                    Task { await purchases.resendUnfinished() }
+                }
+                .disabled(purchases.isRetryingDeliveries)
+                .accessibilityIdentifier("iap.retryDelivery")
+            }
+
             if purchases.loadFailed && !purchases.items.isEmpty {
                 Text("상품을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.")
                     .font(.app(13)).foregroundStyle(AppTheme.secondaryText)
@@ -114,8 +131,10 @@ struct CreditRechargeSheet: View {
             break
         case .pending:
             notice = "승인을 기다리고 있어요. 승인되면 크레딧이 들어와요."
-        case .failed:
-            notice = "결제를 완료하지 못했어요. 결제된 경우 잠시 후 자동으로 반영돼요."
+        case .awaitingDelivery:
+            notice = "결제는 완료됐고 크레딧 지급을 기다리고 있어요. 추가 구매 없이 지급을 다시 시도해 주세요."
+        case .failed(let message):
+            notice = LocalizedStringKey(message)
         }
     }
 
@@ -151,7 +170,8 @@ struct CreditRechargeSheet: View {
             }
         }
         .buttonStyle(.plain)
-        .disabled(busy)
-        .opacity(busy && !mine ? 0.55 : 1)
+        .disabled(busy || !purchases.canPurchase || purchases.hasPendingDelivery)
+        .opacity((busy && !mine) || !purchases.canPurchase || purchases.hasPendingDelivery ? 0.55 : 1)
+        .accessibilityIdentifier("iap.product.\(item.productID)")
     }
 }
