@@ -10,6 +10,7 @@ struct ShortsView: View {
 
     @State private var playingItemID: Int?
     @StateObject private var store = ShortsStore()
+    @AppStorage(LocaleStore.key) private var preferredLocale = LocaleStore.preferred
     /// 격자를 몇 바퀴째 그리고 있는가. 바닥이 가까워지면 한 바퀴 더 붙인다.
     @State private var cycles = 1
     /// 같은 끝부분 타일들이 동시에 나타나도 다음 장을 한 번만 처리한다.
@@ -91,7 +92,7 @@ struct ShortsView: View {
         .overlay(alignment: .bottom) {
             ShortsFeedStatus(store: store).padding(.bottom, 16)
         }
-        .task { await store.load() }
+        .task(id: preferredLocale) { await store.loadForSelectedLocale() }
         .fullScreenCover(item: Binding(
             get: { playingItemID.map(ShortsStart.init(id:)) },
             set: { playingItemID = $0?.id }

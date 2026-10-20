@@ -127,6 +127,9 @@ enum ShortsAPI {
         if let characterID {
             query.append(URLQueryItem(name: "character_id", value: String(characterID)))
         }
+        if let locale = LocaleStore.contentLocale(for: LocaleStore.preferred) {
+            query.append(URLQueryItem(name: "locale", value: locale))
+        }
         url.append(queryItems: query)
 
         var request = URLRequest(url: url)
@@ -174,6 +177,7 @@ final class ShortsStore: ObservableObject {
 
     @Published private(set) var loading = false
     @Published private(set) var loadError = false
+    private var loadedLocale: String?
 
     /// 이미 걸러 온 목록으로 채운다(프로필 영상 탭처럼 화면이 직접 받아 온 경우).
     ///
@@ -181,6 +185,7 @@ final class ShortsStore: ObservableObject {
     /// 스스로 전체 피드를 다시 불러와, 프로필에서 연 영상이 남의 영상으로 이어진다.
     func seed(_ newItems: [ShortItem]) {
         items = newItems
+        loadedLocale = LocaleStore.preferred
         nextCursor = nil
         hasMore = false
         isLoaded = true
@@ -209,8 +214,27 @@ final class ShortsStore: ObservableObject {
 
     func load() async {
         guard !loading, !isLoaded else { return }
+        let requestedLocale = LocaleStore.preferred
         await fetchPage(reset: true)
+        guard !Task.isCancelled, requestedLocale == LocaleStore.preferred else { return }
         isLoaded = true
+        loadedLocale = requestedLocale
+    }
+
+    /// 설정에서 언어를 바꿨다면 화면에 남은 이전 언어 캡션을 다시 받는다.
+    func loadForSelectedLocale() async {
+        while loading {
+            guard !Task.isCancelled else { return }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        let locale = LocaleStore.preferred
+        if loadedLocale != nil && loadedLocale != locale {
+            items = []
+            nextCursor = nil
+            hasMore = true
+            isLoaded = false
+        }
+        await load()
     }
 
     func setLiked(_ id: Int, liked: Bool) {

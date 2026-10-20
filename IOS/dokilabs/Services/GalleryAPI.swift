@@ -132,7 +132,11 @@ enum GalleryAPI {
     static func fetch(characterID: Int, limit: Int = 30) async throws -> [GalleryPost] {
         var url = AppConfig.apiBaseURL
             .appending(path: "/api/v1/characters/\(characterID)/gallery")
-        url.append(queryItems: [URLQueryItem(name: "limit", value: String(limit))])
+        var query = [URLQueryItem(name: "limit", value: String(limit))]
+        if let locale = LocaleStore.contentLocale(for: LocaleStore.preferred) {
+            query.append(URLQueryItem(name: "locale", value: locale))
+        }
+        url.append(queryItems: query)
 
         var request = URLRequest(url: url)
         request.httpMethod = "GET"

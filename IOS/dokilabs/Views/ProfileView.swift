@@ -39,6 +39,7 @@ struct ProfileView: View {
     @State private var isLoadingShorts = true
     /// 전체화면 플레이어에 넘길 저장소. 이 캐릭터 것만 담는다.
     @StateObject private var shortsStore = ShortsStore()
+    @AppStorage(LocaleStore.key) private var preferredLocale = LocaleStore.preferred
     @State private var playingShortID: Int?
     /// 잠긴 채팅을 눌렀을 때 이유를 잠깐 띄운다.
     @State private var chatLockedToast = false
@@ -144,9 +145,9 @@ struct ProfileView: View {
         .alert("관심 등록을 변경하지 못했어요", isPresented: $followError) {
             Button("확인", role: .cancel) {}
         } message: { Text("연결을 확인하고 다시 시도해 주세요.") }
-        .task(id: character.id) { await loadProfileMedia() }
-        .task(id: character.id) { await loadPosts() }
-        .task(id: character.id) { await loadShorts() }
+        .task(id: "\(character.id):\(preferredLocale)") { await loadProfileMedia() }
+        .task(id: "\(character.id):\(preferredLocale)") { await loadPosts() }
+        .task(id: "\(character.id):\(preferredLocale)") { await loadShorts() }
         .fullScreenCover(isPresented: Binding(
             get: { viewerIndex != nil },
             set: { if !$0 { viewerIndex = nil } }
