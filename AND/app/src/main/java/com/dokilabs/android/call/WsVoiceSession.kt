@@ -84,6 +84,8 @@ class WsVoiceSession(private val context: Context, private val scope: CoroutineS
 
     override val isConnected: Boolean get() = connected
 
+    override val isClosed: Boolean get() = closedByUser.get()
+
     @Volatile
     override var hasMicrophone: Boolean = false
         private set
