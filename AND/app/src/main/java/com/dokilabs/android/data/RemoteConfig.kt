@@ -215,6 +215,16 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
     /** 통화 중 사용자 행동을 보고 캐릭터가 먼저 한마디 건넬지(`call.reaction.enabled`). 못 받으면 꺼짐. */
     val callReactionEnabled: Boolean get() = bool("call.reaction.enabled", false)
 
+    /**
+     * 통화 음성 회선(`call.voice_transport`): `ws`(기본) 또는 `webrtc`. 앱 재배포 없이 되돌리는 스위치다.
+     * 못 받거나 모르는 값이면 `ws` — 안드로이드 WebRTC 는 TURN 을 못 써서 회선이 안 열렸다(2026-10-20).
+     */
+    val callVoiceTransport: String
+        get() = when (string("call.voice_transport")?.lowercase()) {
+            "webrtc" -> "webrtc"
+            else -> "ws"
+        }
+
     /** 캐릭터가 먼저 반응하는 행동(관찰 키). 서버가 다시 확인한다. */
     val callReactionKeys: Set<String>
         get() = string("call.reaction.keys")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet().orEmpty()
