@@ -77,7 +77,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import com.dokilabs.android.call.CallSubtitlePresenter
 import com.dokilabs.android.call.DictationAction
 import com.dokilabs.android.call.MicLevel
-import com.dokilabs.android.call.RtcVoiceSession
+import com.dokilabs.android.call.CallVoice
+import com.dokilabs.android.call.CallVoices
 import com.dokilabs.android.call.StreamTextPacer
 import com.dokilabs.android.call.VoiceGate
 import com.dokilabs.android.call.decideDictation
@@ -696,7 +697,8 @@ private fun DokiApp() {
         }
     }
 
-    var voiceSession by remember { mutableStateOf(RtcVoiceSession(context, appScope)) }
+    // 통화 음성 회선. 원격 설정 call.voice_transport 로 WebSocket(기본)·WebRTC 중 고른다.
+    var voiceSession by remember { mutableStateOf<CallVoice>(CallVoices.create(context, appScope)) }
     /** 여자친구 바로 걸기가 진행 중인 요청. 다시 누르면 앞 요청을 버린다(iOS `callEntryTask`). */
     var callEntryJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     /** 진입에 실패한 상대. 있으면 '다시 시도'를 묻는다(iOS `showCallEntryError`). */
@@ -771,7 +773,7 @@ private fun DokiApp() {
         callEntryFailed = null
         // 이전 통화의 회선이 남아 있으면 접고 새로 만든다.
         voiceSession.close()
-        voiceSession = RtcVoiceSession(context, appScope)
+        voiceSession = CallVoices.create(context, appScope)
         // 앞 통화에서 곧장 이어 거는 경우(통화·연결 화면)에는 앞 통화가 기억해 둔 자리를 유지한다.
         if (source !is AppScreen.VideoCall && source !is AppScreen.CallConnecting && source !is AppScreen.CallStagePicker) {
             callStageReturn = source
@@ -906,7 +908,7 @@ private fun DokiApp() {
             MorningCallIncomingDialog(incoming, morningBearer!!,
                 onAccepted = { character, callId ->
                     voiceSession.close()
-                    val session = RtcVoiceSession(context, appScope)
+                    val session = CallVoices.create(context, appScope)
                     voiceSession = session
                     try {
                         check(session.connect())
@@ -1314,7 +1316,7 @@ private fun DokiApp() {
                     onRetryStage = { next ->
                         // 새 판이니 회선도 새로 연다 — clientId 가 같으면 이전 통화의
                         // 음성이 섞인다.
-                        voiceSession = RtcVoiceSession(context, appScope)
+                        voiceSession = CallVoices.create(context, appScope)
                         screen = AppScreen.CallConnecting(current.character, next)
                     },
                     onStageCleared = { completed, next, relationshipStage ->
@@ -7942,7 +7944,7 @@ private fun CallConnectingScreen(
     stage: CallStage,
     stagePhotoUrl: String?,
     /** 이 통화의 음성 회선. 연결 화면에서 열고, 통화 화면이 이어받아 쓴다. */
-    voice: RtcVoiceSession,
+    voice: CallVoice,
     repository: DokiRepository,
     /** 연결됐다. 찾아 둔 단계 그림을 통화 화면에 넘긴다. */
     onConnected: (stagePhotoUrl: String?) -> Unit,
@@ -8062,7 +8064,7 @@ private fun VideoCallScreen(
     stagePhotoUrl: String? = null,
     repository: DokiRepository,
     /** 연결 화면에서 열어 둔 음성 회선. 붙어 있으면 목소리가 이 회선으로 온다. */
-    voice: RtcVoiceSession,
+    voice: CallVoice,
     onBack: () -> Unit,
     onProfile: () -> Unit,
     onRetryStage: (CallStage) -> Unit,
@@ -8156,6 +8158,8 @@ private fun VideoCallScreen(
     var callId by remember { mutableStateOf<Int?>(null) }
     /** 판을 열지 못했다. 다시 시도하거나 나가기 전까지는 말을 보낼 수 없다(iOS `callRecovery == .start`). */
     var callStartFailed by remember { mutableStateOf(false) }
+    /** 계정 언어로는 이 캐릭터 목소리가 없다(서버 409). 다시 시도로는 안 풀리니 언어를 바꾸게 한다. */
+    var voiceLanguageBlock by remember { mutableStateOf<CallStartResult.VoiceLanguageUnavailable?>(null) }
     /** 다시 시도할 때마다 올려서 판 열기를 새로 돌린다. */
     var callStartAttempt by remember { mutableIntStateOf(0) }
     /**
@@ -8368,6 +8372,10 @@ private fun VideoCallScreen(
                 callId = null
                 guestBlock = GuestCallBlock.Calls(started.limit)
             }
+            is CallStartResult.VoiceLanguageUnavailable -> {
+                callId = null
+                voiceLanguageBlock = started
+            }
             CallStartResult.Failed -> {
                 callId = null
                 callStartFailed = true
@@ -8427,7 +8435,7 @@ private fun VideoCallScreen(
 
     /*
      * 캐릭터가 말하는 동안 '말하는 중'을 띄운다. 내려오는 소리를 직접 잰 값이다
-     * (RtcVoiceSession.speech — 원격 트랙 싱크의 RMS, 250ms 여운, 요청 후 8초 기대 창).
+     * (CallVoice.speech — 재생하는 소리의 RMS, 250ms 여운, 요청 후 8초 기대 창).
      * 예전에는 게이트웨이 busy 를 0.4초마다 물었는데, 늦게 알고 실패하면 '안 말한다'로 쳤다.
      * 값이 같으면 상태가 안 바뀌므로 50ms 로 봐도 다시 그리지 않는다.
      */
@@ -8803,6 +8811,46 @@ private fun VideoCallScreen(
                 }) { Text(t("로그인하러 가기", "Sign in")) }
             },
             dismissButton = { OutlinedButton(onClick = { showGuestConfessPrompt = false }) { Text(t("나중에", "Later")) } },
+        )
+    }
+    voiceLanguageBlock?.takeIf { outcome == null }?.let { block ->
+        // 음성이 있는 언어 중 한국어를 먼저 권한다(모든 캐릭터의 기본 언어). 없으면 첫 번째.
+        val target = (block.available.firstOrNull { it == "ko" } ?: block.available.firstOrNull())
+            ?.let { CALL_LANGUAGE_UI[it] }
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(t("이 언어로는 아직 통화할 수 없어요", "Calls aren't available in this language yet")) },
+            text = {
+                Text(
+                    if (target != null) {
+                        t("{name}은(는) 아직 지금 언어로 말하지 못해요. {lang}(으)로 바꾸면 바로 통화할 수 있어요.",
+                            "{name} can't speak your language yet. Switch to {lang} to start the call.")
+                            .replace("{lang}", target.second)
+                    } else {
+                        t("{name}은(는) 아직 지금 언어로 말하지 못해요.", "{name} can't speak your language yet.")
+                    }.replace("{name}", character.name),
+                )
+            },
+            confirmButton = {
+                if (target != null) {
+                    Button(onClick = {
+                        val (code, _) = target
+                        val version = repository.recordLocaleSelection(code)
+                        LocaleStore.set(gateContext, code)
+                        voiceLanguageBlock = null
+                        callScope.launch {
+                            repository.updatePreferredLocale(code, !DokiSession.isMember, version)
+                            callStartAttempt += 1
+                        }
+                    }) { Text(t("{lang}(으)로 바꾸고 통화하기", "Switch to {lang} and call").replace("{lang}", target.second)) }
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = {
+                    voiceLanguageBlock = null
+                    onBack()
+                }) { Text(t("나가기", "Leave")) }
+            },
         )
     }
     if (callStartFailed && outcome == null) {
@@ -10382,7 +10430,7 @@ private fun GirlfriendRevealAndroid(
  * WebRTC 가 녹음을 멈춘 예전 증상). peak 는 int16 RMS, play 는 내려오는 소리의 정규화 RMS.
  */
 @Composable
-private fun MicDiagnosticsLine(voice: RtcVoiceSession, gate: VoiceGate) {
+private fun MicDiagnosticsLine(voice: CallVoice, gate: VoiceGate) {
     var line by remember { mutableStateOf("") }
     var dead by remember { mutableStateOf(true) }
     LaunchedEffect(voice) {
@@ -11721,3 +11769,13 @@ private fun DebugStageIntroPreview(sample: String, locked: Boolean, autoplay: Bo
             onQaMarker = { android.util.Log.i("PhotoChatQA", "marker=$it stage=$sample") })
     }
 }
+
+
+/** 서버 콘텐츠 언어 코드 → (앱 언어 코드, 그 언어로 쓴 이름). 통화 언어 안내가 쓴다. */
+private val CALL_LANGUAGE_UI = mapOf(
+    "ko" to ("ko-KR" to "한국어"),
+    "en" to ("en-US" to "English"),
+    "ja" to ("ja-JP" to "日本語"),
+    "hi" to ("hi-IN" to "हिन्दी"),
+    "es" to ("es-ES" to "Español"),
+)

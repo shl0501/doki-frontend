@@ -54,12 +54,12 @@ import kotlin.coroutines.resume
  * 사용자를 찾는다. 대화 턴에 `tts_client_id` 로 실어 보내면 서버 사슬(api → chat-svc →
  * voice-svc)이 이 회선으로 목소리를 흘려보낸다.
  */
-class RtcVoiceSession(private val context: Context, private val scope: CoroutineScope) {
+class RtcVoiceSession(private val context: Context, private val scope: CoroutineScope) : CallVoice {
 
     enum class State { IDLE, CONNECTING, CONNECTED, FAILED, CLOSED }
 
     /** 이 회선의 이름. 대화 턴의 `tts_client_id` 가 된다. */
-    val clientId: String = "and-${UUID.randomUUID()}"
+    override val clientId: String = "and-${UUID.randomUUID()}"
 
     @Volatile
     var state: State = State.IDLE
@@ -84,23 +84,23 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
     private var ctrlChannel: DataChannel? = null
 
     /** 받아쓴 문장이 갱신될 때마다 메인 스레드에서 불린다. (문장, 확정 여부) */
-    var onTranscript: ((String, Boolean, Boolean) -> Unit)? = null
+    override var onTranscript: ((String, Boolean, Boolean) -> Unit)? = null
 
     /** 게이트웨이가 받아쓰기에 실패했다고 알렸다. 화면에 보여도 되는 문장이 온다. */
-    var onTranscriptError: ((String) -> Unit)? = null
+    override var onTranscriptError: ((String) -> Unit)? = null
 
     /**
      * 이 회선이 마이크를 실어 보내는가. 권한이 없던 채로 연 회선은 false 다 — 통화 도중에
      * 권한을 켜도 트랙을 새로 붙이려면 재협상이 필요해서, 다음 통화부터 음성이 된다.
      */
     @Volatile
-    var hasMicrophone: Boolean = false
+    override var hasMicrophone: Boolean = false
         private set
 
     private var onState: ((State) -> Unit)? = null
 
     /** 캐릭터 목소리가 실제로 나오는가. 원격 트랙 싱크가 잰다(iOS·웹 `SpeechActivity`). */
-    val speech = SpeechActivity()
+    override val speech = SpeechActivity()
 
     /** 끼어들며 받는 소리를 껐다. 켜 있는 동안 싱크가 잰 크기는 버린다. */
     @Volatile private var remoteMuted = false
@@ -121,7 +121,7 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
         listener(state)
     }
 
-    val isConnected: Boolean get() = state == State.CONNECTED
+    override val isConnected: Boolean get() = state == State.CONNECTED
 
     private fun moveTo(next: State) {
         if (state == next) return
@@ -140,7 +140,7 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
      * 후보가 하나만 모여도 통한다. 다 모으려다 5초를 버리느니 0.5초 여유만 주고 보낸다
      * (iOS `waitForGathering` 과 같은 규칙).
      */
-    suspend fun connect(): Boolean {
+    override suspend fun connect(): Boolean {
         if (closedByUser.get()) return false
         moveTo(State.CONNECTING)
 
@@ -341,7 +341,7 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
      * 회선은 통화 내내 열려 있지만 **받아쓰기는 이 구간에만** 돈다. 한 통화가 열 턴뿐이라
      * 잡음이 먹는 한 번이 판을 끝낸다.
      */
-    fun setAsrLanguage(language: String?) {
+    override fun setAsrLanguage(language: String?) {
         asrLanguage = language
     }
 
@@ -350,7 +350,7 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
      * 판정기가 듣는 크기까지 끊긴다(위 connect 주석). 게이트웨이가 asr_start~asr_stop 사이의
      * 프레임만 받아쓰고 나머지는 버린다.
      */
-    fun setDictating(on: Boolean) {
+    override fun setDictating(on: Boolean) {
         sendCtrl(asrCtrlPayload(on, asrLanguage))
     }
 
@@ -359,7 +359,7 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
      * 게이트웨이 flush 가 대기열을 버려도 이미 내려온 꼬리는 남는다 — 그걸 여기서 막는다.
      * 끄는 순간 '말하는 중'도 바로 내린다.
      */
-    fun setRemoteMuted(muted: Boolean) {
+    override fun setRemoteMuted(muted: Boolean) {
         remoteMuted = muted
         runCatching { remoteAudio?.setEnabled(!muted) }
         if (muted) speech.silence()
@@ -414,12 +414,12 @@ class RtcVoiceSession(private val context: Context, private val scope: Coroutine
     }
 
     /** 캐릭터가 하던 말을 끊는다(사용자가 끼어들 때). */
-    fun flush() {
+    override fun flush() {
         val id = sessionId ?: return
         scope.launch { gateway.flush(id) }
     }
 
-    fun close() {
+    override fun close() {
         if (!closedByUser.compareAndSet(false, true)) return
         val id = sessionId
         sessionId = null

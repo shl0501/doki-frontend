@@ -13,6 +13,11 @@ sealed interface CallStartResult {
     data class Started(val callId: Int, val resumed: Boolean = false) : CallStartResult
     /** 게스트가 체험 통화를 다 썼다. [limit] 은 서버가 알려 준 횟수. */
     data class GuestLimit(val limit: Int) : CallStartResult
+    /**
+     * 이 캐릭터에게 계정 언어([locale])의 목소리가 없다(서버 409 `VOICE_LANGUAGE_NOT_AVAILABLE`).
+     * 다시 시도해도 같다 — [available] 중 하나로 언어를 바꿔야 통화가 열린다.
+     */
+    data class VoiceLanguageUnavailable(val locale: String, val available: List<String>) : CallStartResult
     data object Failed : CallStartResult
 }
 
@@ -35,4 +40,23 @@ internal fun guestCallLimitFrom(message: String?): Int? {
     val detail = runCatching { JSONObject(match.groupValues[2]).optJSONObject("detail") }.getOrNull() ?: return null
     if (detail.optString("code") != GUEST_CALL_LIMIT_CODE) return null
     return detail.optInt("limit", 3).takeIf { it > 0 } ?: 3
+}
+
+/** 서버가 캐릭터에 그 언어 목소리가 없을 때 주는 코드(api-svc `voice_lookup.ERROR_CODE`). */
+internal const val VOICE_LANGUAGE_CODE = "VOICE_LANGUAGE_NOT_AVAILABLE"
+
+/**
+ * 실패 메시지에서 "이 언어로는 통화 불가"를 읽는다. 아니면 null.
+ * 서버 모양: `{"detail": {"code": "VOICE_LANGUAGE_NOT_AVAILABLE", "locale": "hi", "available": ["ko"]}}`.
+ */
+internal fun voiceLanguageUnavailableFrom(message: String?): CallStartResult.VoiceLanguageUnavailable? {
+    val text = message ?: return null
+    val match = Regex("""^HTTP (\d+):\s*(.*)$""", RegexOption.DOT_MATCHES_ALL).find(text.trim()) ?: return null
+    if (match.groupValues[1] != "409") return null
+    val detail = runCatching { JSONObject(match.groupValues[2]).optJSONObject("detail") }.getOrNull() ?: return null
+    if (detail.optString("code") != VOICE_LANGUAGE_CODE) return null
+    val available = detail.optJSONArray("available")?.let { list ->
+        (0 until list.length()).mapNotNull { list.optString(it).takeIf(String::isNotBlank) }
+    }.orEmpty()
+    return CallStartResult.VoiceLanguageUnavailable(detail.optString("locale"), available)
 }
