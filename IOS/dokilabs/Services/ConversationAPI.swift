@@ -236,6 +236,9 @@ enum ConversationAPI {
         guard let http = response as? HTTPURLResponse else {
             throw ConversationAPIError.server(message: LocaleStore.text("서버 응답을 처리할 수 없습니다."))
         }
+        if let shortage = InsufficientCreditError.parse(status: http.statusCode, data: data) {
+            throw shortage
+        }
         guard (200..<300).contains(http.statusCode) else {
             throw ConversationAPIError.server(
                 message: serverMessage(from: data, statusCode: http.statusCode)

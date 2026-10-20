@@ -8,10 +8,34 @@ final class AppContentAccessTests: XCTestCase {
         let transport = URLSession(configuration: configuration)
         defer { transport.invalidateAndCancel() }
 
-        let actions = try await CallActionAPI.fetch(characterID: 5, stage: 2, transport: transport)
+        // ios.private_actions_enabled 꺼짐(기본) — 스페셜 탭 항목은 걸러진다(#97).
+        let actions = try await CallActionAPI.fetch(characterID: 5, stage: 2, transport: transport, privateActionsEnabled: false)
         XCTAssertEqual(actions.map(\.id), [1, 2])
         XCTAssertEqual(actions[0].videoURL?.host, "example.invalid")
         XCTAssertEqual(actions[1].lockReason, "purchase_required")
+    }
+
+    func testSpecialTabActionsAppearOnlyWhenRemoteSwitchIsOn() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [AppActionURLProtocol.self]
+        let transport = URLSession(configuration: configuration)
+        defer { transport.invalidateAndCancel() }
+
+        // 켜짐 — 스페셜 탭 항목(4)은 보이고, 성인(3)·mature(5)·모르는 등급(6)은 여전히 막힌다.
+        let actions = try await CallActionAPI.fetch(characterID: 5, stage: 2, transport: transport, privateActionsEnabled: true)
+        XCTAssertEqual(actions.map(\.id), [1, 2, 4])
+        XCTAssertEqual(actions[2].actionCategory.id, "private")
+
+        let lockedSpecial = try JSONDecoder().decode(CallAction.self, from: Data(
+            #"{"id":7,"label":"Secret","audience_rating":"ALL","action_category":"private","access_tier":"paid","locked":true,"lock_reason":"purchase_required","credit_price":10,"asset_ref":"secret"}"#.utf8
+        ))
+        XCTAssertFalse(lockedSpecial.isAvailableInApp(privateActionsEnabled: false))
+        XCTAssertTrue(lockedSpecial.isAvailableInApp(privateActionsEnabled: true))
+        XCTAssertTrue(lockedSpecial.needsPurchase)
+        XCTAssertEqual(lockedSpecial.creditPrice, 10)
+
+        let mature = try JSONDecoder().decode(CallAction.self, from: Data(#"{"id":8,"label":"M","category":"mature"}"#.utf8))
+        XCTAssertFalse(mature.isAvailableInApp(privateActionsEnabled: true))
     }
 
     func testLegacyGeneralActionsRemainAvailableButExplicitUnknownRatingsDoNot() throws {

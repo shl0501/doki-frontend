@@ -114,6 +114,10 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 headerSection
+                // 크레딧 칩 바로 아래 — 출석 보상. 게스트는 받을 수 없어 카드를 아예 빼 둔다.
+                if !authManager.isGuest {
+                    AttendanceCard(onBalance: { creditBalance = $0 })
+                }
                 if identityVerificationEnabled {
                     identitySection
                 }

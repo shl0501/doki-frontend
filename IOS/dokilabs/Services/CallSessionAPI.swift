@@ -8,6 +8,11 @@ import Foundation
 enum CallSessionError: LocalizedError {
     /// 게스트 체험 분량을 다 썼다. 가입하면 이어서 할 수 있다.
     case guestLimitReached(limit: Int)
+    /// 크레딧이 모자라 서버가 통화를 열지 않았다(402). 충전하면 된다.
+    case insufficientCredit(InsufficientCreditError)
+    /// 이 캐릭터에게 계정 언어(`locale`)의 목소리가 없다(409 `VOICE_LANGUAGE_NOT_AVAILABLE`).
+    /// 다시 시도해도 같다 — `available` 중 하나로 언어를 바꿔야 통화가 열린다.
+    case voiceLanguageUnavailable(locale: String, available: [String])
     /// 서버가 거절한 이유. 통화 시작 화면이 원인을 숨기지 않고 그대로 알려 준다.
     case server(message: String)
 
@@ -17,6 +22,10 @@ enum CallSessionError: LocalizedError {
             return nil
         case .server(let message):
             return message
+        case .insufficientCredit(let shortage):
+            return shortage.errorDescription
+        case .voiceLanguageUnavailable:
+            return LocaleStore.text("이 언어로는 아직 통화할 수 없어요")
         }
     }
 }
@@ -28,11 +37,23 @@ enum CallSessionAPI {
         /// 나갔던 판으로 돌아왔고 그 판에 내 발화가 있다(이어하기). 첫 마디를 다시 청하지 않고
         /// `detail` 의 전사를 깐 뒤 입력부터 잇는다. 첫 마디만 듣고 나간 판은 false 다.
         let resumed: Bool?
+        /// 여자친구 통화의 이용권(첫 1분은 시작할 때 냈다). 과금이 없는 통화는 nil.
+        let billing: CallBilling?
 
         enum CodingKeys: String, CodingKey {
             case callID = "call_id"
             case missionStage = "mission_stage"
             case resumed
+            case billing
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            callID = try c.decode(Int.self, forKey: .callID)
+            missionStage = try c.decodeIfPresent(Int.self, forKey: .missionStage)
+            resumed = try c.decodeIfPresent(Bool.self, forKey: .resumed)
+            // 이용권 블록이 어긋나도 통화는 연다 — 다음 턴에서 서버가 다시 확인한다.
+            billing = (try? c.decodeIfPresent(CallBilling.self, forKey: .billing)) ?? nil
         }
     }
 
@@ -201,11 +222,44 @@ enum CallSessionAPI {
 
     /// 사용자 행동을 보고 캐릭터가 먼저 한마디 건넨다. 턴을 쓰지 않는다.
     /// 거절(간격·횟수·진행 중 턴·꺼짐)이나 실패는 nil — 사용자에게 보이지 않는다.
-    static func reaction(callID: Int, observation: ObservationPayload, ttsClientID: String?) async -> Reaction? {
+    /// 크레딧 부족(402)만은 던진다 — 여자친구 통화가 그 자리에서 소진 상태로 넘어가야 한다.
+    static func reaction(callID: Int, observation: ObservationPayload, ttsClientID: String?) async throws -> Reaction? {
         guard let observationObject = observation.jsonObject else { return nil }
         var body: [String: Any] = ["observation": observationObject]
         if let ttsClientID { body["tts_client_id"] = ttsClientID }
-        return try? await post(path: "/api/v1/calls/\(callID)/reaction", body: body, as: Reaction.self)
+        do {
+            return try await post(path: "/api/v1/calls/\(callID)/reaction", body: body, as: Reaction.self)
+        } catch CallSessionError.insufficientCredit(let shortage) {
+            throw shortage
+        } catch {
+            return nil
+        }
+    }
+
+    /// `POST /calls/{id}/tick` — 여자친구 통화의 다음 1분을 산다(이미 낸 시간 안이면 그대로 통과).
+    ///
+    /// 여자친구 통화가 아니거나 가격이 0 이면 서버가 `per_minute: 0` 을 준다.
+    static func tick(callID: Int, transport: URLSession = .shared) async -> CallTickResult {
+        struct Body: Decodable {
+            let billing: CallBilling
+            let creditBalance: Int?
+
+            enum CodingKeys: String, CodingKey { case creditBalance = "credit_balance" }
+
+            init(from decoder: Decoder) throws {
+                billing = try CallBilling(from: decoder)
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                creditBalance = try? c.decodeIfPresent(Int.self, forKey: .creditBalance)
+            }
+        }
+        do {
+            let body = try await post(path: "/api/v1/calls/\(callID)/tick", body: [:], as: Body.self, transport: transport)
+            return .billed(body.billing, creditBalance: body.creditBalance)
+        } catch CallSessionError.insufficientCredit(let shortage) {
+            return .insufficient(shortage)
+        } catch {
+            return .failed
+        }
     }
 
     /// 판정 없이 판만 닫는다. 여자친구 자유 통화를 끊을 때와 "처음부터 다시"가 쓴다.
@@ -271,10 +325,32 @@ enum CallSessionAPI {
            (detail["code"] as? String) == "GUEST_CALL_LIMIT_REACHED" {
             throw CallSessionError.guestLimitReached(limit: detail["limit"] as? Int ?? 3)
         }
+        if let shortage = InsufficientCreditError.parse(status: statusCode, data: data) {
+            throw CallSessionError.insufficientCredit(shortage)
+        }
+        // 캐릭터에 그 언어 목소리가 없다. 일반 409("준비 중")로 읽으면 다시 시도만 권하게 된다.
+        if let voice = voiceLanguageUnavailable(status: statusCode, data: data) {
+            throw voice
+        }
         guard (200..<300).contains(statusCode) else {
             throw CallSessionError.server(message: serverMessage(from: data, statusCode: statusCode))
         }
         return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    /// 서버가 캐릭터에 그 언어 목소리가 없을 때 주는 코드(api-svc `voice_lookup.ERROR_CODE`).
+    static let voiceLanguageCode = "VOICE_LANGUAGE_NOT_AVAILABLE"
+
+    /// `409 {"detail":{"code":"VOICE_LANGUAGE_NOT_AVAILABLE","locale":"hi","available":["ko"]}}` 를 읽는다.
+    static func voiceLanguageUnavailable(status: Int, data: Data) -> CallSessionError? {
+        guard status == 409,
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let detail = root["detail"] as? [String: Any],
+              (detail["code"] as? String) == voiceLanguageCode else { return nil }
+        let available = (detail["available"] as? [Any] ?? [])
+            .compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        return .voiceLanguageUnavailable(locale: detail["locale"] as? String ?? "", available: available)
     }
 
     private static func rawPost(path: String, body: Data, transport: URLSession) async throws -> (Data, Int, String?) {
@@ -332,5 +408,23 @@ enum CallSessionAPI {
         default:
             return LocaleStore.text("통화 서버 오류({n})가 발생했어요.").replacingOccurrences(of: "{n}", with: "\(statusCode)")
         }
+    }
+}
+
+/// 통화 목소리 언어 안내가 쓰는 표. 서버 콘텐츠 언어 코드 → (앱 언어 코드, 그 언어로 쓴 이름).
+enum CallVoiceLanguage {
+    static let ui: [String: (appLocale: String, name: String)] = [
+        "ko": ("ko-KR", "한국어"),
+        "en": ("en-US", "English"),
+        "ja": ("ja-JP", "日本語"),
+        "hi": ("hi-IN", "हिन्दी"),
+        "es": ("es-ES", "Español"),
+    ]
+
+    /// 바꿔 걸 언어. 한국어가 있으면 먼저 권한다(모든 캐릭터의 기본 언어), 없으면 앱이 아는 첫 언어.
+    static func suggestion(from available: [String]) -> (appLocale: String, name: String)? {
+        let codes = available.map { $0.lowercased() }
+        if codes.contains("ko"), let ko = ui["ko"] { return ko }
+        return codes.lazy.compactMap { ui[$0] }.first
     }
 }

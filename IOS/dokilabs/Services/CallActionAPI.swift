@@ -22,19 +22,35 @@ struct CallAction: Decodable, Identifiable, Equatable {
 
     var videoURL: URL? { url.flatMap { URL(string: $0) } }
     var isPaid: Bool { accessTier?.lowercased() == "paid" }
+    /// 여자친구가 되기 전이라 잠긴 항목. 눌러도 아무 일도 하지 않는다.
+    var isGirlfriendLocked: Bool { lockReason?.lowercased() == CallActionsResponse.girlfriendRequired }
+    /// 크레딧으로 사면 열리는 항목(여자친구의 스페셜 탭 등).
+    var needsPurchase: Bool { locked == true && lockReason?.lowercased() == "purchase_required" }
     var isAdult: Bool {
         audienceRating?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "ADULT"
+    }
+
+    /// 스페셜 탭(서버 분류 `private`) 항목을 iOS 에서 보일지. 서버 원격 설정 `ios.private_actions_enabled` 가
+    /// 정본이고 기본은 꺼짐(#97 정책 그대로). 켜면 서버도 iOS 에 이 항목을 내려 주기 시작한다 —
+    /// 잠긴 채 "N 크레딧"으로 보이고 기존 구매 흐름으로 산다.
+    static var privateActionsEnabled: Bool {
+        RemoteConfig.bool("ios.private_actions_enabled", fallback: false)
     }
 
     /// 서버 차단에 더해 iOS에서도 성인·웹 전용 행동을 제외한다.
     /// 등급이 없는 이전 응답은 허용하되 알 수 없는 명시적 등급은 닫는다.
     var isAvailableInApp: Bool {
+        isAvailableInApp(privateActionsEnabled: Self.privateActionsEnabled)
+    }
+
+    func isAvailableInApp(privateActionsEnabled: Bool) -> Bool {
         if let audienceRating {
             guard audienceRating.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "ALL" else {
                 return false
             }
         }
-        let webOnlyCategories: Set<String> = ["private", "mature"]
+        // mature 는 늘 웹 전용이다. private 은 원격 설정이 켜졌을 때만 앱에서 연다.
+        let webOnlyCategories: Set<String> = privateActionsEnabled ? ["mature"] : ["private", "mature"]
         for category in [serverActionCategory, serverCategory].compactMap({ $0 }) {
             if webOnlyCategories.contains(category.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
                 return false
@@ -243,10 +259,38 @@ struct CallActionsResponse: Decodable {
     let characterId: Int
     let actions: [CallAction]
     let count: Int
+    /// 서버 관계 단계로 본 여자친구 여부. 예전 서버는 보내지 않는다.
+    let girlfriend: Bool?
+    /// 시트 전체가 잠긴 이유. 여자친구 전이면 "girlfriend_required".
+    /// 모르는 값이 와도 디코딩은 깨지지 않는다 — 문자열 그대로 둔다.
+    let lockedReason: String?
+
+    static let girlfriendRequired = "girlfriend_required"
+
+    /// 여자친구가 되기 전이라 특별행동이 통째로 잠겼다.
+    var isGirlfriendLocked: Bool { lockedReason?.lowercased() == Self.girlfriendRequired }
 
     enum CodingKeys: String, CodingKey {
-        case actions, count
+        case actions, count, girlfriend
         case characterId = "character_id"
+        case lockedReason = "locked_reason"
+    }
+
+    init(characterId: Int, actions: [CallAction], count: Int, girlfriend: Bool?, lockedReason: String?) {
+        self.characterId = characterId
+        self.actions = actions
+        self.count = count
+        self.girlfriend = girlfriend
+        self.lockedReason = lockedReason
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        characterId = try c.decode(Int.self, forKey: .characterId)
+        actions = try c.decode([CallAction].self, forKey: .actions)
+        count = (try? c.decodeIfPresent(Int.self, forKey: .count)) ?? actions.count
+        girlfriend = (try? c.decodeIfPresent(Bool.self, forKey: .girlfriend)) ?? nil
+        lockedReason = (try? c.decodeIfPresent(String.self, forKey: .lockedReason)) ?? nil
     }
 }
 
@@ -285,7 +329,21 @@ enum CallActionAPI {
     /// 캐릭터의 활성 고유 행동을 순서대로 불러온다. 실패 시 throw(호출부에서 빈 목록 유지).
     /// `stage` 는 이 통화가 도는 단계다. 단계마다 의상·장소가 통째로 다르므로
     /// 화면이 고른 값을 반드시 넘긴다 — 안 넘기면 서버가 회원 단계로 추측한다.
-    static func fetch(characterID: Int, stage: Int?, transport: URLSession = .shared) async throws -> [CallAction] {
+    static func fetch(
+        characterID: Int, stage: Int?, transport: URLSession = .shared,
+        privateActionsEnabled: Bool = CallAction.privateActionsEnabled
+    ) async throws -> [CallAction] {
+        try await fetchList(
+            characterID: characterID, stage: stage, transport: transport,
+            privateActionsEnabled: privateActionsEnabled
+        ).actions
+    }
+
+    /// 목록과 함께 시트 전체의 잠금(`locked_reason`)까지 읽는다. 항목은 앱에서 열 수 있는 것만 남긴다.
+    static func fetchList(
+        characterID: Int, stage: Int?, transport: URLSession = .shared,
+        privateActionsEnabled: Bool = CallAction.privateActionsEnabled
+    ) async throws -> CallActionsResponse {
         var url = AppConfig.apiBaseURL.appending(path: "/api/v1/characters/\(characterID)/special-clips")
         if let stage {
             url = url.appending(queryItems: [URLQueryItem(name: "stage", value: String(stage))])
@@ -303,7 +361,15 @@ enum CallActionAPI {
               (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
-        return try JSONDecoder().decode(CallActionsResponse.self, from: data).actions.filter(\.isAvailableInApp)
+        let decoded = try JSONDecoder().decode(CallActionsResponse.self, from: data)
+        let available = decoded.actions.filter { $0.isAvailableInApp(privateActionsEnabled: privateActionsEnabled) }
+        return CallActionsResponse(
+            characterId: decoded.characterId,
+            actions: available,
+            count: available.count,
+            girlfriend: decoded.girlfriend,
+            lockedReason: decoded.lockedReason
+        )
     }
 
     static func purchase(

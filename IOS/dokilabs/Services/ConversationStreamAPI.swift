@@ -258,6 +258,14 @@ enum ConversationStreamAPI {
             }
         }
 
+        /// 크레딧이 모자라 서버가 턴을 받지 않았다(402). 다시 보내도 같다 — 충전이 먼저다.
+        var isInsufficientCredit: Bool {
+            if case .server(let status, let code) = self {
+                return status == 402 && code == InsufficientCreditError.code
+            }
+            return false
+        }
+
         var shouldRetryStream: Bool {
             switch self {
             case .server(let status, let code):
