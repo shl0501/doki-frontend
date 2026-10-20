@@ -489,6 +489,8 @@ export interface CallAction {
     // 해외 접속(2026-10-07): 18세 이상 자기 신고 필요 · 이 지역에서는 불가.
     | 'self_declaration_required'
     | 'region_restricted'
+    // 여자친구 전에는 특별행동이 전부 잠긴다(2026-10-21). 원본 주소는 오지 않는다.
+    | 'girlfriend_required'
     | null
   owned?: boolean
   credit_price?: number | null
@@ -513,6 +515,32 @@ export interface CallActionsResponse {
   character_id: number
   actions: CallAction[]
   count: number
+  /** 서버 관계 단계로 판정한 여자친구 여부(2026-10-21). 옛 서버는 보내지 않는다. */
+  girlfriend?: boolean
+  /** "girlfriend_required" 면 시트 전체가 잠겼다. */
+  locked_reason?: 'girlfriend_required' | null
+}
+
+/** 특별행동 목록 + 시트 전체 잠금. */
+export interface CallActionList {
+  actions: CallAction[]
+  girlfriend: boolean | null
+  lockedReason: string | null
+}
+
+/**
+ * 여자친구 통화 이용권(2026-10-21 계약). 1분씩 앞으로 산다 — `billed_until` 이 지나기 전에 tick.
+ * 여자친구 통화가 아니면 통화 시작 응답의 billing 은 null.
+ */
+export interface CallBillingPayload {
+  per_minute: number
+  billed_until: string | null
+  billed_minutes: number
+}
+
+/** POST /api/v1/calls/{id}/tick 200 */
+export interface CallTickResponse extends CallBillingPayload {
+  credit_balance?: number | null
 }
 
 /** CallSessionAPI.Session */
@@ -525,6 +553,8 @@ export interface CallStartResponse {
    * `GET /calls/{id}` 의 전사를 깐 뒤 입력부터 잇는다. 첫 마디만 듣고 나간 판은 false 다.
    */
   resumed?: boolean
+  /** 여자친구 통화의 분 단위 과금. 아니면 null(옛 서버는 필드가 없다). */
+  billing?: CallBillingPayload | null
 }
 
 /** chat-svc run 전사 한 줄. turn 0 은 캐릭터 첫 마디다. */

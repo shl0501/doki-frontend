@@ -86,6 +86,24 @@ const korean: Record<string, string> = {
   "paid.loginToBuy": "로그인하고 구매하기",
   "paid.recharge": "크레딧 충전하기",
   "paid.buyButton": "크레딧으로 구매",
+  // 통화 크레딧·특별행동 잠금 (2026-10-21)
+  "callCredit.startShortTitle": "크레딧이 부족해요",
+  "callCredit.startShortRequired": "이 통화를 시작하려면 {n} 크레딧이 필요해요.",
+  "callCredit.startShortGeneric": "크레딧을 충전한 뒤 다시 시작해 주세요.",
+  "callCredit.available": "보유 {n} 크레딧",
+  "callCredit.recharge": "충전하기",
+  "callCredit.exhaustedTitle": "크레딧이 모두 소진됐어요",
+  "callCredit.perMinute": "1분에 {n}크레딧",
+  "callCredit.exhaustedBody": "충전하면 지금 통화를 그대로 이어갈 수 있어요.",
+  "callCredit.retry": "다시 시도",
+  "callCredit.checking": "확인 중…",
+  "callCredit.stillShort": "아직 크레딧이 부족해요. 충전한 뒤 다시 시도해 주세요.",
+  "callCredit.resumeFailed": "확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
+  "callCredit.endCall": "통화 종료",
+  "callCredit.hint": "1분 {n} 크레딧",
+  "callCredit.inputLocked": "크레딧을 충전하면 다시 대화할 수 있어요",
+  "action.price": "{n} 크레딧",
+  "action.owned": "소장",
 }
 
 export function detectLocale(): AppLocale {
@@ -1021,6 +1039,26 @@ const english: Record<string, string> = {
   "이제 {name}와 하루에 몇 번씩 통화하는 사이가 됐어요": "Now you and {name} call each other several times a day",
   "{name}도 오늘 무슨 말이 나올지 눈치채고 있어요": "{name} can tell what you're going to say today",
   "돌려 말하지 말고 제대로 고백하세요": "Don't beat around the bush—confess properly",
+  // 통화 크레딧·특별행동 잠금 (2026-10-21)
+  "callCredit.startShortTitle": "Not enough credits",
+  "callCredit.startShortRequired": "You need {n} credits to start this call.",
+  "callCredit.startShortGeneric": "Top up your credits and start again.",
+  "callCredit.available": "Balance: {n} credits",
+  "callCredit.recharge": "Top up",
+  "callCredit.exhaustedTitle": "You're out of credits",
+  "callCredit.perMinute": "{n} credits per minute",
+  "callCredit.exhaustedBody": "Top up to pick up this call right where you left off.",
+  "callCredit.retry": "Try again",
+  "callCredit.checking": "Checking…",
+  "callCredit.stillShort": "Still not enough credits. Top up and try again.",
+  "callCredit.resumeFailed": "Couldn't check. Please try again in a moment.",
+  "callCredit.endCall": "End call",
+  "callCredit.hint": "{n} credits / min",
+  "callCredit.inputLocked": "Top up credits to keep talking",
+  "action.price": "{n} credits",
+  "action.owned": "Owned",
+  "여자친구가 되면 특별 행동이 열려요": "Special actions unlock when she becomes your girlfriend",
+  "스테이지를 깨고 여자친구가 되면 특별 행동을 볼 수 있어요.": "Clear the stages until she becomes your girlfriend to unlock special actions.",
 }
 
 export function translate(locale: AppLocale, key: string): string {

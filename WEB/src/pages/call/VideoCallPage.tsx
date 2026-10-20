@@ -20,6 +20,24 @@ import { PROVISIONAL_SUBTITLE_ID, useCallTurn, type CallMessage } from '../../ca
 import { useVoiceReplay } from '../../call/useVoiceReplay'
 import { voiceSessionHandoff } from '../../call/voiceSessionHandoff'
 import { callApi } from '../../api/callApi'
+import { memberApi } from '../../api/memberApi'
+import { RechargeSheet } from '../my/RechargeSheet'
+import { PAYMENTS_ENABLED } from '../../config/constants'
+import {
+  BILLING_TICK_RETRY_MS,
+  GIRLFRIEND_PER_MINUTE_KEY,
+  creditShortageOf,
+  nextTickDelay,
+  parseCallBilling,
+  type CallBilling,
+  type CreditShortage,
+} from '../../domain/callCredit'
+import {
+  GIRLFRIEND_LOCK_MESSAGE,
+  GIRLFRIEND_LOCK_TITLE,
+  GIRLFRIEND_REQUIRED,
+  GIRLFRIEND_REQUIRED_CODE,
+} from '../../domain/callActionAccess'
 import { characterApi } from '../../api/characterApi'
 import { conversationApi } from '../../api/conversationApi'
 import { ApiError } from '../../api/client'
@@ -41,7 +59,7 @@ import {
 } from '../../domain/webDailyLimit'
 import { useAuthStore } from '../../stores/authStore'
 import { useAudienceStore } from '../../stores/audienceStore'
-import { remoteConfig, useCallVideoRate, useGirlfriendStage } from '../../stores/remoteConfigStore'
+import { remoteConfig, useCallVideoRate, useGirlfriendStage, usePrice } from '../../stores/remoteConfigStore'
 import { useStageStore } from '../../stores/stageStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './VideoCallPage.css'
@@ -216,6 +234,25 @@ export default function VideoCallPage() {
    * 입력을 닫고 안내를 띄운 뒤 "통화 종료"로 나간다 — 판은 열어 두므로 내일 이어진다.
    */
   const [dailyReplyLimitReached, setDailyReplyLimitReached] = useState(false)
+  /** 통화 시작이 크레딧 부족으로 거절됐다(402 INSUFFICIENT_CREDIT) — 필요·보유 크레딧. */
+  const [creditShort, setCreditShort] = useState<CreditShortage | null>(null)
+  /**
+   * 여자친구 통화 중 크레딧이 떨어졌다(tick·턴·첫 마디의 402). 마이크·목소리·입력·응답을 모두 멈추고
+   * 충전 막을 띄운다. 충전 뒤 tick 이 200 이면 걷고 같은 통화를 잇는다.
+   */
+  const [creditExhausted, setCreditExhausted] = useState(false)
+  const creditExhaustedRef = useRef(false)
+  const [creditResume, setCreditResume] = useState<'idle' | 'checking' | 'short' | 'failed'>('idle')
+  /** 서버가 이 통화에 매긴 분당 가격. 0 이면 분 단위 과금이 없는 통화다(스테이지 도전·웹 무료 등). */
+  const [billedPerMinute, setBilledPerMinute] = useState(0)
+  /** 통화 화면 위에서 여는 충전 시트 — 무엇 때문에 열었는지에 따라 충전 뒤 할 일이 다르다. */
+  const [rechargeFor, setRechargeFor] = useState<'start' | 'exhausted' | 'action' | null>(null)
+  const [rechargeBalance, setRechargeBalance] = useState(0)
+  /** 특별행동 시트 전체 잠금(응답 `locked_reason`, 여자친구 전이면 "girlfriend_required"). */
+  const [actionsLockedReason, setActionsLockedReason] = useState<string | null>(null)
+  // 안내 문구의 가격은 원격 설정 값(price.girlfriend_call_per_minute), 없으면 서버가 준 값.
+  const configuredPerMinute = usePrice(GIRLFRIEND_PER_MINUTE_KEY)
+  const perMinuteLabel = configuredPerMinute > 0 ? configuredPerMinute : billedPerMinute
 
   /** 통화 중에 갈아입은 단계. null 이면 아직 시작값 그대로다. */
   const [liveStage, setLiveStage] = useState<CallStage | null>(null)
@@ -402,6 +439,14 @@ export default function VideoCallPage() {
       setShowWrapUpConfirm(false)
       setDailyReplyLimitReached(true)
     }, []),
+    // 크레딧 소진(402) — 접수되지 않은 내 말은 입력칸에 돌려놓고(비어 있을 때만) 충전 막을 띄운다.
+    onInsufficientCredit: useCallback((rejected: string | null) => {
+      if (rejected && !inputRef.current.trim()) {
+        inputRef.current = rejected
+        setInput(rejected)
+      }
+      enterCreditExhaustedRef.current()
+    }, []),
     // 서버가 감정 클립을 못 고른 턴에도 한 편은 튼다 — 지금 단계 세트·대기 무드 기준.
     pickFallbackClip: useCallback(
       (avoidKey: string | null) => pickFallbackClip(clips, { mood, avoidKey }),
@@ -410,6 +455,92 @@ export default function VideoCallPage() {
   })
 
   const replay = useVoiceReplay({ characterId: numericId, speech })
+
+  /* --------------------------- 분 단위 과금 --------------------------- */
+
+  /**
+   * 여자친구 통화는 1분씩 앞으로 산다(2026-10-21 계약). 이용권 끝(`billed_until`) 5초 전에 tick 을 불러
+   * 다음 1분을 사고, 응답의 billed_until 로 다음을 예약한다. 402 가 아닌 실패는 15초마다 다시 부른다.
+   * 화면을 떠나면 타이머도 사라진다 — 떠나 있는 동안은 사지 않는다.
+   */
+  const tickTimer = useRef<number | null>(null)
+  const billingRef = useRef<CallBilling | null>(null)
+  const enterCreditExhaustedRef = useRef<() => void>(() => {})
+  const runBillingTickRef = useRef<() => Promise<'ok' | 'short' | 'failed'>>(async () => 'failed')
+  const clearBillingTick = useCallback(() => {
+    if (tickTimer.current !== null) window.clearTimeout(tickTimer.current)
+    tickTimer.current = null
+  }, [])
+  const scheduleBillingTick = useCallback((delay: number) => {
+    clearBillingTick()
+    tickTimer.current = window.setTimeout(() => {
+      tickTimer.current = null
+      void runBillingTickRef.current()
+    }, delay)
+  }, [clearBillingTick])
+  const applyBilling = useCallback((billing: CallBilling | null) => {
+    billingRef.current = billing
+    setBilledPerMinute(billing?.perMinute ?? 0)
+    clearBillingTick()
+    const delay = nextTickDelay(billing, Date.now())
+    if (delay === null || creditExhaustedRef.current) return
+    scheduleBillingTick(delay)
+  }, [clearBillingTick, scheduleBillingTick])
+  const runBillingTick = useCallback(async (): Promise<'ok' | 'short' | 'failed'> => {
+    const id = callId.current
+    if (id === null || resultRef.current !== null) return 'failed'
+    try {
+      const response = await callApi.tick(id)
+      if (callId.current !== id) return 'failed'
+      applyBilling(parseCallBilling(response))
+      return 'ok'
+    } catch (error) {
+      if (callId.current !== id) return 'failed'
+      if (creditShortageOf(error)) {
+        enterCreditExhaustedRef.current()
+        return 'short'
+      }
+      if (!creditExhaustedRef.current) scheduleBillingTick(BILLING_TICK_RETRY_MS)
+      return 'failed'
+    }
+  }, [applyBilling, scheduleBillingTick])
+  useEffect(() => {
+    runBillingTickRef.current = runBillingTick
+  }, [runBillingTick])
+  useEffect(() => clearBillingTick, [clearBillingTick])
+
+  /** 크레딧이 소진되기 직전의 마이크 상태. 충전 뒤 그대로 되돌린다. */
+  const micMutedBeforeCreditOut = useRef(false)
+  const haltTurn = turn.halt
+  /** "크레딧 소진" — 듣기·말하기·응답을 모두 멈추고 충전 막을 띄운다. */
+  const enterCreditExhausted = useCallback(() => {
+    if (resultRef.current !== null) return
+    clearBillingTick()
+    if (creditExhaustedRef.current) return
+    creditExhaustedRef.current = true
+    setCreditExhausted(true)
+    setCreditResume('idle')
+    pendingVoiceRef.current = ''
+    pendingSpeechSegmentsRef.current = []
+    setPartialTranscript('')
+    if (dictatingRef.current) {
+      dictatingRef.current = false
+      setIsDictating(false)
+      voice.setDictating(false)
+    }
+    setMicMuted((current) => {
+      micMutedBeforeCreditOut.current = current
+      return true
+    })
+    gate.setMuted(true)
+    haltTurn()
+    replay.stop()
+    setShowActions(false)
+    setShowWardrobe(false)
+  }, [clearBillingTick, gate, haltTurn, replay, voice])
+  useEffect(() => {
+    enterCreditExhaustedRef.current = enterCreditExhausted
+  }, [enterCreditExhausted])
 
   useEffect(() => {
     usedTurnsRef.current = turn.usedTurns
@@ -452,9 +583,12 @@ export default function VideoCallPage() {
     startingCall.current = true
     setCallState('starting')
     setCallError(null)
+    setCreditShort(null)
     try {
       const session = await callApi.start(numericId)
       callId.current = session.call_id
+      // 여자친구 통화면 첫 1분은 시작할 때 냈다 — 끝나기 5초 전에 다음 1분을 사러 간다.
+      applyBilling(parseCallBilling(session.billing))
       if (session.resumed) {
         // 나갔던 판으로 돌아왔다. 첫 마디는 이미 들었고(서버도 409 로 막는다) 지난 대화는
         // 서버 전사가 정본이다 — 그걸 깔고 남은 턴부터 잇는다.
@@ -471,13 +605,20 @@ export default function VideoCallPage() {
         setCallState('error')
         return false
       }
+      // 크레딧이 모자라 통화를 만들지 않았다(402) — 일반 실패 대신 필요 크레딧과 충전을 안내한다.
+      const shortage = creditShortageOf(error)
+      if (shortage) {
+        setCreditShort(shortage)
+        setCallState('error')
+        return false
+      }
       setCallState('error')
       setCallError('start')
       return false
     } finally {
       startingCall.current = false
     }
-  }, [numericId, restoreCall])
+  }, [applyBilling, numericId, restoreCall])
 
   /* ------------------------------ 마운트 ------------------------------ */
 
@@ -572,9 +713,10 @@ export default function VideoCallPage() {
       .catch(() => {})
 
     void callApi
-      .actions(numericId, stageIndex, controller.signal)
+      .actionList(numericId, stageIndex, controller.signal)
       .then((loaded) => {
-        setActions(loaded)
+        setActions(loaded.actions)
+        setActionsLockedReason(loaded.lockedReason)
       })
       .catch(() => {})
 
@@ -661,6 +803,7 @@ export default function VideoCallPage() {
     !didConfess &&
     !turnsExhausted &&
     !dailyReplyLimitReached &&
+    !creditExhausted &&
     !turn.isSending &&
     !turn.isOpening
   // 음성 전사 콜백이 지금 차례인지 볼 때 쓴다(콜백은 효과 안에 묶여 있다).
@@ -792,6 +935,7 @@ export default function VideoCallPage() {
     turn.stopSpeech()
     replay.stop()
     voice.close()
+    clearBillingTick()
     // turn.stopSpeech 는 안정적이지 않지만 result 변화에만 반응하면 된다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result, voice])
@@ -874,6 +1018,11 @@ export default function VideoCallPage() {
   useEffect(() => {
     // 중간 결과는 입력칸에 비추되 실제 입력값과 섞지 않는다. 확정된 문장만 보낸다.
     voice.onTranscript = (said, final, review) => {
+      // 크레딧 소진 중에는 들은 말을 쓰지도, 줄 세우지도 않는다.
+      if (creditExhaustedRef.current) {
+        setPartialTranscript('')
+        return
+      }
       if (!final) {
         const partial = said.trim()
         gate.setCompletionHint(partial)
@@ -956,11 +1105,16 @@ export default function VideoCallPage() {
     dictatingRef.current = false
     setMicMuted(false)
     gate.setMuted(false)
+    creditExhaustedRef.current = false
+    setCreditExhausted(false)
+    setCreditResume('idle')
+    setCreditShort(null)
+    applyBilling(null)
     turn.reset()
     openedOpening.current = false
     void voice.connect()
     void startCallSession()
-  }, [gate, startCallSession, turn, voice])
+  }, [applyBilling, gate, startCallSession, turn, voice])
 
   useEffect(() => {
     restartRef.current = restart
@@ -1012,8 +1166,9 @@ export default function VideoCallPage() {
 
         const background = idles.filter((url) => url && !callMediaCache.isCached(url))
         callMediaCache.startDraining(background)
-        const acts = await callApi.actions(numericId, index).catch(() => [] as CallAction[])
-        setActions(acts)
+        const list = await callApi.actionList(numericId, index).catch(() => null)
+        setActions(list?.actions ?? [])
+        setActionsLockedReason(list?.lockedReason ?? null)
       })()
     },
     [activeIndex, numericId, wardrobe, wardrobeCatalog],
@@ -1025,7 +1180,10 @@ export default function VideoCallPage() {
   }, [turn])
 
   const reloadActions = useCallback(() => {
-    void callApi.actions(numericId, activeIndex).then(setActions).catch(() => {})
+    void callApi.actionList(numericId, activeIndex).then((list) => {
+      setActions(list.actions)
+      setActionsLockedReason(list.lockedReason)
+    }).catch(() => {})
   }, [activeIndex, numericId])
 
   /**
@@ -1060,6 +1218,10 @@ export default function VideoCallPage() {
         useAudienceStore.getState().openGatePrompt('self_declare', reloadActions)
       } else if (cause instanceof ApiError && cause.code === 'REGION_RESTRICTED') {
         useAudienceStore.getState().openGatePrompt('blocked')
+      } else if (cause instanceof ApiError && cause.code === GIRLFRIEND_REQUIRED_CODE) {
+        // 여자친구 전에는 특별행동을 열 수 없다(403) — 시트 잠금과 같은 안내.
+        setActionNotice({ title: GIRLFRIEND_LOCK_TITLE, message: GIRLFRIEND_LOCK_MESSAGE })
+        reloadActions()
       } else if (cause instanceof ApiError && cause.code === 'ADULT_REQUIRED') {
         setActionNotice({ title: '이용할 수 없는 콘텐츠예요', message: '이 행동은 이용할 수 없어요.' })
       } else if (cause instanceof ApiError && cause.code === 'INSUFFICIENT_CREDIT') {
@@ -1081,6 +1243,8 @@ export default function VideoCallPage() {
       playAction(action.url)
       return
     }
+    // 여자친구 전 잠금 — 시트가 통째로 잠겨 있어 여기 올 일이 없지만, 와도 아무것도 하지 않는다.
+    if (action.lock_reason === GIRLFRIEND_REQUIRED) return
     setShowActions(false)
     if (action.lock_reason === 'identity_verification_required') {
       setShowActionIdentityPrompt(true)
@@ -1139,6 +1303,48 @@ export default function VideoCallPage() {
     navigate('/my')
   }, [isGirlfriend, navigate])
 
+  /**
+   * 충전 시트를 통화 화면 위에서 연다 — 통화를 끊지 않는다. 게스트는 결제할 수 없으니 로그인으로,
+   * 결제가 꺼진 빌드는 예전처럼 MY 로 보낸다.
+   */
+  const openRecharge = useCallback((purpose: 'start' | 'exhausted' | 'action') => {
+    if (isGuest) {
+      leaveForLogin()
+      return
+    }
+    if (!PAYMENTS_ENABLED) {
+      leaveForRecharge()
+      return
+    }
+    setRechargeFor(purpose)
+    void memberApi.me().then((profile) => setRechargeBalance(profile.credit_balance)).catch(() => {})
+  }, [isGuest, leaveForLogin, leaveForRecharge])
+
+  /**
+   * 충전했거나 [다시 시도]를 눌렀다 — tick 이 200 이면 막을 걷고 같은 통화를 잇는다.
+   * 첫 마디를 못 들은 채 소진됐으면 첫 마디를 다시 청한다.
+   */
+  const resumeAfterCredit = useCallback(async () => {
+    const id = callId.current
+    if (!creditExhaustedRef.current || id === null) return
+    setCreditResume('checking')
+    try {
+      const response = await callApi.tick(id)
+      if (callId.current !== id) return
+      creditExhaustedRef.current = false
+      setCreditExhausted(false)
+      setCreditResume('idle')
+      applyBilling(parseCallBilling(response))
+      if (!micMutedBeforeCreditOut.current && voice.hasMicrophone) {
+        setMicMuted(false)
+        gate.setMuted(false)
+      }
+      if (turn.messages.length === 0) void turn.startOpening()
+    } catch (error) {
+      setCreditResume(creditShortageOf(error) ? 'short' : 'failed')
+    }
+  }, [applyBilling, gate, turn, voice])
+
   const badgeText = stageBadgeText(activeStage, memberStage)
   const localizedBadgeText = locale === 'ko-KR'
     ? badgeText
@@ -1181,6 +1387,13 @@ export default function VideoCallPage() {
             <span className={'videocall__mic-status' + (micMuted || !voice.hasMicrophone ? ' is-muted' : '')} aria-live="polite">
               <Icon name={micMuted || !voice.hasMicrophone ? 'mic_off' : isDictating ? 'graphic_eq' : 'mic'} size={13} filled />
               {t(micMuted || !voice.hasMicrophone ? '마이크 꺼짐' : isDictating ? '음성 인식 중' : '마이크 켜짐 · 자동 감지')}
+            </span>
+          )}
+          {/* 여자친구 통화의 분 단위 가격 — 서버가 이 통화에 과금할 때만 작게 */}
+          {billedPerMinute > 0 && perMinuteLabel > 0 && (
+            <span className="videocall__rate-hint">
+              <Icon name="diamond" size={10} filled bold />
+              {t('callCredit.hint').replace('{n}', String(perMinuteLabel))}
             </span>
           )}
         </div>
@@ -1323,6 +1536,25 @@ export default function VideoCallPage() {
             </div>
           )}
 
+          {creditShort && (
+            <div className="videocall__error" role="alert">
+              <span>
+                {t('callCredit.startShortTitle')}
+                {' · '}
+                {creditShort.required !== null
+                  ? t('callCredit.startShortRequired').replace('{n}', String(creditShort.required))
+                  : t('callCredit.startShortGeneric')}
+                {creditShort.available !== null && ` (${t('callCredit.available').replace('{n}', String(creditShort.available))})`}
+              </span>
+              <button type="button" onClick={() => goBackFromCall()}>
+                {t('나가기')}
+              </button>
+              <button type="button" onClick={() => openRecharge('start')}>
+                {t('callCredit.recharge')}
+              </button>
+            </div>
+          )}
+
           {callError && (
             <div className="videocall__error" role="alert">
               <span>
@@ -1366,7 +1598,7 @@ export default function VideoCallPage() {
               type="button"
               className={'videocall__tool videocall__tool--mic pressable' + (!micMuted && voice.hasMicrophone ? ' is-on' : '') + (isDictating ? ' is-dictating' : '')}
               aria-label={t(micMuted || !voice.hasMicrophone ? '마이크 켜기' : '마이크 끄기')}
-              disabled={!isConnected || turnsExhausted}
+              disabled={!isConnected || turnsExhausted || creditExhausted}
               onClick={() => {
                 if (!voice.hasMicrophone) { void enableMicrophone(); return }
                 const next = !micMuted
@@ -1384,11 +1616,11 @@ export default function VideoCallPage() {
             >
               <Icon name={speakerOn ? 'volume_up' : 'volume_off'} size={21} filled /><span>{t('스피커')}</span>
             </button>
-            <button type="button" className={'videocall__tool' + (turn.actionLoading ? ' is-loading' : '')} aria-label={t('행동')} onClick={() => setShowActions(true)}>
+            <button type="button" className={'videocall__tool' + (turn.actionLoading ? ' is-loading' : '')} aria-label={t('행동')} disabled={creditExhausted} onClick={() => setShowActions(true)}>
               <Icon name="auto_fix_high" size={21} /><span>{t('행동')}</span>
             </button>
             {showsWardrobeButton && (
-              <button type="button" className="videocall__tool videocall__tool--wardrobe" aria-label={t('갈아입기')} onClick={() => setShowWardrobe(true)}>
+              <button type="button" className="videocall__tool videocall__tool--wardrobe" aria-label={t('갈아입기')} disabled={creditExhausted} onClick={() => setShowWardrobe(true)}>
                 <Icon name="apparel" size={21} /><span>{t('옷장')}</span>
               </button>
             )}
@@ -1427,9 +1659,9 @@ export default function VideoCallPage() {
             value={input}
             rows={1}
             enterKeyHint="send"
-            disabled={turnsExhausted || callState !== 'ready' || isFinishing || didConfess}
+            disabled={turnsExhausted || creditExhausted || callState !== 'ready' || isFinishing || didConfess}
             placeholder={
-              partialTranscript || (turnsExhausted
+              partialTranscript || (creditExhausted ? t('callCredit.inputLocked') : turnsExhausted
                 ? (locale === 'ko-KR'
                     ? maxTurns + '턴을 모두 썼어요'
                     : locale === 'ja-JP'
@@ -1460,7 +1692,7 @@ export default function VideoCallPage() {
         message={t('브라우저의 사이트 설정에서 마이크를 허용한 뒤 통화를 다시 시작해 주세요. 마이크 없이 메시지로도 대화할 수 있어요.')}
         actions={[{ label: t('확인'), cancel: true, onClick: () => setShowMicHelp(false) }]}
       />
-      <CallActionSheet open={showActions} actions={actions} onClose={() => setShowActions(false)} onPick={pickAction} />
+      <CallActionSheet open={showActions} actions={actions} lockedReason={actionsLockedReason} onClose={() => setShowActions(false)} onPick={pickAction} />
       <WardrobeSheet open={showWardrobe} stages={wardrobe} current={activeIndex} onClose={() => setShowWardrobe(false)} onPick={changeStage} />
 
       <ConfirmDialog
@@ -1499,7 +1731,7 @@ export default function VideoCallPage() {
         title={t(actionNotice?.title ?? '')}
         message={actionNotice?.message ? t(actionNotice.message) : undefined}
         actions={actionNotice?.recharge ? [
-          { label: t('크레딧 충전하기'), onClick: leaveForRecharge },
+          { label: t('크레딧 충전하기'), onClick: () => { setActionNotice(null); openRecharge('action') } },
           { label: t('나중에'), cancel: true, onClick: () => setActionNotice(null) },
         ] : [
           { label: t('확인'), cancel: true, onClick: () => setActionNotice(null) },
@@ -1567,6 +1799,54 @@ export default function VideoCallPage() {
           },
           { label: t('나중에'), cancel: true, onClick: () => setShowGuestConfess(false) },
         ]}
+      />
+
+      {/* 여자친구 통화 중 크레딧 소진 — 입력·응답을 모두 막고 충전을 권한다(2026-10-21 계약) */}
+      {creditExhausted && result === null && (
+        <div className="videocall__credit-out" role="alertdialog" aria-modal="true" aria-labelledby="call-credit-out-title">
+          <span className="videocall__credit-out-icon"><Icon name="diamond" size={28} filled /></span>
+          <h2 id="call-credit-out-title">{t('callCredit.exhaustedTitle')}</h2>
+          {perMinuteLabel > 0 && (
+            <p className="videocall__credit-out-rate">{t('callCredit.perMinute').replace('{n}', String(perMinuteLabel))}</p>
+          )}
+          <p>{t('callCredit.exhaustedBody')}</p>
+          {creditResume === 'short' && <p className="videocall__credit-out-error" role="alert">{t('callCredit.stillShort')}</p>}
+          {creditResume === 'failed' && <p className="videocall__credit-out-error" role="alert">{t('callCredit.resumeFailed')}</p>}
+          <div className="videocall__credit-out-actions">
+            <button type="button" className="videocall__credit-out-primary" onClick={() => openRecharge('exhausted')}>
+              {t('callCredit.recharge')}
+            </button>
+            <button
+              type="button"
+              className="videocall__credit-out-end"
+              onClick={() => {
+                if (isGirlfriend) leaveWithoutSettling()
+                else leaveForLater()
+              }}
+            >
+              {t('callCredit.endCall')}
+            </button>
+          </div>
+          <button
+            type="button"
+            className="videocall__credit-out-retry"
+            disabled={creditResume === 'checking'}
+            onClick={() => { void resumeAfterCredit() }}
+          >
+            {t(creditResume === 'checking' ? 'callCredit.checking' : 'callCredit.retry')}
+          </button>
+        </div>
+      )}
+
+      <RechargeSheet
+        open={rechargeFor !== null}
+        balance={rechargeBalance}
+        onClose={() => setRechargeFor(null)}
+        onPurchased={() => {
+          void memberApi.me().then((profile) => setRechargeBalance(profile.credit_balance)).catch(() => {})
+          if (rechargeFor === 'exhausted') void resumeAfterCredit()
+          else if (rechargeFor === 'start') void startCallSession()
+        }}
       />
 
       {/* 턴을 다 쓴 뒤 결과가 나오기까지를 덮는 화면 (iOS wrapUpScreen) */}
