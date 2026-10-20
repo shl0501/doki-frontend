@@ -618,5 +618,14 @@ internal object SpanishTranslations {
         "스테이지를 모두 깨고 여자친구가 되어 보세요." to "Supera todas las etapas para que sea tu novia.",
         "{n} 크레딧" to "{n} créditos",
         "통화 종료" to "Finalizar llamada",
+
+        // MY 탭 출석 체크(2026-10-21)
+        "출석 체크" to "Registro diario",
+        "출석하고 {n}크레딧 받기" to "Regístrate y recibe {n} créditos",
+        "오늘 출석 완료 · 내일 또 만나요" to "Registro de hoy completado · Nos vemos mañana",
+        "{n}일" to "Día {n}",
+        "받음" to "Recibido",
+        "+{n} 크레딧" to "+{n} créditos",
+        "출석 체크를 하지 못했어요. 잠시 후 다시 시도해 주세요." to "No se pudo registrar tu asistencia. Inténtalo de nuevo en un momento.",
     )
 }

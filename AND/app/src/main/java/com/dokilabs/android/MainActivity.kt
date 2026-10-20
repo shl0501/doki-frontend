@@ -4952,6 +4952,16 @@ private fun SettingsScreen(
     var memberProfile by remember { mutableStateOf<MemberProfile?>(null) }
     LaunchedEffect(Unit) { memberProfile = repository.loadMemberProfile() }
 
+    /*
+     * 출석 체크(크레딧 계약 "추가 2"). 꺼져 있거나(enabled=false) 못 읽으면 카드를 숨긴다 — 게스트는
+     * 위에서 이미 돌아갔다. 크레딧 잔액을 보이는 빌드(sellsDigitalGoods)에서만 세운다: 크레딧 영역이
+     * 없는 Play 심사 빌드에 "N크레딧 받기"만 떠 있으면 쓸 곳 없는 화폐를 권하는 꼴이다.
+     */
+    var attendance by remember { mutableStateOf<com.dokilabs.android.data.AttendanceStatus?>(null) }
+    var attendanceClaiming by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { attendance = repository.loadAttendance() }
+    val attendanceContext = LocalContext.current
+
     // 크레딧 충전(Play 인앱결제). 지급이 끝나면 잔액은 기존 경로(/members/me)로 다시 읽는다.
     var showTopUp by remember { mutableStateOf(false) }
     val topUpScope = rememberCoroutineScope()
@@ -5022,6 +5032,38 @@ private fun SettingsScreen(
                 onTopUp = if (StorePolicy.canTopUp) ({ showTopUp = true }) else null,
             )
         }
+        attendance?.takeIf { it.enabled && StorePolicy.sellsDigitalGoods }?.let { status ->
+            item {
+                AttendanceCard(status = status, claiming = attendanceClaiming, onClaim = {
+                    if (attendanceClaiming) return@AttendanceCard
+                    attendanceClaiming = true
+                    topUpScope.launch {
+                        val claim = repository.claimAttendance()
+                        if (claim == null) {
+                            android.widget.Toast.makeText(
+                                attendanceContext,
+                                LocaleStore.text("출석 체크를 하지 못했어요. 잠시 후 다시 시도해 주세요.", "Couldn't check in. Please try again shortly."),
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        } else {
+                            if (claim.granted > 0) {
+                                android.widget.Toast.makeText(
+                                    attendanceContext,
+                                    LocaleStore.text("+{n} 크레딧", "+{n} credits").replace("{n}", claim.granted.toString()),
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                            // 받은 잔액을 바로 올리고, 칸·잔액은 서버 값으로 다시 읽는다.
+                            claim.creditBalance?.let { balance -> memberProfile = memberProfile?.copy(creditBalance = balance) }
+                            attendance = repository.loadAttendance()
+                                ?: status.copy(checkedToday = true, todayDay = claim.day, streak = claim.streak)
+                            repository.loadMemberProfile()?.let { memberProfile = it }
+                        }
+                        attendanceClaiming = false
+                    }
+                })
+            }
+        }
         // 본인인증은 크레딧 결제와 성인 콘텐츠에만 쓰인다. 둘 다 없는 안드로이드(Play) 빌드에서는 카드를
         // 세우지 않는다 — 웹으로 내보내는 링크도, "결제·성인 콘텐츠에 필요" 문구도 두지 않는다.
         identity?.takeIf { RemoteConfig.current.identityVerificationEnabled }?.let { status ->
@@ -5085,9 +5127,7 @@ private fun SettingsScreen(
                 if (StorePolicy.canTopUp) {
                     SettingsRow(Icons.Default.Bolt, t("크레딧 충전", "Top up credits"), null, onClick = { showTopUp = true })
                 }
-                if (StorePolicy.sellsPlans) {
-                    SettingsRow(Icons.Default.Bolt, LocaleStore.text("무료 크레딧 받기", "Get free credits"), LocaleStore.text("출석 체크, 이벤트 참여", "Daily check-ins and events"), onClick = {})
-                }
+                // "무료 크레딧 받기 · 출석 체크" 줄은 눌러도 반응이 없었다. 위의 출석 체크 카드로 대체했다.
                 // 크레딧으로 산 것의 기록. 판매가 켜져 있으면(서버 설정) 충전이 없어도 사용 내역을 볼 수 있어야 한다.
                 if (StorePolicy.sellsDigitalGoods) {
                     SettingsRow(Icons.Default.Star, LocaleStore.text("결제 내역", "Payment history"), LocaleStore.text("크레딧 충전 및 사용 내역", "Credit top-ups and usage"), onClick = onOpenPaymentHistory)

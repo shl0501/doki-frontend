@@ -463,6 +463,30 @@ class DokiRepository(
         }
     }
 
+    /**
+     * 출석 상태(`GET /members/me/attendance`). 게스트·실패·모양이 틀리면 null — MY 탭은 카드를 숨긴다.
+     */
+    suspend fun loadAttendance(): com.dokilabs.android.data.AttendanceStatus? = withContext(Dispatchers.IO) {
+        if (!DokiSession.isMember) return@withContext null
+        runApi("attendance") {
+            com.dokilabs.android.data.AttendanceStatus.parse(client.get("/api/v1/members/me/attendance"))
+        }
+    }
+
+    /**
+     * 오늘 출석하고 보상을 받는다(`POST /members/me/attendance`). 같은 날 두 번째는 서버가 already=true 로
+     * 0 을 준다. 꺼짐(403 ATTENDANCE_DISABLED)·게스트·망 오류는 null.
+     */
+    suspend fun claimAttendance(): com.dokilabs.android.data.AttendanceClaim? = withContext(Dispatchers.IO) {
+        if (!DokiSession.isMember) return@withContext null
+        runApi("attendance claim") {
+            com.dokilabs.android.data.AttendanceClaim.parse(
+                // 하루 한 번은 서버가 날짜(KST)로 지킨다(idempotency `attendance:{날짜}`). 앱은 키를 따로 싣지 않는다.
+                client.post("/api/v1/members/me/attendance", "{}"),
+            )
+        }
+    }
+
     suspend fun loadMemberProfile(): MemberProfile? = withContext(Dispatchers.IO) {
         ensureGuestSession()
         runApi("member profile") {
