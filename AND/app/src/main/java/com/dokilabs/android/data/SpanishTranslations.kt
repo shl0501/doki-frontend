@@ -627,5 +627,10 @@ internal object SpanishTranslations {
         "받음" to "Recibido",
         "+{n} 크레딧" to "+{n} créditos",
         "출석 체크를 하지 못했어요. 잠시 후 다시 시도해 주세요." to "No se pudo registrar tu asistencia. Inténtalo de nuevo en un momento.",
+
+        // 채팅방 메시지 크레딧(2026-10-21)
+        "메시지 1개 {n}크레딧" to "{n} créditos por mensaje",
+        "크레딧이 부족해요 · 메시지 1개에 {n}크레딧" to "No tienes suficientes créditos · {n} créditos por mensaje",
+        "충전하기" to "Recargar",
     )
 }

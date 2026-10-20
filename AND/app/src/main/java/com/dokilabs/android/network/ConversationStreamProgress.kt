@@ -13,6 +13,8 @@ data class ConversationStreamResult(
     val reply: String? = null,
     /** 스트림을 열기 전에 서버가 크레딧 부족(402 `INSUFFICIENT_CREDIT`)으로 막았다. 턴은 접수되지 않았다. */
     val creditShort: Boolean = false,
+    /** [creditShort] 일 때 서버가 알려 준 필요량·잔액. */
+    val creditShortfall: CreditShortfall? = null,
 )
 
 /** 화면이 할 일 하나. 문장 말풍선, 초안 조각, 초안 버리기. */
