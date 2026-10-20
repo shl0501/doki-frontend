@@ -247,6 +247,13 @@ struct VideoCallView: View {
     @State private var creditRetryNotice: String?
     /// 보내는 중인 턴. 크레딧이 떨어지면 받던 답을 화면에 더 쓰지 않게 끊는다.
     @State private var sendTask: Task<Void, Never>?
+    /// 계정 언어로는 이 캐릭터 목소리가 없어 통화를 열지 못했다(409). 언어를 바꾸게 한다.
+    @State private var voiceLanguageBlock: VoiceLanguageBlock?
+
+    private struct VoiceLanguageBlock: Equatable {
+        let locale: String
+        let available: [String]
+    }
 
     /// 크레딧이 모자라 더 나아가지 못하는 지점.
     private enum CreditBlock: Equatable {
@@ -2271,6 +2278,11 @@ struct VideoCallView: View {
             callRecovery = nil
             withAnimation(.easeOut(duration: 0.2)) { creditBlock = .start(shortage) }
             AppTrace.send("통화 시작 크레딧 부족 필요=\(shortage.required ?? -1) 보유=\(shortage.available ?? -1)")
+        } catch CallSessionError.voiceLanguageUnavailable(let locale, let available) {
+            // 다시 시도해도 같은 409 다. 목소리가 있는 언어로 바꿔 걸게 한다.
+            callRecovery = nil
+            voiceLanguageBlock = VoiceLanguageBlock(locale: locale, available: available)
+            AppTrace.send("통화 언어 목소리 없음 locale=\(locale) available=\(available)")
         } catch CallSessionError.guestLimitReached(let limit) {
             // 재시도로 풀릴 일이 아니다. "다시 시도해 주세요" 를 띄우면 눌러도 계속
             // 같은 벽에 부딪힌다 — 무엇을 하면 되는지를 말해야 한다.
@@ -2390,6 +2402,47 @@ struct VideoCallView: View {
             .onChange(of: creditBlock) { _, block in
                 if block != nil { camera.stop() }
             }
+            .alert(
+                LocaleStore.text("이 언어로는 아직 통화할 수 없어요"),
+                isPresented: Binding(
+                    get: { voiceLanguageBlock != nil },
+                    set: { if !$0 { voiceLanguageBlock = nil } }
+                )
+            ) {
+                if let target = CallVoiceLanguage.suggestion(from: voiceLanguageBlock?.available ?? []) {
+                    Button(LocaleStore.text("{lang}(으)로 바꾸고 통화하기").replacingOccurrences(of: "{lang}", with: target.name)) {
+                        switchVoiceLanguageAndRetry(to: target.appLocale)
+                    }
+                }
+                Button(LocaleStore.text("돌아가기"), role: .cancel) {
+                    voiceLanguageBlock = nil
+                    onBack()
+                }
+            } message: {
+                if let target = CallVoiceLanguage.suggestion(from: voiceLanguageBlock?.available ?? []) {
+                    Text(LocaleStore.text("{name}은(는) 아직 지금 언어로 말하지 못해요. {lang}(으)로 바꾸면 바로 통화할 수 있어요.")
+                        .replacingOccurrences(of: "{name}", with: character.name)
+                        .replacingOccurrences(of: "{lang}", with: target.name))
+                } else {
+                    Text(LocaleStore.text("{name}은(는) 아직 지금 언어로 말하지 못해요.")
+                        .replacingOccurrences(of: "{name}", with: character.name))
+                }
+            }
+    }
+
+    /// 목소리가 있는 언어로 앱·계정 언어를 바꾸고 통화를 다시 연다. 설정 화면의 언어 선택과 같은 길이다 —
+    /// 다음 `start` 의 `prepareForNewCall` 이 이 저장을 기다린 뒤 계정 대화 언어를 맞춘다.
+    private func switchVoiceLanguageAndRetry(to appLocale: String) {
+        voiceLanguageBlock = nil
+        LocaleStore.preferred = appLocale
+        let save = MemberAPI.enqueuePreferences(preferredLocale: appLocale)
+        Task {
+            TermsCache.shared.activateLocale(LocaleStore.preferred)
+            await TermsCache.shared.refresh()
+            try? await save.value
+        }
+        callRecovery = .start
+        retryFailedCallOperation()
     }
 
     /// 다음 1분을 미리 사는 순환을 (다시) 건다.

@@ -752,3 +752,9 @@
 "{n} 크레딧" = "{n} créditos";
 "크레딧이 부족해요" = "No tienes suficientes créditos";
 "크레딧으로 열면 언제든 다시 볼 수 있어요." = "Desbloquéalo con créditos y vuelve a verlo cuando quieras.";
+
+/* 통화 목소리 언어 없음(409 VOICE_LANGUAGE_NOT_AVAILABLE) */
+"이 언어로는 아직 통화할 수 없어요" = "Las llamadas aún no están disponibles en este idioma";
+"{name}은(는) 아직 지금 언어로 말하지 못해요. {lang}(으)로 바꾸면 바로 통화할 수 있어요." = "{name} aún no puede hablar tu idioma. Cambia a {lang} para empezar la llamada.";
+"{name}은(는) 아직 지금 언어로 말하지 못해요." = "{name} aún no puede hablar tu idioma.";
+"{lang}(으)로 바꾸고 통화하기" = "Cambiar a {lang} y llamar";

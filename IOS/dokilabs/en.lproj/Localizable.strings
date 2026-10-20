@@ -754,3 +754,9 @@
 "스테이지를 모두 깨고 여자친구가 되어 보세요." = "Clear every stage to make her your girlfriend.";
 "{n} 크레딧" = "{n} credits";
 "크레딧으로 열면 언제든 다시 볼 수 있어요." = "Unlock with credits and watch again anytime.";
+
+/* 통화 목소리 언어 없음(409 VOICE_LANGUAGE_NOT_AVAILABLE) */
+"이 언어로는 아직 통화할 수 없어요" = "Calls aren't available in this language yet";
+"{name}은(는) 아직 지금 언어로 말하지 못해요. {lang}(으)로 바꾸면 바로 통화할 수 있어요." = "{name} can't speak your language yet. Switch to {lang} to start the call.";
+"{name}은(는) 아직 지금 언어로 말하지 못해요." = "{name} can't speak your language yet.";
+"{lang}(으)로 바꾸고 통화하기" = "Switch to {lang} and call";

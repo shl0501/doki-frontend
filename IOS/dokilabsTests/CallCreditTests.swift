@@ -150,6 +150,34 @@ final class CallCreditTests: XCTestCase {
         XCTAssertNil(CallBillingSchedule.nextDelay(for: CallBilling(perMinute: 30, billedUntil: nil, billedMinutes: 0), now: now))
     }
 
+    // MARK: 통화 목소리 언어 없음(409)
+
+    func testParsesVoiceLanguageUnavailable() {
+        let body = Data(#"{"detail":{"code":"VOICE_LANGUAGE_NOT_AVAILABLE","locale":"hi","available":["ko"," ",""]}}"#.utf8)
+        guard case .voiceLanguageUnavailable(let locale, let available)? = CallSessionAPI.voiceLanguageUnavailable(status: 409, data: body) else {
+            return XCTFail("409 VOICE_LANGUAGE_NOT_AVAILABLE must parse")
+        }
+        XCTAssertEqual(locale, "hi")
+        XCTAssertEqual(available, ["ko"])
+
+        XCTAssertNil(CallSessionAPI.voiceLanguageUnavailable(status: 400, data: body))
+        XCTAssertNil(CallSessionAPI.voiceLanguageUnavailable(status: 409, data: Data(#"{"detail":"아직 준비 중"}"#.utf8)))
+        XCTAssertNil(CallSessionAPI.voiceLanguageUnavailable(status: 409, data: Data(#"{"detail":{"code":"OTHER"}}"#.utf8)))
+        guard case .voiceLanguageUnavailable(let bare, let none)? = CallSessionAPI.voiceLanguageUnavailable(
+            status: 409, data: Data(#"{"detail":{"code":"VOICE_LANGUAGE_NOT_AVAILABLE"}}"#.utf8)
+        ) else { return XCTFail("missing fields must still parse") }
+        XCTAssertEqual(bare, "")
+        XCTAssertEqual(none, [])
+    }
+
+    func testVoiceLanguageSuggestionPrefersKoreanThenFirstKnown() {
+        XCTAssertEqual(CallVoiceLanguage.suggestion(from: ["ja", "ko"])?.appLocale, "ko-KR")
+        XCTAssertEqual(CallVoiceLanguage.suggestion(from: ["xx", "ja", "en"])?.appLocale, "ja-JP")
+        XCTAssertEqual(CallVoiceLanguage.suggestion(from: ["ES"])?.name, "Español")
+        XCTAssertNil(CallVoiceLanguage.suggestion(from: []))
+        XCTAssertNil(CallVoiceLanguage.suggestion(from: ["xx"]))
+    }
+
     // MARK: 특별행동 잠금
 
     func testGirlfriendLockDecodesAndUnknownReasonsDoNotBreak() throws {
@@ -189,6 +217,10 @@ final class CallCreditTests: XCTestCase {
             "여자친구가 되면 특별 행동이 열려요",
             "{n} 크레딧",
             "크레딧으로 열면 언제든 다시 볼 수 있어요.",
+            "이 언어로는 아직 통화할 수 없어요",
+            "{name}은(는) 아직 지금 언어로 말하지 못해요. {lang}(으)로 바꾸면 바로 통화할 수 있어요.",
+            "{name}은(는) 아직 지금 언어로 말하지 못해요.",
+            "{lang}(으)로 바꾸고 통화하기",
         ]
         for locale in LocaleStore.supported where locale != "ko-KR" {
             for key in keys {
