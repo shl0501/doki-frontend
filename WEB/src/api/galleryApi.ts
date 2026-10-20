@@ -1,4 +1,6 @@
 import { apiFetch, apiToggle } from './client'
+import { contentLocaleFor } from '../i18n/contentLocale'
+import { getLocale } from '../i18n/locale'
 import type { GalleryListResponse, GalleryPost } from './types'
 
 /** iOS `GalleryAPI.swift` 대응. */
@@ -7,7 +9,7 @@ export const galleryApi = {
   fetch: async (characterId: number, limit = 30, signal?: AbortSignal): Promise<GalleryPost[]> => {
     const response = await apiFetch<GalleryListResponse>(
       `/api/v1/characters/${characterId}/gallery`,
-      { query: { limit }, auth: 'optional', signal },
+      { query: { limit, locale: contentLocaleFor(getLocale()) }, auth: 'optional', signal },
     )
     return response.items ?? []
   },

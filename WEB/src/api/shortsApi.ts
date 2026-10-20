@@ -1,4 +1,6 @@
 import { apiFetch, apiToggle } from './client'
+import { contentLocaleFor } from '../i18n/contentLocale'
+import { getLocale } from '../i18n/locale'
 import type { ShortsListResponse } from './types'
 
 /** iOS `ShortsAPI.swift` 대응. */
@@ -17,6 +19,7 @@ export const shortsApi = {
         limit: options.limit ?? 30,
         cursor: options.cursor,
         character_id: options.characterId,
+        locale: contentLocaleFor(getLocale()),
       },
       auth: 'optional',
       signal,
