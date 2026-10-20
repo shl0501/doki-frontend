@@ -260,6 +260,12 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
     /** 이 관계 단계부터 여자친구다. */
     val girlfriendStage: Int get() = positiveInt("game.girlfriend_stage", DEFAULT_GIRLFRIEND_STAGE)
 
+    /**
+     * 여자친구 통화 1분 가격(`price.girlfriend_call_per_minute`). 0 이면 받지 않는다. 못 받으면 0 —
+     * 실제 차감은 서버가 하고, 이 값은 통화 화면의 "1분 N크레딧" 안내에만 쓴다.
+     */
+    val girlfriendCallPerMinute: Int get() = int("price.girlfriend_call_per_minute")?.coerceAtLeast(0) ?: 0
+
     /** 탐색에서 앞에 세울 캐릭터 id(순서대로). 숫자가 아닌 칸은 버린다. */
     val explorePreferredOrder: List<String>
         get() = (string("explore.preferred_order") ?: DEFAULT_EXPLORE_ORDER)

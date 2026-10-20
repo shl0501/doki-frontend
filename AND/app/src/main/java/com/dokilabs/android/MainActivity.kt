@@ -285,6 +285,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -4951,6 +4952,16 @@ private fun SettingsScreen(
     var memberProfile by remember { mutableStateOf<MemberProfile?>(null) }
     LaunchedEffect(Unit) { memberProfile = repository.loadMemberProfile() }
 
+    /*
+     * 출석 체크(크레딧 계약 "추가 2"). 꺼져 있거나(enabled=false) 못 읽으면 카드를 숨긴다 — 게스트는
+     * 위에서 이미 돌아갔다. 크레딧 잔액을 보이는 빌드(sellsDigitalGoods)에서만 세운다: 크레딧 영역이
+     * 없는 Play 심사 빌드에 "N크레딧 받기"만 떠 있으면 쓸 곳 없는 화폐를 권하는 꼴이다.
+     */
+    var attendance by remember { mutableStateOf<com.dokilabs.android.data.AttendanceStatus?>(null) }
+    var attendanceClaiming by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { attendance = repository.loadAttendance() }
+    val attendanceContext = LocalContext.current
+
     // 크레딧 충전(Play 인앱결제). 지급이 끝나면 잔액은 기존 경로(/members/me)로 다시 읽는다.
     var showTopUp by remember { mutableStateOf(false) }
     val topUpScope = rememberCoroutineScope()
@@ -5021,6 +5032,38 @@ private fun SettingsScreen(
                 onTopUp = if (StorePolicy.canTopUp) ({ showTopUp = true }) else null,
             )
         }
+        attendance?.takeIf { it.enabled && StorePolicy.sellsDigitalGoods }?.let { status ->
+            item {
+                AttendanceCard(status = status, claiming = attendanceClaiming, onClaim = {
+                    if (attendanceClaiming) return@AttendanceCard
+                    attendanceClaiming = true
+                    topUpScope.launch {
+                        val claim = repository.claimAttendance()
+                        if (claim == null) {
+                            android.widget.Toast.makeText(
+                                attendanceContext,
+                                LocaleStore.text("출석 체크를 하지 못했어요. 잠시 후 다시 시도해 주세요.", "Couldn't check in. Please try again shortly."),
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        } else {
+                            if (claim.granted > 0) {
+                                android.widget.Toast.makeText(
+                                    attendanceContext,
+                                    LocaleStore.text("+{n} 크레딧", "+{n} credits").replace("{n}", claim.granted.toString()),
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                            // 받은 잔액을 바로 올리고, 칸·잔액은 서버 값으로 다시 읽는다.
+                            claim.creditBalance?.let { balance -> memberProfile = memberProfile?.copy(creditBalance = balance) }
+                            attendance = repository.loadAttendance()
+                                ?: status.copy(checkedToday = true, todayDay = claim.day, streak = claim.streak)
+                            repository.loadMemberProfile()?.let { memberProfile = it }
+                        }
+                        attendanceClaiming = false
+                    }
+                })
+            }
+        }
         // 본인인증은 크레딧 결제와 성인 콘텐츠에만 쓰인다. 둘 다 없는 안드로이드(Play) 빌드에서는 카드를
         // 세우지 않는다 — 웹으로 내보내는 링크도, "결제·성인 콘텐츠에 필요" 문구도 두지 않는다.
         identity?.takeIf { RemoteConfig.current.identityVerificationEnabled }?.let { status ->
@@ -5084,9 +5127,7 @@ private fun SettingsScreen(
                 if (StorePolicy.canTopUp) {
                     SettingsRow(Icons.Default.Bolt, t("크레딧 충전", "Top up credits"), null, onClick = { showTopUp = true })
                 }
-                if (StorePolicy.sellsPlans) {
-                    SettingsRow(Icons.Default.Bolt, LocaleStore.text("무료 크레딧 받기", "Get free credits"), LocaleStore.text("출석 체크, 이벤트 참여", "Daily check-ins and events"), onClick = {})
-                }
+                // "무료 크레딧 받기 · 출석 체크" 줄은 눌러도 반응이 없었다. 위의 출석 체크 카드로 대체했다.
                 // 크레딧으로 산 것의 기록. 판매가 켜져 있으면(서버 설정) 충전이 없어도 사용 내역을 볼 수 있어야 한다.
                 if (StorePolicy.sellsDigitalGoods) {
                     SettingsRow(Icons.Default.Star, LocaleStore.text("결제 내역", "Payment history"), LocaleStore.text("크레딧 충전 및 사용 내역", "Credit top-ups and usage"), onClick = onOpenPaymentHistory)
@@ -8223,6 +8264,21 @@ private fun VideoCallScreen(
     var callStartFailed by remember { mutableStateOf(false) }
     /** 계정 언어로는 이 캐릭터 목소리가 없다(서버 409). 다시 시도로는 안 풀리니 언어를 바꾸게 한다. */
     var voiceLanguageBlock by remember { mutableStateOf<CallStartResult.VoiceLanguageUnavailable?>(null) }
+    /** 크레딧이 모자라 판을 열지 못했다(서버 402). 충전하면 다시 연다. */
+    var callStartCreditShort by remember { mutableStateOf<com.dokilabs.android.network.CreditShortfall?>(null) }
+    /** 여자친구 통화의 분당 과금(통화 시작 응답 `billing`, tick 응답). null 이면 과금 없음. */
+    var callBilling by remember { mutableStateOf<com.dokilabs.android.network.CallBilling?>(null) }
+    /** 통화 중 크레딧 소진. 입력·응답을 모두 막고 충전을 권하는 막을 덮는다. */
+    var creditExhausted by remember { mutableStateOf(false) }
+    /** 소진 막에서 tick 을 다시 부르는 중. */
+    var creditRechecking by remember { mutableStateOf(false) }
+    var creditRecheckMessage by remember { mutableStateOf<String?>(null) }
+    /** 통화 시작·소진 막에서 연 충전 시트. */
+    var showCallTopUp by remember { mutableStateOf(false) }
+    /** 지금 도는 대화 턴. 크레딧이 떨어지면 끊는다. */
+    var sendJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    /** 특별행동 목록 전체가 여자친구 전이라 잠겼다(서버 `locked_reason`). */
+    var actionsGirlfriendLocked by remember { mutableStateOf(false) }
     /** 다시 시도할 때마다 올려서 판 열기를 새로 돌린다. */
     var callStartAttempt by remember { mutableIntStateOf(0) }
     /**
@@ -8325,17 +8381,26 @@ private fun VideoCallScreen(
     val maxTurns = remember { RemoteConfig.current.callTurnLimit }
     val remainingTurns = (maxTurns - usedTurns).coerceAtLeast(0)
     val turnsExhausted = !girlfriendCall && usedTurns >= maxTurns
-    val canSend = canSendCallTurn(draft, callId, turnsExhausted, didConfess) && failedCallTurnId == null
+    val canSend = canSendCallTurn(draft, callId, turnsExhausted, didConfess) && failedCallTurnId == null && !creditExhausted
+    /**
+     * 크레딧 소진으로 들어가는 길. 실제 처리(enterCreditExhausted)는 마이크·판정기를 다루므로 아래에서
+     * 정의하고 여기 채운다 — 지역 함수는 정의하기 전에 부를 수 없다.
+     */
+    val creditExhaustedHook = remember { arrayOfNulls<() -> Unit>(1) }
+    fun enterCreditExhaustedLatest() { creditExhaustedHook[0]?.invoke() }
     /** 캐릭터가 먼저 건넨 한마디의 토큰. 다음 발화에 asides 로 실어 답이 그 말을 알게 한다. */
     val pendingAsides = remember { mutableListOf<String>() }
     CallReactionLoop(
         controller = callCamera,
         callId = callId,
-        quiet = { !isSending && !isDictating && !voice.speech.isSpeaking && !finishing && outcome == null && !turnsExhausted },
-        userBusy = { isSending || isDictating },
+        quiet = { !isSending && !isDictating && !voice.speech.isSpeaking && !finishing && outcome == null && !turnsExhausted && !creditExhausted },
+        userBusy = { isSending || isDictating || creditExhausted },
         ttsClientId = { voice.clientId.takeIf { voice.isConnected } },
-        request = repository::callReaction,
+        request = { id, observation, tts ->
+            repository.callReaction(id, observation, tts, onCreditShort = { callScope.launch { enterCreditExhaustedLatest() } })
+        },
     ) { reaction ->
+        if (creditExhausted) return@CallReactionLoop
         pendingAsides += reaction.token
         if (voice.isConnected) voice.speech.expectSoon()
         subtitles.beginTurn()
@@ -8379,22 +8444,25 @@ private fun VideoCallScreen(
         if (voice.isConnected) voice.speech.expectSoon()
         // 첫 마디도 같은 타자기로 흘린다 — 첫 화면부터 문장이 통째로 튀면 대화가 아니라 공지처럼 보인다.
         var openingCommitted = false
+        // 크레딧이 떨어진 뒤에는 흐르던 첫 마디도 더 그리지 않는다.
         val turnId = repository.streamOpening(
                 characterId = character.id,
                 ttsClientId = voice.clientId.takeIf { voice.isConnected },
-                onDraftDelta = { delta -> callScope.launch { subtitles.appendDraft(delta) } },
+                onDraftDelta = { delta -> callScope.launch { if (!creditExhausted) subtitles.appendDraft(delta) } },
                 onDraftReset = { callScope.launch { subtitles.clearDraft() } },
                 onReplyReady = { reply ->
                     openingCommitted = true
                     callScope.launch {
+                        if (creditExhausted) return@launch
                         transcript.value = transcript.value + "${character.name}: $reply"
                         subtitles.commit(reply)
                     }
                 },
-            ) { sentence -> callScope.launch { subtitles.appendSentence(sentence) } }
+                onCreditShort = { callScope.launch { enterCreditExhaustedLatest() } },
+            ) { sentence -> callScope.launch { if (!creditExhausted) subtitles.appendSentence(sentence) } }
         // 정본 없이 끊겼으면 흐르던 데까지만 보여 주고 멈춘다.
-        if (!openingCommitted) callScope.launch { subtitles.finishAsShown() }
-        beginReplySuggestions(turnId)
+        if (!openingCommitted && !creditExhausted) callScope.launch { subtitles.finishAsShown() }
+        if (!creditExhausted) beginReplySuggestions(turnId)
     }
 
     // 통화 한 판을 연다. 이 id 로 끝에 정산한다(iOS CallSessionAPI.start).
@@ -8412,6 +8480,7 @@ private fun VideoCallScreen(
         when (val started = repository.startCall(character.id)) {
             is CallStartResult.Started -> {
                 callId = started.callId
+                callBilling = started.billing
                 if (started.resumed) {
                     // 나갔던 판이다. 지난 대화·남은 턴·호감도를 서버 전사로 깐다. 못 읽으면 입력부터 잇는다.
                     repository.fetchCallSession(started.callId)?.let { session ->
@@ -8443,6 +8512,11 @@ private fun VideoCallScreen(
                 callId = null
                 voiceLanguageBlock = started
             }
+            // 크레딧이 모자라 판이 만들어지지 않았다. 다시 시도로는 안 풀린다 — 충전하게 한다.
+            is CallStartResult.CreditShort -> {
+                callId = null
+                callStartCreditShort = started.shortfall
+            }
             CallStartResult.Failed -> {
                 callId = null
                 callStartFailed = true
@@ -8453,7 +8527,9 @@ private fun VideoCallScreen(
     // 행동은 버튼을 누르는 즉시 떠야 하므로 통화에 들어올 때 미리 받아 둔다(iOS loadActions).
     // 갈아입으면 그 단계의 행동 세트로 다시 받는다.
     LaunchedEffect(character.id, stage?.index, wornStage) {
-        actions = repository.fetchCallActions(character.id, wornStage ?: stage?.index)
+        val list = repository.fetchCallActionList(character.id, wornStage ?: stage?.index)
+        actions = list.items
+        actionsGirlfriendLocked = list.girlfriendLocked
     }
 
     LaunchedEffect(character.id, stage?.index, wornStage) {
@@ -8548,6 +8624,78 @@ private fun VideoCallScreen(
     }
 
     /*
+     * 크레딧 소진(계약 2026-10-21). tick·턴·오프닝·reaction 중 하나라도 402 INSUFFICIENT_CREDIT 이면
+     * 여기로 온다. 마이크·받아쓰기를 멈추고, 캐릭터 목소리를 끊고(flush·음소거), 흐르던 대답을 지우고,
+     * 입력을 막는다(canSend·입력창). 막은 아래 상자에서 덮는다.
+     */
+    fun enterCreditExhausted() {
+        if (creditExhausted) return
+        creditExhausted = true
+        creditRecheckMessage = null
+        sendJob?.cancel()
+        voiceGate.stop()
+        gateRunning = false
+        if (isDictating) voice.setDictating(false)
+        isDictating = false
+        dictated = ""
+        voice.setRemoteMuted(true)
+        voice.flush()
+        subtitles.clearDraft()
+        hideReplySuggestions()
+        callKeyboard?.hide()
+        callFocus.clearFocus()
+    }
+
+    creditExhaustedHook[0] = ::enterCreditExhausted
+
+    /** 충전 뒤(또는 막의 '다시 시도') tick 을 다시 불러 200 이면 막을 걷고 통화를 잇는다. */
+    fun recheckCredit() {
+        val id = callId ?: return
+        if (creditRechecking) return
+        creditRechecking = true
+        creditRecheckMessage = null
+        callScope.launch {
+            when (val result = repository.tickCall(id)) {
+                is com.dokilabs.android.network.CallTickResult.Ok -> {
+                    callBilling = result.billing
+                    creditExhausted = false
+                    voice.setRemoteMuted(false)
+                    if (!micMuted) startVoiceGate()
+                }
+                is com.dokilabs.android.network.CallTickResult.CreditShort ->
+                    creditRecheckMessage = LocaleStore.text("아직 크레딧이 부족해요.", "Still not enough credits.")
+                com.dokilabs.android.network.CallTickResult.Failed ->
+                    creditRecheckMessage = LocaleStore.text("연결 상태를 확인하고 다시 시도해 주세요.", "Check your connection and try again.")
+            }
+            creditRechecking = false
+        }
+    }
+
+    /*
+     * 여자친구 통화의 1분 이용권을 미리 산다. 끝나기 5초 전에 tick, 실패하면 15초마다 다시.
+     * 화면이 보일 때(STARTED)만 돈다 — 앱을 내려 둔 동안은 사지 않는다(계약: 앞으로만 1분씩 산다).
+     */
+    val tickLifecycle = LocalLifecycleOwner.current
+    val billingActive = callBilling?.active == true
+    LaunchedEffect(callId, billingActive, creditExhausted) {
+        val id = callId ?: return@LaunchedEffect
+        if (!billingActive || creditExhausted) return@LaunchedEffect
+        tickLifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var retrying = false
+            while (isActive) {
+                val wait = if (retrying) com.dokilabs.android.network.CallTickSchedule.RETRY_MS
+                    else com.dokilabs.android.network.CallTickSchedule.delayMs(callBilling, System.currentTimeMillis()) ?: break
+                delay(wait)
+                when (val result = repository.tickCall(id)) {
+                    is com.dokilabs.android.network.CallTickResult.Ok -> { callBilling = result.billing; retrying = false }
+                    is com.dokilabs.android.network.CallTickResult.CreditShort -> { enterCreditExhausted(); break }
+                    com.dokilabs.android.network.CallTickResult.Failed -> retrying = true
+                }
+            }
+        }
+    }
+
+    /*
      * 0.1초마다 판정한다. 캐릭터가 말하는 중이면 판정기가 여는 문턱을 높인다 — 스피커 잔향이
      * 사용자 발화로 둔갑하지 않게.
      *
@@ -8600,7 +8748,7 @@ private fun VideoCallScreen(
         usedTurns += 1
         isSending = true
         hint = ""
-        callScope.launch {
+        sendJob = callScope.launch {
             try {
             // 끼어들기 — 하던 말을 끊는다. 새 질문을 던졌는데 지난 답이 계속 흐르면 겹친다.
             // 게이트웨이 대기열을 버리고(flush), 이미 내려온 꼬리는 받는 쪽 트랙을 꺼서 막는다
@@ -8650,6 +8798,7 @@ private fun VideoCallScreen(
                     // 감정 영상은 자막을 다 흘리기 **전에** 고르러 보낸다 — 추론 시간이 말하는 시간 안에 묻힌다.
                     requestClip(reply)
                     callScope.launch {
+                        if (creditExhausted) return@launch
                         transcript.value = transcriptBeforeReply + "${character.name}: $reply"
                         // 흐르던 자막을 끊지 않는다. 남은 글자를 다 흘린 뒤 정본과 다를 때만 맞춘다.
                         subtitles.commit(reply)
@@ -8657,14 +8806,14 @@ private fun VideoCallScreen(
                 },
                 onDraftDelta = { delta ->
                     if (ttsId != null) voice.speech.expectSoon()
-                    callScope.launch { subtitles.appendDraft(delta) }
+                    callScope.launch { if (!creditExhausted) subtitles.appendDraft(delta) }
                 },
                 onDraftReset = { callScope.launch { subtitles.clearDraft() } },
-                onAccepted = { voice.setRemoteMuted(false) },
+                onAccepted = { if (!creditExhausted) voice.setRemoteMuted(false) },
             ) { sentence ->
                 // 초안을 안 주는 서버만 여기로 온다(초안이 보인 뒤의 sentence 는 저장소가 거른다).
                 replyParts += sentence
-                callScope.launch { subtitles.appendSentence(sentence) }
+                callScope.launch { if (!creditExhausted) subtitles.appendSentence(sentence) }
             }
             val failed = if (streamed.committed) null else if (!streamed.fallbackAllowed) {
                 IllegalStateException(streamed.failureCode ?: "INCOMPLETE_RESPONSE")
@@ -8679,7 +8828,13 @@ private fun VideoCallScreen(
                     callScope.launch { subtitles.presentCanonical(answer) }
                 }
             }.exceptionOrNull()
-            if (failed != null) {
+            if (streamed.creditShort) {
+                // 크레딧이 떨어져 서버가 턴을 받지 않았다. 턴·게스트 횟수는 돌려주고 쓴 글은 입력창에 되살린다.
+                usedTurns = (usedTurns - 1).coerceAtLeast(0)
+                if (!DokiSession.isMember) GuestCallGate.refund(gateContext)
+                if (draft.isBlank()) draft = text
+                enterCreditExhausted()
+            } else if (failed != null) {
                 Log.w("doki.call", "대화 턴 실패", failed)
                 hint = callTurnFailureHint(streamed.failureCode, streamed.terminalFailure, streamed.opened)
                 callError = hint
@@ -8696,7 +8851,7 @@ private fun VideoCallScreen(
                 beginReplySuggestions(streamed.turnId)
             }
             // 스트림이 열리지 않아 예전 방식으로 대답을 받은 턴만 여기서 고른다.
-            if (failed == null) requestClip(replyParts.joinToString(" "))
+            if (failed == null && !creditExhausted) requestClip(replyParts.joinToString(" "))
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (_: Exception) {
                 hint = LocaleStore.text("응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
@@ -8705,7 +8860,8 @@ private fun VideoCallScreen(
             } finally {
                 isSending = false
                 // 접수 전에 끊겼어도 소리는 되살린다. 안 그러면 이 통화가 통째로 무음이 된다.
-                voice.setRemoteMuted(false)
+                // 크레딧이 떨어져 끊은 턴은 막을 걷을 때(recheckCredit) 되살린다.
+                if (!creditExhausted) voice.setRemoteMuted(false)
             }
         }
     }
@@ -8909,6 +9065,36 @@ private fun VideoCallScreen(
             },
         )
     }
+    callStartCreditShort?.takeIf { outcome == null && !showCallTopUp }?.let { shortfall ->
+        CallStartCreditDialog(
+            shortfall = shortfall,
+            canTopUp = StorePolicy.canTopUp,
+            onTopUp = { showCallTopUp = true },
+            onLeave = {
+                callStartCreditShort = null
+                onBack()
+            },
+        )
+    }
+    if (showCallTopUp && StorePolicy.canTopUp) {
+        var topUpMemberId by remember { mutableStateOf<Int?>(null) }
+        LaunchedEffect(Unit) { topUpMemberId = repository.loadMemberProfile()?.id }
+        com.dokilabs.android.billing.CreditTopUpSheet(
+            repository = repository,
+            memberId = topUpMemberId,
+            onGranted = {
+                showCallTopUp = false
+                // 통화 시작이 막혔던 것이면 판을 다시 열고, 통화 중 소진이면 tick 으로 이용권을 다시 산다.
+                if (callStartCreditShort != null) {
+                    callStartCreditShort = null
+                    callStartAttempt += 1
+                } else if (creditExhausted) {
+                    recheckCredit()
+                }
+            },
+            onDismiss = { showCallTopUp = false },
+        )
+    }
     if (callStartFailed && outcome == null) {
         AlertDialog(
             // 고르지 않고 닫으면 보내기가 막힌 채 남는다. 둘 중 하나를 고르게 한다.
@@ -8988,6 +9174,7 @@ private fun VideoCallScreen(
         CallActionSheet(
             // 불러올 때 이미 걸렀지만, 서버 설정이 그 뒤에 바뀌었을 수 있어 시트를 열 때 한 번 더 거른다.
             actions = actions.filter { StorePolicy.allows(it) },
+            girlfriendLocked = actionsGirlfriendLocked,
             selectedCategory = selectedActionCategory,
             onCategoryChange = { selectedActionCategory = it },
             onDismiss = { showActions = false },
@@ -9005,6 +9192,9 @@ private fun VideoCallScreen(
                     val adult = StorePolicy.adultContentEnabled
                     val reason = action.lockReason
                     when {
+                        // 여자친구 전에는 특별행동이 모두 잠긴다(서버 lock_reason). 구매로 열 수 없다.
+                        reason == com.dokilabs.android.data.GIRLFRIEND_REQUIRED_REASON -> actionAccessMessage =
+                            LocaleStore.text("여자친구가 되면 특별 행동이 열려요", "Special actions unlock once she's your girlfriend")
                         adult && reason == "identity_verification_required" -> actionAccessMessage =
                             if (DokiSession.isMember) LocaleStore.text("이 행동을 보려면 웹의 MY > 본인인증을 완료해 주세요.", "To view this action, verify your identity on the web in MY > Identity verification.")
                             else LocaleStore.text("로그인하고 본인인증한 뒤 이용할 수 있어요.", "Sign in and verify your identity to use this.")
@@ -9045,6 +9235,7 @@ private fun VideoCallScreen(
                                         return@onFailure
                                     }
                                     actionAccessMessage = when {
+                                        "GIRLFRIEND_REQUIRED" in raw -> LocaleStore.text("여자친구가 되면 특별 행동이 열려요", "Special actions unlock once she's your girlfriend")
                                         adult && "IDENTITY_VERIFICATION_REQUIRED" in raw -> LocaleStore.text("이 행동을 보려면 먼저 본인인증이 필요해요.", "Verify your identity first to view this action.")
                                         adult && "ADULT_REQUIRED" in raw -> LocaleStore.text("이 행동은 이용할 수 없어요.", "This action isn't available.")
                                         // 충전할 곳이 없으면 충전하라고 보내지 않는다(열려 있으면 위에서 충전 안내로 갔다).
@@ -9318,15 +9509,28 @@ private fun VideoCallScreen(
             }
             // 단계 표기는 **화면 정중앙**. 양옆 버튼 폭과 무관해야 해서 오버레이로 얹는다.
             // 여자친구는 이미 단계도 미션도 끝난 얘기라 이름만 남긴다(iOS stageIndicator).
-            if (girlfriendCall) Text(
-                character.name,
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.Center).widthIn(max = 200.dp),
-            ) else Column(
+            if (girlfriendCall) Column(
+                Modifier.align(Alignment.Center).widthIn(max = 200.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    character.name,
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                // 여자친구 통화는 1분마다 크레딧이 나간다(원격 설정 price.girlfriend_call_per_minute). 가격을
+                // 보이는 빌드에서만 작게 알린다 — 다른 가격 표시와 같은 규칙(StorePolicy.sellsDigitalGoods).
+                val perMinute = RemoteConfig.current.girlfriendCallPerMinute
+                if (perMinute > 0 && StorePolicy.sellsDigitalGoods) Text(
+                    perMinuteLabel(perMinute),
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                )
+            } else Column(
                 Modifier
                     .align(Alignment.Center)
                     .widthIn(max = 180.dp)
@@ -9663,7 +9867,7 @@ private fun VideoCallScreen(
                 BasicTextField(
                     value = draft,
                     onValueChange = { draft = it },
-                    enabled = !turnsExhausted,
+                    enabled = !turnsExhausted && !creditExhausted,
                     textStyle = LocalTextStyle.current.copy(color = Color.White, fontSize = 14.sp),
                     cursorBrush = SolidColor(Color.White),
                     maxLines = 5,
@@ -9699,6 +9903,18 @@ private fun VideoCallScreen(
                     Icon(Icons.Default.ArrowUpward, LocaleStore.text("전송", "Send"), tint = Color.White, modifier = Modifier.size(16.dp))
                 }
             }
+        }
+        // 크레딧 소진 막. 입력줄까지 덮어 손이 닿지 않게 맨 위에 얹는다.
+        if (creditExhausted) {
+            CallCreditExhaustedOverlay(
+                perMinute = if (StorePolicy.sellsDigitalGoods) callBilling?.perMinute?.takeIf { it > 0 } ?: RemoteConfig.current.girlfriendCallPerMinute else 0,
+                canTopUp = StorePolicy.canTopUp,
+                busy = creditRechecking,
+                message = creditRecheckMessage,
+                onTopUp = { showCallTopUp = true },
+                onRetry = { recheckCredit() },
+                onEndCall = { leaveWithoutSettling() },
+            )
         }
     }
 }
@@ -9887,6 +10103,8 @@ private fun WardrobeSheet(
 @Composable
 private fun CallActionSheet(
     actions: List<CallActionItem>,
+    /** 여자친구 전이라 목록 전체가 잠겼다(서버 `locked_reason: "girlfriend_required"`). 탭·목록 대신 큰 자물쇠를 띄운다. */
+    girlfriendLocked: Boolean = false,
     /** 고른 탭의 분류 id. */
     selectedCategory: String?,
     onCategoryChange: (String) -> Unit,
@@ -9925,6 +10143,9 @@ private fun CallActionSheet(
                 Icon(Icons.Default.Close, LocaleStore.text("특별 행동 닫기", "Close special actions"), tint = Color.White.copy(alpha = 0.8f))
             }
         }
+        if (girlfriendLocked) {
+            CallActionsGirlfriendLock(Modifier.weight(1f))
+        } else {
         Row(
                 Modifier.fillMaxWidth().height(49.dp)
                     .border(
@@ -10019,6 +10240,7 @@ private fun CallActionSheet(
                     }
                 }
             }
+        }
     }
 }
 }
@@ -10041,16 +10263,31 @@ private fun CallActionPreviewCard(action: CallActionItem, onClick: () -> Unit) {
                 )
             }
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)))
-            val paid = action.accessTier.equals("paid", ignoreCase = true)
-            // 가격표(◆ N / 무료)는 판매할 때만. Play 결제가 없으면 값을 매기는 표시 자체를 두지 않는다.
-            // 값은 행동별 가격, 없으면 서버 기본값(price.call_action_cost) — iOS priceFor 와 같다.
-            val price = action.creditPrice ?: RemoteConfig.current.int("price.call_action_cost")
-            if (StorePolicy.sellsDigitalGoods) Text(if (paid) "◆ ${price ?: "—"}" else LocaleStore.text("무료", "Free"),
-                color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
-                    .background(if (paid) Color.Black.copy(alpha = 0.5f) else Color(0xFF258949).copy(alpha = 0.8f), CircleShape)
-                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                    .padding(horizontal = 9.dp, vertical = 4.dp))
+            /*
+             * 2026-10-21 특별행동 규칙: 여자친구가 되면 애교·상호작용·매력은 잠금 없이 열리고(서버가 locked=false 로 준다),
+             * 프라이빗만 한 편씩 산다. 그래서 가격표는 **아직 안 산 유료 항목**(purchase_required)에만 붙인다 —
+             * 열린 항목에 "◆ N" 이 남으면 무료로 열린 것을 또 사야 하는 것처럼 읽힌다.
+             * 판매할 때만 값을 매긴다(Play 결제가 없으면 가격 표시 자체를 두지 않는다).
+             * 값은 행동별 가격(서버 credit_price), 없으면 서버 기본값(price.call_action_cost) — iOS priceFor 와 같다.
+             */
+            val forSale = action.locked && action.lockReason == "purchase_required"
+            if (action.locked) {
+                Row(
+                    Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                        .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Default.Lock, null, tint = Color.White, modifier = Modifier.size(11.dp))
+                    val price = action.creditPrice ?: RemoteConfig.current.int("price.call_action_cost")
+                    if (forSale && StorePolicy.sellsDigitalGoods && price != null) {
+                        Spacer(Modifier.width(4.dp))
+                        Text(LocaleStore.text("{n} 크레딧", "{n} credits").replace("{n}", price.toString()),
+                            color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
         Text(action.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))

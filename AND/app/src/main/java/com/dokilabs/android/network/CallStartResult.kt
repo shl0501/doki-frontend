@@ -10,7 +10,12 @@ import org.json.JSONObject
  */
 sealed interface CallStartResult {
     /** [resumed] — 나갔던 판으로 돌아왔다(서버 `resumed`). 첫 마디를 다시 청하지 않고 전사로 되살린다. */
-    data class Started(val callId: Int, val resumed: Boolean = false) : CallStartResult
+    data class Started(
+        val callId: Int,
+        val resumed: Boolean = false,
+        /** 여자친구 통화의 분당 과금(서버 `billing`). 미션 통화·구버전 서버는 null. */
+        val billing: CallBilling? = null,
+    ) : CallStartResult
     /** 게스트가 체험 통화를 다 썼다. [limit] 은 서버가 알려 준 횟수. */
     data class GuestLimit(val limit: Int) : CallStartResult
     /**
@@ -18,6 +23,11 @@ sealed interface CallStartResult {
      * 다시 시도해도 같다 — [available] 중 하나로 언어를 바꿔야 통화가 열린다.
      */
     data class VoiceLanguageUnavailable(val locale: String, val available: List<String>) : CallStartResult
+    /**
+     * 크레딧이 모자라 통화를 열지 못했다(서버 402 `INSUFFICIENT_CREDIT`). 새 통화는 만들어지지 않았다.
+     * 다시 시도해도 같다 — 충전해야 열린다.
+     */
+    data class CreditShort(val shortfall: CreditShortfall) : CallStartResult
     data object Failed : CallStartResult
 }
 

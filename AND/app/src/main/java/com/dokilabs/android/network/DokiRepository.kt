@@ -3,6 +3,7 @@ package com.dokilabs.android.network
 import com.dokilabs.android.data.LocaleStore
 import android.util.Log
 import com.dokilabs.android.data.CallActionItem
+import com.dokilabs.android.data.CallActionList
 import com.dokilabs.android.data.CallActionCategory
 import com.dokilabs.android.data.PaidFields
 import com.dokilabs.android.data.PaidOffer
@@ -458,6 +459,30 @@ class DokiRepository(
             IdentityStatus(
                 verified = row.optBoolean("verified"),
                 isAdult = row.optBoolean("is_adult"),
+            )
+        }
+    }
+
+    /**
+     * 출석 상태(`GET /members/me/attendance`). 게스트·실패·모양이 틀리면 null — MY 탭은 카드를 숨긴다.
+     */
+    suspend fun loadAttendance(): com.dokilabs.android.data.AttendanceStatus? = withContext(Dispatchers.IO) {
+        if (!DokiSession.isMember) return@withContext null
+        runApi("attendance") {
+            com.dokilabs.android.data.AttendanceStatus.parse(client.get("/api/v1/members/me/attendance"))
+        }
+    }
+
+    /**
+     * 오늘 출석하고 보상을 받는다(`POST /members/me/attendance`). 같은 날 두 번째는 서버가 already=true 로
+     * 0 을 준다. 꺼짐(403 ATTENDANCE_DISABLED)·게스트·망 오류는 null.
+     */
+    suspend fun claimAttendance(): com.dokilabs.android.data.AttendanceClaim? = withContext(Dispatchers.IO) {
+        if (!DokiSession.isMember) return@withContext null
+        runApi("attendance claim") {
+            com.dokilabs.android.data.AttendanceClaim.parse(
+                // 하루 한 번은 서버가 날짜(KST)로 지킨다(idempotency `attendance:{날짜}`). 앱은 키를 따로 싣지 않는다.
+                client.post("/api/v1/members/me/attendance", "{}"),
             )
         }
     }
@@ -1044,7 +1069,12 @@ class DokiRepository(
                     val row = JSONObject(client.post("/api/v1/conversations/$characterId/calls", accessToken = owner.token))
                     val id = row.optInt("call_id")
                     // resumed: 나갔던 판으로 돌아왔다. 첫 마디는 이미 들었으니 화면이 전사로 되살린다.
-                    return@withLock if (id > 0) CallStartResult.Started(id, resumed = row.optBoolean("resumed", false)) else CallStartResult.Failed
+                    // billing: 여자친구 통화면 첫 1분을 시작할 때 이미 냈고, 언제까지 냈는지가 온다.
+                    return@withLock if (id > 0) CallStartResult.Started(
+                        id,
+                        resumed = row.optBoolean("resumed", false),
+                        billing = CallBilling.parse(row.optJSONObject("billing")),
+                    ) else CallStartResult.Failed
                 }
                 @Suppress("UNREACHABLE_CODE")
                 CallStartResult.Failed
@@ -1055,6 +1085,7 @@ class DokiRepository(
             // 정작 가입하면 된다는 것을 알릴 수 없다(iOS `CallSessionError.guestLimitReached`).
             guestCallLimitFrom(t.message)?.let { CallStartResult.GuestLimit(it) }
                 ?: voiceLanguageUnavailableFrom(t.message)
+                ?: insufficientCreditFrom(t.message)?.let { CallStartResult.CreditShort(it) }
                 ?: CallStartResult.Failed
         }
     }
@@ -1072,7 +1103,13 @@ class DokiRepository(
      * 사용자 행동을 보고 캐릭터가 먼저 한마디 건넨다(`POST /calls/{id}/reaction`). 턴을 쓰지 않는다.
      * 거절(간격·횟수·진행 중 턴·꺼짐)이나 실패는 조용히 null — 사용자에게 보이지 않는다.
      */
-    suspend fun callReaction(callId: Int, observation: String, ttsClientId: String?): CallReaction? =
+    suspend fun callReaction(
+        callId: Int,
+        observation: String,
+        ttsClientId: String?,
+        /** 여자친구 통화의 이용권이 끝났고 크레딧도 없다(402). 이것만은 조용히 넘기지 않는다. */
+        onCreditShort: () -> Unit = {},
+    ): CallReaction? =
         withContext(Dispatchers.IO) {
             runCatching {
                 ensureGuestSession()
@@ -1085,9 +1122,27 @@ class DokiRepository(
                 else CallReaction(dialogue, token, if (row.isNull("remaining")) null else row.optInt("remaining"))
             }.getOrElse { error ->
                 if (com.dokilabs.android.BuildConfig.DEBUG) Log.d(TAG, "call reaction skipped: ${error.message}")
+                if (insufficientCreditFrom(error.message) != null) onCreditShort()
                 null
             }
         }
+
+    /**
+     * 여자친구 통화의 다음 1분을 산다(`POST /calls/{id}/tick`). 이용권이 남았으면 서버는 차감 없이
+     * 지금 값을 돌려준다. 과금 없는 통화면 `per_minute: 0`·`billed_until: null`.
+     */
+    suspend fun tickCall(callId: Int): CallTickResult = withContext(Dispatchers.IO) {
+        try {
+            ensureGuestSession()
+            val row = JSONObject(client.post("/api/v1/calls/$callId/tick", "{}", timeoutSeconds = 15))
+            CallBilling.parse(row)?.let { CallTickResult.Ok(it) } ?: CallTickResult.Failed
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "call tick failed: ${error.message}")
+            insufficientCreditFrom(error.message)?.let { CallTickResult.CreditShort(it) } ?: CallTickResult.Failed
+        }
+    }
 
     suspend fun endCall(callId: Int, missionCleared: Boolean): CallOutcome? =
         withContext(Dispatchers.IO) {
@@ -1377,15 +1432,24 @@ class DokiRepository(
      * 등록이 없는 조합도 있다(`count: 0`). 그때는 빈 목록이고 화면이 안내를 대신 띄운다.
      */
     suspend fun fetchCallActions(characterId: String, stage: Int?): List<CallActionItem> =
+        fetchCallActionList(characterId, stage).items
+
+    /**
+     * [fetchCallActions] 에 목록 전체의 잠금(`girlfriend`·`locked_reason`)까지 붙여 준다.
+     * 여자친구 전이면 서버가 `locked_reason: "girlfriend_required"` 로 시트 전체를 잠근다.
+     * 두 값이 없는 구버전 서버는 예전 동작 그대로(잠금 없음)다.
+     */
+    suspend fun fetchCallActionList(characterId: String, stage: Int?): CallActionList =
         withContext(Dispatchers.IO) {
             ensureGuestSession()
-            runApi("call actions") {
+            runApi("call action list") {
                 val body = client.get(
                     "/api/v1/characters/$characterId/special-clips",
                     mapOf("stage" to stage?.toString()),
                 )
-                val rows = JSONObject(body).optJSONArray("actions").orEmpty()
-                (0 until rows.length()).mapNotNull { index ->
+                val root = JSONObject(body)
+                val rows = root.optJSONArray("actions").orEmpty()
+                val items = (0 until rows.length()).mapNotNull { index ->
                     val row = rows.optJSONObject(index) ?: return@mapNotNull null
                     if (!row.optBoolean("is_active", true)) return@mapNotNull null
                     val url = row.optStringOrNull("url")
@@ -1411,7 +1475,8 @@ class DokiRepository(
                         creditPrice = if (row.has("credit_price") && !row.isNull("credit_price")) row.optInt("credit_price") else null,
                     )
                 }.filter { StorePolicy.allows(it) }
-            }.orEmpty()
+                CallActionList.parseMeta(root, items)
+            } ?: CallActionList(emptyList())
         }
 
     /** 한 턴의 답변에 맞는 후속 영상을 고른다. 실패해도 통화 자체는 계속되어야 하므로 null. */
@@ -1483,6 +1548,8 @@ class DokiRepository(
         onDraftDelta: ((String) -> Unit)? = null,
         onDraftReset: () -> Unit = {},
         onReplyReady: (String) -> Unit = {},
+        /** 여자친구 통화의 이용권이 끝났고 크레딧도 없어 서버가 402 로 막았다. */
+        onCreditShort: () -> Unit = {},
         onSentence: (String) -> Unit,
     ): String? = withContext(Dispatchers.IO) {
         ensureGuestSession()
@@ -1503,7 +1570,10 @@ class DokiRepository(
                     if (progress.reply.isNotBlank()) onReplyReady(progress.reply)
                 }
             }
-        }.onFailure { Log.w(TAG, "opening stream 실패", it) }
+        }.onFailure {
+            Log.w(TAG, "opening stream 실패", it)
+            if (insufficientCreditFrom(it.message) != null) onCreditShort()
+        }
         turnId.takeIf { progress.committed }
     }
 
@@ -1565,6 +1635,7 @@ class DokiRepository(
         var replyDelivered = false
         var fallbackAllowed = false
         var acceptedDelivered = false
+        var creditShort = false
         val handleEvent: (String, String) -> Unit = { event, data ->
             if (event == "accepted" && !acceptedDelivered) {
                 acceptedDelivered = true
@@ -1606,6 +1677,7 @@ class DokiRepository(
             // are failures, and never cause a second generation request.
             fallbackAllowed = !streamOpened && listOf("HTTP 404:", "HTTP 405:", "HTTP 501:")
                 .any { error.message.orEmpty().startsWith(it) }
+            creditShort = !streamOpened && insufficientCreditFrom(error.message) != null
             Log.w(TAG, "chat turn stream failed; opened=$streamOpened", error)
         }
         val settledTurnId = turnId
@@ -1628,7 +1700,11 @@ class DokiRepository(
                 }
             }
         }
-        progress.result(streamOpened, turnId, fallbackAllowed)
+        progress.result(streamOpened, turnId, fallbackAllowed).let { result ->
+            // 접수 전에 막혔다 — 다시 시도로는 안 풀리는 실패다(충전해야 한다).
+            if (creditShort) result.copy(creditShort = true, terminalFailure = true, failureCode = INSUFFICIENT_CREDIT_CODE)
+            else result
+        }
     }
 
     /** User-triggered recovery only reads the existing turn; it never posts the message again. */

@@ -11,6 +11,8 @@ data class ConversationStreamResult(
     val fallbackAllowed: Boolean = false,
     val terminalFailure: Boolean = false,
     val reply: String? = null,
+    /** 스트림을 열기 전에 서버가 크레딧 부족(402 `INSUFFICIENT_CREDIT`)으로 막았다. 턴은 접수되지 않았다. */
+    val creditShort: Boolean = false,
 )
 
 /** 화면이 할 일 하나. 문장 말풍선, 초안 조각, 초안 버리기. */
