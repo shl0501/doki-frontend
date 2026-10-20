@@ -604,5 +604,19 @@ internal object SpanishTranslations {
         "크레딧 환불" to "Reembolso de créditos",
         "크레딧 만료" to "Créditos vencidos",
         "날짜 정보 없음" to "Fecha no disponible",
+
+        // 통화 크레딧(2026-10-21)·특별행동 여자친구 잠금
+        "1분 {n}크레딧" to "{n} créditos/min",
+        "통화를 시작하려면 크레딧이 더 필요해요. (필요 {n})" to "Necesitas más créditos para iniciar la llamada. (Se necesitan {n})",
+        "통화를 시작하려면 크레딧이 더 필요해요." to "Necesitas más créditos para iniciar la llamada.",
+        "크레딧이 모두 소진됐어요" to "Te quedaste sin créditos",
+        "1분에 {n}크레딧" to "{n} créditos por minuto",
+        "충전하면 통화를 이어갈 수 있어요." to "Recarga para seguir con la llamada.",
+        "크레딧이 생기면 통화를 이어갈 수 있어요." to "Podrás continuar cuando tengas créditos.",
+        "아직 크레딧이 부족해요." to "Todavía no tienes suficientes créditos.",
+        "여자친구가 되면 특별 행동이 열려요" to "Las acciones especiales se desbloquean cuando sea tu novia",
+        "스테이지를 모두 깨고 여자친구가 되어 보세요." to "Supera todas las etapas para que sea tu novia.",
+        "{n} 크레딧" to "{n} créditos",
+        "통화 종료" to "Finalizar llamada",
     )
 }

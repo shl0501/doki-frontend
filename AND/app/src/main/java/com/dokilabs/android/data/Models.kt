@@ -290,6 +290,38 @@ data class CallActionItem(
     val creditPrice: Int?,
 )
 
+/** 특별행동 목록에 붙은 잠금 사유: 여자친구가 되어야 열린다(서버 `girlfriend_required`). */
+const val GIRLFRIEND_REQUIRED_REASON = "girlfriend_required"
+
+/**
+ * 특별행동 목록 한 벌(`GET /characters/{id}/special-clips`).
+ *
+ * - [girlfriend]: 서버가 판정한 여자친구 여부. 구버전 서버는 보내지 않아 null.
+ * - [lockedReason]: 목록 전체 잠금. `girlfriend_required` 면 시트 전체를 잠근다. null 이면 잠금 없음.
+ */
+data class CallActionList(
+    val items: List<CallActionItem>,
+    val girlfriend: Boolean? = null,
+    val lockedReason: String? = null,
+) {
+    /** 여자친구 전이라 시트 전체가 잠겼다. */
+    val girlfriendLocked: Boolean get() = lockedReason == GIRLFRIEND_REQUIRED_REASON
+
+    companion object {
+        /** 최상위 `girlfriend`·`locked_reason` 을 너그럽게 읽는다. 없거나 모양이 틀리면 null. */
+        fun parseMeta(root: org.json.JSONObject, items: List<CallActionItem>): CallActionList {
+            val girlfriend = when (val raw = root.opt("girlfriend")) {
+                is Boolean -> raw
+                is String -> raw.lowercase().takeIf { it == "true" || it == "false" }?.toBoolean()
+                else -> null
+            }
+            val reason = if (root.isNull("locked_reason")) null
+                else root.optString("locked_reason").trim().lowercase().takeIf { it.isNotEmpty() && it != "null" }
+            return CallActionList(items, girlfriend, reason)
+        }
+    }
+}
+
 data class CallStage(
     val index: Int,
     val title: String,
