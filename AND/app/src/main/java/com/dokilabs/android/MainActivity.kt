@@ -528,8 +528,12 @@ private fun DokiApp() {
     var screen by remember {
         mutableStateOf<AppScreen>(
             // 게스트로 둘러보던 사람도, 로그인해 둔 사람도 로그인 화면을 다시 볼 이유가 없다.
-            if (DokiSession.restored) {
-                // 기존 로그인 완료 경로로 약관·프로필을 재확인하고 앱에 진입한다.
+            // 회원 세션이 살아 있으면(앱을 다시 켰거나, 이 프로세스에서 로그인한 뒤 액티비티만
+            // 다시 만들어졌거나) 로그인 완료 경로로 약관·프로필을 재확인하고 들어간다.
+            // 액티비티 재생성은 언어 적용·카카오톡 본인인증 복귀 등에서 흔하다. 그때 `signedIn`
+            // 기록만 보고 Explore 로 보내면 프로필 입력·약관 동의 중이던 신규 가입자가 동의 없이
+            // 앱에 들어간다(2026-10-21 구글 가입자 동의 누락).
+            if (DokiSession.restored || DokiSession.isMember) {
                 AppScreen.Login
             } else if (sessionPreferences.getBoolean("guest", false) ||
                 sessionPreferences.getBoolean("signedIn", false)
@@ -583,35 +587,6 @@ private fun DokiApp() {
         parentOf(screen)?.let { screen = it }
     }
 
-    // 카카오·구글 로그인은 브라우저나 시스템 UI 를 다녀오는 사이 이 액티비티가 새로 만들어질
-    // 수 있다. 그러면 결과를 기다리던 코루틴이 사라져 로그인이 조용히 유실된다 — 사용자는
-    // 분명히 로그인을 마쳤는데 앱은 그대로다(한 번 더 눌러야 되던 증상).
-    //
-    // 그래서 결과를 '기다리는 것'에만 기대지 않는다. 화면으로 돌아올 때마다 SDK 가 저장해 둔
-    // 토큰이 있는지 보고, 있는데 우리 세션이 아직 없으면 그 자리에서 교환한다.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
-            // 이미 이 프로세스에서 회원 세션을 세웠으면 할 일이 없다. `signedIn` 은
-            // '로그인한 적 있다'는 기록일 뿐이라 판단 근거로 쓰면 안 된다 — 앱을 껐다 켜면
-            // 토큰은 사라지는데 그 기록은 남아 있어서, 회원인데 게스트로 도는 상태가 된다.
-            if (DokiSession.isMember) return@LifecycleEventObserver
-            val token = KakaoLogin.storedToken() ?: return@LifecycleEventObserver
-            appScope.launch {
-                if (repository.signInWithKakao(token)) {
-                    sessionPreferences.edit()
-                        .putBoolean("signedIn", true)
-                        .putBoolean("guest", false)
-                        .apply()
-                    screen = AppScreen.Explore
-                    activeTab = NavTab.Explore
-                }
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
     var videoCallReturn by remember { mutableStateOf<AppScreen>(AppScreen.Chat) }
     var shortsGridIndex by remember { mutableIntStateOf(0) }
     /*
@@ -747,6 +722,51 @@ private fun DokiApp() {
             // 회원이 됐으면 다시 받아야 그 사람의 화면이 된다.
             reloadHome()
         }
+    }
+
+    /**
+     * 회원 세션이 선 뒤의 마무리. 로그인 화면(onSignedIn)과 카카오 복귀 감시(ON_RESUME)가 함께 쓴다.
+     *
+     * 동의 기록이 없거나 약관 버전이 올라갔으면 **앱에 들어가기 전에** 받는다. 들어간 뒤에 받으면
+     * 이미 쓰고 있는 사람에게 뒤늦게 묻는 꼴이 되고, 거절할 자리도 없어진다.
+     */
+    suspend fun completeMemberSignIn() {
+        // 회원 세션이 섰으므로 게스트 표시를 지운다.
+        sessionPreferences.edit()
+            .putBoolean("signedIn", true)
+            .putBoolean("guest", false)
+            .apply()
+        val localeVersion = repository.preferenceIntentVersion()
+        val localeToken = DokiSession.accessToken
+        repository.restorePreferredLocale(LocaleStore.get(context))?.let {
+            if (repository.isPreferenceIntentCurrent(localeVersion, localeToken)) LocaleStore.set(context, it)
+        }
+        routeAfterSignIn()
+    }
+
+    // 카카오·구글 로그인은 브라우저나 시스템 UI 를 다녀오는 사이 이 액티비티가 새로 만들어질
+    // 수 있다. 그러면 결과를 기다리던 코루틴이 사라져 로그인이 조용히 유실된다 — 사용자는
+    // 분명히 로그인을 마쳤는데 앱은 그대로다(한 번 더 눌러야 되던 증상).
+    //
+    // 그래서 결과를 '기다리는 것'에만 기대지 않는다. 화면으로 돌아올 때마다 SDK 가 저장해 둔
+    // 토큰이 있는지 보고, 있는데 우리 세션이 아직 없으면 그 자리에서 교환한다.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+            // 이미 이 프로세스에서 회원 세션을 세웠으면 할 일이 없다. `signedIn` 은
+            // '로그인한 적 있다'는 기록일 뿐이라 판단 근거로 쓰면 안 된다 — 앱을 껐다 켜면
+            // 토큰은 사라지는데 그 기록은 남아 있어서, 회원인데 게스트로 도는 상태가 된다.
+            if (DokiSession.isMember) return@LifecycleEventObserver
+            val token = KakaoLogin.storedToken() ?: return@LifecycleEventObserver
+            appScope.launch {
+                // 곧장 Explore 로 보내면 프로필 입력·약관 동의를 건너뛴다(신규 가입자가 동의 없이
+                // 들어오던 원인). 로그인 화면의 onSignedIn 과 같은 길로 마무리한다.
+                if (repository.signInWithKakao(token)) completeMemberSignIn()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(screen) {
         if (screen == AppScreen.TermsConsent && consentDocuments.isEmpty()) {
@@ -1088,26 +1108,7 @@ private fun DokiApp() {
 
                 AppScreen.Login -> LoginScreen(
                     repository = repository,
-                    onSignedIn = {
-                        // 회원 세션이 섰으므로 게스트 표시를 지운다.
-                        sessionPreferences.edit()
-                            .putBoolean("signedIn", true)
-                            .putBoolean("guest", false)
-                            .apply()
-                        /*
-                         * 동의 기록이 없거나 약관 버전이 올라갔으면 **앱에 들어가기 전에**
-                         * 받는다. 들어간 뒤에 받으면 이미 쓰고 있는 사람에게 뒤늦게 묻는
-                         * 꼴이 되고, 거절할 자리도 없어진다.
-                         */
-                        appScope.launch {
-                            val localeVersion = repository.preferenceIntentVersion()
-                            val localeToken = DokiSession.accessToken
-                            repository.restorePreferredLocale(LocaleStore.get(context))?.let {
-                                if (repository.isPreferenceIntentCurrent(localeVersion, localeToken)) LocaleStore.set(context, it)
-                            }
-                            routeAfterSignIn()
-                        }
-                    },
+                    onSignedIn = { appScope.launch { completeMemberSignIn() } },
                     onGuest = {
                         sessionPreferences.edit().putBoolean("guest", true).apply()
                         screen = AppScreen.Explore
@@ -1531,7 +1532,7 @@ private fun LoginScreen(
     var guestAgeBlocked by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
-        if (DokiSession.restored && DokiSession.isMember) {
+        if (DokiSession.isMember) {
             DokiSession.restored = false
             signingIn = true
             onSignedIn()
