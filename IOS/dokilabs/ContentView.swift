@@ -3,6 +3,7 @@ import AVFAudio
 
 struct ContentView: View {
     @State private var screen: AppScreen = .explore
+    @ObservedObject private var softUpdate = SoftUpdatePrompt.shared
     @State private var activeTab: NavTab = .explore
     @State private var searchQuery = ""
     @State private var profileCharacter = Character.placeholder
@@ -60,6 +61,14 @@ struct ContentView: View {
         case .chatRoom: chatRoomReturnScreen
         case .callStagePicker: callStageReturnScreen
         case .explore, .shorts, .settings, .chat, .callConnecting, .videoCall: nil
+        }
+    }
+
+    /// 업데이트 안내를 띄워도 되는 때. 통화 흐름과 다른 알림 위에는 띄우지 않는다.
+    private var isCalmForUpdatePrompt: Bool {
+        switch screen {
+        case .callStagePicker, .callConnecting, .videoCall: return false
+        default: return !isCallStoryPresented && !showMicrophoneEntry && !showCallEntryError
         }
     }
 
@@ -129,6 +138,16 @@ struct ContentView: View {
             Button("취소", role: .cancel) { pendingMicrophoneCall = nil }
         } message: {
             Text("음성으로 대화하려면 설정에서 마이크 접근을 허용해 주세요. 마이크 없이 텍스트로도 통화할 수 있어요.")
+        }
+        // "새 버전이 있어요" — 통화 흐름(단계 선택·연결·통화)과 다른 알림이 떠 있을 때는 미뤘다가 끝나면 띄운다.
+        .alert(LocaleStore.text("새 버전이 있어요"), isPresented: Binding(
+            get: { softUpdate.pendingVersion != nil && isCalmForUpdatePrompt },
+            set: { if !$0 && softUpdate.pendingVersion != nil { softUpdate.dismiss() } }
+        )) {
+            Button(LocaleStore.text("업데이트")) { softUpdate.update() }
+            Button(LocaleStore.text("나중에"), role: .cancel) { softUpdate.dismiss() }
+        } message: {
+            Text(softUpdate.message)
         }
         .alert(LocaleStore.text("통화를 준비하지 못했어요"), isPresented: $showCallEntryError) {
             Button("닫기", role: .cancel) {}

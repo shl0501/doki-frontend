@@ -27,10 +27,8 @@ struct ForceUpdateView: View {
             Spacer()
 
             Button {
-                let store = RemoteConfig.string("app.store_url")
-                if let url = URL(string: store), !store.isEmpty {
-                    UIApplication.shared.open(url)
-                }
+                // 앱 스토어 링크는 앱에 고정한다. 예전에는 app.store_url 이 비면 버튼이 아무 일도 안 했다.
+                SoftUpdatePolicy.openStore()
             } label: {
                 Text(LocaleStore.text("App Store에서 업데이트"))
                     .font(.app(16, weight: .bold))
@@ -58,14 +56,7 @@ struct ForceUpdateView: View {
     }
 
     private static func compare(_ version: String, isOlderThan other: String) -> Bool {
-        let a = version.split(separator: ".").map { Int($0) ?? 0 }
-        let b = other.split(separator: ".").map { Int($0) ?? 0 }
-        for index in 0..<max(a.count, b.count) {
-            let lhs = index < a.count ? a[index] : 0
-            let rhs = index < b.count ? b[index] : 0
-            if lhs != rhs { return lhs < rhs }
-        }
-        return false
+        AppVersion.compare(version, isOlderThan: other)
     }
 }
 

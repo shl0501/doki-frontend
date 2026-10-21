@@ -48,6 +48,7 @@ struct dokilabsApp: App {
 private struct AppRootView: View {
     @Bindable var authManager: AuthManager
     @ObservedObject private var morningInbox = MorningCallInbox.shared
+    @ObservedObject private var softUpdate = SoftUpdatePrompt.shared
     @Environment(\.scenePhase) private var scenePhase
     /// 서버 설정을 받은 뒤 결정된다. 구버전 차단은 로그인보다 앞선다.
     @State private var updateRequired = false
@@ -75,6 +76,13 @@ private struct AppRootView: View {
         if debugScreen != nil { return false }
         #endif
         return !updateRequired && !permissionNoticeShown && morningInbox.pending == nil
+    }
+
+    /// "새 버전이 있어요" 를 판정한다. 강제 업데이트·첫 실행 안내·모닝콜·로그인 흐름이 아닐 때만.
+    /// 통화 화면 위에는 ContentView 가 띄우지 않고, 통화가 끝난 뒤에 띄운다.
+    private func evaluateSoftUpdate() {
+        guard mayReceiveMorningCall, !mayShowPermissionNotice, morningInbox.pending == nil else { return }
+        softUpdate.evaluate()
     }
 
     private func finishPermissionNotice() {
@@ -150,6 +158,7 @@ private struct AppRootView: View {
         .onChange(of: scenePhase) { _, phase in
             // 받을 시간이 지났는데 아직 울리는 기기 알람이 있으면 멈춘다(부재중 푸시로 못 깨어났을 때).
             if phase == .active { MorningCallAlarms.stopStale() }
+            if phase == .active { evaluateSoftUpdate() }
             // 다른 기기에서 바꾼 모닝콜 일정을 앱으로 돌아올 때마다 기기 알람에 반영한다.
             // 조용한 동기화 푸시로 못 깨어났을 때의 안전망이다.
             guard phase == .active, authManager.isAuthenticated, !authManager.isGuest else { return }
@@ -195,6 +204,7 @@ private struct AppRootView: View {
             await config
             updateRequired = ForceUpdateView.isUpdateRequired
             await authManager.refreshTermsConsentGate()
+            evaluateSoftUpdate()
         }
     }
 
