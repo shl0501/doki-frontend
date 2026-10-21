@@ -63,12 +63,12 @@ enum CallMission {
         switch stage {
         case 0, 1:
             return Reward(
-                unlocked: LocaleStore.text("함께 뮤지컬을 보러갈 수 있게 되었어요"),
-                next: Next(title: LocaleStore.text("뮤지컬 보러가기"), icon: "theatermasks.fill")
+                unlocked: LocaleStore.text("서로 좀 더 알게 되었어요"),
+                next: Next(title: LocaleStore.text("썸타기"), icon: "heart.fill")
             )
         case 2:
             return Reward(
-                unlocked: LocaleStore.text("서로를 더 알아가는 사이가 되었어요"),
+                unlocked: LocaleStore.text("더 깊은 사이가 되었어요"),
                 next: Next(title: "고백하기", icon: "heart.fill")
             )
         default:

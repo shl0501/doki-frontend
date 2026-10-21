@@ -67,12 +67,12 @@ export function missionReward(stage: number): MissionReward {
     case 0:
     case 1:
       return {
-        unlocked: '함께 뮤지컬을 보러갈 수 있게 되었어요',
-        next: { title: '뮤지컬 보러가기', icon: 'theater_comedy' },
+        unlocked: '서로 좀 더 알게 되었어요',
+        next: { title: '썸타기', icon: 'favorite' },
       }
     case 2:
       return {
-        unlocked: '서로를 더 알아가는 사이가 되었어요',
+        unlocked: '더 깊은 사이가 되었어요',
         next: { title: '고백하기', icon: 'favorite' },
       }
     default:

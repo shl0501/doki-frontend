@@ -10695,8 +10695,8 @@ private fun CallResultOverlay(
                     unsettled ->
                         LocaleStore.text("아직 나눈 이야기가 많지 않아 판정이 되지 않았어요.\n조금 더 대화한 뒤에 고백해 보세요", "You haven't talked enough for a result yet.\nChat a little more before you confess")
                     success -> when (completedStage) {
-                        1 -> LocaleStore.text("함께 뮤지컬을 보러갈 수 있게 되었어요", "You can now go see a musical together")
-                        2 -> LocaleStore.text("서로를 더 알아가는 사이가 되었어요", "You're getting to know each other better")
+                        1 -> LocaleStore.text("서로 좀 더 알게 되었어요", "You've gotten to know each other a little better")
+                        2 -> LocaleStore.text("더 깊은 사이가 되었어요", "You've grown closer")
                         else -> LocaleStore.text("여자친구가 되었어요", "She's now your girlfriend")
                     }
                     else ->
