@@ -59,12 +59,25 @@ enum ConsentStore {
         UserDefaults.standard.set(data, forKey: key(memberId: memberId))
     }
 
+    /// 동의가 아직 없다는 사실을 기록한다. 이미 필수 동의 기록이 있으면 건드리지 않는다.
+    ///
+    /// 기록을 지우기만 하면 서버가 닿지 않을 때의 폴백이 `isNewUser` 하나에 기대는데,
+    /// 그 값은 프로필 저장(applyProfile)과 토큰 회전에서 false 로 바뀐다. 그러면 프로필 입력을
+    /// 마치고 동의 전에 앱을 다시 켠 신규 가입자가 동의 조회 실패 한 번으로 앱에 들어간다.
+    static func markPending(memberId: Int) {
+        if let existing = record(memberId: memberId), existing.requiredTermsAgreed != false { return }
+        let record = Record(version: 0, agreedAt: nil, marketingOptIn: false, requiredTermsAgreed: false)
+        guard let data = try? JSONEncoder().encode(record) else { return }
+        UserDefaults.standard.set(data, forKey: key(memberId: memberId))
+    }
+
     /// 서버 응답을 로컬 폴백에 반영한다. nil 응답이면 서버에 기록이 없는 것이므로
-    /// 이 기기에 남은 오래된 값도 지운다.
+    /// 이 기기에 남은 오래된 값을 '미동의' 표시로 바꾼다(지우면 폴백이 통과시킨다).
     static func applyServerResponse(memberId: Int, _ response: ConsentAPI.Response) {
         updateServerConsentVersion(response.currentVersion)
         guard let consent = response.consent else {
             clear(memberId: memberId)
+            markPending(memberId: memberId)
             return
         }
         let record = Record(

@@ -48,6 +48,9 @@ function applySession(session: AuthSession, asGuest = false): void {
 /** 로그인 성공 공통 — 게스트로 세어 둔 체험 분량을 지운다. 남겨 두면 계정을 만들고 들어와도 같은 벽이 선다. */
 function memberState(session: AuthSession) {
   resetGuestGates()
+  // 신규 가입이면 동의 전 상태를 기기에 남긴다. isNewUser 는 프로필 저장 뒤 지워지므로
+  // 동의 조회가 실패했을 때 이것이 동의 화면을 지킨다.
+  if (session.is_new_user) useConsentStore.getState().markPending(session.member.id)
   return {
     status: 'member' as const,
     member: session.member,

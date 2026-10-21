@@ -22,8 +22,23 @@ const SERVER_VERSION_KEY = 'dokilabs.consent.serverVersion'
 
 interface ConsentRecord {
   version: number
-  agreedAt: string
+  agreedAt: string | null
   marketingOptIn: boolean
+  /** false 는 '아직 필수 동의 없음' 표시. 이전 기록에는 키가 없고, 그건 동의한 기록이다. */
+  requiredTermsAgreed?: boolean
+}
+
+/**
+ * 동의가 아직 없다는 사실을 기록한다. 이미 필수 동의 기록이 있으면 건드리지 않는다.
+ *
+ * 기록을 지우기만 하면 서버가 닿지 않을 때의 폴백이 `isNewUser` 하나에 기대는데, 그 값은
+ * 프로필 저장(applyProfile)과 토큰 회전에서 false 로 바뀐다. 그러면 로그인 때 동의 조회가
+ * 한 번 실패한 신규 가입자가 프로필만 입력하고 동의 없이 앱에 들어간다.
+ */
+function writePending(memberId: number) {
+  const existing = readRecord(memberId)
+  if (existing && existing.requiredTermsAgreed !== false) return
+  writeRecord(memberId, { version: 0, agreedAt: null, marketingOptIn: false, requiredTermsAgreed: false })
 }
 
 function storageKey(memberId: number): string {
@@ -83,6 +98,8 @@ interface ConsentState {
   currentVersion: () => number
   updateServerConsentVersion: (version: number) => void
   hydrate: (memberId: number) => Promise<void>
+  /** 신규 가입 직후 호출. 동의 전 상태를 기기에 남겨 서버 조회 실패 때의 폴백 근거로 쓴다. */
+  markPending: (memberId: number) => void
   isHydrated: (memberId: number) => boolean
   /** 필수 약관에 현재 버전으로 동의했는가. */
   hasAgreedRequiredTerms: (memberId: number) => boolean
@@ -120,8 +137,10 @@ function cacheServerResponse(memberId: number, response: ConsentResponse) {
     })
   } else {
     // 서버가 원본이다. 서버에 필수 동의 증빙이 없으면 기기의 오래된 값으로
-    // 통과시키지 말고 다음 게이트에서 다시 동의를 받는다.
+    // 통과시키지 말고 다음 게이트에서 다시 동의를 받는다. 지우지 않고 '미동의'로 남겨야
+    // 다음 실행에서 조회가 실패해도 폴백이 통과시키지 않는다.
     removeRecord(memberId)
+    writePending(memberId)
   }
   return { version, record }
 }
@@ -175,6 +194,8 @@ export const useConsentStore = create<ConsentState>((set, get) => ({
     return request
   },
 
+  markPending: (memberId) => writePending(memberId),
+
   isHydrated: (memberId) => get().hydratedMemberIds.has(memberId),
 
   hasAgreedRequiredTerms: (memberId) => {
@@ -188,7 +209,7 @@ export const useConsentStore = create<ConsentState>((set, get) => ({
       )
     }
     const record = readRecord(memberId)
-    return record !== null && record.version >= get().currentVersion()
+    return record !== null && record.requiredTermsAgreed !== false && record.version >= get().currentVersion()
   },
 
   requiresConsent: (memberId, isNewUser) => {
@@ -201,7 +222,7 @@ export const useConsentStore = create<ConsentState>((set, get) => ({
       return true
     }
     const record = readRecord(memberId)
-    if (record) return record.version < get().currentVersion()
+    if (record) return record.requiredTermsAgreed === false || record.version < get().currentVersion()
     return isNewUser
   },
 

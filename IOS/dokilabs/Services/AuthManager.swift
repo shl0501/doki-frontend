@@ -174,6 +174,9 @@ final class AuthManager {
             // 같은 벽이 그대로 선다.
             GuestShortsGate.reset()
             GuestCallGate.reset()
+            // 신규 가입이면 동의 전 상태를 기기에 남긴다. isNewUser 는 프로필 저장 뒤 지워지므로
+            // 동의 조회가 실패했을 때의 폴백 근거로 이것을 쓴다.
+            if session.isNewUser { ConsentStore.markPending(memberId: session.member.id) }
             needsTermsConsent = requiresTermsConsent(for: session.member)
             await refreshTermsConsentGate()
             AuthLog.info("Apple sign-in: success | memberId=\(session.member.id)")
@@ -224,6 +227,9 @@ final class AuthManager {
             // 같은 벽이 그대로 선다.
             GuestShortsGate.reset()
             GuestCallGate.reset()
+            // 신규 가입이면 동의 전 상태를 기기에 남긴다. isNewUser 는 프로필 저장 뒤 지워지므로
+            // 동의 조회가 실패했을 때의 폴백 근거로 이것을 쓴다.
+            if session.isNewUser { ConsentStore.markPending(memberId: session.member.id) }
             needsTermsConsent = requiresTermsConsent(for: session.member)
             await refreshTermsConsentGate()
             AuthLog.info("Google sign-in: success | memberId=\(session.member.id)")
@@ -265,6 +271,9 @@ final class AuthManager {
             // 같은 벽이 그대로 선다.
             GuestShortsGate.reset()
             GuestCallGate.reset()
+            // 신규 가입이면 동의 전 상태를 기기에 남긴다. isNewUser 는 프로필 저장 뒤 지워지므로
+            // 동의 조회가 실패했을 때의 폴백 근거로 이것을 쓴다.
+            if session.isNewUser { ConsentStore.markPending(memberId: session.member.id) }
             needsTermsConsent = requiresTermsConsent(for: session.member)
             await refreshTermsConsentGate()
             AuthLog.info("Kakao sign-in: success | memberId=\(session.member.id)")
