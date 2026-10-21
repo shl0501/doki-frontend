@@ -777,3 +777,6 @@
 "로그인이 풀렸어요. 다시 로그인한 뒤 시도해 주세요." = "Se cerró tu sesión. Inicia sesión de nuevo e inténtalo otra vez.";
 "지금은 본인인증을 할 수 없어요. 잠시 후 다시 시도해 주세요." = "La verificación de identidad no está disponible ahora. Inténtalo más tarde.";
 "본인인증이 완료되지 않았어요. 다시 시도해 주세요." = "La verificación de identidad no se completó. Inténtalo de nuevo.";
+"새 버전이 있어요" = "Hay una nueva versión";
+"업데이트" = "Actualizar";
+"더 좋아진 새 버전을 App Store에서 받아 보세요." = "Descarga la nueva versión mejorada en la App Store.";

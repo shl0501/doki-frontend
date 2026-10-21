@@ -376,6 +376,13 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         PushRegistration.refresh()
+        // 진행 중인 IMMEDIATE 업데이트를 이어 띄우고, 다 받은 유연 업데이트를 배너로 알린다.
+        com.dokilabs.android.update.InAppUpdates.onResume(forceRequired = isUpdateRequired())
+    }
+
+    override fun onDestroy() {
+        com.dokilabs.android.update.InAppUpdates.detach()
+        super.onDestroy()
     }
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleStore.wrap(newBase))
@@ -383,6 +390,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.dokilabs.android.update.InAppUpdates.attach(this)
         MorningCallNotifications.openIntent(this, intent)
         enableEdgeToEdge()
         setContent {
@@ -927,12 +935,32 @@ private fun DokiApp() {
      * 끊는 게 목적이다. 평소에는 min_version 을 낮게 두어 아무도 안 걸린다.
      */
     // 서버 설정은 앱이 뜰 때 한 번 받는다(RemoteConfig). 그 전까지는 지난번에 받아 둔 값이다.
-    LaunchedEffect(Unit) { RemoteConfig.refresh(repository::loadAppConfig) }
-    val updateRequired = RemoteConfig.current.minVersion
-        ?.let { isVersionOlder(BuildConfig.VERSION_NAME, it) } == true
+    var remoteConfigReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        RemoteConfig.refresh(repository::loadAppConfig)
+        remoteConfigReady = true
+    }
+    val updateRequired = isUpdateRequired()
     if (updateRequired) {
+        // Play 에서 설치한 빌드면 전체 화면 업데이트(IMMEDIATE)를 위에 띄운다. 못 띄우거나 닫으면
+        // 이 강제 화면이 그대로 남아 Play 스토어로 보낸다.
+        LaunchedEffect(Unit) {
+            com.dokilabs.android.update.InAppUpdates.check(forceRequired = true, flexibleEnabled = false)
+        }
         ForceUpdateScreen()
         return
+    }
+    // 유연 업데이트 안내는 설정을 받은 뒤, 통화·로그인 흐름이 아닌 조용한 화면에서 한 번만 묻는다.
+    val calmForUpdatePrompt = screen !is AppScreen.VideoCall && screen !is AppScreen.CallConnecting &&
+        screen !is AppScreen.CallStagePicker && screen != AppScreen.Login && screen != AppScreen.TermsConsent &&
+        screen != AppScreen.ProfileSetup && screen !is AppScreen.LoginPolicies
+    LaunchedEffect(remoteConfigReady, calmForUpdatePrompt) {
+        if (remoteConfigReady && calmForUpdatePrompt) {
+            com.dokilabs.android.update.InAppUpdates.check(
+                forceRequired = false,
+                flexibleEnabled = RemoteConfig.current.inAppUpdateEnabled,
+            )
+        }
     }
 
     val morningCall by MorningCallInbox.pending.collectAsState()
@@ -1466,6 +1494,13 @@ private fun DokiApp() {
                 onSelect = ::selectTab,
                 floating = true,
                 modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+        // 유연 업데이트를 다 받았다 — 통화 중이 아닐 때 위쪽에 작게 알리고, 누르면 설치·재시작한다.
+        if (com.dokilabs.android.update.InAppUpdates.downloaded && calmForUpdatePrompt) {
+            UpdateReadyBanner(
+                onRestart = { com.dokilabs.android.update.InAppUpdates.completeUpdate() },
+                modifier = Modifier.align(Alignment.TopCenter),
             )
         }
         // 앱을 처음 연 순간(로그인 전 포함) 하단 시트로 용도만 안내한다.
@@ -5969,6 +6004,10 @@ private fun ProfileEditSheet(
     }
 }
 
+/** 강제 업데이트 게이트 조건: 설치 버전이 서버 최소 지원 버전(app.min_version[.android])보다 낮다. */
+private fun isUpdateRequired(): Boolean = RemoteConfig.current.minVersion
+    ?.let { isVersionOlder(BuildConfig.VERSION_NAME, it) } == true
+
 /** 지금 버전이 최소 지원 버전보다 낮은가. "1.2.3" 꼴을 자리별 숫자로 비교한다. */
 private fun isVersionOlder(current: String, minimum: String): Boolean {
     if (minimum.isBlank()) return false
@@ -5980,6 +6019,31 @@ private fun isVersionOlder(current: String, minimum: String): Boolean {
         if (lhs != rhs) return lhs < rhs
     }
     return false
+}
+
+/** Play 유연 업데이트를 다 받았을 때 위쪽에 뜨는 작은 배너. "다시 시작"이 completeUpdate() 다. */
+@Composable
+private fun UpdateReadyBanner(onRestart: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xF0222222))
+            .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Default.ArrowCircleDown, null, tint = DokiColors.AccentBlue, modifier = Modifier.size(20.dp))
+        Text(
+            LocaleStore.text("업데이트가 준비됐어요", "An update is ready"),
+            color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f).padding(start = 10.dp),
+        )
+        TextButton(onClick = onRestart) {
+            Text(LocaleStore.text("다시 시작", "Restart"), color = DokiColors.AccentBlue, fontWeight = FontWeight.Bold)
+        }
+    }
 }
 
 /**

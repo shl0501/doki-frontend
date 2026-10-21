@@ -26,6 +26,7 @@ class RemoteConfigTest {
         assertEquals(3, empty.girlfriendStage)
         assertEquals(listOf("2", "5", "8"), empty.explorePreferredOrder)
         assertNull(empty.minVersion)
+        assertTrue(empty.inAppUpdateEnabled)
         assertEquals(VoiceGateConfig.DEFAULT, empty.voiceGate)
         assertEquals(CallActionCategory.DEFAULTS, empty.actionCategories)
         assertEquals("owner@example.com", empty.supportEmail)
@@ -207,5 +208,13 @@ class RemoteConfigTest {
 
         assertFalse(RemoteConfigValues().androidAdultContentEnabled)
         assertTrue(RemoteConfigValues(mapOf("android.adult_content_enabled" to "true")).androidAdultContentEnabled)
+    }
+
+    @Test
+    fun `인앱 업데이트 스위치는 false 일 때만 꺼진다`() {
+        assertFalse(config("android.in_app_update_enabled" to "false").inAppUpdateEnabled)
+        assertFalse(config("android.in_app_update_enabled" to "0").inAppUpdateEnabled)
+        assertTrue(config("android.in_app_update_enabled" to "true").inAppUpdateEnabled)
+        assertTrue(config("android.in_app_update_enabled" to "nope").inAppUpdateEnabled)
     }
 }

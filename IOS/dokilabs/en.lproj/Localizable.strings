@@ -792,3 +792,6 @@
 "로그인이 풀렸어요. 다시 로그인한 뒤 시도해 주세요." = "You've been signed out. Please sign in and try again.";
 "지금은 본인인증을 할 수 없어요. 잠시 후 다시 시도해 주세요." = "Identity verification isn't available right now. Please try again later.";
 "본인인증이 완료되지 않았어요. 다시 시도해 주세요." = "Identity verification wasn't completed. Please try again.";
+"새 버전이 있어요" = "A new version is available";
+"업데이트" = "Update";
+"더 좋아진 새 버전을 App Store에서 받아 보세요." = "Get the improved new version on the App Store.";
