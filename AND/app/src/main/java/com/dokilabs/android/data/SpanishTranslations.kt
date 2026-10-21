@@ -677,5 +677,7 @@ internal object SpanishTranslations {
         "저장 중..." to "Guardando...",
         "저장 중…" to "Guardando…",
         "탈퇴하기" to "Eliminar cuenta",
+        "업데이트가 준비됐어요" to "La actualización está lista",
+        "다시 시작" to "Reiniciar",
     )
 }

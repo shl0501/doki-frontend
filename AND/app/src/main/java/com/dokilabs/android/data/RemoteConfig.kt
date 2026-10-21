@@ -289,6 +289,12 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
             return value?.takeUnless { it == "0" }
         }
 
+    /**
+     * Play 인앱 업데이트의 **유연(FLEXIBLE) 안내** 스위치(`android.in_app_update_enabled`). 키가 없으면 켜져 있다.
+     * 끄면 "새 버전 받기" 안내만 멈춘다 — 최소 버전 아래의 강제 업데이트(IMMEDIATE·강제 화면)는 그대로다.
+     */
+    val inAppUpdateEnabled: Boolean get() = bool("android.in_app_update_enabled", true)
+
     val voiceGate: VoiceGateConfig get() = VoiceGateConfig.parse(raw["voice.gate"])
 
     val actionCategories: List<CallActionCategory> get() = CallActionCategory.parseList(raw["action.categories"])

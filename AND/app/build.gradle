@@ -168,6 +168,10 @@ dependencies {
     // billing-ktx 가 아니라 본체를 쓴다 — ktx 9.x 는 kotlin-stdlib 2.2 를 끌고 오는데 이 프로젝트 컴파일러는
     // Kotlin 1.9 라 메타데이터를 못 읽는다. 콜백은 PlayBillingManager 가 코루틴으로 감싼다.
     implementation 'com.android.billingclient:billing:9.1.0'
+    // Google Play 인앱 업데이트. 최소 버전 아래면 IMMEDIATE, 아니면 FLEXIBLE(InAppUpdates).
+    // Play 에서 설치한 빌드에서만 동작하고, 디버그·사이드로드에서는 조용히 아무것도 안 한다.
+    implementation 'com.google.android.play:app-update:2.1.0'
+    implementation 'com.google.android.play:app-update-ktx:2.1.0'
     // WebRTC. 통화 음성을 받는 회선용이다.
     //
     // 구글의 org.webrtc:google-webrtc 는 2019 년에 Maven 배포가 끊겼다. Stream 이 유지하는
