@@ -46,13 +46,13 @@ export const CALL_VIDEO_RATE = 1.25
  */
 
 /**
- * 관계 단계 이름 (RelationshipStage.names) — 문구 그대로.
+ * 관계 단계 이름 (RelationshipStage.names)의 번역 키. 한국어 값은 `locale.ko.ts` 에 있다.
  * 캐릭터가 화면에 있으면 서버 카탈로그(`stages[].label`)가 우선이고, 이 값은 폴백·랜딩 문구다.
  */
-export const STAGE_NAMES = ['알아가는 중', '썸타는 중', '여자친구'] as const
+export const STAGE_NAME_KEYS = ['stage.name.acquainting', 'stage.name.flirting', 'stage.name.girlfriend'] as const
 
-/** 채팅 잠금 토스트 (SwipeView / ProfileView) */
-export const CHAT_LOCKED_TOAST = '여자친구가 되면 채팅할 수 있어요'
+/** 채팅 잠금 토스트(번역 키) (SwipeView / ProfileView) */
+export const CHAT_LOCKED_TOAST = 'chat.lockedToast'
 export const TOAST_DURATION_MS = 2200
 
 /**

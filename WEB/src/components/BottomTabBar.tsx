@@ -17,7 +17,7 @@ export function BottomTabBar({ floating = false }: { floating?: boolean } = {}) 
   const { t } = useLocale()
 
   return (
-    <nav className={`tabbar${floating ? ' tabbar--floating' : ''}`} aria-label={t('주요 메뉴')}>
+    <nav className={`tabbar${floating ? ' tabbar--floating' : ''}`} aria-label={t('nav.mainMenuAria')}>
       <div className="tabbar__card">
         {APP_NAVIGATION_ITEMS.map((tab) => {
           const active = isNavigationItemActive(tab, pathname)

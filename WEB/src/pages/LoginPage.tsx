@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { TermsDocumentSheet } from '../components/TermsDocumentSheet'
-import { googleProvider, kakaoProvider } from '../api/socialLogin'
+import { googleButtonLocale, googleProvider, kakaoProvider } from '../api/socialLogin'
 import { loginReturnPath } from '../domain/navigation'
 import type { TermsDocumentId } from '../domain/termsDocuments'
 import { useAuthStore } from '../stores/authStore'
 import './LoginPage.css'
 import './ReviewLoginPage.css'
 import { useLocale } from '../i18n/LocaleProvider'
+import { displayText } from '../i18n/locale'
 
 /**
  * iOS `LoginView.swift` 대응.
@@ -87,7 +88,7 @@ export default function LoginPage() {
         (idToken) => {
           void loginWithGoogle(idToken)
         },
-        locale === 'ko-KR' ? 'ko' : locale === 'ja-JP' ? 'ja' : locale === 'hi-IN' ? 'hi' : locale === 'es-ES' ? 'es' : 'en',
+        googleButtonLocale(locale),
       )
       .then((cleanup) => {
         if (cancelled) cleanup()
@@ -143,7 +144,7 @@ export default function LoginPage() {
     setKakaoBusy(true)
     void kakaoProvider
       .authorize()
-      .catch(() => setProviderError(t('카카오 로그인을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')))
+      .catch(() => setProviderError(t('login.kakaoLoadFailed')))
       .finally(() => setKakaoBusy(false))
   }, [clearError, returnTo, t])
 
@@ -174,7 +175,7 @@ export default function LoginPage() {
       <div className="login__content">
         <button type="button" className="login__home" onClick={() => navigate('/home')}>
           <Icon name="arrow_back" size={17} />
-          {t('홈으로')}
+          {t('login.home')}
         </button>
         <div className="spacer" />
 
@@ -182,7 +183,7 @@ export default function LoginPage() {
           {kakaoProvider.isConfigured() && (
             <button type="button" className="login__social login__social--kakao" onClick={onKakao} disabled={busy}>
               <KakaoMark />
-              <span>{t('카카오로 계속하기')}</span>
+              <span>{t('login.continueKakao')}</span>
             </button>
           )}
 
@@ -206,8 +207,8 @@ export default function LoginPage() {
                 )}
                 <span>
                   {googleState === 'error'
-                    ? t('Google 로그인 다시 불러오기')
-                    : t('Google로 계속하기')}
+                    ? t('login.reloadGoogle')
+                    : t('login.continueGoogle')}
                 </span>
               </button>
               <div className="login__google-slot" ref={googleSlot} />
@@ -216,9 +217,9 @@ export default function LoginPage() {
 
           {!kakaoProvider.isConfigured() && !googleProvider.isConfigured() && (
             <p className="login__notice">
-              {t('소셜 로그인은 현재 이용할 수 없어요')}
+              {t('login.socialUnavailable')}
               <br />
-              {t('로그인 없이 둘러볼 수 있어요')}
+              {t('login.browseHint')}
             </p>
           )}
         </div>
@@ -226,38 +227,38 @@ export default function LoginPage() {
         {showIdLogin && (
           <form className="login__buttons review-login__form login__id-form" onSubmit={onIdLogin} aria-busy={busy}>
             <label className="review-login__field">
-              <span>{t('아이디')}</span>
+              <span>{t('login.id')}</span>
               <input type="text" autoComplete="username" autoCapitalize="none" spellCheck={false}
                 value={loginId} onChange={(event) => setLoginId(event.target.value)} disabled={busy} />
             </label>
             <label className="review-login__field">
-              <span>{t('비밀번호')}</span>
+              <span>{t('login.password')}</span>
               <input type="password" autoComplete="current-password" value={password}
                 onChange={(event) => setPassword(event.target.value)} disabled={busy} />
             </label>
             <button type="submit" className="login__social review-login__submit"
-              disabled={busy || !loginId.trim() || !password}>{t('로그인')}</button>
+              disabled={busy || !loginId.trim() || !password}>{t('common.login')}</button>
           </form>
         )}
         <button type="button" className="login__guest" onClick={() => { setShowIdLogin((value) => !value); clearError() }} disabled={busy}>
-          {t('아이디로 로그인')}
+          {t('login.withId')}
         </button>
 
         <button type="button" className="login__guest" onClick={onGuest} disabled={busy}>
-          {t('로그인 없이 둘러보기')}
+          {t('login.browseAsGuest')}
         </button>
 
         {/* 예전에는 문장 속 링크였는데, 링크 히트 영역이 글자 크기뿐이라 HIG 최소 터치 크기(44pt)에
             못 미쳤다. 문장과 링크 버튼을 분리한다(iOS termsNotice). */}
         <div className="login__terms">
-          <p>{t('계속 진행하면 아래 약관에 동의하게 됩니다')}</p>
+          <p>{t('login.termsAgreeBelow')}</p>
           <div className="login__terms-links">
             <button type="button" onClick={() => setPresentedDocument('termsOfService')}>
-              {t('이용약관')}
+              {t('terms.termsOfService')}
             </button>
             <span>·</span>
             <button type="button" onClick={() => setPresentedDocument('privacyPolicy')}>
-              {t('개인정보처리방침')}
+              {t('terms.privacyPolicy')}
             </button>
           </div>
         </div>
@@ -269,8 +270,8 @@ export default function LoginPage() {
       {(errorMessage || providerError) && (
         <div className="login__alert-root" role="alertdialog" aria-modal="true">
           <div className="login__alert">
-            <strong>{t('로그인 실패')}</strong>
-            <span>{t(errorMessage || providerError || '')}</span>
+            <strong>{t('login.failed')}</strong>
+            <span>{errorMessage ? displayText(t, errorMessage) : providerError}</span>
             <button
               type="button"
               onClick={() => {
@@ -278,7 +279,7 @@ export default function LoginPage() {
                 setProviderError(null)
               }}
             >
-              {t('확인')}
+              {t('common.confirm')}
             </button>
           </div>
         </div>
@@ -289,7 +290,7 @@ export default function LoginPage() {
         <div className="login__loading">
           <div className="login__loading-card">
             <div className="spinner spinner--large" />
-            <span>{t('로그인 처리 중...')}</span>
+            <span>{t('login.processing')}</span>
           </div>
         </div>
       )}

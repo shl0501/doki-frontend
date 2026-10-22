@@ -38,16 +38,16 @@ export function LandingPricing({ onShowRefundPolicy }: LandingPricingProps) {
   return (
     <section id="pricing" className="lp-section">
       <div className="lp-wrap">
-        <h2>{t('이용 요금')}</h2>
+        <h2>{t('landing.pricingTitle')}</h2>
         <p className="lp-section__lead">
-          {t('크레딧은 영상통화와 대화의 유료 기능을 이용할 때 차감됩니다. 가격은 부가가치세를 포함한 금액입니다.')}
+          {t('landing.pricingBody')}
         </p>
         <ul className="lp-prices">
           {packages.map((offer) => (
             <li key={offer.id} className="lp-price">
-              <h3>{offer.credits.toLocaleString(locale)} {t('크레딧')}</h3>
+              <h3>{offer.credits.toLocaleString(locale)} {t('common.credit')}</h3>
               <strong>{formatCurrency(offer.price ?? 0, offer.currency, locale)}</strong>
-              <p>{t('이용기간')}: {policy.validity}</p>
+              <p>{t('recharge.validity')}: {policy.validity}</p>
             </li>
           ))}
         </ul>
@@ -56,7 +56,7 @@ export function LandingPricing({ onShowRefundPolicy }: LandingPricingProps) {
           {' '}
           {policy.refund}
           {' '}
-          <button type="button" onClick={onShowRefundPolicy}>{t('환불 규정 보기')}</button>
+          <button type="button" onClick={onShowRefundPolicy}>{t('payment.viewRefundPolicy')}</button>
         </p>
       </div>
     </section>

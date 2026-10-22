@@ -37,10 +37,10 @@ export default function IdentityVerificationPage({ returning = false }: { return
   const [state, setState] = useState<VerificationState>(() => {
     if (!returning) return { kind: 'idle' }
     if (redirectCode) {
-      return { kind: 'error', message: params.get('message') ?? t('본인인증이 완료되지 않았습니다.') }
+      return { kind: 'error', message: params.get('message') ?? t('identity.notCompleted') }
     }
     if (!redirectIdentityVerificationId) {
-      return { kind: 'error', message: t('인증 번호가 없어 결과를 확인할 수 없습니다.') }
+      return { kind: 'error', message: t('identity.missingId') }
     }
     return { kind: 'working' }
   })
@@ -69,14 +69,14 @@ export default function IdentityVerificationPage({ returning = false }: { return
     try {
       const result = await identityVerificationApi.complete(identityVerificationId)
       if (!result.verified || !result.is_adult) {
-        setState({ kind: 'error', message: t('서비스 이용 연령 기준을 충족하지 않습니다.') })
+        setState({ kind: 'error', message: t('identity.ageNotMet') })
         return
       }
       setState({ kind: 'success', result })
     } catch (error) {
       setState({
         kind: 'error',
-        message: error instanceof Error ? error.message : t('본인인증 결과를 확인하지 못했습니다.'),
+        message: error instanceof Error ? error.message : t('identity.verifyFailed'),
       })
     }
   }, [t])
@@ -89,7 +89,7 @@ export default function IdentityVerificationPage({ returning = false }: { return
       .complete(redirectIdentityVerificationId, controller.signal)
       .then((result) => {
         if (!result.verified || !result.is_adult) {
-          setState({ kind: 'error', message: t('서비스 이용 연령 기준을 충족하지 않습니다.') })
+          setState({ kind: 'error', message: t('identity.ageNotMet') })
           return
         }
         setState({ kind: 'success', result })
@@ -98,7 +98,7 @@ export default function IdentityVerificationPage({ returning = false }: { return
         if (!controller.signal.aborted) {
           setState({
             kind: 'error',
-            message: error instanceof Error ? error.message : t('본인인증 결과를 확인하지 못했습니다.'),
+            message: error instanceof Error ? error.message : t('identity.verifyFailed'),
           })
         }
       })
@@ -118,7 +118,7 @@ export default function IdentityVerificationPage({ returning = false }: { return
     } catch (error) {
       setState({
         kind: 'error',
-        message: error instanceof Error ? error.message : t('본인인증창을 열지 못했습니다.'),
+        message: error instanceof Error ? error.message : t('identity.openFailed'),
       })
     }
   }
@@ -131,12 +131,12 @@ export default function IdentityVerificationPage({ returning = false }: { return
   if (status === 'guest') {
     return (
       <div className="payment-page">
-        <ScreenHeader title={t('본인인증')} />
+        <ScreenHeader title={t('identity.title')} />
         <main className="payment-result">
           <span className="payment-result__icon"><Icon name="person" size={30} /></span>
-          <h1>{t('로그인 후 인증해 주세요')}</h1>
-          <p>{t('본인인증 결과는 회원 계정에 안전하게 연결됩니다.')}</p>
-          <button type="button" className="payment-primary" onClick={() => navigate('/login')}>{t('로그인하기')}</button>
+          <h1>{t('identity.loginRequired')}</h1>
+          <p>{t('identity.loginRequiredNote')}</p>
+          <button type="button" className="payment-primary" onClick={() => navigate('/login')}>{t('common.loginAction')}</button>
         </main>
       </div>
     )
@@ -144,58 +144,54 @@ export default function IdentityVerificationPage({ returning = false }: { return
 
   return (
     <div className="payment-page">
-      <ScreenHeader title={t('본인인증')} />
+      <ScreenHeader title={t('identity.title')} />
       <main className="identity-page">
         {checkingExisting ? (
-          <div className="identity-page__result" role="status">{t('인증 결과 확인 중…')}</div>
+          <div className="identity-page__result" role="status">{t('identity.verifying')}</div>
         ) : existingVerification?.verified && state.kind === 'idle' ? (
           <div className="identity-page__result">
             <span className="payment-result__icon is-success"><Icon name="check" size={30} bold /></span>
-            <h1>{t('본인인증을 완료했어요')}</h1>
-            <p>{t('확인된 생년월일과 인증 정보는 계정 보호와 연령 확인에만 사용됩니다.')}</p>
-            <button type="button" className="payment-primary" onClick={finish}>{t('계속하기')}</button>
+            <h1>{t('identity.doneTitle')}</h1>
+            <p>{t('identity.doneNote')}</p>
+            <button type="button" className="payment-primary" onClick={finish}>{t('identity.continue')}</button>
           </div>
         ) : state.kind === 'success' ? (
           <div className="identity-page__result">
             <span className="payment-result__icon is-success"><Icon name="check" size={30} bold /></span>
-            <h1>{t('본인인증을 완료했어요')}</h1>
-            <p>{t('확인된 생년월일과 인증 정보는 계정 보호와 연령 확인에만 사용됩니다.')}</p>
+            <h1>{t('identity.doneTitle')}</h1>
+            <p>{t('identity.doneNote')}</p>
             {(state.result.preregister_bonus_credits ?? 0) > 0 && (
               <p className="identity-page__bonus" role="status">
                 <Icon name="bolt" size={18} filled bold color="#ff9f43" />
-                {locale === 'ko-KR'
-                  ? `사전신청 보너스 ${(state.result.preregister_bonus_credits ?? 0).toLocaleString(locale)} 크레딧이 지급됐어요`
-                  : locale === 'ja-JP'
-                    ? `事前登録ボーナス ${(state.result.preregister_bonus_credits ?? 0).toLocaleString(locale)} クレジットを付与しました`
-                    : locale === 'hi-IN' ? `पहले पंजीकरण का बोनस: ${(state.result.preregister_bonus_credits ?? 0).toLocaleString(locale)} क्रेडिट जोड़े गए` : locale === 'es-ES' ? `Se añadieron ${(state.result.preregister_bonus_credits ?? 0).toLocaleString(locale)} créditos de bono por prerregistro` : `${(state.result.preregister_bonus_credits ?? 0).toLocaleString(locale)} pre-registration bonus credits added`}
+                {t('identity.preregisterBonus', { n: (state.result.preregister_bonus_credits ?? 0).toLocaleString(locale) })}
               </p>
             )}
-            <button type="button" className="payment-primary" onClick={finish}>{t('계속하기')}</button>
+            <button type="button" className="payment-primary" onClick={finish}>{t('identity.continue')}</button>
           </div>
         ) : (
           <>
             <section className="identity-page__hero">
               <span><Icon name="verified_user" size={28} filled /></span>
-              <h1>{t('안전한 이용을 위해')}<br />{t('한 번만 확인할게요')}</h1>
-              <p>{t('휴대폰 명의 정보를 통해 본인 여부와 서비스 이용 연령을 확인합니다.')}</p>
+              <h1>{t('identity.introEyebrow')}<br />{t('identity.introTitle')}</h1>
+              <p>{t('identity.introBody')}</p>
             </section>
 
             <section className="identity-page__card">
-              <h2>{t('확인하는 정보')}</h2>
+              <h2>{t('identity.infoTitle')}</h2>
               <ul>
-                <li><Icon name="check" size={14} bold /> {t('이름, 생년월일, 성별')}</li>
-                <li><Icon name="check" size={14} bold /> {t('휴대전화번호와 내·외국인 여부')}</li>
-                <li><Icon name="check" size={14} bold /> {t('중복 확인 정보(CI·DI, 제공되는 경우)')}</li>
+                <li><Icon name="check" size={14} bold /> {t('identity.infoBasic')}</li>
+                <li><Icon name="check" size={14} bold /> {t('identity.infoPhone')}</li>
+                <li><Icon name="check" size={14} bold /> {t('identity.infoCi')}</li>
               </ul>
-              <p>{t('인증창에서 통신사와 PASS 또는 문자 인증을 선택할 수 있어요.')}</p>
+              <p>{t('identity.methodHint')}</p>
             </section>
 
             <label className="identity-page__consent" id="identity-consent-hint">
               <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
-              <span><b>{t('(필수)')}</b> {t('본인확인을 위한 개인정보 수집·이용에 동의합니다.')}</span>
+              <span><b>{t('terms.requiredParen')}</b> {t('identity.consent')}</span>
             </label>
             <button type="button" className="identity-page__privacy" onClick={() => setShowsPrivacy(true)}>
-              {t('본인확인 개인정보 수집·이용 동의 보기')}
+              {t('identity.viewConsent')}
             </button>
 
             {state.kind === 'error' && <p className="payment-inline-error" role="alert">{state.message}</p>}
@@ -208,9 +204,9 @@ export default function IdentityVerificationPage({ returning = false }: { return
               aria-describedby={agreed ? undefined : 'identity-consent-hint'}
               onClick={() => void start()}
             >
-              {t(state.kind === 'working' ? '인증 결과 확인 중…' : '휴대폰 본인인증')}
+              {t(state.kind === 'working' ? 'identity.verifying' : 'identity.start')}
             </button>
-            <p className="identity-page__footnote">{t('인증 과정은 포트원과 본인확인기관의 보안창에서 진행됩니다.')}</p>
+            <p className="identity-page__footnote">{t('identity.secureNote')}</p>
           </>
         )}
       </main>

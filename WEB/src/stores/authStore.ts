@@ -22,6 +22,7 @@ interface AuthState {
   member: AuthMember | null
   isNewUser: boolean
   isLoading: boolean
+  /** 키(`login.*`) 또는 서버 `Error.message` — 화면은 `displayText` 로 키만 번역한다. */
   errorMessage: string | null
 
   bootstrap: () => void
@@ -121,7 +122,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch (error) {
       set({
         isLoading: false,
-        errorMessage: error instanceof Error ? error.message : 'Google 로그인 인증에 실패했습니다.',
+        errorMessage: error instanceof Error ? error.message : 'login.googleFailed',
       })
       return false
     }
@@ -137,7 +138,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch (error) {
       set({
         isLoading: false,
-        errorMessage: error instanceof Error ? error.message : 'Kakao 로그인 인증에 실패했습니다.',
+        errorMessage: error instanceof Error ? error.message : 'login.kakaoFailed',
       })
       return false
     }
@@ -151,7 +152,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set(memberState(session))
       return true
     } catch {
-      set({ isLoading: false, errorMessage: '아이디 또는 비밀번호를 확인해 주세요.' })
+      set({ isLoading: false, errorMessage: 'login.invalidCredentials' })
       return false
     }
   },

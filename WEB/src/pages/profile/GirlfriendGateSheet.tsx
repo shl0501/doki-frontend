@@ -1,7 +1,6 @@
 import { Icon } from '../../components/Icon'
 import { Sheet } from '../../components/Sheet'
 import { useLocale } from '../../i18n/LocaleProvider'
-import type { AppLocale } from '../../i18n/locale'
 
 /**
  * 여자친구가 되기 전에, **살 수 없는**(무료) "너에게만" 글을 누르면 뜨는 안내.
@@ -24,13 +23,6 @@ interface GirlfriendGateSheetProps {
   onStartCall: () => void
 }
 
-function pick(locale: AppLocale, text: { ko: string; ja: string; hi: string; en: string }): string {
-  if (locale === 'ko-KR') return text.ko
-  if (locale === 'ja-JP') return text.ja
-  if (locale === 'hi-IN') return text.hi
-  return text.en
-}
-
 export function GirlfriendGateSheet({
   open,
   previewUrl,
@@ -38,7 +30,7 @@ export function GirlfriendGateSheet({
   onClose,
   onStartCall,
 }: GirlfriendGateSheetProps) {
-  const { locale } = useLocale()
+  const { t } = useLocale()
 
   return (
     <Sheet open={open} onClose={onClose} detent="auto" tone="dark">
@@ -56,31 +48,16 @@ export function GirlfriendGateSheet({
 
         <span className="gf-gate__badge">
           <Icon name="favorite" size={11} filled />
-          {pick(locale, { ko: '여자친구 전용', ja: '恋人限定', hi: 'सिर्फ़ गर्लफ्रेंड के लिए', en: 'Girlfriend only' })}
+          {t('common.girlfriendOnly')}
         </span>
 
         <h2 className="gf-gate__title">
-          {pick(locale, {
-            ko: '여자친구가 되면 볼 수 있어요',
-            ja: '恋人になると見られます',
-            hi: 'गर्लफ्रेंड बनने पर देख सकेंगे',
-            en: 'Become her girlfriend to see this',
-          })}
+          {t('profile.gate.title')}
         </h2>
         <p className="gf-gate__body">
-          {pick(locale, {
-            ko: '여자친구가 되면 바로 열려요.',
-            ja: '恋人になるとすぐに開きます。',
-            hi: 'गर्लफ्रेंड बनते ही खुल जाएगी।',
-            en: "It opens as soon as you're her girlfriend.",
-          })}
+          {t('profile.gate.opensWhenGirlfriend')}
           <br />
-          {pick(locale, {
-            ko: '통화하며 관계를 올려 보세요.',
-            ja: '通話で関係を深めましょう。',
-            hi: 'कॉल के ज़रिए रिश्ता आगे बढ़ाएँ।',
-            en: 'Build your relationship through calls.',
-          })}
+          {t('profile.gate.buildByCalls')}
         </p>
 
         <button
@@ -90,12 +67,10 @@ export function GirlfriendGateSheet({
           onClick={onStartCall}
         >
           <Icon name={callEnabled ? 'favorite' : 'videocam_off'} size={16} filled />
-          {callEnabled
-            ? pick(locale, { ko: '통화로 관계 올리기', ja: '通話で関係を深める', hi: 'कॉल से रिश्ता बढ़ाएँ', en: 'Call to get closer' })
-            : pick(locale, { ko: '통화 준비 중', ja: '通話準備中', hi: 'कॉल की तैयारी हो रही है', en: 'Calls coming soon' })}
+          {t(callEnabled ? 'profile.gate.cta' : 'call.preparing')}
         </button>
         <button type="button" className="gf-gate__close" onClick={onClose}>
-          {pick(locale, { ko: '닫기', ja: '閉じる', hi: 'बंद करें', en: 'Close' })}
+          {t('common.close')}
         </button>
       </div>
     </Sheet>

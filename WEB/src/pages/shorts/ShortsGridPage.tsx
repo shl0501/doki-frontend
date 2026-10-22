@@ -183,9 +183,9 @@ export default function ShortsGridPage() {
       <header className="shorts-grid__header">
         <div>
           <span>SHORTS</span>
-          <h1>{t('지금 올라온 쇼츠')}</h1>
+          <h1>{t('shorts.gridTitle')}</h1>
         </div>
-        <p>{t('캐릭터들의 새로운 순간을 만나보세요.')}</p>
+        <p>{t('shorts.gridBody')}</p>
       </header>
 
       {/* 폭이 0 이면 배치가 한 번 헛돈다 — 잰 뒤에 그린다. */}
@@ -202,7 +202,7 @@ export default function ShortsGridPage() {
                   data-short-id={tile.item.id}
                   data-short-key={tile.uid}
                   className="shorts-grid__tile pressable"
-                  aria-label={`${tile.item.characterName} · ${tile.item.caption.trim() || t('숏츠')}${locked ? ` · ${t('본인인증')}` : tile.item.paidLocked ? ` · ${t('너에게만')}` : ''}`}
+                  aria-label={`${tile.item.characterName} · ${tile.item.caption.trim() || t('common.shorts')}${locked ? ` · ${t('identity.title')}` : tile.item.paidLocked ? ` · ${t('paid.onlyForYou')}` : ''}`}
                   style={{ width: metrics.cellWidth, height }}
                   onPointerEnter={() => { if (!locked) warmItem(tile.item) }}
                   onPointerDown={() => { if (!locked) warmItem(tile.item) }}
@@ -247,18 +247,18 @@ export default function ShortsGridPage() {
         {isLoaded && items.length > 0 && isLoading && (
           <>
             <div className="spinner" aria-hidden="true" />
-            <span>{t('쇼츠를 불러오는 중')}</span>
+            <span>{t('shorts.loadingShort')}</span>
           </>
         )}
         {isLoaded && items.length > 0 && !isLoading && hasMore && loadError && (
-          <button type="button" onClick={() => void loadMore()}>{t('다시 불러오기')}</button>
+          <button type="button" onClick={() => void loadMore()}>{t('common.reload')}</button>
         )}
       </div>
 
       {isLoaded && items.length > 0 && isLoading && (
         <div className="shorts-grid__loading-more" role="status">
           <div className="spinner" aria-hidden="true" />
-          <span>{t('쇼츠를 불러오는 중')}</span>
+          <span>{t('shorts.loadingShort')}</span>
         </div>
       )}
 
@@ -266,10 +266,10 @@ export default function ShortsGridPage() {
       {isLoaded && items.length === 0 && loadError && (
         <div className="shorts-grid__empty" role="alert">
           <p>{loadError}</p>
-          <button type="button" onClick={() => { setCycles(1); void reload() }}>{t('다시 시도')}</button>
+          <button type="button" onClick={() => { setCycles(1); void reload() }}>{t('common.retry')}</button>
         </div>
       )}
-      {isLoaded && items.length === 0 && !loadError && <p className="shorts-grid__empty">{t('아직 올라온 숏츠가 없어요')}</p>}
+      {isLoaded && items.length === 0 && !loadError && <p className="shorts-grid__empty">{t('shorts.empty')}</p>}
     </div>
   )
 }

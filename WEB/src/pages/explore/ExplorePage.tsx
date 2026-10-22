@@ -24,7 +24,7 @@ const CARD_INDEX_KEY = 'explore.cardIndex'
  */
 export default function ExplorePage() {
   const navigate = useNavigate()
-  const { locale, t } = useLocale()
+  const { t } = useLocale()
   const applyStages = useStageStore((state) => state.apply)
   const stages = useStageStore((state) => state.stages)
 
@@ -161,7 +161,7 @@ export default function ExplorePage() {
             <button
               type="button"
               className={`explore__like pressable${isLiked ? ' is-liked' : ''}`}
-              aria-label={t(isLiked ? '관심 해제' : '관심 등록')}
+              aria-label={t(isLiked ? 'profile.unfollow' : 'profile.follow')}
               // 잠긴 캐릭터의 좋아요는 어차피 서버가 막는다 — 인증으로 안내한다.
               onClick={() => (currentLocked ? requestAdultVerification() : toggleLike())}
             >
@@ -173,13 +173,13 @@ export default function ExplorePage() {
           {isGirlfriend && (
             <span className="explore__gf-badge">
               <Icon name="favorite" size={9} filled bold />
-              {t('여자친구')}
+              {t('common.girlfriend')}
             </span>
           )}
 
           <div className="explore__name-row">
             <h1 className="explore__name truncate">{current.name ?? ''}</h1>
-            {current.age && <span className="explore__age">{locale === 'ko-KR' ? `${current.age}세` : locale === 'ja-JP' ? `${current.age}歳` : locale === 'hi-IN' ? `उम्र ${current.age} वर्ष` : locale === 'es-ES' ? `${current.age} años` : `Age ${current.age}`}</span>}
+            {current.age && <span className="explore__age">{t('common.age', { n: current.age })}</span>}
             {current.age && current.job && <span className="explore__dot">·</span>}
             {current.job && <span className="explore__job">{current.job}</span>}
           </div>
@@ -201,7 +201,7 @@ export default function ExplorePage() {
             <div className="explore__row">
               <button type="button" className="explore__cta pressable" onClick={requestAdultVerification}>
                 <Icon name="verified_user" size={13} filled bold />
-                {t('본인인증하고 보기')}
+                {t('explore.verifyToView')}
               </button>
             </div>
           ) : (
@@ -213,7 +213,7 @@ export default function ExplorePage() {
               onClick={() => void openVideoCall(navigate, current.id)}
             >
               <Icon name={callIcon} size={13} filled bold />
-              {t(callEnabled ? (isGirlfriend ? '통화하기' : '여자친구 만들기') : '통화 준비 중')}
+              {t(callEnabled ? (isGirlfriend ? 'common.call' : 'profile.makeGirlfriend') : 'call.preparing')}
             </button>
             {/* 프로필은 통화로 가기 전에 들르는 곳이라 속을 비우고 테두리만 남긴다. */}
             <button
@@ -221,7 +221,7 @@ export default function ExplorePage() {
               className="explore__profile-btn pressable"
               onClick={() => navigate(`/characters/${current.id}`)}
             >
-              {t('프로필')}
+              {t('explore.profile')}
             </button>
           </div>
           )}
@@ -242,25 +242,25 @@ export default function ExplorePage() {
       {!current && (
         <div className="explore__state" role={loadState === 'error' ? 'alert' : 'status'}>
           {loadState === 'loading' ? (
-            <><div className="spinner" /><span>{t('캐릭터를 불러오는 중이에요')}</span></>
+            <><div className="spinner" /><span>{t('explore.loading')}</span></>
           ) : loadState === 'error' ? (
             <>
               <Icon name="error_outline" size={30} />
-              <strong>{t('캐릭터를 불러오지 못했어요')}</strong>
-              <button type="button" onClick={() => loadFeed()}>{t('다시 시도')}</button>
+              <strong>{t('explore.loadFailed')}</strong>
+              <button type="button" onClick={() => loadFeed()}>{t('common.retry')}</button>
             </>
           ) : (
-            <><Icon name="person_search" size={32} /><strong>{t('지금 만날 수 있는 캐릭터가 없어요')}</strong></>
+            <><Icon name="person_search" size={32} /><strong>{t('explore.empty')}</strong></>
           )}
         </div>
       )}
 
       {feed.length > 1 && (
-        <nav className="explore__web-nav" aria-label={t('캐릭터 넘기기')}>
-          <button type="button" aria-label={t('이전 캐릭터')} onClick={() => navigateCard(-1)}>
+        <nav className="explore__web-nav" aria-label={t('explore.navAria')}>
+          <button type="button" aria-label={t('explore.previousAria')} onClick={() => navigateCard(-1)}>
             <Icon name="chevron_left" size={30} bold />
           </button>
-          <button type="button" aria-label={t('다음 캐릭터')} onClick={() => navigateCard(1)}>
+          <button type="button" aria-label={t('explore.nextAria')} onClick={() => navigateCard(1)}>
             <Icon name="chevron_right" size={30} bold />
           </button>
         </nav>

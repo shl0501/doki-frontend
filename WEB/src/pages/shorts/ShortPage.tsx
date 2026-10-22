@@ -178,12 +178,12 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
         <div className="short-page__scrim" />
 
         {isActive && hasVideo && !mediaReady && !mediaFailed && (
-          <div className="short-page__loading" role="status" aria-label={t('숏츠를 불러오는 중이에요')}>
+          <div className="short-page__loading" role="status" aria-label={t('shorts.loading')}>
             <div className="spinner" />
           </div>
         )}
         {isActive && mediaFailed && (
-          <div className="short-page__media-error" role="alert">{t('숏츠를 불러오지 못했어요')}</div>
+          <div className="short-page__media-error" role="alert">{t('shorts.loadFailed')}</div>
         )}
 
         <div className="short-page__surface" onPointerUp={onSurfaceTap}>
@@ -235,7 +235,7 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
           <button
             type="button"
             className={`short-page__action${isLiked ? ' is-liked' : ''}`}
-            aria-label={t(isLiked ? '좋아요 취소' : '좋아요')}
+            aria-label={t(isLiked ? 'common.unlike' : 'common.like')}
             onClick={() => {
               // 잠긴 편의 좋아요는 서버가 거절한다 — 인증으로 안내한다.
               if (adultLocked) {
@@ -251,13 +251,13 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
           <button
             type="button"
             className="short-page__action"
-            aria-label={t(isMuted ? '소리 켜기' : '소리 끄기')}
+            aria-label={t(isMuted ? 'common.unmute' : 'common.mute')}
             onClick={onToggleMute}
           >
             <Icon name={isMuted ? 'volume_off' : 'volume_up'} size={22} filled bold />
           </button>
           {/* 신고·차단. App Store 1.2 — 부적절 콘텐츠에 대한 조치 수단. */}
-          <button type="button" className="short-page__action" aria-label={t('더보기')} onClick={() => setShowMenu(true)}>
+          <button type="button" className="short-page__action" aria-label={t('common.more')} onClick={() => setShowMenu(true)}>
             <Icon name="more_horiz" size={22} bold />
           </button>
         </div>
@@ -276,7 +276,7 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
             }}
           >
             <Icon name="report" size={16} filled bold />
-            {t('신고하기')}
+            {t('report.title')}
           </button>
           {item.characterId !== null && (
             <button
@@ -287,7 +287,7 @@ export function ShortPage({ item, isActive, shouldPreload, isLiked, isMuted, onL
                 setShowBlockConfirm(true)
               }}
             >
-              <Icon name="back_hand" size={16} filled bold />{t('이 캐릭터 차단')}
+              <Icon name="back_hand" size={16} filled bold />{t('common.blockCharacter')}
             </button>
           )}
         </div>

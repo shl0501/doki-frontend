@@ -1,4 +1,5 @@
 import { GOOGLE_WEB_CLIENT_ID, KAKAO_JS_KEY } from '../config/env'
+import type { AppLocale } from '../i18n/locale'
 
 /**
  * 웹 소셜 로그인 어댑터.
@@ -82,6 +83,19 @@ declare global {
 
 type GoogleCredentialHandler = (idToken: string) => void
 type GoogleButtonLocale = 'ko' | 'en' | 'ja' | 'hi' | 'es'
+
+const GOOGLE_BUTTON_LOCALES: Record<AppLocale, GoogleButtonLocale> = {
+  'ko-KR': 'ko',
+  'en-US': 'en',
+  'ja-JP': 'ja',
+  'hi-IN': 'hi',
+  'es-ES': 'es',
+}
+
+/** 앱 로케일 → Google 버튼 언어 코드. */
+export function googleButtonLocale(locale: AppLocale): GoogleButtonLocale {
+  return GOOGLE_BUTTON_LOCALES[locale]
+}
 
 /**
  * GIS 는 전역 싱글턴이다. `initialize` 는 페이지 수명 동안 한 번만 부르고, 콜백은 이 참조를
@@ -184,7 +198,7 @@ export const kakaoProvider: SocialProvider & {
     if (!KAKAO_JS_KEY) return
     await loadScript('https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js')
     const kakao = window.Kakao
-    if (!kakao) throw new Error('카카오 SDK 를 불러오지 못했습니다.')
+    if (!kakao) throw new Error('login.kakaoSdkFailed')
     if (!kakao.isInitialized()) kakao.init(KAKAO_JS_KEY)
 
     // CSRF 방지용 state. 돌아왔을 때 같은 값인지 확인한다.

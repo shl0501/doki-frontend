@@ -4,14 +4,14 @@ import { serverErrorMessage } from './serverErrorMessage.ts'
 
 const dict = {
   'paid.insufficient': 'Not enough credits.',
-  '메시지 전송에 실패했습니다.': 'Failed to send.',
-  '로그인이 필요합니다.': 'Please sign in.',
+  'error.sendFailed': 'Failed to send.',
+  'error.loginRequired': 'Please sign in.',
 }
 const en = (key) => dict[key] ?? key
 
 test('한국어 화면은 서버 문장을 그대로 쓴다', () => {
   assert.equal(serverErrorMessage('ko-KR', 402, 'INSUFFICIENT_CREDIT', '크레딧이 부족합니다.', (k) => k), '크레딧이 부족합니다.')
-  assert.equal(serverErrorMessage('ko-KR', 401, null, null, (k) => k), '로그인이 필요합니다.')
+  assert.equal(serverErrorMessage('ko-KR', 401, null, null, (k) => k), 'error.loginRequired')
 })
 
 test('다른 언어 화면은 아는 코드를 번역 문구로 바꾼다', () => {

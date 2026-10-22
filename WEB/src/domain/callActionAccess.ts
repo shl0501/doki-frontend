@@ -16,8 +16,10 @@ export const GIRLFRIEND_REQUIRED = 'girlfriend_required'
 export const GIRLFRIEND_REQUIRED_CODE = 'GIRLFRIEND_REQUIRED'
 
 /** 시트 전체를 잠글 문구(i18n 키). */
-export const GIRLFRIEND_LOCK_TITLE = '여자친구가 되면 특별 행동이 열려요'
-export const GIRLFRIEND_LOCK_MESSAGE = '스테이지를 깨고 여자친구가 되면 특별 행동을 볼 수 있어요.'
+export const GIRLFRIEND_LOCK_TITLE = 'action.girlfriendLockTitle'
+export const GIRLFRIEND_LOCK_MESSAGE = 'action.girlfriendLockMessage'
+/** 이 모듈의 화면 문구 키 전부 — 커버리지 테스트가 펼친다. */
+export const ACTION_ACCESS_KEYS: readonly string[] = [GIRLFRIEND_LOCK_TITLE, GIRLFRIEND_LOCK_MESSAGE]
 
 /**
  * 시트 전체를 잠글 것인가. 최상위 `locked_reason` 이 정본이고, 그 필드가 없는 응답이라도

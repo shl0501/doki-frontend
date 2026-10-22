@@ -28,7 +28,7 @@ export class StreamError extends Error {
   readonly payload: Record<string, unknown>
 
   constructor(status: number, code: string | null = null, payload: Record<string, unknown> = {}) {
-    super(code ?? '대화 서버에 연결하지 못했습니다.')
+    super(code ?? 'error.chatServerUnavailable')
     this.name = 'StreamError'
     this.status = status
     this.code = code

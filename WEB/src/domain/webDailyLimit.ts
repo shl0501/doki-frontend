@@ -17,10 +17,10 @@ export const DAILY_REPLY_LIMIT_REACHED = 'DAILY_REPLY_LIMIT_REACHED'
 export const TEXT_CHAT_DISABLED = 'TEXT_CHAT_DISABLED'
 
 /** 화면 문구(i18n 키). 번역은 locale*.ts 에 있다. */
-export const DAILY_FREE_UNLOCK_LIMIT_TITLE = '오늘은 여기까지예요'
-export const DAILY_FREE_UNLOCK_LIMIT_MESSAGE = '오늘 무료로 열 수 있는 횟수를 다 썼어요. 내일 다시 열 수 있어요.'
-export const DAILY_REPLY_LIMIT_MESSAGE = '오늘 대화를 모두 나눴어요. 내일 다시 만나요.'
-export const TEXT_CHAT_DISABLED_MESSAGE = '대화는 영상통화에서 나눌 수 있어요. 영상통화를 시작해 보세요.'
+export const DAILY_FREE_UNLOCK_LIMIT_TITLE = 'error.dailyLimitTitle'
+export const DAILY_FREE_UNLOCK_LIMIT_MESSAGE = 'error.dailyFreeUnlockLimit'
+export const DAILY_REPLY_LIMIT_MESSAGE = 'error.dailyReplyLimit'
+export const TEXT_CHAT_DISABLED_MESSAGE = 'error.textChatDisabled'
 
 export type WebLimit =
   | { kind: 'freeUnlock'; target: 'photo' | 'special_clip' | null; limit: number | null; used: number | null }
@@ -70,3 +70,11 @@ export function isFinalTurnRefusal(code: string | null | undefined): boolean {
 export function isFreeUnlock(price: number | null | undefined): boolean {
   return price === 0
 }
+
+/** 이 모듈의 화면 문구 키 전부 — 커버리지 테스트가 펼친다. */
+export const WEB_LIMIT_KEYS: readonly string[] = [
+  DAILY_FREE_UNLOCK_LIMIT_TITLE,
+  DAILY_FREE_UNLOCK_LIMIT_MESSAGE,
+  DAILY_REPLY_LIMIT_MESSAGE,
+  TEXT_CHAT_DISABLED_MESSAGE,
+]

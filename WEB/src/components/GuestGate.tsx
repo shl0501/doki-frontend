@@ -50,7 +50,7 @@ export function GuestGate({ variant, title, body, onLogin, secondary }: GuestGat
         <strong className="guest-gate__title">{title}</strong>
         <p className="guest-gate__text">{body}</p>
         <button type="button" className="guest-gate__login" onClick={login}>
-          {t('로그인')}
+          {t('common.login')}
         </button>
         {secondary && (
           <button type="button" className="guest-gate__secondary" onClick={secondary.onClick}>

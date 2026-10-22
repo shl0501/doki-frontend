@@ -17,19 +17,19 @@ interface GirlfriendPerksSheetProps {
 }
 
 const PERKS = [
-  { icon: 'chat_bubble', title: '앱에서 언제든 채팅해요', detail: '텍스트 채팅과 모닝콜은 앱에서 쓸 수 있어요' },
-  { icon: 'videocam', title: '더 많은 통화 영상', detail: '여자친구에게만 보여주는 모습이 열려요' },
-  { icon: 'auto_awesome', title: '특별한 행동', detail: '둘만 할 수 있는 행동이 늘어나요' },
+  { icon: 'chat_bubble', title: 'call.perks.chatTitle', detail: 'call.perks.chatDetail' },
+  { icon: 'videocam', title: 'call.perks.videoTitle', detail: 'call.perks.videoDetail' },
+  { icon: 'auto_awesome', title: 'call.perks.actionTitle', detail: 'call.perks.actionDetail' },
 ]
 
 export function GirlfriendPerksSheet({ open, characterName, onStartCall, onClose }: GirlfriendPerksSheetProps) {
-  const { locale, t } = useLocale()
+  const { t } = useLocale()
   return (
     <Sheet open={open} onClose={onClose} detent="medium" tone="dark">
       <div className="perks">
         <div className="perks__head">
           <Icon name="favorite" size={30} filled bold className="perks__heart" />
-          <h2>{locale === 'ko-KR' ? `${characterName}의 여자친구가 되면` : locale === 'ja-JP' ? `${characterName}の恋人になると` : locale === 'hi-IN' ? `${characterName} के पार्टनर बनने पर` : locale === 'es-ES' ? `Cuando seas pareja de ${characterName}` : `When you become ${characterName}'s partner`}</h2>
+          <h2>{t('call.perks.title', { name: characterName })}</h2>
         </div>
 
         <div className="perks__list">
@@ -51,10 +51,10 @@ export function GirlfriendPerksSheet({ open, characterName, onStartCall, onClose
         <div className="perks__actions">
           <button type="button" className="cta-call" onClick={onStartCall}>
             <Icon name="videocam" size={14} filled bold />
-            {t('통화로 관계 쌓으러 가기')}
+            {t('call.perks.startCall')}
           </button>
           <button type="button" className="perks__later" onClick={onClose}>
-            {t('나중에')}
+            {t('common.later')}
           </button>
         </div>
       </div>

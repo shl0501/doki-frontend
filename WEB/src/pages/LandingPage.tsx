@@ -14,7 +14,7 @@ import { displayTags, orderExplore } from '../domain/exploreTags'
 import { pickVariant } from '../domain/mediaVariants'
 import { toShortItem, type ShortItem } from '../domain/shortItem'
 import { useDragScroll } from '../hooks/useDragScroll'
-import { STAGE_NAMES } from '../config/constants'
+import { STAGE_NAME_KEYS } from '../config/constants'
 import { useAuthStore } from '../stores/authStore'
 import { useExplorePreferredOrder, useRemoteString, useRemoteInt } from '../stores/remoteConfigStore'
 import type { TermsDocumentId } from '../domain/termsDocuments'
@@ -27,40 +27,7 @@ import { QuickLoginSheet } from '../components/QuickLoginSheet'
 import { PreregisterDialog } from '../components/PreregisterDialog'
 import { preregisterOffer } from '../domain/preregisterOffer'
 import { APP_ONLY_NOTICE, APP_ONLY_PARAM, appOnlyFeatureFrom, type AppOnlyFeature } from '../domain/appOnlyFeature'
-
-/** 누르면 화면을 옮기는 대신 앱 사전신청 창을 여는 배너. */
-const PREREGISTER_PATH = '#preregister'
-
-const PREREGISTER_BANNER = {
-  eyebrow: 'APP',
-  title: '핑 PING 앱으로 더 가깝게',
-  description: '지금 신청하면 신청자 전용 크레딧 특가가 열려요.',
-  action: '앱 다운로드 받기',
-  path: PREREGISTER_PATH,
-  icon: 'install_mobile',
-  tone: 'night',
-} as const
-
-const BASE_BANNERS = [
-  {
-    eyebrow: 'NEW',
-    title: '오늘 새로 만날 캐릭터',
-    description: '취향에 맞는 캐릭터를 넘겨보고 프로필에서 영상통화를 시작해 보세요.',
-    action: '캐릭터 만나기',
-    path: '/explore',
-    icon: 'auto_awesome',
-    tone: 'rose',
-  },
-  {
-    eyebrow: 'PING SHORTS',
-    title: '짧게 보고, 마음이 가면 영상통화',
-    description: '캐릭터의 새로운 순간을 세로 영상으로 먼저 만나보세요.',
-    action: '숏츠 보기',
-    path: '/shorts',
-    icon: 'play_circle',
-    tone: 'violet',
-  },
-] as const
+import { BASE_BANNERS, PREREGISTER_BANNER, PREREGISTER_PATH } from '../domain/landingBanners'
 
 function fetchLandingCharacters(signal?: AbortSignal): Promise<ExploreCharacter[]> {
   return exploreApi.fetch(24, null, signal).then((page) => page.characters)
@@ -120,7 +87,7 @@ function CharacterCard({
     setHovered(true)
   }, [videoSrc])
 
-  const name = character.name ?? t('이름 없음')
+  const name = character.name ?? t('landing.unnamed')
   const meta = [character.age, character.job].filter(Boolean).join(' · ')
 
   return (
@@ -134,7 +101,7 @@ function CharacterCard({
       onBlur={() => setHovered(false)}
       disabled={busy}
       aria-busy={busy}
-      aria-label={`${name}${meta ? `, ${meta}` : ''} — ${t('프로필 보기')}`}
+      aria-label={`${name}${meta ? `, ${meta}` : ''} — ${t('profile.view')}`}
     >
       <div className="lp-card__cover">
         {photoSrc ? (
@@ -173,7 +140,7 @@ function CharacterCard({
             <span className="material-symbols-rounded" aria-hidden="true">
               videocam
             </span>
-            {t('영상통화')}
+            {t('common.videoCall')}
           </span>
         )}
 
@@ -183,7 +150,7 @@ function CharacterCard({
         </div>
 
         <span className="lp-card__hover-cta" aria-hidden="true">
-          {t(busy ? '여는 중…' : '프로필 보기')}
+          {t(busy ? 'landing.opening' : 'profile.view')}
         </span>
       </div>
 
@@ -235,7 +202,7 @@ function ShortTile({ item, onOpen }: { item: ShortItem; onOpen: () => void }) {
       onMouseLeave={() => setHovered(false)}
       onFocus={enterHover}
       onBlur={() => setHovered(false)}
-      aria-label={`${item.characterName || t('숏츠')} — ${t('숏츠 보기')}${item.paidLocked ? ` · ${t('너에게만')}` : ''}`}
+      aria-label={`${item.characterName || t('common.shorts')} — ${t('landing.viewShorts')}${item.paidLocked ? ` · ${t('paid.onlyForYou')}` : ''}`}
     >
       {cover && <img className="lp-short__cover" src={cover} alt="" loading="lazy" decoding="async" />}
       {mounted && src && (
@@ -321,12 +288,7 @@ export default function LandingPage() {
   const bannerCount = banners.length
   // 사전신청 보너스. 0 이면 주지 않기로 한 것이라 배너에도 적지 않는다.
   const preregisterBonus = useRemoteInt('promo.preregister.bonus_credits', 0)
-  const preregisterBonusLine =
-    locale === 'ko-KR'
-      ? `지금 다운로드하면 ${preregisterBonus.toLocaleString(locale)} 크레딧을 드려요`
-      : locale === 'ja-JP'
-        ? `今ダウンロードすると ${preregisterBonus.toLocaleString(locale)} クレジットをプレゼント`
-        : locale === 'hi-IN' ? `अभी डाउनलोड करें और ${preregisterBonus.toLocaleString(locale)} क्रेडिट पाएँ` : locale === 'es-ES' ? `Descárgala ahora y recibe ${preregisterBonus.toLocaleString(locale)} créditos` : `Download now and get ${preregisterBonus.toLocaleString(locale)} credits`
+  const preregisterBonusLine = t('landing.preregisterBonus', { n: preregisterBonus.toLocaleString(locale) })
   // 앱 전용 기능(채팅·모닝콜) 진입점에서 왔으면(`?preregister=chat`) 사전신청 창을 바로 열고
   // 왜 왔는지 안내를 얹는다. 홈은 그 진입점에서 새로 올라오므로 첫 렌더에 한 번 읽으면 된다.
   const [appOnlyFeature, setAppOnlyFeature] = useState<AppOnlyFeature | null>(() =>
@@ -564,19 +526,19 @@ export default function LandingPage() {
               onNavigate={(path) => (path === '/home' ? scrollToTop() : void enter(path))}
             />
             <a className="lp-brand" href="#top">
-              핑 <span>PING</span> - {t('AI 영상통화')}
+              핑 <span>PING</span> - {t('app.tagline')}
             </a>
             <ThemeToggle className="lp-bar__theme" />
             {!signedIn && (
               <Link className="lp-bar__login" to="/login">
-                {t('로그인')}
+                {t('common.login')}
               </Link>
             )}
           </div>
         </header>
 
         <main id="top">
-        <section className="lp-promos" aria-label={t('이벤트와 공지')}>
+        <section className="lp-promos" aria-label={t('landing.promosAria')}>
           <div className="lp-wrap">
             <div
               className="lp-promos__viewport"
@@ -671,7 +633,7 @@ export default function LandingPage() {
               <button
                 type="button"
                 className="lp-promos__arrow lp-promos__arrow--prev"
-                aria-label={t('이전 배너')}
+                aria-label={t('landing.prevBannerAria')}
                 onClick={() => moveBanner(-1)}
               >
                 <Icon name="chevron_left" size={22} bold />
@@ -679,25 +641,19 @@ export default function LandingPage() {
               <button
                 type="button"
                 className="lp-promos__arrow lp-promos__arrow--next"
-                aria-label={t('다음 배너')}
+                aria-label={t('landing.nextBannerAria')}
                 onClick={() => moveBanner(1)}
               >
                 <Icon name="chevron_right" size={22} bold />
               </button>
 
-              <div className="lp-promos__dots" aria-label={t('배너 선택')}>
+              <div className="lp-promos__dots" aria-label={t('landing.bannerPickerAria')}>
                 {banners.map((banner, bannerIndex) => (
                   <button
                     key={banner.title}
                     type="button"
                     className={bannerIndex === activeBanner ? 'is-active' : ''}
-                    aria-label={
-                      locale === 'ko-KR'
-                        ? `${bannerIndex + 1}번째 배너`
-                        : locale === 'ja-JP'
-                          ? `${bannerIndex + 1}番目のバナー`
-                          : locale === 'hi-IN' ? `बैनर ${bannerIndex + 1}` : locale === 'es-ES' ? `Banner ${bannerIndex + 1}` : `Banner ${bannerIndex + 1}`
-                    }
+                    aria-label={t('landing.bannerDotAria', { n: bannerIndex + 1 })}
                     aria-current={bannerIndex === activeBanner ? 'true' : undefined}
                     onClick={() => setBannerPosition(bannerIndex + 1)}
                   />
@@ -710,14 +666,14 @@ export default function LandingPage() {
         <section id="characters" className="lp-feed">
           <div className="lp-wrap">
             <div className="lp-feed__head">
-              <h1>{t('지금 만날 수 있는 캐릭터')}</h1>
-              <p>{t('캐릭터를 눌러 프로필을 보고 영상통화를 시작해 보세요.')}</p>
+              <h1>{t('landing.charactersTitle')}</h1>
+              <p>{t('landing.charactersBody')}</p>
             </div>
           </div>
 
           {tags.length > 0 && (
             <div className="lp-chips">
-              <div className="lp-wrap lp-chips__row" role="tablist" aria-label={t('태그 필터')} {...chipsDrag}>
+              <div className="lp-wrap lp-chips__row" role="tablist" aria-label={t('landing.tagFilterAria')} {...chipsDrag}>
                 {['전체', ...tags].map((tag) => (
                   <button
                     key={tag}
@@ -727,7 +683,7 @@ export default function LandingPage() {
                     aria-selected={tag === activeTag}
                     onClick={() => setActiveTag(tag)}
                   >
-                    {tag === '전체' ? t('전체') : `#${tag}`}
+                    {tag === '전체' ? t('common.all') : `#${tag}`}
                   </button>
                 ))}
               </div>
@@ -736,7 +692,7 @@ export default function LandingPage() {
 
           <div className="lp-wrap">
             {loadState === 'loading' ? (
-              <div className="lp-grid" aria-label={t('캐릭터를 불러오는 중')} aria-busy="true">
+              <div className="lp-grid" aria-label={t('landing.charactersLoadingAria')} aria-busy="true">
                 {Array.from({ length: 8 }, (_, index) => (
                   <div key={index} className="lp-card lp-card--skeleton" aria-hidden="true">
                     <div className="lp-card__cover" />
@@ -749,17 +705,17 @@ export default function LandingPage() {
               </div>
             ) : loadState === 'error' ? (
               <div className="lp-empty" role="alert">
-                <strong>{t('캐릭터를 불러오지 못했어요.')}</strong>
-                <span>{t('연결을 확인하고 다시 시도해 주세요.')}</span>
+                <strong>{t('landing.charactersLoadFailed')}</strong>
+                <span>{t('common.checkConnection')}</span>
                 <button type="button" onClick={() => void retryCharacters()}>
-                  {t('다시 불러오기')}
+                  {t('common.reload')}
                 </button>
               </div>
             ) : shown.length === 0 ? (
               <div className="lp-empty">
-                <strong>{t('이 태그의 캐릭터는 아직 없어요.')}</strong>
+                <strong>{t('landing.tagEmpty')}</strong>
                 <button type="button" onClick={() => setActiveTag('전체')}>
-                  {t('전체 보기')}
+                  {t('common.viewAll')}
                 </button>
               </div>
             ) : (
@@ -782,9 +738,9 @@ export default function LandingPage() {
         {shorts.length > 0 && (
           <section id="shorts" className="lp-rail">
             <div className="lp-wrap lp-rail__head">
-              <h2>{t('숏츠')}</h2>
+              <h2>{t('common.shorts')}</h2>
               <button type="button" className="lp-rail__more" onClick={() => void enter('/shorts')}>
-                {t('더 보기')}
+                {t('landing.seeMore')}
                 <Icon name="chevron_right" size={16} bold />
               </button>
             </div>
@@ -802,25 +758,25 @@ export default function LandingPage() {
 
         <section id="how" className="lp-section">
           <div className="lp-wrap">
-            <h2>{t('이렇게 가까워집니다')}</h2>
+            <h2>{t('landing.stagesTitle')}</h2>
             <p className="lp-section__lead">
-              {t('처음부터 가까운 사이는 없습니다. 통화를 넘길 때마다 한 칸씩 올라갑니다.')}
+              {t('landing.stagesBody')}
             </p>
             <ol className="lp-steps">
               <li className="lp-step">
                 <b>STAGE 1</b>
-                <h3>{t(STAGE_NAMES[0])}</h3>
-                <p>{t('서로를 처음 알아가는 자리. 짧은 대화로 분위기를 봅니다.')}</p>
+                <h3>{t(STAGE_NAME_KEYS[0])}</h3>
+                <p>{t('landing.stage1Body')}</p>
               </li>
               <li className="lp-step">
                 <b>STAGE 2</b>
-                <h3>{t(STAGE_NAMES[1])}</h3>
-                <p>{t('말이 조금씩 편해집니다. 통화에서 나눈 이야기가 다음 대화로 이어집니다.')}</p>
+                <h3>{t(STAGE_NAME_KEYS[1])}</h3>
+                <p>{t('landing.stage2Body')}</p>
               </li>
               <li className="lp-step">
                 <b>STAGE 3</b>
-                <h3>{t(STAGE_NAMES[2])}</h3>
-                <p>{t('여자친구가 되면 앱에서 텍스트 채팅과 모닝콜을 쓸 수 있어요. 아침마다 먼저 전화가 옵니다.')}</p>
+                <h3>{t(STAGE_NAME_KEYS[2])}</h3>
+                <p>{t('landing.stage3Body')}</p>
               </li>
             </ol>
           </div>
@@ -834,20 +790,20 @@ export default function LandingPage() {
           <div className="lp-wrap">
             {/* 기관 로고는 사용 규정이 따로 있어 글자만 둔다. */}
             <div className="lp-support">
-              <span className="lp-support__tag">{t('함께합니다')}</span>
+              <span className="lp-support__tag">{t('landing.supportTag')}</span>
               <div>
-                <b>{t('과학기술정보통신부 · AI·SW마에스트로')}</b>
+                <b>{t('landing.supportName')}</b>
                 <small>
-                  {t('본 서비스는 과학기술정보통신부 AI·SW마에스트로 과정에서 진행 중인 프로젝트입니다.')}
+                  {t('landing.supportBody')}
                 </small>
               </div>
             </div>
             <div className="lp-foot">
               <div className="lp-foot__legal">
-                <span>© 핑 PING - AI 영상통화</span>
-                <button type="button" onClick={() => setPresentedDocument('termsOfService')}>{t('이용약관')}</button>
-                <button type="button" onClick={() => setPresentedDocument('privacyPolicy')}>{t('개인정보처리방침')}</button>
-                <button type="button" onClick={() => setPresentedDocument('paymentTerms')}>{t('취소·환불 규정')}</button>
+                <span>© 핑 PING - {t('app.tagline')}</span>
+                <button type="button" onClick={() => setPresentedDocument('termsOfService')}>{t('terms.termsOfService')}</button>
+                <button type="button" onClick={() => setPresentedDocument('privacyPolicy')}>{t('terms.privacyPolicy')}</button>
+                <button type="button" onClick={() => setPresentedDocument('paymentTerms')}>{t('terms.refundPolicy')}</button>
                 <a href="mailto:owner@example.com">owner@example.com</a>
               </div>
               <div className="lp-foot__company">{displayedCompanyInfo}</div>

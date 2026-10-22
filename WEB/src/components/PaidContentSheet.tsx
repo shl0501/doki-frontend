@@ -197,7 +197,7 @@ export function PaidContentSheet({
           </button>
         )}
         <button type="button" className="paid-sheet__secondary" onClick={close}>
-          {t('나중에')}
+          {t('common.later')}
         </button>
       </div>
     </Sheet>

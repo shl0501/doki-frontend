@@ -68,7 +68,7 @@ export function ProfileEditSheet({ open, onClose }: ProfileEditSheetProps) {
       applyProfile(me.nickname ?? name, me.birth_date ?? null, me.gender ?? null)
       onClose()
     } catch (error) {
-      setErrorMessage(error instanceof Error && error.message ? error.message : t('잠시 후 다시 시도해 주세요.'))
+      setErrorMessage(error instanceof Error && error.message ? error.message : t('common.retryLater'))
     } finally {
       setIsSubmitting(false)
     }
@@ -79,16 +79,16 @@ export function ProfileEditSheet({ open, onClose }: ProfileEditSheetProps) {
       <div className="settings-sheet">
         <div className="settings-sheet__bar">
           <button type="button" className="settings-sheet__leading" onClick={onClose}>
-            {t('닫기')}
+            {t('common.close')}
           </button>
-          <h2>{t('프로필 수정')}</h2>
+          <h2>{t('my.editProfile')}</h2>
           <button
             type="button"
             className={`settings-sheet__close settings-sheet__save${canSubmit ? ' is-ready' : ''}`}
             disabled={!canSubmit}
             onClick={() => void submit()}
           >
-            {t('저장')}
+            {t('common.save')}
           </button>
         </div>
 
@@ -96,9 +96,9 @@ export function ProfileEditSheet({ open, onClose }: ProfileEditSheetProps) {
 
         <ConfirmDialog
           open={errorMessage !== null}
-          title={t('저장하지 못했어요')}
+          title={t('common.saveFailed')}
           message={errorMessage ?? ''}
-          actions={[{ label: t('확인'), cancel: true, onClick: () => setErrorMessage(null) }]}
+          actions={[{ label: t('common.confirm'), cancel: true, onClick: () => setErrorMessage(null) }]}
         />
       </div>
     </Sheet>

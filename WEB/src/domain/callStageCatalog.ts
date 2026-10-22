@@ -1,12 +1,11 @@
 import type { CallStageOption, CharacterProfileDetail } from '../api/types.ts'
 import type { CallStage } from './callStage.ts'
-import { STAGE_NAMES } from '../config/constants.ts'
 
 /**
  * 서버 스테이지 카탈로그 — iOS `CallStageCatalog.swift` 대응.
  *
  * `GET /characters/{id}` 의 `stages[]`(index/label/kind/unlocked)가 **유일한 원본**이다. 예전 웹은
- * 로컬 `STAGE_NAMES`(1..3) + 관계 단계로 카드를 만들었는데, 서버가 보너스 단계(4+)와 잠금을 직접
+ * 로컬 관계 단계 이름표(1..3) + 관계 단계로 카드를 만들었는데, 서버가 보너스 단계(4+)와 잠금을 직접
  * 내려주는 지금은 그 추측이 서버와 어긋난다. 못 받으면 **fail-closed** — 픽커·옷장·진입 전부 막는다.
  */
 export type CallStageCatalogError =
@@ -63,14 +62,15 @@ export function buildCallStageCatalog(detail: Pick<CharacterProfileDetail, 'stag
       const isCleared = !bonus && option.index <= reached
       const stage: CallStage = {
         index: option.index,
-        name: option.label ?? `스테이지 ${option.index}`,
+        // 서버가 이름을 안 주면 비워 둔다 — 화면이 `stageDisplayName` 으로 번역된 폴백을 그린다.
+        name: option.label ?? '',
         isUnlocked,
         isCleared,
         isPlayable: isUnlocked && !isCleared,
         previousName: previousRelationshipName,
         isBonus: bonus,
       }
-      if (!bonus) previousRelationshipName = stage.name
+      if (!bonus) previousRelationshipName = option.label ?? null
       return stage
     })
 
@@ -84,20 +84,20 @@ export function buildCallStageCatalog(detail: Pick<CharacterProfileDetail, 'stag
 
 /**
  * 관계 단계 사다리(프로필)에 찍을 이름표 — 서버 `stages[]` 중 relationship 만 index 순으로.
- * 라벨이 빈 칸은 로컬 `STAGE_NAMES` 로 채우고, 카탈로그가 아직 없거나 relationship 이 하나도 없으면
+ * 서버 라벨은 그대로 쓰고, 라벨이 빈 칸은 `name: ''` 로 둔다 — 화면이 `stageDisplayName` 으로 번역된
+ * 폴백(로컬 이름표·"스테이지 N")을 그린다. 카탈로그가 아직 없거나 relationship 이 하나도 없으면
  * 통째로 로컬 1..3 이름표로 돈다(프로필이 늦게 와도 사다리가 비지 않게).
  */
 export function relationshipStageLabels(
   options: readonly CallStageOption[] | null | undefined,
-): { index: number; label: string }[] {
-  const fallbackLabel = (index: number) => STAGE_NAMES[index - 1] ?? `스테이지 ${index}`
+): { index: number; name: string }[] {
   const relationship = (options ?? [])
     .filter((option) => !isBonus(option))
     .sort((a, b) => a.index - b.index)
-  if (relationship.length === 0) return STAGE_NAMES.map((label, offset) => ({ index: offset + 1, label }))
+  if (relationship.length === 0) return [1, 2, 3].map((index) => ({ index, name: '' }))
   return relationship.map((option) => ({
     index: option.index,
-    label: option.label?.trim() || fallbackLabel(option.index),
+    name: option.label?.trim() ?? '',
   }))
 }
 

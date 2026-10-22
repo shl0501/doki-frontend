@@ -27,7 +27,7 @@ export default function ProfileSetupPage() {
 
   const submit = async () => {
     if (!canSubmit) return
-    const birthDateError = validateBirthDate(value.birthDate, locale)
+    const birthDateError = validateBirthDate(value.birthDate, t)
     if (birthDateError) {
       setErrorMessage(birthDateError)
       return
@@ -45,7 +45,7 @@ export default function ProfileSetupPage() {
       applyProfile(me.nickname ?? name, me.birth_date ?? null, me.gender ?? null)
     } catch (error) {
       // 서버 검증 메시지를 그대로 띄운다.
-      setErrorMessage(error instanceof Error && error.message ? error.message : t('잠시 후 다시 시도해 주세요.'))
+      setErrorMessage(error instanceof Error && error.message ? error.message : t('common.retryLater'))
     } finally {
       setIsSubmitting(false)
     }
@@ -55,18 +55,18 @@ export default function ProfileSetupPage() {
     <div className="profile-setup">
       <div className="profile-setup__title">
         <h1>
-          {t('거의 다 왔어요!')}
+          {t('profileSetup.eyebrow')}
           <br />
-          {t('프로필을 알려주세요')}
+          {t('profileSetup.title')}
         </h1>
-        <p>{t('대화에서 캐릭터가 이 이름으로 불러요')}</p>
+        <p>{t('profileSetup.subtitle')}</p>
       </div>
 
       <ProfileForm value={value} onChange={setValue} disabled={isSubmitting} autoFocusNickname />
 
       <fieldset className="profile-setup__language" disabled={isSubmitting}>
-        <legend>{t('사용 언어')}</legend>
-        <p>{t('앱에서 사용할 언어를 선택해 주세요')}</p>
+        <legend>{t('profileSetup.language')}</legend>
+        <p>{t('profileSetup.languageHint')}</p>
         <div className="profile-setup__language-options">
           {([
             ['ko-KR', '한국어'],
@@ -92,14 +92,14 @@ export default function ProfileSetupPage() {
       <div className="spacer" />
 
       <button type="button" className="profile-setup__cta" disabled={!canSubmit} onClick={() => void submit()}>
-        {t(isSubmitting ? '저장 중...' : '시작하기')}
+        {t(isSubmitting ? 'profileSetup.saving' : 'profileSetup.start')}
       </button>
 
       <ConfirmDialog
         open={errorMessage !== null}
-        title={t('저장하지 못했어요')}
+        title={t('common.saveFailed')}
         message={errorMessage ?? ''}
-        actions={[{ label: t('확인'), cancel: true, onClick: () => setErrorMessage(null) }]}
+        actions={[{ label: t('common.confirm'), cancel: true, onClick: () => setErrorMessage(null) }]}
       />
     </div>
   )

@@ -25,7 +25,7 @@ interface ProfileFlipCardProps {
 }
 
 export function ProfileFlipCard({ name, subtitle, description, photoUrl, facts = [], tmiItems = [], initialFace = 'photo', onClose }: ProfileFlipCardProps) {
-  const { locale, t } = useLocale()
+  const { t } = useLocale()
   const [flipped, setFlipped] = useState(initialFace === 'intro')
   const dialog = useRef<HTMLDialogElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -64,7 +64,7 @@ export function ProfileFlipCard({ name, subtitle, description, photoUrl, facts =
         backdropPressed.current = false
       }}
     >
-      <span id={labelId} className="profile-card__accessible-label">{locale === 'ko-KR' ? `${name} 프로필 카드` : locale === 'ja-JP' ? `${name}のプロフィールカード` : locale === 'hi-IN' ? `${name} का प्रोफ़ाइल कार्ड` : locale === 'es-ES' ? `Tarjeta de perfil de ${name}` : `${name} profile card`}</span>
+      <span id={labelId} className="profile-card__accessible-label">{t('profile.card.label', { name })}</span>
       <div className="profile-card-stage">
         <div className={`profile-card${flipped ? ' is-flipped' : ''}`}>
           <button
@@ -72,7 +72,7 @@ export function ProfileFlipCard({ name, subtitle, description, photoUrl, facts =
             className="profile-card__face profile-card__photo"
             inert={flipped}
             aria-hidden={flipped}
-            aria-label={t('카드 뒤집어 소개 보기')}
+            aria-label={t('profile.card.flipAria')}
             onClick={() => turnCard(true)}
           >
             {photoUrl && <img src={photoUrl} alt="" />}
@@ -81,21 +81,21 @@ export function ProfileFlipCard({ name, subtitle, description, photoUrl, facts =
               <span className="profile-card__eyebrow">PROFILE CARD</span>
               <strong>{name}</strong>
               {subtitle && <span className="profile-card__subtitle">{subtitle}</span>}
-              <span className="profile-card__turn-hint"><Icon name="autorenew" size={18} /> {t('눌러서 소개 보기')}</span>
+              <span className="profile-card__turn-hint"><Icon name="autorenew" size={18} /> {t('profile.card.tapToIntro')}</span>
             </span>
           </button>
 
           <section className="profile-card__face profile-card__intro" inert={!flipped} aria-hidden={!flipped}>
             <header className="profile-card__intro-head">
-              <p className="profile-card__eyebrow">{t('프로필 소개')}</p>
+              <p className="profile-card__eyebrow">{t('profile.intro')}</p>
               <h2>{name}</h2>
               {subtitle && <p className="profile-card__subtitle">{subtitle}</p>}
             </header>
             <div className="profile-card__intro-body" {...introDrag}>
-              <p>{description.trim() || t('아직 등록된 소개가 없어요.')}</p>
+              <p>{description.trim() || t('profile.introEmpty')}</p>
               {facts.length > 0 && (
-                <section className="profile-card__section" aria-label={t('기본 정보')}>
-                  <h3>{t('기본 정보')}</h3>
+                <section className="profile-card__section" aria-label={t('profile.card.basics')}>
+                  <h3>{t('profile.card.basics')}</h3>
                   <dl className="profile-card__facts">
                     {facts.map((fact) => (
                       <div key={fact.label}>
@@ -107,15 +107,15 @@ export function ProfileFlipCard({ name, subtitle, description, photoUrl, facts =
                 </section>
               )}
               {tmiItems.length > 0 && (
-                <section className="profile-card__section" aria-label={t('가까워지면 알게 되는 이야기')}>
-                  <h3>{t('가까워지면 알게 되는 이야기')}</h3>
+                <section className="profile-card__section" aria-label={t('profile.card.tmi')}>
+                  <h3>{t('profile.card.tmi')}</h3>
                   <ol className="profile-card__tmi">
                     {tmiItems.map((item, index) => (
                       <li key={index} className={item.locked ? 'is-locked' : undefined}>
                         {item.locked ? (
                           <>
                             <Icon name="lock" size={14} filled />
-                            <span>{t('스테이지 {n} 완료 시 공개').replace('{n}', String(item.reveal_stage ?? 1))}</span>
+                            <span>{t('profile.card.tmiLocked', { n: item.reveal_stage ?? 1 })}</span>
                           </>
                         ) : (
                           <span>{item.text}</span>
@@ -127,11 +127,11 @@ export function ProfileFlipCard({ name, subtitle, description, photoUrl, facts =
               )}
             </div>
             <button type="button" className="profile-card__return" onClick={() => turnCard(false)}>
-              <Icon name="autorenew" size={18} /> {t('사진 보기')}
+              <Icon name="autorenew" size={18} /> {t('profile.card.showPhoto')}
             </button>
           </section>
         </div>
-        <button ref={closeButton} type="button" className="profile-card__close" aria-label={t('프로필 카드 닫기')} onClick={onClose}>
+        <button ref={closeButton} type="button" className="profile-card__close" aria-label={t('profile.card.closeAria')} onClick={onClose}>
           <Icon name="close" size={22} />
         </button>
       </div>

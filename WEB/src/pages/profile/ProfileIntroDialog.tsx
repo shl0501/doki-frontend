@@ -50,15 +50,15 @@ export function ProfileIntroDialog({ name, description, onClose }: ProfileIntroD
       <div className="profile-intro-dialog__content">
         <header className="profile-intro-dialog__header">
           <div>
-            <p>{t('프로필 소개')}</p>
+            <p>{t('profile.intro')}</p>
             <h2 id={titleId}>{name}</h2>
           </div>
-          <button type="button" className="profile-intro-dialog__close" aria-label={t('소개 닫기')} onClick={onClose}>
+          <button type="button" className="profile-intro-dialog__close" aria-label={t('profile.introCloseAria')} onClick={onClose}>
             <Icon name="close" size={20} />
           </button>
         </header>
         <div className="profile-intro-dialog__body" {...bodyDrag}>
-          <p>{description.trim() || t('아직 등록된 소개가 없어요.')}</p>
+          <p>{description.trim() || t('profile.introEmpty')}</p>
         </div>
       </div>
     </dialog>,

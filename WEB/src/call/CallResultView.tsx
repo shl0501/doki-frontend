@@ -1,7 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Icon } from '../components/Icon'
 import { missionReward } from '../domain/callMission'
-import { withParticle } from '../domain/korean'
 import { useLocale } from '../i18n/LocaleProvider'
 import './CallResultView.css'
 
@@ -45,7 +44,7 @@ export function CallResultView({
   onProfile,
   onClose,
 }: CallResultViewProps) {
-  const { locale, t } = useLocale()
+  const { t } = useLocale()
   const [finished, setFinished] = useState(false)
   /** 서버 영상이 안 틀리면 번들로 한 번 더 시도한다. */
   const [useFallbackVideo, setUseFallbackVideo] = useState(videoUrl === null)
@@ -108,16 +107,16 @@ export function CallResultView({
       {finished && <div className="call-result__dim" />}
 
       {finished && outcome === 'success' && <div className="call-result__halo" aria-hidden="true"><i /><i /><i />{Array.from({ length: 24 }, (_, index) => <span key={index} style={{ '--particle': index } as CSSProperties}><Icon name="favorite" size={12 + index % 4 * 3} filled /></span>)}</div>}
-      {transitioning && <div className="call-result__transition" role="status"><Icon name="favorite" size={64} filled /><strong>{t(isFinalStage ? '우리 이야기가 시작돼요' : '새로운 이야기가 열려요')}</strong></div>}
+      {transitioning && <div className="call-result__transition" role="status"><Icon name="favorite" size={64} filled /><strong>{t(isFinalStage ? 'call.result.storyBegins' : 'call.result.newStoryOpens')}</strong></div>}
 
-      <button type="button" className="call-result__back icon-btn" aria-label={t('닫기')} onClick={onClose}>
+      <button type="button" className="call-result__back icon-btn" aria-label={t('common.close')} onClick={onClose}>
         <Icon name="chevron_left" size={18} bold />
       </button>
 
       {!finished && (
         <button type="button" className="call-result__skip" onClick={reveal}>
           <Icon name="skip_next" size={13} filled bold />
-          {t('결과 바로 보기')}
+          {t('call.result.skipToResult')}
         </button>
       )}
 
@@ -132,20 +131,12 @@ export function CallResultView({
               bold
               className={outcome === 'success' ? 'call-result__icon is-success' : 'call-result__icon'}
             />
-            <h1>{t(outcome === 'success' ? '미션 성공!' : '이번엔 아쉽게 됐어요')}</h1>
+            <h1>{t(outcome === 'success' ? 'call.result.success' : 'call.result.fail')}</h1>
             <p>
               {outcome === 'success' ? (
                 t(reward.unlocked)
               ) : (
-                <>
-                  {locale === 'ko-KR' ? (
-                    <>프로필에서 {withParticle(characterName, '이', '가')} 좋아하는 걸 알아보고,<br />그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요</>
-                  ) : locale === 'ja-JP' ? (
-                    <>{characterName}のプロフィールで好きなものを確認して、<br />その話題から始めると距離を縮めやすくなります。</>
-                  ) : locale === 'hi-IN' ? (<>उनकी पसंद जानने के लिए {characterName} की प्रोफ़ाइल देखें।<br />इन बातों का ज़िक्र करने से करीब आना आसान होता है।</>) : locale === 'es-ES' ? (<>Revisa el perfil de {characterName} para conocer sus gustos.<br />Hablar de eso hace mucho más fácil acercarse.</>) : (
-                    <>Check {characterName}&apos;s profile for their interests.<br />Bringing them up makes it much easier to grow closer.</>
-                  )}
-                </>
+                t('call.result.profileHint', { name: characterName })
               )}
             </p>
           </div>
@@ -154,14 +145,14 @@ export function CallResultView({
             {outcome === 'fail' && (
               <button type="button" className="call-result__retry" onClick={onRetry}>
                 <Icon name="refresh" size={14} bold />
-                <strong>{t('다시 도전하기')}</strong>
+                <strong>{t('call.result.retry')}</strong>
               </button>
             )}
 
             {outcome === 'fail' && (
               <button type="button" className="call-result__ghost" onClick={onProfile}>
                 <Icon name="badge" size={14} filled bold />
-                {t('프로필 보러가기')}
+                {t('call.result.viewProfile')}
               </button>
             )}
           </div>
@@ -172,10 +163,10 @@ export function CallResultView({
 }
 
 const girlfriendBenefits = [
-  ['call', '언제든 통화', '더 편하게, 더 가까이'],
-  ['auto_awesome', '특별한 순간', '통화 속 새로운 모습'],
-  ['sunny', '아침 인사', '앱에서 모닝콜로 시작하는 하루'],
-  ['smart_display', '둘만의 영상', '우리 사이에만 열린 장면'],
+  ['call', 'call.result.benefitCall', 'call.result.benefitCallDetail'],
+  ['auto_awesome', 'call.result.benefitMoment', 'call.result.benefitMomentDetail'],
+  ['sunny', 'call.result.benefitMorning', 'call.result.benefitMorningDetail'],
+  ['smart_display', 'call.result.benefitVideo', 'call.result.benefitVideoDetail'],
 ] as const
 
 export function GirlfriendReveal({ characterName, profilePhotoUrl, onClose }: {
@@ -197,16 +188,16 @@ export function GirlfriendReveal({ characterName, profilePhotoUrl, onClose }: {
         <span /><span />
         {Array.from({ length: 24 }, (_, index) => <i key={index} style={{ '--particle': index } as CSSProperties} />)}
       </div>
-      <button className="girlfriend-reveal__close" type="button" aria-label={t('닫기')} onClick={onClose}><Icon name="close" size={22} /></button>
+      <button className="girlfriend-reveal__close" type="button" aria-label={t('common.close')} onClick={onClose}><Icon name="close" size={22} /></button>
       <div className="girlfriend-reveal__content">
-        <header><p>{t('우리의 첫날')}</p><h1>{t('오늘부터,')}<br />{t('우리.')}</h1><div>{t('여자친구가 되었어요.')}<br />{t('서로의 하루에 조금 더 가까이.')}</div></header>
+        <header><p>{t('call.result.firstDay')}</p><h1>{t('call.result.fromToday')}<br />{t('call.result.us')}</h1><div>{t('call.result.becameGirlfriend')}<br />{t('call.result.closerEveryDay')}</div></header>
         <div className="girlfriend-reveal__details" data-ready={ready} aria-hidden={!ready}>
           <div className="girlfriend-reveal__benefit-list">
             {girlfriendBenefits.map(([icon, title, detail]) => <div className="girlfriend-reveal__benefit" key={title}>
               <Icon name={icon} size={22} /><strong>{t(title)}</strong><p>{t(detail)}</p>
             </div>)}
           </div>
-          <button type="button" disabled={!ready} onClick={onClose}>{t('우리 이야기 시작하기')}<Icon name="arrow_forward" size={20} /></button>
+          <button type="button" disabled={!ready} onClick={onClose}>{t('call.result.startOurStory')}<Icon name="arrow_forward" size={20} /></button>
         </div>
       </div>
     </div>

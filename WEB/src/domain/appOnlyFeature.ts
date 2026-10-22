@@ -11,7 +11,10 @@ export type AppOnlyFeature = 'chat' | 'morning_call'
 export const APP_ONLY_PARAM = 'preregister'
 
 /** 사전신청 창 위의 안내(i18n 키). */
-export const APP_ONLY_NOTICE = '텍스트 채팅과 모닝콜은 앱에서 쓸 수 있어요. 사전신청하고 앱이 나오면 바로 만나 보세요.'
+export const APP_ONLY_NOTICE = 'app.appOnlyNotice'
+
+/** 이 모듈의 화면 문구 키 전부 — 커버리지 테스트가 펼친다. */
+export const APP_ONLY_KEYS: readonly string[] = [APP_ONLY_NOTICE]
 
 /** 이 기능 진입점을 눌렀을 때 갈 곳 — 홈의 사전신청 창. */
 export function appOnlyPreregisterPath(feature: AppOnlyFeature): string {

@@ -110,35 +110,35 @@ export default function TermsConsentPage() {
     <div className="consent">
       <div className="consent__title">
         <h1>
-          {t('서비스 이용을 위해')}
+          {t('terms.consentEyebrow')}
           <br />
-          {t('약관에 동의해 주세요')}
+          {t('terms.consentTitle')}
         </h1>
         <p>
           {requiredDocumentsReady ? (
-            t('필수 항목에 동의해야 서비스를 시작할 수 있어요')
+            t('terms.consentSubtitle')
           ) : loadFailed ? (
             <>
-              {t('약관을 불러오지 못했어요')}
+              {t('terms.loadFailed')}
               <button
                 type="button"
                 className="consent__retry"
                 disabled={isRetrying}
                 onClick={() => void retry()}
               >
-                {t(isRetrying ? '불러오는 중…' : '다시 시도')}
+                {t(isRetrying ? 'common.loading' : 'common.retry')}
               </button>
             </>
           ) : (
-            t('최신 약관을 불러오는 중이에요')
+            t('terms.loading')
           )}
         </p>
-        <p>{t('AI 캐릭터의 대화·음성·이미지·영상은 생성형 AI로 만들어질 수 있어요')}</p>
+        <p>{t('terms.aiNotice')}</p>
       </div>
 
       <button type="button" className="consent__all" onClick={toggleAll}>
         <Checkmark isOn={allChecked} />
-        <strong>{t('전체 동의')}</strong>
+        <strong>{t('terms.agreeAll')}</strong>
       </button>
 
       <div className="consent__items">
@@ -148,7 +148,7 @@ export default function TermsConsentPage() {
               <Checkmark isOn={checkedIds.has(item.id)} />
               <span className="consent__item-title">{t(item.title)}</span>
               <span className={`consent__item-tag${item.isRequired ? ' is-required' : ''}`}>
-                {t(item.isRequired ? '(필수)' : '(선택)')}
+                {t(item.isRequired ? 'terms.requiredParen' : 'terms.optionalParen')}
               </span>
             </button>
             {item.document && (
@@ -157,7 +157,7 @@ export default function TermsConsentPage() {
                 className="consent__view"
                 onClick={() => setPresentedDocument(item.document)}
               >
-                {t('보기')}
+                {t('common.view')}
               </button>
             )}
           </div>
@@ -172,15 +172,15 @@ export default function TermsConsentPage() {
         disabled={!canContinue || isSubmitting}
         onClick={() => void submit()}
       >
-        {t(isSubmitting ? '저장 중…' : '동의하고 시작하기')}
+        {t(isSubmitting ? 'terms.saving' : 'terms.agreeAndStart')}
       </button>
 
       <TermsDocumentSheet document={presentedDocument} onClose={() => setPresentedDocument(null)} />
       <ConfirmDialog
         open={saveFailed}
-        title={t('동의를 저장하지 못했어요')}
-        message={t('네트워크 연결을 확인하고 다시 시도해 주세요.')}
-        actions={[{ label: t('확인'), cancel: true, onClick: () => setSaveFailed(false) }]}
+        title={t('terms.saveFailed')}
+        message={t('terms.saveFailedHint')}
+        actions={[{ label: t('common.confirm'), cancel: true, onClick: () => setSaveFailed(false) }]}
       />
     </div>
   )

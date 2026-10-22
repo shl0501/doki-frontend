@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { getLocale, setLocale as persistLocale, translate, type AppLocale } from './locale'
+import { getLocale, setLocale as persistLocale, translate, type AppLocale, type TranslationParams } from './locale'
 
 interface LocaleContextValue {
   locale: AppLocale
   setLocale: (locale: AppLocale) => void
-  t: (key: string) => string
+  t: (key: string, params?: TranslationParams) => string
 }
 
 const LocaleContext = createContext<LocaleContextValue | null>(null)
@@ -18,7 +18,7 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   useEffect(() => {
-    document.title = `PING - ${translate(locale, 'AI 영상통화')}`
+    document.title = `PING - ${translate(locale, 'app.tagline')}`
     document.documentElement.lang = locale.slice(0, 2)
     document.documentElement.dataset.locale = locale
   }, [locale])
@@ -26,7 +26,7 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<LocaleContextValue>(() => ({
     locale,
     setLocale,
-    t: (key) => translate(locale, key),
+    t: (key, params) => translate(locale, key, params),
   }), [locale, setLocale])
 
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>

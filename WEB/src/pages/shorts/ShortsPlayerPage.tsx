@@ -199,8 +199,8 @@ function ShortsPlayerInner({ storeKey, entryKey }: { storeKey: string | null; en
 
       </div>
 
-      {pages.length > 0 && isLoading && <div className="shorts-player__pagination" role="status"><div className="spinner" aria-hidden="true" /><span>{t('쇼츠를 불러오는 중')}</span></div>}
-      {pages.length > 0 && hasMore && !isLoading && loadError && <div className="shorts-player__pagination" role="alert"><span>{t('숏츠를 불러오지 못했어요')}</span><button type="button" onClick={() => void loadMore()}>{t('다시 시도')}</button></div>}
+      {pages.length > 0 && isLoading && <div className="shorts-player__pagination" role="status"><div className="spinner" aria-hidden="true" /><span>{t('shorts.loadingShort')}</span></div>}
+      {pages.length > 0 && hasMore && !isLoading && loadError && <div className="shorts-player__pagination" role="alert"><span>{t('shorts.loadFailed')}</span><button type="button" onClick={() => void loadMore()}>{t('common.retry')}</button></div>}
 
       <div className="shorts-player__top">
         <BackCircleButton />
@@ -209,11 +209,11 @@ function ShortsPlayerInner({ storeKey, entryKey }: { storeKey: string | null; en
       {pages.length === 0 && (
         <div className="shorts-player__state" role={loadError ? 'alert' : 'status'}>
           {!isLoaded ? (
-            <><div className="spinner" /><span>{t('숏츠를 불러오는 중이에요')}</span></>
+            <><div className="spinner" /><span>{t('shorts.loading')}</span></>
           ) : loadError ? (
-            <><strong>{loadError}</strong><button type="button" onClick={() => void reload()}>{t('다시 시도')}</button></>
+            <><strong>{loadError}</strong><button type="button" onClick={() => void reload()}>{t('common.retry')}</button></>
           ) : (
-            <strong>{t('재생할 숏츠가 없어요')}</strong>
+            <strong>{t('shorts.nothingToPlay')}</strong>
           )}
         </div>
       )}
@@ -222,11 +222,11 @@ function ShortsPlayerInner({ storeKey, entryKey }: { storeKey: string | null; en
       {guestWall && (
         <GuestGate
           variant="wall"
-          title={t('여기까지가 미리보기예요')}
-          body={locale === 'ko-KR' ? `게스트는 ${guestShortsLimit}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.` : locale === 'ja-JP' ? `ゲストは${guestShortsLimit}本までショートを視聴できます。\nログインすると続きをすべて視聴できます。` : locale === 'hi-IN' ? `गेस्ट अधिकतम ${guestShortsLimit} शॉर्ट देख सकते हैं।\nसभी देखने के लिए लॉग इन करें।` : locale === 'es-ES' ? `Los invitados pueden abrir hasta ${guestShortsLimit} shorts.\nInicia sesión para seguir viéndolos todos.` : `Guests can open up to ${guestShortsLimit} shorts.\nSign in to keep watching all of them.`}
+          title={t('shorts.previewEndTitle')}
+          body={t('shorts.guestLimitBody', { n: guestShortsLimit })}
           secondary={{
             // 목록으로는 돌아갈 수 있다. 훑는 것까지 막으면 무엇을 놓치는지 볼 길이 없어진다.
-            label: t('목록으로'),
+            label: t('shorts.backToList'),
             onClick: () => {
               setGuestWall(false)
               navigate('/shorts', { replace: true })

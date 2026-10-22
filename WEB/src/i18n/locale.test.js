@@ -3,15 +3,20 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { korean } from './locale.ko.ts'
+import { english } from './locale.en.ts'
 import { hindi } from './locale.hi.ts'
+import { japanese } from './locale.ja.ts'
 import { spanish } from './locale.es.ts'
+import { withParticle } from '../domain/korean.ts'
 
 // Evaluate the locale module with a browser stub to exercise persistence and language detection.
+// Imports are stripped, so the dictionaries and helpers they would bring in are injected into the context.
 function app(language = 'hi-IN', saved) {
   const storage = new Map(saved ? [['dokilabs.locale', saved]] : [])
   const events = []
   const context = {
-    hindi, spanish, japanese: {}, exports: {}, navigator: { language },
+    korean, english, hindi, spanish, japanese, withParticle, exports: {}, navigator: { language },
     document: { documentElement: { lang: '' } },
     CustomEvent: function CustomEvent(type, init) { return { type, detail: init.detail } },
     window: {
@@ -20,9 +25,9 @@ function app(language = 'hi-IN', saved) {
     },
   }
   const source = readFileSync(new URL('./locale.ts', import.meta.url), 'utf8')
-    .replace(/^import .*$/gm, '') + '\nexport { english };'
+    .replace(/^import .*$/gm, '')
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context)
-  return { ...context.exports, context, events, storage }
+  return { ...context.exports, english, context, events, storage }
 }
 
 test('Hindi browser detection, persistence and switching preserve existing languages', () => {
@@ -40,17 +45,18 @@ test('Hindi browser detection, persistence and switching preserve existing langu
   assert.equal(app('fr-FR').detectLocale(), 'en-US')
 })
 
-test('Hindi translations cover every English key and never expose Korean values', () => {
+// 키 집합·자리표시자·줄바꿈·한글 누출은 keyCoverage.test.js 가 다섯 사전 모두에 대해 막는다.
+test('Hindi translations are looked up as-is and written in Devanagari', () => {
   const state = app()
-  assert.deepEqual(Object.keys(hindi).sort(), Object.keys(state.english).sort())
   for (const [key, value] of Object.entries(hindi)) {
     assert.equal(state.translate('hi-IN', key), value)
-    assert.ok(!/[가-힣]/.test(value), key)
-    if (state.english[key]) assert.ok(/[\u0900-\u097f]/.test(value), key)
+    // \ud0ed \uc774\ub984 MY \ub294 \ubaa8\ub4e0 \uc5b8\uc5b4\uc5d0\uc11c \ub77c\ud2f4 \uae00\uc790 \uadf8\ub300\ub85c\ub2e4.
+    // MBTI 는 고유한 약어라 모든 언어에서 라틴 글자 그대로다.
+    if (state.english[key] && key !== 'nav.my' && key !== 'profile.fact.mbti') assert.ok(/[\u0900-\u097f]/.test(value), key)
   }
   assert.equal(state.translate('hi-IN', 'unknown-key'), 'unknown-key')
-  assert.equal(state.translate('en-US', '홈'), 'Home')
-  assert.equal(state.translate('ko-KR', '홈'), '홈')
+  assert.equal(state.translate('en-US', 'nav.home'), 'Home')
+  assert.equal(state.translate('ko-KR', 'nav.home'), '홈')
 })
 
 test('Native Hindi resources preserve English/iOS and Japanese/Android key coverage', () => {
@@ -85,16 +91,21 @@ test('Native Hindi resources preserve English/iOS and Japanese/Android key cover
   }
 })
 
-test('Spanish detection, coverage, placeholders and no Korean leakage', () => {
+test('Spanish detection and lookup', () => {
   const state = app('es-MX')
   assert.equal(state.detectLocale(), 'es-ES')
   assert.equal(state.localeLabel('es-ES'), 'Español')
-  assert.deepEqual(Object.keys(spanish).sort(), Object.keys(state.english).sort())
-  const placeholders = text => (text.match(/\{[a-zA-Z_]+\}/g) ?? []).sort()
-  for (const [key, value] of Object.entries(spanish)) {
-    assert.equal(state.translate('es-ES', key), value)
-    assert.ok(!/[가-힣]/.test(value), key)
-    assert.deepEqual(placeholders(value), placeholders(state.english[key]), key)
-    assert.equal((value.match(/\n/g) ?? []).length, (state.english[key].match(/\n/g) ?? []).length, key)
-  }
+  for (const [key, value] of Object.entries(spanish)) assert.equal(state.translate('es-ES', key), value)
+})
+
+test('format fills params, picks Korean particles and leaves unknown tokens visible', () => {
+  const { format, translate } = app('ko-KR')
+  assert.equal(format('{n}일', { n: 3 }), '3일')
+  assert.equal(format('{name|이|가} 왔어요', { name: '유이' }), '유이가 왔어요')
+  assert.equal(format('{name|이|가} 왔어요', { name: '한소민' }), '한소민이 왔어요')
+  assert.equal(format('{lang|으로|로} 바꾸기', { lang: '영어' }), '영어로 바꾸기')
+  assert.equal(format('{name} · {missing}', { name: 'A' }), 'A · {missing}')
+  assert.equal(format('{name|이|가}'), '{name|이|가}')
+  assert.equal(translate('ko-KR', 'callLanguage.switch', { lang: '일본어' }), '일본어로 바꾸고 통화하기')
+  assert.equal(translate('en-US', 'attendance.day', { n: 2 }), 'Day 2')
 })

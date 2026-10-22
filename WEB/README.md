@@ -191,6 +191,7 @@ src/
   domain/                    순수 TS — React/fetch 무의존, 단위 테스트가 가장 쉬운 계층
   hooks/                     제스처·스냅·무한스크롤 재사용 행위
   components/                도메인 무지(dumb) 공용 UI
+  i18n/                      화면 번역 — locale.ts(로케일·translate·format) · locale.<lang>.ts 사전 다섯 · LocaleProvider
   call/                      실시간 계층 (자체 경계를 가진 feature 모듈)
     rtc/                     rtcVoiceSession(전략) · speechActivity(옵저버) · audioContext
     media/                   callMediaCache(싱글턴+LRU) · CallVideoStage
@@ -198,6 +199,24 @@ src/
     useVoiceReplay.ts        지나간 턴 다시 듣기(회선 밖 <audio> 체인)
   pages/                     화면 조립
 ```
+
+### 번역
+
+- 화면은 **의미 키**만 넘긴다: `area.item` 또는 `area.group.item`, 각 단 lowerCamel(`common.close`,
+  `call.result.profileHint`). 규칙 정본은 `docs/superpowers/specs/2026-10-22-i18n-semantic-keys-design.md`.
+- 사전은 언어마다 파일 하나 — `src/i18n/locale.{ko,en,ja,hi,es}.ts`. 다섯 파일의 키 집합은 같고,
+  조회는 `dict[key] ?? 키` 다(다른 언어로 폴백하지 않는다).
+- 호출은 `t(key, params)`(훅 밖 모듈은 `Translate` 꼴 함수를 인자로 받는다). 값 안의 `{id}` 를 params 로
+  바꾸고, 한국어 값에만 `{name|이|가}` 조사 토큰을 적는다(받침 보고 하나를 고른다). 화면 코드는 로케일을
+  비교하지 않는다.
+- **새 문구 = 의미 키 + 같은 커밋에서 다섯 사전 모두.** 한국어 값이 화면 문구다.
+- 도메인·API·스토어는 문장 대신 키를 돌려주고, 변수로 넘기는 키 목록을 `*_KEYS` 로 내보낸다
+  (`keyCoverage.test.js` 가 펼친다). 서버가 준 문자열(캐릭터·상품·서버 오류 문장)은 번역하지 않는다 —
+  키와 서버 문장이 한 상태에 섞이면 `displayText(t, x)` 로 키만 번역한다.
+- `keyCoverage.test.js` 가 막는 것: 의미 키 꼴이 아닌 키, 다섯 사전 중 하나라도 빠진 키, 사전끼리 다른
+  키 집합, 언어마다 다른 자리표시자·줄바꿈 수, 한국어 외 사전 값의 한글.
+- 개발 빌드는 사전에 없는 키를 `console.error('[i18n] missing', key)` 와 `window.__missingI18n` 에 남긴다.
+- 이 규칙은 예전의 "한국어 문장을 `t()` 로 감싸고 en·ja 사전에 추가" 규칙을 대체한다.
 
 의존 방향은 항상 안쪽(도메인)으로 향한다:
 `pages → features/components → hooks → stores → (domain ← api)`.

@@ -36,7 +36,7 @@ export function TermsDocumentSheet({ document, onClose }: TermsDocumentSheetProp
           <div className="terms-doc__bar">
             <h2>{t(def.title)}</h2>
             <button type="button" onClick={onClose}>
-              {t('닫기')}
+              {t('common.close')}
             </button>
           </div>
           <div key={`${document}-${locale}`} className="terms-doc__body" {...bodyDrag}>

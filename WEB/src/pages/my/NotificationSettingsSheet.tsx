@@ -50,16 +50,16 @@ export function NotificationSettingsSheet({ open, onClose }: NotificationSetting
     <Sheet open={open} onClose={onClose} detent="large">
       <div className="settings-sheet">
         <div className="settings-sheet__bar">
-          <h2>{t('알림 설정')}</h2>
+          <h2>{t('settings.notifications')}</h2>
           <button type="button" className="settings-sheet__close" onClick={onClose}>
-            {t('닫기')}
+            {t('common.close')}
           </button>
         </div>
 
         <div className="settings-sheet__stack">
           {/* 게스트는 계정이 없어 마케팅 수신을 관리할 수 없다. 이유를 보여 준다(iOS guestNotice). */}
           {!member && (
-            <p className="settings-sheet__guest-notice">{t('로그인하면 마케팅 수신 설정을 관리할 수 있어요')}</p>
+            <p className="settings-sheet__guest-notice">{t('settings.marketingLoginRequired')}</p>
           )}
           {member && (
             <button
@@ -72,8 +72,8 @@ export function NotificationSettingsSheet({ open, onClose }: NotificationSetting
               onClick={() => void toggle()}
             >
               <span className="settings-sheet__text">
-                <strong>{t('마케팅 정보 수신')}</strong>
-                <span>{t('새 캐릭터, 이벤트 및 혜택 소식')}</span>
+                <strong>{t('settings.marketing')}</strong>
+                <span>{t('settings.marketingSubtitle')}</span>
               </span>
               <span className={`settings-sheet__switch${marketingOptIn ? ' is-on' : ''}`} aria-hidden="true">
                 <span className="settings-sheet__knob" />
@@ -83,9 +83,9 @@ export function NotificationSettingsSheet({ open, onClose }: NotificationSetting
         </div>
         <ConfirmDialog
           open={saveFailed}
-          title={t('설정을 저장하지 못했어요')}
-          message={t('변경 사항이 적용되지 않았습니다. 잠시 후 다시 시도해 주세요.')}
-          actions={[{ label: t('확인'), cancel: true, onClick: () => setSaveFailed(false) }]}
+          title={t('settings.saveFailedTitle')}
+          message={t('settings.saveFailedMessage')}
+          actions={[{ label: t('common.confirm'), cancel: true, onClick: () => setSaveFailed(false) }]}
         />
       </div>
     </Sheet>

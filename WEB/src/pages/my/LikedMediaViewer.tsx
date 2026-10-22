@@ -85,7 +85,7 @@ export function LikedMediaViewer({ items, startIndex, onClose }: LikedMediaViewe
               <button
                 type="button"
                 className="liked-viewer__surface"
-                aria-label={item.isVideo ? t('재생/일시정지') : ''}
+                aria-label={item.isVideo ? t('my.playPauseAria') : ''}
                 onClick={() => {
                   if (item.isVideo) setPausedByTap((value) => !value)
                 }}
@@ -99,7 +99,7 @@ export function LikedMediaViewer({ items, startIndex, onClose }: LikedMediaViewe
                 <button
                   type="button"
                   className="liked-viewer__mute icon-btn"
-                  aria-label={t(muted ? '소리 켜기' : '소리 끄기')}
+                  aria-label={t(muted ? 'common.unmute' : 'common.mute')}
                   onClick={() => setMuted((value) => !value)}
                 >
                   <Icon name={muted ? 'volume_off' : 'volume_up'} size={16} filled bold />

@@ -24,8 +24,8 @@ export function AppInstallCard() {
       <div className="app-install app-install--done" role="status">
         <Icon name="check_circle" size={22} filled />
         <div className="app-install__text">
-          <strong>{t('설치됐어요')}</strong>
-          <span>{t('홈 화면에서 핑 PING을 열어 보세요.')}</span>
+          <strong>{t('app.install.installed')}</strong>
+          <span>{t('app.install.openFromHome')}</span>
         </div>
       </div>
     )
@@ -36,8 +36,8 @@ export function AppInstallCard() {
       <div className="app-install">
         <img src="/images/promo/app-icon.webp" alt="" width={44} height={44} />
         <div className="app-install__text">
-          <strong>{t('홈 화면에 설치하기')}</strong>
-          <span>{t('설치하면 앱처럼 바로 열 수 있어요. 용량은 거의 차지하지 않아요.')}</span>
+          <strong>{t('app.install.title')}</strong>
+          <span>{t('app.install.description')}</span>
         </div>
         <button
           type="button"
@@ -49,7 +49,7 @@ export function AppInstallCard() {
           }}
         >
           <Icon name="download" size={16} bold />
-          {t('설치')}
+          {t('app.install.action')}
         </button>
       </div>
     )
@@ -58,20 +58,20 @@ export function AppInstallCard() {
   if (path === 'ios-manual') {
     return (
       <div className="app-install app-install--steps">
-        <strong>{t('홈 화면에 추가하면 앱처럼 쓸 수 있어요')}</strong>
+        <strong>{t('app.install.iosTitle')}</strong>
         <ol>
           <li>
             <span className="app-install__step">1</span>
             <span>
-              {t('브라우저의 공유 버튼')} <Icon name="ios_share" size={16} bold className="app-install__inline" />{' '}
-              {t('을 눌러요')}
+              {t('app.install.iosStep1')} <Icon name="ios_share" size={16} bold className="app-install__inline" />{' '}
+              {t('app.install.iosStep1Suffix')}
             </span>
           </li>
           <li>
             <span className="app-install__step">2</span>
             <span>
-              <b>{t('홈 화면에 추가')}</b> <Icon name="add_box" size={16} bold className="app-install__inline" />{' '}
-              {t('를 골라요')}
+              <b>{t('app.install.iosStep2')}</b> <Icon name="add_box" size={16} bold className="app-install__inline" />{' '}
+              {t('app.install.iosStep2Suffix')}
             </span>
           </li>
         </ol>
@@ -82,8 +82,8 @@ export function AppInstallCard() {
   if (path === 'in-app-browser') {
     return (
       <div className="app-install app-install--steps">
-        <strong>{t('Safari나 Chrome에서 열면 설치할 수 있어요')}</strong>
-        <p>{t('지금 보고 있는 앱 안 브라우저에서는 홈 화면에 설치할 수 없어요. 주소를 복사해 Safari나 Chrome에 붙여 넣어 주세요.')}</p>
+        <strong>{t('app.install.inAppTitle')}</strong>
+        <p>{t('app.install.inAppDescription')}</p>
         <button
           type="button"
           className="app-install__button app-install__button--wide"
@@ -96,7 +96,7 @@ export function AppInstallCard() {
           }}
         >
           <Icon name={copied ? 'check' : 'content_copy'} size={16} bold />
-          {copied ? t('주소를 복사했어요') : t('주소 복사')}
+          {copied ? t('app.install.urlCopied') : t('app.install.copyUrl')}
         </button>
       </div>
     )
@@ -105,7 +105,7 @@ export function AppInstallCard() {
   return (
     <div className="app-install app-install--hint">
       <Icon name="info" size={18} />
-      <span>{t('Chrome이나 Edge에서 열면 홈 화면에 설치할 수 있어요.')}</span>
+      <span>{t('app.install.unsupportedHint')}</span>
     </div>
   )
 }

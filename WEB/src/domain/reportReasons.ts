@@ -5,18 +5,29 @@
  * 순수 함수라 원격 설정 문자열을 인자로 받는다.
  */
 
+import type { Translate } from '../i18n/locale.ts'
+
 export interface ReportReason {
   id: string
+  /** 서버 목록이면 서버 문구 그대로, 내장 목록이면 번역 키. 화면은 `reportReasonTitle` 로 그린다. */
   title: string
 }
 
 export const BUILTIN_REPORT_REASONS: readonly ReportReason[] = [
-  { id: 'sexual', title: '음란성 또는 선정적인 내용' },
-  { id: 'violence', title: '폭력적이거나 혐오스러운 내용' },
-  { id: 'illegal', title: '불법 정보 또는 위험한 내용' },
-  { id: 'privacy', title: '개인정보 또는 권리 침해' },
-  { id: 'other', title: '기타' },
+  { id: 'sexual', title: 'report.reason.sexual' },
+  { id: 'violence', title: 'report.reason.violence' },
+  { id: 'illegal', title: 'report.reason.illegal' },
+  { id: 'privacy', title: 'report.reason.privacy' },
+  { id: 'other', title: 'report.reason.other' },
 ]
+
+/** 내장 목록의 번역 키 — 커버리지 테스트가 펼친다. */
+export const REPORT_REASON_KEYS: readonly string[] = BUILTIN_REPORT_REASONS.map((reason) => reason.title)
+
+/** 화면에 그릴 사유 이름. 서버 문구는 번역하지 않고, 내장 목록만 `t` 를 거친다. */
+export function reportReasonTitle(reason: ReportReason, t: Translate): string {
+  return REPORT_REASON_KEYS.includes(reason.title) ? t(reason.title) : reason.title
+}
 
 export function parseReportReasons(raw: string): ReportReason[] {
   if (!raw) return [...BUILTIN_REPORT_REASONS]

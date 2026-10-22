@@ -29,7 +29,7 @@ export function PaidLockOverlay({ price = null, compact = false, onBuy }: PaidLo
         <span className="paid-lock__badge">
           <Icon name="lock" size={16} filled bold />
         </span>
-        <span className="paid-lock__label">{t('너에게만')}</span>
+        <span className="paid-lock__label">{t('paid.onlyForYou')}</span>
         {price !== null && price > 0 && (
           <span className="paid-lock__chip">
             <Icon name="toll" size={11} filled bold />
@@ -45,7 +45,7 @@ export function PaidLockOverlay({ price = null, compact = false, onBuy }: PaidLo
       <span className="paid-lock__badge">
         <Icon name="lock" size={18} filled bold />
       </span>
-      <span className="paid-lock__label">{t('너에게만')}</span>
+      <span className="paid-lock__label">{t('paid.onlyForYou')}</span>
       <strong>{t('paid.lockedTitle')}</strong>
       <span className="paid-lock__sub">{t('paid.lockedSub')}</span>
       {onBuy && price !== null && (

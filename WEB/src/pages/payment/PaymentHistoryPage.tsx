@@ -7,13 +7,13 @@ import './PaymentPages.css'
 
 function transactionLabel(value: string | null, t: (key: string) => string): string {
   switch ((value ?? '').toLowerCase()) {
-    case 'purchase': return t('크레딧 충전')
-    case 'refund': return t('결제 취소')
-    case 'call': return t('영상통화 사용')
-    case 'message': return t('대화 사용')
-    case '충전': return t('크레딧 충전')
-    case '환불': return t('결제 환불')
-    default: return value || t('크레딧 변동')
+    case 'purchase': return t('recharge.title')
+    case 'refund': return t('payment.tx.cancel')
+    case 'call': return t('payment.tx.call')
+    case 'message': return t('payment.tx.message')
+    case '충전': return t('recharge.title')
+    case '환불': return t('payment.tx.refund')
+    default: return value || t('payment.tx.other')
   }
 }
 
@@ -39,7 +39,7 @@ export default function PaymentHistoryPage() {
       setItems(await paymentApi.history())
       setError(null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('결제 내역을 불러오지 못했습니다.'))
+      setError(cause instanceof Error ? cause.message : t('payment.historyLoadFailed'))
     } finally {
       setLoading(false)
     }
@@ -54,7 +54,7 @@ export default function PaymentHistoryPage() {
         setError(null)
       })
       .catch((cause) => {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : t('결제 내역을 불러오지 못했습니다.'))
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : t('payment.historyLoadFailed'))
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false)
@@ -64,19 +64,19 @@ export default function PaymentHistoryPage() {
 
   return (
     <div className="payment-page">
-      <ScreenHeader title={t('결제 내역')} />
+      <ScreenHeader title={t('payment.history')} />
       <main className="payment-history">
         {/* 포인트충전 입점조건: 충전·사용 내역과 함께 잔여 크레딧이 보여야 한다. 가장 최근 내역의 거래 후 잔액이 지금 잔액이다. */}
         {items[0]?.balance_after != null && (
           <div className="payment-history__balance">
-            <span>{t('잔여 크레딧')}</span>
-            <b>{items[0].balance_after.toLocaleString(locale)} {t('크레딧')}</b>
+            <span>{t('payment.remainingCredits')}</span>
+            <b>{items[0].balance_after.toLocaleString(locale)} {t('common.credit')}</b>
           </div>
         )}
 
         <div className="payment-history__notice">
           <Icon name="info" size={18} />
-          <p>{t('충전과 사용으로 변동된 크레딧 내역이에요. 환불은 고객센터로 문의해 주세요.')}</p>
+          <p>{t('payment.historyNote')}</p>
         </div>
 
         {loading ? (
@@ -85,13 +85,13 @@ export default function PaymentHistoryPage() {
           <div className="payment-history__state">
             <p>{error}</p>
             <button type="button" className="payment-secondary" onClick={() => void reload()}>
-              {t('다시 불러오기')}
+              {t('common.reload')}
             </button>
           </div>
         ) : items.length === 0 ? (
           <div className="payment-history__state">
             <Icon name="receipt_long" size={32} color="var(--secondary-text)" />
-            <strong>{t('아직 결제 내역이 없어요')}</strong>
+            <strong>{t('payment.historyEmpty')}</strong>
           </div>
         ) : (
           <div className="payment-history__list">
@@ -103,23 +103,23 @@ export default function PaymentHistoryPage() {
                   <div>
                     <strong>{transactionLabel(item.transaction_type, t)}</strong>
                     {item.description && <span className="payment-history__desc">{item.description}</span>}
-                    <time>{locale === 'ko-KR' ? `내역 #${item.id}` : locale === 'ja-JP' ? `明細 #${item.id}` : locale === 'hi-IN' ? `एंट्री #${item.id}` : locale === 'es-ES' ? `Movimiento #${item.id}` : `Entry #${item.id}`}</time>
+                    <time>{t('payment.entryId', { id: item.id })}</time>
                   </div>
                   <span className={`payment-status ${amount >= 0 ? 'is-paid' : 'is-cancelled'}`}>
-                    {t(amount >= 0 ? '적립' : '사용')}
+                    {t(amount >= 0 ? 'payment.earned' : 'payment.spent')}
                   </span>
                 </div>
                 <div className="payment-history__item-foot">
-                  <b>{amount > 0 ? '+' : ''}{amount.toLocaleString(locale)} {t('크레딧')}</b>
+                  <b>{amount > 0 ? '+' : ''}{amount.toLocaleString(locale)} {t('common.credit')}</b>
                   {item.balance_after != null && (
                     <span className="payment-history__after">
-                      {t('잔여')} {item.balance_after.toLocaleString(locale)} {t('크레딧')}
+                      {t('payment.remaining')} {item.balance_after.toLocaleString(locale)} {t('common.credit')}
                     </span>
                   )}
                   <small>
                     {formatDate(item.created_at, locale)}
                     {/* 유효기간은 크레딧이 들어온 내역에만 붙는다. 쓴 내역에 "없음"이 붙으면 뜻이 없다. */}
-                    {amount > 0 && <> · {t('유효기간')} {item.expires_at ? formatDate(item.expires_at, locale) : t('없음')}</>}
+                    {amount > 0 && <> · {t('payment.expiresAt')} {item.expires_at ? formatDate(item.expires_at, locale) : t('payment.none')}</>}
                   </small>
                 </div>
               </article>

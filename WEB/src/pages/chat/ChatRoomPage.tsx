@@ -182,7 +182,7 @@ export default function ChatRoomPage() {
       } catch (error) {
         const limit = webLimitOf(error)
         if (limit?.kind === 'freeUnlock') showToast(t(DAILY_FREE_UNLOCK_LIMIT_MESSAGE), 'lock')
-        else showToast(t('사진을 열지 못했어요. 잠시 후 다시 시도해 주세요.'), 'error')
+        else showToast(t('chat.photoOpenFailed'), 'error')
       } finally {
         setUnlockingPhotoId(null)
       }
@@ -193,7 +193,7 @@ export default function ChatRoomPage() {
   return (
     <div className="chat-room" onClick={() => setShowMenu(false)}>
       <header className="chat-room__header">
-        <button type="button" className="chat-room__back" aria-label={t('뒤로')} onClick={safeBack}>
+        <button type="button" className="chat-room__back" aria-label={t('common.back')} onClick={safeBack}>
           <Icon name="chevron_left" size={20} bold />
         </button>
         <Avatar url={photoUrl} name={name} size={36} />
@@ -205,12 +205,12 @@ export default function ChatRoomPage() {
           onClick={() => void openVideoCall(navigate, characterId)}
         >
           <Icon name="videocam" size={13} filled bold />
-          {t('영상통화')}
+          {t('common.videoCall')}
         </button>
         <button
           type="button"
           className="chat-room__more"
-          aria-label={t('더보기')}
+          aria-label={t('common.more')}
           onClick={(event) => {
             event.stopPropagation()
             setShowMenu((value) => !value)
@@ -220,14 +220,18 @@ export default function ChatRoomPage() {
         </button>
         {showMenu && (
           <div className="chat-room__menu">
-            {['핀 고정하기', '알림 설정하기', '채팅방 나가기'].map((item) => (
+            {([
+              ['pin', t('chat.menu.pin')],
+              ['notifications', t('chat.menu.notifications')],
+              ['leave', t('chat.menu.leave')],
+            ] as const).map(([id, label]) => (
               <button
-                key={item}
+                key={id}
                 type="button"
-                className={item === '채팅방 나가기' ? 'is-destructive' : ''}
+                className={id === 'leave' ? 'is-destructive' : ''}
                 onClick={() => setShowMenu(false)}
               >
-                {t(item)}
+                {label}
               </button>
             ))}
           </div>
@@ -236,9 +240,9 @@ export default function ChatRoomPage() {
 
       {access === 'error' && (
         <div className="chat-room__load-error" role="alert">
-          <span>{t('프로필을 불러오지 못했어요')}</span>
+          <span>{t('profile.loadFailed')}</span>
           <button type="button" onClick={() => setProfileAttempt((value) => value + 1)}>
-            {t('다시 시도')}
+            {t('common.retry')}
           </button>
         </div>
       )}
@@ -283,7 +287,7 @@ export default function ChatRoomPage() {
           disabled={numericId === null}
           onClick={() => void openVideoCall(navigate, characterId)}
         >
-          {t('영상통화 하기')}
+          {t('chat.startVideoCall')}
         </button>
         {/* 텍스트 채팅은 앱 전용이다 — 앱 사전신청으로. */}
         <button
@@ -291,7 +295,7 @@ export default function ChatRoomPage() {
           className="chat-room__call-only-app"
           onClick={() => navigate(appOnlyPreregisterPath('chat'))}
         >
-          {t('앱에서 채팅하기')}
+          {t('chat.appOnlyCta')}
           <Icon name="arrow_forward" size={14} />
         </button>
       </div>
@@ -332,7 +336,7 @@ function TextBubble({
         {isCall && (
           <span className="bubble__call-tag">
             <Icon name="videocam" size={9} filled bold />
-            {t('영상통화')}
+            {t('common.videoCall')}
           </span>
         )}
         <div
@@ -365,7 +369,7 @@ function PhotoBubble({
   unlocking: boolean
   onUnlock: (photo: ChatPhoto) => void
 }) {
-  const { locale, t } = useLocale()
+  const { t } = useLocale()
   const photo = message.photo ?? null
   const locked = photo?.locked ?? false
   const cost = photo?.unlock_cost
@@ -379,7 +383,7 @@ function PhotoBubble({
       <div className="bubble-col">
         <div className="photo-bubble">
           {shown ? (
-            <img src={shown} alt={locked ? t('잠긴 사진') : (photo?.title ?? '')} />
+            <img src={shown} alt={locked ? t('chat.lockedPhoto') : (photo?.title ?? '')} />
           ) : (
             <div className="photo-bubble__blank" />
           )}
@@ -391,13 +395,13 @@ function PhotoBubble({
               onClick={() => onUnlock(photo)}
             >
               {unlocking ? <div className="spinner" /> : <Icon name="lock_open" size={20} filled bold />}
-              <span>{t('무료로 보기')}</span>
+              <span>{t('paid.viewFree')}</span>
             </button>
           )}
           {locked && !free && (
             <div className="photo-bubble__lock">
               <Icon name="lock" size={20} filled bold />
-              {cost !== null && cost !== undefined && <span>{locale === 'ko-KR' ? `${cost} 크레딧으로 보기` : locale === 'ja-JP' ? `${cost}クレジットで見る` : locale === 'hi-IN' ? `${cost} क्रेडिट में देखें` : locale === 'es-ES' ? `Ver por ${cost} créditos` : `View for ${cost} credits`}</span>}
+              {cost !== null && cost !== undefined && <span>{t('paid.viewForCredits', { n: cost })}</span>}
             </div>
           )}
         </div>

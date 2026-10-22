@@ -63,7 +63,7 @@ export async function openVideoCall(navigate: NavigateFunction, characterId: str
     navigate(`/call/${id}/connecting?stage=${stage.index}&direct=1`)
   } catch {
     if (!alive()) return
-    useToastStore.getState().show(translate(getLocale(), '통화를 시작하지 못했어요'))
+    useToastStore.getState().show(translate(getLocale(), 'call.startFailed'))
   }
 }
 

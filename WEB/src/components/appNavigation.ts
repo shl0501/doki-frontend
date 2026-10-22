@@ -12,7 +12,7 @@ export interface AppNavigationItem {
 export const APP_NAVIGATION_ITEMS: AppNavigationItem[] = [
   {
     id: 'home',
-    title: '홈',
+    title: 'nav.home',
     icon: 'home',
     path: '/home',
     /*
@@ -26,7 +26,7 @@ export const APP_NAVIGATION_ITEMS: AppNavigationItem[] = [
   },
   {
     id: 'explore',
-    title: '탐색',
+    title: 'nav.explore',
     icon: 'explore',
     path: '/explore',
     match: ['/explore'],
@@ -34,7 +34,7 @@ export const APP_NAVIGATION_ITEMS: AppNavigationItem[] = [
   },
   {
     id: 'shorts',
-    title: '숏츠',
+    title: 'common.shorts',
     icon: 'smart_display',
     path: '/shorts',
     match: ['/shorts'],
@@ -42,7 +42,7 @@ export const APP_NAVIGATION_ITEMS: AppNavigationItem[] = [
   },
   {
     id: 'chat',
-    title: '통화',
+    title: 'nav.calls',
     icon: 'videocam',
     path: '/chat',
     match: ['/chat', '/call'],
@@ -50,7 +50,7 @@ export const APP_NAVIGATION_ITEMS: AppNavigationItem[] = [
   },
   {
     id: 'my',
-    title: 'MY',
+    title: 'nav.my',
     icon: 'person',
     path: '/my',
     // `/following`(관심 캐릭터 전체 보기)은 MY 안쪽 화면이다. 통화에 묶여 있어서

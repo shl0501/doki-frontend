@@ -3,32 +3,40 @@ import test from 'node:test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, relative } from 'node:path'
-import vm from 'node:vm'
 import ts from 'typescript'
+import { SEMANTIC_KEY } from './locale.ts'
+import { korean } from './locale.ko.ts'
+import { english } from './locale.en.ts'
 import { hindi } from './locale.hi.ts'
 import { japanese } from './locale.ja.ts'
 import { spanish } from './locale.es.ts'
-import { SERVER_CODE_MESSAGES, statusFallbackKey } from '../domain/serverErrorMessage.ts'
-import * as webDailyLimit from '../domain/webDailyLimit.ts'
-import { APP_ONLY_NOTICE } from '../domain/appOnlyFeature.ts'
-import { BUILTIN_REPORT_REASONS } from '../domain/reportReasons.ts'
-import { CALL_ACTION_CATEGORIES } from '../domain/callActionCategory.ts'
-import { GIRLFRIEND_LOCK_MESSAGE, GIRLFRIEND_LOCK_TITLE } from '../domain/callActionAccess.ts'
-import { missionObjective } from '../domain/callMission.ts'
-import { stageShortLabel } from '../domain/callStage.ts'
+import { SERVER_ERROR_KEYS } from '../domain/serverErrorMessage.ts'
+import { WEB_LIMIT_KEYS } from '../domain/webDailyLimit.ts'
+import { APP_ONLY_KEYS } from '../domain/appOnlyFeature.ts'
+import { REPORT_REASON_KEYS } from '../domain/reportReasons.ts'
+import { ACTION_CATEGORY_KEYS } from '../domain/callActionCategory.ts'
+import { ACTION_ACCESS_KEYS } from '../domain/callActionAccess.ts'
+import { MISSION_KEYS } from '../domain/callMission.ts'
+import { STAGE_LABEL_KEYS } from '../domain/callStage.ts'
+import { PROFILE_FACT_KEYS } from '../domain/profileCard.ts'
+import { CREDIT_POLICY_KEYS } from '../domain/creditPolicyCopy.ts'
+import { TERMS_KEYS } from '../domain/termsDocuments.ts'
+import { BUSINESS_KEYS } from '../domain/businessInfo.ts'
+import { PROFILE_FAILURE_KEYS } from '../domain/profileAccess.ts'
+import { PLAN_KEYS, SETTINGS_KEYS } from '../config/sampleData.ts'
+import { CHAT_LOCKED_TOAST } from '../config/constants.ts'
+import { LANDING_BANNER_KEYS } from '../domain/landingBanners.ts'
 
-// 화면 코드가 t('…') / translate(…, '…') 로 부르는 **문자열 그대로의** 키가 영어·일본어·힌디어 사전에
-// 모두 있는지 본다. t(cond ? 'a' : 'b') 처럼 갈래로 나뉜 것도 따라간다. 변수로 넘기는 키(t(view.title))는
-// 정적으로 알 수 없어 보지 않는다 — 그런 키는 정의한 곳에서 사전을 함께 고친다.
+// 설계서(docs/superpowers/specs/2026-10-22-i18n-semantic-keys-design.md) 규칙 5 — 테스트가 막는 것:
+//  (a) 화면이 부르는 키는 의미 키 꼴이다(한글·공백 금지)
+//  (b) 그 키가 다섯 사전에 모두 있다
+//  (c) 다섯 사전의 키 집합이 같다
+//  (d) 키마다 자리표시자 집합(`|…` 조사 토큰을 뗀 id)과 줄바꿈 수가 다섯 언어에서 같다
+//  (e) 한국어 외 사전 값에 한글이 없다
+// 화면 키는 t('…') / translate(…, '…') 의 문자열 그대로의 인자(t(cond ? 'a' : 'b') 갈래 포함)와, 변수로 넘기는 키를
+// 정의한 모듈이 내보낸 `*_KEYS` 목록에서 모은다.
 const here = dirname(fileURLToPath(import.meta.url))
 const srcRoot = join(here, '..')
-
-function english() {
-  const source = readFileSync(join(here, 'locale.ts'), 'utf8').replace(/^import .*$/gm, '') + '\nexport { english };'
-  const context = { hindi, japanese, spanish, exports: {}, navigator: { language: 'en-US' }, document: { documentElement: {} }, window: {} }
-  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context)
-  return context.exports.english
-}
 
 function sourceFiles(dir) {
   const files = []
@@ -64,8 +72,8 @@ function usedKeys() {
     const visit = (node) => {
       if (ts.isCallExpression(node)) {
         const callee = node.expression.getText()
-        // localized·named 는 API 계층·이야기 문구가 t 대신 쓰는 같은 번역 함수다.
-        const argument = ['t', 'localized', 'named'].includes(callee)
+        // localized 는 API 계층이 t 대신 쓰는 같은 번역 함수다.
+        const argument = ['t', 'localized'].includes(callee)
           ? node.arguments[0]
           : callee === 'translate' ? node.arguments[1] : undefined
         if (argument) {
@@ -81,40 +89,93 @@ function usedKeys() {
   return used
 }
 
-/** 변수로 건너가 t() 에 닿는 키 — 정의한 모듈에서 직접 모은다. */
+/** 변수로 건너가 t() 에 닿는 키 — 정의한 모듈이 내보낸 키 목록을 펼친다. */
 function variableKeys() {
   return [
-    ...Object.values(SERVER_CODE_MESSAGES),
-    ...[401, 404, 422, 502, 500].map(statusFallbackKey),
-    webDailyLimit.DAILY_FREE_UNLOCK_LIMIT_TITLE,
-    webDailyLimit.DAILY_FREE_UNLOCK_LIMIT_MESSAGE,
-    webDailyLimit.DAILY_REPLY_LIMIT_MESSAGE,
-    webDailyLimit.TEXT_CHAT_DISABLED_MESSAGE,
-    APP_ONLY_NOTICE,
-    GIRLFRIEND_LOCK_TITLE,
-    GIRLFRIEND_LOCK_MESSAGE,
-    ...BUILTIN_REPORT_REASONS.map((reason) => reason.title),
-    ...CALL_ACTION_CATEGORIES.flatMap((category) => [category.title, category.description]),
-    ...[1, 2, 3].map(missionObjective),
-    stageShortLabel(null),
-    '스테이지 {n}',
+    ...SERVER_ERROR_KEYS,
+    ...WEB_LIMIT_KEYS,
+    ...APP_ONLY_KEYS,
+    ...REPORT_REASON_KEYS,
+    ...ACTION_CATEGORY_KEYS,
+    ...ACTION_ACCESS_KEYS,
+    ...MISSION_KEYS,
+    ...STAGE_LABEL_KEYS,
+    ...PROFILE_FACT_KEYS,
+    ...CREDIT_POLICY_KEYS,
+    ...TERMS_KEYS,
+    ...BUSINESS_KEYS,
+    ...PROFILE_FAILURE_KEYS,
+    ...SETTINGS_KEYS,
+    ...PLAN_KEYS,
+    ...LANDING_BANNER_KEYS,
+    CHAT_LOCKED_TOAST,
   ]
 }
 
-test('변수로 건너가는 번역 키도 세 사전에 모두 있다', () => {
-  const dictionaries = { english: english(), japanese, hindi, spanish }
+const dictionaries = { korean, english, japanese, hindi, spanish }
+
+/** 한국어 외 사전 값에 한글이 있어도 되는 키와 그 까닭. 지금은 없다(언어 이름 '한국어' 는 사전 밖 `localeLabel` 이 그린다). */
+const HANGUL_ALLOWED = new Map([])
+
+function allKeys() {
+  const keys = new Map(usedKeys())
+  for (const key of variableKeys()) if (!keys.has(key)) keys.set(key, '*_KEYS')
+  return keys
+}
+
+test('(a) 화면이 부르는 번역 키는 전부 의미 키 꼴이다', () => {
+  const keys = allKeys()
+  assert.ok(keys.size > 300, `키를 거의 못 찾았다(${keys.size}) — 수집 규칙이 깨졌다`)
+  const offenders = [...keys].filter(([key]) => !SEMANTIC_KEY.test(key)).map(([key, file]) => `${JSON.stringify(key)} (${file})`)
+  assert.deepEqual(offenders, [], `의미 키 꼴(area.item, lowerCamel)이 아닌 키 ${offenders.length}개 — 새 문구는 의미 키로 넣는다`)
+})
+
+test('(b) 화면이 부르는 번역 키는 다섯 사전에 모두 있다', () => {
+  const keys = allKeys()
   for (const [name, dictionary] of Object.entries(dictionaries)) {
-    const missing = variableKeys().filter((key) => !(key in dictionary))
-    assert.deepEqual(missing, [], `${name} 사전에 없는 키`)
+    const missing = [...keys].filter(([key]) => !Object.hasOwn(dictionary, key)).map(([key, file]) => `${JSON.stringify(key)} (${file})`)
+    assert.deepEqual(missing, [], `${name} 사전에 없는 키 ${missing.length}개`)
   }
 })
 
-test('화면이 부르는 번역 키는 영어·일본어·힌디어 사전에 모두 있다', () => {
-  const dictionaries = { english: english(), japanese, hindi, spanish }
-  const used = usedKeys()
-  assert.ok(used.size > 300, `키를 거의 못 찾았다(${used.size}) — 수집 규칙이 깨졌다`)
-  for (const [name, dictionary] of Object.entries(dictionaries)) {
-    const missing = [...used].filter(([key]) => !(key in dictionary)).map(([key, file]) => `${JSON.stringify(key)} (${file})`)
-    assert.deepEqual(missing, [], `${name} 사전에 없는 키 ${missing.length}개`)
+test('(c) 다섯 사전의 키 집합이 같다', () => {
+  const expected = Object.keys(korean).sort()
+  for (const [name, dictionary] of Object.entries(dictionaries)) assert.deepEqual(Object.keys(dictionary).sort(), expected, `${name} 사전의 키 집합이 한국어와 다르다`)
+})
+
+test('(d) 키마다 자리표시자와 줄바꿈 수가 다섯 언어에서 같다', () => {
+  // 한국어 값의 조사 토큰 {name|이|가} 는 id(name)만 본다.
+  const shape = (value) => ({
+    placeholders: [...new Set([...value.matchAll(/\{(\w+)(?:\|[^}]*)?\}/g)].map((match) => match[1]))].sort(),
+    newlines: (value.match(/\n/g) ?? []).length,
+  })
+  const mismatches = []
+  for (const [key, value] of Object.entries(korean)) {
+    const expected = shape(value)
+    for (const [name, dictionary] of Object.entries(dictionaries)) {
+      if (!Object.hasOwn(dictionary, key)) continue // (c) 가 잡는다
+      const actual = shape(dictionary[key])
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) mismatches.push(`${name} ${key}: ${JSON.stringify(actual)} ≠ ${JSON.stringify(expected)}`)
+    }
   }
+  assert.deepEqual(mismatches, [])
+})
+
+test('(e) 한국어 외 사전 값에 한글이 없다', () => {
+  const leaks = []
+  for (const [name, dictionary] of Object.entries(dictionaries)) {
+    if (name === 'korean') continue
+    for (const [key, value] of Object.entries(dictionary)) if (/[가-힣]/.test(value) && !HANGUL_ALLOWED.has(key)) leaks.push(`${name} ${key}: ${value}`)
+  }
+  assert.deepEqual(leaks, [])
+})
+
+// 경고만 — 사전에는 있지만 src 어디에서도 문자열로 나오지 않는 키(지워도 되는지 사람이 본다).
+test('(참고) src 어디에서도 부르지 않는 사전 키를 알린다', () => {
+  const sources = sourceFiles(srcRoot).map((file) => readFileSync(file, 'utf8'))
+  const devRoot = join(srcRoot, 'pages', 'dev')
+  const devSources = readdirSync(devRoot).filter((name) => /\.tsx?$/.test(name)).map((name) => readFileSync(join(devRoot, name), 'utf8'))
+  const all = [...sources, ...devSources]
+  const unused = Object.keys(korean).filter((key) => !all.some((text) => text.includes(`'${key}'`) || text.includes(`"${key}"`)))
+  if (unused.length > 0) console.warn(`[i18n] 어디서도 부르지 않는 사전 키 ${unused.length}개: ${unused.join(' ')}`)
 })

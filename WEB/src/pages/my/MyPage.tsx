@@ -47,8 +47,8 @@ export default function MyPage() {
     return (
       <GuestGate
         variant="panel"
-        title={t('로그인할까요?')}
-        body={t('좋아요와 관심 캐릭터, 대화 기록은\n계정에 저장돼요.')}
+        title={t('my.guestTitle')}
+        body={t('my.guestBody')}
       />
     )
   }
@@ -56,7 +56,7 @@ export default function MyPage() {
 }
 
 function MemberBody() {
-  const { locale, t } = useLocale()
+  const { t } = useLocale()
   const navigate = useNavigate()
   const likedShortsDrag = useDragScroll<HTMLDivElement>('x')
   const likedGalleryDrag = useDragScroll<HTMLDivElement>('x')
@@ -165,16 +165,16 @@ function MemberBody() {
   )
 
   const displayName = useMemo(() => {
-    if (authStatus === 'guest') return t('게스트')
+    if (authStatus === 'guest') return t('common.guest')
     const nickname = me?.nickname ?? member?.nickname
     if (nickname && nickname.length > 0) return nickname
     const email = me?.email ?? member?.email
     if (email && email.length > 0) return email.split('@')[0]
-    return t('사용자')
+    return t('my.defaultName')
   }, [authStatus, me, member, t])
 
   const displayHandle = useMemo(() => {
-    if (authStatus === 'guest') return t('로그인 후 모든 기능을 이용할 수 있어요')
+    if (authStatus === 'guest') return t('my.guestSubtitle')
     const email = me?.email ?? member?.email
     return email && email.length > 0 ? email : '@user'
   }, [authStatus, me, member, t])
@@ -237,7 +237,7 @@ function MemberBody() {
         <button
           type="button"
           className="my__gear"
-          aria-label={t('설정')}
+          aria-label={t('common.settings')}
           onClick={() => navigate('/my/settings')}
         >
           <Icon name="settings" size={16} bold />
@@ -258,8 +258,8 @@ function MemberBody() {
             <Icon name="verified_user" size={20} filled bold />
           </span>
           <span className="my__membership-text">
-            <strong>{t('본인인증을 완료해 주세요')}</strong>
-            <span>{t('크레딧 결제에 필요해요')}</span>
+            <strong>{t('my.identityPrompt')}</strong>
+            <span>{t('my.identityPromptSub')}</span>
           </span>
           <Icon name="chevron_right" size={14} bold />
         </button>
@@ -267,7 +267,7 @@ function MemberBody() {
       {identity?.verified && (
         <div className="my__identity my__identity--done" role="status">
           <Icon name="verified_user" size={16} filled bold />
-          <span>{t('본인인증 완료')}</span>
+          <span>{t('my.identityVerified')}</span>
         </div>
       )}
 
@@ -278,8 +278,8 @@ function MemberBody() {
             <Icon name="workspace_premium" size={20} filled bold />
           </span>
           <span className="my__membership-text">
-            <strong>{t('프리미엄 멤버십')}</strong>
-            <span>{t('매일 크레딧 · 무제한 영상통화')}</span>
+            <strong>{t('my.premiumMembership')}</strong>
+            <span>{t('my.premiumMembershipSub')}</span>
           </span>
           <Icon name="chevron_right" size={14} bold />
         </button>
@@ -287,7 +287,7 @@ function MemberBody() {
 
       {/* ---------- 모닝콜 ---------- */}
       <section className="my__section">
-        <SectionHeader icon="wb_twilight" title={t('모닝콜')} tint="var(--warm-orange)" />
+        <SectionHeader icon="wb_twilight" title={t('morningCall.title')} tint="var(--warm-orange)" />
         <button
           type="button"
           className={activeMorningCalls > 0 ? 'my__morning-summary' : 'my__morning-teaser'}
@@ -299,9 +299,9 @@ function MemberBody() {
               <span className="my__morning-badge">
                 <Icon name="alarm" size={16} filled bold color="var(--warm-orange)" />
               </span>
-              <span className="my__morning-count">{locale === 'ko-KR' ? `${activeMorningCalls}명 신청 중` : locale === 'ja-JP' ? `${activeMorningCalls}人申請中` : locale === 'hi-IN' ? `${activeMorningCalls} सक्रिय` : locale === 'es-ES' ? `${activeMorningCalls} activas` : `${activeMorningCalls} active`}</span>
+              <span className="my__morning-count">{t('my.morningCallCount', { n: activeMorningCalls })}</span>
               <div className="spacer" />
-              <span className="my__morning-price">{morningCallTotalLabel(activeMorningCalls)}</span>
+              <span className="my__morning-price">{morningCallTotalLabel(activeMorningCalls, t)}</span>
               <Icon name="chevron_right" size={13} bold color="var(--secondary-text)" />
             </>
           ) : (
@@ -310,10 +310,10 @@ function MemberBody() {
                 <Icon name="wb_twilight" size={20} filled bold />
               </span>
               <span className="my__membership-text">
-                <strong>{t('아침마다 여자친구가 깨워줘요')}</strong>
-                <span>{t('모닝콜은 앱에서 쓸 수 있어요')}</span>
+                <strong>{t('morningCall.subtitle')}</strong>
+                <span>{t('my.morningCallAppOnly')}</span>
               </span>
-              <span className="my__morning-tag">{t('앱 전용')}</span>
+              <span className="my__morning-tag">{t('my.appOnlyTag')}</span>
             </>
           )}
         </button>
@@ -322,7 +322,7 @@ function MemberBody() {
       {/* ---------- 내 여자친구 ---------- */}
       {girlfriends.length > 0 && (
         <section className="my__section">
-          <SectionHeader icon="favorite" title={t('내 여자친구')} tint="var(--romance)" />
+          <SectionHeader icon="favorite" title={t('my.girlfriends')} tint="var(--romance)" />
           <CharacterRow characters={girlfriends} stages={stages} onOpen={(id) => navigate(`/characters/${id}`)} />
         </section>
       )}
@@ -331,12 +331,12 @@ function MemberBody() {
       <section className="my__section">
         <SectionHeader
           icon="auto_awesome"
-          title={t('관심있는 캐릭터')}
+          title={t('my.followedCharacters')}
           tint="var(--primary-text)"
           onSeeAll={() => navigate('/following')}
         />
         {others.length === 0 ? (
-          <p className="my__empty-line">{t('아직 관심있는 캐릭터가 없어요')}</p>
+          <p className="my__empty-line">{t('my.followedEmpty')}</p>
         ) : (
           <CharacterRow characters={others} stages={stages} onOpen={(id) => navigate(`/characters/${id}`)} />
         )}
@@ -346,12 +346,12 @@ function MemberBody() {
       <section className="my__section">
         <SectionHeader
           icon="smart_display"
-          title={t('좋아요한 숏츠')}
+          title={t('my.likedShorts')}
           tint="var(--primary-text)"
           onSeeAll={likedShorts.length > 0 ? () => openShortsViewer(0) : undefined}
         />
         {likedShorts.length === 0 ? (
-          <p className="my__empty-line">{t('아직 좋아요한 숏츠가 없어요')}</p>
+          <p className="my__empty-line">{t('my.likedShortsEmpty')}</p>
         ) : (
           <div className="my__strip" {...likedShortsDrag}>
             {likedShorts.map((item, index) => (
@@ -374,12 +374,12 @@ function MemberBody() {
       <section className="my__section">
         <SectionHeader
           icon="favorite"
-          title={t('좋아요한 게시물')}
+          title={t('my.likedPosts')}
           tint="var(--primary-text)"
           onSeeAll={likedGallery.length > 0 ? () => openGalleryViewer(0) : undefined}
         />
         {likedGallery.length === 0 ? (
-          <p className="my__empty-line">{t('아직 좋아요한 게시물이 없어요')}</p>
+          <p className="my__empty-line">{t('my.likedPostsEmpty')}</p>
         ) : (
           <div className="my__strip" {...likedGalleryDrag}>
             {likedGallery.map((item, index) => (
@@ -400,10 +400,10 @@ function MemberBody() {
 
       {/* ---------- 설정 ---------- */}
       <section className="my__section">
-        <SectionHeader icon="settings" title={t('설정')} tint="var(--primary-text)" />
+        <SectionHeader icon="settings" title={t('common.settings')} tint="var(--primary-text)" />
         <div className="my__menu">
           {settingsMenuItems
-            .filter((item) => paymentsVisible || item.title !== '결제 내역')
+            .filter((item) => paymentsVisible || item.title !== 'payment.history')
             .map((item) => (
             <button
               key={item.id}
@@ -412,8 +412,8 @@ function MemberBody() {
               onClick={() => {
                 // 설정 상세의 '고객센터'와 같은 화면을 연다 — 두 자리가 같은 일을 하는데 한쪽만
                 // 열리면 눌러 본 사람은 고장으로 읽는다(iOS 898f5db).
-                if (item.title === '고객문의') setShowSupport(true)
-                if (item.title === '결제 내역') navigate('/my/payments')
+                if (item.title === 'settings.contact') setShowSupport(true)
+                if (item.title === 'payment.history') navigate('/my/payments')
               }}
             >
               <span className="my__menu-icon">
@@ -484,7 +484,7 @@ function SectionHeader({
       <div className="spacer" />
       {onSeeAll && (
         <button type="button" className="my__see-all" onClick={onSeeAll}>
-          {t('전체 보기')}
+          {t('common.viewAll')}
         </button>
       )}
     </div>

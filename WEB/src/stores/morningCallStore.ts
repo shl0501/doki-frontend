@@ -6,6 +6,7 @@ import {
 } from '../config/constants'
 import { formatNumber } from '../domain/korean'
 import { timeOfDayLabel } from '../domain/dates'
+import type { Translate } from '../i18n/locale'
 import { pricing, remoteConfig } from './remoteConfigStore'
 
 import { morningCallApi } from '../api/morningCallApi'
@@ -35,6 +36,7 @@ interface MorningCallState {
   owner: number | null
   loading: boolean
   saving: boolean
+  /** 번역 키. */
   error: string | null
   reset: () => void
   refresh: () => Promise<void>
@@ -59,7 +61,7 @@ export const useMorningCallStore = create<MorningCallState>((set, get) => {
       set({ schedules })
       return true
     } catch {
-      if (current === generation) set({ error: '모닝콜을 저장하지 못했어요. 다시 시도해 주세요.' })
+      if (current === generation) set({ error: 'morningCall.saveFailed' })
       return false
     } finally {
       if (current === generation) set({ saving: false })
@@ -79,7 +81,7 @@ export const useMorningCallStore = create<MorningCallState>((set, get) => {
         if (current !== generation || tokenStore.member?.id !== owner || tokenStore.isGuest) return
         set({ schedules: Object.fromEntries(response.schedules.filter(row => row.enabled).map(row => [String(row.character_id), { hour: row.hour, minute: row.minute }])) })
       } catch {
-        if (current === generation) set({ error: '모닝콜 예약을 불러오지 못했어요. 다시 시도해 주세요.' })
+        if (current === generation) set({ error: 'morningCall.loadFailed' })
       } finally {
         if (current === generation) set({ loading: false })
       }
@@ -102,15 +104,15 @@ export function morningCallMonthlyPrice(): number {
 }
 
 /** 결제가 없는 동안은 값을 붙이지 않는다 — 결제로 이어지지 않는 가격은 "동작하지 않는 기능"이다(iOS 6f45573). */
-export function morningCallPriceLabel(): string {
-  if (!MORNING_CALL_PAYMENTS_ENABLED) return '무료'
-  return `월 ${formatNumber(morningCallMonthlyPrice())}원`
+export function morningCallPriceLabel(t: Translate): string {
+  if (!MORNING_CALL_PAYMENTS_ENABLED) return t('common.free')
+  return t('morningCall.monthlyPrice', { price: formatNumber(morningCallMonthlyPrice()) })
 }
 
 /** 여러 명을 구독했을 때 이번 달 청구액. */
-export function morningCallTotalLabel(count: number): string {
-  if (!MORNING_CALL_PAYMENTS_ENABLED) return '무료'
-  return `월 ${formatNumber(morningCallMonthlyPrice() * count)}원`
+export function morningCallTotalLabel(count: number, t: Translate): string {
+  if (!MORNING_CALL_PAYMENTS_ENABLED) return t('common.free')
+  return t('morningCall.monthlyPrice', { price: formatNumber(morningCallMonthlyPrice() * count) })
 }
 
 /** "07:00" 문자열 <-> 스케줄. `<input type="time">` 이 이 형태를 쓴다. */

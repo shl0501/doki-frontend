@@ -33,7 +33,7 @@ export function ScreenHeader({
         <button
           type="button"
           className="screen-header__back"
-          aria-label={t('뒤로')}
+          aria-label={t('common.back')}
           onClick={() => (onBack ? onBack() : safeBack())}
         >
           <Icon name="chevron_left" size={22} bold />
@@ -55,7 +55,7 @@ export function BackCircleButton({ onBack }: { onBack?: () => void }) {
     <button
       type="button"
       className="icon-btn"
-      aria-label={t('뒤로')}
+      aria-label={t('common.back')}
       onClick={() => (onBack ? onBack() : safeBack())}
     >
       <Icon name="chevron_left" size={20} bold />

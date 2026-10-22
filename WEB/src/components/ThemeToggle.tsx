@@ -17,11 +17,11 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
     <button
       type="button"
       className={`theme-toggle${className ? ` ${className}` : ''}`}
-      aria-label={t(isDark ? '라이트 모드로 전환' : '다크 모드로 전환')}
+      aria-label={t(isDark ? 'settings.theme.toLightAria' : 'settings.theme.toDarkAria')}
       aria-pressed={isDark}
       onClick={() => setTheme(nextTheme)}
     >
-      <span className="theme-toggle__label">{t(isDark ? '다크 모드' : '라이트 모드')}</span>
+      <span className="theme-toggle__label">{t(isDark ? 'settings.theme.dark' : 'settings.theme.light')}</span>
       <span className="theme-toggle__switch" aria-hidden="true">
         <span className="theme-toggle__knob">
           <Icon name={isDark ? 'dark_mode' : 'light_mode'} size={14} filled />

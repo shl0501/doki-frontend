@@ -12,28 +12,30 @@ const AFFINITY_CATEGORY_LABEL: Record<string, string> = {
 }
 
 export function AffinityMeter({ affinity: assessment, usedTurns }: { affinity: StreamAffinity | null; usedTurns: number }) {
-  const { locale, t } = useLocale()
+  const { t } = useLocale()
   const hidden = isAffinityHidden(usedTurns, assessment?.lastTurn?.turnNo)
   const affinity = visibleAffinity(assessment, usedTurns)
   const progress = affinity ? Math.max(0, Math.min(100, (affinity.score / affinity.target) * 100)) : 0
   const delta = affinity?.lastTurn?.turnTotal ?? 0
   const category = affinity?.lastTurn?.topCategory
+  // 아는 범주만 번역하고, 표에 없는 서버 범주는 그대로 보인다.
+  const categoryLabel = category ? (Object.hasOwn(AFFINITY_CATEGORY_LABEL, category) ? t(AFFINITY_CATEGORY_LABEL[category]) : category) : null
   const deltaLabel = delta === 0
-    ? t('변화 없음')
-    : `${category ? `${t(AFFINITY_CATEGORY_LABEL[category] ?? category)} ` : ''}${delta > 0 ? '+' : ''}${delta}`
+    ? t('affinity.noChange')
+    : `${categoryLabel ? `${categoryLabel} ` : ''}${delta > 0 ? '+' : ''}${delta}`
   return (
     <div
       className="videocall__affinity"
       role={hidden ? "status" : "meter"}
-      aria-label={hidden ? t('호감도, 아직 비밀') : affinity ? (locale === 'ko-KR' ? `호감도 ${affinity.score}, 목표 ${affinity.target}` : locale === 'ja-JP' ? `好感度 ${affinity.score}、目標 ${affinity.target}` : locale === 'hi-IN' ? `लगाव ${affinity.score}, लक्ष्य ${affinity.target}` : locale === 'es-ES' ? `Afinidad ${affinity.score}, objetivo ${affinity.target}` : `Affinity ${affinity.score}, target ${affinity.target}`) : t('호감도, 대화 후 반영')}
+      aria-label={hidden ? t('affinity.hiddenAria') : affinity ? t('affinity.valueAria', { score: affinity.score, target: affinity.target }) : t('affinity.pendingAria')}
       aria-valuemin={hidden ? undefined : 0}
       aria-valuemax={hidden ? undefined : affinity?.target ?? 100}
       aria-valuenow={affinity?.score}
     >
       <div className="videocall__affinity-value">
         <Icon name="favorite" size={13} filled />
-        <span>{t('호감도')}</span>
-        {hidden ? <small>{t('아직 비밀')}</small> : affinity ? <><strong>{affinity.score}</strong><small>/ {affinity.target}{locale === 'ko-KR' ? '점' : locale === 'ja-JP' ? '点' : locale === 'hi-IN' ? ' अंक' : locale === 'es-ES' ? ' pts' : ''}</small></> : <small>{t('대화 후 반영')}</small>}
+        <span>{t('affinity.label')}</span>
+        {hidden ? <small>{t('affinity.hidden')}</small> : affinity ? <><strong>{affinity.score}</strong><small>{t('affinity.outOf', { target: affinity.target })}</small></> : <small>{t('affinity.pending')}</small>}
       </div>
       {!hidden && <div className="videocall__affinity-track" aria-hidden="true">
         <i style={{ width: `${progress}%` }} />
@@ -44,7 +46,7 @@ export function AffinityMeter({ affinity: assessment, usedTurns }: { affinity: S
       </div>}
       {affinity?.lastTurn && (
         <span key={affinity.lastTurn.turnNo} className={`videocall__affinity-delta${delta < 0 ? ' is-negative' : ''}`}>
-          {locale === 'ko-KR' ? `${affinity.lastTurn.turnNo}턴` : locale === 'ja-JP' ? `${affinity.lastTurn.turnNo}回目` : locale === 'hi-IN' ? `बारी ${affinity.lastTurn.turnNo}` : locale === 'es-ES' ? `Turno ${affinity.lastTurn.turnNo}` : `Turn ${affinity.lastTurn.turnNo}`} · {deltaLabel}
+          {t('affinity.turn', { n: affinity.lastTurn.turnNo })} · {deltaLabel}
         </span>
       )}
     </div>

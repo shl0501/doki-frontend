@@ -65,31 +65,31 @@ export default function SettingsDetailPage() {
 
   const openByTitle = (title: string) => {
     switch (title) {
-      case '약관 및 정책':
+      case 'settings.terms':
         setShowsTermsPolicies(true)
         break
-      case '계정 설정':
+      case 'settings.account':
         setShowsAccountSettings(true)
         break
-      case '본인인증':
+      case 'identity.title':
         navigate('/identity-verification')
         break
-      case '알림 설정':
+      case 'settings.notifications':
         setShowsNotificationSettings(true)
         break
-      case '차단 목록':
+      case 'settings.blocked':
         setShowsBlockedList(true)
         break
-      case '공지사항':
+      case 'settings.notices':
         setShowsNotices(true)
         break
-      case '앱 정보':
+      case 'settings.appInfo':
         setShowsAppInfo(true)
         break
-      case '개인정보 보호':
+      case 'settings.privacy':
         setShowsPrivacyDoc(true)
         break
-      case '고객센터':
+      case 'settings.support':
         setShowsSupport(true)
         break
       default:
@@ -100,11 +100,11 @@ export default function SettingsDetailPage() {
   return (
     <div className="settings-detail">
       <ScreenHeader
-        title={t('설정')}
+        title={t('common.settings')}
         right={
           isGuest ? (
             <button type="button" className="settings-detail__login" onClick={leave}>
-              {t('로그인하기')}
+              {t('common.loginAction')}
             </button>
           ) : (
             <button
@@ -112,7 +112,7 @@ export default function SettingsDetailPage() {
               className="settings-detail__signout"
               onClick={() => setShowsSignOutConfirm(true)}
             >
-              {t('로그아웃')}
+              {t('my.logout')}
             </button>
           )
         }
@@ -120,11 +120,11 @@ export default function SettingsDetailPage() {
 
       <div className="settings-detail__body">
         <section className="settings-detail__section">
-          <h2>{t('화면')}</h2>
+          <h2>{t('settings.display')}</h2>
           <div className="settings-detail__rows">
             <ThemeToggle className="settings-detail__theme" />
             <label className="settings-detail__row" htmlFor="language-select">
-              <span className="settings-detail__text"><strong>{t('언어')}</strong><span>{t('앱에서 사용할 언어')}</span></span>
+              <span className="settings-detail__text"><strong>{t('settings.language')}</strong><span>{t('settings.languageSubtitle')}</span></span>
               <select id="language-select" value={locale} onChange={(event) => changeLocale(event.target.value as AppLocale)}>
                 <option value="ko-KR">{localeLabel('ko-KR')}</option>
                 <option value="en-US">{localeLabel('en-US')}</option>
@@ -140,7 +140,7 @@ export default function SettingsDetailPage() {
           <section key={section.id} className="settings-detail__section">
             <h2>{t(section.title)}</h2>
             <div className="settings-detail__rows">
-              {section.items.filter((item) => item.title !== '본인인증' || viewerCountry === 'KR').map((item) => (
+              {section.items.filter((item) => item.title !== 'identity.title' || viewerCountry === 'KR').map((item) => (
                 <button
                   key={item.id}
                   type="button"
@@ -166,11 +166,11 @@ export default function SettingsDetailPage() {
 
       <ConfirmDialog
         open={showsSignOutConfirm}
-        title={t('로그아웃할까요?')}
-        message={t('다시 로그인하면 이어서 쓸 수 있어요.')}
+        title={t('settings.logoutConfirmTitle')}
+        message={t('settings.logoutConfirmMessage')}
         actions={[
-          { label: t('로그아웃'), destructive: true, onClick: leave },
-          { label: t('취소'), cancel: true, onClick: () => setShowsSignOutConfirm(false) },
+          { label: t('my.logout'), destructive: true, onClick: leave },
+          { label: t('common.cancel'), cancel: true, onClick: () => setShowsSignOutConfirm(false) },
         ]}
       />
 

@@ -32,27 +32,27 @@ export function AppInfoSheet({ open, onClose }: AppInfoSheetProps) {
     <Sheet open={open} onClose={onClose} detent="large">
       <div className="settings-sheet">
         <div className="settings-sheet__bar">
-          <h2>{t('앱 정보')}</h2>
+          <h2>{t('settings.appInfo')}</h2>
           <button type="button" className="settings-sheet__close" onClick={onClose}>
-            {t('닫기')}
+            {t('common.close')}
           </button>
         </div>
 
         <section className="settings-sheet__section">
-          <h3>{t('버전')}</h3>
+          <h3>{t('settings.version')}</h3>
           <div className="settings-sheet__card settings-sheet__toggle-row">
-            <strong className="settings-sheet__row-title">{t('앱 버전')}</strong>
+            <strong className="settings-sheet__row-title">{t('settings.appVersion')}</strong>
             <span className="settings-sheet__row-value">{APP_VERSION}</span>
           </div>
         </section>
 
         <section className="settings-sheet__section">
-          <h3>{t('사업자 정보')}</h3>
+          <h3>{t('settings.businessInfo')}</h3>
           <div className="settings-sheet__card settings-sheet__company">{displayedCompanyInfo}</div>
         </section>
 
         <section className="settings-sheet__section">
-          <h3>{t('오픈소스 라이선스')}</h3>
+          <h3>{t('settings.openSourceLicenses')}</h3>
           <div className="settings-sheet__stack">
             {LICENSES.map((item) => (
               <a

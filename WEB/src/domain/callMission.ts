@@ -30,34 +30,30 @@ export function stageIndex(activeStage: Pick<CallStage, 'index'> | null, complet
   return activeStage?.index ?? completedRelationshipStage ?? 1
 }
 
-/** 헤더 배지 — "스테이지 N". 보너스(4+)도 그대로 보인다(1..3 으로 clamp 하지 않는다). */
-export function stageBadgeText(activeStage: Pick<CallStage, 'index'> | null, completedRelationshipStage: number | null): string {
-  return `스테이지 ${stageIndex(activeStage, completedRelationshipStage)}`
-}
-
 export interface MissionNext {
+  /** 번역 키. */
   title: string
   /** Material Symbols 이름 (iOS 의 theatermasks.fill / heart.fill 대응) */
   icon: string
 }
 
 export interface MissionReward {
-  /** 이번 미션을 깬 결과 — 무엇이 가능해졌는지. */
+  /** 이번 미션을 깬 결과 — 무엇이 가능해졌는지(번역 키). */
   unlocked: string
   /** 다음에 할 미션. 마지막 단계면 null. */
   next: MissionNext | null
 }
 
-/** 이번 통화에서 이뤄야 할 목표. 명령형으로 적어 '미션'임이 드러나게 한다. */
+/** 이번 통화에서 이뤄야 할 목표(번역 키). 명령형으로 적어 '미션'임이 드러나게 한다. */
 export function missionObjective(stage: number): string {
   switch (stage) {
     case 0:
     case 1:
-      return '알아가는 사이가 되어라'
+      return 'call.mission.objectiveAcquainting'
     case 2:
-      return '썸타는 사이가 되어라'
+      return 'call.mission.objectiveFlirting'
     default:
-      return '여자친구가 되어라'
+      return 'call.mission.objectiveGirlfriend'
   }
 }
 
@@ -67,15 +63,24 @@ export function missionReward(stage: number): MissionReward {
     case 0:
     case 1:
       return {
-        unlocked: '서로 좀 더 알게 되었어요',
-        next: { title: '썸타기', icon: 'favorite' },
+        unlocked: 'call.mission.unlockedAcquainting',
+        next: { title: 'call.mission.nextFlirt', icon: 'favorite' },
       }
     case 2:
       return {
-        unlocked: '더 깊은 사이가 되었어요',
-        next: { title: '고백하기', icon: 'favorite' },
+        unlocked: 'call.mission.unlockedFlirting',
+        next: { title: 'call.confess', icon: 'favorite' },
       }
     default:
-      return { unlocked: '여자친구가 되었어요', next: null }
+      return { unlocked: 'call.mission.unlockedGirlfriend', next: null }
   }
 }
+
+/** `missionObjective`·`missionReward` 가 돌려줄 수 있는 번역 키 전부. */
+export const MISSION_KEYS: readonly string[] = [
+  ...[1, 2, 3].map(missionObjective),
+  ...[1, 2, 3].flatMap((stage) => {
+    const reward = missionReward(stage)
+    return reward.next ? [reward.unlocked, reward.next.title] : [reward.unlocked]
+  }),
+]

@@ -63,7 +63,7 @@ export function MobileNavigationDrawer({
       <button
         type="button"
         className="mobile-nav__trigger"
-        aria-label={t('메뉴 열기')}
+        aria-label={t('nav.openMenuAria')}
         aria-controls={panelId}
         aria-expanded={open}
         disabled={disabled}
@@ -79,20 +79,20 @@ export function MobileNavigationDrawer({
           <button
             type="button"
             className="mobile-nav__backdrop"
-            aria-label={t('메뉴 닫기')}
+            aria-label={t('nav.closeMenuAria')}
             tabIndex={open ? 0 : -1}
             onClick={() => setOpen(false)}
           />
-          <aside id={panelId} className="mobile-nav__panel" aria-label={t('주요 메뉴')}>
+          <aside id={panelId} className="mobile-nav__panel" aria-label={t('nav.mainMenuAria')}>
             <div className="mobile-nav__head">
               <button type="button" className="mobile-nav__brand" onClick={() => go('/home')}>
-                핑 <span>PING</span> - {t('AI 영상통화')}
+                핑 <span>PING</span> - {t('app.tagline')}
               </button>
               <button
                 ref={closeButtonRef}
                 type="button"
                 className="mobile-nav__close"
-                aria-label={t('메뉴 닫기')}
+                aria-label={t('nav.closeMenuAria')}
                 tabIndex={open ? 0 : -1}
                 onClick={() => setOpen(false)}
               >
@@ -126,7 +126,7 @@ export function MobileNavigationDrawer({
             <div className="mobile-nav__foot">
               {isSignedOut ? (
                 <button type="button" tabIndex={open ? 0 : -1} onClick={() => go('/login')}>
-                  {t('로그인하고 시작하기')}
+                  {t('login.startCta')}
                 </button>
               ) : isGuest ? (
                 <button
@@ -141,11 +141,11 @@ export function MobileNavigationDrawer({
                     })
                   }}
                 >
-                  {t('게스트로 둘러보는 중 · 로그인')}
+                  {t('nav.guestBrowsingLogin')}
                 </button>
               ) : (
                 <button type="button" tabIndex={open ? 0 : -1} onClick={() => go('/my')}>
-                  {(member?.nickname ?? member?.email ?? t('내 계정'))} · {t('계정 관리')}
+                  {(member?.nickname ?? member?.email ?? t('nav.myAccount'))} · {t('nav.manageAccount')}
                 </button>
               )}
             </div>

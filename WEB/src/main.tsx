@@ -8,9 +8,19 @@ import { initTheme } from './theme/theme'
 import { installChunkRecovery } from './config/chunkRecovery'
 import { PageErrorBoundary } from './components/PageErrorBoundary'
 import { LocaleProvider } from './i18n/LocaleProvider'
+import { setMissingKeyHandler } from './i18n/locale'
 import { installAppInstallListeners, registerServiceWorker } from './stores/appInstallStore'
 
 installChunkRecovery()
+// 개발 빌드에서만 사전에 없는 번역 키를 콘솔과 `window.__missingI18n` 에 모은다.
+if (import.meta.env.DEV) {
+  const missingKeys = new Set<string>()
+  Object.assign(window, { __missingI18n: missingKeys })
+  setMissingKeyHandler((key) => {
+    console.error('[i18n] missing', key)
+    missingKeys.add(key)
+  })
+}
 // 설치 신호는 화면이 뜨기 전에 한 번 오고 다시 오지 않는다. 먼저 귀를 댄다.
 installAppInstallListeners()
 registerServiceWorker()

@@ -146,7 +146,8 @@ function completionOf(response: LocalPaymentResponse, fallbackId: string): Payme
   return {
     payment_id: response.order_id ?? fallbackId,
     status: paymentStatus(response.status),
-    order_name: response.goods_name ?? '크레딧 충전',
+    // 서버 상품명은 표시 글 그대로, 없을 때만 키(화면은 displayText 로 그린다).
+    order_name: response.goods_name ?? 'recharge.title',
     amount: response.amount ?? 0,
     currency: response.currency ?? 'KRW',
     message: response.result_msg,

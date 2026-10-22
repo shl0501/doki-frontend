@@ -16,14 +16,17 @@ export interface CallActionCategoryOption {
 
 /**
  * 원격 설정이 없을 때의 내장 목록 — iOS `CallActionCategory.allCases`와 순서까지 같은 네 구역.
- * 문구는 한국어 원문이라 화면에서 `t()` 로 옮긴다(서버 목록은 이미 현재 언어로 풀려 온다).
+ * 문구는 번역 키라 화면에서 `t()` 로 옮긴다(서버 목록은 이미 현재 언어로 풀려 온다).
  */
 export const CALL_ACTION_CATEGORIES: readonly CallActionCategoryOption[] = [
-  { id: 'aegyo', title: '애교', description: '가볍고 귀여운 반응을 볼 수 있어요.' },
-  { id: 'touch', title: '터치', description: '화면 가까이 다가오는 상호작용이에요.' },
-  { id: 'allure', title: '섹시', description: '분위기가 조금 더 가까워지는 순간이에요.' },
-  { id: 'private', title: '프라이빗', description: '관계가 깊어지면 새로운 행동이 열려요.' },
+  { id: 'aegyo', title: 'action.category.aegyo', description: 'action.category.aegyoDescription' },
+  { id: 'touch', title: 'action.category.touch', description: 'action.category.touchDescription' },
+  { id: 'allure', title: 'action.category.allure', description: 'action.category.allureDescription' },
+  { id: 'private', title: 'action.category.private', description: 'action.category.privateDescription' },
 ]
+
+/** 내장 목록의 번역 키 전부 — 커버리지 테스트가 펼친다. */
+export const ACTION_CATEGORY_KEYS: readonly string[] = CALL_ACTION_CATEGORIES.flatMap((category) => [category.title, category.description])
 
 const TOUCH_KEYS = new Set(['cheek_cup', 'cheek_poke', 'cheek_squish', 'double_cheek_poke'])
 const ALLURE_KEYS = new Set([

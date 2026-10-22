@@ -50,7 +50,7 @@ export function AttendanceCard({ onBalance }: { onBalance: (balance: number) => 
       setState((current) => (current ? applyAttendanceClaim(current, result) : current))
       if (result.creditBalance !== null) onBalance(result.creditBalance)
       if (result.granted > 0) {
-        useToastStore.getState().show(t('attendance.toast').replace('{n}', String(result.granted)), 'bolt')
+        useToastStore.getState().show(t('attendance.toast', { n: result.granted }), 'bolt')
       }
     } catch {
       setFailed(true)
@@ -64,13 +64,13 @@ export function AttendanceCard({ onBalance }: { onBalance: (balance: number) => 
       <div className="attendance__head">
         <strong>{t('attendance.title')}</strong>
         {state.streak > 0 && (
-          <span>{t('attendance.streak').replace('{n}', String(state.streak))}</span>
+          <span>{t('attendance.streak', { n: state.streak })}</span>
         )}
       </div>
       <ol className="attendance__cells">
         {cells.map((cell) => (
           <li key={cell.day} className={`attendance__cell is-${cell.status}`}>
-            <span className="attendance__day">{t('attendance.day').replace('{n}', String(cell.day))}</span>
+            <span className="attendance__day">{t('attendance.day', { n: cell.day })}</span>
             <span className="attendance__mark" aria-hidden="true">
               {cell.status === 'done' ? <Icon name="check" size={14} bold /> : <Icon name="bolt" size={12} filled bold />}
             </span>
@@ -82,7 +82,7 @@ export function AttendanceCard({ onBalance }: { onBalance: (balance: number) => 
         <p className="attendance__done">{t('attendance.done')}</p>
       ) : (
         <button type="button" className="attendance__claim" disabled={claiming} onClick={() => { void claim() }}>
-          {claiming ? t('처리 중…') : t('attendance.claim').replace('{n}', String(state.todayReward))}
+          {claiming ? t('common.processing') : t('attendance.claim', { n: state.todayReward })}
         </button>
       )}
       {failed && <p className="attendance__error" role="alert">{t('attendance.failed')}</p>}

@@ -7,6 +7,12 @@ import {
   connectingPhotoUrl,
   relationshipStageLabels,
 } from './callStageCatalog.ts'
+import { stageDisplayName } from './callStage.ts'
+import { translate } from '../i18n/locale.ts'
+
+const ko = (key, params) => translate('ko-KR', key, params)
+/** 화면이 그리는 이름표 — 서버 라벨은 그대로, 빈 칸은 한국어 폴백. */
+const ladder = (options) => relationshipStageLabels(options).map((step) => ({ index: step.index, label: stageDisplayName(step, ko) }))
 
 // iOS CallStageTests 미러 (서버 카탈로그 부분)
 
@@ -104,7 +110,7 @@ test('nextPlayable 은 서버가 잠근 단계를 절대 돌려주지 않는다'
 
 test('프로필 사다리는 서버 relationship 라벨을 쓰고, 없으면 로컬 이름표로 돈다', () => {
   assert.deepEqual(
-    relationshipStageLabels([
+    ladder([
       option(2, '두근두근', 'relationship', false),
       option(4, '보너스', 'bonus', true),
       option(1, '처음 만남', 'relationship', true),
@@ -116,11 +122,13 @@ test('프로필 사다리는 서버 relationship 라벨을 쓰고, 없으면 로
       { index: 3, label: '여자친구' },
     ],
   )
-  assert.deepEqual(relationshipStageLabels(undefined), [
+  assert.deepEqual(ladder(undefined), [
     { index: 1, label: '알아가는 중' },
     { index: 2, label: '썸타는 중' },
     { index: 3, label: '여자친구' },
   ])
+  // 서버 이름은 번역하지 않고, 빈 칸만 폴백이 채운다.
+  assert.deepEqual(relationshipStageLabels([option(1, null, 'relationship', true)]), [{ index: 1, name: '' }])
 })
 
 test('connectingPhotoUrl 은 고른 단계 사진을 쓰고, 없을 때만 프로필 사진으로 떨어진다', () => {

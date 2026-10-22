@@ -153,6 +153,7 @@ export function useCallTurn({
   const [isOpening, setIsOpening] = useState(false)
   /** 이번 턴 자막이 아직 흐르는 중인가(정본 정합 전). 고백·정산은 이게 내려간 뒤에만. */
   const [subtitlePresenting, setSubtitlePresenting] = useState(false)
+  /** 키(모듈 문구) 또는 서버 `Error.message` — 화면은 `displayText` 로 키만 번역한다. */
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [overlay, setOverlay] = useState<OverlayClip | null>(null)
   const [actionLoading, setActionLoading] = useState(false)
@@ -858,7 +859,7 @@ export function useCallTurn({
         }
         // 스트림 오류의 message 는 진단용 코드(STREAM_RETRY_EXHAUSTED 등)라 화면에는 일반 문구를 띄운다.
         setErrorMessage(
-          error instanceof StreamError || !(error instanceof Error) ? '대화 서버에 연결하지 못했습니다.' : error.message,
+          error instanceof StreamError || !(error instanceof Error) ? 'error.chatServerUnavailable' : error.message,
         )
         return false
       } finally {

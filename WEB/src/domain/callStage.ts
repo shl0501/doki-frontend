@@ -1,4 +1,5 @@
-import { STAGE_NAMES } from '../config/constants.ts'
+import { STAGE_NAME_KEYS } from '../config/constants.ts'
+import type { Translate } from '../i18n/locale.ts'
 import { GIRLFRIEND_STAGE_FALLBACK } from './remoteConfigValues.ts'
 
 /**
@@ -31,11 +32,25 @@ export function stageBadge(stage: CallStage): string {
   return `STAGE ${stage.index}`
 }
 
-/** 바로 아래 관계 단계 이름. 서버 카탈로그 값이 있으면 그것, 없으면 로컬 이름표(폴백). */
-export function previousStageName(stage: CallStage): string | null {
+/**
+ * 서버 카탈로그에 이름이 없을 때 화면에 쓸 단계 이름 — 관계 단계(1..3)는 로컬 이름표, 그 밖(보너스)은
+ * "스테이지 N". 서버 이름은 번역하지 않으므로, 이 폴백만 `t` 를 거친다.
+ */
+export function fallbackStageName(index: number, t: Translate): string {
+  const key = STAGE_NAME_KEYS[index - 1]
+  return key ? t(key) : t('stage.badge', { n: index })
+}
+
+/** 화면에 그릴 단계 이름. 서버 이름이 있으면 그대로, 비었으면 폴백(`fallbackStageName`). */
+export function stageDisplayName(stage: Pick<CallStage, 'index' | 'name'>, t: Translate): string {
+  return stage.name || fallbackStageName(stage.index, t)
+}
+
+/** 바로 아래 관계 단계 이름(화면 문구). 서버 카탈로그 값이 있으면 그것, 없으면 로컬 이름표(폴백). */
+export function previousStageName(stage: CallStage, t: Translate): string | null {
   if (stage.previousName !== undefined) return stage.previousName
-  if (stage.index < 2 || stage.index - 2 >= STAGE_NAMES.length) return null
-  return STAGE_NAMES[stage.index - 2]
+  if (stage.index < 2 || stage.index - 2 >= STAGE_NAME_KEYS.length) return null
+  return t(STAGE_NAME_KEYS[stage.index - 2])
 }
 
 /** 들어왔을 때 가운데 놓일 카드 — 지금 도전할 수 있는 자리 (iOS startStage). */
@@ -49,16 +64,19 @@ export function startStage(stages: CallStage[]): CallStage | null {
 }
 
 /**
- * 목록에서 보여줄 짧은 상태말 (RelationshipStage.shortLabel).
+ * 목록에서 보여줄 짧은 상태말의 번역 키 (RelationshipStage.shortLabel).
  *
  * `hasTalked` 는 이미 대화를 나눈 상대인지다. 단계(stage)는 **넘긴** 단계만 올라가므로,
  * 통화를 4턴 하고 고백까지 실패한 상대도 stage 는 0 이다. 그 상태를 "첫 대화 전"이라
  * 부르면 사실과 다르다 — 목록의 "도전 중" 탭은 이미 그 상대를 세고 있다.
  */
 export function stageShortLabel(stage: number | null, hasTalked = false): string {
-  if (stage === null || stage <= 0) return hasTalked ? '도전 중' : '첫 대화 전'
-  return STAGE_NAMES[Math.min(Math.max(stage - 1, 0), STAGE_NAMES.length - 1)]
+  if (stage === null || stage <= 0) return hasTalked ? 'stage.inProgress' : 'stage.beforeFirstChat'
+  return STAGE_NAME_KEYS[Math.min(Math.max(stage - 1, 0), STAGE_NAME_KEYS.length - 1)]
 }
+
+/** `stageShortLabel` 이 돌려줄 수 있는 번역 키 전부. */
+export const STAGE_LABEL_KEYS: readonly string[] = [...STAGE_NAME_KEYS, 'stage.inProgress', 'stage.beforeFirstChat']
 
 /** `girlfriendStage` 는 원격 설정 `game.girlfriend_stage`(폴백 3). */
 export function isGirlfriendStage(stage: number | null, girlfriendStage: number = GIRLFRIEND_STAGE_FALLBACK): boolean {

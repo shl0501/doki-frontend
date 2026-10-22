@@ -47,8 +47,8 @@ export function AppInstallBar() {
       <div className="install-bar install-bar--done" role="status">
         <Icon name="check_circle" size={22} filled />
         <div className="install-bar__text">
-          <strong>{t('설치됐어요')}</strong>
-          <span>{t('홈 화면에서 핑 PING을 열어 보세요.')}</span>
+          <strong>{t('app.install.installed')}</strong>
+          <span>{t('app.install.openFromHome')}</span>
         </div>
       </div>,
       document.body,
@@ -77,16 +77,16 @@ export function AppInstallBar() {
   return createPortal(
     <>
       {!dismissed && !showGuide && (
-        <div className="install-bar" role="complementary" aria-label={t('홈 화면에 설치하기')}>
+        <div className="install-bar" role="complementary" aria-label={t('app.install.title')}>
           <img src="/images/promo/app-icon.webp" alt="" width={42} height={42} />
           <div className="install-bar__text">
-            <strong>{t('핑 PING을 앱처럼 쓰기')}</strong>
-            <span>{t('홈 화면에 설치하면 바로 열 수 있어요.')}</span>
+            <strong>{t('app.install.barTitle')}</strong>
+            <span>{t('app.install.barDescription')}</span>
           </div>
           <button type="button" className="install-bar__install" disabled={busy} onClick={onInstall}>
-            {t('설치')}
+            {t('app.install.action')}
           </button>
-          <button type="button" className="install-bar__close" aria-label={t('닫기')} onClick={close}>
+          <button type="button" className="install-bar__close" aria-label={t('common.close')} onClick={close}>
             <Icon name="close" size={18} bold />
           </button>
         </div>
@@ -97,24 +97,24 @@ export function AppInstallBar() {
           <button
             type="button"
             className="install-guide__scrim"
-            aria-label={t('닫기')}
+            aria-label={t('common.close')}
             onClick={() => setShowGuide(false)}
           />
           <div className="install-guide" role="dialog" aria-modal="true" aria-labelledby="install-guide-title">
             <button
               type="button"
               className="install-guide__close"
-              aria-label={t('닫기')}
+              aria-label={t('common.close')}
               onClick={() => setShowGuide(false)}
             >
               <Icon name="close" size={20} bold />
             </button>
             <img src="/images/promo/app-icon.webp" alt="" width={58} height={58} />
-            <h2 id="install-guide-title">{t('핑 PING을 홈 화면에 설치하기')}</h2>
-            <p>{t('설치하면 앱처럼 바로 열 수 있어요. 용량은 거의 차지하지 않아요.')}</p>
+            <h2 id="install-guide-title">{t('app.install.guideTitle')}</h2>
+            <p>{t('app.install.description')}</p>
             <AppInstallCard />
             <button type="button" className="install-guide__later" onClick={close}>
-              {t('다음에 할게요')}
+              {t('app.install.dismiss')}
             </button>
           </div>
         </div>

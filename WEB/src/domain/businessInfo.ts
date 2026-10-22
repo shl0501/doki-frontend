@@ -1,8 +1,39 @@
-import type { AppLocale } from '../i18n/locale'
+import { translate, type AppLocale } from '../i18n/locale.ts'
 
-/** 사업자등록증(2026-09-06 발급)과 운영자가 확정한 대표 연락처. */
+/**
+ * 사업자등록증(2026-09-06 발급)과 운영자가 확정한 대표 연락처. 고유명사·번호라 번역하지 않는다 —
+ * 사전에는 항목 이름(라벨)만 있다.
+ */
+const BUSINESS_NAME = '도키랩스'
+const BUSINESS_REPRESENTATIVE = '이상현'
+const BUSINESS_REGISTRATION_NUMBER = '459-10-03154'
 const BUSINESS_ADDRESS = '서울특별시 노원구 월계동 500-17'
 const BUSINESS_PHONE = '010-2308-6047'
+const BUSINESS_SUPPORT_EMAIL = 'owner@example.com'
+
+/**
+ * 서버 company_info 의 한국어 라벨 → 번역 키. 한국어 값은 서버 라벨 그대로라 한국어 화면은 서버 문장과 같다.
+ * 모르는 라벨은 그대로 둔다.
+ */
+const SERVER_LABEL_KEYS: Readonly<Record<string, string>> = {
+  상호: 'business.trade',
+  상호명: 'business.name',
+  사업자명: 'business.businessName',
+  대표자: 'business.ceo',
+  대표자명: 'business.representative',
+  '대표 이름': 'business.ceoName',
+  사업자등록번호: 'business.registrationNumber',
+  '통신판매업 신고번호': 'business.mailOrderNumber',
+  '사업장 주소': 'business.address',
+  사업장소재지: 'business.location',
+  전화: 'business.phone',
+  대표전화번호: 'business.mainPhone',
+  고객지원: 'business.support',
+  전자우편: 'business.email',
+}
+
+/** 이 모듈이 번역하는 라벨 키 전부 — 커버리지 테스트가 펼친다. */
+export const BUSINESS_KEYS: readonly string[] = Object.values(SERVER_LABEL_KEYS)
 
 /**
  * 서버 운영 설정이 아직 비어 있어도 심사 페이지에서 숨기면 안 되는 확정 사업자 정보.
@@ -10,54 +41,14 @@ const BUSINESS_PHONE = '010-2308-6047'
  * 내려오는 즉시 법정 표시 항목만 사용한다.
  */
 export function confirmedBusinessInfo(locale: AppLocale): string {
-  if (locale === 'ko-KR') {
-    return [
-      '상호명: 도키랩스',
-      '대표자명: 이상현',
-      '사업자등록번호: 459-10-03154',
-      `사업장 주소: ${BUSINESS_ADDRESS}`,
-      `전화: ${BUSINESS_PHONE}`,
-      '고객지원: owner@example.com',
-    ].join('\n')
-  }
-  if (locale === 'hi-IN') {
-    return [
-      'व्यवसाय का नाम: 도키랩스',
-      'प्रतिनिधि: 이상현',
-      'व्यवसाय पंजीकरण नंबर: 459-10-03154',
-      `व्यवसाय का पता: ${BUSINESS_ADDRESS}`,
-      `फ़ोन: ${BUSINESS_PHONE}`,
-      'सहायता: owner@example.com',
-    ].join('\n')
-  }
-  if (locale === 'es-ES') {
-    return [
-      'Razón social: 도키랩스',
-      'Representante: 이상현',
-      'N.º de registro comercial: 459-10-03154',
-      `Dirección comercial: ${BUSINESS_ADDRESS}`,
-      `Teléfono: ${BUSINESS_PHONE}`,
-      'Soporte: owner@example.com',
-    ].join('\n')
-  }
-  if (locale === 'ja-JP') {
-    return [
-      '事業者名: 도키랩스',
-      '代表者: 이상현',
-      '事業者登録番号: 459-10-03154',
-      `事業所所在地: ${BUSINESS_ADDRESS}`,
-      `電話: ${BUSINESS_PHONE}`,
-      'サポート: owner@example.com',
-    ].join('\n')
-  }
-  return [
-    'Business name: 도키랩스',
-    'Representative: 이상현',
-    'Business registration no.: 459-10-03154',
-    `Business address: ${BUSINESS_ADDRESS}`,
-    `Phone: ${BUSINESS_PHONE}`,
-    'Support: owner@example.com',
-  ].join('\n')
+  return ([
+    ['business.name', BUSINESS_NAME],
+    ['business.representative', BUSINESS_REPRESENTATIVE],
+    ['business.registrationNumber', BUSINESS_REGISTRATION_NUMBER],
+    ['business.address', BUSINESS_ADDRESS],
+    ['business.phone', BUSINESS_PHONE],
+    ['business.support', BUSINESS_SUPPORT_EMAIL],
+  ] as const).map(([label, value]) => `${translate(locale, label)}: ${value}`).join('\n')
 }
 
 /** 사업장 주소의 층·호수는 표시하지 않고 법정 항목만 현지화한다. */
@@ -71,15 +62,13 @@ export function localizedBusinessInfo(raw: string, locale: AppLocale): string {
     return `${key}: ${address}`
   }).join('\n')
   if (!source) return confirmedBusinessInfo(locale)
-  if (locale === 'ko-KR') return source
-  const labels = locale === 'ja-JP'
-    ? { 상호: '事業者名', 상호명: '事業者名', 사업자명: '事業者名', 대표자: '代表者', 대표자명: '代表者', '대표 이름': '代表者', 사업자등록번호: '事業者登録番号', '통신판매업 신고번호': '通信販売業届出番号', '사업장 주소': '事業所所在地', 사업장소재지: '事業所所在地', 전화: '電話', 대표전화번호: '代表電話番号', 고객지원: 'サポート', 전자우편: 'メール' }
-    : locale === 'hi-IN' ? { 상호: 'व्यवसाय का नाम', 상호명: 'व्यवसाय का नाम', 사업자명: 'व्यवसाय का नाम', 대표자: 'प्रतिनिधि', 대표자명: 'प्रतिनिधि', '대표 이름': 'प्रतिनिधि', 사업자등록번호: 'व्यवसाय पंजीकरण नंबर', '통신판매업 신고번호': 'ऑनलाइन बिक्री पंजीकरण नंबर', '사업장 주소': 'व्यवसाय का पता', 사업장소재지: 'व्यवसाय का पता', 전화: 'फ़ोन', 대표전화번호: 'फ़ोन', 고객지원: 'सहायता', 전자우편: 'ईमेल' }
-    : locale === 'es-ES' ? { 상호: 'Razón social', 상호명: 'Razón social', 사업자명: 'Razón social', 대표자: 'Representante', 대표자명: 'Representante', '대표 이름': 'Representante', 사업자등록번호: 'N.º de registro comercial', '통신판매업 신고번호': 'N.º de registro de venta en línea', '사업장 주소': 'Dirección comercial', 사업장소재지: 'Dirección comercial', 전화: 'Teléfono', 대표전화번호: 'Teléfono', 고객지원: 'Soporte', 전자우편: 'Correo electrónico' } : { 상호: 'Business name', 상호명: 'Business name', 사업자명: 'Business name', 대표자: 'Representative', 대표자명: 'Representative', '대표 이름': 'Representative', 사업자등록번호: 'Business registration no.', '통신판매업 신고번호': 'Mail-order business registration no.', '사업장 주소': 'Business address', 사업장소재지: 'Business address', 전화: 'Phone', 대표전화번호: 'Phone', 고객지원: 'Support', 전자우편: 'Email' }
   return source.split('\n').map((line) => {
     const separator = line.indexOf(':')
     if (separator < 0) return line
-    const key = line.slice(0, separator).trim() as keyof typeof labels
-    return `${labels[key] ?? key}:${line.slice(separator + 1)}`
+    const prefix = line.slice(0, separator)
+    const label = prefix.trim()
+    const key = SERVER_LABEL_KEYS[label]
+    // 라벨 글자만 바꾸고 공백·값은 그대로 둔다(한국어는 번역 값이 서버 라벨과 같아 줄이 그대로다).
+    return key ? `${prefix.replace(label, translate(locale, key))}${line.slice(separator)}` : line
   }).join('\n')
 }

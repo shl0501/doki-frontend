@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { moderationApi, type ReportTarget } from '../api/moderationApi'
-import { parseReportReasons } from '../domain/reportReasons'
+import { parseReportReasons, reportReasonTitle } from '../domain/reportReasons'
 import { useRemoteString } from '../stores/remoteConfigStore'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Icon } from './Icon'
@@ -55,9 +55,9 @@ export function ReportSheet({ open, target, targetId, snapshot, onClose }: Repor
       <div className="report-sheet">
         <div className="report-sheet__bar">
           <button type="button" className="report-sheet__close" onClick={onClose}>
-            {t('닫기')}
+            {t('common.close')}
           </button>
-          <h2>{t('신고하기')}</h2>
+          <h2>{t('report.title')}</h2>
           <button
             type="button"
             className={`report-sheet__submit${selectedReason ? ' is-ready' : ''}`}
@@ -67,13 +67,13 @@ export function ReportSheet({ open, target, targetId, snapshot, onClose }: Repor
             aria-describedby={selectedReason ? undefined : 'report-sheet-reason-hint'}
             onClick={() => void submit()}
           >
-            {t('제출')}
+            {t('report.submit')}
           </button>
         </div>
 
         <div className="report-sheet__body">
           <p className="report-sheet__label" id="report-sheet-reason-hint">
-            {t('신고 사유를 선택해 주세요')}
+            {t('report.selectReason')}
           </p>
 
           {reasons.map((reason) => {
@@ -85,7 +85,7 @@ export function ReportSheet({ open, target, targetId, snapshot, onClose }: Repor
                 className={`report-sheet__reason${selected ? ' is-selected' : ''}`}
                 onClick={() => setSelectedReason(reason.id)}
               >
-                <span>{t(reason.title)}</span>
+                <span>{reportReasonTitle(reason, t)}</span>
                 <Icon
                   name={selected ? 'check_circle' : 'circle'}
                   size={18}
@@ -98,28 +98,28 @@ export function ReportSheet({ open, target, targetId, snapshot, onClose }: Repor
 
           <textarea
             className="report-sheet__detail"
-            placeholder={t('상세 내용 (선택)')}
+            placeholder={t('report.detailPlaceholder')}
             value={detail}
             rows={3}
             onChange={(event) => setDetail(event.target.value)}
           />
 
           <p className="report-sheet__note">
-            {t('접수된 신고는 24시간 이내에 검토되며, 정책 위반이 확인되면 해당 콘텐츠에 조치합니다.')}
+            {t('report.reviewNotice')}
           </p>
         </div>
 
         <ConfirmDialog
           open={showsDone}
-          title={t('신고가 접수되었습니다')}
-          message={t('24시간 이내에 검토 후 조치하겠습니다.')}
-          actions={[{ label: t('확인'), onClick: onClose }]}
+          title={t('report.submittedTitle')}
+          message={t('report.submittedMessage')}
+          actions={[{ label: t('common.confirm'), onClick: onClose }]}
         />
         <ConfirmDialog
           open={showsError}
-          title={t('신고 접수에 실패했습니다')}
-          message={t('잠시 후 다시 시도해 주세요.')}
-          actions={[{ label: t('확인'), cancel: true, onClick: () => setShowsError(false) }]}
+          title={t('report.failedTitle')}
+          message={t('common.retryLater')}
+          actions={[{ label: t('common.confirm'), cancel: true, onClick: () => setShowsError(false) }]}
         />
       </div>
     </Sheet>

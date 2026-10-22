@@ -177,7 +177,7 @@ export function StageIntroPanels({ panels, characterName = '', isActive = true, 
   const photoCount = known.filter(p => p.type === 'PHOTO').length
   return <div className={`intro-story ${interactive ? 'intro-story--interactive' : ''}`}>
     {interactive && <div className="intro-story__status"><span>{known.some(p => p.type === 'MESSAGE') ? t('storyIntro.contact') : t('storyIntro.perspective')}</span><button aria-label={t(paused ? 'storyIntro.resume' : 'storyIntro.pause')} onClick={() => setPaused(v => !v)}>{paused ? '▷' : 'Ⅱ'}</button></div>}
-    <div className="intro-panels" ref={scroller} {...drag} tabIndex={0} role="region" aria-label={t('이야기')} onClick={onTap} onWheel={() => { scrollingUntil.current = 0 }} onTouchStart={() => { scrollingUntil.current = 0 }} onScroll={() => { if (performance.now() < scrollingUntil.current) return; const n = scroller.current!; const photo = last?.type === 'PHOTO' ? n.querySelector(`[data-photo="${last.no}"]`) : null; const photoTop = photo ? photo.getBoundingClientRect().top - n.getBoundingClientRect().top : -100; follows.current = n.scrollHeight - n.scrollTop - n.clientHeight < 90 || (photoTop >= 0 && photoTop < 35) }}>
+    <div className="intro-panels" ref={scroller} {...drag} tabIndex={0} role="region" aria-label={t('call.story')} onClick={onTap} onWheel={() => { scrollingUntil.current = 0 }} onTouchStart={() => { scrollingUntil.current = 0 }} onScroll={() => { if (performance.now() < scrollingUntil.current) return; const n = scroller.current!; const photo = last?.type === 'PHOTO' ? n.querySelector(`[data-photo="${last.no}"]`) : null; const photoTop = photo ? photo.getBoundingClientRect().top - n.getBoundingClientRect().top : -100; follows.current = n.scrollHeight - n.scrollTop - n.clientHeight < 90 || (photoTop >= 0 && photoTop < 35) }}>
       <div className="intro-panels__list">
         {visible.map(panel => {
           if (panel.type === 'PHOTO') return <figure className="intro-panels__photo" data-photo={panel.no} data-loaded={!!loadedPhotos[panel.no]} key={panel.no}>
@@ -197,6 +197,6 @@ export function StageIntroPanels({ panels, characterName = '', isActive = true, 
         <div className="intro-panels__end" aria-hidden="true"/>
       </div>
     </div>
-    {zoom && <div className="intro-story__zoom" role="dialog" aria-modal="true" aria-label={t('storyIntro.zoom')}><button ref={zoomClose} onClick={() => setZoom(null)} aria-label={t('닫기')}>×</button><img src={zoom.image ?? ''} alt={zoom.text ?? ''}/><p>{zoom.text}</p></div>}
+    {zoom && <div className="intro-story__zoom" role="dialog" aria-modal="true" aria-label={t('storyIntro.zoom')}><button ref={zoomClose} onClick={() => setZoom(null)} aria-label={t('common.close')}>×</button><img src={zoom.image ?? ''} alt={zoom.text ?? ''}/><p>{zoom.text}</p></div>}
   </div>
 }

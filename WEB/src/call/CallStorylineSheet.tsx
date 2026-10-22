@@ -118,8 +118,8 @@ function StorylineDialog(props: CallStorylineSheetProps & { stage: CallStage }) 
   return createPortal(
     <dialog ref={dialog} data-phase={phase} className={`storyline-dialog ${arrival && !photoChat ? 'storyline-dialog--meeting' : ''} ${photoChat ? 'storyline-dialog--photo-chat' : ''}`} aria-labelledby={titleId}
       onCancel={e => { e.preventDefault(); goBack() }}>
-      <nav className="storyline__navigation" aria-label={t('이야기')} hidden={photoChat && phase !== 'cover'}>
-        <button ref={back} type="button" aria-label={t('뒤로가기')} onClick={goBack}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
+      <nav className="storyline__navigation" aria-label={t('call.story')} hidden={photoChat && phase !== 'cover'}>
+        <button ref={back} type="button" aria-label={t('common.goBack')} onClick={goBack}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
         <h2 id={titleId}>{phase === 'prologue' ? presentation?.place : characterName}</h2><span aria-hidden="true" />
       </nav>
       <div className="storyline__reading">
@@ -128,7 +128,7 @@ function StorylineDialog(props: CallStorylineSheetProps & { stage: CallStage }) 
         </div>}
         {photoChat && presentation && phase !== 'cover' && <PhotoChatStory prologue={prologue} feed={feed} presentation={presentation}
           characterName={characterName} avatar={props.avatarUrl} fallbackPhoto={lastPhoto} canStart={stage.isPlayable}
-          blockedText={t(stage.isCleared ? '클리어한 이야기예요' : '아직 잠긴 이야기예요')}
+          blockedText={t(stage.isCleared ? 'stage.cleared' : 'call.storyline.locked')}
           onStart={startMeeting} onBack={goBack} onPhase={setPhase} />}
         {phase === 'cover' && presentation && <section className="storyline__cover" aria-label={t('storyIntro.cover')}>
           {coverVideo
@@ -157,12 +157,12 @@ function StorylineDialog(props: CallStorylineSheetProps & { stage: CallStage }) 
         </section>}
       </div>
       {!photoChat && (phase === 'story' || phase === 'arrival') && <footer className="storyline__cta-bar">
-        {!finished && <p className="storyline__hint">{t('아래로 내려 이야기를 끝까지 읽어보세요')}</p>}
+        {!finished && <p className="storyline__hint">{t('call.storyline.scrollHint')}</p>}
         <button type="button" className="storyline__cta" disabled={!stage.isPlayable || !finished} onClick={() => arrival && phase === 'story' ? setPhase('arrival') : startMeeting()}>
           {!arrival && <Icon name={stage.isPlayable ? 'videocam' : 'lock'} size={20} filled />}
-          {stage.isPlayable && arrival ? (phase === 'arrival' ? arrival.action_text : t('storyIntro.meet')) : t(stage.isPlayable ? '통화하기' : stage.isCleared ? '클리어한 이야기예요' : '아직 잠긴 이야기예요')}
+          {stage.isPlayable && arrival ? (phase === 'arrival' ? arrival.action_text : t('storyIntro.meet')) : t(stage.isPlayable ? 'common.call' : stage.isCleared ? 'stage.cleared' : 'call.storyline.locked')}
         </button>
-        <button type="button" className="storyline__skip" disabled={!stage.isPlayable} onClick={startMeeting}>{t(arrival ? 'storyIntro.skip' : '건너뛰고 통화하기')}</button>
+        <button type="button" className="storyline__skip" disabled={!stage.isPlayable} onClick={startMeeting}>{t(arrival ? 'storyIntro.skip' : 'call.storyline.skipToCall')}</button>
       </footer>}
     </dialog>, document.body,
   )

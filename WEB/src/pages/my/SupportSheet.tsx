@@ -25,38 +25,13 @@ interface Question {
   answer: string
 }
 
-/** 실제로 자주 오는 것만 둔다. 목록이 길면 아무도 안 읽고 그냥 메일을 쓴다. */
+/** 실제로 자주 오는 것만 둔다. 목록이 길면 아무도 안 읽고 그냥 메일을 쓴다. 문답 문장은 사전(`support.faq.*`)에 있다. */
 const QUESTIONS: Question[] = [
-  {
-    ask: '통화 중에 목소리가 안 들려요',
-    answer:
-      '무음 모드거나 볼륨이 내려가 있는 경우가 가장 많아요. 옆면 볼륨 버튼을 올려 보세요.\n\n' +
-      '그래도 안 들리면 통화를 나갔다 다시 들어와 주세요. 연결이 끊기면 자막만 나오는 상태가 될 수 있어요.',
-  },
-  {
-    ask: '대화 횟수는 어떻게 세나요',
-    answer:
-      '한 번의 통화에서 내가 보내는 말만 세요. 캐릭터가 하는 대답은 횟수에 들어가지 않아요.\n\n' +
-      '횟수를 다 쓰면 그 통화는 거기서 끝나고, 결과를 볼지 물어봐요.',
-  },
-  {
-    ask: '고백은 언제 할 수 있나요',
-    answer:
-      '몇 마디 나눈 뒤부터 언제든 할 수 있어요. 횟수를 다 쓸 때까지 기다리지 않아도 돼요.\n\n' +
-      '다만 한 통화에 한 번뿐이고, 고백하면 그 자리에서 결과가 나요. 남은 횟수는 사라져요.',
-  },
-  {
-    ask: '다음 단계가 안 열려요',
-    answer:
-      '단계는 앞 단계를 넘겨야 열려요. 통화가 끝나면 나눈 이야기를 보고 넘겼는지 정해져요.\n\n' +
-      '넘기지 못했다면 같은 단계를 다시 도전할 수 있어요.',
-  },
-  {
-    ask: '계정을 지우고 싶어요',
-    answer:
-      '설정 > 계정 설정 > 회원 탈퇴에서 직접 지울 수 있어요.\n\n' +
-      '지우면 대화 기록과 진행 상황이 함께 사라지고 되돌릴 수 없어요.',
-  },
+  { ask: 'support.faq.q1', answer: 'support.faq.a1' },
+  { ask: 'support.faq.q2', answer: 'support.faq.a2' },
+  { ask: 'support.faq.q3', answer: 'support.faq.a3' },
+  { ask: 'support.faq.q4', answer: 'support.faq.a4' },
+  { ask: 'support.faq.q5', answer: 'support.faq.a5' },
 ]
 
 export function SupportSheet({ open, onClose }: SupportSheetProps) {
@@ -86,7 +61,7 @@ export function SupportSheet({ open, onClose }: SupportSheetProps) {
   }, [open])
 
   const openMail = () => {
-    const subject = encodeURIComponent(t('핑 PING 문의'))
+    const subject = encodeURIComponent(t('support.mailSubject'))
     window.location.assign(`mailto:${email}?subject=${subject}`)
   }
 
@@ -94,19 +69,19 @@ export function SupportSheet({ open, onClose }: SupportSheetProps) {
     <Sheet open={open} onClose={onClose} detent="large">
       <div className="settings-sheet">
         <div className="settings-sheet__bar">
-          <h2>{t('고객센터')}</h2>
+          <h2>{t('settings.support')}</h2>
           <button type="button" className="settings-sheet__close" onClick={onClose}>
-            {t('닫기')}
+            {t('common.close')}
           </button>
         </div>
 
         <div className="support__intro">
-          <h3>{t('무엇을 도와드릴까요')}</h3>
-          <p>{t('아래에서 답을 찾지 못하셨다면 메일로 알려 주세요.')}</p>
+          <h3>{t('support.title')}</h3>
+          <p>{t('support.subtitle')}</p>
         </div>
 
         <section className="settings-sheet__section">
-          <h3>{t('자주 묻는 것')}</h3>
+          <h3>{t('support.faqTitle')}</h3>
           <div className="settings-sheet__stack">
             {QUESTIONS.map((question, index) => {
               const isOpen = opened === index
@@ -130,10 +105,10 @@ export function SupportSheet({ open, onClose }: SupportSheetProps) {
 
         {/* 주소를 눈에 보이게 둔다 — 메일 클라이언트가 없는 브라우저에서는 mailto 가 아무 일도 안 한다. */}
         <div className="settings-sheet__card support__mail">
-          <strong>{t('그래도 안 풀렸다면')}</strong>
+          <strong>{t('support.stillStuck')}</strong>
           <span className="support__email">{email}</span>
           <button type="button" className="support__mail-btn" onClick={openMail}>
-            {t('메일로 문의하기')}
+            {t('support.mailAction')}
           </button>
         </div>
       </div>

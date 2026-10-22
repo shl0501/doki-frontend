@@ -35,15 +35,15 @@ export function TermsPolicyListSheet({ open, onClose }: TermsPolicyListSheetProp
             <button
               type="button"
               className="settings-sheet__back"
-              aria-label={t('뒤로')}
+              aria-label={t('common.back')}
               onClick={() => setPresented(null)}
             >
               <Icon name="chevron_left" size={18} bold />
             </button>
           )}
-          <h2>{presented ? t(presented.title) : t('약관 및 정책')}</h2>
+          <h2>{presented ? t(presented.title) : t('settings.terms')}</h2>
           <button type="button" className="settings-sheet__close" onClick={close}>
-            {t('닫기')}
+            {t('common.close')}
           </button>
         </div>
 

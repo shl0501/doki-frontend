@@ -45,15 +45,15 @@ export function NoticeListSheet({ open, onClose }: NoticeListSheetProps) {
             <button
               type="button"
               className="settings-sheet__back"
-              aria-label={t('뒤로')}
+              aria-label={t('common.back')}
               onClick={() => setPresented(null)}
             >
               <Icon name="chevron_left" size={18} bold />
             </button>
           )}
-          <h2>{t('공지사항')}</h2>
+          <h2>{t('settings.notices')}</h2>
           <button type="button" className="settings-sheet__close" onClick={close}>
-            {t('닫기')}
+            {t('common.close')}
           </button>
         </div>
 
@@ -67,7 +67,7 @@ export function NoticeListSheet({ open, onClose }: NoticeListSheetProps) {
         ) : (
           <div className="settings-sheet__stack">
             {isLoaded && notices.length === 0 && (
-              <p className="settings-sheet__empty">{t('등록된 공지가 없습니다')}</p>
+              <p className="settings-sheet__empty">{t('notice.empty')}</p>
             )}
             {notices.map((notice) => (
               <button

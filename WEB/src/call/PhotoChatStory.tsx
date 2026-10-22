@@ -507,11 +507,11 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
   }
   const name = props.characterName
   const picture = (size: string) => face ? <span className={`pc-avatar ${size}`}><img src={face} alt="" /></span> : <span className={`pc-avatar ${size}`} />
-  const back = (light: boolean) => <button type="button" className={`pc-back ${light ? 'pc-back--light' : ''}`} aria-label={t('뒤로가기')} onClick={props.onBack}>
+  const back = (light: boolean) => <button type="button" className={`pc-back ${light ? 'pc-back--light' : ''}`} aria-label={t('common.goBack')} onClick={props.onBack}>
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
   </button>
-  const peekHint = t('storyIntro.peekHint').replace('{name}', name)
-  const sheetTitle = view.sheet?.title || t('storyIntro.replyTo').replace('{name}', name)
+  const peekHint = t('storyIntro.peekHint', { name })
+  const sheetTitle = view.sheet?.title || t('storyIntro.replyTo', { name })
   const sheet = view.sheet && <div className="pc-sheet" role="group" aria-label={sheetTitle}>
     <span className="pc-sheet__grab" aria-hidden="true" />
     <div className="pc-sheet__head">{!view.sheet.title && picture('pc-avatar--24')}<b>{sheetTitle}</b></div>
@@ -527,7 +527,7 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
   </div>
   const caption = view.caption
   const reviewLabel = view.review
-    ? t('storyIntro.previousLine').replace('{n}', String(view.review.index + 1)).replace('{total}', String(view.review.total))
+    ? t('storyIntro.previousLine', { n: view.review.index + 1, total: view.review.total })
     : ''
   const style = { '--pc-crossfade': `${tempo.crossfade_ms}ms`, '--pc-expand': `${tempo.expand_ms}ms` } as CSSProperties
 
@@ -568,7 +568,7 @@ export function PhotoChatStory(props: PhotoChatStoryProps) {
         {view.typing && <span className="pc-typing" aria-hidden="true"><i /><i /><i /></span>}
         {view.peek !== null && <div className="pc-peek-hint">{peekHint}</div>}
       </div>
-      <div className="pc-chat__bottom">{sheet || <div className="pc-chat__input">{t('메시지 입력...')}</div>}</div>
+      <div className="pc-chat__bottom">{sheet || <div className="pc-chat__input">{t('call.messagePlaceholder')}</div>}</div>
     </section>}
 
     {view.mode === 'scene' && <section className={`pc-scene ${view.accept || caption?.ending || caption?.slot ? 'has-accept' : ''}`} aria-label={t('storyIntro.photo')}>

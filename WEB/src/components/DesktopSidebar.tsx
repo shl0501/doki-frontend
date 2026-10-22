@@ -35,18 +35,18 @@ export function DesktopSidebar({ onNavigate }: { onNavigate?: (path: string) => 
   const isSignedOut = status === 'signedOut' || status === 'booting'
 
   return (
-    <aside className="sidebar" aria-label={t('주요 메뉴')}>
+    <aside className="sidebar" aria-label={t('nav.mainMenuAria')}>
       <div className="sidebar__head">
         <div className="sidebar__brand-row">
           <button type="button" className="sidebar__brand" onClick={() => routerNavigate('/home')}>
-            핑 <span>PING</span> - {t('AI 영상통화')}
+            핑 <span>PING</span> - {t('app.tagline')}
           </button>
           <span className="sidebar__web-badge">WEB</span>
         </div>
-        <p>{t('마음이 이어지는 AI 캐릭터 대화')}</p>
+        <p>{t('nav.sidebarTagline')}</p>
       </div>
 
-      <span className="sidebar__section-title">{t('둘러보기')}</span>
+      <span className="sidebar__section-title">{t('nav.browseSection')}</span>
       <nav className="sidebar__nav">
         {APP_NAVIGATION_ITEMS.map((item) => {
           const active = isNavigationItemActive(item, pathname)
@@ -72,7 +72,7 @@ export function DesktopSidebar({ onNavigate }: { onNavigate?: (path: string) => 
       <div className="sidebar__utility">
         <button type="button" onClick={() => navigate('/my/settings')}>
           <Icon name="settings" size={18} />
-          {t('설정')}
+          {t('common.settings')}
         </button>
         <ThemeToggle className="sidebar__theme" />
       </div>
@@ -84,15 +84,15 @@ export function DesktopSidebar({ onNavigate }: { onNavigate?: (path: string) => 
             className="sidebar__signin"
             onClick={() => routerNavigate('/login')}
           >
-            {t('로그인하고 시작하기')}
+            {t('login.startCta')}
           </button>
         ) : isGuest ? (
           <>
             <div className="sidebar__account">
               <span className="sidebar__avatar">G</span>
               <span className="sidebar__account-copy">
-                <strong>{t('게스트')}</strong>
-                <small><i /> {t('둘러보는 중')}</small>
+                <strong>{t('common.guest')}</strong>
+                <small><i /> {t('nav.browsing')}</small>
               </span>
             </div>
             <button
@@ -106,7 +106,7 @@ export function DesktopSidebar({ onNavigate }: { onNavigate?: (path: string) => 
                 })
               }}
             >
-              {t('로그인')}
+              {t('common.login')}
             </button>
           </>
         ) : (
@@ -115,8 +115,8 @@ export function DesktopSidebar({ onNavigate }: { onNavigate?: (path: string) => 
               {(member?.nickname ?? member?.email ?? 'M').slice(0, 1).toUpperCase()}
             </span>
             <span className="sidebar__account-copy">
-              <strong>{member?.nickname ?? 'MY'}</strong>
-              <small>{member?.email ?? t('내 계정 관리')}</small>
+              <strong>{member?.nickname ?? t('nav.my')}</strong>
+              <small>{member?.email ?? t('nav.manageMyAccount')}</small>
             </span>
             <Icon name="chevron_right" size={18} />
           </button>

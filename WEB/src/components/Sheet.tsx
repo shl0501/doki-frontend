@@ -65,7 +65,7 @@ export function Sheet({
       <button
         type="button"
         className="sheet-scrim"
-        aria-label={t('닫기')}
+        aria-label={t('common.close')}
         onClick={onClose}
       />
       <div
@@ -82,7 +82,7 @@ export function Sheet({
           <div className="sheet__head">
             <h2 className="sheet__title">{title}</h2>
             <button type="button" className="sheet__close" onClick={onClose}>
-              {t('닫기')}
+              {t('common.close')}
             </button>
           </div>
         )}

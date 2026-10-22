@@ -104,6 +104,7 @@ export class RtcVoiceSession {
   /** 게이트웨이 STT 제어와 인식 결과가 오가는 채널. */
   private ctrlChannel: RTCDataChannel | null = null
   onTranscript: ((text: string, final: boolean, review: boolean) => void) | null = null
+  /** 키(`call.mic.*`) 또는 서버 asr_error 문장 — 화면은 `displayText` 로 키만 번역한다. */
   onMicrophoneError: ((message: string | null) => void) | null = null
 
   /** 사용자가 나갔다(close). 회선이 죽은 것(teardown)과 가른다 — 이게 서 있으면 재연결하지 않는다. */
@@ -390,7 +391,7 @@ export class RtcVoiceSession {
 
     this.microphoneSetup = (async () => {
       if (!navigator.mediaDevices?.getUserMedia) {
-        this.reportMicrophoneError('이 브라우저에서는 마이크를 사용할 수 없어요.')
+        this.reportMicrophoneError('call.mic.unsupported')
         return
       }
 
@@ -431,8 +432,8 @@ export class RtcVoiceSession {
         for (const track of stream?.getTracks() ?? []) track.stop()
         const message =
           error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'SecurityError')
-            ? '마이크 권한을 허용하면 음성으로 말할 수 있어요.'
-            : '마이크를 열지 못했어요. 텍스트로는 계속 대화할 수 있어요.'
+            ? 'call.mic.permissionDenied'
+            : 'call.mic.openFailed'
         this.reportMicrophoneError(message)
       }
     })().finally(() => {
@@ -491,7 +492,7 @@ export class RtcVoiceSession {
     if (payload.event === 'asr') {
       this.onTranscript?.(payload.text ?? '', payload.final === true, payload.review === true)
     } else if (payload.event === 'asr_error') {
-      this.reportMicrophoneError(payload.message?.trim() || '음성을 알아듣지 못했어요. 다시 말해 주세요.')
+      this.reportMicrophoneError(payload.message?.trim() || 'call.mic.notRecognized')
     }
   }
 

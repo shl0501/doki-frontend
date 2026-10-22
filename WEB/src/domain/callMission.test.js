@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { guestTurnLimit, stageBadgeText, stageIndex, turnLimit } from './callMission.ts'
+import { guestTurnLimit, stageIndex, turnLimit } from './callMission.ts'
+import { translate } from '../i18n/locale.ts'
 
 // iOS CallStageTests 미러 (CallMission 부분)
 
@@ -18,7 +19,7 @@ test('둘 다 없으면 1단계다', () => {
 })
 
 test('서버 보너스 단계는 1..3 으로 clamp 하지 않고 그대로 보여 준다', () => {
-  assert.equal(stageBadgeText({ index: 4 }, 3), '스테이지 4')
+  assert.equal(translate('ko-KR', 'stage.badge', { n: stageIndex({ index: 4 }, 3) }), '스테이지 4')
 })
 
 test('게임 규칙은 원격 설정을 읽고 없으면 내장 폴백이다', () => {

@@ -1,4 +1,5 @@
 import { missionObjective } from './callMission'
+import type { Translate } from '../i18n/locale.ts'
 
 /**
  * 단계 카드를 눌렀을 때 펼쳐지는 이야기. iOS `CallStoryline.swift` 대응.
@@ -23,49 +24,49 @@ export interface CallStoryline {
 }
 
 /**
- * `t` 를 넘기면 화면 언어로 옮긴다(기본은 한국어 원문 그대로). 이름이 들어가는 문장은
- * `{name}` 자리표시자를 가진 키로 번역한 뒤 이름을 끼운다.
+ * `t` 로 화면 언어 문장을 만든다. 이름이 들어가는 문장은 `{name}`(한국어는 `{name|은|는}` 같은
+ * 조사 토큰) 자리표시자를 가진 키를 `t(key, { name })` 으로 번역한다.
  */
 export function callStoryline(
   stageIndex: number,
   characterName: string,
-  t: (key: string) => string = (key) => key,
+  t: Translate,
 ): CallStoryline {
-  const named = (key: string) => t(key).split('{name}').join(characterName)
+  const name = { name: characterName }
   switch (stageIndex) {
     case 1:
       return {
-        logline: t('소개로 오늘 처음 만난 사이. 아직 서로를 하나도 모른다.'),
-        place: t('약속 장소 앞 카페'),
-        time: t('토요일 오후'),
+        logline: t('call.storyline.stage1Logline'),
+        place: t('call.storyline.stage1Place'),
+        time: t('call.storyline.stage1Time'),
         beats: [
-          named('친구 소개로 {name}의 얼굴을 오늘 처음 봤어요'),
-          named('{name}는 당신을 뭐라고 불러야 할지도 아직 몰라요'),
-          t('이름·취미·좋아하는 것부터 하나씩 물어보세요'),
+          t('call.storyline.stage1Beat1', name),
+          t('call.storyline.stage1Beat2', name),
+          t('call.storyline.stage1Beat3'),
         ],
         objective: t(missionObjective(1)),
       }
     case 2:
       return {
-        logline: t('먼저 연락하는 쪽이 누구인지, 둘 다 세고 있다.'),
-        place: t('각자 집으로 가는 퇴근길'),
-        time: t('평일 밤'),
+        logline: t('call.storyline.stage2Logline'),
+        place: t('call.storyline.stage2Place'),
+        time: t('call.storyline.stage2Time'),
         beats: [
-          t('몇 번 더 만난 뒤로 연락이 매일 이어지고 있어요'),
-          named('{name}도 마음이 있는 것 같은데 티는 안 내요'),
-          t('떠보지만 말고 오늘은 마음을 한 번 드러내 보세요'),
+          t('call.storyline.stage2Beat1'),
+          t('call.storyline.stage2Beat2', name),
+          t('call.storyline.stage2Beat3'),
         ],
         objective: t(missionObjective(2)),
       }
     default:
       return {
-        logline: t('마음은 서로 안다. 이제 남은 건 말로 하는 일뿐.'),
-        place: t('둘이 자주 걷던 강변'),
-        time: t('고백하기로 마음먹은 밤'),
+        logline: t('call.storyline.stage3Logline'),
+        place: t('call.storyline.stage3Place'),
+        time: t('call.storyline.stage3Time'),
         beats: [
-          named('이제 {name}와 하루에 몇 번씩 통화하는 사이가 됐어요'),
-          named('{name}도 오늘 무슨 말이 나올지 눈치채고 있어요'),
-          t('돌려 말하지 말고 제대로 고백하세요'),
+          t('call.storyline.stage3Beat1', name),
+          t('call.storyline.stage3Beat2', name),
+          t('call.storyline.stage3Beat3'),
         ],
         objective: t(missionObjective(stageIndex)),
       }

@@ -1,6 +1,6 @@
 import type { CharacterProfileDetail, ProfileTmiItem } from '../api/types'
 
-/** 프로필 카드 뒷면의 "기본 정보" 한 줄. `label` 은 번역 키(한국어)다. */
+/** 프로필 카드 뒷면의 "기본 정보" 한 줄. `label` 은 번역 키다. */
 export interface ProfileFact {
   label: string
   value: string
@@ -13,17 +13,20 @@ export type ProfileCardSource = Pick<
 >
 
 const FACT_FIELDS: [string, keyof ProfileCardSource][] = [
-  ['MBTI', 'mbti'],
-  ['키', 'height'],
-  ['직업', 'job'],
-  ['취미', 'hobby'],
-  ['좋아하는 것', 'likes'],
-  ['좋아하는 음식', 'favorite_foods'],
-  ['좋아하는 음료', 'favorite_drink'],
-  ['싫어하는 것', 'dislikes'],
-  ['데이트 취향', 'ideal_date'],
-  ['생활 습관', 'everyday_habit'],
+  ['profile.fact.mbti', 'mbti'],
+  ['profile.fact.height', 'height'],
+  ['profile.fact.job', 'job'],
+  ['profile.fact.hobby', 'hobby'],
+  ['profile.fact.likes', 'likes'],
+  ['profile.fact.favoriteFoods', 'favorite_foods'],
+  ['profile.fact.favoriteDrink', 'favorite_drink'],
+  ['profile.fact.dislikes', 'dislikes'],
+  ['profile.fact.idealDate', 'ideal_date'],
+  ['profile.fact.everydayHabit', 'everyday_habit'],
 ]
+
+/** 라벨 번역 키 전부 — 커버리지 테스트가 펼친다. */
+export const PROFILE_FACT_KEYS: readonly string[] = FACT_FIELDS.map(([label]) => label)
 
 /** 값이 있는 항목만, 정해진 순서로. 서버가 안 준 칸은 줄 자체가 없다. */
 export function profileFacts(detail: ProfileCardSource | null | undefined): ProfileFact[] {

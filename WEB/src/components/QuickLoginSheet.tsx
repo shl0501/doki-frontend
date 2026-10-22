@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { googleProvider, kakaoProvider } from '../api/socialLogin'
+import { googleButtonLocale, googleProvider, kakaoProvider } from '../api/socialLogin'
 import { useLocale } from '../i18n/LocaleProvider'
+import { displayText } from '../i18n/locale'
 import { useAuthStore } from '../stores/authStore'
 import { Icon } from './Icon'
 import './QuickLoginSheet.css'
@@ -72,7 +73,7 @@ function QuickLoginBody({ onClose, onSignedIn, returnTo, title, description }: Q
         (idToken) => {
           void loginWithGoogle(idToken)
         },
-        locale === 'ko-KR' ? 'ko' : locale === 'ja-JP' ? 'ja' : locale === 'hi-IN' ? 'hi' : locale === 'es-ES' ? 'es' : 'en',
+        googleButtonLocale(locale),
       )
       .then((cleanup) => {
         if (cancelled) {
@@ -106,31 +107,32 @@ function QuickLoginBody({ onClose, onSignedIn, returnTo, title, description }: Q
     setKakaoBusy(true)
     void kakaoProvider
       .authorize()
-      .catch(() => setProviderError(t('카카오 로그인을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')))
+      .catch(() => setProviderError(t('login.kakaoLoadFailed')))
       .finally(() => setKakaoBusy(false))
   }, [clearError, returnTo, signOut, status, t])
 
   const busy = isLoading || kakaoBusy
-  const failure = errorMessage || providerError
+  // 스토어 오류는 키(모듈 문구) 또는 서버 문장, providerError 는 이미 번역한 글이다.
+  const failure = errorMessage ? displayText(t, errorMessage) : providerError
 
   return createPortal(
     <div className="quick-login-root">
-      <button type="button" className="quick-login__scrim" aria-label={t('닫기')} onClick={onClose} />
+      <button type="button" className="quick-login__scrim" aria-label={t('common.close')} onClick={onClose} />
       <div className="quick-login" role="dialog" aria-modal="true" aria-labelledby="quick-login-title">
-        <button type="button" className="quick-login__close" aria-label={t('닫기')} onClick={onClose}>
+        <button type="button" className="quick-login__close" aria-label={t('common.close')} onClick={onClose}>
           <Icon name="close" size={20} bold />
         </button>
         <img className="quick-login__icon" src="/images/promo/app-icon.webp" alt="" width={52} height={52} />
-        <h2 id="quick-login-title">{title ?? t('로그인하고 결제를 이어가세요')}</h2>
+        <h2 id="quick-login-title">{title ?? t('login.quickTitle')}</h2>
         <p className="quick-login__lead">
-          {description ?? t('처음이면 여기서 바로 가입돼요. 로그인이 끝나면 고른 상품의 결제 화면으로 이어집니다.')}
+          {description ?? t('login.quickDescription')}
         </p>
 
         <div className="quick-login__buttons" aria-busy={busy}>
           {kakaoProvider.isConfigured() && (
             <button type="button" className="quick-login__social is-kakao" onClick={onKakao} disabled={busy}>
               <img src="/images/auth/kakao.svg" alt="" aria-hidden="true" />
-              <span>{t('카카오로 계속하기')}</span>
+              <span>{t('login.continueKakao')}</span>
             </button>
           )}
           {googleProvider.isConfigured() && (
@@ -151,29 +153,29 @@ function QuickLoginBody({ onClose, onSignedIn, returnTo, title, description }: Q
                 ) : (
                   <img src="/images/auth/google.png" alt="" aria-hidden="true" />
                 )}
-                <span>{googleState === 'error' ? t('Google 로그인 다시 불러오기') : t('Google로 계속하기')}</span>
+                <span>{googleState === 'error' ? t('login.reloadGoogle') : t('login.continueGoogle')}</span>
               </button>
               {/* 실제 클릭은 투명하게 얹힌 GIS 공식 버튼이 받는다(로그인 화면과 같은 방식). */}
               <div className="quick-login__google-slot" ref={googleSlot} />
             </div>
           )}
           {!kakaoProvider.isConfigured() && !googleProvider.isConfigured() && (
-            <p className="quick-login__notice">{t('소셜 로그인은 현재 이용할 수 없어요')}</p>
+            <p className="quick-login__notice">{t('login.socialUnavailable')}</p>
           )}
         </div>
 
         {failure && (
           <p className="quick-login__error" role="alert">
-            {t(failure)}
+            {failure}
           </p>
         )}
         {busy && (
           <p className="quick-login__busy" role="status">
             <span className="quick-login__spinner" aria-hidden="true" />
-            {t('로그인 처리 중...')}
+            {t('login.processing')}
           </p>
         )}
-        <p className="quick-login__terms">{t('계속 진행하면 이용약관과 개인정보처리방침에 동의하게 됩니다.')}</p>
+        <p className="quick-login__terms">{t('login.termsNotice')}</p>
       </div>
     </div>,
     document.body,

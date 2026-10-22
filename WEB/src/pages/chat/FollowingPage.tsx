@@ -32,12 +32,12 @@ export default function FollowingPage() {
   return (
     <div className="following">
       {/* MY 의 "관심있는 캐릭터"에서 들어오는 화면이다. 같은 말로 부른다. */}
-      <ScreenHeader title={t('관심있는 캐릭터')} />
+      <ScreenHeader title={t('my.followedCharacters')} />
 
       <div className="following__list">
         {rows.length === 0 && (
           <p className="following__empty">
-            {t(loaded ? '아직 팔로우한 캐릭터가 없어요' : '불러오는 중…')}
+            {t(loaded ? 'chat.followingEmpty' : 'common.loading')}
           </p>
         )}
 
@@ -53,7 +53,7 @@ export default function FollowingPage() {
               <span className="following__name truncate">{row.name ?? ''}</span>
               <span className="following__desc truncate">{row.description ?? ''}</span>
             </div>
-            <span className="following__cta">{t('캐릭터 정보')}</span>
+            <span className="following__cta">{t('chat.characterInfo')}</span>
           </button>
         ))}
       </div>

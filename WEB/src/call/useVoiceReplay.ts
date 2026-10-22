@@ -23,9 +23,9 @@ import type { SpeechActivity } from './rtc/speechActivity'
  * 새 재생 위에 겹쳐 터지지 않게.
  */
 
-const NOT_READY_MESSAGE = '아직 준비 중이에요. 잠시 뒤 다시 눌러 주세요.'
-const NOT_FOUND_MESSAGE = '이 대사의 소리는 남아 있지 않아요.'
-const FAILED_MESSAGE = '다시 듣기에 실패했어요.'
+const NOT_READY_MESSAGE = 'call.replay.notReady'
+const NOT_FOUND_MESSAGE = 'call.replay.notFound'
+const FAILED_MESSAGE = 'call.replay.failed'
 
 export interface ReplayActive {
   turnKey: number

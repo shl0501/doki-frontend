@@ -2,7 +2,7 @@ import { API_BASE_URL } from '../config/env'
 import { DEFAULT_TIMEOUT_MS } from '../config/constants'
 import { guestSession } from './guestSession'
 import { tokenStore } from './tokenStore'
-import { getLocale, translate } from '../i18n/locale'
+import { getLocale, translate, type TranslationParams } from '../i18n/locale'
 import { serverErrorMessage } from '../domain/serverErrorMessage'
 
 /**
@@ -61,8 +61,8 @@ export function isAbortError(error: unknown): boolean {
 }
 
 /** 지금 화면 언어로 번역한다. 훅 밖(API 계층)이라 저장된 언어를 직접 읽는다. */
-function localized(key: string): string {
-  return translate(getLocale(), key)
+function localized(key: string, params?: TranslationParams): string {
+  return translate(getLocale(), key, params)
 }
 
 /**
@@ -84,8 +84,8 @@ function extractDetail(payload: unknown): string | null {
 
 /** ConversationAPI.networkMessage — 연결 자체가 안 됐을 때. */
 function networkMessage(error: unknown): string {
-  if (isAbortError(error)) return localized('서버 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.')
-  return localized('서버에 연결할 수 없습니다. 백엔드가 실행 중인지 확인해 주세요.')
+  if (isAbortError(error)) return localized('error.timeout')
+  return localized('error.network')
 }
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
@@ -232,7 +232,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   try {
     return JSON.parse(result.body) as T
   } catch {
-    throw new ApiError(localized('서버 응답을 처리할 수 없습니다.'), result.status)
+    throw new ApiError(localized('error.invalidResponse'), result.status)
   }
 }
 

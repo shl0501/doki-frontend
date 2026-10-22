@@ -24,7 +24,7 @@ interface WardrobeSheetProps {
 }
 
 export function WardrobeSheet({ open, stages, current, onClose, onPick }: WardrobeSheetProps) {
-  const { locale } = useLocale()
+  const { t } = useLocale()
   const track = useRef<HTMLDivElement | null>(null)
   const trackDrag = useDragScroll<HTMLDivElement>('x')
   const [centered, setCentered] = useState<number | null>(null)
@@ -77,7 +77,7 @@ export function WardrobeSheet({ open, stages, current, onClose, onPick }: Wardro
               }}
             >
               {photo ? (
-                <img src={photo} alt={option.label ?? (locale === 'ko-KR' ? `${option.index}단계` : locale === 'ja-JP' ? `ステージ ${option.index}` : locale === 'hi-IN' ? `स्टेज ${option.index}` : locale === 'es-ES' ? `Etapa ${option.index}` : `Stage ${option.index}`)} />
+                <img src={photo} alt={option.label ?? t('call.wardrobe.stageAlt', { n: option.index })} />
               ) : (
                 // 그 단계 사진이 아직 없다. 다른 단계 것을 이 단계인 척 보여 주지 않는다.
                 <span className="wardrobe__blank" />

@@ -49,6 +49,11 @@ test('탭 목록은 원격 설정이 우선이고, 없으면 내장 목록을 �
   assert.deepEqual(callActionCategoryOptions(remote, (key) => `T:${key}`), remote)
   const builtIn = callActionCategoryOptions(null, (key) => `T:${key}`)
   assert.deepEqual(builtIn.map((option) => option.id), ['aegyo', 'touch', 'allure', 'private'])
-  assert.equal(builtIn[0].title, 'T:애교')
-  assert.deepEqual(callActionCategoryOptions([], (key) => key).map((option) => option.title), ['애교', '터치', '섹시', '프라이빗'])
+  assert.equal(builtIn[0].title, 'T:action.category.aegyo')
+  assert.deepEqual(callActionCategoryOptions([], (key) => key).map((option) => option.title), [
+    'action.category.aegyo',
+    'action.category.touch',
+    'action.category.allure',
+    'action.category.private',
+  ])
 })

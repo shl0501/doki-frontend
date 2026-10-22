@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { creditPolicyCopy } from './creditPolicyCopy.ts'
+import { creditPolicyCopy as build } from './creditPolicyCopy.ts'
+import { translate } from '../i18n/locale.ts'
+
+const creditPolicyCopy = (locale, months, days) => build((key, params) => translate(locale, key, params), months, days)
 
 // 폴백(12개월·7일)에서는 예전 번역 문구와 글자 그대로 같아야 한다.
 test('폴백 값은 예전 네 언어 문구와 같다', () => {

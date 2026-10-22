@@ -11,7 +11,7 @@ interface BlockedListSheetProps {
 }
 
 export function BlockedListSheet({ open, onClose }: BlockedListSheetProps) {
-  const { locale, t } = useLocale()
+  const { t } = useLocale()
   const [blocks, setBlocks] = useState<BlockedCharacter[]>([])
   const [isLoaded, setIsLoaded] = useState(false)
 
@@ -41,21 +41,21 @@ export function BlockedListSheet({ open, onClose }: BlockedListSheetProps) {
     <Sheet open={open} onClose={onClose} detent="large">
       <div className="settings-sheet">
         <div className="settings-sheet__bar">
-          <h2>{t('차단 목록')}</h2>
+          <h2>{t('settings.blocked')}</h2>
           <button type="button" className="settings-sheet__close" onClick={onClose}>
-            {t('닫기')}
+            {t('common.close')}
           </button>
         </div>
 
         <div className="settings-sheet__stack">
           {isLoaded && blocks.length === 0 && (
-            <p className="settings-sheet__empty">{t('차단한 캐릭터가 없습니다')}</p>
+            <p className="settings-sheet__empty">{t('settings.blockedEmpty')}</p>
           )}
           {blocks.map((block) => (
             <div key={block.character_id} className="settings-sheet__card settings-sheet__toggle-row">
-              <strong className="settings-sheet__row-title">{block.name ?? (locale === 'ko-KR' ? `캐릭터 ${block.character_id}` : locale === 'ja-JP' ? `キャラクター ${block.character_id}` : locale === 'hi-IN' ? `किरदार ${block.character_id}` : locale === 'es-ES' ? `Personaje ${block.character_id}` : `Character ${block.character_id}`)}</strong>
+              <strong className="settings-sheet__row-title">{block.name ?? t('settings.blockedCharacterFallback', { id: block.character_id })}</strong>
               <button type="button" className="settings-sheet__capsule" onClick={() => void unblock(block)}>
-                {t('차단 해제')}
+                {t('settings.unblock')}
               </button>
             </div>
           ))}

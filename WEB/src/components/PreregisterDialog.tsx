@@ -82,29 +82,15 @@ function PreregisterDialogBody({
   const [bonus, setBonus] = useState<{ credits: number; phone: string | null } | null>(null)
   const bonusCredits = bonus?.credits ?? configuredBonus
   const bonusAmount = bonusCredits.toLocaleString(locale)
-  /** 숫자가 문장 가운데 들어가 말마다 어순이 달라서 통째로 적는다. */
-  const bonusPromise =
-    locale === 'ko-KR'
-      ? `휴대폰 번호로 신청하면 ${bonusAmount} 크레딧을 드려요`
-      : locale === 'ja-JP'
-        ? `携帯番号で登録すると ${bonusAmount} クレジットをプレゼント`
-        : locale === 'hi-IN' ? `मोबाइल नंबर से पंजीकरण करें और ${bonusAmount} क्रेडिट पाएँ` : locale === 'es-ES' ? `Regístrate con tu número de celular y recibe ${bonusAmount} créditos` : `Sign up with your phone number and get ${bonusAmount} credits`
+  const bonusPromise = t('preregister.bonusPromise', { amount: bonusAmount })
   /**
    * 신청 뒤 창 맨 위에 거는 말. 보너스는 신청한 번호로 본인인증을 마쳐야 나간다 —
    * 번호만 적어서 받게 하면 남의 번호를 적어 남의 보너스를 가져간다.
    */
   const maskedPhone = bonus?.phone ? maskPhone(bonus.phone) : ''
   const bonusStatus = bonus?.phone
-    ? locale === 'ko-KR'
-      ? `나중에 ${maskedPhone} 번호로 본인인증하면 ${bonusAmount} 크레딧을 드려요`
-      : locale === 'ja-JP'
-        ? `あとで ${maskedPhone} の番号で本人確認すると ${bonusAmount} クレジットをプレゼント`
-        : locale === 'hi-IN' ? `बाद में ${maskedPhone} से पहचान सत्यापन करें और ${bonusAmount} क्रेडिट पाएँ` : locale === 'es-ES' ? `Verifica tu identidad con ${maskedPhone} más tarde y recibe ${bonusAmount} créditos` : `Verify your identity with ${maskedPhone} later and get ${bonusAmount} credits`
-    : locale === 'ko-KR'
-      ? `보너스 ${bonusAmount} 크레딧은 휴대폰 번호로 신청한 분께 드려요`
-      : locale === 'ja-JP'
-        ? `ボーナス ${bonusAmount} クレジットは携帯番号で登録した方が対象です`
-        : locale === 'hi-IN' ? `${bonusAmount} क्रेडिट का बोनस मोबाइल नंबर से पंजीकरण करने वालों के लिए है` : locale === 'es-ES' ? `El bono de ${bonusAmount} créditos es para quienes se registran con número de celular` : `The ${bonusAmount}-credit bonus is for sign-ups with a phone number`
+    ? t('preregister.bonusStatusPhone', { phone: maskedPhone, amount: bonusAmount })
+    : t('preregister.bonusStatusNoPhone', { amount: bonusAmount })
 
   const showOffers = useCallback(async () => {
     try {
@@ -168,7 +154,7 @@ function PreregisterDialogBody({
       setError(
         cause instanceof ApiError || cause instanceof Error
           ? cause.message
-          : t('신청하지 못했어요. 잠시 후 다시 시도해 주세요.'),
+          : t('preregister.submitFailed'),
       )
     } finally {
       setSubmitting(false)
@@ -234,9 +220,9 @@ function PreregisterDialogBody({
 
   return createPortal(
     <div className="prereg-root">
-      <button type="button" className="prereg-scrim" aria-label={t('닫기')} onClick={requestClose} />
+      <button type="button" className="prereg-scrim" aria-label={t('common.close')} onClick={requestClose} />
       <div className="prereg" role="dialog" aria-modal="true" aria-labelledby="prereg-title">
-        <button type="button" className="prereg__close" aria-label={t('닫기')} onClick={requestClose}>
+        <button type="button" className="prereg__close" aria-label={t('common.close')} onClick={requestClose}>
           <Icon name="close" size={20} bold />
         </button>
 
@@ -255,9 +241,9 @@ function PreregisterDialogBody({
                 <span>{notice}</span>
               </p>
             )}
-            <h2 id="prereg-title">{t('핑 PING 앱, 출시되면 알려드릴게요')}</h2>
+            <h2 id="prereg-title">{t('preregister.title')}</h2>
             <p className="prereg__lead">
-              {t('앱은 지금 출시를 준비하고 있어요. 연락처를 남겨 주시면 스토어에 올라오는 날 가장 먼저 알려드립니다.')}
+              {t('preregister.lead')}
             </p>
             {bonusCredits > 0 && (
               <p className="prereg__bonus">
@@ -267,7 +253,7 @@ function PreregisterDialogBody({
             )}
 
             <label className={`prereg__field${invalid === 'contact' ? ' is-invalid' : ''}`}>
-              <span>{t('연락처')}</span>
+              <span>{t('preregister.contact')}</span>
               <input
                 ref={contactRef}
                 aria-invalid={invalid === 'contact'}
@@ -276,7 +262,7 @@ function PreregisterDialogBody({
                 autoComplete="tel"
                 maxLength={200}
                 value={contact}
-                placeholder={t('휴대폰 번호 또는 이메일')}
+                placeholder={t('preregister.contactPlaceholder')}
                 onChange={(event) => {
                   setContact(event.target.value)
                   if (invalid === 'contact') setInvalid(null)
@@ -287,7 +273,7 @@ function PreregisterDialogBody({
               />
               {invalid === 'contact' && (
                 <em className="prereg__invalid" role="alert">
-                  {t('연락받을 이메일이나 휴대폰 번호를 적어 주세요.')}
+                  {t('preregister.contactInvalid')}
                 </em>
               )}
             </label>
@@ -295,7 +281,7 @@ function PreregisterDialogBody({
             <div ref={consentRef} className={`prereg__consents${invalid === 'consent' ? ' is-invalid' : ''}`}>
               {invalid === 'consent' && (
                 <em className="prereg__invalid" role="alert">
-                  {t('필수 항목에 동의해야 신청할 수 있어요.')}
+                  {t('preregister.consentInvalid')}
                 </em>
               )}
               <label className="prereg__consent">
@@ -309,13 +295,13 @@ function PreregisterDialogBody({
                   }}
                 />
                 <span>
-                  <b>{t('[필수]')}</b> {t('개인정보 수집·이용 및 출시 알림 수신 동의')}
+                  <b>{t('terms.requiredTag')}</b> {t('preregister.consentPrivacy')}
                 </span>
               </label>
               <p className="prereg__consent-detail">
-                {t('수집 항목: 입력한 연락처 · 이용 목적: 앱 출시 알림 발송 · 보유 기간: 출시 알림을 보낼 때까지(최대 1년), 동의를 철회하면 바로 삭제합니다. 동의하지 않으면 사전신청을 할 수 없습니다.')}{' '}
+                {t('preregister.consentPrivacyDetail')}{' '}
                 <button type="button" onClick={() => onShowDocument('privacyPolicy')}>
-                  {t('개인정보처리방침')}
+                  {t('terms.privacyPolicy')}
                 </button>
               </p>
               <label className="prereg__consent">
@@ -325,7 +311,7 @@ function PreregisterDialogBody({
                   onChange={(event) => setMarketingAgreed(event.target.checked)}
                 />
                 <span>
-                  <b className="is-optional">{t('[선택]')}</b> {t('이벤트·혜택 등 광고성 정보 수신 동의')}
+                  <b className="is-optional">{t('terms.optionalTag')}</b> {t('preregister.consentMarketing')}
                 </span>
               </label>
             </div>
@@ -333,15 +319,15 @@ function PreregisterDialogBody({
             {error && <p className="prereg__error" role="alert">{error}</p>}
 
             <button type="button" className="prereg__primary" disabled={submitting} onClick={() => void submit()}>
-              {submitting ? t('신청하는 중…') : t('사전신청하기')}
+              {submitting ? t('preregister.submitting') : t('preregister.submit')}
             </button>
             <p className="prereg__teaser">
               <Icon name="redeem" size={14} filled />
-              {t('신청을 마치면 신청자 전용 크레딧 특가를 한 번 보여 드려요.')}
+              {t('preregister.offerTeaser')}
             </p>
             {bonusCredits > 0 && (
               <p className="prereg__fineprint prereg__fineprint--center">
-                {t('보너스는 신청한 번호로 본인인증을 마치면 회원 한 명에게 한 번 지급됩니다.')}
+                {t('preregister.bonusFineprint')}
               </p>
             )}
           </div>
@@ -351,7 +337,7 @@ function PreregisterDialogBody({
           <div className="prereg__body">
             <span className="prereg__done">
               <Icon name="check_circle" size={16} filled />
-              {t('사전신청이 완료됐어요')}
+              {t('preregister.done')}
             </span>
             {bonus !== null && bonus.credits > 0 && (
               <div className={`prereg__verify${bonus.phone ? '' : ' is-muted'}`}>
@@ -361,17 +347,17 @@ function PreregisterDialogBody({
                 <div>
                   <strong>{bonusStatus}</strong>
                   {bonus.phone && (
-                    <span>{t('본인인증은 로그인한 뒤 MY 화면이나 결제할 때 할 수 있어요.')}</span>
+                    <span>{t('preregister.verifyLater')}</span>
                   )}
                 </div>
               </div>
             )}
-            <h2 id="prereg-title">{t('신청자 전용 크레딧 특가')}</h2>
+            <h2 id="prereg-title">{t('preregister.offerTitle')}</h2>
             <p className="prereg__lead">
-              {t('이 가격은 지금 이 창에서만 결제할 수 있어요. 창을 닫으면 다시 볼 수 없습니다.')}
+              {t('preregister.offerLead')}
             </p>
 
-            <div className="prereg__offers" role="radiogroup" aria-label={t('특가 상품')}>
+            <div className="prereg__offers" role="radiogroup" aria-label={t('preregister.offersAria')}>
               {offers.map((offer) => {
                 const percent = discountPercent(
                   { credits: offer.credits, price: offer.price ?? 0 },
@@ -391,12 +377,12 @@ function PreregisterDialogBody({
                     onClick={() => setSelectedId(offer.id)}
                   >
                     {offer.id === best && offers.length > 1 && (
-                      <span className="prereg__offer-badge">{t('가장 큰 할인')}</span>
+                      <span className="prereg__offer-badge">{t('preregister.bestDiscount')}</span>
                     )}
                     <span className="prereg__offer-credits">
                       <Icon name="bolt" size={14} filled bold color="#ff9f43" />
                       <strong>{offer.credits.toLocaleString(locale)}</strong>
-                      {t('크레딧')}
+                      {t('common.credit')}
                     </span>
                     <span className="prereg__offer-price">
                       {formatCurrency(offer.price ?? 0, offer.currency, locale)}
@@ -424,22 +410,22 @@ function PreregisterDialogBody({
               }}
             >
               {selected
-                ? `${formatCurrency(selected.price ?? 0, selected.currency, locale)} ${t('결제하기')}`
-                : t('상품을 골라 주세요')}
+                ? `${formatCurrency(selected.price ?? 0, selected.currency, locale)} ${t('payment.pay')}`
+                : t('preregister.selectProduct')}
             </button>
             <p className="prereg__fineprint">
               {regular
-                ? t('할인율은 상시 판매가(크레딧당 값)와 견준 것입니다. 가격은 부가가치세를 포함합니다.')
-                : t('가격은 부가가치세를 포함합니다.')}{' '}
-              {t('결제하려면 로그인과 본인인증이 필요하며, 고른 상품은 24시간 동안 결제할 수 있습니다.')}{' '}
-              {t('충전한 크레딧은 결제한 시점부터 1년 이내에 사용할 수 있으며, 기간 안에 사용하지 않은 크레딧은 소멸됩니다.')}{' '}
-              {t('사용하지 않은 크레딧은 구매 후 7일 이내 전액 환불됩니다.')}{' '}
+                ? t('preregister.discountNote')
+                : t('preregister.vatNote')}{' '}
+              {t('preregister.checkoutNote')}{' '}
+              {t('preregister.expiryNote')}{' '}
+              {t('preregister.refundNote')}{' '}
               <button type="button" onClick={() => onShowDocument('paymentTerms')}>
-                {t('환불 규정 보기')}
+                {t('payment.viewRefundPolicy')}
               </button>
             </p>
             <button type="button" className="prereg__secondary" onClick={requestClose}>
-              {t('특가 없이 닫기')}
+              {t('preregister.closeWithoutOffer')}
             </button>
           </div>
         )}
@@ -455,9 +441,9 @@ function PreregisterDialogBody({
                 <span>{notice}</span>
               </p>
             )}
-            <h2 id="prereg-title">{t('사전신청이 완료됐어요')}</h2>
+            <h2 id="prereg-title">{t('preregister.done')}</h2>
             <p className="prereg__lead">
-              {t('앱이 스토어에 올라오면 남겨 주신 연락처로 알려드릴게요. 그때까지는 웹에서 그대로 이용하실 수 있어요.')}
+              {t('preregister.registeredLead')}
             </p>
             {bonus !== null && bonus.credits > 0 && (
               <div className={`prereg__verify${bonus.phone ? '' : ' is-muted'}`}>
@@ -470,7 +456,7 @@ function PreregisterDialogBody({
               </div>
             )}
             <button type="button" className="prereg__primary" onClick={onClose}>
-              {t('확인')}
+              {t('common.confirm')}
             </button>
           </div>
         )}
@@ -481,7 +467,7 @@ function PreregisterDialogBody({
           <button
             type="button"
             className="prereg-leave__scrim"
-            aria-label={t('계속 보기')}
+            aria-label={t('preregister.keepViewing')}
             onClick={() => setConfirmingClose(false)}
           />
           <div className="prereg-leave__card">
@@ -490,24 +476,24 @@ function PreregisterDialogBody({
             </span>
             {step === 'offer' ? (
               <>
-                <strong id="prereg-leave-title">{t('특가 창을 닫을까요?')}</strong>
-                <p>{t('닫으면 이 가격은 다시 볼 수 없어요. 사전신청은 그대로 유지됩니다.')}</p>
+                <strong id="prereg-leave-title">{t('preregister.leaveOfferTitle')}</strong>
+                <p>{t('preregister.leaveOfferMessage')}</p>
                 {selected && (
                   <span className="prereg-leave__deal">
                     <Icon name="bolt" size={14} filled bold color="#ff9f43" />
-                    <b>{selected.credits.toLocaleString(locale)}</b> {t('크레딧')}
+                    <b>{selected.credits.toLocaleString(locale)}</b> {t('common.credit')}
                     <i>{formatCurrency(selected.price ?? 0, selected.currency, locale)}</i>
                   </span>
                 )}
               </>
             ) : (
               <>
-                <strong id="prereg-leave-title">{t('사전신청을 그만둘까요?')}</strong>
-                <p>{t('신청을 마치면 앱 출시 알림과 신청자 전용 크레딧 특가를 받을 수 있어요.')}</p>
+                <strong id="prereg-leave-title">{t('preregister.leaveFormTitle')}</strong>
+                <p>{t('preregister.leaveFormMessage')}</p>
               </>
             )}
             <button type="button" className="prereg-leave__stay" onClick={() => setConfirmingClose(false)}>
-              {step === 'offer' ? t('특가 계속 보기') : t('계속 신청하기')}
+              {step === 'offer' ? t('preregister.stayOffer') : t('preregister.stayForm')}
             </button>
             <button
               type="button"
@@ -517,7 +503,7 @@ function PreregisterDialogBody({
                 onClose()
               }}
             >
-              {t('닫기')}
+              {t('common.close')}
             </button>
           </div>
         </div>

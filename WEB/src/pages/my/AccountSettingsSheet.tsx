@@ -27,7 +27,7 @@ interface AccountSettingsSheetProps {
 }
 
 export function AccountSettingsSheet({ open, onClose }: AccountSettingsSheetProps) {
-  const { locale, t } = useLocale()
+  const { t } = useLocale()
   // 해외 무료 접속자에게는 크레딧 잔액이 의미가 없다 — 감춘다.
   const freeAccess = useFreeAccess()
   const navigate = useNavigate()
@@ -83,34 +83,34 @@ export function AccountSettingsSheet({ open, onClose }: AccountSettingsSheetProp
       <Sheet open={open} onClose={onClose} detent="large">
         <div className="settings-sheet">
           <div className="settings-sheet__bar">
-            <h2>{t('계정 설정')}</h2>
+            <h2>{t('settings.account')}</h2>
             <button type="button" className="settings-sheet__close" onClick={onClose}>
-              {t('닫기')}
+              {t('common.close')}
             </button>
           </div>
 
           <div className="settings-sheet__card">
             {isGuest ? (
               <div className="settings-sheet__info-row">
-                <span>{t('이용 상태')}</span>
-                <strong>{t('게스트 (로그인 안 함)')}</strong>
+                <span>{t('account.status')}</span>
+                <strong>{t('account.guestNotLoggedIn')}</strong>
               </div>
             ) : (
               <>
                 <div className="settings-sheet__info-row">
-                  <span>{t('닉네임')}</span>
+                  <span>{t('my.nickname')}</span>
                   <strong>{me?.nickname ?? member?.nickname ?? '-'}</strong>
                 </div>
                 <div className="settings-sheet__divider" />
                 <div className="settings-sheet__info-row">
-                  <span>{t('이메일')}</span>
+                  <span>{t('my.email')}</span>
                   <strong>{me?.email ?? member?.email ?? '-'}</strong>
                 </div>
                 {me?.birth_date && (
                   <>
                     <div className="settings-sheet__divider" />
                     <div className="settings-sheet__info-row">
-                      <span>{t('생년월일')}</span>
+                      <span>{t('my.birthdate')}</span>
                       <strong>{me.birth_date}</strong>
                     </div>
                   </>
@@ -119,8 +119,8 @@ export function AccountSettingsSheet({ open, onClose }: AccountSettingsSheetProp
                   <>
                     <div className="settings-sheet__divider" />
                     <div className="settings-sheet__info-row">
-                      <span>{t('성별')}</span>
-                      <strong>{t(me.gender === 'female' ? '여성' : '남성')}</strong>
+                      <span>{t('my.gender')}</span>
+                      <strong>{t(me.gender === 'female' ? 'account.gender.female' : 'account.gender.male')}</strong>
                     </div>
                   </>
                 )}
@@ -130,19 +130,19 @@ export function AccountSettingsSheet({ open, onClose }: AccountSettingsSheetProp
                       <>
                         <div className="settings-sheet__divider" />
                         <div className="settings-sheet__info-row">
-                          <span>{t('보유 크레딧')}</span>
+                          <span>{t('account.creditBalance')}</span>
                           <strong>{me.credit_balance}</strong>
                         </div>
                       </>
                     )}
                     <div className="settings-sheet__divider" />
                     <div className="settings-sheet__info-row">
-                      <span>{t('팔로잉')}</span>
-                      <strong>{locale === 'ko-KR' ? `${me.following_count}명` : locale === 'ja-JP' ? `${me.following_count}人` : locale === 'hi-IN' ? `${me.following_count} किरदार` : locale === 'es-ES' ? `${me.following_count} personajes` : me.following_count}</strong>
+                      <span>{t('account.following')}</span>
+                      <strong>{t('account.followingCount', { n: me.following_count })}</strong>
                     </div>
                     <div className="settings-sheet__divider" />
                     <div className="settings-sheet__info-row">
-                      <span>{t('회원번호')}</span>
+                      <span>{t('account.memberId')}</span>
                       <strong>#{me.id}</strong>
                     </div>
                   </>
@@ -154,11 +154,11 @@ export function AccountSettingsSheet({ open, onClose }: AccountSettingsSheetProp
           <div className="settings-sheet__stack">
             {!isGuest && (
               <button type="button" className="settings-sheet__row-btn" onClick={() => setShowsProfileEdit(true)}>
-                {t('프로필 수정')}
+                {t('my.editProfile')}
               </button>
             )}
             <button type="button" className="settings-sheet__row-btn" onClick={onSignOut}>
-              {t(isGuest ? '로그인하러 가기' : '로그아웃')}
+              {t(isGuest ? 'login.goToLogin' : 'my.logout')}
             </button>
             {/* 게스트는 삭제할 계정이 없다. */}
             {!isGuest && (
@@ -167,25 +167,25 @@ export function AccountSettingsSheet({ open, onClose }: AccountSettingsSheetProp
                 className="settings-sheet__row-btn is-destructive"
                 onClick={() => setShowsDeleteConfirm(true)}
               >
-                {t('회원 탈퇴')}
+                {t('account.delete')}
               </button>
             )}
           </div>
 
           <ConfirmDialog
             open={showsDeleteConfirm}
-            title={t('정말 탈퇴하시겠어요?')}
-            message={t('계정과 대화 이력이 모두 삭제되며 되돌릴 수 없습니다.')}
+            title={t('account.deleteConfirmTitle')}
+            message={t('account.deleteConfirmMessage')}
             actions={[
-              { label: t('탈퇴하기'), destructive: true, onClick: () => void onDelete() },
-              { label: t('취소'), cancel: true, onClick: () => setShowsDeleteConfirm(false) },
+              { label: t('account.deleteAction'), destructive: true, onClick: () => void onDelete() },
+              { label: t('common.cancel'), cancel: true, onClick: () => setShowsDeleteConfirm(false) },
             ]}
           />
           <ConfirmDialog
             open={deleteError}
-            title={t('탈퇴 실패')}
-            message={t('탈퇴 처리에 실패했습니다. 잠시 후 다시 시도해 주세요.')}
-            actions={[{ label: t('확인'), cancel: true, onClick: () => setDeleteError(false) }]}
+            title={t('account.deleteFailedTitle')}
+            message={t('account.deleteFailedMessage')}
+            actions={[{ label: t('common.confirm'), cancel: true, onClick: () => setDeleteError(false) }]}
           />
 
           {isDeleting && (

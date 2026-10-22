@@ -68,10 +68,10 @@ export function CallActionSheet({ open, actions, lockedReason = null, onClose, o
     <Sheet open={open} onClose={close} detent="medium" tone="dark">
       <div className="action-sheet__head">
         <div>
-          <h2>{t('특별 행동')}</h2>
-          <p>{t('보고 싶은 순간을 골라보세요')}</p>
+          <h2>{t('action.title')}</h2>
+          <p>{t('action.subtitle')}</p>
         </div>
-        <button type="button" aria-label={t('행동 닫기')} onClick={close}><Icon name="close" size={22} /></button>
+        <button type="button" aria-label={t('action.closeAria')} onClick={close}><Icon name="close" size={22} /></button>
       </div>
       {girlfriendLocked ? (
         <div className="action-sheet__girlfriend-lock" role="status">
@@ -82,12 +82,12 @@ export function CallActionSheet({ open, actions, lockedReason = null, onClose, o
       ) : actions.length === 0 ? (
         <div className="action-sheet__empty">
           <Icon name="auto_fix_high" size={34} />
-          <p className="action-sheet__empty-title">{t('아직 준비된 행동이 없어요')}</p>
-          <p className="action-sheet__empty-sub">{t('이 캐릭터의 고유 행동은 곧 추가될 예정이에요')}</p>
+          <p className="action-sheet__empty-title">{t('action.emptyTitle')}</p>
+          <p className="action-sheet__empty-sub">{t('action.emptyMessage')}</p>
         </div>
       ) : (
         <div className="action-sheet__content">
-          <div className="action-sheet__tabs" role="tablist" aria-label={t('특별 행동 구역')}>
+          <div className="action-sheet__tabs" role="tablist" aria-label={t('action.tabsAria')}>
             {categories.map((option) => (
               <button
                 key={option.id}
@@ -107,7 +107,7 @@ export function CallActionSheet({ open, actions, lockedReason = null, onClose, o
                 <span className="action-sheet__category-icon">
                   <Icon name={selectedCategory === 'private' ? 'favorite' : 'touch_app'} size={24} filled />
                 </span>
-                <p>{t('아직 준비 중이에요')}</p>
+                <p>{t('action.categoryEmpty')}</p>
                 <span>{selectedOption.description}</span>
               </div>
             ) : (
@@ -130,8 +130,8 @@ export function CallActionSheet({ open, actions, lockedReason = null, onClose, o
                             <span className={`action-card__price${paid ? ' is-paid' : ''}`}>
                               {paid && <Icon name="diamond" size={9} filled bold />}
                               {badge.kind === 'price'
-                                ? t('action.price').replace('{n}', String(badge.price))
-                                : t(badge.kind === 'owned' ? 'action.owned' : '무료')}
+                                ? t('action.price', { n: badge.price })
+                                : t(badge.kind === 'owned' ? 'action.owned' : 'common.free')}
                             </span>
                           </span>
                         </span>

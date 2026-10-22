@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { systemApi } from '../api/systemApi'
 import { GUEST_SHORTS_LIMIT_FALLBACK } from '../domain/guestGates'
 import { creditPolicyCopy, type CreditPolicyCopy } from '../domain/creditPolicyCopy'
-import type { AppLocale } from '../i18n/locale'
+import { translate, type AppLocale } from '../i18n/locale'
 import { CALL_VIDEO_RATE } from '../config/constants'
 import {
   CALL_VIDEO_RATE_KEY,
@@ -161,7 +161,7 @@ export function useActionCategories(locale: string): ResolvedActionCategory[] | 
 export function useCreditPolicyCopy(locale: AppLocale): CreditPolicyCopy {
   const months = useRemoteInt('credit.paid_expire_months', CREDIT_EXPIRE_MONTHS_FALLBACK)
   const days = useRemoteInt('payment.self_cancel_days', SELF_CANCEL_DAYS_FALLBACK)
-  return useMemo(() => creditPolicyCopy(locale, months, days), [locale, months, days])
+  return useMemo(() => creditPolicyCopy((key, params) => translate(locale, key, params), months, days), [locale, months, days])
 }
 
 /** 이 캐릭터·단계의 통화 영상 배속 — 대기 영상처럼 렌더에서 구독할 때. */

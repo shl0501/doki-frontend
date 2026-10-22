@@ -18,6 +18,7 @@ import { moderationApi } from '../../api/moderationApi'
 import { openVideoCall } from '../../call/openVideoCall'
 import type { CallStageOption, CharacterProfileDetail, GalleryPost } from '../../api/types'
 import { relationshipStageLabels } from '../../domain/callStageCatalog'
+import { stageDisplayName } from '../../domain/callStage'
 import { compareByRecency, parseDate } from '../../domain/dates'
 import { galleryThumbnail, hasViewableMedia, isGirlfriendOnly } from '../../domain/galleryPost'
 import { AdultLockOverlay } from '../../components/AdultLockOverlay'
@@ -25,7 +26,7 @@ import { useAudienceStore } from '../../stores/audienceStore'
 import { PaidContentSheet } from '../../components/PaidContentSheet'
 import { PaidLockOverlay } from '../../components/PaidLockOverlay'
 import { paidOfferOf } from '../../domain/paidContent'
-import { classifyProfileFailure, type ProfileFailure } from '../../domain/profileAccess'
+import { classifyProfileFailure, PROFILE_FAILURE_VIEWS, type ProfileFailure } from '../../domain/profileAccess'
 import { appOnlyPreregisterPath } from '../../domain/appOnlyFeature'
 import { parseCharacterId } from '../../domain/routeParams'
 import { useAdultLock } from '../../hooks/useAdultLock'
@@ -36,54 +37,8 @@ import { useStageStore } from '../../stores/stageStore'
 import { useLocale } from '../../i18n/LocaleProvider'
 import './ProfilePage.css'
 
-/** 여자친구 전용 탭 이름. 탭 라벨·잠금 문구·빈 상태가 모두 이 값을 쓴다. */
-const GIRLFRIEND_ONLY_TITLE = '너에게만'
-
-/** 프로필을 못 그리는 상태별 문구. 'error' 만 재시도하고, 나머지는 재시도로 풀리지 않는다. */
-const PROFILE_FAILURE_VIEWS: Record<ProfileFailure, { icon: string; title: string; body: string; action: string }> = {
-  notFound: {
-    icon: 'person_off',
-    title: '찾을 수 없는 캐릭터예요',
-    body: '삭제되었거나 주소가 잘못되었어요.',
-    action: '탐색으로 가기',
-  },
-  identityRequired: {
-    icon: 'lock',
-    title: '본인인증이 필요한 캐릭터예요',
-    body: '본인인증 후 볼 수 있어요.',
-    action: '본인인증 하러 가기',
-  },
-  selfDeclareRequired: {
-    icon: 'lock',
-    title: 'adultGate.selfDeclare.profileTitle',
-    body: 'adultGate.selfDeclare.profileBody',
-    action: 'adultGate.selfDeclare.cta',
-  },
-  regionBlocked: {
-    icon: 'public_off',
-    title: 'adultGate.blocked.lockTitle',
-    body: 'adultGate.blocked.message',
-    action: '탐색으로 가기',
-  },
-  adultRequired: {
-    icon: 'lock',
-    title: '이용할 수 없는 캐릭터예요',
-    body: '이 캐릭터는 지금 볼 수 없어요.',
-    action: '탐색으로 가기',
-  },
-  unavailable: {
-    icon: 'lock',
-    title: '이용할 수 없는 캐릭터예요',
-    body: '이 캐릭터는 지금 볼 수 없어요.',
-    action: '탐색으로 가기',
-  },
-  error: {
-    icon: 'wifi_off',
-    title: '프로필을 불러오지 못했어요',
-    body: '연결을 확인하고 다시 시도해 주세요.',
-    action: '다시 시도',
-  },
-}
+/** 여자친구 전용 탭 이름의 번역 키. 탭 라벨·aria 가 쓴다. */
+const GIRLFRIEND_ONLY_KEY = 'paid.onlyForYou'
 
 /** 그리드 한 칸 — 갤러리 게시글(iOS `ProfileTile.post`). */
 interface Tile {
@@ -225,11 +180,11 @@ export default function ProfilePage() {
 
   const subtitle = useMemo(() => {
     if (!detail) return null
-    const parts = [detail.age ? (locale === 'ko-KR' ? `${detail.age}세` : locale === 'ja-JP' ? `${detail.age}歳` : locale === 'hi-IN' ? `उम्र ${detail.age} वर्ष` : locale === 'es-ES' ? `${detail.age} años` : `Age ${detail.age}`) : null, detail.job].filter(
+    const parts = [detail.age ? t('common.age', { n: detail.age }) : null, detail.job].filter(
       (part): part is string => Boolean(part && part.length > 0),
     )
     return parts.length > 0 ? parts.join(' · ') : null
-  }, [detail, locale])
+  }, [detail, t])
 
   const name = detail?.name ?? ''
 
@@ -344,7 +299,7 @@ export default function ProfilePage() {
         <BackCircleButton />
       </div>
       <div className="profile__page-actions">
-        <button type="button" className="icon-btn" aria-label={t('더보기')} onClick={() => setShowMenu(true)}>
+        <button type="button" className="icon-btn" aria-label={t('common.more')} onClick={() => setShowMenu(true)}>
           <Icon name="more_horiz" size={18} bold />
         </button>
       </div>
@@ -362,7 +317,7 @@ export default function ProfilePage() {
           <button
             type="button"
             className="profile__portrait"
-            aria-label={locale === 'ko-KR' ? `${name} 프로필 카드 보기` : locale === 'ja-JP' ? `${name}のプロフィールカードを見る` : locale === 'hi-IN' ? `${name} का प्रोफ़ाइल कार्ड देखें` : locale === 'es-ES' ? `Ver la tarjeta de perfil de ${name}` : `View ${name}'s profile card`}
+            aria-label={t('profile.cardViewAria', { name })}
             aria-haspopup="dialog"
             aria-expanded={cardFace !== null}
             disabled={!detail}
@@ -377,11 +332,11 @@ export default function ProfilePage() {
             {isGirlfriend && (
               <span className="profile__portrait-badge">
                 <Icon name="favorite" size={11} filled bold />
-                {t('여자친구')}
+                {t('common.girlfriend')}
               </span>
             )}
             <span className="profile__portrait-hint">
-              {t('프로필 카드 보기')}
+              {t('profile.cardView')}
               <Icon name="open_in_full" size={16} />
             </span>
           </button>
@@ -395,11 +350,11 @@ export default function ProfilePage() {
               <button
                 type="button"
                 className={`profile__heart${isFollowing ? ' is-on' : ''}`}
-                aria-label={t(isFollowing ? '관심 해제' : '관심 등록')}
+                aria-label={t(isFollowing ? 'profile.unfollow' : 'profile.follow')}
                 onClick={() => toggleFollow()}
               >
                 <Icon name="favorite" size={16} filled={isFollowing} bold />
-                <span>{t(isFollowing ? '관심 중' : '관심')}</span>
+                <span>{t(isFollowing ? 'profile.followingShort' : 'profile.followShort')}</span>
               </button>
               <button
                 type="button"
@@ -409,17 +364,17 @@ export default function ProfilePage() {
                 onClick={() => setCardFace('intro')}
               >
                 <Icon name="auto_awesome" size={15} filled />
-                <span>{t('프로필 소개')}</span>
+                <span>{t('profile.intro')}</span>
               </button>
               {/* 텍스트 채팅은 앱 전용이다(웹은 서버도 403 TEXT_CHAT_DISABLED) — 누르면 앱 사전신청으로 간다. */}
               <button
                 type="button"
                 className="profile__chat"
-                aria-label={t('앱에서 채팅하기')}
+                aria-label={t('chat.appOnlyCta')}
                 onClick={() => navigate(appOnlyPreregisterPath('chat'))}
               >
                 <Icon name="chat_bubble" size={14} filled />
-                <span>{t('채팅')}</span>
+                <span>{t('profile.chat')}</span>
               </button>
             </div>
 
@@ -451,12 +406,12 @@ export default function ProfilePage() {
                 <span className="profile__call-copy">
                   <strong>
                     {t(isGirlfriend
-                      ? '여자친구와 통화하기'
+                      ? 'profile.callGirlfriend'
                       : callEnabled
-                        ? '여자친구 만들기'
-                        : '통화 준비 중')}
+                        ? 'profile.makeGirlfriend'
+                        : 'call.preparing')}
                   </strong>
-                  <small>{t(isGirlfriend ? '지금 영상 통화를 시작해요' : '통화하며 관계를 이어가세요')}</small>
+                  <small>{t(isGirlfriend ? 'profile.callGirlfriendHint' : 'profile.callHint')}</small>
                 </span>
               </button>
             </div>
@@ -469,14 +424,14 @@ export default function ProfilePage() {
             <FeedTabButton
               active={tab === 'all'}
               icon="grid_view"
-              title={t('게시물')}
+              title={t('profile.posts')}
               count={openTiles.length}
               onClick={() => selectTab('all')}
             />
             <FeedTabButton
               active={tab === 'girlfriendOnly'}
               icon={isGirlfriend ? 'favorite' : 'lock'}
-              title={t(GIRLFRIEND_ONLY_TITLE)}
+              title={t(GIRLFRIEND_ONLY_KEY)}
               count={lockedTiles.length}
               onClick={() => selectTab('girlfriendOnly')}
             />
@@ -492,10 +447,10 @@ export default function ProfilePage() {
                 </span>
                 <span className="profile__gf-banner-copy">
                   <strong>
-                    {locale === 'ko-KR' ? '여자친구 전용 게시물이에요' : locale === 'ja-JP' ? '恋人限定の投稿です' : locale === 'hi-IN' ? 'ये सिर्फ़ गर्लफ्रेंड के लिए पोस्ट हैं' : locale === 'es-ES' ? 'Publicaciones solo para su novia' : 'Girlfriend-only posts'}
+                    {t('profile.gatedBannerTitle')}
                   </strong>
                   <small>
-                    {locale === 'ko-KR' ? `여자친구가 되면 ${gatedCount}개를 볼 수 있어요` : locale === 'ja-JP' ? `恋人になると${gatedCount}件見られます` : locale === 'hi-IN' ? `गर्लफ्रेंड बनने पर ${gatedCount} पोस्ट देख सकेंगे` : locale === 'es-ES' ? `Sé su novia para ver ${gatedCount} publicaciones` : `Become her girlfriend to see ${gatedCount} posts`}
+                    {t('profile.gatedBannerCount', { n: gatedCount })}
                   </small>
                 </span>
                 {callEnabled && (
@@ -504,7 +459,7 @@ export default function ProfilePage() {
                     className="profile__gf-banner-cta pressable"
                     onClick={() => navigate(`/call/${characterId}/stage`)}
                   >
-                    {locale === 'ko-KR' ? '통화하기' : locale === 'ja-JP' ? '通話する' : locale === 'hi-IN' ? 'कॉल करें' : locale === 'es-ES' ? 'Llamar' : 'Call'}
+                    {t('common.call')}
                   </button>
                 )}
               </div>
@@ -513,12 +468,12 @@ export default function ProfilePage() {
               <div className="profile__locked">
                 <Icon name="lock" size={26} filled />
                 <p className="profile__locked-title">
-                  {locale === 'ko-KR' ? `여자친구가 되면 ${GIRLFRIEND_ONLY_TITLE} 보여줄게` : locale === 'ja-JP' ? '恋人になると限定投稿を見られます' : locale === 'hi-IN' ? 'इन पोस्ट को खोलने के लिए कपल बनें' : locale === 'es-ES' ? 'Sean pareja para desbloquear estas publicaciones' : 'Become a couple to unlock these posts'}
+                  {t('profile.lockedTitle')}
                 </p>
                 <p className="profile__locked-sub">
                   {lockedTiles.length === 0
-                    ? t('통화로 관계를 올려보세요')
-                    : locale === 'ko-KR' ? `${lockedTiles.length}개가 기다리고 있어요` : locale === 'ja-JP' ? `${lockedTiles.length}件の投稿が待っています` : locale === 'hi-IN' ? `${lockedTiles.length} पोस्ट आपका इंतज़ार कर रहे हैं` : locale === 'es-ES' ? `${lockedTiles.length} publicaciones te esperan` : `${lockedTiles.length} posts are waiting`}
+                    ? t('profile.lockedHint')
+                    : t('profile.lockedCount', { n: lockedTiles.length })}
                 </p>
               </div>
             ) : loadingPosts && tiles.length === 0 ? (
@@ -529,8 +484,8 @@ export default function ProfilePage() {
                 <Icon name={tab === 'all' ? 'photo_library' : 'heart_broken'} size={26} />
                 <span>
                   {tab === 'all'
-                    ? t('아직 올라온 게시물이 없어요')
-                    : locale === 'ko-KR' ? `아직 ${GIRLFRIEND_ONLY_TITLE} 보여준 게 없어요` : locale === 'ja-JP' ? '限定投稿はまだありません' : locale === 'hi-IN' ? 'अभी कोई खास पोस्ट नहीं है' : locale === 'es-ES' ? 'Aún no hay publicaciones exclusivas' : 'No exclusive posts yet'}
+                    ? t('profile.postsEmpty')
+                    : t('profile.gatedEmpty')}
                 </span>
               </div>
             ) : (
@@ -540,7 +495,7 @@ export default function ProfilePage() {
                     key={tile.id}
                     type="button"
                     className={`profile__tile${isGirlfriendGated(tile.post) ? ' is-gf-locked' : ''}`}
-                    aria-label={`${name} · ${t('게시물')} ${index + 1}${isAdultLocked(tile.post.audience_rating) ? ` · ${t('본인인증')}` : ''}${isGirlfriendGated(tile.post) ? ` · ${t(GIRLFRIEND_ONLY_TITLE)}` : ''}`}
+                    aria-label={`${name} · ${t('profile.posts')} ${index + 1}${isAdultLocked(tile.post.audience_rating) ? ` · ${t('identity.title')}` : ''}${isGirlfriendGated(tile.post) ? ` · ${t(GIRLFRIEND_ONLY_KEY)}` : ''}`}
                     onClick={() => openTile(tile)}
                   >
                     {/* 영상 게시글은 대표 프레임 한 장만 뽑아 캐시한다 — 재생기를 세우지 않는다(iOS thumbnail). */}
@@ -568,7 +523,7 @@ export default function ProfilePage() {
                         </span>
                         <span className="profile__gf-lock-label">
                           <Icon name="favorite" size={9} filled />
-                          {locale === 'ko-KR' ? '여자친구 전용' : locale === 'ja-JP' ? '恋人限定' : locale === 'hi-IN' ? 'गर्लफ्रेंड ओनली' : locale === 'es-ES' ? 'Solo para su novia' : 'Girlfriend only'}
+                          {t('common.girlfriendOnly')}
                         </span>
                       </div>
                     )}
@@ -591,7 +546,7 @@ export default function ProfilePage() {
             }}
           >
             <Icon name="report" size={16} filled bold />
-            {t('신고하기')}
+            {t('report.title')}
           </button>
           <button
             type="button"
@@ -601,7 +556,7 @@ export default function ProfilePage() {
               setShowBlockConfirm(true)
             }}
           >
-            <Icon name="back_hand" size={16} filled bold />{t('이 캐릭터 차단')}
+            <Icon name="back_hand" size={16} filled bold />{t('common.blockCharacter')}
           </button>
         </div>
       </Sheet>
@@ -703,12 +658,13 @@ function FeedTabButton({
  * 진행 중인 단계까지 색이 차되, 체크는 '끝낸' 단계에만 붙는다(iOS 와 같은 규칙).
  */
 function StageLadder({ stage, options }: { stage: number | null; options: CallStageOption[] | undefined }) {
+  const { t } = useLocale()
   const current = stage ?? 0
-  // 이름표는 서버 카탈로그(stages[].label)가 원본, 없으면 로컬 STAGE_NAMES.
+  // 이름표는 서버 카탈로그(stages[].label)가 원본, 없으면 로컬 이름표(번역 키).
   const steps = useMemo(() => relationshipStageLabels(options), [options])
   return (
     <div className="stage-ladder">
-      {steps.map(({ index: step, label }, offset) => {
+      {steps.map(({ index: step, name }, offset) => {
         const reached = step <= current
         const completed = step < current
         const isCurrent = step === current
@@ -722,7 +678,7 @@ function StageLadder({ stage, options }: { stage: number | null; options: CallSt
             <span className={`stage-ladder__dot${reached ? ' is-on' : ''}${isCurrent ? ' is-current' : ''}`}>
               {completed ? <Icon name="check" size={11} bold color="#fff" /> : <strong>{step}</strong>}
             </span>
-            <span className={`stage-ladder__label${reached ? ' is-on' : ''}`}>{label}</span>
+            <span className={`stage-ladder__label${reached ? ' is-on' : ''}`}>{stageDisplayName({ index: step, name }, t)}</span>
           </div>
         )
       })}

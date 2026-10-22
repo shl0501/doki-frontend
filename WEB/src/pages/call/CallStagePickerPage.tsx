@@ -8,10 +8,9 @@ import { callApi } from '../../api/callApi'
 import { characterApi } from '../../api/characterApi'
 import { conversationApi } from '../../api/conversationApi'
 import type { CallStageOption } from '../../api/types'
-import { previousStageName, stageBadge, startStage, type CallStage } from '../../domain/callStage'
+import { previousStageName, stageBadge, stageDisplayName, startStage, type CallStage } from '../../domain/callStage'
 import { buildCallStageCatalog, type CallStageCatalog } from '../../domain/callStageCatalog'
 import { callStoryline } from '../../domain/callStoryline'
-import { withParticle } from '../../domain/korean'
 import { useDragScroll } from '../../hooks/useDragScroll'
 import { useSafeBack } from '../../hooks/useSafeBack'
 import { useStageStore } from '../../stores/stageStore'
@@ -55,7 +54,7 @@ interface StageUnlockTransition {
 }
 
 export default function CallStagePickerPage() {
-  const { locale, t } = useLocale()
+  const { t } = useLocale()
   const { characterId = '' } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
@@ -299,36 +298,21 @@ export default function CallStagePickerPage() {
   const nextStage = selectedPosition >= 0 && selectedPosition < stages.length - 1 ? stages[selectedPosition + 1] : null
 
   const ctaTitle = !selected
-    ? t('통화하기')
+    ? t('common.call')
     : selected.isCleared
-      ? t('클리어한 이야기예요')
+      ? t('stage.cleared')
       : !selected.isUnlocked
         ? (() => {
-            const previous = previousStageName(selected)
-            if (locale === 'en-US') return previous ? `Complete ${t(previous)} to unlock` : t('아직 잠긴 단계예요')
-            if (locale === 'hi-IN') return previous ? `${t(previous)} पूरा करने पर खुलेगा` : t('아직 잠긴 단계예요')
-            if (locale === 'ja-JP') return previous ? `${t(previous)}をクリアすると解放されます` : t('아직 잠긴 단계예요')
-            return previous ? `${withParticle(previous, '을', '를')} 넘겨야 열려요` : t('아직 잠긴 단계예요')
+            const previous = previousStageName(selected, t)
+            return previous ? t('stage.lockedCta', { previous }) : t('stage.lockedStage')
           })()
         : isGirlfriend
-          ? t('여기서 만나기')
+          ? t('stage.meetHere')
           : resumesSelected
-            ? (locale === 'ko-KR'
-                ? `이어서 하기${resumable?.turnsRemaining != null ? ` · ${resumable.turnsRemaining}턴 남음` : ''}`
-                : locale === 'ja-JP'
-                  ? `続きから${resumable?.turnsRemaining != null ? ` · 残り${resumable.turnsRemaining}回` : ''}`
-                  : locale === 'hi-IN'
-                    ? `जारी रखें${resumable?.turnsRemaining != null ? ` · ${resumable.turnsRemaining} मौके बाकी` : ''}` : locale === 'es-ES' ? `Continuar${resumable?.turnsRemaining != null ? ` · quedan ${resumable.turnsRemaining} turnos` : ''}`
-                    : `Continue${resumable?.turnsRemaining != null ? ` · ${resumable.turnsRemaining} turns left` : ''}`)
-            : t('스테이지 도전하기')
+            ? (resumable?.turnsRemaining != null ? t('stage.resumeTurnsLeft', { n: resumable.turnsRemaining }) : t('stage.resume'))
+            : t('stage.challenge')
   const restartConfirming = selected != null && restartConfirmStage === selected.index
-  const restartTitle = restartConfirming
-    ? (locale === 'ko-KR' ? '지금까지의 호감도와 대화가 사라져요 · 다시 눌러 시작'
-      : locale === 'ja-JP' ? 'これまでの好感度と会話が消えます・もう一度タップで開始'
-        : locale === 'hi-IN' ? 'अब तक का लगाव और बातचीत मिट जाएगी · शुरू करने के लिए फिर दबाएँ'
-          : locale === 'es-ES' ? 'Se perderán la afinidad y la conversación · toca de nuevo'
-            : 'Your affinity and chat so far will be lost · tap again')
-    : (locale === 'ko-KR' ? '처음부터 다시' : locale === 'ja-JP' ? '最初からやり直す' : locale === 'hi-IN' ? 'फिर से शुरू करें' : locale === 'es-ES' ? 'Empezar de nuevo' : 'Start over')
+  const restartTitle = t(restartConfirming ? 'stage.restartConfirm' : 'stage.restart')
 
   /** 열린 판을 닫고 이 단계를 새로 시작한다. 닫힌 걸 확인한 뒤에야 이야기를 연다. */
   const restartSelected = async () => {
@@ -352,27 +336,27 @@ export default function CallStagePickerPage() {
   return (
     <div className={`stage-picker${unlockPhase !== 'idle' ? ' is-transitioning' : ''}`}>
       <header className="stage-picker__header">
-        <button type="button" className="stage-picker__back" aria-label={t('뒤로')} disabled={unlockPhase !== 'idle'} onClick={safeBack}>
+        <button type="button" className="stage-picker__back" aria-label={t('common.back')} disabled={unlockPhase !== 'idle'} onClick={safeBack}>
           <Icon name="chevron_left" size={22} bold />
         </button>
         <div className="stage-picker__heading">
-          <h1>{t('도전 중인 스테이지')}</h1>
-          {name && <p>{locale === 'ko-KR' ? `${withParticle(name, '과', '와')} 이어질 이야기를 시작해 보세요` : locale === 'ja-JP' ? `${name}との次の物語を始めましょう` : locale === 'hi-IN' ? `${name} के साथ अगला अध्याय शुरू करें` : locale === 'es-ES' ? `Comienza el siguiente capítulo con ${name}` : `Start the next chapter with ${name}`}</p>}
+          <h1>{t('stage.pickerTitle')}</h1>
+          {name && <p>{t('stage.pickerLead', { name })}</p>}
         </div>
       </header>
 
       {loadState === 'loading' && (
         <div className="stage-picker__state">
           <div className="spinner spinner--page" style={{ margin: 0 }} />
-          <span>{t('스테이지를 불러오는 중이에요')}</span>
+          <span>{t('stage.loading')}</span>
         </div>
       )}
 
       {loadState === 'failed' && (
         <div className="stage-picker__state">
-          <strong>{t('스테이지를 불러오지 못했어요')}</strong>
+          <strong>{t('stage.loadFailed')}</strong>
           <button type="button" className="stage-picker__retry" onClick={() => setReloadId((v) => v + 1)}>
-            {t('다시 시도')}
+            {t('common.retry')}
           </button>
         </div>
       )}
@@ -416,7 +400,7 @@ export default function CallStagePickerPage() {
                   <div className="stage-card__rule-head">
                     <span>CHAPTER {String(stage.index).padStart(2, '0')}</span>
                     <span>
-                      {t(stage.isCleared ? '완료' : visuallyPlayable ? '도전 가능' : '잠김')}
+                      {t(stage.isCleared ? 'stage.statusDone' : visuallyPlayable ? 'stage.statusPlayable' : 'stage.statusLocked')}
                     </span>
                   </div>
 
@@ -438,47 +422,44 @@ export default function CallStagePickerPage() {
                     ) : hidesUnlockedState ? (
                       <div className="stage-card__stamp">
                         <span className="stage-card__stamp-icon"><Icon name="lock" size={24} filled bold /></span>
-                        <strong>{t('잠김')}</strong>
-                        <p>{t('새로운 이야기가 열리고 있어요')}</p>
+                        <strong>{t('stage.statusLocked')}</strong>
+                        <p>{t('stage.unlocking')}</p>
                       </div>
                     ) : stage.isCleared ? (
                       <div className="stage-card__stamp">
                         <span className="stage-card__stamp-icon is-cleared">
                           <Icon name="check" size={24} bold />
                         </span>
-                        <strong>{t('클리어')}</strong>
-                        <p>{t('이미 넘긴 이야기예요')}</p>
+                        <strong>{t('stage.clearBadge')}</strong>
+                        <p>{t('stage.alreadyPassed')}</p>
                       </div>
                     ) : !stage.isUnlocked ? (
                       <div className="stage-card__stamp">
                         <span className="stage-card__stamp-icon">
                           <Icon name="lock" size={24} filled bold />
                         </span>
-                        <strong>{t('잠김')}</strong>
+                        <strong>{t('stage.statusLocked')}</strong>
                         <p>
                           {(() => {
-                            const previous = previousStageName(stage)
-                            if (locale === 'en-US') return previous ? `Complete ${t(previous)} first to unlock` : t('아직 열리지 않은 이야기예요')
-                            if (locale === 'hi-IN') return previous ? `पहले ${t(previous)} पूरा करने पर खुलेगा` : t('아직 열리지 않은 이야기예요')
-                            if (locale === 'ja-JP') return previous ? `${t(previous)}を先にクリアすると解放されます` : t('아직 열리지 않은 이야기예요')
-                            return previous ? `${withParticle(previous, '을', '를')} 먼저 넘겨야 열려요` : t('아직 열리지 않은 이야기예요')
+                            const previous = previousStageName(stage, t)
+                            return previous ? t('stage.lockedCard', { previous }) : t('stage.notOpenYet')
                           })()}
                         </p>
                       </div>
                     ) : null}
 
                     <div className="stage-card__top">
-                      {!isGirlfriend && <span className="stage-card__badge">{t(stageBadge(stage))}</span>}
+                      {!isGirlfriend && <span className="stage-card__badge">{stageBadge(stage)}</span>}
                     </div>
                   </div>
 
                   <div className="stage-card__content">
-                    <h2>{isGirlfriend ? callStoryline(stage.index, name, t).place : t(stage.name)}</h2>
-                    {visuallyPlayable && isGirlfriend && <p>{locale === 'ko-KR' ? `${name}와 추억이 있는 곳이에요` : locale === 'ja-JP' ? `${name}との思い出がある場所です` : locale === 'hi-IN' ? `${name} के साथ यादों से भरी जगह` : locale === 'es-ES' ? `Un lugar lleno de recuerdos con ${name}` : `A place filled with memories of ${name}`}</p>}
+                    <h2>{isGirlfriend ? callStoryline(stage.index, name, t).place : stageDisplayName(stage, t)}</h2>
+                    {visuallyPlayable && isGirlfriend && <p>{t('stage.memoryPlace', { name })}</p>}
                     {isCentered && (stage.isUnlocked || stage.isCleared) && (
                       <span className="stage-card__story-hint">
                         <Icon name="menu_book" size={10} filled bold />
-                        {t('어떤 이야기인지 보기')}
+                        {t('stage.viewStory')}
                       </span>
                     )}
                   </div>
@@ -488,10 +469,10 @@ export default function CallStagePickerPage() {
             </div>
 
             {stages.length > 1 && (
-              <nav className="stage-picker__nav" aria-label={t('스테이지 이동')}>
+              <nav className="stage-picker__nav" aria-label={t('stage.navAria')}>
                 <button
                   type="button"
-                  aria-label={t('이전 스테이지')}
+                  aria-label={t('stage.previousAria')}
                   disabled={!previousStage || unlockPhase !== 'idle'}
                   onClick={() => previousStage && scrollToStage(previousStage.index)}
                 >
@@ -499,7 +480,7 @@ export default function CallStagePickerPage() {
                 </button>
                 <button
                   type="button"
-                  aria-label={t('다음 스테이지')}
+                  aria-label={t('stage.nextAria')}
                   disabled={!nextStage || unlockPhase !== 'idle'}
                   onClick={() => nextStage && scrollToStage(nextStage.index)}
                 >
