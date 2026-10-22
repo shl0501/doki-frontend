@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Icon } from '../components/Icon'
-import { missionReward } from '../domain/callMission'
+import { isFinalMissionStage, missionSuccessLine } from '../domain/callMission'
 import { useLocale } from '../i18n/LocaleProvider'
 import './CallResultView.css'
 
@@ -49,8 +49,8 @@ export function CallResultView({
   /** 서버 영상이 안 틀리면 번들로 한 번 더 시도한다. */
   const [useFallbackVideo, setUseFallbackVideo] = useState(videoUrl === null)
 
-  const reward = missionReward(stage)
-  const isFinalStage = reward.next === null
+  const isFinalStage = isFinalMissionStage(stage)
+  const successLine = missionSuccessLine(stage)
   const bundled =
     outcome === 'success' ? '/media/call-result-success.mp4' : '/media/call-result-fail.mp4'
   const src = useFallbackVideo || !videoUrl ? bundled : videoUrl
@@ -132,13 +132,12 @@ export function CallResultView({
               className={outcome === 'success' ? 'call-result__icon is-success' : 'call-result__icon'}
             />
             <h1>{t(outcome === 'success' ? 'call.result.success' : 'call.result.fail')}</h1>
-            <p>
-              {outcome === 'success' ? (
-                t(reward.unlocked)
-              ) : (
-                t('call.result.profileHint', { name: characterName })
-              )}
-            </p>
+            {/* 성공 뒤 한 줄은 마지막 단계(여자친구)만. 앞 단계는 제목만 두고 빈칸 없이 접는다. */}
+            {outcome === 'success' ? (
+              successLine && <p>{t(successLine)}</p>
+            ) : (
+              <p>{t('call.result.profileHint', { name: characterName })}</p>
+            )}
           </div>
 
           <div className="call-result__actions">

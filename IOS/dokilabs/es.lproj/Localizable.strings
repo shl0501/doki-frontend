@@ -575,7 +575,6 @@
 "못 알아들었어요" = "No te entendí";
 "무료 크레딧 받기" = "Obtener créditos gratis";
 "문의하기 · 자주 묻는 질문" = "Contáctanos · Preguntas frecuentes";
-"썸타기" = "Empezar a coquetear";
 "미설정" = "Sin configurar";
 "반복 요일" = "Repetir los días";
 "받은 영상 파일이 비어 있습니다." = "El archivo de video descargado está vacío.";
@@ -586,7 +585,6 @@
 "사용자" = "Usuario";
 "사진을 불러오지 못했어요. 다른 사진을 골라 주세요." = "No se pudo cargar la foto. Elige otra.";
 "새 스테이지를 여는 중이에요" = "Abriendo una nueva etapa";
-"더 깊은 사이가 되었어요" = "Se han vuelto más cercanos";
 "서버 응답을 처리할 수 없습니다." = "No se pudo leer la respuesta del servidor.";
 "서버 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요." = "El servidor está tardando demasiado en responder. Inténtalo de nuevo en un momento.";
 "서버 주소를 찾을 수 없습니다. API 주소를 확인해 주세요." = "No se encontró el servidor. Revisa la dirección de la API.";
@@ -710,7 +708,6 @@
 "프로필에서 {name} 좋아하는 걸 알아보고,\n그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요" = "Mira en el perfil qué le gusta a {name}.\nSi sacas esos temas, será mucho más fácil ganártela";
 "프리미엄" = "Premium";
 "핀 고정하기" = "Fijar chat";
-"서로 좀 더 알게 되었어요" = "Se conocieron un poco mejor";
 "해금하기" = "Desbloquear";
 "허용 여부는 iOS 설정에서 변경" = "Cambia el permiso en los Ajustes de iOS";
 "허용됨" = "Permitido";
@@ -744,7 +741,7 @@
 "통화 종료" = "Finalizar llamada";
 "충전하기" = "Recargar";
 "여자친구가 되면 특별 행동이 열려요" = "Las acciones especiales se desbloquean cuando sea tu novia";
-"스테이지를 모두 깨고 여자친구가 되어 보세요." = "Supera todas las etapas para que sea tu novia.";
+"여자친구가 되면 열려요" = "Se desbloquea cuando sea tu novia";
 "{n} 크레딧" = "{n} créditos";
 "크레딧이 부족해요" = "No tienes suficientes créditos";
 "크레딧으로 열면 언제든 다시 볼 수 있어요." = "Desbloquéalo con créditos y vuelve a verlo cuando quieras.";

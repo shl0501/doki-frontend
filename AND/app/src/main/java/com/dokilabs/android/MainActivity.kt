@@ -28,6 +28,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
@@ -279,6 +283,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -7567,6 +7574,12 @@ private fun CallStagePickerScreen(
     /** "처음부터 다시"는 진행을 버린다 — 한 번 누르면 확인 문구로 바뀌고 다시 눌러야 판을 닫는다. */
     var restartConfirmStage by remember { mutableStateOf<Int?>(null) }
     var restartClosing by remember { mutableStateOf(false) }
+    /*
+     * 이야기 시트(그리고 그 안의 도전 버튼)를 열 수 있는 카드인가. 2026-10-21
+     * 도전 중에는 지금 도전할 단계(playable)만 — 깬 단계를 열면 시트의 시작 버튼으로 같은 단계를 다시
+     * 도전하게 되고(크레딧까지 나간다) 그건 막아야 한다. 여자친구는 단계가 만날 장소라 예전 그대로 연다.
+     */
+    fun opensStory(stage: CallStage): Boolean = if (girlfriend) !stage.locked || stage.cleared else stage.playable
     /** 이 카드가 열린 판의 단계인가. 서버가 단계를 안 실었으면 지금 도전할 첫 단계로 본다. */
     fun resumes(stage: CallStage): Boolean {
         val open = resumable ?: return false
@@ -7630,7 +7643,7 @@ private fun CallStagePickerScreen(
                         // 옆 카드를 눌렀을 땐 이야기부터 펼치지 않는다. 걸쳐 보이던 걸 끌어오는 게 먼저다.
                         .clickable(enabled = unlockPhase == StageUnlockPhase.Idle) {
                             if (selected) {
-                                if (!stage.locked || stage.cleared) storyStage = stage
+                                if (opensStory(stage)) storyStage = stage
                             }
                             else scope.launch { pagerState.animateScrollToPage(page) }
                         }
@@ -7692,7 +7705,7 @@ private fun CallStagePickerScreen(
                             Text(LocaleStore.text("{name}와 추억이 있는 곳이에요", "A place filled with memories of {name}").replace("{name}", character.name), color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
                         }
                         // 눌러야 나오는 걸 누를 수 있다고 알려주는 유일한 표시라, 가운데 카드에는 늘 붙여 둔다.
-                        if (selected && (!stage.locked || stage.cleared)) {
+                        if (selected && opensStory(stage)) {
                             Row(Modifier.padding(top = 7.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)).border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape).padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Policy, null, tint = Color.White, modifier = Modifier.size(13.dp))
                                 Spacer(Modifier.width(5.dp))
@@ -7804,7 +7817,7 @@ private fun CallStagePickerScreen(
                 }
             }
         }
-        storyStage?.takeIf { !it.locked || it.cleared }?.let { selected ->
+        storyStage?.takeIf(::opensStory)?.let { selected ->
             StageStorySheet(
                 character = character,
                 stage = selected,
@@ -8394,6 +8407,14 @@ private fun VideoCallScreen(
         )
         onDispose { previous?.let { window.setSoftInputMode(it) } }
     }
+    /*
+     * 입력 중에는 옆 버튼(자막·마이크·행동·갈아입기)을 접고 그 폭을 입력창이 다 차지한다(대표 지시 2026-10-21).
+     * 뒤로 가기로 키보드만 내려도 Compose 포커스는 남는다 — 키보드가 내려가면 포커스를 풀어 버튼을 돌려놓는다.
+     */
+    var callInputFocused by remember { mutableStateOf(false) }
+    @OptIn(ExperimentalLayoutApi::class)
+    val callImeVisible = WindowInsets.isImeVisible
+    LaunchedEffect(callImeVisible) { if (!callImeVisible && callInputFocused) callFocus.clearFocus() }
     /** 게스트 체험 끝. 통화 화면 위를 덮는다 — 뒤에서 대기 영상이 계속 돌면 통화가 되는 줄 알고 기다린다. */
     var guestBlock by remember { mutableStateOf<GuestCallBlock?>(null) }
     var showGuestConfessPrompt by remember { mutableStateOf(false) }
@@ -8527,6 +8548,9 @@ private fun VideoCallScreen(
     /** 게이트웨이가 알린 받아쓰기 실패 문장. */
     var transcriptError by remember { mutableStateOf<String?>(null) }
     var affinity by remember { mutableStateOf<AffinityUpdate?>(null) }
+    /** 호감도 게이지가 피해야 할 헤더 아래 끝·아래 묶음 위 끝(px, 화면 기준). */
+    var headerBottomPx by remember { mutableFloatStateOf(0f) }
+    var bottomChromeTopPx by remember { mutableFloatStateOf(0f) }
     var affinityDelta by remember { mutableStateOf<Int?>(null) }
     var replySuggestions by remember(character.id) { mutableStateOf(emptyList<ReplySuggestionItem>()) }
     var repliesLoading by remember(character.id) { mutableStateOf(false) }
@@ -9590,14 +9614,8 @@ private fun VideoCallScreen(
                 onError = { if (actionClip == selected) actionClip = null },
             )
         }
-        if (actionClip != null && !actionFrameReady) {
-            CircularProgressIndicator(
-                color = Color.White,
-                modifier = Modifier.align(Alignment.Center).size(48.dp)
-                    .background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(12.dp),
-                strokeWidth = 2.dp,
-            )
-        }
+        // 행동 영상 첫 프레임 전에도 가운데 로딩을 띄우지 않는다(대표 지시 2026-10-21). 그동안 아래 대기 영상이
+        // 그대로 돌고(hideUntilFirstFrame), 첫 프레임이 오는 순간 행동 영상으로 바뀐다.
         // 헤더 가독성용 그라데이션만. 하단은 덮지 않는다(iOS 와 같다).
         Box(
             Modifier
@@ -9668,7 +9686,10 @@ private fun VideoCallScreen(
         }
 
         /* ------------------------------ 헤더 ------------------------------ */
-        Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 10.dp, vertical = 4.dp)) {
+        Box(
+            Modifier.onGloballyPositioned { headerBottomPx = it.boundsInParent().bottom }
+                .fillMaxWidth().statusBarsPadding().padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
@@ -9775,89 +9796,7 @@ private fun VideoCallScreen(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Black,
                 )
-                if (!isGirlfriend(character)) {
-                    val hidden = com.dokilabs.android.data.AffinityLabels.isHidden(usedTurns, affinity?.turnNo ?: 0)
-                    val current = if (hidden) null else affinity
-                    val progress = current?.let {
-                        (it.score.toFloat() / it.target.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    } ?: 0f
-                    Column(
-                        Modifier
-                            .width(150.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(Color.Black.copy(alpha = 0.42f))
-                            .padding(horizontal = 9.dp, vertical = 5.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.Favorite,
-                                null,
-                                tint = DokiColors.RomancePink,
-                                modifier = Modifier.size(10.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(t("호감도", "Affinity"), color = Color.White.copy(alpha = 0.72f), fontSize = 9.sp)
-                            Spacer(Modifier.weight(1f))
-                            if (hidden) {
-                                Text(t("아직 비밀", "Still a secret"), color = Color.White.copy(alpha = 0.72f), fontSize = 9.sp)
-                            } else if (current != null) {
-                                Text("${current.score}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
-                                Text(LocaleStore.text(" / {n}점", " / {n} pts").replace("{n}", current.target.toString()), color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
-                            } else {
-                                Text(LocaleStore.text("대화 후 반영", "Updates after you talk"), color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
-                            }
-                        }
-                        if (!hidden) {
-                            Box(
-                                Modifier.fillMaxWidth().height(18.dp),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                Box(
-                                    Modifier.fillMaxWidth().height(2.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.25f)),
-                                )
-                                Box(
-                                    Modifier.fillMaxWidth(progress).height(2.dp)
-                                        .clip(CircleShape)
-                                        .background(DokiColors.RomancePink),
-                                )
-                                Icon(
-                                    Icons.Default.Favorite,
-                                    null,
-                                    tint = Color.White,
-                                    modifier = Modifier.align(Alignment.CenterEnd).offset(x = 4.dp).size(11.dp),
-                                )
-                                Box(
-                                    Modifier
-                                        .offset(x = 114.dp * progress)
-                                        .size(18.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.9f))
-                                        .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        Icons.Default.Favorite,
-                                        null,
-                                        tint = DokiColors.RomancePink,
-                                        modifier = Modifier.size(8.dp),
-                                    )
-                                }
-                            }
-                        }
-                        if (!hidden) affinityDelta?.let { delta ->
-                            Text(
-                                affinityDeltaLabel(delta, current?.topCategory),
-                                color = if (delta < 0) Color.White.copy(alpha = 0.72f) else DokiColors.RomancePink,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.align(Alignment.End),
-                            )
-                        }
-                    }
-                }
+                // 호감도 게이지는 여기서 뺐다 — 얼굴을 가릴 때가 있어 따로 끌어 옮기는 층(CallAffinityMeterLayer)에 둔다.
                 // 통화 중에는 단계 번호와 턴 수만 남긴다. 관계 단계 문구는 진입 전 화면에서
                 // 이미 보여 주므로 여기까지 반복하면 영상 위 헤더만 불필요하게 커진다 (iOS 와 같다).
             }
@@ -9869,9 +9808,17 @@ private fun VideoCallScreen(
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 52.dp, end = 12.dp),
         )
 
+        // 호감도 게이지. 얼굴을 가릴 수 있어 사용자가 끌어 옮긴다(헤더와 아래 묶음 사이에서만).
+        if (!girlfriendCall && !isGirlfriend(character)) {
+            CallAffinityMeterLayer(topLimitPx = headerBottomPx, bottomLimitPx = bottomChromeTopPx) { modifier ->
+                CallAffinityMeter(usedTurns, affinity, affinityDelta, modifier)
+            }
+        }
+
         /* ------------------------------ 하단 ------------------------------ */
         Column(
             Modifier
+                .onGloballyPositioned { bottomChromeTopPx = it.boundsInParent().top }
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
@@ -10012,8 +9959,18 @@ private fun VideoCallScreen(
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // 버튼 사이 간격은 접히는 묶음 안에 둔다 — 밖에 두면 접힌 뒤에도 빈 틈이 남는다.
+                AnimatedVisibility(
+                    visible = !callInputFocused,
+                    enter = expandHorizontally(tween(180)) + fadeIn(tween(180)),
+                    exit = shrinkHorizontally(tween(180)) + fadeOut(tween(180)),
+                ) {
+                Row(
+                    Modifier.padding(end = 8.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                 CallRoundButton(
                     icon = Icons.Default.ClosedCaption,
                     label = LocaleStore.text("자막", "Subtitles"),
@@ -10074,6 +10031,8 @@ private fun VideoCallScreen(
                         onClick = { showWardrobe = true },
                     )
                 }
+                }
+                }
                 BasicTextField(
                     value = draft,
                     onValueChange = { draft = it },
@@ -10083,6 +10042,7 @@ private fun VideoCallScreen(
                     maxLines = 5,
                     modifier = Modifier
                         .weight(1f)
+                        .onFocusChanged { callInputFocused = it.isFocused }
                         .heightIn(min = 44.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .background(Color.Black.copy(alpha = if (turnsExhausted) 0.35f else 0.6f))
@@ -10104,6 +10064,7 @@ private fun VideoCallScreen(
                 )
                 Box(
                     Modifier
+                        .padding(start = 8.dp)
                         .size(44.dp)
                         .clip(CircleShape)
                         .background(if (canSend) DokiColors.RomancePink else Color.White.copy(alpha = 0.2f))
@@ -10219,6 +10180,157 @@ private fun MicStatusPill(muted: Boolean, dictating: Boolean) {
     }
 }
 
+/** 통화 화면 호감도 게이지(점수·막대·이번 턴 변화). 자리는 [CallAffinityMeterLayer] 가 정한다. */
+@Composable
+private fun CallAffinityMeter(usedTurns: Int, affinity: AffinityUpdate?, affinityDelta: Int?, modifier: Modifier = Modifier) {
+    fun t(ko: String, en: String) = LocaleStore.text(ko, en)
+    val hidden = com.dokilabs.android.data.AffinityLabels.isHidden(usedTurns, affinity?.turnNo ?: 0)
+    val current = if (hidden) null else affinity
+    val progress = current?.let {
+        (it.score.toFloat() / it.target.coerceAtLeast(1)).coerceIn(0f, 1f)
+    } ?: 0f
+    Column(
+        modifier
+            .width(150.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(Color.Black.copy(alpha = 0.42f))
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Default.Favorite,
+                null,
+                tint = DokiColors.RomancePink,
+                modifier = Modifier.size(10.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(t("호감도", "Affinity"), color = Color.White.copy(alpha = 0.72f), fontSize = 9.sp)
+            Spacer(Modifier.weight(1f))
+            if (hidden) {
+                Text(t("아직 비밀", "Still a secret"), color = Color.White.copy(alpha = 0.72f), fontSize = 9.sp)
+            } else if (current != null) {
+                Text("${current.score}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                Text(LocaleStore.text(" / {n}점", " / {n} pts").replace("{n}", current.target.toString()), color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
+            } else {
+                Text(LocaleStore.text("대화 후 반영", "Updates after you talk"), color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp)
+            }
+        }
+        if (!hidden) {
+            Box(
+                Modifier.fillMaxWidth().height(18.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().height(2.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.25f)),
+                )
+                Box(
+                    Modifier.fillMaxWidth(progress).height(2.dp)
+                        .clip(CircleShape)
+                        .background(DokiColors.RomancePink),
+                )
+                Icon(
+                    Icons.Default.Favorite,
+                    null,
+                    tint = Color.White,
+                    modifier = Modifier.align(Alignment.CenterEnd).offset(x = 4.dp).size(11.dp),
+                )
+                Box(
+                    Modifier
+                        .offset(x = 114.dp * progress)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.9f))
+                        .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Default.Favorite,
+                        null,
+                        tint = DokiColors.RomancePink,
+                        modifier = Modifier.size(8.dp),
+                    )
+                }
+            }
+        }
+        if (!hidden) affinityDelta?.let { delta ->
+            Text(
+                affinityDeltaLabel(delta, current?.topCategory),
+                color = if (delta < 0) Color.White.copy(alpha = 0.72f) else DokiColors.RomancePink,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.End),
+            )
+        }
+    }
+}
+
+private const val CALL_UI_PREFS = "dokilabs_call_ui"
+private const val AFFINITY_METER_X = "affinity_meter_x"
+private const val AFFINITY_METER_Y = "affinity_meter_y"
+
+/**
+ * 끌어 옮기는 호감도 게이지 층. 2026-10-21
+ *
+ * 헤더 가운데 붙어 있던 게이지가 캐릭터 얼굴을 가릴 때가 있었다. 터치 슬롭을 넘게 끌어야 움직이고,
+ * 헤더 아래·아래 묶음(자막·입력줄) 위·화면 좌우 안쪽으로 가둔다. 놓으면 그 빈 칸 안의 비율(0…1)로
+ * 기기에 남긴다 — 화면 크기가 달라도 같은 곳에 서고, 다음 통화에서도 사용자가 둔 자리에 선다.
+ * 기본은 헤더 바로 아래 가운데. 층 자체는 터치를 받지 않고 게이지만 받는다.
+ */
+@Composable
+private fun CallAffinityMeterLayer(
+    topLimitPx: Float,
+    bottomLimitPx: Float,
+    meter: @Composable (Modifier) -> Unit,
+) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(CALL_UI_PREFS, android.content.Context.MODE_PRIVATE) }
+    var fractionX by remember { mutableFloatStateOf(prefs.getFloat(AFFINITY_METER_X, 0.5f)) }
+    var fractionY by remember { mutableFloatStateOf(prefs.getFloat(AFFINITY_METER_Y, 0f)) }
+    var meterSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    var dragging by remember { mutableStateOf<Offset?>(null) }
+    val marginPx = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.toPx() }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val width = constraints.maxWidth.toFloat()
+        val height = constraints.maxHeight.toFloat()
+        val minX = marginPx
+        val maxX = (width - marginPx - meterSize.width).coerceAtLeast(minX)
+        val minY = topLimitPx + marginPx
+        val bottom = if (bottomLimitPx > 0f) bottomLimitPx else height
+        val maxY = (bottom - marginPx - meterSize.height).coerceAtLeast(minY)
+        fun clamp(point: Offset) = Offset(point.x.coerceIn(minX, maxX), point.y.coerceIn(minY, maxY))
+        val resting = Offset(minX + (maxX - minX) * fractionX, minY + (maxY - minY) * fractionY)
+        val position = clamp(dragging ?: resting)
+        // pointerInput 은 경계가 바뀔 때만 다시 서므로, 끌기 시작점은 늘 지금 자리를 읽는다.
+        val latestPosition by rememberUpdatedState(position)
+        meter(
+            Modifier
+                .offset { androidx.compose.ui.unit.IntOffset(position.x.roundToInt(), position.y.roundToInt()) }
+                .onSizeChanged { meterSize = it }
+                .pointerInput(minX, maxX, minY, maxY) {
+                    detectDragGestures(
+                        onDragStart = { dragging = latestPosition },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            dragging = clamp((dragging ?: latestPosition) + amount)
+                        },
+                        onDragEnd = {
+                            dragging?.let { end ->
+                                fractionX = if (maxX > minX) (end.x - minX) / (maxX - minX) else 0.5f
+                                fractionY = if (maxY > minY) (end.y - minY) / (maxY - minY) else 0f
+                                prefs.edit().putFloat(AFFINITY_METER_X, fractionX).putFloat(AFFINITY_METER_Y, fractionY).apply()
+                            }
+                            dragging = null
+                        },
+                        onDragCancel = { dragging = null },
+                    )
+                },
+        )
+    }
+}
+
 private fun affinityDeltaLabel(delta: Int, category: String?): String =
     com.dokilabs.android.data.AffinityLabels.deltaLabel(delta, category)
 
@@ -10312,7 +10424,10 @@ private fun WardrobeSheet(
 @Composable
 private fun CallActionSheet(
     actions: List<CallActionItem>,
-    /** 여자친구 전이라 목록 전체가 잠겼다(서버 `locked_reason: "girlfriend_required"`). 탭·목록 대신 큰 자물쇠를 띄운다. */
+    /**
+     * 여자친구 전이라 목록 전체가 잠겼다(서버 `locked_reason: "girlfriend_required"`).
+     * 탭·스와이프는 열린 때와 같고, 구역마다 그 목록 위에 큰 자물쇠를 덮는다.
+     */
     girlfriendLocked: Boolean = false,
     /** 고른 탭의 분류 id. */
     selectedCategory: String?,
@@ -10352,9 +10467,6 @@ private fun CallActionSheet(
                 Icon(Icons.Default.Close, LocaleStore.text("특별 행동 닫기", "Close special actions"), tint = Color.White.copy(alpha = 0.8f))
             }
         }
-        if (girlfriendLocked) {
-            CallActionsGirlfriendLock(Modifier.weight(1f))
-        } else {
         Row(
                 Modifier.fillMaxWidth().height(49.dp)
                     .border(
@@ -10394,7 +10506,10 @@ private fun CallActionSheet(
             ) { page ->
                 val category = categories[page]
                 val categoryActions = actions.filter { tabOf(it) == page }
+                Box(Modifier.fillMaxSize()) {
                 if (categoryActions.isEmpty()) {
+                    // 잠긴 빈 구역은 "준비 중" 대신 자물쇠만 보인다(아래에서 덮는다).
+                    if (!girlfriendLocked) {
                     Column(
                         Modifier.fillMaxSize().padding(horizontal = 32.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -10427,10 +10542,14 @@ private fun CallActionSheet(
                             textAlign = TextAlign.Center,
                         )
                     }
+                    }
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
-                        modifier = Modifier.fillMaxSize(),
+                        // 잠겼으면 목록은 흐리게 비치기만 한다. 위아래로도 넘기지 않는다.
+                        modifier = Modifier.fillMaxSize()
+                            .then(if (girlfriendLocked) Modifier.blur(6.dp).alpha(0.45f) else Modifier),
+                        userScrollEnabled = !girlfriendLocked,
                         contentPadding = PaddingValues(start = 18.dp, top = 18.dp, end = 18.dp, bottom = 30.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(15.dp),
@@ -10448,10 +10567,12 @@ private fun CallActionSheet(
                         }
                     }
                 }
+                // 구역 하나에 자물쇠 하나. 탭을 삼켜 아래 카드가 눌리지 않는다.
+                if (girlfriendLocked) CallActionsSectionLock()
+                }
             }
-        }
     }
-}
+    }
 }
 
 /** Match the iOS still-thumbnail cards without adding a video decoder per tile. */
@@ -10480,7 +10601,8 @@ private fun CallActionPreviewCard(action: CallActionItem, onClick: () -> Unit) {
              * 값은 행동별 가격(서버 credit_price), 없으면 서버 기본값(price.call_action_cost) — iOS priceFor 와 같다.
              */
             val forSale = action.locked && action.lockReason == "purchase_required"
-            if (action.locked) {
+            // 여자친구 전 잠금은 구역 전체 자물쇠가 이미 말한다. 카드마다 또 붙이지 않는다(구매·성인·본인인증 잠금은 그대로).
+            if (action.locked && action.lockReason != com.dokilabs.android.data.GIRLFRIEND_REQUIRED_REASON) {
                 Row(
                     Modifier.align(Alignment.BottomEnd).padding(8.dp)
                         .background(Color.Black.copy(alpha = 0.55f), CircleShape)
@@ -10690,18 +10812,19 @@ private fun CallResultOverlay(
                 fontWeight = FontWeight.Black,
                 modifier = Modifier.padding(top = 10.dp),
             )
-            Text(
-                when {
-                    unsettled ->
-                        LocaleStore.text("아직 나눈 이야기가 많지 않아 판정이 되지 않았어요.\n조금 더 대화한 뒤에 고백해 보세요", "You haven't talked enough for a result yet.\nChat a little more before you confess")
-                    success -> when (completedStage) {
-                        1 -> LocaleStore.text("서로 좀 더 알게 되었어요", "You've gotten to know each other a little better")
-                        2 -> LocaleStore.text("더 깊은 사이가 되었어요", "You've grown closer")
-                        else -> LocaleStore.text("여자친구가 되었어요", "She's now your girlfriend")
-                    }
-                    else ->
-                        LocaleStore.text("프로필에서 {name}이 좋아하는 걸 알아보고,\n그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요", "Check {name}'s profile for the things she likes.\nBringing them up makes winning her over much easier").replace("{name}", characterName)
-                },
+            /*
+             * 성공 뒤 한 줄은 마지막 단계(여자친구)만. 앞 단계에 박혀 있던 "함께 뮤지컬을…" 같은 문구는
+             * 캐릭터마다 맞지 않아 뺐다(대표 지시 2026-10-21). 줄이 없으면 자리도 두지 않는다.
+             */
+            val resultLine = when {
+                unsettled ->
+                    LocaleStore.text("아직 나눈 이야기가 많지 않아 판정이 되지 않았어요.\n조금 더 대화한 뒤에 고백해 보세요", "You haven't talked enough for a result yet.\nChat a little more before you confess")
+                success -> if (completedStage >= 3) LocaleStore.text("여자친구가 되었어요", "She's now your girlfriend") else null
+                else ->
+                    LocaleStore.text("프로필에서 {name}이 좋아하는 걸 알아보고,\n그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요", "Check {name}'s profile for the things she likes.\nBringing them up makes winning her over much easier").replace("{name}", characterName)
+            }
+            if (resultLine != null) Text(
+                resultLine,
                 color = Color.White.copy(alpha = 0.9f),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,

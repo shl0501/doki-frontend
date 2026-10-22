@@ -10,8 +10,8 @@ import {
 import { useLocale } from '../i18n/LocaleProvider'
 import { useActionCategories } from '../stores/remoteConfigStore'
 import {
-  GIRLFRIEND_LOCK_MESSAGE,
-  GIRLFRIEND_LOCK_TITLE,
+  GIRLFRIEND_REQUIRED,
+  GIRLFRIEND_SECTION_LOCK,
   actionBadge,
   isGirlfriendLockedSheet,
   showsActionLock,
@@ -30,7 +30,7 @@ import './CallActionSheet.css'
 interface CallActionSheetProps {
   open: boolean
   actions: CallAction[]
-  /** 응답 최상위 `locked_reason`. "girlfriend_required" 면 시트 전체를 잠근다. */
+  /** 응답 최상위 `locked_reason`. "girlfriend_required" 면 구역마다 자물쇠를 덮는다. */
   lockedReason?: string | null
   onClose: () => void
   onPick: (action: CallAction) => void
@@ -56,7 +56,8 @@ export function CallActionSheet({ open, actions, lockedReason = null, onClose, o
     onClose()
   }
 
-  // 여자친구 전에는 시트 전체가 잠긴다(2026-10-21) — 항목을 눌러도 아무것도 하지 않는다.
+  // 여자친구 전(2026-10-21) — 탭·구역은 열린 때와 같고, 구역마다 목록 위에 큰 자물쇠를 덮는다.
+  // 아래 카드는 흐리게만 보이고 눌러도 아무것도 하지 않는다.
   const girlfriendLocked = isGirlfriendLockedSheet(lockedReason, actions)
 
   const pick = (action: CallAction) => {
@@ -73,13 +74,7 @@ export function CallActionSheet({ open, actions, lockedReason = null, onClose, o
         </div>
         <button type="button" aria-label={t('action.closeAria')} onClick={close}><Icon name="close" size={22} /></button>
       </div>
-      {girlfriendLocked ? (
-        <div className="action-sheet__girlfriend-lock" role="status">
-          <span className="action-sheet__girlfriend-lock-icon"><Icon name="lock" size={34} filled /></span>
-          <p className="action-sheet__girlfriend-lock-title">{t(GIRLFRIEND_LOCK_TITLE)}</p>
-          <p className="action-sheet__girlfriend-lock-sub">{t(GIRLFRIEND_LOCK_MESSAGE)}</p>
-        </div>
-      ) : actions.length === 0 ? (
+      {actions.length === 0 && !girlfriendLocked ? (
         <div className="action-sheet__empty">
           <Icon name="auto_fix_high" size={34} />
           <p className="action-sheet__empty-title">{t('action.emptyTitle')}</p>
@@ -101,8 +96,15 @@ export function CallActionSheet({ open, actions, lockedReason = null, onClose, o
               </button>
             ))}
           </div>
-          <div className="action-sheet__page" role="tabpanel" aria-label={selectedOption.title}>
+          <div
+            className={`action-sheet__page${girlfriendLocked ? ' is-girlfriend-locked' : ''}`}
+            role="tabpanel"
+            aria-label={selectedOption.title}
+          >
+            <div className="action-sheet__page-body" aria-hidden={girlfriendLocked || undefined}>
             {visibleActions.length === 0 ? (
+              // 잠긴 빈 구역은 "준비 중" 대신 자물쇠만 보인다.
+              !girlfriendLocked && (
               <div className="action-sheet__category-empty">
                 <span className="action-sheet__category-icon">
                   <Icon name={selectedCategory === 'private' ? 'favorite' : 'touch_app'} size={24} filled />
@@ -110,6 +112,7 @@ export function CallActionSheet({ open, actions, lockedReason = null, onClose, o
                 <p>{t('action.categoryEmpty')}</p>
                 <span>{selectedOption.description}</span>
               </div>
+              )
             ) : (
               <>
                 <p className="action-sheet__description">{selectedOption.description}</p>
@@ -120,20 +123,29 @@ export function CallActionSheet({ open, actions, lockedReason = null, onClose, o
                     const paid = badge.kind === 'price'
                     // 무료로 바로 열리는 칸에는 자물쇠를 달지 않는다 — 인증·연령 잠금과 유료 칸만 자물쇠다.
                     const lockedForReal = showsActionLock(action)
+                    // 여자친구 전 잠금은 구역 자물쇠가 이미 말한다. 카드마다 자물쇠·가격을 또 달지 않는다.
+                    const sectionLocked = girlfriendLocked || action.lock_reason === GIRLFRIEND_REQUIRED
                     return (
-                      <button key={action.id} type="button" className="action-card" onClick={() => pick(action)}>
+                      <button
+                        key={action.id}
+                        type="button"
+                        className="action-card"
+                        disabled={girlfriendLocked}
+                        tabIndex={girlfriendLocked ? -1 : undefined}
+                        onClick={() => pick(action)}
+                      >
                         <span className="action-card__preview">
                           {action.url && <video src={action.url} muted playsInline preload="metadata" />}
                           <span className="action-card__mask" />
-                          {lockedForReal && <Icon name="lock" size={22} />}
-                          <span className="action-card__badges">
+                          {lockedForReal && !sectionLocked && <Icon name="lock" size={22} />}
+                          {!sectionLocked && <span className="action-card__badges">
                             <span className={`action-card__price${paid ? ' is-paid' : ''}`}>
                               {paid && <Icon name="diamond" size={9} filled bold />}
                               {badge.kind === 'price'
                                 ? t('action.price', { n: badge.price })
                                 : t(badge.kind === 'owned' ? 'action.owned' : 'common.free')}
                             </span>
-                          </span>
+                          </span>}
                         </span>
                         <span className="action-card__label truncate">{action.label}</span>
                       </button>
@@ -141,6 +153,13 @@ export function CallActionSheet({ open, actions, lockedReason = null, onClose, o
                   })}
                 </div>
               </>
+            )}
+            </div>
+            {girlfriendLocked && (
+              <div className="action-sheet__section-lock" role="status">
+                <span className="action-sheet__section-lock-icon"><Icon name="lock" size={40} filled /></span>
+                <p>{t(GIRLFRIEND_SECTION_LOCK)}</p>
+              </div>
             )}
           </div>
         </div>

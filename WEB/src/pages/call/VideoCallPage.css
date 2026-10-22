@@ -31,6 +31,8 @@
 .videocall__affinity-goal { position: absolute; top: 50%; right: -5px; display: grid; transform: translateY(-50%); color: #fff; filter: drop-shadow(0 1px 4px rgba(0,0,0,.8)); }
 .videocall__affinity-delta { position: absolute; top: calc(100% + 5px); right: 8px; color: #ffb4c0; font-size: 11px; font-weight: 750; animation: affinity-delta .25s ease-out both; }
 .videocall__affinity-delta.is-negative { color: rgba(255,255,255,.78); }
+.videocall__affinity.is-draggable { pointer-events: auto; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.videocall__affinity.is-dragging { cursor: grabbing; }
 @keyframes affinity-delta { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 /* 통화 무대 자체는 항상 같은 크기로 유지하고 영상은 원본 프레임을 전부 보여 준다.
  * cover는 세로 영상을 데스크톱 무대에 맞추며 얼굴과 상·하단을 잘라 버린다.
@@ -254,15 +256,12 @@
   .videocall__header { grid-template-columns: 44px minmax(0, 1fr) 86px; }
   .videocall__mobile-confess { font-size: 12px; padding-inline: 10px; }
 }
-.videocall__mission > .videocall__affinity { display: none; }
 @media (max-width: 639px) {
   .videocall__mission { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 5px 8px 6px; border: none; border-radius: 14px; gap: 4px; }
   .videocall__mission > span { padding: 4px 12px; border: 1px solid #ffffff35; border-radius: 20px; background: #0004; font-size: 14px; font-weight: 750; color: white; }
   .videocall__mission > strong { font-size: 16px; }
-  .videocall__mission > .videocall__affinity { display: block; position: relative; inset: auto; transform: none; width: 100%; padding: 6px 8px 8px; border: none; margin: 0; }
-  .videocall__mission .videocall__affinity-value { font-size: 10px; gap: 4px; }
-  .videocall__mission .videocall__affinity-value > small { margin-left: auto; font-size: 9px; }
-  .videocall__stage > .videocall__affinity { display: none; }
+  /* 게이지는 헤더 묶음(단계·턴) 바로 아래가 기본 자리. 끌어 옮기면 그 자리가 남는다(AffinityMeter). */
+  .videocall__stage > .videocall__affinity { top: max(88px, calc(env(safe-area-inset-top) + 80px)); }
   .videocall__back, .videocall__mobile-confess, .videocall__end { margin-top: 28px; }
   .videocall__mic-note { font-size: 11px; line-height: 1.5; }
 }

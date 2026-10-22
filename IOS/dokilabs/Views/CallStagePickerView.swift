@@ -708,7 +708,8 @@ struct CallStagePickerView: View {
                     }
 
                     // 눌러야 나오는 걸 누를 수 있다고 알려주는 유일한 표시라, 가운데 카드에는 늘 붙여 둔다.
-                    if isCentered && !visuallyLocked {
+                    // 깬 단계에는 붙이지 않는다 — 눌러도 열리지 않는다(opensStory).
+                    if isCentered && !visuallyLocked && opensStory(stage) {
                         HStack(spacing: 5) {
                             Image(systemName: "text.book.closed.fill")
                                 .font(.system(size: 10, weight: .bold))
@@ -749,7 +750,7 @@ struct CallStagePickerView: View {
         .onTapGesture {
             guard !stagesUnlocking else { return }
             if isCentered {
-                guard stage.isUnlocked || stage.isCleared else { return }
+                guard opensStory(stage) else { return }
                 storyStage = stage
             } else {
                 // scrollID 를 움직여야 스크롤이 따라온다. centeredID 는 onChange 가 맞춘다.
@@ -1030,6 +1031,13 @@ struct CallStagePickerView: View {
 
     private func isEffectivelyPlayable(_ stage: CallStage) -> Bool {
         stage.isPlayable || (!stage.isCleared && isRevealedByTransition(stage))
+    }
+
+    /// 이야기 시트(그리고 그 안의 도전 버튼)를 열 수 있는 카드인가. 2026-10-21
+    /// 도전 중에는 지금 도전할 단계만 — 깬 단계를 열면 시트의 시작 버튼으로 같은 단계를 다시 도전하게 되고
+    /// 크레딧까지 나간다. 여자친구는 단계가 만날 장소라 예전 그대로 연다.
+    private func opensStory(_ stage: CallStage) -> Bool {
+        isGirlfriend ? (stage.isUnlocked || stage.isCleared) : isEffectivelyPlayable(stage)
     }
 
     private var isGirlfriend: Bool { RelationshipStage.isGirlfriend(character.id) }

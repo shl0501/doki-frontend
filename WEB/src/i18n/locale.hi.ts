@@ -304,9 +304,6 @@ export const hindi: Record<string, string> = {
   "call.result.skipToResult": "अभी परिणाम देखें",
   "call.result.success": "मिशन सफल!",
   "call.result.fail": "इस बार सफलता नहीं मिली",
-  "call.mission.unlockedAcquainting": "आप एक-दूसरे को थोड़ा और जानने लगे हैं",
-  "call.mission.unlockedFlirting": "आप और करीब आ गए हैं",
-  "call.mission.nextFlirt": "नज़दीकियाँ बढ़ाएँ",
   "call.result.retry": "फिर कोशिश करें",
   "call.result.viewProfile": "प्रोफ़ाइल देखें",
   "call.mission.unlockedGirlfriend": "अब आप दोनों एक कपल हैं",
@@ -832,6 +829,7 @@ export const hindi: Record<string, string> = {
   "callCredit.inputLocked": "बात जारी रखने के लिए क्रेडिट टॉप-अप करें",
   "action.price": "{n} क्रेडिट",
   "action.owned": "आपका",
+  "action.girlfriendSectionLock": "गर्लफ्रेंड बनने पर खुलेगा",
   "action.girlfriendLockTitle": "गर्लफ्रेंड बनने पर स्पेशल एक्शन खुलते हैं",
   "action.girlfriendLockMessage": "स्टेज पूरे करें और उसे अपनी गर्लफ्रेंड बनाएँ, फिर स्पेशल एक्शन देखें।",
   // 통화 언어 목소리 없음 (409 VOICE_LANGUAGE_NOT_AVAILABLE)

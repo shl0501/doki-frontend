@@ -1418,7 +1418,6 @@ export default function VideoCallPage() {
             <strong className={remainingTurns <= 3 ? 'is-warning' : undefined}>
               {Math.min(usedTurns, maxTurns)}<small> {t('call.turnLimit', { max: maxTurns })}</small>
             </strong>
-            <AffinityMeter affinity={turn.affinity} usedTurns={turn.usedTurns} />
           </div>
         )}
         <button
@@ -1474,7 +1473,8 @@ export default function VideoCallPage() {
             onOverlayReady={turn.handleOverlayReady}
             onOverlayEnded={turn.handleOverlayEnded}
           />
-          {!isGirlfriend && <AffinityMeter affinity={turn.affinity} usedTurns={turn.usedTurns} />}
+          {/* 호감도 게이지는 영상 위 한 곳에만 — 얼굴을 가리면 끌어 옮긴다(작은 화면도 같다). */}
+          {!isGirlfriend && <AffinityMeter affinity={turn.affinity} usedTurns={turn.usedTurns} draggable />}
           {showSubtitle && latest && (
             <div className="videocall__subtitles">
               <SubtitleBubble

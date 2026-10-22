@@ -136,31 +136,30 @@ internal fun CallCreditExhaustedOverlay(
 }
 
 /**
- * 여자친구 전이라 특별행동 시트 전체가 잠겼다(서버 `locked_reason: "girlfriend_required"`).
- * 탭·목록 대신 시트 가운데에 큰 자물쇠를 세운다. 눌러도 아무 일도 하지 않는다.
+ * 여자친구 전이라 특별행동이 잠겼다(서버 `locked_reason: "girlfriend_required"`).
+ * 탭·스와이프는 그대로 두고, **구역마다** 그 구역 목록 위에 큰 자물쇠 하나를 덮는다.
+ * 아래 카드는 흐리게만 보이고, 이 덮개가 탭을 삼켜 눌리지 않는다. 좌우 스와이프(드래그)는 그대로 지나간다.
  */
 @Composable
-internal fun CallActionsGirlfriendLock(modifier: Modifier = Modifier) {
+internal fun CallActionsSectionLock(modifier: Modifier = Modifier) {
     Column(
-        modifier.fillMaxSize().padding(horizontal = 32.dp),
+        modifier.fillMaxSize()
+            .background(Color(0xFF16181D).copy(alpha = 0.35f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            .padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Box(
-            Modifier.size(96.dp).background(Color.White.copy(alpha = 0.06f), CircleShape),
+            Modifier.size(96.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Default.Lock, null, tint = Color(0xFFB59CFF), modifier = Modifier.size(44.dp))
         }
         Spacer(Modifier.height(18.dp))
         Text(
-            LocaleStore.text("여자친구가 되면 특별 행동이 열려요", "Special actions unlock once she's your girlfriend"),
+            LocaleStore.text("여자친구가 되면 열려요", "Unlocks once she's your girlfriend"),
             color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            LocaleStore.text("스테이지를 모두 깨고 여자친구가 되어 보세요.", "Clear every stage to become her girlfriend."),
-            color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, textAlign = TextAlign.Center,
         )
     }
 }

@@ -37,18 +37,6 @@ enum CallMission {
     /// 남지 않는다.
     static var guestTurnLimit: Int { max(1, RemoteConfig.int("game.guest_call_turn_limit", fallback: 3)) }
 
-    struct Reward {
-        /// 이번 미션을 깬 결과 — 무엇이 가능해졌는지.
-        let unlocked: String
-        /// 다음에 할 미션. 마지막 단계면 nil.
-        let next: Next?
-    }
-
-    struct Next {
-        let title: String
-        let icon: String
-    }
-
     /// 이번 통화에서 이뤄야 할 목표. 명령형으로 적어 '미션'임이 드러나게 한다.
     static func objective(forStage stage: Int) -> String {
         switch stage {
@@ -58,22 +46,10 @@ enum CallMission {
         }
     }
 
-    /// `stage`단계를 막 통과했을 때의 보상과 다음 미션.
-    static func reward(afterStage stage: Int) -> Reward {
-        switch stage {
-        case 0, 1:
-            return Reward(
-                unlocked: LocaleStore.text("서로 좀 더 알게 되었어요"),
-                next: Next(title: LocaleStore.text("썸타기"), icon: "heart.fill")
-            )
-        case 2:
-            return Reward(
-                unlocked: LocaleStore.text("더 깊은 사이가 되었어요"),
-                next: Next(title: "고백하기", icon: "heart.fill")
-            )
-        default:
-            return Reward(unlocked: "여자친구가 되었어요", next: nil)
-        }
+    /// `stage`단계를 막 통과했을 때 "미션 성공!" 아래 한 줄. 마지막 단계(여자친구)만 있다.
+    /// 앞 단계에 박혀 있던 "함께 뮤지컬을…" 같은 문구는 캐릭터마다 맞지 않아 뺐다(대표 지시 2026-10-21).
+    static func successLine(afterStage stage: Int) -> String? {
+        stage >= 3 ? LocaleStore.text("여자친구가 되었어요") : nil
     }
 }
 

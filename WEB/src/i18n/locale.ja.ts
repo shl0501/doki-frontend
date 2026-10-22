@@ -296,9 +296,6 @@ export const japanese: Record<string, string> = {
   "call.result.skipToResult": "今すぐ結果を見る",
   "call.result.success": "ミッション成功！",
   "call.result.fail": "今回は残念になりました。",
-  "call.mission.unlockedAcquainting": "お互いをもう少し知ることができました",
-  "call.mission.unlockedFlirting": "もっと深い仲になりました",
-  "call.mission.nextFlirt": "いい感じになる",
   "call.result.retry": "もう一度挑戦",
   "call.result.viewProfile": "プロフィールを見る",
   "call.mission.unlockedGirlfriend": "彼女になりました。",
@@ -833,6 +830,7 @@ export const japanese: Record<string, string> = {
   "callCredit.inputLocked": "クレジットをチャージすると会話を再開できます",
   "action.price": "{n}クレジット",
   "action.owned": "購入済み",
+  "action.girlfriendSectionLock": "彼女になると解放されます",
   "action.girlfriendLockTitle": "彼女になると特別アクションが解放されます",
   "action.girlfriendLockMessage": "ステージをクリアして彼女になってもらうと、特別アクションを見られます。",
   // 통화 언어 목소리 없음 (409 VOICE_LANGUAGE_NOT_AVAILABLE)

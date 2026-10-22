@@ -30,20 +30,6 @@ export function stageIndex(activeStage: Pick<CallStage, 'index'> | null, complet
   return activeStage?.index ?? completedRelationshipStage ?? 1
 }
 
-export interface MissionNext {
-  /** 번역 키. */
-  title: string
-  /** Material Symbols 이름 (iOS 의 theatermasks.fill / heart.fill 대응) */
-  icon: string
-}
-
-export interface MissionReward {
-  /** 이번 미션을 깬 결과 — 무엇이 가능해졌는지(번역 키). */
-  unlocked: string
-  /** 다음에 할 미션. 마지막 단계면 null. */
-  next: MissionNext | null
-}
-
 /** 이번 통화에서 이뤄야 할 목표(번역 키). 명령형으로 적어 '미션'임이 드러나게 한다. */
 export function missionObjective(stage: number): string {
   switch (stage) {
@@ -57,30 +43,21 @@ export function missionObjective(stage: number): string {
   }
 }
 
-/** `stage` 단계를 막 통과했을 때의 보상과 다음 미션. */
-export function missionReward(stage: number): MissionReward {
-  switch (stage) {
-    case 0:
-    case 1:
-      return {
-        unlocked: 'call.mission.unlockedAcquainting',
-        next: { title: 'call.mission.nextFlirt', icon: 'favorite' },
-      }
-    case 2:
-      return {
-        unlocked: 'call.mission.unlockedFlirting',
-        next: { title: 'call.confess', icon: 'favorite' },
-      }
-    default:
-      return { unlocked: 'call.mission.unlockedGirlfriend', next: null }
-  }
+/** 여자친구가 되는 마지막 단계(3단계 이상)인가. */
+export function isFinalMissionStage(stage: number): boolean {
+  return stage >= 3
 }
 
-/** `missionObjective`·`missionReward` 가 돌려줄 수 있는 번역 키 전부. */
+/**
+ * `stage` 단계를 막 통과했을 때 "미션 성공!" 아래 한 줄(번역 키). 마지막 단계만 있다.
+ * 앞 단계에 박혀 있던 "함께 뮤지컬을…" 같은 문구는 캐릭터마다 맞지 않아 뺐다(대표 지시 2026-10-21).
+ */
+export function missionSuccessLine(stage: number): string | null {
+  return isFinalMissionStage(stage) ? 'call.mission.unlockedGirlfriend' : null
+}
+
+/** `missionObjective`·`missionSuccessLine` 이 돌려줄 수 있는 번역 키 전부. */
 export const MISSION_KEYS: readonly string[] = [
   ...[1, 2, 3].map(missionObjective),
-  ...[1, 2, 3].flatMap((stage) => {
-    const reward = missionReward(stage)
-    return reward.next ? [reward.unlocked, reward.next.title] : [reward.unlocked]
-  }),
+  ...[1, 2, 3].flatMap((stage) => missionSuccessLine(stage) ?? []),
 ]

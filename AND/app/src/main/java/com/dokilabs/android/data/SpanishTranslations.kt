@@ -501,8 +501,6 @@ internal object SpanishTranslations {
         "미션 성공!" to "¡Misión cumplida!",
         "이번엔 아쉽게 됐어요" to "Esta vez no se pudo",
         "아직 나눈 이야기가 많지 않아 판정이 되지 않았어요.\n조금 더 대화한 뒤에 고백해 보세요" to "Todavía no han hablado lo suficiente para dar un resultado.\nHabla un poco más antes de declararte",
-        "서로 좀 더 알게 되었어요" to "Se conocieron un poco mejor",
-        "더 깊은 사이가 되었어요" to "Se han vuelto más cercanos",
         "여자친구가 되었어요" to "Ahora es tu novia",
         "프로필에서 {name}이 좋아하는 걸 알아보고,\n그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요" to "Mira en el perfil qué le gusta a {name}.\nSi sacas esos temas, será mucho más fácil ganártela",
         "새로운 이야기가 열려요" to "Se desbloquea una nueva historia",
@@ -613,7 +611,7 @@ internal object SpanishTranslations {
         "크레딧이 생기면 통화를 이어갈 수 있어요." to "Podrás continuar cuando tengas créditos.",
         "아직 크레딧이 부족해요." to "Todavía no tienes suficientes créditos.",
         "여자친구가 되면 특별 행동이 열려요" to "Las acciones especiales se desbloquean cuando sea tu novia",
-        "스테이지를 모두 깨고 여자친구가 되어 보세요." to "Supera todas las etapas para que sea tu novia.",
+        "여자친구가 되면 열려요" to "Se desbloquea cuando sea tu novia",
         "{n} 크레딧" to "{n} créditos",
         "통화 종료" to "Finalizar llamada",
 

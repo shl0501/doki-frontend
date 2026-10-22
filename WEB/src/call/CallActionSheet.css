@@ -156,7 +156,9 @@
 .action-sheet__category-empty > span:last-child { color: rgba(255, 255, 255, 0.42); font-size: 12px; }
 
 /* 여자친구 전 — 시트 전체 잠금(2026-10-21) */
-.action-sheet__girlfriend-lock { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 280px; padding: 40px 28px 56px; text-align: center; }
-.action-sheet__girlfriend-lock-icon { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: rgba(168, 140, 255, 0.16); color: rgb(196, 178, 255); }
-.action-sheet__girlfriend-lock-title { color: #fff; font-size: 18px; font-weight: 650; }
-.action-sheet__girlfriend-lock-sub { max-width: 320px; color: rgba(255, 255, 255, 0.55); font-size: 13px; line-height: 1.6; }
+/* 여자친구 전 — 구역 하나에 자물쇠 하나. 아래 목록은 흐리게 비치기만 하고 눌리지도, 넘어가지도 않는다. */
+.action-sheet__page.is-girlfriend-locked { position: relative; overflow: hidden; min-height: 280px; }
+.action-sheet__page.is-girlfriend-locked > .action-sheet__page-body { filter: blur(6px); opacity: 0.45; pointer-events: none; user-select: none; }
+.action-sheet__section-lock { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; background: rgba(22, 24, 29, 0.35); text-align: center; }
+.action-sheet__section-lock-icon { display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; background: rgba(0, 0, 0, 0.45); color: rgb(181, 156, 255); }
+.action-sheet__section-lock > p { color: #fff; font-size: 17px; font-weight: 700; }

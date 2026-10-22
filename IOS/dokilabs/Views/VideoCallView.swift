@@ -121,8 +121,6 @@ struct VideoCallView: View {
     @State private var followupURL: URL?
     /// 지금 화면에 트는 행동 클립. nil 이면 대기 링이 보인다.
     @State private var playingFollowup: URL?
-    /// 누른 행동 영상을 받는 중. 버튼이 먹었다는 표시를 띄운다.
-    @State private var actionLoading = false
     /// 원격 오버레이가 직접 스트리밍하는 동안 배경 캐시 다운로드를 멈춰 둔 상태.
     @State private var overlayOwnsBandwidth = false
     /// 링의 재생 위치와 그걸 읽은 시각. 첫 프레임으로 돌아오는 순간을 계산하는 데 쓴다.
@@ -354,6 +352,12 @@ struct VideoCallView: View {
     /// 셀프 뷰가 피해야 할 위·아래 영역(헤더, 자막·입력창 묶음)의 높이.
     @State private var headerChromeHeight: CGFloat = 0
     @State private var bottomChromeHeight: CGFloat = 0
+    /// 호감도 게이지 자리. 헤더와 아래 묶음 사이 빈 칸 안에서의 비율(0…1)이라 화면 크기가 달라도 같은 곳에 선다.
+    /// 기기에 남겨 다음 통화에서도 사용자가 둔 자리에 선다. 기본은 헤더 바로 아래 가운데.
+    @AppStorage("callAffinityMeter.x") private var affinityMeterX = 0.5
+    @AppStorage("callAffinityMeter.y") private var affinityMeterY = 0.0
+    @State private var affinityMeterDrag: CGSize = .zero
+    @State private var affinityMeterSize = CGSize(width: Self.affinityMeterWidth, height: 40)
 
     enum SelfViewCorner {
         case topLeading, topTrailing, bottomLeading, bottomTrailing
@@ -438,11 +442,7 @@ struct VideoCallView: View {
                 #if DEBUG
                 if ProcessInfo.processInfo.environment["DOKILABS_MIC_DIAGNOSTICS"] == "1" {
                 // 명시적으로 요청한 진단 실행에서만 표시한다.
-                Text("MIC tap \(gate.inputFrames) · peak \(Int(gate.inputPeak)) · \(gate.open ? "OPEN" : "CLOSED")")
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundStyle(gate.inputFrames == 0 ? .red : .yellow)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 6)
+                micDiagnosticsLine
                 }
                 #endif
 
@@ -464,17 +464,10 @@ struct VideoCallView: View {
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { bottomChromeHeight = $0 }
             }
 
-            // 내 카메라 화면. 헤더와 아래 묶음(자막·입력창) 사이에서만 움직인다.
-            if showsSelfView {
-                selfViewLayer
-                    .transition(.opacity)
-                    .zIndex(5)
-            }
-
-            if showsSelfView && observationDebugVisible {
-                observationDebugPanel
-                    .zIndex(6)
-            }
+            // 호감도 게이지·내 카메라 화면·관찰 디버그. body 의 ZStack 이 길어 타입 검사가
+            // 시간 안에 끝나지 않아 한 층으로 묶었다(순서는 그대로: 게이지 < 카메라 < 디버그).
+            floatingLayers
+                .zIndex(4)
 
             // 응답을 기다리는 동안 스피너를 띄우지 않는다. 대기 영상이 이미 돌고 있어서
             // 화면이 멈춘 것처럼 보이지 않는데, 그 위에 스피너를 덮으면 오히려 통화가
@@ -660,10 +653,8 @@ struct VideoCallView: View {
                 characterName: character.name,
                 // 관계 캐시는 정산 직후 이미 다음 값일 수 있다. 결과 문구와 CLEAR는
                 // 이번에 실제로 통과한 통화 단계를 기준으로 해야 한다.
-                stage: activeStage?.index ?? RelationshipStage.index(for: character.id) ?? 0,
-                hasNextStage: CallMission.reward(
-                    afterStage: activeStage?.index ?? RelationshipStage.index(for: character.id) ?? 0
-                ).next != nil,
+                stage: resultStage,
+                hasNextStage: resultStage < 3,
                 onRetry: {
                     result = nil
                     restartConversation()
@@ -774,6 +765,11 @@ struct VideoCallView: View {
         }
     }
 
+    /// 결과 화면이 기준으로 삼는 단계 — 이번에 실제로 도전한 통화 단계. 3(여자친구)을 깨면 다음 단계가 없다.
+    private var resultStage: Int {
+        activeStage?.index ?? RelationshipStage.index(for: character.id) ?? 0
+    }
+
     /// 받아 둔 파일이 있으면 로컬 경로로 재생한다(네트워크 대기로 인한 검은 화면 방지).
     private var idlePlaybackURLs: [URL] {
         _ = cacheGeneration
@@ -791,16 +787,6 @@ struct VideoCallView: View {
         // 같은 오버레이를 쓴다 — 바탕만 다르다.
         ZStack {
             legacyVideoBackground
-            // 누른 행동 영상을 받는 중이라는 표시. 없으면 눌렀는데 아무 일도
-            // 안 일어난 것으로 보여 같은 버튼을 계속 누르게 된다.
-            if actionLoading {
-                ProgressView()
-                    .progressViewStyle(.circular)
-                    .tint(.white)
-                    .padding(14)
-                    .background(.black.opacity(0.45), in: Circle())
-                    .zIndex(2)
-            }
             if let armed = followupURL ?? playingFollowup {
                     ActionClipPlayerView(
                         videoURL: armed,
@@ -947,7 +933,7 @@ struct VideoCallView: View {
         // 예전에는 좌우 버튼 사이에 Spacer 로 끼워 넣었는데, 뒤로가기(34pt)와
         // 고백 버튼의 폭이 달라 그 가운데가 화면 가운데가 아니었다 — 늘 왼쪽으로
         // 치우쳐 보였다. 오버레이로 얹으면 양옆 폭과 무관하게 정확히 중앙에 선다.
-        .frame(minHeight: RelationshipStage.isGirlfriend(character.id) ? 44 : 96)
+        .frame(minHeight: RelationshipStage.isGirlfriend(character.id) ? 44 : 56)
         .overlay { stageIndicator }
     }
 
@@ -966,10 +952,10 @@ struct VideoCallView: View {
         } else {
             // 통화 중에는 단계 번호와 턴 수만 남긴다. 관계 단계 문구는 진입 전 화면에서
             // 이미 보여 주므로 여기까지 반복하면 영상 위 헤더만 불필요하게 커진다.
+            // 호감도 게이지는 여기서 뺐다 — 얼굴을 가릴 때가 있어 따로 끌어 옮기는 층(affinityMeterLayer)에 둔다.
             VStack(spacing: 2) {
                 missionBar
                 turnText
-                affinityMeter(affinity)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
@@ -1419,6 +1405,87 @@ struct VideoCallView: View {
         .allowsHitTesting(false)
     }
 
+    private static let affinityMeterWidth: CGFloat = 170
+
+    /// 마이크 진단 한 줄(DOKILABS_MIC_DIAGNOSTICS=1 일 때만). body 타입 검사를 줄이려고 따로 뺐다.
+    private var micDiagnosticsLine: some View {
+        let state: String = gate.open ? "OPEN" : "CLOSED"
+        let color: Color = gate.inputFrames == 0 ? .red : .yellow
+        return Text("MIC tap \(gate.inputFrames) · peak \(Int(gate.inputPeak)) · \(state)")
+            .font(.system(size: 10, weight: .medium, design: .monospaced))
+            .foregroundStyle(color)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 6)
+    }
+
+    /// 영상 위에 뜨는 층들. 호감도 게이지는 도전 통화에만 — 얼굴을 가릴 수 있어 끌어 옮긴다.
+    /// 내 카메라 화면은 헤더와 아래 묶음(자막·입력창) 사이에서만 움직인다.
+    private var floatingLayers: some View {
+        ZStack {
+            if !RelationshipStage.isGirlfriend(character.id) {
+                affinityMeterLayer
+            }
+            if showsSelfView {
+                selfViewLayer
+                    .transition(.opacity)
+            }
+            if showsSelfView && observationDebugVisible {
+                observationDebugPanel
+            }
+        }
+    }
+
+    /// 끌어 옮기는 호감도 게이지. 2026-10-21
+    ///
+    /// 헤더 가운데 붙어 있던 게이지가 캐릭터 얼굴을 가릴 때가 있었다. 조금(8pt) 넘게 끌어야 움직이고,
+    /// 헤더 아래·아래 묶음 위·화면 좌우 안쪽으로 가둔다. 놓으면 그 자리를 비율로 남긴다.
+    private var affinityMeterLayer: some View {
+        GeometryReader { geometry in
+            let bounds = affinityMeterBounds(in: geometry.size)
+            let anchor = CGPoint(
+                x: bounds.minX + bounds.width * affinityMeterX,
+                y: bounds.minY + bounds.height * affinityMeterY
+            )
+            let current = clamped(
+                CGPoint(x: anchor.x + affinityMeterDrag.width, y: anchor.y + affinityMeterDrag.height),
+                to: bounds
+            )
+            affinityMeter(affinity)
+                .frame(width: Self.affinityMeterWidth)
+                .onGeometryChange(for: CGSize.self, of: { $0.size }) { affinityMeterSize = $0 }
+                .contentShape(RoundedRectangle(cornerRadius: 9))
+                .position(current)
+                .gesture(
+                    DragGesture(minimumDistance: 8)
+                        .onChanged { affinityMeterDrag = $0.translation }
+                        .onEnded { value in
+                            let end = clamped(
+                                CGPoint(x: anchor.x + value.translation.width, y: anchor.y + value.translation.height),
+                                to: bounds
+                            )
+                            affinityMeterX = bounds.width > 0 ? Double((end.x - bounds.minX) / bounds.width) : 0.5
+                            affinityMeterY = bounds.height > 0 ? Double((end.y - bounds.minY) / bounds.height) : 0
+                            affinityMeterDrag = .zero
+                        }
+                )
+        }
+    }
+
+    /// 게이지 가운데가 설 수 있는 영역. 위는 헤더 아래, 아래는 자막·입력창 묶음 위, 좌우는 화면 안쪽.
+    private func affinityMeterBounds(in container: CGSize) -> CGRect {
+        let margin: CGFloat = 8
+        let half = CGSize(width: affinityMeterSize.width / 2, height: affinityMeterSize.height / 2)
+        let minX = margin + half.width
+        let maxX = max(minX, container.width - margin - half.width)
+        let minY = headerChromeHeight + margin + half.height
+        let maxY = max(minY, container.height - bottomChromeHeight - margin - half.height)
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+
+    private func clamped(_ point: CGPoint, to rect: CGRect) -> CGPoint {
+        CGPoint(x: min(max(point.x, rect.minX), rect.maxX), y: min(max(point.y, rect.minY), rect.maxY))
+    }
+
     /// 모서리별 셀프 뷰 가운데. 위는 헤더 아래, 아래는 자막·입력창 묶음 위.
     private func selfViewCenter(corner: SelfViewCorner, in container: CGSize, size: CGSize) -> CGPoint {
         let margin: CGFloat = 12
@@ -1836,19 +1903,16 @@ struct VideoCallView: View {
             .padding(.top, 10)
             .padding(.bottom, 5)
 
-            if actionsGirlfriendLocked {
-                actionGirlfriendLock
-            } else {
-                actionCategoryTabs
+            // 여자친구 전이어도 탭·스와이프는 열린 때와 같다. 잠금은 구역마다 목록 위에 덮는다(actionCategoryPage).
+            actionCategoryTabs
 
-                TabView(selection: $selectedActionCategory) {
-                    ForEach(CallActionCategory.all) { category in
-                        actionCategoryPage(category)
-                            .tag(category.id)
-                    }
+            TabView(selection: $selectedActionCategory) {
+                ForEach(CallActionCategory.all) { category in
+                    actionCategoryPage(category)
+                        .tag(category.id)
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
             }
+            .tabViewStyle(.page(indexDisplayMode: .never))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.opacity(0.76))
@@ -1901,9 +1965,12 @@ struct VideoCallView: View {
     private func actionCategoryPage(_ category: CallActionCategory) -> some View {
         let categoryActions = actions.filter { $0.actionCategory.id == category.id }
 
-        return Group {
+        return ZStack {
             if categoryActions.isEmpty {
-                actionCategoryEmptyState(category)
+                // 잠긴 빈 구역은 "준비 중" 대신 자물쇠만 보인다.
+                if !actionsGirlfriendLocked {
+                    actionCategoryEmptyState(category)
+                }
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
@@ -1933,34 +2000,38 @@ struct VideoCallView: View {
                     .padding(.top, 18)
                     .padding(.bottom, 30)
                 }
+                // 잠겼으면 목록은 흐리게 비치기만 한다. 눌리지도, 위아래로 넘어가지도 않는다.
+                .blur(radius: actionsGirlfriendLocked ? 6 : 0)
+                .opacity(actionsGirlfriendLocked ? 0.45 : 1)
+                .allowsHitTesting(!actionsGirlfriendLocked)
+            }
+
+            if actionsGirlfriendLocked {
+                actionSectionLock
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// 여자친구 전 — 시트 전체를 덮는 큰 잠금. 탭과 목록은 보여 주지 않는다.
-    private var actionGirlfriendLock: some View {
+    /// 여자친구 전 — 구역 하나에 큰 자물쇠 하나. 그 구역 목록 위에 덮는다.
+    /// 탭은 받지 않아(allowsHitTesting false) 좌우 스와이프는 TabView 로 그대로 지나간다.
+    private var actionSectionLock: some View {
         VStack(spacing: 14) {
-            Spacer()
             Image(systemName: "lock.fill")
                 .font(.system(size: 46, weight: .semibold))
                 .foregroundStyle(AppTheme.romancePink)
                 .frame(width: 104, height: 104)
-                .background(.white.opacity(0.06), in: Circle())
+                .background(.black.opacity(0.45), in: Circle())
                 .overlay { Circle().stroke(AppTheme.romancePink.opacity(0.35), lineWidth: 1) }
                 .padding(.bottom, 6)
-            Text(LocaleStore.text("여자친구가 되면 특별 행동이 열려요"))
+            Text(LocaleStore.text("여자친구가 되면 열려요"))
                 .font(.app(18, weight: .bold))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
-            Text(LocaleStore.text("스테이지를 모두 깨고 여자친구가 되어 보세요."))
-                .font(.app(13))
-                .foregroundStyle(.white.opacity(0.55))
-                .multilineTextAlignment(.center)
-            Spacer()
-            Spacer()
         }
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .allowsHitTesting(false)
     }
 
     /// 탭 머리말. 스페셜 탭의 기본 문구("더 많은 행동을 준비하고 있어요.")는 비었을 때의 말이라,
@@ -2110,38 +2181,40 @@ struct VideoCallView: View {
                 // 살짝 어둡게 + 픽셀 느낌 오버레이
                 Color.black.opacity(0.18)
 
-                // 우하단 가격 뱃지
-                VStack(spacing: 0) {
-                    Spacer()
-                    HStack(spacing: 3) {
-                        if action.needsPurchase {
-                            // 사야 열리는 항목(스페셜 탭). 자물쇠와 가격을 함께 — "10 크레딧".
-                            Image(systemName: "lock.fill")
-                                .font(.system(size: 9, weight: .bold))
-                            Text(LocaleStore.text("{n} 크레딧").replacingOccurrences(of: "{n}", with: "\(priceFor(action))"))
-                        } else if action.locked == true {
-                            Image(systemName: "lock.fill")
-                                .font(.system(size: 9, weight: .bold))
-                        } else if action.isPaid, action.owned != true {
-                            Image(systemName: "diamond.fill")
-                                .font(.system(size: 9, weight: .bold))
-                            Text("\(priceFor(action))")
-                        } else {
-                            Text("무료")
+                // 우하단 가격 뱃지. 여자친구 전 잠금은 구역 자물쇠가 이미 말하므로 카드마다 또 붙이지 않는다.
+                if !action.isGirlfriendLocked {
+                    VStack(spacing: 0) {
+                        Spacer()
+                        HStack(spacing: 3) {
+                            if action.needsPurchase {
+                                // 사야 열리는 항목(스페셜 탭). 자물쇠와 가격을 함께 — "10 크레딧".
+                                Image(systemName: "lock.fill")
+                                    .font(.system(size: 9, weight: .bold))
+                                Text(LocaleStore.text("{n} 크레딧").replacingOccurrences(of: "{n}", with: "\(priceFor(action))"))
+                            } else if action.locked == true {
+                                Image(systemName: "lock.fill")
+                                    .font(.system(size: 9, weight: .bold))
+                            } else if action.isPaid, action.owned != true {
+                                Image(systemName: "diamond.fill")
+                                    .font(.system(size: 9, weight: .bold))
+                                Text("\(priceFor(action))")
+                            } else {
+                                Text("무료")
+                            }
                         }
+                        .font(.app(12, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(
+                            action.locked == true || (action.isPaid && action.owned != true)
+                                ? Color.black.opacity(0.5) : Color.green.opacity(0.65),
+                            in: Capsule()
+                        )
+                        .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(8)
                     }
-                    .font(.app(12, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(
-                        action.locked == true || (action.isPaid && action.owned != true)
-                            ? Color.black.opacity(0.5) : Color.green.opacity(0.65),
-                        in: Capsule()
-                    )
-                    .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(8)
                 }
             }
             .aspectRatio(1.35, contentMode: .fit)
@@ -2969,12 +3042,10 @@ struct VideoCallView: View {
 
     /// 고백은 통화의 클라이맥스라 항상 떠 있으면 무게가 없어진다.
     private var inputBar: some View {
-        // 입력 중에도 왼쪽 버튼(자막·마이크·행동·갈아입기)은 그대로 둔다. 2026-10-21
-        // 예전에는 포커스가 잡히면 버튼을 접고 그 폭을 입력창이 다 차지했는데, 사용자에게는
-        // "입력창을 누르면 길게 늘어나 옆 버튼 자리를 먹는다"로 보였다(버그 신고). 입력창은
-        // 제 폭을 지키고, 길게 치면 옆이 아니라 위로(최대 5줄) 자란다.
+        // 입력 중에는 옆 버튼을 접고 그 폭을 입력창이 다 차지한다(대표 지시 2026-10-21).
+        // 키보드를 내리면 버튼이 돌아온다. 접고 펴는 움직임은 body 의 inputFocused 애니메이션이 맡는다.
         HStack(alignment: .bottom, spacing: 8) {
-            Group {
+            if !inputFocused {
                 // 자막 켜고 끄기.
                 //
                 // 예전에는 이 버튼이 자막을 켜고 키보드를 올리기만 했다. 끄는 자리가
@@ -3242,8 +3313,7 @@ struct VideoCallView: View {
         followupStartedAt = Date()
 
         // 선택된 프레임에 플레이어를 바로 시작한다. 캐시에 없으면 원격으로 스트리밍하고,
-        // 첫 프레임 전까지는 아래의 idle 영상이 그대로 남는다.
-        actionLoading = false
+        // 첫 프레임 전까지는 아래의 idle 영상이 그대로 남는다. 가운데 로딩 표시는 띄우지 않는다(대표 지시 2026-10-21).
         startFollowup(CallMediaCache.shared.playbackURL(for: url))
     }
 
@@ -4450,6 +4520,7 @@ private struct CallResultView: View {
     let characterName: String
     /// 이번 통화로 통과한 단계. 보상 문구와 다음 미션을 여기서 뽑는다.
     let stage: Int
+
     /// 마지막 단계면 false. 다음 단계가 있을 때만 성공 연출 뒤 자동으로 넘어간다.
     let hasNextStage: Bool
     let onRetry: () -> Void
@@ -4463,6 +4534,14 @@ private struct CallResultView: View {
     @State private var finished = false
     @State private var showFinalRelationshipReveal = false
     @State private var revealProfileURL: URL?
+
+    /// 제목 아래 한 줄. 성공은 마지막 단계(여자친구)만 있고, 실패는 프로필을 읽고 오라는 다음 행동.
+    private var resultLine: String? {
+        if outcome == .success { return CallMission.successLine(afterStage: stage) }
+        let name: String = LocaleStore.preferred.hasPrefix("ko") ? characterName.withParticle("이", "가") : characterName
+        return LocaleStore.text("프로필에서 {name} 좋아하는 걸 알아보고,\n그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요")
+            .replacingOccurrences(of: "{name}", with: name)
+    }
 
     var body: some View {
         ZStack {
@@ -4611,13 +4690,14 @@ private struct CallResultView: View {
 
                 // 실패는 '다음에 또 해보라'로 끝내면 배울 게 없다.
                 // 프로필을 읽고 오라는 구체적인 다음 행동을 준다.
-                Text(outcome == .success
-                     ? CallMission.reward(afterStage: stage).unlocked
-                     : LocaleStore.text("프로필에서 {name} 좋아하는 걸 알아보고,\n그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요").replacingOccurrences(of: "{name}", with: (LocaleStore.preferred.hasPrefix("ko") ? characterName.withParticle("이", "가") : characterName)))
-                    .font(.app(15, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(4)
+                // 성공 뒤 한 줄은 마지막 단계(여자친구)만 — 없으면 자리도 두지 않는다.
+                if let line = resultLine {
+                    Text(line)
+                        .font(.app(15, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(4)
+                }
             }
             .padding(.horizontal, 28)
 

@@ -3,7 +3,7 @@ import type { CallAction } from '../api/types.ts'
 /**
  * 특별행동 잠금·가격(2026-10-21 계약 5–7).
  *
- *  - 여자친구 전: 시트 전체가 잠긴다. 응답 최상위 `locked_reason == "girlfriend_required"`
+ *  - 여자친구 전: 모든 항목이 잠긴다. 시트는 구역 탭을 그대로 두고 구역마다 큰 자물쇠를 덮는다. 응답 최상위 `locked_reason == "girlfriend_required"`
  *    (항목마다 `lock_reason == "girlfriend_required"`, 구매는 403 GIRLFRIEND_REQUIRED).
  *  - 여자친구: 애교·상호작용·매력은 무료로 열린다(서버가 locked=false 로 준다).
  *    프라이빗은 1개당 `credit_price`(기본 10) — 기존 구매·소장 흐름 그대로.
@@ -15,14 +15,16 @@ export const GIRLFRIEND_REQUIRED = 'girlfriend_required'
 /** 구매 API 의 403 코드. */
 export const GIRLFRIEND_REQUIRED_CODE = 'GIRLFRIEND_REQUIRED'
 
-/** 시트 전체를 잠글 문구(i18n 키). */
+/** 구역마다 덮는 자물쇠 문구(i18n 키). */
+export const GIRLFRIEND_SECTION_LOCK = 'action.girlfriendSectionLock'
+/** 잠긴 항목을 눌렀을 때(구매 403 등) 안내 문구(i18n 키). */
 export const GIRLFRIEND_LOCK_TITLE = 'action.girlfriendLockTitle'
 export const GIRLFRIEND_LOCK_MESSAGE = 'action.girlfriendLockMessage'
 /** 이 모듈의 화면 문구 키 전부 — 커버리지 테스트가 펼친다. */
-export const ACTION_ACCESS_KEYS: readonly string[] = [GIRLFRIEND_LOCK_TITLE, GIRLFRIEND_LOCK_MESSAGE]
+export const ACTION_ACCESS_KEYS: readonly string[] = [GIRLFRIEND_SECTION_LOCK, GIRLFRIEND_LOCK_TITLE, GIRLFRIEND_LOCK_MESSAGE]
 
 /**
- * 시트 전체를 잠글 것인가. 최상위 `locked_reason` 이 정본이고, 그 필드가 없는 응답이라도
+ * 여자친구 전이라 시트가 잠겼는가(구역마다 자물쇠를 덮는다). 최상위 `locked_reason` 이 정본이고, 그 필드가 없는 응답이라도
  * 항목이 모두 `girlfriend_required` 로 잠겨 있으면 같은 뜻이다.
  */
 export function isGirlfriendLockedSheet(

@@ -161,6 +161,13 @@ export default function CallStagePickerPage() {
     return () => controller.abort()
   }, [isGirlfriend, numericId, reloadId])
 
+  /**
+   * 이야기 시트(그리고 그 안의 도전 버튼)를 열 수 있는 카드인가. 2026-10-21
+   * 도전 중에는 지금 도전할 단계만 — 깬 단계를 열면 시트의 시작 버튼으로 같은 단계를 다시 도전하게 되고
+   * 크레딧까지 나간다. 여자친구는 단계가 만날 장소라 예전 그대로 연다.
+   */
+  const opensStory = (stage: CallStage) => (isGirlfriend ? stage.isUnlocked || stage.isCleared : stage.isPlayable)
+
   /** 이야기 시트를 연다. 그 단계 영상만 이때 받기 시작해 photo_chat 표지 영상이 빨리 돈다. */
   const openStory = useCallback((stage: CallStage) => {
     const remote = clipUrls[stage.index]
@@ -392,7 +399,7 @@ export default function CallStagePickerPage() {
                     onClick={() => {
                       // 옆 카드를 눌렀을 땐 이야기부터 펼치지 않는다. 걸쳐 보이던 걸 끌어오는 게 먼저다.
                       if (isCentered) {
-                        if (stage.isUnlocked || stage.isCleared) openStory(stage)
+                        if (opensStory(stage)) openStory(stage)
                       }
                       else scrollToStage(stage.index)
                     }}
@@ -456,7 +463,8 @@ export default function CallStagePickerPage() {
                   <div className="stage-card__content">
                     <h2>{isGirlfriend ? callStoryline(stage.index, name, t).place : stageDisplayName(stage, t)}</h2>
                     {visuallyPlayable && isGirlfriend && <p>{t('stage.memoryPlace', { name })}</p>}
-                    {isCentered && (stage.isUnlocked || stage.isCleared) && (
+                    {/* 깬 단계에는 붙이지 않는다 — 눌러도 열리지 않는다(opensStory). */}
+                    {isCentered && opensStory(stage) && (
                       <span className="stage-card__story-hint">
                         <Icon name="menu_book" size={10} filled bold />
                         {t('stage.viewStory')}

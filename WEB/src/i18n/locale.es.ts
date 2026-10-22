@@ -298,9 +298,6 @@ export const spanish: Record<string, string> = {
   "call.result.skipToResult": "Ver resultado ahora",
   "call.result.success": "¡Misión cumplida!",
   "call.result.fail": "Esta vez no se logró",
-  "call.mission.unlockedAcquainting": "Se conocieron un poco mejor",
-  "call.mission.unlockedFlirting": "Se han vuelto más cercanos",
-  "call.mission.nextFlirt": "Empezar a coquetear",
   "call.result.retry": "Intentar de nuevo",
   "call.result.viewProfile": "Ver perfil",
   "call.mission.unlockedGirlfriend": "Ahora son pareja",
@@ -829,6 +826,7 @@ export const spanish: Record<string, string> = {
   "callCredit.inputLocked": "Recarga créditos para seguir hablando",
   "action.price": "{n} créditos",
   "action.owned": "Tuyo",
+  "action.girlfriendSectionLock": "Se desbloquea cuando sea tu novia",
   "action.girlfriendLockTitle": "Las acciones especiales se desbloquean cuando sea tu novia",
   "action.girlfriendLockMessage": "Supera las etapas y conviértete en su novio para ver las acciones especiales.",
   // 통화 언어 목소리 없음 (409 VOICE_LANGUAGE_NOT_AVAILABLE)
