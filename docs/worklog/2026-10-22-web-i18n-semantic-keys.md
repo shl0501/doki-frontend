@@ -48,7 +48,12 @@
 - WEB 이전은 끝났다(브랜치 `feat/web-i18n-semantic-keys`, push·PR 전). lint 에러 0(경고 48 그대로), `npm test` 243 통과, `npm run build` 통과.
 - 마지막 확인은 로컬 브라우저로 했다: ko 홈·프로필·스테이지 선택 본문이 `main` 과 글자 단위로 같고, 다섯 언어 설정 화면에서
   점 표기 없음·`window.__missingI18n` 빈 집합·`document.title` 다섯 언어 확인. dev 배포 뒤 실제 도메인에서 한 번 더 본다.
-- 에이전트가 쓴 번역이라 원어민 확인이 필요한 키:
+- 검수(#205 병합 뒤 후속): 사용자 지시로 원어민 대신 언어별 Claude(Opus) 검수자가 아래 키를 한국어와 대조해 실제 오류만 고쳤다 —
+  en 12건(`profile.gate.*`·`profile.gatedBannerCount` 의 "여자친구가 되면" 주어 오역, 결제 안내 "환불"→"취소", 법정 보관 문구의 "등" 누락),
+  ja 23건(`terms.unavailable` 에 제목을 끼우면 비문이 되던 것을 「{title}」の最新版… 꼴로, 동의 제목을 …への同意 명사형으로 통일, 本人認証→本人確認,
+  요금제 혜택 목록 꼴 통일), hi 13건(명령형 혜택 문구, 청약철회 오역, 용어 통일), es 10건(`common.girlfriendOnly`·`profile.gate.*`·`profile.gatedBanner*`
+  주어 오역, escenarios→etapa, 법정 보관 문구). 사람 원어민 확인은 아직 없다.
+- 에이전트가 쓴 번역이라 원어민 확인이 필요한 키(검수 완료, 참고용):
   - Task 1 결제 안내 3개
   - Task 5 `plans.feature.*` 7개
   - Task 7 `profile.failure.identityBody`, `profile.gate.*` 의 es 5개
