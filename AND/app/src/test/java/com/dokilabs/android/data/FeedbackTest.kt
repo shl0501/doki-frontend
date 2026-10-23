@@ -13,6 +13,9 @@ class FeedbackTest {
         assertTrue(FeedbackStatus.parse("""{"enabled":true,"reward":30,"submitted":false}""")!!.shouldAsk)
         assertFalse(FeedbackStatus.parse("""{"enabled":true,"reward":30,"submitted":true}""")!!.shouldAsk)
         assertFalse(FeedbackStatus.parse("""{"enabled":false,"reward":30,"submitted":false}""")!!.shouldAsk)
+        // 서버가 ask 를 주면 그것만 따른다(닫은 지 며칠 안 됐거나 세 번 닫았으면 false).
+        assertFalse(FeedbackStatus.parse("""{"enabled":true,"reward":30,"submitted":false,"ask":false}""")!!.shouldAsk)
+        assertTrue(FeedbackStatus.parse("""{"enabled":true,"reward":30,"submitted":false,"ask":true}""")!!.shouldAsk)
         assertNull(FeedbackStatus.parse("""{"detail":"x"}"""))
         assertNull(FeedbackStatus.parse("not json"))
     }

@@ -5,19 +5,24 @@ import Foundation
 ///
 /// 스토어 리뷰와 엮지 않는다 — App Store 리뷰에 보상을 거는 건 정책 위반이다. 보낸 뒤 높은 별점이면
 /// 시스템 리뷰 창을 따로 띄울 뿐이다(`asksStoreReview`).
+///
+/// 묻는 횟수(2026-10-24, api-svc 152): 그냥 닫으면 서버에 알리고(`dismiss`), 서버가 며칠 뒤 다시·최대
+/// 세 번까지만 `ask` 를 true 로 준다. 냈으면 끝.
 struct FeedbackStatus: Decodable, Equatable, Identifiable {
     let enabled: Bool
     let reward: Int
     let submitted: Bool
+    /// 서버가 정한 "지금 물어도 되나". 152 전 서버는 안 주므로 nil 이면 예전 규칙.
+    let ask: Bool?
 
     var id: Int { reward }
-    /// 켜져 있고 아직 안 냈을 때만 묻는다.
-    var shouldAsk: Bool { enabled && !submitted }
+    var shouldAsk: Bool { ask ?? (enabled && !submitted) }
 
-    init(enabled: Bool, reward: Int, submitted: Bool) {
+    init(enabled: Bool, reward: Int, submitted: Bool, ask: Bool? = nil) {
         self.enabled = enabled
         self.reward = reward
         self.submitted = submitted
+        self.ask = ask
     }
 
     init(from decoder: Decoder) throws {
@@ -25,9 +30,10 @@ struct FeedbackStatus: Decodable, Equatable, Identifiable {
         enabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? false
         reward = max(0, (try? c.decodeIfPresent(Int.self, forKey: .reward)) ?? 0)
         submitted = (try? c.decodeIfPresent(Bool.self, forKey: .submitted)) ?? false
+        ask = try? c.decodeIfPresent(Bool.self, forKey: .ask)
     }
 
-    private enum CodingKeys: String, CodingKey { case enabled, reward, submitted }
+    private enum CodingKeys: String, CodingKey { case enabled, reward, submitted, ask }
 }
 
 struct FeedbackClaim: Decodable, Equatable {
@@ -60,6 +66,11 @@ enum FeedbackAPI {
         return try JSONDecoder().decode(FeedbackClaim.self, from: data)
     }
 
+    /// 그냥 닫았다. 서버가 며칠 뒤·최대 세 번까지만 다시 묻게 센다.
+    static func dismiss(transport: URLSession = .shared) async throws {
+        _ = try await send(method: "POST", suffix: "/dismiss", body: Data("{}".utf8), transport: transport)
+    }
+
     static func body(rating: Int, comment: String, locale: String) -> Data {
         let text = String(comment.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1000))
         let row: [String: Any] = [
@@ -71,9 +82,9 @@ enum FeedbackAPI {
         return (try? JSONSerialization.data(withJSONObject: row)) ?? Data("{}".utf8)
     }
 
-    private static func send(method: String, body: Data?, transport: URLSession) async throws -> Data {
+    private static func send(method: String, suffix: String = "", body: Data?, transport: URLSession) async throws -> Data {
         func once() async throws -> (Data, Int, String?) {
-            var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: path))
+            var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: path + suffix))
             request.httpMethod = method
             request.timeoutInterval = 15
             let token = TokenStore.accessToken

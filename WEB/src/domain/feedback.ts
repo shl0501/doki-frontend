@@ -4,11 +4,14 @@
  *
  * 스토어 리뷰와 엮지 않는다 — 스토어 리뷰 보상은 Google Play·App Store 정책 위반이다. 웹은 스토어가
  * 없어 리뷰 창도 띄우지 않는다.
+ *
+ * 묻는 횟수(2026-10-24, api-svc 152): 그냥 닫으면 서버에 알리고(`/feedback/dismiss`), 서버가 며칠 뒤
+ * 다시·최대 세 번까지만 `ask` 를 true 로 준다. 냈으면 끝.
  */
 
 export interface FeedbackStatus {
   reward: number
-  /** 켜져 있고 아직 안 냈을 때만 묻는다. */
+  /** 서버의 `ask`. 152 전 서버는 안 주므로 그땐 켜져 있고 아직 안 냈을 때. */
   shouldAsk: boolean
 }
 
@@ -29,7 +32,8 @@ function count(value: unknown): number {
 export function parseFeedbackStatus(raw: unknown): FeedbackStatus | null {
   const row = record(raw)
   if (!row || typeof row.enabled !== 'boolean') return null
-  return { reward: count(row.reward), shouldAsk: row.enabled && row.submitted !== true }
+  const ask = typeof row.ask === 'boolean' ? row.ask : row.enabled && row.submitted !== true
+  return { reward: count(row.reward), shouldAsk: ask }
 }
 
 export function parseFeedbackClaim(raw: unknown): FeedbackClaim | null {

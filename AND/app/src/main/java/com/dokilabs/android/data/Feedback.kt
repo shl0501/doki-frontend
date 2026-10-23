@@ -9,11 +9,20 @@ import org.json.JSONObject
  * **스토어 리뷰와 엮지 않는다** — 스토어 별점·리뷰에 보상을 거는 건 Google Play 정책 위반이다.
  * 보상은 이 피드백에 대해 이미 준 것이고, 그 뒤 높은 별점([asksStoreReview])에게만 Play 공식
  * 리뷰 창을 따로 띄운다.
+ *
+ * 묻는 횟수(2026-10-24, 마이그레이션 152): 창을 닫으면 서버에 알리고(`/feedback/dismiss`), 서버가
+ * 며칠 뒤 다시·최대 세 번까지만 [FeedbackStatus.ask] 를 true 로 준다. 냈으면 끝.
  */
 
 /** `GET /api/v1/members/me/feedback`. 묻는 건 [shouldAsk] 일 때만. */
-data class FeedbackStatus(val enabled: Boolean, val reward: Int, val submitted: Boolean) {
-    val shouldAsk: Boolean get() = enabled && !submitted
+data class FeedbackStatus(
+    val enabled: Boolean,
+    val reward: Int,
+    val submitted: Boolean,
+    /** 서버가 정한 "지금 물어도 되나". 152 전 서버는 안 주므로 null 이면 예전 규칙. */
+    val ask: Boolean? = null,
+) {
+    val shouldAsk: Boolean get() = ask ?: (enabled && !submitted)
 
     companion object {
         fun parse(body: String?): FeedbackStatus? {
@@ -23,6 +32,7 @@ data class FeedbackStatus(val enabled: Boolean, val reward: Int, val submitted: 
                 enabled = row.optBoolean("enabled", false),
                 reward = row.optInt("reward", 0).coerceAtLeast(0),
                 submitted = row.optBoolean("submitted", false),
+                ask = if (row.has("ask") && !row.isNull("ask")) row.optBoolean("ask") else null,
             )
         }
     }

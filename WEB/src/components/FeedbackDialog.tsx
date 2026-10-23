@@ -31,9 +31,15 @@ export function FeedbackDialog({ status, onClose }: { status: FeedbackStatus; on
     onClose()
   }
 
+  /** 그냥 닫기. 서버가 며칠 뒤·최대 세 번까지만 다시 묻게 센다(실패는 버린다). */
+  function later() {
+    memberApi.dismissFeedback().catch(() => undefined)
+    onClose()
+  }
+
   return (
     <div className="confirm-dialog-root" role="dialog" aria-modal="true">
-      <button type="button" className="confirm-dialog__scrim" aria-label={t('feedback.later')} disabled={sending} onClick={onClose} />
+      <button type="button" className="confirm-dialog__scrim" aria-label={t('feedback.later')} disabled={sending} onClick={later} />
       <div className="confirm-dialog feedback-dialog">
         <strong>{t('feedback.title')}</strong>
         {status.reward > 0 && <p>{t('feedback.reward', { n: status.reward })}</p>}
@@ -65,7 +71,7 @@ export function FeedbackDialog({ status, onClose }: { status: FeedbackStatus; on
         <button type="button" disabled={rating < 1 || sending} onClick={() => void send()}>
           {sending ? t('common.processing') : t('feedback.send')}
         </button>
-        <button type="button" disabled={sending} onClick={onClose}>
+        <button type="button" disabled={sending} onClick={later}>
           {t('feedback.later')}
         </button>
       </div>

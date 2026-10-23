@@ -117,6 +117,9 @@ export const memberApi = {
   sendFeedback: (body: { rating: number; comment: string | null; platform: 'web'; locale: string }) =>
     apiFetch<unknown>('/api/v1/members/me/feedback', { method: 'POST', body, auth: 'required' }),
 
+  /** POST /api/v1/members/me/feedback/dismiss — 피드백 창을 그냥 닫았다. 서버가 며칠 뒤·최대 세 번까지만 다시 묻는다. */
+  dismissFeedback: () => apiFetch<unknown>('/api/v1/members/me/feedback/dismiss', { method: 'POST', auth: 'required' }),
+
   /** GET /api/v1/members/me */
   me: (signal?: AbortSignal) =>
     apiFetch<MemberMe>('/api/v1/members/me', { auth: 'required', signal }),

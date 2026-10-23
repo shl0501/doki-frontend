@@ -1491,8 +1491,10 @@ private fun DokiApp() {
                     }
                 },
                 onLater = {
+                    // 이번 실행에서는 다시 안 묻고, 서버는 며칠 뒤·최대 세 번까지만 다시 묻는다.
                     feedbackDeferred = true
                     feedbackAsk = null
+                    appScope.launch { repository.dismissFeedback() }
                 },
             )
         }
