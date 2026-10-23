@@ -460,6 +460,17 @@ class DokiRepository(
      * 본인인증 상태. 인증 자체는 앱 안 WebView([com.dokilabs.android.IdentityVerificationActivity])가
      * 띄우는 KCP 창에서 하고, 끝나면 [confirmIdentityVerification] 이 서버에 확정한다.
      */
+    /**
+     * 해외 "18세 이상입니다" 자기 신고(`POST /members/me/adult-self-declaration`). 성공하면 바뀐
+     * `adult_gate`(null 이면 열림), 실패는 서버 메시지("HTTP 409: {...}")를 담은 실패.
+     */
+    suspend fun selfDeclareAdult(): Result<String?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val row = JSONObject(client.post("/api/v1/members/me/adult-self-declaration", JSONObject().put("is_adult", true).toString()))
+            if (row.isNull("adult_gate")) null else row.optString("adult_gate")
+        }
+    }
+
     suspend fun loadIdentityStatus(): IdentityStatus? = withContext(Dispatchers.IO) {
         ensureGuestSession()
         runApi("identity status") {
@@ -467,6 +478,7 @@ class DokiRepository(
             IdentityStatus(
                 verified = row.optBoolean("verified"),
                 isAdult = row.optBoolean("is_adult"),
+                adultGate = if (row.isNull("adult_gate")) null else row.optString("adult_gate", "identity"),
             )
         }
     }

@@ -238,6 +238,11 @@ data class MemberProfile(
 data class IdentityStatus(
     val verified: Boolean,
     val isAdult: Boolean,
+    /**
+     * 성인 잠금 위에 무엇을 띄울지(서버 `adult_gate`). null 이면 이미 열려 있다.
+     * identity=본인인증(국내) · self_declare=해외 "18세 이상" 확인 · blocked=이 지역 불가 · underage=연령 미달.
+     */
+    val adultGate: String? = "identity",
 )
 
 data class CreditHistoryItem(

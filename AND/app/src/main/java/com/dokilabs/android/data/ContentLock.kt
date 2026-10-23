@@ -72,6 +72,8 @@ object ContentLock {
     /** 이 사유·스위치·회원 상태에서 시트가 무엇을 보여 줄지. */
     fun sheetMode(reason: String?, identityEnabled: Boolean, isMember: Boolean): LockSheetMode = when (normalize(reason)) {
         ADULT_REQUIRED, REGION -> LockSheetMode.NotAllowed
+        // 해외 "18세 이상" 확인은 KCP 스위치와 무관하다.
+        SELF_DECLARATION -> if (isMember) LockSheetMode.Verify else LockSheetMode.SignInFirst
         else -> when {
             !identityEnabled -> LockSheetMode.NotYetAvailable
             !isMember -> LockSheetMode.SignInFirst

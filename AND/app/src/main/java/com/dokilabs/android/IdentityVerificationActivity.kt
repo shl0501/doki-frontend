@@ -57,7 +57,9 @@ import com.dokilabs.android.network.DokiRepository
 import com.dokilabs.android.network.DokiSession
 import com.dokilabs.android.ui.DokiColors
 import com.dokilabs.android.ui.DokiTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 앱 안 본인인증 결과를 화면들에 알린다. 인증이 끝날 때마다 [completions] 가 하나 오르고,
@@ -71,21 +73,54 @@ object IdentityVerificationFlow {
         completions += 1
     }
 
+    /** 해외 "18세 이상" 확인 창을 띄울지. MainActivity 가 그리고 닫는다. */
+    var selfDeclarePending by mutableStateOf(false)
+
     /**
-     * 본인인증 진입점. 서버 설정(`android.identity_verification`)이 꺼져 있으면 아무것도 하지 않는다 —
-     * 심사 중인 빌드에서 인증으로 보내는 길이 보이지 않게 기본은 꺼 두고, 켤 때 앱을 다시 배포하지
-     * 않도록 진입점은 늘 들고 있는다.
+     * 성인 잠금을 여는 진입점. 서버가 이 접속에 맞는 방법(`adult_gate`)을 알려 준다(2026-10-24).
+     * 국내는 앱 안 본인인증(KCP), 해외는 "18세 이상입니다" 확인만 — 해외 휴대폰은 KCP 를 통과할 수 없다.
+     * 상태를 못 읽으면 예전처럼 본인인증으로 보낸다.
      */
     fun open(context: Context) {
-        if (!RemoteConfig.current.identityVerificationEnabled) return
         if (!DokiSession.isMember) {
             Toast.makeText(
                 context,
-                LocaleStore.text("로그인한 뒤 본인인증할 수 있어요.", "Sign in to verify your identity."),
+                LocaleStore.text("로그인한 뒤 이용할 수 있어요.", "Sign in to continue."),
                 Toast.LENGTH_SHORT,
             ).show()
             return
         }
+        val scope = (context.applicationContext as DokiApplication).applicationScope
+        scope.launch {
+            val status = DokiRepository().loadIdentityStatus()
+            withContext(Dispatchers.Main) {
+                when {
+                    status == null -> startIdentityVerification(context)
+                    status.adultGate == null -> markVerified()
+                    status.adultGate == "self_declare" -> selfDeclarePending = true
+                    status.adultGate == "blocked" -> Toast.makeText(
+                        context,
+                        LocaleStore.text("이 지역에서는 이용할 수 없어요.", "This isn't available in your region."),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    status.adultGate == "underage" -> Toast.makeText(
+                        context,
+                        LocaleStore.text("이 계정으로는 열 수 없어요", "This can't be opened with this account"),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    else -> startIdentityVerification(context)
+                }
+            }
+        }
+    }
+
+    /**
+     * 앱 안 본인인증(KCP). 서버 설정(`android.identity_verification`)이 꺼져 있으면 아무것도 하지 않는다 —
+     * 심사 중인 빌드에서 인증으로 보내는 길이 보이지 않게 기본은 꺼 두고, 켤 때 앱을 다시 배포하지
+     * 않도록 진입점은 늘 들고 있는다.
+     */
+    fun startIdentityVerification(context: Context) {
+        if (!RemoteConfig.current.identityVerificationEnabled) return
         runCatching { context.startActivity(Intent(context, IdentityVerificationActivity::class.java)) }
     }
 }

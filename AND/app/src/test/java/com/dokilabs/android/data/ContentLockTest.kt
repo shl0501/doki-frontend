@@ -82,4 +82,11 @@ class ContentLockTest {
         ContentLock.dismiss()
         assertNull(ContentLock.pending)
     }
+
+    @Test
+    fun overseasSelfDeclarationIgnoresIdentitySwitch() {
+        // 해외는 KCP 가 아니라 "18세 이상" 확인이라 본인인증 스위치가 꺼져도 연다.
+        assertEquals(LockSheetMode.Verify, ContentLock.sheetMode(ContentLock.SELF_DECLARATION, identityEnabled = false, isMember = true))
+        assertEquals(LockSheetMode.SignInFirst, ContentLock.sheetMode(ContentLock.SELF_DECLARATION, identityEnabled = false, isMember = false))
+    }
 }
