@@ -1020,6 +1020,53 @@ private fun DokiApp() {
             com.dokilabs.android.billing.PlayBillingManager.recoverUnconsumed()
         }
     }
+    // 해외 성인 잠금 — 본인인증 대신 "18세 이상" 확인만 묻는다(IdentityVerificationFlow.open).
+    if (IdentityVerificationFlow.selfDeclarePending) {
+        var declaring by remember { mutableStateOf(false) }
+        fun close() { IdentityVerificationFlow.selfDeclarePending = false }
+        AlertDialog(
+            onDismissRequest = { if (!declaring) close() },
+            title = { Text(LocaleStore.text("18세 이상인가요?", "Are you 18 or older?")) },
+            text = { Text(LocaleStore.text("이 콘텐츠는 18세 이상만 볼 수 있어요.", "This content is only for ages 18 and up.")) },
+            confirmButton = {
+                TextButton(enabled = !declaring, onClick = {
+                    declaring = true
+                    appScope.launch {
+                        val result = repository.selfDeclareAdult()
+                        declaring = false
+                        close()
+                        val failure = result.exceptionOrNull()?.message.orEmpty()
+                        when {
+                            result.isSuccess && result.getOrNull() == null -> {
+                                IdentityVerificationFlow.markVerified()
+                                android.widget.Toast.makeText(context, LocaleStore.text("이제 볼 수 있어요", "You're all set"), android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                            // 국내 접속이면 서버가 본인인증으로 돌려보낸다.
+                            "IDENTITY_VERIFICATION_REQUIRED" in failure -> IdentityVerificationFlow.startIdentityVerification(context)
+                            "ADULT_REQUIRED" in failure -> android.widget.Toast.makeText(
+                                context,
+                                LocaleStore.text("18세 미만은 볼 수 없어요. 프로필의 생년월일을 확인해 주세요.", "You must be 18 or older. Please check the birth date in your profile."),
+                                android.widget.Toast.LENGTH_LONG,
+                            ).show()
+                            "REGION_RESTRICTED" in failure -> android.widget.Toast.makeText(
+                                context,
+                                LocaleStore.text("이 지역에서는 이용할 수 없어요.", "This isn't available in your region."),
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                            else -> android.widget.Toast.makeText(
+                                context,
+                                LocaleStore.text("확인하지 못했어요. 잠시 후 다시 시도해 주세요.", "Couldn't confirm. Please try again shortly."),
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                }) { Text(LocaleStore.text("네, 18세 이상이에요", "Yes, I'm 18+")) }
+            },
+            dismissButton = {
+                TextButton(enabled = !declaring, onClick = { close() }) { Text(LocaleStore.text("아니요", "No")) }
+            },
+        )
+    }
     // 본인인증 잠금 안내(잠긴 캐릭터·숏츠·게시글을 눌렀거나 서버가 403 으로 막았을 때).
     ContentLock.pending?.let { prompt ->
         ContentLockSheet(
@@ -9523,6 +9570,9 @@ private fun VideoCallScreen(
                             if (!DokiSession.isMember) actionAccessMessage = LocaleStore.text("로그인하고 본인인증한 뒤 이용할 수 있어요.", "Sign in and verify your identity to use this.")
                             else if (RemoteConfig.current.identityVerificationEnabled) openIdentityVerification(gateContext)
                             else actionAccessMessage = LocaleStore.text("이 콘텐츠는 앱에서 이용할 수 없어요.", "This content isn't available in the app.")
+                        adult && reason == com.dokilabs.android.data.ContentLock.SELF_DECLARATION ->
+                            if (!DokiSession.isMember) actionAccessMessage = LocaleStore.text("로그인한 뒤 이용할 수 있어요.", "Sign in to continue.")
+                            else openIdentityVerification(gateContext)
                         adult && reason == "adult_required" -> actionAccessMessage = LocaleStore.text("이 행동은 이용할 수 없어요.", "This action isn't available.")
                         reason == "purchase_required" && StorePolicy.sellsDigitalGoods -> pendingActionPurchase = action
                         else -> actionAccessMessage = LocaleStore.text("이 특별행동을 지금 열 수 없습니다. 잠시 후 다시 시도해 주세요.", "This special action can't be opened right now. Please try again shortly.")
@@ -9561,6 +9611,10 @@ private fun VideoCallScreen(
                                     }
                                     actionAccessMessage = when {
                                         "GIRLFRIEND_REQUIRED" in raw -> LocaleStore.text("여자친구가 되면 특별 행동이 열려요", "Special actions unlock once she's your girlfriend")
+                                        adult && "ADULT_SELF_DECLARATION_REQUIRED" in raw -> {
+                                            openIdentityVerification(gateContext)
+                                            null
+                                        }
                                         adult && "IDENTITY_VERIFICATION_REQUIRED" in raw && RemoteConfig.current.identityVerificationEnabled -> {
                                             openIdentityVerification(gateContext)
                                             null
@@ -12288,7 +12342,13 @@ private fun lockSheetTexts(subject: LockSubject, mode: LockSheetMode): Pair<Stri
 private fun ContentLockSheet(prompt: ContentLockPrompt, onVerify: () -> Unit, onDismiss: () -> Unit) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     val mode = ContentLock.sheetMode(prompt.reason, RemoteConfig.current.identityVerificationEnabled, DokiSession.isMember)
-    val (title, detail) = lockSheetTexts(prompt.subject, mode)
+    // 해외는 본인인증이 아니라 "18세 이상" 확인이다 — 문구도 그쪽으로.
+    val selfDeclare = ContentLock.normalize(prompt.reason) == ContentLock.SELF_DECLARATION
+    val (title, detail) = if (selfDeclare && mode == LockSheetMode.Verify) {
+        t("18세 이상만 볼 수 있어요", "Only for ages 18 and up") to null
+    } else if (selfDeclare && mode == LockSheetMode.SignInFirst) {
+        t("18세 이상만 볼 수 있어요", "Only for ages 18 and up") to t("로그인한 뒤 이용할 수 있어요.", "Sign in to continue.")
+    } else lockSheetTexts(prompt.subject, mode)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = DokiColors.Surface,
@@ -12314,7 +12374,7 @@ private fun ContentLockSheet(prompt: ContentLockPrompt, onVerify: () -> Unit, on
                     colors = ButtonDefaults.buttonColors(containerColor = DokiColors.RomancePink),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(50.dp),
                 ) {
-                    Text(t("본인인증하기", "Verify identity"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(if (selfDeclare) t("확인하기", "Continue") else t("본인인증하기", "Verify identity"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             }
             TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
