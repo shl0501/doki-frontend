@@ -677,5 +677,12 @@ internal object SpanishTranslations {
         "탈퇴하기" to "Eliminar cuenta",
         "업데이트가 준비됐어요" to "La actualización está lista",
         "다시 시작" to "Reiniciar",
+        // 스테이지 클리어 뒤 앱 안 피드백(2026-10-23)
+        "이야기 어땠어요?" to "¿Qué te pareció la historia?",
+        "의견을 남겨 주시면 {n} 크레딧을 드려요" to "Danos tu opinión y recibe {n} créditos",
+        "한 줄 의견 (선택)" to "Comentario breve (opcional)",
+        "의견을 보내지 못했어요. 잠시 후 다시 시도해 주세요." to "No se pudo enviar tu opinión. Inténtalo de nuevo en un momento.",
+        "고마워요! +{n} 크레딧" to "¡Gracias! +{n} créditos",
+        "의견 고마워요!" to "¡Gracias por tu opinión!",
     )
 }

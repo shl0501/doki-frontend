@@ -106,6 +106,17 @@ export const memberApi = {
   attend: () =>
     apiFetch<unknown>('/api/v1/members/me/attendance', { method: 'POST', body: {}, auth: 'required' }),
 
+  /** GET /api/v1/members/me/feedback — 스테이지 클리어 뒤 앱 안 피드백을 물을지(2026-10-23). 해석은 `domain/feedback`. */
+  feedbackStatus: (signal?: AbortSignal) =>
+    apiFetch<unknown>('/api/v1/members/me/feedback', { auth: 'required', cache: 'no-store', signal }),
+
+  /**
+   * POST /api/v1/members/me/feedback — 앱 안 피드백(별점 1~5·한 줄 의견). 처음 한 번만 보상, 두 번째는
+   * already=true. 스토어 리뷰와 무관하다. 꺼져 있으면 403 FEEDBACK_DISABLED.
+   */
+  sendFeedback: (body: { rating: number; comment: string | null; platform: 'web'; locale: string }) =>
+    apiFetch<unknown>('/api/v1/members/me/feedback', { method: 'POST', body, auth: 'required' }),
+
   /** GET /api/v1/members/me */
   me: (signal?: AbortSignal) =>
     apiFetch<MemberMe>('/api/v1/members/me', { auth: 'required', signal }),

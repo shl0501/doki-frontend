@@ -543,6 +543,32 @@ class DokiRepository(
         }
     }
 
+    /**
+     * 앱 안 피드백을 물을지(`GET /members/me/feedback`). 게스트·실패는 null — 묻지 않는다.
+     */
+    suspend fun loadFeedbackStatus(): com.dokilabs.android.data.FeedbackStatus? = withContext(Dispatchers.IO) {
+        if (!DokiSession.isMember) return@withContext null
+        runApi("feedback") {
+            com.dokilabs.android.data.FeedbackStatus.parse(client.get("/api/v1/members/me/feedback"))
+        }
+    }
+
+    /**
+     * 앱 안 피드백을 보내고 처음 한 번 보상을 받는다(`POST /members/me/feedback`). 두 번은 서버가
+     * already=true 로 막는다. 꺼짐·게스트·망 오류는 null.
+     */
+    suspend fun submitFeedback(rating: Int, comment: String): com.dokilabs.android.data.FeedbackClaim? = withContext(Dispatchers.IO) {
+        if (!DokiSession.isMember) return@withContext null
+        runApi("feedback submit") {
+            com.dokilabs.android.data.FeedbackClaim.parse(
+                client.post(
+                    "/api/v1/members/me/feedback",
+                    com.dokilabs.android.data.FeedbackClaim.body(rating, comment, com.dokilabs.android.data.LocaleStore.language()),
+                ),
+            )
+        }
+    }
+
     suspend fun loadMemberProfile(): MemberProfile? = withContext(Dispatchers.IO) {
         ensureGuestSession()
         runApi("member profile") {

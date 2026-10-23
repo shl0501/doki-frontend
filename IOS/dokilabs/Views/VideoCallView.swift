@@ -1,4 +1,5 @@
 import AVFoundation
+import StoreKit
 import SwiftUI
 
 @MainActor
@@ -4532,6 +4533,10 @@ private struct CallResultView: View {
 
     @State private var advancing = false
     @State private var finished = false
+    /// 클리어 뒤 앱 안 피드백(FeedbackAPI). 묻는 동안 자동 진행을 멈추고, 닫히면 이어 간다.
+    @State private var feedbackAsk: FeedbackStatus?
+    @State private var storeReviewAfterFeedback = false
+    @Environment(\.requestReview) private var requestReview
     @State private var showFinalRelationshipReveal = false
     @State private var revealProfileURL: URL?
 
@@ -4605,21 +4610,48 @@ private struct CallResultView: View {
         .task(id: autoAdvanceKey) {
             guard finished, outcome == .success else { return }
 
+            async let ask = Self.feedbackToAsk()
             try? await Task.sleep(for: .milliseconds(1_900))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 0.65)) { advancing = true }
-            try? await Task.sleep(for: .milliseconds(800))
-            guard !Task.isCancelled else { return }
-            if hasNextStage {
-                onNextStage()
-            } else {
-                withAnimation(.easeInOut(duration: 0.5)) { showFinalRelationshipReveal = true }
+            // 피드백을 물으면 시트가 닫힐 때 이어 간다.
+            if let status = await ask {
+                feedbackAsk = status
+                return
             }
+            await advanceAfterSuccess()
+        }
+        .sheet(item: $feedbackAsk, onDismiss: {
+            // 보상과 무관하게, 만족한 사람에게만 시스템 리뷰 창을 띄운다.
+            if storeReviewAfterFeedback { requestReview() }
+            Task { await advanceAfterSuccess() }
+        }) { status in
+            FeedbackSheet(status: status) { rating in
+                storeReviewAfterFeedback = FeedbackClaim.asksStoreReview(rating: rating)
+            }
+            .presentationDetents([.medium])
         }
 
         .task {
             guard let id = Int(characterID) else { return }
             revealProfileURL = try? await CharacterProfileAPI.fetch(characterID: id).photoURL
+        }
+    }
+
+    /// 회원이고 아직 안 냈을 때만 묻는다. 실패하면 묻지 않는다.
+    private static func feedbackToAsk() async -> FeedbackStatus? {
+        guard !TokenStore.isGuest, TokenStore.accessToken != nil else { return nil }
+        guard let status = try? await FeedbackAPI.status(), status.shouldAsk else { return nil }
+        return status
+    }
+
+    private func advanceAfterSuccess() async {
+        withAnimation(.easeInOut(duration: 0.65)) { advancing = true }
+        try? await Task.sleep(for: .milliseconds(800))
+        guard !Task.isCancelled else { return }
+        if hasNextStage {
+            onNextStage()
+        } else {
+            withAnimation(.easeInOut(duration: 0.5)) { showFinalRelationshipReveal = true }
         }
     }
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBeforeUnload, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { FeedbackDialog } from '../../components/FeedbackDialog'
 import { GuestGate } from '../../components/GuestGate'
 import { Icon } from '../../components/Icon'
 import { CallReplySuggestions } from '../../call/CallReplySuggestions'
@@ -21,6 +22,7 @@ import { useVoiceReplay } from '../../call/useVoiceReplay'
 import { voiceSessionHandoff } from '../../call/voiceSessionHandoff'
 import { callApi } from '../../api/callApi'
 import { memberApi } from '../../api/memberApi'
+import { parseFeedbackStatus, type FeedbackStatus } from '../../domain/feedback'
 import { RechargeSheet } from '../my/RechargeSheet'
 import { PAYMENTS_ENABLED } from '../../config/constants'
 import {
@@ -219,6 +221,27 @@ export default function VideoCallPage() {
   const [showWrapUpConfirm, setShowWrapUpConfirm] = useState(false)
   const [guestBlock, setGuestBlock] = useState<GuestBlock | null>(null)
   const [result, setResult] = useState<CallOutcome | null>(null)
+  // 클리어하면 결과 화면 위로 앱 안 피드백을 한 번 묻는다(domain/feedback). 회원만, 아직 안 낸 사람만.
+  const [feedbackAsk, setFeedbackAsk] = useState<FeedbackStatus | null>(null)
+  const isMember = useAuthStore((state) => state.status === 'member')
+  useEffect(() => {
+    if (result !== 'success' || !isMember) return
+    const controller = new AbortController()
+    // 클리어 연출이 먼저 보이게 잠깐 둔다.
+    const timer = window.setTimeout(() => {
+      memberApi
+        .feedbackStatus(controller.signal)
+        .then((raw) => {
+          const status = parseFeedbackStatus(raw)
+          if (status?.shouldAsk) setFeedbackAsk(status)
+        })
+        .catch(() => undefined)
+    }, 2500)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [result, isMember])
   const [wrappingUp, setWrappingUp] = useState(false)
   const [callState, setCallState] = useState<'starting' | 'ready' | 'error'>('starting')
   const [callError, setCallError] = useState<'start' | 'finish' | null>(null)
@@ -1930,6 +1953,7 @@ export default function VideoCallPage() {
           onClose={() => goBackFromCall()}
         />
       )}
+      {result === 'success' && feedbackAsk && <FeedbackDialog status={feedbackAsk} onClose={() => setFeedbackAsk(null)} />}
 
 
     </div>

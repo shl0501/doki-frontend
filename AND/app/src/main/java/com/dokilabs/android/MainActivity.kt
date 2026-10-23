@@ -788,6 +788,19 @@ private fun DokiApp() {
     var callEntryJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     /** 진입에 실패한 상대. 있으면 '다시 시도'를 묻는다(iOS `showCallEntryError`). */
     var callEntryFailed by remember { mutableStateOf<DokiCharacter?>(null) }
+    // 스테이지 클리어 뒤 앱 안 피드백(FeedbackPrompt.kt). "나중에"를 누르면 이번 실행에서는 다시 묻지 않는다.
+    var feedbackAsk by remember { mutableStateOf<com.dokilabs.android.data.FeedbackStatus?>(null) }
+    var feedbackSending by remember { mutableStateOf(false) }
+    var feedbackDeferred by remember { mutableStateOf(false) }
+    fun askFeedbackAfterClear() {
+        if (feedbackDeferred || feedbackAsk != null || !DokiSession.isMember) return
+        appScope.launch {
+            // 단계 열림 연출이 먼저 끝나게 잠깐 둔다.
+            kotlinx.coroutines.delay(2500)
+            val status = repository.loadFeedbackStatus() ?: return@launch
+            if (status.shouldAsk && !feedbackDeferred) feedbackAsk = status
+        }
+    }
 
     /*
      * 통화를 걸기 직전에 마이크를 묻는다(iOS `ContentView.beginConnecting`).
@@ -1431,10 +1444,13 @@ private fun DokiApp() {
                             current.character.copy(stage = relationshipStage),
                             StageUnlockTransition(completed, next.index),
                         )
+                        askFeedbackAfterClear()
                     },
                     onResultClose = { relationshipStage ->
+                        // 클리어하고 판정이 끝난 결과에서만 불린다.
                         voiceSession.close()
                         screen = AppScreen.CallStagePicker(current.character.copy(stage = relationshipStage))
+                        askFeedbackAfterClear()
                     },
                 )
             }
@@ -1442,6 +1458,43 @@ private fun DokiApp() {
 
         if (!overlaysBottomBar) {
             CustomBottomBar(activeTab, showsBottomBar, onSelect = ::selectTab)
+        }
+        feedbackAsk?.let { status ->
+            FeedbackDialog(
+                status = status,
+                sending = feedbackSending,
+                onSend = { rating, comment ->
+                    feedbackSending = true
+                    appScope.launch {
+                        val claim = repository.submitFeedback(rating, comment)
+                        feedbackSending = false
+                        feedbackAsk = null
+                        if (claim == null) {
+                            android.widget.Toast.makeText(
+                                context,
+                                LocaleStore.text("의견을 보내지 못했어요. 잠시 후 다시 시도해 주세요.", "Couldn't send your feedback. Please try again shortly."),
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                            return@launch
+                        }
+                        android.widget.Toast.makeText(
+                            context,
+                            if (claim.granted > 0) {
+                                LocaleStore.text("고마워요! +{n} 크레딧", "Thank you! +{n} credits").replace("{n}", claim.granted.toString())
+                            } else {
+                                LocaleStore.text("의견 고마워요!", "Thanks for your feedback!")
+                            },
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                        // 보상과 무관하게, 만족한 사람에게만 Play 공식 리뷰 창을 띄운다.
+                        if (com.dokilabs.android.data.FeedbackClaim.asksStoreReview(rating)) StoreReview.request(context)
+                    }
+                },
+                onLater = {
+                    feedbackDeferred = true
+                    feedbackAsk = null
+                },
+            )
         }
         callEntryFailed?.let { failed ->
             AlertDialog(

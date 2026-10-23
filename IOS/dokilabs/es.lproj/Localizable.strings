@@ -777,3 +777,11 @@
 "새 버전이 있어요" = "Hay una nueva versión";
 "업데이트" = "Actualizar";
 "더 좋아진 새 버전을 App Store에서 받아 보세요." = "Descarga la nueva versión mejorada en la App Store.";
+
+/* 스테이지 클리어 뒤 앱 안 피드백(2026-10-23) */
+"이야기 어땠어요?" = "¿Qué te pareció la historia?";
+"의견을 남겨 주시면 {n} 크레딧을 드려요" = "Danos tu opinión y recibe {n} créditos";
+"한 줄 의견 (선택)" = "Comentario breve (opcional)";
+"의견을 보내지 못했어요. 잠시 후 다시 시도해 주세요." = "No se pudo enviar tu opinión. Inténtalo de nuevo en un momento.";
+"고마워요! +{n} 크레딧" = "¡Gracias! +{n} créditos";
+"의견 고마워요!" = "¡Gracias por tu opinión!";
