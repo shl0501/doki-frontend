@@ -1260,7 +1260,7 @@ private fun DokiApp() {
                         screen = AppScreen.Shorts
                     },
                     onPlayShort = ::openShortsPlayer,
-                    onOpenPlans = { screen = AppScreen.Plans },
+                    onOpenPlans = { Track.openPlans("settings"); screen = AppScreen.Plans },
                     onOpenMorningCall = { screen = AppScreen.MorningCall },
                     onOpenSupport = { screen = AppScreen.Support },
                     onOpenSettings = { screen = AppScreen.SettingsDetail },
@@ -8602,6 +8602,10 @@ private fun VideoCallScreen(
      */
     var resumedCall by remember { mutableStateOf<Boolean?>(null) }
     var outcome by remember { mutableStateOf<CallOutcome?>(null) }
+    LaunchedEffect(outcome) {
+        val done = outcome ?: return@LaunchedEffect
+        if (done.settled) Track.callResult(character.id, done.missionCleared, done.stage)
+    }
     // 정산이 준 관계 단계를 전역 캐시에 올린다. 여기서 여자친구가 되면 이 캐릭터를 들고 있는
     // 모든 화면(탐색·프로필·채팅)이 곧바로 여자친구 모드로 바뀐다(iOS `RelationshipStage.apply`).
     LaunchedEffect(outcome) {
@@ -8792,6 +8796,7 @@ private fun VideoCallScreen(
         when (val started = repository.startCall(character.id)) {
             is CallStartResult.Started -> {
                 callId = started.callId
+                if (!started.resumed) Track.callStart(character.id, stage?.index ?: 0)
                 callBilling = started.billing
                 if (started.resumed) {
                     // 나갔던 판이다. 지난 대화·남은 턴·호감도를 서버 전사로 깐다. 못 읽으면 입력부터 잇는다.
