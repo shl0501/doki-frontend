@@ -1,6 +1,8 @@
 apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 apply plugin: 'com.google.gms.google-services'
+// 앱 비정상 종료를 Firebase 콘솔 → Crashlytics 로 받는다(iOS 와 같은 프로젝트). 릴리스 빌드는 난독화 매핑도 올린다.
+apply plugin: 'com.google.firebase.crashlytics'
 
 // 카카오 네이티브 앱 키는 기기·저장소에 남기지 않는다. iOS 가 Secrets.xcconfig 에 두는 것과
 // 같은 취급으로, 커밋하지 않는 local.properties 에서 읽는다. 없으면 빈 값이고 그때는
@@ -143,6 +145,8 @@ dependencies {
     // 첫 실행·실행·국가·Play 유입 경로가 자동으로 잡힌다. 행동 이벤트는 Track.kt(iOS Track.swift 와 같은 이름).
     // Kotlin 1.9 라 BOM 이 고르는 23.x(메타데이터 2.2)는 컴파일러가 못 읽는다. 22.1.2 로 묶는다.
     implementation('com.google.firebase:firebase-analytics') { version { strictly '22.1.2' } }
+    // 같은 이유(Kotlin 1.9)로 BOM 최신 대신 19.2.1 로 묶는다.
+    implementation('com.google.firebase:firebase-crashlytics') { version { strictly '19.2.1' } }
     testImplementation 'junit:junit:4.13.2'
     // android.jar 의 org.json 은 JVM 단위 테스트에서 스텁이라 던진다. 파싱 테스트용 실제 구현.
     testImplementation 'org.json:json:20240303'
