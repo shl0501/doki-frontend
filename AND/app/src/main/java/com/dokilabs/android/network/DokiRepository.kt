@@ -1054,6 +1054,8 @@ class DokiRepository(
             val token = response.optString("access_token").takeIf { it.isNotBlank() }
                 ?: return@runCatching false
             lastSignInWasNewUser = response.optBoolean("is_new_user", false)
+            // 서버가 신규 회원을 만들었으면 가입, 아니면 로그인(Firebase Analytics).
+            if (lastSignInWasNewUser) com.dokilabs.android.Track.signUp(provider) else com.dokilabs.android.Track.login(provider)
             // 게스트로 둘러보던 중이면 그 토큰이 남아 있다. 먼저 지우고 회원 토큰을 넣는다 —
             // 남겨 두면 다음 요청이 어느 쪽으로 나갈지 순서에 따라 갈린다.
             DokiSession.update(null)

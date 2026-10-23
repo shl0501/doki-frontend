@@ -33,6 +33,12 @@ object Track {
         analytics?.logEvent(name, bundle)
     }
 
+    // ---- 가입·로그인. GA 권장 이벤트 이름(sign_up·login)이라 보고서에 바로 잡힌다.
+
+    fun signUp(method: String) = event("sign_up", "method" to method)
+
+    fun login(method: String) = event("login", "method" to method)
+
     // ---- 통화(핵심 퍼널)
 
     fun callStart(characterId: String, stage: Int) = event("call_start", "character_id" to characterId, "stage" to stage)
