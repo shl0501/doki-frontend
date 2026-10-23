@@ -569,6 +569,13 @@ class DokiRepository(
         }
     }
 
+    /** 피드백 창을 그냥 닫았다. 서버가 며칠 뒤 다시·최대 세 번까지만 묻게 센다. 실패는 버린다. */
+    suspend fun dismissFeedback(): Unit = withContext(Dispatchers.IO) {
+        if (!DokiSession.isMember) return@withContext
+        runApi("feedback dismiss") { client.post("/api/v1/members/me/feedback/dismiss", "{}") }
+        Unit
+    }
+
     suspend fun loadMemberProfile(): MemberProfile? = withContext(Dispatchers.IO) {
         ensureGuestSession()
         runApi("member profile") {

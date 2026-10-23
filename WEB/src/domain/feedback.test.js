@@ -6,6 +6,9 @@ test('켜져 있고 아직 안 냈을 때만 묻는다', () => {
   assert.deepEqual(parseFeedbackStatus({ enabled: true, reward: 30, submitted: false }), { reward: 30, shouldAsk: true })
   assert.equal(parseFeedbackStatus({ enabled: true, reward: 30, submitted: true }).shouldAsk, false)
   assert.equal(parseFeedbackStatus({ enabled: false, reward: 30, submitted: false }).shouldAsk, false)
+  // 서버가 ask 를 주면 그것만 따른다(닫은 지 며칠 안 됐거나 세 번 닫았으면 false).
+  assert.equal(parseFeedbackStatus({ enabled: true, reward: 30, submitted: false, ask: false }).shouldAsk, false)
+  assert.equal(parseFeedbackStatus({ enabled: true, reward: 30, submitted: false, ask: true }).shouldAsk, true)
   assert.equal(parseFeedbackStatus({ detail: 'x' }), null)
   assert.equal(parseFeedbackStatus(null), null)
 })

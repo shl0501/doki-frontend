@@ -4536,6 +4536,7 @@ private struct CallResultView: View {
     /// 클리어 뒤 앱 안 피드백(FeedbackAPI). 묻는 동안 자동 진행을 멈추고, 닫히면 이어 간다.
     @State private var feedbackAsk: FeedbackStatus?
     @State private var storeReviewAfterFeedback = false
+    @State private var feedbackSent = false
     @Environment(\.requestReview) private var requestReview
     @State private var showFinalRelationshipReveal = false
     @State private var revealProfileURL: URL?
@@ -4623,9 +4624,12 @@ private struct CallResultView: View {
         .sheet(item: $feedbackAsk, onDismiss: {
             // 보상과 무관하게, 만족한 사람에게만 시스템 리뷰 창을 띄운다.
             if storeReviewAfterFeedback { requestReview() }
+            // 안 내고 닫았으면 서버에 알린다 — 며칠 뒤·최대 세 번까지만 다시 묻는다.
+            if !feedbackSent { Task { try? await FeedbackAPI.dismiss() } }
             Task { await advanceAfterSuccess() }
         }) { status in
             FeedbackSheet(status: status) { rating in
+                feedbackSent = true
                 storeReviewAfterFeedback = FeedbackClaim.asksStoreReview(rating: rating)
             }
             .presentationDetents([.medium])
@@ -4637,7 +4641,7 @@ private struct CallResultView: View {
         }
     }
 
-    /// 회원이고 아직 안 냈을 때만 묻는다. 실패하면 묻지 않는다.
+    /// 회원이고 서버가 묻자고 할 때만(`ask`). 실패하면 묻지 않는다.
     private static func feedbackToAsk() async -> FeedbackStatus? {
         guard !TokenStore.isGuest, TokenStore.accessToken != nil else { return nil }
         guard let status = try? await FeedbackAPI.status(), status.shouldAsk else { return nil }
