@@ -792,3 +792,11 @@
 "새 버전이 있어요" = "A new version is available";
 "업데이트" = "Update";
 "더 좋아진 새 버전을 App Store에서 받아 보세요." = "Get the improved new version on the App Store.";
+
+/* 스테이지 클리어 뒤 앱 안 피드백(2026-10-23) */
+"이야기 어땠어요?" = "How was the story?";
+"의견을 남겨 주시면 {n} 크레딧을 드려요" = "Share your thoughts and get {n} credits";
+"한 줄 의견 (선택)" = "One-line comment (optional)";
+"의견을 보내지 못했어요. 잠시 후 다시 시도해 주세요." = "Couldn't send your feedback. Please try again shortly.";
+"고마워요! +{n} 크레딧" = "Thank you! +{n} credits";
+"의견 고마워요!" = "Thanks for your feedback!";

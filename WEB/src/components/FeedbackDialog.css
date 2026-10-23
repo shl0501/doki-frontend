@@ -1,0 +1,37 @@
+/* 스테이지 클리어 뒤 앱 안 피드백 — ConfirmDialog 모양 위에 별점·의견 칸만 얹는다 */
+
+.confirm-dialog.feedback-dialog {
+  max-width: 320px;
+}
+
+.feedback-dialog__stars {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+
+.confirm-dialog .feedback-dialog__stars button {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  border-top: none;
+  font-size: 30px;
+  line-height: 1;
+  color: var(--border);
+}
+
+.confirm-dialog .feedback-dialog__stars button.is-on {
+  color: #ff9500;
+}
+
+.feedback-dialog__comment {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--primary-text);
+  font: inherit;
+  font-size: 14px;
+  resize: none;
+}
