@@ -792,6 +792,8 @@ private fun DokiApp() {
     var feedbackAsk by remember { mutableStateOf<com.dokilabs.android.data.FeedbackStatus?>(null) }
     var feedbackSending by remember { mutableStateOf(false) }
     var feedbackDeferred by remember { mutableStateOf(false) }
+    // 인도 첫 실행에 힌디어·영어를 한 번 묻는다(LocaleStore.asksIndiaLanguage).
+    var askIndiaLanguage by remember { mutableStateOf(LocaleStore.asksIndiaLanguage(context)) }
     fun askFeedbackAfterClear() {
         if (feedbackDeferred || feedbackAsk != null || !DokiSession.isMember) return
         appScope.launch {
@@ -1458,6 +1460,29 @@ private fun DokiApp() {
 
         if (!overlaysBottomBar) {
             CustomBottomBar(activeTab, showsBottomBar, onSelect = ::selectTab)
+        }
+        if (askIndiaLanguage) {
+            fun pick(code: String?) {
+                LocaleStore.markIndiaLanguageAsked(context)
+                askIndiaLanguage = false
+                if (code == null) return
+                val intentVersion = repository.recordLocaleSelection(code)
+                LocaleStore.set(context, code)
+                val guest = sessionPreferences.getBoolean("guest", false)
+                appScope.launch { repository.updatePreferredLocale(code, guest, intentVersion) }
+            }
+            AlertDialog(
+                onDismissRequest = { pick(null) },
+                title = { Text("भाषा चुनें · Choose your language") },
+                text = {
+                    Column {
+                        listOf("hi-IN" to "हिन्दी", "en-US" to "English").forEach { (code, label) ->
+                            Text(label, modifier = Modifier.fillMaxWidth().clickable { pick(code) }.padding(vertical = 14.dp))
+                        }
+                    }
+                },
+                confirmButton = {},
+            )
         }
         feedbackAsk?.let { status ->
             FeedbackDialog(
