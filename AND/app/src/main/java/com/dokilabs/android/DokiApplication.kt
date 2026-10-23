@@ -22,6 +22,7 @@ class DokiApplication : Application(), coil.ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        Track.init(this)
         com.dokilabs.android.auth.MemberSessionPersistence.initialize(this)?.let {
             com.dokilabs.android.network.DokiSession.restore(it)
         }
