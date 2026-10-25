@@ -788,19 +788,25 @@ private fun DokiApp() {
     var callEntryJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     /** 진입에 실패한 상대. 있으면 '다시 시도'를 묻는다(iOS `showCallEntryError`). */
     var callEntryFailed by remember { mutableStateOf<DokiCharacter?>(null) }
-    // 스테이지 클리어 뒤 앱 안 피드백(FeedbackPrompt.kt). "나중에"를 누르면 이번 실행에서는 다시 묻지 않는다.
+    // 정산된 통화 결과를 닫은 뒤 앱 안 피드백(FeedbackPrompt.kt). 서버가 2회 이상과 재표시 간격을 판단한다.
     var feedbackAsk by remember { mutableStateOf<com.dokilabs.android.data.FeedbackStatus?>(null) }
     var feedbackSending by remember { mutableStateOf(false) }
     var feedbackDeferred by remember { mutableStateOf(false) }
+    var feedbackChecking by remember { mutableStateOf(false) }
     // 인도 첫 실행에 힌디어·영어를 한 번 묻는다(LocaleStore.asksIndiaLanguage).
     var askIndiaLanguage by remember { mutableStateOf(LocaleStore.asksIndiaLanguage(context)) }
-    fun askFeedbackAfterClear() {
-        if (feedbackDeferred || feedbackAsk != null || !DokiSession.isMember) return
+    fun askFeedbackAfterSettledCall() {
+        if (feedbackDeferred || feedbackAsk != null || feedbackChecking || !DokiSession.isMember) return
+        feedbackChecking = true
         appScope.launch {
-            // 단계 열림 연출이 먼저 끝나게 잠깐 둔다.
-            kotlinx.coroutines.delay(2500)
-            val status = repository.loadFeedbackStatus() ?: return@launch
-            if (status.shouldAsk && !feedbackDeferred) feedbackAsk = status
+            try {
+                // 결과를 닫고 돌아가는 전환이 먼저 끝나게 잠깐 둔다.
+                kotlinx.coroutines.delay(2500)
+                val status = repository.loadFeedbackStatus() ?: return@launch
+                if (status.shouldAsk && !feedbackDeferred) feedbackAsk = status
+            } finally {
+                feedbackChecking = false
+            }
         }
     }
 
@@ -1493,13 +1499,18 @@ private fun DokiApp() {
                             current.character.copy(stage = relationshipStage),
                             StageUnlockTransition(completed, next.index),
                         )
-                        askFeedbackAfterClear()
+                        askFeedbackAfterSettledCall()
                     },
                     onResultClose = { relationshipStage ->
                         // 클리어하고 판정이 끝난 결과에서만 불린다.
                         voiceSession.close()
                         screen = AppScreen.CallStagePicker(current.character.copy(stage = relationshipStage))
-                        askFeedbackAfterClear()
+                        askFeedbackAfterSettledCall()
+                    },
+                    onFailedResultClose = {
+                        voiceSession.close()
+                        screen = videoCallReturn
+                        askFeedbackAfterSettledCall()
                     },
                 )
             }
@@ -8506,6 +8517,7 @@ private fun VideoCallScreen(
     /** 성공 뒤 단계 선택 화면에서 CLEAR → UNLOCK 전환을 보여 준다. */
     onStageCleared: (completedStage: Int, nextStage: CallStage, relationshipStage: Int) -> Unit,
     onResultClose: (relationshipStage: Int) -> Unit,
+    onFailedResultClose: () -> Unit,
     /** 게스트가 체험 벽에서 '로그인'을 눌렀다. 게스트 세션을 접고 로그인 화면으로 간다(iOS `signOut`). */
     onLogin: () -> Unit,
 ) {
@@ -9346,7 +9358,11 @@ private fun VideoCallScreen(
             finishing -> Unit
             // 게스트 벽이 떠 있으면 그 화면의 '돌아가기'와 같다.
             guestBlock != null -> { guestBlock = null; onBack() }
-            result != null -> if (result.missionCleared && result.settled) onResultClose(result.stage) else onBack()
+            result != null -> when {
+                result.missionCleared && result.settled -> onResultClose(result.stage)
+                result.settled -> onFailedResultClose()
+                else -> onBack()
+            }
             else -> requestLeave()
         }
     }
@@ -9800,7 +9816,11 @@ private fun VideoCallScreen(
                     onProfile()
                 },
                 onClose = {
-                    if (result.missionCleared && result.settled) onResultClose(result.stage) else onBack()
+                    when {
+                        result.missionCleared && result.settled -> onResultClose(result.stage)
+                        result.settled -> onFailedResultClose()
+                        else -> onBack()
+                    }
                 },
             )
             return@Box

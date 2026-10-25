@@ -4533,13 +4533,17 @@ private struct CallResultView: View {
 
     @State private var advancing = false
     @State private var finished = false
-    /// 클리어 뒤 앱 안 피드백(FeedbackAPI). 묻는 동안 자동 진행을 멈추고, 닫히면 이어 간다.
+    /// 정산된 통화가 두 번 이상이면 성공·실패 모두 앱 안 피드백(FeedbackAPI)을 확인한다.
     @State private var feedbackAsk: FeedbackStatus?
     @State private var storeReviewAfterFeedback = false
     @State private var feedbackSent = false
+    @State private var feedbackChecking = false
+    @State private var pendingFeedbackExit: FailureExit?
     @Environment(\.requestReview) private var requestReview
     @State private var showFinalRelationshipReveal = false
     @State private var revealProfileURL: URL?
+
+    private enum FailureExit { case close, profile }
 
     /// 제목 아래 한 줄. 성공은 마지막 단계(여자친구)만 있고, 실패는 프로필을 읽고 오라는 다음 행동.
     private var resultLine: String? {
@@ -4626,7 +4630,15 @@ private struct CallResultView: View {
             if storeReviewAfterFeedback { requestReview() }
             // 안 내고 닫았으면 서버에 알린다 — 며칠 뒤·최대 세 번까지만 다시 묻는다.
             if !feedbackSent { Task { try? await FeedbackAPI.dismiss() } }
-            Task { await advanceAfterSuccess() }
+            if let exit = pendingFeedbackExit {
+                pendingFeedbackExit = nil
+                switch exit {
+                case .close: onClose()
+                case .profile: onProfile()
+                }
+            } else {
+                Task { await advanceAfterSuccess() }
+            }
         }) { status in
             FeedbackSheet(status: status) { rating in
                 feedbackSent = true
@@ -4641,11 +4653,29 @@ private struct CallResultView: View {
         }
     }
 
-    /// 회원이고 서버가 묻자고 할 때만(`ask`). 실패하면 묻지 않는다.
+    /// 회원이고 서버가 묻자고 할 때만(`ask`). 서버가 정산 2회·재표시 간격을 판단한다.
     private static func feedbackToAsk() async -> FeedbackStatus? {
         guard !TokenStore.isGuest, TokenStore.accessToken != nil else { return nil }
         guard let status = try? await FeedbackAPI.status(), status.shouldAsk else { return nil }
         return status
+    }
+
+    private func leaveFailedResult(_ exit: FailureExit) {
+        guard !feedbackChecking else { return }
+        feedbackChecking = true
+        Task {
+            let status = await Self.feedbackToAsk()
+            feedbackChecking = false
+            if let status {
+                pendingFeedbackExit = exit
+                feedbackAsk = status
+            } else {
+                switch exit {
+                case .close: onClose()
+                case .profile: onProfile()
+                }
+            }
+        }
     }
 
     private func advanceAfterSuccess() async {
@@ -4697,7 +4727,7 @@ private struct CallResultView: View {
     /// 실패했을 때는 카드가 떠도 '다시 도전'(크레딧 소모)과 '프로필 보러가기'뿐이라
     /// 그냥 나가려는 사람이 갈 곳이 없었다 — 그 막다른 길도 이걸로 열린다.
     private var backButton: some View {
-        Button(action: onClose) {
+        Button(action: { if outcome == .fail { leaveFailedResult(.close) } else { onClose() } }) {
             Image(systemName: "chevron.left")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.white)
@@ -4761,7 +4791,7 @@ private struct CallResultView: View {
 
                 // 실패하면 그냥 내보내지 않고 위 안내대로 프로필로 보낸다.
                 if outcome == .fail {
-                    Button(action: onProfile) {
+                    Button(action: { leaveFailedResult(.profile) }) {
                         HStack(spacing: 8) {
                             Image(systemName: "person.text.rectangle.fill")
                                 .font(.system(size: 14, weight: .bold))
