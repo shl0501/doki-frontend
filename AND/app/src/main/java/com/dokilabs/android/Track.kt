@@ -2,6 +2,9 @@ package com.dokilabs.android
 
 import android.content.Context
 import android.os.Bundle
+import com.facebook.FacebookSdk
+import com.facebook.appevents.AppEventsConstants
+import com.facebook.appevents.AppEventsLogger
 import com.google.firebase.analytics.FirebaseAnalytics
 
 /**
@@ -14,9 +17,13 @@ import com.google.firebase.analytics.FirebaseAnalytics
  */
 object Track {
     private var analytics: FirebaseAnalytics? = null
+    private var meta: AppEventsLogger? = null
 
     fun init(context: Context) {
         if (analytics == null) analytics = FirebaseAnalytics.getInstance(context.applicationContext)
+        // 메타 SDK 는 매니페스트(AutoInitEnabled)로 켜진 빌드에서만 초기화돼 있다. 설치·실행은 SDK 가 보내고,
+        // 여기서는 광고 최적화에 쓸 가입만 더 보낸다.
+        if (meta == null && FacebookSdk.isFullyInitialized()) meta = AppEventsLogger.newLogger(context.applicationContext)
     }
 
     fun event(name: String, vararg params: Pair<String, Any>) {
@@ -35,7 +42,13 @@ object Track {
 
     // ---- 가입·로그인. GA 권장 이벤트 이름(sign_up·login)이라 보고서에 바로 잡힌다.
 
-    fun signUp(method: String) = event("sign_up", "method" to method)
+    fun signUp(method: String) {
+        event("sign_up", "method" to method)
+        meta?.logEvent(
+            AppEventsConstants.EVENT_NAME_COMPLETED_REGISTRATION,
+            Bundle().apply { putString(AppEventsConstants.EVENT_PARAM_REGISTRATION_METHOD, method) },
+        )
+    }
 
     fun login(method: String) = event("login", "method" to method)
 

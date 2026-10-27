@@ -16,6 +16,11 @@ def kakaoNativeAppKey = localProps.getProperty('KAKAO_NATIVE_APP_KEY', '')
 // 구글은 **웹 클라이언트 ID**를 쓴다. 안드로이드 클라이언트는 앱을 인증하는 용도이고,
 // 발급되는 ID 토큰의 aud 는 웹 클라이언트 ID 다 — 서버(google_audiences)가 그 값을 본다.
 def googleWebClientId = localProps.getProperty('GOOGLE_WEB_CLIENT_ID', '')
+// 메타 광고의 앱 설치·가입 신호. 메타 앱 대시보드(설정 → 기본 설정)의 앱 ID 와 클라이언트 토큰을
+// local.properties 에 둔다. 둘 중 하나라도 비면 SDK 를 아예 켜지 않는다(앱은 정상 실행, 신호만 안 간다).
+def metaAppId = localProps.getProperty('META_APP_ID', '')
+def metaClientToken = localProps.getProperty('META_CLIENT_TOKEN', '')
+def metaSdkEnabled = (metaAppId && metaClientToken) ? 'true' : 'false'
 
 // 릴리스 서명 키. 키스토어 파일과 비밀번호는 절대 커밋하지 않는다 — 카카오 키와 같은 취급으로
 // local.properties 에서 읽는다. 값이 없거나 파일이 없으면 서명 설정을 아예 만들지 않는다.
@@ -53,7 +58,10 @@ android {
         buildConfigField 'String', 'KAKAO_NATIVE_APP_KEY', "\"${kakaoNativeAppKey}\""
         // 카카오톡으로 갔다 돌아오는 통로. 스킴은 'kakao' + 네이티브 앱 키다.
         // CLEARTEXT_TRAFFIC 은 매니페스트의 usesCleartextTraffic 값이다 — 빌드 타입이 정한다.
-        manifestPlaceholders = [KAKAO_SCHEME: "kakao${kakaoNativeAppKey}", CLEARTEXT_TRAFFIC: 'true']
+        manifestPlaceholders = [KAKAO_SCHEME: "kakao${kakaoNativeAppKey}", CLEARTEXT_TRAFFIC: 'true', META_SDK_ENABLED: metaSdkEnabled]
+        // 메타 SDK 는 매니페스트에서 문자열 리소스로 읽는다(숫자 그대로 넣으면 정수로 읽혀 무시된다).
+        resValue 'string', 'facebook_app_id', metaAppId
+        resValue 'string', 'facebook_client_token', metaClientToken
         buildConfigField 'String', 'GOOGLE_WEB_CLIENT_ID', "\"${googleWebClientId}\"" 
     }
 
@@ -182,6 +190,10 @@ dependencies {
     // Google Play 인앱 리뷰. 앱 안 피드백에서 높은 별점을 준 사람에게만 띄운다 — 보상과 엮지 않는다(정책).
     // ktx 는 쓰지 않는다(Kotlin 1.9 메타데이터 문제, billing 과 같은 이유).
     implementation 'com.google.android.play:review:2.0.2'
+    // 메타(페이스북) 앱 이벤트. 광고 관리자가 "앱 설치수 극대화"로 최적화하려면 설치·실행 신호가 있어야 한다 —
+    // 이게 없어서 모든 캠페인의 설치 결과가 0 으로 잡혔다(2026-10-27). core 만 쓴다(로그인·공유 없음).
+    // 18.x 는 kotlin-stdlib 1.8 이라 이 프로젝트(Kotlin 1.9)에서 읽힌다.
+    implementation 'com.facebook.android:facebook-core:18.3.0'
     // WebRTC. 통화 음성을 받는 회선용이다.
     //
     // 구글의 org.webrtc:google-webrtc 는 2019 년에 Maven 배포가 끊겼다. Stream 이 유지하는

@@ -43,6 +43,20 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
             android:resource="@color/notification_accent" />
+        <!-- 메타 앱 이벤트. 키가 없는 빌드(local.properties 미설정)는 META_SDK_ENABLED=false 라
+             SDK 가 초기화도, 이벤트 전송도 하지 않는다. 켜져 있으면 설치·앱 실행을 SDK 가 알아서 보낸다. -->
+        <meta-data
+            android:name="com.facebook.sdk.ApplicationId"
+            android:value="@string/facebook_app_id" />
+        <meta-data
+            android:name="com.facebook.sdk.ClientToken"
+            android:value="@string/facebook_client_token" />
+        <meta-data
+            android:name="com.facebook.sdk.AutoInitEnabled"
+            android:value="${META_SDK_ENABLED}" />
+        <meta-data
+            android:name="com.facebook.sdk.AutoLogAppEventsEnabled"
+            android:value="${META_SDK_ENABLED}" />
         <activity
             android:name=".MainActivity"
             android:launchMode="singleTop"
