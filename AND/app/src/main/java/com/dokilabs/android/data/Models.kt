@@ -146,12 +146,17 @@ data class PostMedia(val url: String, val isVideo: Boolean)
 
 enum class MessageKind { Normal, Divider, Call, Photo }
 
-/** 캐릭터가 보낸 사진 한 장. iOS `ChatPhoto` 와 같은 필드다. `message_type == "photo"` 행에만 있다. */
+/**
+ * 캐릭터가 보낸 사진 한 장. `message_type == "photo"` 행에만 있다.
+ * 잠긴 사진은 [url] 이 null 이고 서버가 흐리게 만든 사본 [previewUrl] 만 온다. 해제는 [photoId] 로 한다.
+ */
 data class ChatPhoto(
     val url: String?,
     val title: String?,
     val locked: Boolean,
     val unlockCost: Int?,
+    val photoId: Int? = null,
+    val previewUrl: String? = null,
 )
 
 data class ChatMessage(

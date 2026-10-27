@@ -16,7 +16,8 @@ import com.dokilabs.android.data.CallOutcome
 import com.dokilabs.android.data.ChatMessage
 import com.dokilabs.android.data.CallStage
 import com.dokilabs.android.data.CreditHistoryItem
-import com.dokilabs.android.data.ChatPhoto
+import com.dokilabs.android.data.ChatPhotoUnlockRequest
+import com.dokilabs.android.data.chatPhotoOf
 import com.dokilabs.android.data.MessageKind
 import com.dokilabs.android.data.ChatRow
 import com.dokilabs.android.data.BlockedCharacter
@@ -391,12 +392,7 @@ class DokiRepository(
                     text = photoRow.optStringOrNull("title").orEmpty(),
                     kind = MessageKind.Photo,
                     createdAt = row.optString("created_at").ifBlank { null },
-                    photo = ChatPhoto(
-                        url = photoRow.optStringOrNull("url"),
-                        title = photoRow.optStringOrNull("title"),
-                        locked = photoRow.optBoolean("locked", false),
-                        unlockCost = if (photoRow.has("unlock_cost")) photoRow.optInt("unlock_cost") else null,
-                    ),
+                    photo = chatPhotoOf(photoRow),
                 )
             }
             ChatMessage(
@@ -1629,6 +1625,22 @@ class DokiRepository(
         }
 
     /**
+     * 채팅 사진 한 장을 크레딧으로 연다(`POST /characters/{id}/photos/{photo_id}/unlock`).
+     * 이미 연 사진이면 서버가 크레딧을 더 쓰지 않고 그대로 돌려준다. 성공하면 원본 주소(없으면 null).
+     * 실패는 `IOException("HTTP 402: …")` 그대로 던진다 — 화면이 [com.dokilabs.android.data.purchaseFailureOf] 로 읽는다.
+     */
+    suspend fun unlockChatPhoto(characterId: String, request: ChatPhotoUnlockRequest): String? =
+        withContext(Dispatchers.IO) {
+            ensureGuestSession()
+            val response = client.post(
+                "/api/v1/characters/$characterId/photos/${request.photoId}/unlock",
+                JSONObject().put("expected_credit_price", request.price).toString(),
+                headers = mapOf("Idempotency-Key" to request.idempotencyKey),
+            )
+            JSONObject(response).optString("url").takeIf { it.isNotBlank() && it != "null" }
+        }
+
+    /**
      * 통화에 들어가면 캐릭터가 **먼저** 거는 첫 마디. iOS `CallConnectingView` → `VideoCallView` 흐름.
      *
      * 서버는 SSE 로 문장을 하나씩 흘린다. 다 모아서 한 번에 띄우지 않고 오는 대로 넘기는
@@ -1654,6 +1666,8 @@ class DokiRepository(
         onReplyReady: (String) -> Unit = {},
         /** 여자친구 통화의 이용권이 끝났고 크레딧도 없어 서버가 402 로 막았다. */
         onCreditShort: () -> Unit = {},
+        /** 이미 대화가 오간 run 이라 서버가 첫 마디를 막았다(409). 화면은 서버 전사로 되살린다. */
+        onAlreadyPlayed: () -> Unit = {},
         onSentence: (String) -> Unit,
     ): String? = withContext(Dispatchers.IO) {
         ensureGuestSession()
@@ -1677,6 +1691,7 @@ class DokiRepository(
         }.onFailure {
             Log.w(TAG, "opening stream 실패", it)
             if (insufficientCreditFrom(it.message) != null) onCreditShort()
+            else if (isOpeningAlreadyPlayed(it.message)) onAlreadyPlayed()
         }
         turnId.takeIf { progress.committed }
     }

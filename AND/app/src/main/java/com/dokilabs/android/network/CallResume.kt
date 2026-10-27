@@ -52,6 +52,23 @@ data class CallResumeSession(
 data class ResumableCall(val callId: Int, val stage: Int?, val turnsRemaining: Int?)
 
 /** `GET /calls/{id}` 본문에서 session 을 읽는다. 없거나 모양이 어긋나면 null. */
+/** 이미 대화가 오간 run 에 첫 마디를 청했다 — `opening:stream` 의 409. */
+internal const val OPENING_ALREADY_PLAYED_CODE = "OPENING_ALREADY_PLAYED"
+
+/**
+ * 실패 메시지(`IOException("HTTP 409: <본문>")`)가 [OPENING_ALREADY_PLAYED_CODE] 인가.
+ *
+ * 새 통화로 열었는데 서버가 사용자 발화가 쌓인 열린 run 을 물려준 경우다(`resumed` 없이).
+ * 화면은 빈 채로 두지 말고 `GET /calls/{id}` 전사로 되살려야 한다(웹 `onOpeningAlreadyPlayed`).
+ */
+internal fun isOpeningAlreadyPlayed(message: String?): Boolean {
+    val text = message ?: return false
+    val match = Regex("""^HTTP (\d+):\s*(.*)$""", RegexOption.DOT_MATCHES_ALL).find(text.trim()) ?: return false
+    if (match.groupValues[1] != "409") return false
+    val detail = runCatching { JSONObject(match.groupValues[2]).optJSONObject("detail") }.getOrNull() ?: return false
+    return detail.optString("code") == OPENING_ALREADY_PLAYED_CODE
+}
+
 internal fun parseCallResumeSession(detail: JSONObject): CallResumeSession? {
     val session = detail.optJSONObject("session") ?: return null
     val status = session.optString("run_status").takeIf { it.isNotBlank() } ?: return null

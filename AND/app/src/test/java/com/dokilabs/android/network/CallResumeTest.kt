@@ -69,4 +69,16 @@ class CallResumeTest {
         assertNull(parseCallResumeSession(detail(null)))
         assertNull(parseCallResumeSession(detail("""{"turns_used":1}""")))
     }
+
+    @Test fun openingAlreadyPlayedIsOnlyThat409() {
+        // api-svc `_coded_error(409, "OPENING_ALREADY_PLAYED")` 모양 그대로.
+        assertTrue(isOpeningAlreadyPlayed("""HTTP 409: {"detail":{"code":"OPENING_ALREADY_PLAYED"}}"""))
+        // 같은 409 라도 다른 코드는 아니다 — 다시 시도가 맞는 경우가 섞여 있다.
+        assertFalse(isOpeningAlreadyPlayed("""HTTP 409: {"detail":{"code":"CLIENT_MESSAGE_ID_REUSED"}}"""))
+        // 다른 상태에 같은 코드가 실려도 아니다.
+        assertFalse(isOpeningAlreadyPlayed("""HTTP 402: {"detail":{"code":"OPENING_ALREADY_PLAYED"}}"""))
+        assertFalse(isOpeningAlreadyPlayed("HTTP 409: <html>bad gateway</html>"))
+        assertFalse(isOpeningAlreadyPlayed("timeout"))
+        assertFalse(isOpeningAlreadyPlayed(null))
+    }
 }

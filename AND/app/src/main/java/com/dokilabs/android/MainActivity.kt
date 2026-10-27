@@ -320,6 +320,13 @@ import com.dokilabs.android.data.CreditHistoryDisplay
 import com.dokilabs.android.data.CreditHistoryItem
 import com.dokilabs.android.data.BlockedCharacter
 import com.dokilabs.android.data.ChatMessage
+import com.dokilabs.android.data.ChatPhoto
+import com.dokilabs.android.data.ChatPhotoUnlockPolicy
+import com.dokilabs.android.data.ChatPhotoUnlockRequest
+import com.dokilabs.android.data.ChatPhotoUnlockStep
+import com.dokilabs.android.data.ConfirmBeforeUnlock
+import com.dokilabs.android.data.PurchaseFailure
+import com.dokilabs.android.data.purchaseFailureOf
 import com.dokilabs.android.data.ChatRow
 import com.dokilabs.android.data.DokiCharacter
 import com.dokilabs.android.data.DokiPost
@@ -3652,6 +3659,8 @@ private fun ChatRoomScreen(
     repository: DokiRepository,
     onBack: () -> Unit,
     onVideoCall: () -> Unit,
+    /** 잠긴 사진을 눌렀을 때의 방식. [UnlockImmediately] 로 바꾸면 확인 창 없이 바로 연다. */
+    unlockPolicy: ChatPhotoUnlockPolicy = ConfirmBeforeUnlock,
 ) {
     val scope = rememberCoroutineScope()
     var messages by remember(character.id) { mutableStateOf(emptyList<ChatMessage>()) }
@@ -3674,6 +3683,48 @@ private fun ChatRoomScreen(
     // 메시지 값이 모자라 서버가 받지 않았다(402). 보내려던 글은 입력창에 그대로 두고 충전을 권한다.
     var creditShort by remember(character.id) { mutableStateOf<CreditShortfall?>(null) }
     var showChatTopUp by remember { mutableStateOf(false) }
+    // 확인 창에 띄운 사진 해제 요청, 그리고 지금 서버에 보낸 사진(두 번 눌러도 한 번만 보낸다).
+    var pendingPhotoUnlock by remember(character.id) { mutableStateOf<ChatPhotoUnlockRequest?>(null) }
+    var unlockingPhotoId by remember(character.id) { mutableStateOf<Int?>(null) }
+
+    /** 사진 한 장을 연다. 확인 창을 거쳤든 바로 왔든 여기로 온다. 열리면 그 말풍선만 원본으로 바꾼다. */
+    fun runPhotoUnlock(request: ChatPhotoUnlockRequest) {
+        if (unlockingPhotoId != null) return
+        unlockingPhotoId = request.photoId
+        scope.launch {
+            try {
+                val url = repository.unlockChatPhoto(character.id, request)
+                messages = messages.map { message ->
+                    val photo = message.photo
+                    if (photo?.photoId != request.photoId) message
+                    else message.copy(photo = photo.copy(url = url ?: photo.url, locked = false))
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                when (purchaseFailureOf(error.message)) {
+                    is PurchaseFailure.Insufficient ->
+                        if (StorePolicy.canTopUp) showChatTopUp = true
+                        else roomStatus = LocaleStore.text("크레딧이 부족해요.", "Not enough credits.")
+                    // 화면이 옛 가격을 보여 줬다. 기록을 다시 받아 새 가격을 띄운다.
+                    PurchaseFailure.PriceChanged -> {
+                        runCatching { repository.fetchMessages(character.id) }.onSuccess { messages = it }
+                        roomStatus = LocaleStore.text("사진 가격이 바뀌었어요. 다시 확인해 주세요.", "The photo's price changed. Please check again.")
+                    }
+                    PurchaseFailure.Login -> roomStatus = LocaleStore.text("로그인이 필요해요.", "Please sign in.")
+                    else -> roomStatus = LocaleStore.text("사진을 열지 못했어요. 잠시 후 다시 시도해 주세요.", "Couldn't open the photo. Please try again shortly.")
+                }
+            } finally { unlockingPhotoId = null }
+        }
+    }
+
+    fun onPhotoLockTap(photo: ChatPhoto) {
+        if (unlockingPhotoId != null) return
+        when (val step = unlockPolicy.onLockTap(photo)) {
+            is ChatPhotoUnlockStep.Confirm -> pendingPhotoUnlock = step.request
+            is ChatPhotoUnlockStep.Unlock -> runPhotoUnlock(step.request)
+            ChatPhotoUnlockStep.Unavailable -> Unit
+        }
+    }
 
     fun hideReplySuggestions() {
         replySuggestionGeneration += 1
@@ -3914,6 +3965,8 @@ private fun ChatRoomScreen(
                     character = character,
                     // AI 발화만 신고 대상이다 — 내가 쓴 말을 신고할 일은 없다.
                     onReport = if (message.fromMe) null else ({ reportingMessage = message }),
+                    unlockingPhoto = message.photo?.photoId?.let { it == unlockingPhotoId } == true,
+                    onUnlockPhoto = { onPhotoLockTap(it) },
                 )
             }
         }
@@ -3941,6 +3994,22 @@ private fun ChatRoomScreen(
                 creditShort = null
             },
             onDismiss = { showChatTopUp = false },
+        )
+    }
+    pendingPhotoUnlock?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { pendingPhotoUnlock = null },
+            title = { Text(LocaleStore.text("사진 보기", "View photo")) },
+            text = { Text(LocaleStore.text("{n} 크레딧을 사용해요. 한 번 해금하면 다시 차감되지 않아요.", "Uses {n} credits. Once unlocked, you won't be charged again.").replace("{n}", pending.price.toString())) },
+            confirmButton = {
+                Button(onClick = {
+                    pendingPhotoUnlock = null
+                    runPhotoUnlock(pending)
+                }) { Text(LocaleStore.text("보기", "View")) }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { pendingPhotoUnlock = null }) { Text(LocaleStore.text("취소", "Cancel")) }
+            },
         )
     }
 }
@@ -8811,6 +8880,27 @@ private fun VideoCallScreen(
      *
      * 첫 마디는 사용자의 턴이 아니다. usedTurns 를 올리지 않는다.
      */
+    /**
+     * 서버 전사(`GET /calls/{id}`)로 지난 대화·남은 턴·호감도를 깐다. 못 읽으면 그대로 둔다 — 입력부터 잇는다.
+     * 나갔던 판으로 돌아왔을 때(`resumed`)와, 첫 마디를 청했더니 이미 대화가 오간 run 이었을 때(409) 쓴다.
+     */
+    suspend fun restoreFromServer(id: Int) {
+        repository.fetchCallSession(id)?.let { session ->
+            // 자막에는 마지막 턴만 보이게 그 턴의 첫 줄부터 펼친다.
+            val lastTurn = session.lines.lastOrNull()?.turnNo
+            var lastTurnStart: Int? = null
+            for (line in session.lines) {
+                if (line.turnNo == lastTurn && lastTurnStart == null) lastTurnStart = callLog.size
+                callLog += CallLine(fromMe = line.fromMe, text = line.text)
+                val who = if (line.fromMe) LocaleStore.text("나", "Me") else character.name
+                transcript.value = transcript.value + "$who: ${line.text}"
+            }
+            lastTurnStart?.let { subtitleTurnStart = it }
+            usedTurns = session.restoredUsedTurns(maxTurns)
+            affinity = session.affinity
+        }
+    }
+
     LaunchedEffect(character.id, resumedCall) {
         if (resumedCall != false) return@LaunchedEffect
         hint = ""
@@ -8819,6 +8909,7 @@ private fun VideoCallScreen(
         if (voice.isConnected) voice.speech.expectSoon()
         // 첫 마디도 같은 타자기로 흘린다 — 첫 화면부터 문장이 통째로 튀면 대화가 아니라 공지처럼 보인다.
         var openingCommitted = false
+        var alreadyPlayed = false
         // 크레딧이 떨어진 뒤에는 흐르던 첫 마디도 더 그리지 않는다.
         val turnId = repository.streamOpening(
                 characterId = character.id,
@@ -8834,7 +8925,15 @@ private fun VideoCallScreen(
                     }
                 },
                 onCreditShort = { callScope.launch { enterCreditExhaustedLatest() } },
+                onAlreadyPlayed = { alreadyPlayed = true },
             ) { sentence -> callScope.launch { if (!creditExhausted) subtitles.appendSentence(sentence) } }
+        // 새 통화로 열었는데 서버가 대화가 오간 열린 run 을 물려줬다(409). 빈 화면·0턴으로 두면 서버와 어긋난다 —
+        // 첫 마디 자리를 비우고 서버 전사로 맞춘다(웹 onOpeningAlreadyPlayed). 추천 답변은 열지 않는다.
+        if (alreadyPlayed) {
+            subtitles.clearDraft()
+            callId?.let { restoreFromServer(it) }
+            return@LaunchedEffect
+        }
         // 정본 없이 끊겼으면 흐르던 데까지만 보여 주고 멈춘다.
         if (!openingCommitted && !creditExhausted) callScope.launch { subtitles.finishAsShown() }
         if (!creditExhausted) beginReplySuggestions(turnId)
@@ -8859,20 +8958,7 @@ private fun VideoCallScreen(
                 callBilling = started.billing
                 if (started.resumed) {
                     // 나갔던 판이다. 지난 대화·남은 턴·호감도를 서버 전사로 깐다. 못 읽으면 입력부터 잇는다.
-                    repository.fetchCallSession(started.callId)?.let { session ->
-                        // 자막에는 마지막 턴만 보이게 그 턴의 첫 줄부터 펼친다.
-                        val lastTurn = session.lines.lastOrNull()?.turnNo
-                        var lastTurnStart: Int? = null
-                        for (line in session.lines) {
-                            if (line.turnNo == lastTurn && lastTurnStart == null) lastTurnStart = callLog.size
-                            callLog += CallLine(fromMe = line.fromMe, text = line.text)
-                            val who = if (line.fromMe) LocaleStore.text("나", "Me") else character.name
-                            transcript.value = transcript.value + "$who: ${line.text}"
-                        }
-                        lastTurnStart?.let { subtitleTurnStart = it }
-                        usedTurns = session.restoredUsedTurns(maxTurns)
-                        affinity = session.affinity
-                    }
+                    restoreFromServer(started.callId)
                     resumedCall = true
                 } else if (resumedCall == null) {
                     resumedCall = false
@@ -11741,6 +11827,10 @@ private fun MessageBubble(
     character: DokiCharacter,
     /** AI 발화를 길게 누르면 신고. 내 말에는 걸지 않는다. */
     onReport: (() -> Unit)? = null,
+    /** 이 사진의 해제 요청이 서버에 가 있다. 자물쇠 자리에 스피너를 그린다. */
+    unlockingPhoto: Boolean = false,
+    /** 잠긴 사진의 자물쇠를 눌렀다. null 이면 누를 수 없다. */
+    onUnlockPhoto: ((ChatPhoto) -> Unit)? = null,
 ) {
     if (message.kind == MessageKind.Divider) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -11752,8 +11842,10 @@ private fun MessageBubble(
     }
 
     // 캐릭터가 보낸 사진. 잠긴 사진은 흐려서 보여 준다 — 감추면 풀 이유도 안 보인다 (iOS photoBubble).
+    // 잠긴 동안에는 원본 주소가 오지 않는다. 서버가 흐리게 만든 사본(previewUrl)을 그대로 깐다(웹과 같다).
     if (message.kind == MessageKind.Photo) {
-        val locked = message.photo?.locked ?: false
+        val photo = message.photo
+        val locked = photo?.locked ?: false
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Avatar(character, 32)
             Spacer(Modifier.width(8.dp))
@@ -11767,23 +11859,31 @@ private fun MessageBubble(
                     contentAlignment = Alignment.Center,
                 ) {
                     DokiImage(
-                        message.photo?.url, null, ContentScale.Crop,
-                        Modifier.fillMaxSize().then(if (locked) Modifier.blur(22.dp) else Modifier),
+                        if (locked) photo?.previewUrl else photo?.url, null, ContentScale.Crop,
+                        Modifier.fillMaxSize(),
                     )
                     if (locked) {
                         Column(
-                            Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 14.dp, vertical = 10.dp),
+                            Modifier
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.45f))
+                                .then(
+                                    if (photo != null && onUnlockPhoto != null && !unlockingPhoto) Modifier.clickable { onUnlockPhoto(photo) }
+                                    else Modifier,
+                                )
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Icon(Icons.Default.Lock, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                            message.photo?.unlockCost?.takeIf { StorePolicy.sellsDigitalGoods }?.let { cost ->
+                            if (unlockingPhoto) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            else Icon(Icons.Default.Lock, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            photo?.unlockCost?.takeIf { StorePolicy.sellsDigitalGoods }?.let { cost ->
                                 Text(LocaleStore.text("{n} 크레딧으로 보기", "View for {n} credits").replace("{n}", cost.toString()), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                 }
-                val title = message.photo?.title
+                val title = photo?.title
                 if (!title.isNullOrEmpty() && !locked) {
                     Text(title, color = DokiColors.SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 }

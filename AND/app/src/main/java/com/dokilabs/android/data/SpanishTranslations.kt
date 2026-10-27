@@ -684,5 +684,9 @@ internal object SpanishTranslations {
         "의견을 보내지 못했어요. 잠시 후 다시 시도해 주세요." to "No se pudo enviar tu opinión. Inténtalo de nuevo en un momento.",
         "고마워요! +{n} 크레딧" to "¡Gracias! +{n} créditos",
         "의견 고마워요!" to "¡Gracias por tu opinión!",
+        // 채팅방 잠긴 사진 해제
+        "사진 보기" to "Ver foto",
+        "사진을 열지 못했어요. 잠시 후 다시 시도해 주세요." to "No se pudo abrir la foto. Inténtalo de nuevo en un momento.",
+        "사진 가격이 바뀌었어요. 다시 확인해 주세요." to "El precio de la foto cambió. Vuelve a comprobarlo.",
     )
 }
