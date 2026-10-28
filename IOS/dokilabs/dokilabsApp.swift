@@ -147,6 +147,9 @@ private struct AppRootView: View {
             }
         }
         .task(id: authManager.currentMember?.id) {
+            if authManager.isAuthenticated || authManager.isGuest {
+                await NotificationPermissionAPI.report(force: true)
+            }
             if authManager.isAuthenticated {
                 await PushTokenAPI.resend()
                 await MorningCallStore.shared.refresh()
@@ -159,6 +162,7 @@ private struct AppRootView: View {
             // 받을 시간이 지났는데 아직 울리는 기기 알람이 있으면 멈춘다(부재중 푸시로 못 깨어났을 때).
             if phase == .active { MorningCallAlarms.stopStale() }
             if phase == .active { evaluateSoftUpdate() }
+            if phase == .active { Task { await NotificationPermissionAPI.report() } }
             // 다른 기기에서 바꾼 모닝콜 일정을 앱으로 돌아올 때마다 기기 알람에 반영한다.
             // 조용한 동기화 푸시로 못 깨어났을 때의 안전망이다.
             guard phase == .active, authManager.isAuthenticated, !authManager.isGuest else { return }
@@ -175,7 +179,10 @@ private struct AppRootView: View {
             PermissionNoticeView(availableHeight: availableHeight, onFinish: finishPermissionNotice)
         }
         .task(id: [authManager.isAuthenticated, authManager.isGuest]) {
-            if authManager.isAuthenticated || authManager.isGuest { await LocaleStore.syncWithServer() }
+            if authManager.isAuthenticated || authManager.isGuest {
+                await LocaleStore.syncWithServer()
+                await NotificationPermissionAPI.report(force: true)
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .memberSessionExpired)) { _ in
             // 저장소에서 세션이 만료됐는데 MY 만 이전 회원으로 남아 있는 상태를 막는다.

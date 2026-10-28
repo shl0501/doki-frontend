@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 
 /// 계정 전환·로그아웃의 등록/해제를 순서대로 서버에 반영한다.
 @MainActor
@@ -112,6 +113,81 @@ enum PushTokenAPI {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(auth)", forHTTPHeaderField: "Authorization")
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["token": token, "device_type": "ios"])
+        guard let (_, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse else { return false }
+        return (200..<300).contains(http.statusCode)
+    }
+}
+
+/// 설치별 알림 허용 상태. FCM 토큰 등록과 독립적이며 게스트 세션도 보고한다.
+@MainActor
+enum NotificationPermissionAPI {
+    private static let idKey = "notification_permission_installation_id"
+    private static let statusKey = "notification_permission_last_status"
+    private static let ownerKey = "notification_permission_last_owner"
+    private static let sentKey = "notification_permission_last_sent"
+    private static var pending: Task<Void, Never>?
+
+    private static var installationID: String {
+        if let saved = UserDefaults.standard.string(forKey: idKey) { return saved }
+        let id = UUID().uuidString.lowercased()
+        UserDefaults.standard.set(id, forKey: idKey)
+        return id
+    }
+
+    static func report(force: Bool = false) async {
+        guard let auth = TokenStore.accessToken else { return }
+        let authorization = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        let status: String
+        switch authorization {
+        case .authorized, .ephemeral: status = "authorized"
+        case .provisional: status = "provisional"
+        case .denied: status = "denied"
+        default: status = "not_determined"
+        }
+        let owner = TokenStore.member.map { String($0.id) } ?? (TokenStore.isGuest ? "guest" : "unknown")
+        let defaults = UserDefaults.standard
+        let recent = Date().timeIntervalSince1970 - defaults.double(forKey: sentKey) < 24 * 60 * 60
+        if !force && recent && defaults.string(forKey: statusKey) == status && defaults.string(forKey: ownerKey) == owner { return }
+        let id = installationID
+        let previous = pending
+        let task = Task { @MainActor in
+            await previous?.value
+            guard TokenStore.accessToken == auth else { return }
+            if await send(auth: auth, id: id, status: status, method: "POST") {
+                defaults.set(status, forKey: statusKey)
+                defaults.set(owner, forKey: ownerKey)
+                defaults.set(Date().timeIntervalSince1970, forKey: sentKey)
+            }
+        }
+        pending = task
+        await task.value
+    }
+
+    static func unregister() {
+        guard let auth = TokenStore.accessToken else { return }
+        let id = installationID
+        UserDefaults.standard.removeObject(forKey: ownerKey)
+        UserDefaults.standard.removeObject(forKey: sentKey)
+        let previous = pending
+        pending = Task { @MainActor in
+            await previous?.value
+            _ = await send(auth: auth, id: id, status: nil, method: "DELETE")
+        }
+    }
+
+    private static func send(auth: String, id: String, status: String?, method: String) async -> Bool {
+        var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: "/api/v1/me/notification-permission"))
+        request.httpMethod = method
+        request.timeoutInterval = 10
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(auth)", forHTTPHeaderField: "Authorization")
+        var body = ["installation_id": id]
+        if let status {
+            body["platform"] = "ios"
+            body["permission_status"] = status
+        }
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         guard let (_, response) = try? await URLSession.shared.data(for: request),
               let http = response as? HTTPURLResponse else { return false }
         return (200..<300).contains(http.statusCode)

@@ -60,6 +60,7 @@ final class PushService: NSObject {
             _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
         }
         let status = await center.notificationSettings().authorizationStatus
+        await NotificationPermissionAPI.report(force: true)
         if status == .authorized || status == .provisional || status == .ephemeral {
             registerForNotifications()
         }

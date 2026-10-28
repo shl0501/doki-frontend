@@ -199,6 +199,7 @@ struct NotificationSettingsView: View {
 
     private func refreshPushStatus() async {
         pushStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        await NotificationPermissionAPI.report()
     }
 }
 
