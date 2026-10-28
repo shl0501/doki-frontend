@@ -193,6 +193,7 @@ import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.Explore
@@ -1943,6 +1944,9 @@ private fun CharacterResultRow(character: DokiCharacter, onClick: () -> Unit) {
     }
 }
 
+private const val EXPLORE_COACH_PREFS = "explore_coach"
+private const val EXPLORE_COACH_SEEN = "swipe_seen"
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExploreScreen(
@@ -2004,6 +2008,13 @@ private fun ExploreScreen(
     var flying by remember { mutableStateOf(false) }
     /** 시각 기준 폭(px). 드래그 비율과 날아가는 목표 지점이 이 값을 기준으로 정해진다. */
     var cardWidthPx by remember { mutableStateOf(1080f) }
+    val coachPrefs = LocalContext.current.getSharedPreferences(EXPLORE_COACH_PREFS, android.content.Context.MODE_PRIVATE)
+    var showSwipeCoach by remember { mutableStateOf(!coachPrefs.getBoolean(EXPLORE_COACH_SEEN, false)) }
+    fun dismissSwipeCoach() {
+        if (!showSwipeCoach) return
+        showSwipeCoach = false
+        coachPrefs.edit().putBoolean(EXPLORE_COACH_SEEN, true).apply()
+    }
     val character = characters[index % characters.size]
     // 스와이프는 순서 넘김이다 — 왼쪽으로 밀면 다음, 오른쪽으로 밀면 이전. 그래서 뒤 카드는
     // 손이 가는 방향의 이웃이고, 손을 대기 전에는 다음 사람을 깔아 둔다(앞으로가 훨씬 잦다).
@@ -2024,6 +2035,7 @@ private fun ExploreScreen(
     fun advance(step: Int) {
         if (flying) return
         flying = true
+        dismissSwipeCoach()
         scope.launch {
             val start = drag
             val targetX = if (start.x < 0) -cardWidthPx * 1.2f else cardWidthPx * 1.2f
@@ -2301,6 +2313,84 @@ private fun ExploreScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(t("프로필", "Profile"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        // 넘길 수 있다는 걸 손대기 전에도 보이게 양옆에 화살표를 둔다. 누르면 같은 방향으로
+        // 민 것과 똑같이 날아간다 — advance 가 drag 부호로 방향과 뒤 카드를 정하므로 1px 만 밀어 둔다.
+        if (characters.size > 1) {
+            listOf(
+                Triple(Alignment.CenterStart, Icons.Default.ChevronLeft, -1),
+                Triple(Alignment.CenterEnd, Icons.Default.ChevronRight, +1),
+            ).forEach { (alignment, icon, step) ->
+                Box(
+                    Modifier
+                        .align(alignment)
+                        .padding(horizontal = 8.dp)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.3f))
+                        .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
+                        .clickable(enabled = !flying) {
+                            drag = Offset(if (step > 0) -1f else 1f, 0f)
+                            advance(step)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+                }
+            }
+        }
+
+        // 처음 들어온 사람에게 한 번만 손가락이 옆으로 미는 모습을 보여 준다. 누르거나 한 번
+        // 넘기면 닫히고 다시 뜨지 않는다.
+        if (showSwipeCoach && characters.size > 1) {
+            val hand = remember { Animatable(0f) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    hand.animateTo(-1f, tween(700, easing = FastOutSlowInEasing))
+                    hand.animateTo(1f, tween(1000, easing = FastOutSlowInEasing))
+                    hand.animateTo(0f, tween(500, easing = FastOutSlowInEasing))
+                    kotlinx.coroutines.delay(300)
+                }
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        dismissSwipeCoach()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        Icons.Default.TouchApp,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .graphicsLayer {
+                                translationX = hand.value * 48.dp.toPx()
+                                rotationZ = hand.value * -12f
+                            },
+                    )
+                    Spacer(Modifier.height(20.dp))
+                    Text(
+                        t("옆으로 넘겨서\n다양한 캐릭터를 만나보세요", "Swipe sideways\nto meet more characters"),
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 28.sp,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        t("화면을 누르면 시작해요", "Tap anywhere to start"),
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 13.sp,
+                    )
                 }
             }
         }

@@ -290,6 +290,8 @@ internal object SpanishTranslations {
         "다시 도전하기" to "Reintentar",
         "프로필 보러가기" to "Ver perfil",
         "탐색" to "Explorar",
+        "옆으로 넘겨서\n다양한 캐릭터를 만나보세요" to "Desliza hacia los lados\npara conocer más personajes",
+        "화면을 누르면 시작해요" to "Toca para empezar",
         "숏츠" to "Shorts",
         "이미지 재시도" to "Reintentar imagen",
         "좋아요" to "Me gusta",
