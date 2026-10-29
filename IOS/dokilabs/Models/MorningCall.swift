@@ -169,6 +169,8 @@ final class MorningCallStore: ObservableObject {
     private var timezones: [String: String] = [:]
     /// 캐릭터별 서버 예약 버전. 기기 알람을 건 예약을 서버에 알릴 때 같이 보낸다.
     private var revisions: [String: Int] = [:]
+    /// 서버가 이 기기에서는 받을 수 없다고 한 예약(`available_on_device == false`). 기기 알람을 걸지 않는다.
+    private var unavailable: Set<String> = []
     private var names: [String: String] = [:]
     private var owner: Int?
     private var generation = 0
@@ -184,6 +186,7 @@ final class MorningCallStore: ObservableObject {
         alarmsDenied = false
         timezones = [:]
         revisions = [:]
+        unavailable = []
         names = [:]
     }
 
@@ -202,6 +205,7 @@ final class MorningCallStore: ObservableObject {
             })
             timezones = Dictionary(uniqueKeysWithValues: rows.filter(\.enabled).map { (String($0.character_id), $0.timezone) })
             revisions = Dictionary(uniqueKeysWithValues: rows.filter(\.enabled).map { (String($0.character_id), $0.revision) })
+            unavailable = Set(rows.filter { $0.enabled && $0.available_on_device == false }.map { String($0.character_id) })
             errorMessage = nil
             await syncAlarms()
             // 이전 버전의 기기 전용 예약은 계정 구분이 없었다. 서버 전환 후 중복 발송을 막는다.
@@ -225,6 +229,8 @@ final class MorningCallStore: ObservableObject {
     private func syncAlarms() async {
         alarmsDenied = MorningCallAlarms.isDenied && !schedules.isEmpty
         let mirrored = await MorningCallAlarms.sync(schedules.reduce(into: [:]) { result, item in
+            // 이 기기로 울릴 수 없는 예약은 알람을 걸지 않는다. 서버도 이 기기에 회차 푸시를 보내지 않는다.
+            guard !unavailable.contains(item.key) else { return }
             result[item.key] = MorningCallAlarms.Desired(
                 schedule: item.value, timezone: timezones[item.key] ?? "", name: names[item.key],
                 revision: revisions[item.key] ?? 0
@@ -274,6 +280,7 @@ final class MorningCallStore: ObservableObject {
                 schedules[id] = MorningCallSchedule(hour: saved.hour, minute: saved.minute, weekdays: saved.weekdays)
                 timezones[id] = saved.timezone
                 revisions[id] = saved.revision
+                if saved.available_on_device == false { unavailable.insert(id) } else { unavailable.remove(id) }
                 // 잠금 화면에서도 끌 때까지 울리게 기기 알람 권한을 신청 시점에 묻는다.
                 await MorningCallAlarms.requestAuthorizationIfNeeded()
             } else {
@@ -282,6 +289,7 @@ final class MorningCallStore: ObservableObject {
                 schedules.removeValue(forKey: id)
                 timezones.removeValue(forKey: id)
                 revisions.removeValue(forKey: id)
+                unavailable.remove(id)
             }
             await syncAlarms()
             MorningCallNotifier.cancel(characterID: id)

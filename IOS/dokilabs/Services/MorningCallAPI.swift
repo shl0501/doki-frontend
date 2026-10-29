@@ -11,6 +11,10 @@ enum MorningCallAPI {
         let weekdays: [Int]
         /// 서버 예약 버전. 기기 알람을 이 버전 기준으로 맞췄다고 서버에 알린다.
         let revision: Int
+        /// 이 예약이 이 기기로 울릴 수 있는가. 예약은 계정에 하나지만 받을 수 있는지는 기기 플랫폼마다
+        /// 다르다(다른 기기에서 건 성인 캐릭터 예약은 iPhone 으로 울리지 않는다). false 면 알람을 걸지 않는다.
+        /// 칸이 없는 옛 서버는 nil — 지금처럼 건다.
+        let available_on_device: Bool?
     }
     struct ListResponse: Decodable { let schedules: [Schedule] }
     struct Occurrence: Decodable {
