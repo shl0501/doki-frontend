@@ -60,6 +60,8 @@ struct VideoCallView: View {
     @State private var affinity: ConversationStreamEvent.AssessmentReady.Affinity?
     @State private var affinityDelta: Int?
     @State private var affinityDeltaTask: Task<Void, Never>?
+    /// 끝난 턴의 호감도를 따라 읽는 중인 폴링. 새 턴을 보내면 접는다.
+    @State private var affinityPollTask: Task<Void, Never>?
     @State private var provisionalSubtitle: String?
     /// 스트리밍 중인 캐릭터 대사와 이번 턴이 붙인 임시 메시지 ID를 함께 추적한다.
     @State private var subtitleTurn = DialogueSubtitleTurn()
@@ -524,6 +526,8 @@ struct VideoCallView: View {
             sendTask = nil
             affinityDeltaTask?.cancel()
             affinityDeltaTask = nil
+            affinityPollTask?.cancel()
+            affinityPollTask = nil
             dictationSendTask?.cancel()
             dictationSendTask = nil
             dictationCountdown = nil
@@ -2260,6 +2264,8 @@ struct VideoCallView: View {
         affinity = nil
         affinityDelta = nil
         affinityDeltaTask?.cancel()
+        affinityPollTask?.cancel()
+        affinityPollTask = nil
         replyHistory.beginTurn()
         nextMessageID = 1
         didConfess = false
@@ -3841,6 +3847,8 @@ struct VideoCallView: View {
     }
 
     private func streamTurn(message: String, sentAt: Date) async throws {
+        affinityPollTask?.cancel()
+        affinityPollTask = nil
         streamedThisTurn = false
         speechDispatchDone = false
         provisionalSubtitle = nil
@@ -3859,16 +3867,59 @@ struct VideoCallView: View {
         )
         request.asides = pendingAsides
         pendingAsides = []
-        let turnID = try await ConversationTurnStream(
-            transport: ConversationStreamAPI.live,
-            awaitAssessment: !RelationshipStage.isGirlfriend(character.id)
-        ).run(request: request) { effect in
-            applyCallTurnEffect(effect, sentAt: sentAt)
-        }
+        // 턴은 대답이 확정되면 끝난다(웹 `useCallTurn` 과 같다). 호감도 칩은 기다리지 않는다 —
+        // 칩을 내지 않는 run(게이트 없는 옛 계약)이나 늦은 평가가 다음 말을 막으면 안 된다.
+        let turnID = try await ConversationTurnStream(transport: ConversationStreamAPI.live)
+            .run(request: request) { effect in
+                applyCallTurnEffect(effect, sentAt: sentAt)
+            }
         if !streamedThisTurn {
             throw ConversationStreamAPI.StreamError.server(status: 200, code: "EMPTY_STREAM")
         }
         beginReplySuggestions(turnID: turnID)
+        followTurnAffinity()
+    }
+
+    /// 웹 `useCallTurn` 의 호감도 폴링 간격(초). 합쳐서 39초 — 평가가 그보다 늦으면 다음 턴에 따라온다.
+    private static let affinityPollDelays: [UInt64] = [1, 2, 4, 8, 12, 12]
+
+    /// 끝난 턴의 호감도를 통화 정보(`GET /calls/{id}`)로 따라 읽는다(웹 `useCallTurn` 의 affinityPoll).
+    ///
+    /// 그 턴까지 반영된 값을 보면 멈추고, 끝내 안 오면(칩이 없는 run, 평가 실패) 게이지만 그대로 둔다.
+    /// 여자친구 통화에는 공략도가 없다(예전에도 칩을 기다리지 않았다).
+    private func followTurnAffinity() {
+        affinityPollTask?.cancel()
+        affinityPollTask = nil
+        guard let id = callID, !RelationshipStage.isGirlfriend(character.id) else { return }
+        // run 의 턴 번호는 이 run 에서 내가 한 말의 수다 — 이어하기 복원이 앞 판의 말까지 채운다(웹과 같은 셈).
+        let expected = usedTurns
+        affinityPollTask = Task { @MainActor in
+            for seconds in Self.affinityPollDelays {
+                try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+                guard !Task.isCancelled, callID == id else { return }
+                // 일시적인 조회 실패는 다음 차례에 다시 읽는다.
+                guard let latest = try? await CallSessionAPI.detail(callID: id).session?.affinity?.streamAffinity,
+                      !Task.isCancelled, callID == id,
+                      let turn = latest.lastTurn?.turnNo else { continue }
+                // 더 앞선 턴의 값으로 되돌리지 않는다. 새로 반영된 턴일 때만 변화량을 띄운다.
+                if turn > (affinity?.lastTurn?.turnNo ?? -1) { applyAffinity(latest) }
+                if turn >= expected { return }
+            }
+        }
+    }
+
+    private func applyAffinity(_ next: ConversationStreamEvent.AssessmentReady.Affinity) {
+        if let callID { RecentCallAffinity.remember(next, for: callID) }
+        withAnimation(.easeOut(duration: 0.35)) {
+            affinity = next
+            affinityDelta = next.lastTurn?.turnTotal
+        }
+        affinityDeltaTask?.cancel()
+        affinityDeltaTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) { affinityDelta = nil }
+        }
     }
 
     private func hideReplySuggestions() {
@@ -4004,17 +4055,7 @@ struct VideoCallView: View {
                 finishIfTurnsExhausted()
             }
         case .affinity(let assessment):
-            if let callID { RecentCallAffinity.remember(assessment.affinity, for: callID) }
-            withAnimation(.easeOut(duration: 0.35)) {
-                affinity = assessment.affinity
-                affinityDelta = assessment.affinity.lastTurn?.turnTotal
-            }
-            affinityDeltaTask?.cancel()
-            affinityDeltaTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 1_600_000_000)
-                guard !Task.isCancelled else { return }
-                withAnimation(.easeOut(duration: 0.2)) { affinityDelta = nil }
-            }
+            applyAffinity(assessment.affinity)
         }
     }
 
