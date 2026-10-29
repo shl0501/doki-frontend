@@ -409,50 +409,6 @@ class DokiRepository(
     }
 
     /**
-     * 대화 한 턴.
-     *
-     * `stage` 를 안 보내면 서버가 1단계 세트에서 반응을 고른다 — 대기 영상은 그 단계 것이라
-     * 클립이 넘어갈 때 의상이 바뀐다. 화면이 고른 값을 그대로 넘긴다.
-     *
-     * `ttsClientId` 는 **WebRTC 회선이 실제로 붙었을 때만** 넘긴다. 넘기면 서버가 mp3 를
-     * 만들지 않고 회선으로 바로 흘리므로, 회선이 죽어 있는데 넘기면 소리가 아예 안 난다.
-     */
-    suspend fun sendMessage(
-        characterId: String,
-        message: String,
-        stage: Int? = null,
-        ttsClientId: String? = null,
-    ): List<ChatMessage> =
-        withContext(Dispatchers.IO) {
-            ensureGuestSession()
-            val payload = JSONObject().put("message", message)
-            if (stage != null) payload.put("stage", stage)
-            if (!ttsClientId.isNullOrBlank()) payload.put("tts_client_id", ttsClientId)
-            val response = try {
-                client.post(
-                    "/api/v1/conversations/$characterId/messages",
-                    payload.toString(),
-                    timeoutSeconds = SEND_MESSAGE_TIMEOUT_SECONDS,
-                )
-            } catch (failure: java.io.IOException) {
-                ContentLock.promptFromFailure(failure.message, LockSubject.Character, characterId)
-                throw failure
-            }
-            val replies = JSONObject(response).optJSONArray("replies").orEmpty()
-            val sent = ChatMessage(System.nanoTime().toInt(), true, message)
-            val received = (0 until replies.length()).mapNotNull { index ->
-                val row = replies.optJSONObject(index) ?: return@mapNotNull null
-                ChatMessage(
-                    id = row.optInt("message_id", index),
-                    fromMe = false,
-                    text = row.optStringOrNull("reply")?.trim()?.takeIf { it.isNotEmpty() }
-                        ?: return@mapNotNull null,
-                )
-            }
-            listOf(sent) + received
-        }
-
-    /**
      * 본인인증 상태. 인증 자체는 앱 안 WebView([com.dokilabs.android.IdentityVerificationActivity])가
      * 띄우는 KCP 창에서 하고, 끝나면 [confirmIdentityVerification] 이 서버에 확정한다.
      */
@@ -1765,7 +1721,6 @@ class DokiRepository(
         var lastEventId: String? = null
         var affinityReceived = false
         var replyDelivered = false
-        var fallbackAllowed = false
         var acceptedDelivered = false
         var creditShort: CreditShortfall? = null
         val handleEvent: (String, String) -> Unit = { event, data ->
@@ -1805,10 +1760,7 @@ class DokiRepository(
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            // Only a missing stream endpoint may use the legacy POST. Quota/auth/network errors
-            // are failures, and never cause a second generation request.
-            fallbackAllowed = !streamOpened && listOf("HTTP 404:", "HTTP 405:", "HTTP 501:")
-                .any { error.message.orEmpty().startsWith(it) }
+            // 실패는 이 턴의 실패로 돌려준다. 같은 말을 다시 보내지 않는다 — 두 번째 생성 요청이 된다.
             creditShort = if (streamOpened) null else insufficientCreditFrom(error.message)
             Log.w(TAG, "chat turn stream failed; opened=$streamOpened", error)
         }
@@ -1832,7 +1784,7 @@ class DokiRepository(
                 }
             }
         }
-        progress.result(streamOpened, turnId, fallbackAllowed).let { result ->
+        progress.result(streamOpened, turnId).let { result ->
             // 접수 전에 막혔다 — 다시 시도로는 안 풀리는 실패다(충전해야 한다).
             creditShort?.let { shortfall ->
                 result.copy(creditShort = true, creditShortfall = shortfall, terminalFailure = true, failureCode = INSUFFICIENT_CREDIT_CODE)

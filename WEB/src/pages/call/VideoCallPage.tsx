@@ -445,7 +445,6 @@ export default function VideoCallPage() {
     stage: activeIndex,
     voice,
     speech,
-    speakerEnabled: speakerOn,
     onMoodChange,
     onReplyLanded,
     awaitAffinity: !isGirlfriend,

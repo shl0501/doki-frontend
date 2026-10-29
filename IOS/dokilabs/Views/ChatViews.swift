@@ -428,8 +428,8 @@ struct ChatRoomView: View {
     @State private var pacer: StreamTextPacer?
     /// 성공 응답 뒤 남은 글자를 보여 주고 서버 정본과 맞추는 작업.
     @State private var commitPresentationTask: Task<Void, Never>?
-    /// 이번 턴에 스트림으로 대사를 하나라도 받았는가. 폴백 여부를 이걸로 가른다 —
-    /// 받은 뒤에 끊겼는데 다시 보내면 같은 말을 두 번 하게 된다.
+    /// 이번 턴에 스트림으로 대사를 하나라도 받았는가. 받은 뒤에 끊긴 턴은 화면에
+    /// 대사가 이미 있으므로 오류를 띄우지 않는다.
     @State private var hasStreamedReply = false
     /// 빈 방 오프닝보다 사용자의 첫 전송이 먼저 시작되면 오프닝 효과를 무효화한다.
     @State private var openingGeneration = DialogueGeneration()
@@ -1005,30 +1005,20 @@ struct ChatRoomView: View {
                 draft = nil
             }
 
-            // 스트리밍을 먼저 시도한다. 이 캐릭터가 chat-svc 위임 대상이 아니거나
-            // 서버가 스트림을 꺼 뒀으면 기존 방식으로 내려간다.
+            // 턴은 스트림 하나로만 보낸다. 이 방에서 스트림이 안 되면(404 등) 일반 실패로 보인다.
             do {
                 try await streamReply(message: trimmed)
-                return
             } catch is CancellationError {
                 return
-            } catch let error as ConversationStreamAPI.StreamError where error.shouldFallBack {
-                draft = nil
             } catch let error where ChatMessageCredit.shortage(from: error) != nil {
                 draft = nil
                 if let shortage = ChatMessageCredit.shortage(from: error) { rejectForCredit(shortage) }
-                return
             } catch {
                 draft = nil
                 if hasStreamedReply {
                     return
                 }
                 errorMessage = error.localizedDescription
-                return
-            }
-
-            if let shortage = await sendWithoutStreaming(message: trimmed) {
-                rejectForCredit(shortage)
             }
         }
     }
@@ -1205,28 +1195,6 @@ struct ChatRoomView: View {
         messages.removeAll { removed.contains($0.id) }
     }
 
-    /// 기존 방식. 답변이 다 만들어질 때까지 기다렸다가 한 번에 받는다.
-    /// 크레딧 부족(402)이면 그 내용을 돌려준다. 부르는 쪽이 말풍선을 걷고 충전 안내를 띄운다.
-    @discardableResult
-    private func sendWithoutStreaming(message: String) async -> InsufficientCreditError? {
-        do {
-            guard let cid = Int(character.id) else { return nil }
-            let response = try await ConversationAPI.send(characterID: cid, message: message)
-            // 구 API 세그먼트도 문장 경계라고 가정하지 않고 같은 말풍선 규칙을 쓴다.
-            for text in DialogueSentenceBuffer.sentences(in: response.replyTexts) {
-                appendMessage(fromMe: false, text: text)
-            }
-            // 사진은 말풍선 뒤에 붙는다. 없는 턴이 대부분이다.
-            if let photo = response.photo {
-                appendPhoto(photo)
-            }
-        } catch {
-            if let shortage = ChatMessageCredit.shortage(from: error) { return shortage }
-            errorMessage = error.localizedDescription
-        }
-        return nil
-    }
-
     /// 아직 확정되지 않은 대사. 흐리게 두고 커서를 붙인다.
     private func draftBubble(_ text: String) -> some View {
         HStack(alignment: .bottom, spacing: 8) {
@@ -1256,19 +1224,5 @@ struct ChatRoomView: View {
         messages.append(message)
         nextMessageID += 1
         return message.id
-    }
-
-    private func appendPhoto(_ photo: ChatPhoto) {
-        guard !photo.isHiddenLocked else { return }
-        messages.append(
-            ChatMessage(
-                id: nextMessageID,
-                fromMe: false,
-                text: photo.title ?? "",
-                kind: .photo,
-                photo: photo
-            )
-        )
-        nextMessageID += 1
     }
 }

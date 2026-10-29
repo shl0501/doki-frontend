@@ -1,53 +1,6 @@
 import Foundation
 
-/// 재생 계획에 실린 클립 1개. 백엔드 `PlaybackClip` 과 1:1 이다.
-///
-/// `GET /call-clips` 의 `CallClip` 과는 필드가 다르다(triggers·description 등이 없다).
-/// 한 타입으로 묶으면 없는 키 때문에 디코딩이 통째로 실패하므로 따로 둔다.
-struct PlaybackClip: Decodable, Equatable {
-    let clipKey: String
-    let url: String
-    /// 발화 클립의 역재생본. 정재생 T초 뒤 이 파일의 (길이-T) 지점부터 이어 재생한다.
-    let reverseURL: String?
-    let title: String?
-    let mood: String?
-    let moodFrom: String?
-
-    enum CodingKeys: String, CodingKey {
-        case url, title, mood
-        case clipKey = "clip_key"
-        case reverseURL = "reverse_url"
-        case moodFrom = "mood_from"
-    }
-
-    var videoURL: URL? { URL(string: url) }
-    var reverseVideoURL: URL? { reverseURL.flatMap(URL.init(string:)) }
-}
-
-/// 대화 턴 1개의 재생 계획(CONTRACT-0001 `playback`).
-/// reaction -> speaking -> followup 순으로 재생하고 `mood` 무드의 idle 풀로 돌아간다.
-/// 각 자리는 해당 역할 클립이 없으면 nil 이고 그 단계를 건너뛴다.
-struct PlaybackPlan: Decodable, Equatable {
-    let mood: String
-    let reaction: PlaybackClip?
-    let speaking: PlaybackClip?
-    let followup: PlaybackClip?
-
-    /// 실제 재생할 클립을 순서대로. 비어 있으면 재생할 영상이 없다.
-    var orderedClips: [PlaybackClip] { [reaction, speaking, followup].compactMap { $0 } }
-}
-
-struct ReplyItem: Decodable, Equatable {
-    let messageId: Int
-    let reply: String
-
-    enum CodingKeys: String, CodingKey {
-        case reply
-        case messageId = "message_id"
-    }
-}
-
-/// 캐릭터가 채팅에 보낸 사진. 없는 턴이면 nil 이다.
+/// 캐릭터가 채팅에 보낸 사진. 대화 이력의 사진 행에 실려 온다.
 ///
 /// locked 면 크레딧을 써야 원본을 볼 수 있다. url 은 잠금과 무관하게 항상 오므로
 /// 잠긴 사진은 화면에서 가려서(블러) 그려야 한다.
@@ -70,31 +23,6 @@ struct ChatPhoto: Decodable, Equatable {
         case photoId = "photo_id"
         case unlockCost = "unlock_cost"
     }
-}
-
-struct SendMessageResponse: Decodable, Equatable {
-    let replies: [ReplyItem]
-    let roomId: Int
-    let model: String
-    let playback: PlaybackPlan?
-    let photo: ChatPhoto?
-    /// 캐릭터 음성. 서버가 매 턴 만들어 올려 두는데 앱이 받지 않고 있었다.
-    let audioURL: String?
-
-    enum CodingKeys: String, CodingKey {
-        case replies, model, playback, photo
-        case roomId = "room_id"
-        case audioURL = "audio_url"
-    }
-
-    /// 비어 있는 문자열도 내려오므로 URL 로 못 만들면 nil 이다.
-    var audio: URL? {
-        guard let raw = audioURL, !raw.isEmpty else { return nil }
-        return URL(string: raw)
-    }
-
-    /// 세그먼트로 쪼개진 답변(ADR-0009)을 화면에 붙일 순서대로.
-    var replyTexts: [String] { replies.map(\.reply) }
 }
 
 /// 대화 목록 한 줄. 백엔드 GET /api/v1/conversations.
@@ -181,72 +109,16 @@ struct ConversationMessagesResponse: Decodable {
 }
 
 enum ConversationAPIError: LocalizedError {
-    case emptyMessage
     case server(message: String)
 
     var errorDescription: String? {
         switch self {
-        case .emptyMessage: return LocaleStore.text("메시지를 입력해 주세요.")
         case .server(let message): return message
         }
     }
 }
 
 enum ConversationAPI {
-    /// POST /api/v1/conversations/{character_id}/messages
-    /// 인증 헤더가 없으면 백엔드가 DEBUG 에서만 dev 멤버로 폴백한다(CONTRACT-0001).
-    ///
-    /// `stage` 는 이번 통화의 관계 단계다. 서버가 그 단계 세트에서 반응·발화·여운을 고른다 —
-    /// 안 보내면 1단계로 떨어져서 대기 영상만 N단계이고 나머지는 1단계 의상으로 나온다.
-    static func send(
-        characterID: Int,
-        message: String,
-        stage: Int? = nil,
-        /// 열려 있는 WebRTC 음성 채널. 있으면 서버가 mp3 를 만들지 않는다(4초 절약).
-        ttsClientID: String? = nil
-    ) async throws -> SendMessageResponse {
-        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw ConversationAPIError.emptyMessage }
-        // 대화가 게스트 세션에 묶여야 목록·이력에서도 같은 방으로 보인다.
-        await GuestSession.ensure()
-
-        let url = AppConfig.apiBaseURL
-            .appending(path: "/api/v1/conversations/\(characterID)/messages")
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let token = TokenStore.accessToken {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
-        // stage 는 정수라 ["message": String] 인코딩에 섞을 수 없다. 사전을 직접 만든다.
-        var body: [String: Any] = ["message": trimmed]
-        if let stage { body["stage"] = stage }
-        if let ttsClientID { body["tts_client_id"] = ttsClientID }
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        request.timeoutInterval = 60
-
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await URLSession.shared.data(for: request)
-        } catch let error as URLError {
-            throw ConversationAPIError.server(message: networkMessage(for: error))
-        }
-
-        guard let http = response as? HTTPURLResponse else {
-            throw ConversationAPIError.server(message: LocaleStore.text("서버 응답을 처리할 수 없습니다."))
-        }
-        if let shortage = InsufficientCreditError.parse(status: http.statusCode, data: data) {
-            throw shortage
-        }
-        guard (200..<300).contains(http.statusCode) else {
-            throw ConversationAPIError.server(
-                message: serverMessage(from: data, statusCode: http.statusCode)
-            )
-        }
-        return try JSONDecoder().decode(SendMessageResponse.self, from: data)
-    }
-
     /// GET /api/v1/conversations — 내 대화 목록. 인증 필수(토큰 없으면 401).
     static func list() async throws -> [ConversationRow] {
         let data = try await get(path: "/api/v1/conversations")

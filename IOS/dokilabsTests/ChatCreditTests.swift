@@ -4,13 +4,13 @@ import XCTest
 /// 채팅 메시지 과금(api-svc #185): 402 → 크레딧 부족 상태.
 final class ChatCreditTests: XCTestCase {
     func testCreditShortageIsRecognizedFromEverySendPath() {
-        // 예전 전송(ConversationAPI.send)은 금액을 싣는다.
-        let legacy = InsufficientCreditError.parse(
+        // 몸통을 읽는 경로(통화 API)는 금액을 싣는다.
+        let parsed = InsufficientCreditError.parse(
             status: 402,
             data: Data(#"{"detail":{"code":"INSUFFICIENT_CREDIT","message":"m","required":10,"available":3}}"#.utf8)
         )
-        XCTAssertNotNil(legacy)
-        XCTAssertEqual(ChatMessageCredit.shortage(from: legacy!), InsufficientCreditError(required: 10, available: 3))
+        XCTAssertNotNil(parsed)
+        XCTAssertEqual(ChatMessageCredit.shortage(from: parsed!), InsufficientCreditError(required: 10, available: 3))
 
         // 스트림 402 는 코드만 남는다.
         let stream = ConversationStreamAPI.StreamError.server(status: 402, code: "INSUFFICIENT_CREDIT")

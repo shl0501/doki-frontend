@@ -11,7 +11,6 @@ class ConversationStreamProgressTest {
         assertTrue(result.opened)
         assertFalse(result.committed)
         assertEquals("existing-turn", result.turnId)
-        assertFalse(result.fallbackAllowed)
         assertEquals("INCOMPLETE_RESPONSE", result.failureCode)
     }
     @Test fun permanentFailureIsVisibleAndDoesNotCommitPartialAnswer() {

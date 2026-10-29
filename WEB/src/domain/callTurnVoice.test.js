@@ -3,7 +3,7 @@ import test from 'node:test'
 
 import { canReplay, replayAnchors, replaySource } from './callTurnVoice.ts'
 
-const voice = (patch = {}) => ({ turnId: null, voiced: false, fileUrl: null, landed: false, ...patch })
+const voice = (patch = {}) => ({ turnId: null, voiced: false, landed: false, ...patch })
 const openGate = { isSending: false, isOpening: false, subtitlePresenting: false, speaking: false }
 
 test('회선 턴은 원장(turnId)으로 다시 듣는다', () => {
@@ -11,20 +11,6 @@ test('회선 턴은 원장(turnId)으로 다시 듣는다', () => {
     kind: 'stream',
     turnId: 't1',
   })
-})
-
-test('파일 주소만 있으면 파일로 다시 듣는다', () => {
-  assert.deepEqual(replaySource(voice({ fileUrl: 'https://cdn/a.mp3', landed: true })), {
-    kind: 'file',
-    url: 'https://cdn/a.mp3',
-  })
-})
-
-test('둘 다 있으면 원장이 이긴다 — 파일은 그 턴의 일부일 수 있다', () => {
-  assert.deepEqual(
-    replaySource(voice({ turnId: 't2', voiced: true, fileUrl: 'https://cdn/a.mp3', landed: true })),
-    { kind: 'stream', turnId: 't2' },
-  )
 })
 
 test('아직 안 끝난 턴·소리 없는 턴·모르는 턴은 자리가 없다', () => {
@@ -35,7 +21,7 @@ test('아직 안 끝난 턴·소리 없는 턴·모르는 턴은 자리가 없�
 })
 
 test('canReplay 는 지금 소리가 나는 모든 경우를 막는다', () => {
-  const source = { kind: 'file', url: 'https://cdn/a.mp3' }
+  const source = { kind: 'stream', turnId: 't1' }
   assert.equal(canReplay(source, openGate), true)
   assert.equal(canReplay(null, openGate), false)
   assert.equal(canReplay(source, { ...openGate, isSending: true }), false)

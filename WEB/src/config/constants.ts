@@ -113,7 +113,6 @@ export const MORNING_CALL_DEFAULT_MINUTE = 0
 
 /** 요청 타임아웃 */
 export const DEFAULT_TIMEOUT_MS = 15_000
-export const SEND_MESSAGE_TIMEOUT_MS = 60_000
 export const FOLLOWUP_CLIP_TIMEOUT_MS = 8_000
 /** 통화 종료 정산 (CallSessionAPI.end) — 실측 15.7s 라 60s */
 export const CALL_END_TIMEOUT_MS = 60_000

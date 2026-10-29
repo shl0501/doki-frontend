@@ -58,8 +58,7 @@ export function webLimitOf(error: unknown): WebLimit | null {
 }
 
 /**
- * 다시 보내도 같은 답이 올 대화 실패인가. 스트림 러너는 이 코드를 재시도하지 않고,
- * 화면은 예전(비스트리밍) 경로로 내려가지 않는다 — 내려가면 같은 한도에 한 번 더 부딪힌다.
+ * 다시 보내도 같은 답이 올 대화 실패인가. 스트림 러너는 이 코드를 재시도하지 않는다.
  */
 export function isFinalTurnRefusal(code: string | null | undefined): boolean {
   // 크레딧 소진(402 INSUFFICIENT_CREDIT, 여자친구 통화의 분 단위 과금)도 충전 전에는 같은 답이다.

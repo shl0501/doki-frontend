@@ -152,7 +152,7 @@ struct VideoCallView: View {
     /// 답(2.5초)과 행동 선택(1초)이 따로 도착하는데, 답에서 지우면 그 1초 동안
     /// 대기 영상이 보였다가 다시 클립으로 넘어가 두 번 튄다.
     @State private var thinkingActive = false
-    /// 이번 턴을 스트리밍으로 받아 화면·음성에 이미 썼는가. 폴백 여부를 이걸로 가른다.
+    /// 이번 턴을 스트리밍으로 받아 화면·음성에 이미 썼는가. 끝까지 false 면 빈 턴(EMPTY_STREAM)이다.
     @State private var streamedThisTurn = false
     /// 음성 발송을 한 줄로 세운다. 겹쳐 보내면 순서가 뒤섞인다.
     @State private var speechChain: Task<Void, Never>?
@@ -178,7 +178,7 @@ struct VideoCallView: View {
     @State private var openingStarted = false
     /// 이번 턴에 이미 행동을 고른 발화. 한 대화에 하나만 고른다.
     ///
-    /// applyPlayback 이 한 턴에 두 번 불리는 경우가 있어(재시도·화면 갱신) 같은
+    /// pickFollowupClip 이 한 턴에 두 번 불리는 경우가 있어(재시도·화면 갱신) 같은
     /// 발화로 선택이 두 번 나갔다. 그러면 클립이 연달아 두 개 뜬다.
     @State private var pickedFor: String?
     /// 한 통화의 턴 제한. 남은 턴이 줄어드는 게 고백 타이밍의 긴장을 만든다.
@@ -3827,10 +3827,9 @@ struct VideoCallView: View {
         }
     }
 
+    /// 턴은 스트림 하나로만 보낸다. 실패는 그대로 던져 `sendMessage` 의 오류 처리
+    /// (크레딧 부족·일반 오류 문구)로 보낸다 — 이 방에서 스트림이 안 되는 경우(404 등)도 일반 실패다.
     private func send(message: String) async throws {
-        guard let cid = Int(character.id) else { return }
-        // 고른 단계를 함께 보낸다. 안 보내면 서버가 1단계 세트에서 반응·발화를 고르는데,
-        // 대기 영상은 이 단계 것이라 클립이 넘어갈 때 의상이 바뀐다.
         let sentAt = Date()
         lastUserMessage = message
         // 곰곰히 생각하는 영상은 더 이상 틀지 않는다.
@@ -3838,37 +3837,7 @@ struct VideoCallView: View {
         // 답이 3초 남짓 걸리던 시절의 가림막이었다. 지금은 스트리밍이라 첫 문장이
         // 1.8초쯤 도착하고 자막이 바로 흐르기 시작한다 — 그 위에 생각하는 영상을
         // 덮으면 이미 말하고 있는데 아직 고민하는 모습이 된다.
-
-        // 스트리밍을 먼저 시도한다. 위임 캐릭터는 서버가 재생 계획을 만들지 않으므로
-        // (`_SkipPlayback`) 스트림으로 바꿔도 클립 쪽에서 잃는 것이 없다.
-        do {
-            try await streamTurn(message: message, sentAt: sentAt)
-            return
-        } catch let error as ConversationStreamAPI.StreamError where error.shouldFallBack {
-            // 위임 대상이 아니거나 서버가 스트림을 껐다. 예전 경로로 내려간다.
-        } catch let error as ConversationStreamAPI.StreamError where error.isInsufficientCredit {
-            // 크레딧이 모자라 턴을 받지 않았다. 예전 경로로 내려가도 같은 402 다.
-            throw error
-        } catch {
-            if streamedThisTurn {
-                // 대사를 이미 받아 화면과 음성에 썼다. 다시 보내면 같은 말을 두 번
-                // 한다 — 서버에도 이미 저장돼 있다.
-                throw error
-            }
-        }
-
-        let response = try await ConversationAPI.send(
-            characterID: cid,
-            message: message,
-            stage: activeStage?.index,
-            // 음성 회선이 열려 있으면 서버가 mp3 를 안 만든다 — 4초가 빠진다.
-            ttsClientID: voice.isConnected ? voice.clientID : nil
-        )
-        AppTrace.send(String(format: "⏱ 채팅 왕복 %.2f초", Date().timeIntervalSince(sentAt)))
-        // 소리는 회선으로 따로 흘러온다. 글자가 도착한 시각과 첫 소리가 난 시각은
-        // 다르고, 사용자가 "느리다"고 느끼는 건 뒤엣것이다.
-        turnSentAt = sentAt
-        applyPlayback(response)
+        try await streamTurn(message: message, sentAt: sentAt)
     }
 
     private func streamTurn(message: String, sentAt: Date) async throws {
@@ -3979,7 +3948,7 @@ struct VideoCallView: View {
                     subtitleTurn.complete()
                     provisionalSubtitle = nil
                     subtitlePresenting = false
-                    // `streamTurn`이 EMPTY_STREAM으로 판단해 기존 API로 폴백한다.
+                    // `streamTurn`이 EMPTY_STREAM으로 판단해 일반 실패로 던진다.
                     return
                 }
                 if !streamedThisTurn {
@@ -4062,64 +4031,6 @@ struct VideoCallView: View {
     private func dropLastReply() {
         guard let last = messages.last, !last.fromMe else { return }
         removeMessages(ids: [last.id])
-    }
-
-    /// 답변을 화면에 붙이고 재생 계획을 큐에 싣는다.
-    ///
-    /// 말풍선은 영상 재생 여부와 무관하게 **받는 즉시** 붙인다. 예전에는 발화 클립이
-    /// 재생을 시작하는 콜백에 묶어 뒀는데, 클립 로딩이 막히면 답변이 영영 안 보였다.
-    /// 대화는 영상이 없어도 성립해야 한다.
-    private func applyPlayback(_ response: SendMessageResponse) {
-        // 새 턴이다. 지난 턴이 남긴 것은 재생 중이든 대기 중이든 다 버린다 —
-        // 사용자가 말을 끊고 다음 얘기를 시작했으니 화면도 따라가야 한다.
-        turnSeq += 1
-        // 기다리는 중이면 그대로 둔다. 행동이 도착하면 그때 갈아탄다.
-        if !thinkingActive {
-            releaseOverlayBandwidth()
-            playingFollowup = nil
-            followupStartedAt = nil
-        }
-        followupURL = nil
-        followupRange = nil
-        followupMood = nil
-
-        // 한 턴의 답변은 **한 덩어리로** 넣는다.
-        //
-        // 조각마다 따로 넣으면 자막이 마지막 조각만 보여 준다(자막은 `messages.last`
-        // 하나만 그린다). 소리는 조각 전부가 이어서 나오므로, 앞 문단은 들리는데
-        // 화면에는 없는 상태가 됐다. 들리는 말과 보이는 말이 어긋나면 안 된다.
-        let whole = response.replyTexts
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-        if !whole.isEmpty {
-            let turn = turnSeq
-            subtitlePresenting = true
-            Task { @MainActor in
-                guard await presentCanonicalSubtitle(whole, turn: turn) else { return }
-                finishIfTurnsExhausted()
-            }
-        }
-
-        // 음성. 회선이 열려 있으면 서버가 이미 보냈다 — 앱은 입 열 준비만 한다.
-        // 아니면 예전처럼 mp3 를 튼다. 둘을 같이 틀면 겹쳐 들리므로 하나만 고른다.
-        if voice.isConnected {
-            // Server-owned voice already dispatched committed text on the live channel.
-        } else {
-            speak(response.audio)
-        }
-
-        // 말하는 동안만 입이 움직인다.
-        //
-        // 회선이 열려 있으면 **실제로 나가는 소리**를 재서 연다(startLipTracking).
-        // 여기서 할 일이 없다. 회선이 없어 mp3 를 트는 경우에만 글자 수 추정치로
-        // 대신한다 — AVPlayer 가 트는 소리는 오디오 장치를 안 거쳐서 잴 수가 없다.
-        // 말하기 뒤에 붙일 행동 클립을 지금 고르러 보낸다.
-        //
-        // 답변에 끼워 오지 않고 따로 부르는 이유는 지연이다 — 이 클립은 말이 끝난
-        // **뒤에야** 쓰이므로 답변을 붙잡을 이유가 없다. 음성이 흐르는 6~10초 안에
-        // 고르기(가벼운 모델)와 내려받기(8MB 남짓)가 다 끝난다.
-        pickFollowupClip(for: response.replyTexts.joined(separator: " "))
     }
 
     /// 말이 끝난 뒤 붙일 행동 클립을 고르러 보낸다.

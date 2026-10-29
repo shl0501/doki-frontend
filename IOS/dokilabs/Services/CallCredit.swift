@@ -36,7 +36,7 @@ struct InsufficientCreditError: LocalizedError, Equatable {
         )
     }
 
-    /// 어느 경로(통화 API·턴 스트림·예전 전송)에서 왔든 크레딧 부족인가.
+    /// 어느 경로(통화 API·턴 스트림)에서 왔든 크레딧 부족인가.
     static func matches(_ error: Error) -> Bool {
         if error is InsufficientCreditError { return true }
         if let stream = error as? ConversationStreamAPI.StreamError { return stream.isInsufficientCredit }

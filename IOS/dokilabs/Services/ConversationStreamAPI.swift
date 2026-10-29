@@ -248,9 +248,10 @@ enum ConversationStreamAPI {
             }
         }
 
-        var shouldFallBack: Bool {
+        /// 이 방에서는 영영 안 되는 것들(스트림 꺼짐·위임 대상 아님·오프닝 자리 없음).
+        /// 재접속해도 결과가 같아서 턴 러너가 재시도하지 않고 바로 부르는 쪽에 돌려준다.
+        var isUnavailableHere: Bool {
             switch self {
-            // 이 방에서는 영영 안 되는 것들. 재접속해도 결과가 같아서 바로 내려간다.
             case .notEnabled, .notAvailable: return true
             case .server(let status, let code):
                 return status == 404 || code == "CHAT_STREAM_NOT_AVAILABLE"
@@ -495,8 +496,8 @@ struct LiveConversationStreamTransport: ConversationStreamTransport {
     /// 409 는 두 갈래다 — 이 방에서 영영 안 되는 것과, 잠시 뒤면 되는 것.
     ///
     /// 관계 평가가 밀리면 서버가 `ASSESSMENT_BACKLOG` 로 새 턴을 잠시 막는다. 이건
-    /// 실패가 아니라 "지금은 말고"라서, 기존 방식으로 내려가면 같은 발화를 두 경로로
-    /// 두 번 보내게 된다. 상태 코드만으로는 못 가르고 몸통의 code 를 봐야 한다.
+    /// "지금은 말고"라서 같은 요청으로 다시 열면 된다. 상태 코드만으로는 못 가르고
+    /// 몸통의 code 를 봐야 한다.
     private func throwIfNeeded(_ response: URLResponse, bytes: URLSession.AsyncBytes) async throws {
         guard let http = response as? HTTPURLResponse else {
             throw ConversationStreamAPI.StreamError.server(status: -1, code: nil)

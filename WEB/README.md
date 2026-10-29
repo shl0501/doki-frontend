@@ -361,8 +361,7 @@ Bearer 로 받아(`apiFetchBlob`) Blob → objectURL → 파트마다 `<audio>` 
 (명시적 제스처). **회선은 건드리지 않는다** — `voice.setMuted`·flush 를 부르지 않고, WebAudio
 그래프 밖의 `<audio>` 라 립싱크 클립도 붙지 않는다. 오류는 `VOICE_TURN_NOT_READY` →
 "아직 준비 중이에요…", `VOICE_TURN_NOT_FOUND` → "이 대사의 소리는 남아 있지 않아요.",
-나머지는 일반 실패 문구다. 비스트리밍 폴백 턴은 턴 id(`x-chat-turn-id`)가 없어 응답
-`audio_url` 이 있을 때만 다시 들을 수 있다.
+나머지는 일반 실패 문구다.
 
 **AudioContext 는 단계 선택 화면의 CTA(사용자 제스처)에서 만든다.** 제스처 밖에서 만들면
 `suspended` 로 태어나 WebAudio 그래프가 무음이 된다.

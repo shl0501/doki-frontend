@@ -367,41 +367,6 @@ export interface ChatPhotoUnlockResponse {
   url: string | null
 }
 
-/** ConversationAPI.ReplyItem */
-export interface ReplyItem {
-  message_id: number
-  reply: string
-}
-
-/** ConversationAPI.PlaybackClip — 레거시 재생 계획. 지금 엔진은 쓰지 않는다. */
-export interface PlaybackClip {
-  clip_key: string
-  url: string | null
-  reverse_url: string | null
-  title: string | null
-  mood: string | null
-  mood_from: string | null
-}
-
-/** ConversationAPI.PlaybackPlan */
-export interface PlaybackPlan {
-  mood: string
-  reaction: PlaybackClip | null
-  speaking: PlaybackClip | null
-  followup: PlaybackClip | null
-}
-
-/** ConversationAPI.SendMessageResponse */
-export interface SendMessageResponse {
-  replies: ReplyItem[]
-  room_id: number
-  model: string
-  playback: PlaybackPlan | null
-  photo: ChatPhoto | null
-  /** 캐릭터 음성 mp3. WebRTC 회선이 열려 있으면 서버가 만들지 않아 빈 값이다. */
-  audio_url: string | null
-}
-
 /** ConversationAPI.ConversationRow */
 export interface ConversationRow {
   character_id: number

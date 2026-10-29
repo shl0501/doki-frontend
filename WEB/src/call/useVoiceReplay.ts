@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchTurnVoice, VOICE_TURN_NOT_FOUND, VOICE_TURN_NOT_READY } from '../api/callVoiceApi'
 import { ApiError, isAbortError } from '../api/client'
 import type { ReplaySource } from '../domain/callTurnVoice'
-import { callMediaCache } from './media/callMediaCache'
 import type { SpeechActivity } from './rtc/speechActivity'
 
 /**
@@ -13,10 +12,9 @@ import type { SpeechActivity } from './rtc/speechActivity'
  * 회선의 끼어들기 장치라 여기서 부르면 안 된다 — 다시 듣다가 캐릭터의 다음 말을 죽인다.
  * 대신 지금 소리가 나는 중이면 애초에 버튼을 잠근다(`domain/callTurnVoice.canReplay`).
  *
- * ### 두 갈래
- *  - `stream` — 인증이 필요한 조각(wav)을 바이트로 받아 objectURL 로 **순서대로** 잇는다.
- *    `<audio src>` 에 Bearer 를 못 실어서 이렇게 돈다.
- *  - `file` — 이미 아는 mp3 주소. 통화 캐시에 있으면 그걸 쓴다(그 URL 은 캐시 것이라 revoke 금지).
+ * ### 조각 잇기
+ * 인증이 필요한 조각(wav)을 바이트로 받아 objectURL 로 **순서대로** 잇는다.
+ * `<audio src>` 에 Bearer 를 못 실어서 이렇게 돈다.
  *
  * ### 세대 토큰
  * 다음 다시 듣기·중지·언마운트가 진행 중이던 것을 즉시 무효로 만든다. 늦게 도착한 조각이
@@ -107,15 +105,6 @@ export function useVoiceReplay({ characterId, speech }: { characterId: number; s
         audio.current = element
         element.onended = () => step(urls, index + 1)
         void element.play().catch(fail)
-      }
-
-      if (source.kind === 'file') {
-        setActive({ turnKey, status: 'playing' })
-        const element = new Audio(callMediaCache.playbackUrl(source.url))
-        audio.current = element
-        element.onended = finish
-        void element.play().catch(fail)
-        return
       }
 
       setActive({ turnKey, status: 'loading' })

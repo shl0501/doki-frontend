@@ -177,7 +177,7 @@ Gradle/AGP:
 
 1. 대화/통화 API 연동 확장
    - 현재 대화 목록은 서버가 빈 배열이면 빈 상태 표시
-   - 채팅방은 `/api/v1/conversations/{character_id}/messages` 조회/전송을 붙였지만 UI 검증은 더 필요
+   - 채팅방은 이력을 `GET /api/v1/conversations/{character_id}/messages` 로 받고, 보내기는 `POST /api/v1/conversations/{character_id}/messages:stream` 하나로 한다. UI 검증은 더 필요
 2. 프로필 상세 기능 확장
    - 상세/갤러리/캐릭터별 숏츠 API는 연결됐다.
    - `게시물 / 너에게만` 탭 전환과 잠금 안내는 구현됐다.

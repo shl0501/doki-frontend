@@ -352,7 +352,6 @@ import com.dokilabs.android.network.DokiSession
 import com.dokilabs.android.network.CallStartResult
 import com.dokilabs.android.network.callLanguageBlockOf
 import com.dokilabs.android.network.CreditShortfall
-import com.dokilabs.android.network.insufficientCreditFrom
 import com.dokilabs.android.network.ResumableCall
 import com.dokilabs.android.network.CallClipSet
 import com.dokilabs.android.network.ReplySuggestionItem
@@ -3901,20 +3900,6 @@ private fun ChatRoomScreen(
                     rejectForCredit(
                         streamed.creditShortfall ?: CreditShortfall(required = null, available = null),
                     )
-                } else if (streamed.fallbackAllowed) {
-                    try {
-                        val replies = repository.sendMessage(character.id, text)
-                        messages = messages + replies.filter { !it.fromMe }
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                    catch (error: Exception) {
-                        val shortfall = insufficientCreditFrom(error.message)
-                        if (shortfall != null) rejectForCredit(shortfall) else {
-                            messages = messages.filterNot { it.id == pendingMessage.id }
-                            if (draft.isBlank()) draft = text
-                            sendError = LocaleStore.text("응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
-                                "Couldn't get a response. Check your connection and try again.")
-                        }
-                    }
                 } else {
                     if (!streamed.opened || streamed.terminalFailure) {
                         messages = messages.filterNot { it.id == pendingMessage.id || it.id in replyMessageIds }
@@ -9394,7 +9379,6 @@ private fun VideoCallScreen(
             val ttsId = voice.clientId.takeIf { voice.isConnected }
             // 발화를 요청하는 건 이 앱이다. 소리가 오기 전부터 '곧 말한다'로 둔다.
             if (ttsId != null) voice.speech.expectSoon()
-            val replyParts = mutableListOf<String>()
             // 감정 영상은 대답이 확정되는 즉시 고르러 보낸다(iOS·웹과 같은 시점). 서버가 영상을
             // 고른 즉시 URL을 상태에 넣고, 첫 프레임 전까지만 아래 idle 영상을 유지한다.
             var clipRequested = false
@@ -9425,8 +9409,6 @@ private fun VideoCallScreen(
                     affinityDelta = update.turnTotal
                 },
                 onReplyReady = { reply ->
-                    replyParts.clear()
-                    replyParts += reply
                     // 감정 영상은 자막을 다 흘리기 **전에** 고르러 보낸다 — 추론 시간이 말하는 시간 안에 묻힌다.
                     requestClip(reply)
                     callScope.launch {
@@ -9444,22 +9426,10 @@ private fun VideoCallScreen(
                 onAccepted = { if (!creditExhausted) voice.setRemoteMuted(false) },
             ) { sentence ->
                 // 초안을 안 주는 서버만 여기로 온다(초안이 보인 뒤의 sentence 는 저장소가 거른다).
-                replyParts += sentence
                 callScope.launch { if (!creditExhausted) subtitles.appendSentence(sentence) }
             }
-            val failed = if (streamed.committed) null else if (!streamed.fallbackAllowed) {
-                IllegalStateException(streamed.failureCode ?: "INCOMPLETE_RESPONSE")
-            } else runCatching {
-                repository.sendMessage(character.id, text, stage?.index, ttsId)
-            }.onSuccess { replies ->
-                val answer = replies.filter { !it.fromMe }.joinToString(" ") { it.text.trim() }.trim()
-                if (answer.isNotEmpty()) {
-                    replyParts += answer
-                    transcript.value = transcript.value + "${character.name}: $answer"
-                    // 예전 창구로 받은 대답도 같은 속도로 흘린다. 기다리지 않는다 — 보내기 잠금은 바로 푼다.
-                    callScope.launch { subtitles.presentCanonical(answer) }
-                }
-            }.exceptionOrNull()
+            val failed = if (streamed.committed) null
+                else IllegalStateException(streamed.failureCode ?: "INCOMPLETE_RESPONSE")
             if (streamed.creditShort) {
                 // 크레딧이 떨어져 서버가 턴을 받지 않았다. 턴·게스트 횟수는 돌려주고 쓴 글은 입력창에 되살린다.
                 usedTurns = (usedTurns - 1).coerceAtLeast(0)
@@ -9482,8 +9452,6 @@ private fun VideoCallScreen(
             } else if (streamed.committed) {
                 beginReplySuggestions(streamed.turnId)
             }
-            // 스트림이 열리지 않아 예전 방식으로 대답을 받은 턴만 여기서 고른다.
-            if (failed == null && !creditExhausted) requestClip(replyParts.joinToString(" "))
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (_: Exception) {
                 hint = LocaleStore.text("응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",

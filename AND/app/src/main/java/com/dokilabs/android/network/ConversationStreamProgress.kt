@@ -8,7 +8,6 @@ data class ConversationStreamResult(
     val committed: Boolean,
     val turnId: String?,
     val failureCode: String? = null,
-    val fallbackAllowed: Boolean = false,
     val terminalFailure: Boolean = false,
     val reply: String? = null,
     /** 스트림을 열기 전에 서버가 크레딧 부족(402 `INSUFFICIENT_CREDIT`)으로 막았다. 턴은 접수되지 않았다. */
@@ -135,10 +134,10 @@ internal class ConversationStreamProgress(private val useDrafts: Boolean = false
         return if (had) listOf(ConversationStreamUpdate.DraftReset) else emptyList()
     }
 
-    fun result(opened: Boolean, turnId: String?, fallbackAllowed: Boolean = false) = ConversationStreamResult(
+    fun result(opened: Boolean, turnId: String?) = ConversationStreamResult(
         opened = opened, committed = committed, turnId = turnId,
         failureCode = if (committed) null else failureCode ?: "INCOMPLETE_RESPONSE",
-        fallbackAllowed = fallbackAllowed, terminalFailure = terminalFailure,
+        terminalFailure = terminalFailure,
         reply = reply.takeIf { committed && it.isNotBlank() },
     )
 }

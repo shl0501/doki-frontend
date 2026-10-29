@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callApi } from '../api/callApi'
-import { conversationApi } from '../api/conversationApi'
 import { StreamError } from '../api/conversationStreamApi'
 import { TEXT_CHAT_DISABLED_MESSAGE, webLimitOf } from '../domain/webDailyLimit'
 import { creditShortageOf } from '../domain/callCredit'
@@ -50,9 +49,9 @@ import { StreamTextPacer } from './streamTextPacer'
  * 소리는 WebRTC 로 흘러 들어온다. output_ready 시점이면 접수는 끝나 있다(speechDispatchDone).
  *
  * ## 스피커는 음소거만 (웹 추가)
- * 끄더라도 서버 사슬은 그대로 돈다 — `tts_client_id` 는 회선이 붙었으면 항상 싣고, 비스트리밍
- * 턴도 mp3 를 그대로 받는다. 그래야 꺼진 동안의 대사도 원장에 남아 **다시 듣기가 된다**.
- * 바뀌는 것은 **로컬 재생뿐**이다 — 회선은 Gain 0(`setSpeakerEnabled`), 파일은 `element.muted`.
+ * 끄더라도 서버 사슬은 그대로 돈다 — `tts_client_id` 는 회선이 붙었으면 항상 싣는다.
+ * 그래야 꺼진 동안의 대사도 원장에 남아 **다시 듣기가 된다**.
+ * 바뀌는 것은 **로컬 재생뿐**이다 — 회선 Gain 0(`setSpeakerEnabled`, 화면이 세션에 건다).
  *
  * ## 턴 키
  * 자막 턴 하나에 키 하나(`turnKey`). 버블에 찍어 두고 `voiceTurns[key]` 에 그 턴의 소리 출처를
@@ -89,11 +88,6 @@ interface Options {
   stage: number | null
   voice: RtcVoiceSession
   speech: SpeechActivity
-  /**
-   * 스피커가 켜져 있는가. **음소거 깃발일 뿐이다** — 서버에 보내는 것은 달라지지 않고,
-   * 회선 밖 파일 재생(`speak`)을 `muted` 로 틀지 정하는 데만 쓴다(회선 Gain 은 세션이 맡는다).
-   */
-  speakerEnabled: boolean
   /** 무드가 바뀌면 그 무드의 대기 영상을 미리 받아 두게 한다. */
   onMoodChange: (mood: string) => void
   /** 한 턴의 답변이 자막까지 다 흐른 뒤. 턴 소진 판정(finishIfTurnsExhausted)이 여기 물린다. */
@@ -133,7 +127,6 @@ export function useCallTurn({
   stage,
   voice,
   speech,
-  speakerEnabled,
   onMoodChange,
   onReplyLanded,
   awaitAffinity = false,
@@ -194,7 +187,6 @@ export function useCallTurn({
   const replyHistory = useRef(new DialogueTurnHistory())
   const openingGeneration = useRef(new DialogueGeneration())
   const openingAbort = useRef<AbortController | null>(null)
-  const audio = useRef<HTMLAudioElement | null>(null)
   const abort = useRef<AbortController | null>(null)
   /** speaking 클립을 되살리기 위해 기억해 둔 URL·무드. */
   const armedSpeaking = useRef<{ url: string; mood: string | null } | null>(null)
@@ -243,13 +235,6 @@ export function useCallTurn({
   useEffect(() => {
     onMoodChangeRef.current = onMoodChange
   }, [onMoodChange])
-
-  const speakerRef = useRef(speakerEnabled)
-  useEffect(() => {
-    speakerRef.current = speakerEnabled
-    // 재생을 끊지 않는다 — 음소거만. 재생 중이던 파일도 그 자리에서 소리만 꺼졌다 켜진다.
-    if (audio.current) audio.current.muted = !speakerEnabled
-  }, [speakerEnabled])
 
   /**
    * 이번 턴의 소리를 회선으로 받을 것인가. 스피커와 무관하다 — 꺼져 있어도 서버 사슬은
@@ -304,7 +289,7 @@ export function useCallTurn({
    * **턴 시작 때 잡아 둔 키**로만 부른다.
    */
   const recordTurnVoice = useCallback((key: number, patch: Partial<TurnVoice>) => {
-    const before = voiceTurnsRef.current[key] ?? { turnId: null, voiced: false, fileUrl: null, landed: false }
+    const before = voiceTurnsRef.current[key] ?? { turnId: null, voiced: false, landed: false }
     const next = { ...voiceTurnsRef.current, [key]: { ...before, ...patch } }
     voiceTurnsRef.current = next
     setVoiceTurns(next)
@@ -323,7 +308,7 @@ export function useCallTurn({
     [appendMessage],
   )
 
-  /** 정본 자막(비스트리밍 응답·결말 대사)도 같은 속도로 흘려보낸다. */
+  /** 정본 자막(결말 대사)도 같은 속도로 흘려보낸다. */
   const presentCanonicalSubtitle = useCallback(
     async (text: string, turn: number): Promise<boolean> => {
       activePacer.current?.reset()
@@ -437,33 +422,10 @@ export function useCallTurn({
   /* ------------------------------ 음성 ------------------------------ */
 
   /**
-   * 회선 밖에서 파일로 소리를 낸다 — 회선이 없을 때 비스트리밍 턴이 주는 mp3 폴백.
-   * (저작 첫 마디의 파일 재생은 2026-09-17 에 없앴다 — 첫 마디도 회선으로 온다.)
-   * 스피커가 꺼져 있어도 **틀기는 튼다** — `muted` 로만 재생한다. 재생을 건너뛰면 립싱크
-   * 타이밍(`expectSoon`)까지 달라져 화면이 다르게 움직인다.
-   */
-  const speak = useCallback(
-    (url: string | null) => {
-      audio.current?.pause()
-      audio.current = null
-      if (!url || url.length === 0) return
-      const element = new Audio(url)
-      element.muted = !speakerRef.current
-      audio.current = element
-      void element.play().catch(() => {})
-      // 잴 소리가 그래프에 없다. 자막이 뜨는 동안 입을 열어 둔다.
-      speech.expectSoon()
-    },
-    [speech],
-  )
-
-  /**
    * 하던 말을 끊는다(iOS stopSpeech). 사용자가 끼어들었을 때.
    * 받는 쪽 트랙을 끄고, 보내는 쪽(게이트웨이)의 재생·대기열도 버린다. 화면도 그 자리에서 말이 끝난 것으로.
    */
   const stopSpeech = useCallback(() => {
-    audio.current?.pause()
-    audio.current = null
     voice.setMuted(true)
     void voice.flush()
     speech.noteRemaining(0)
@@ -727,66 +689,6 @@ export function useCallTurn({
     ],
   )
 
-  /* --------------------------- 비스트리밍 턴 -------------------------- */
-
-  /** 기존 방식 — iOS `applyPlayback`. 답변이 다 만들어질 때까지 기다렸다가 한 번에 받는다. */
-  const legacyTurn = useCallback(
-    async (message: string, signal: AbortSignal) => {
-      const key = turnKey.current
-      const sentTts = voiceChannel() !== null
-      const response = await conversationApi.send(characterId, message, {
-        stage,
-        ttsClientId: voiceChannel(),
-        signal,
-      })
-      turnSeq.current += 1
-      const mine = turnSeq.current
-      setOverlay(null)
-      armedSpeaking.current = null
-
-      const whole = (response.replies ?? [])
-        .map((item) => item.reply.trim())
-        .filter((text) => text.length > 0)
-        .join(' ')
-
-      if (voice.isConnected) {
-        speech.expectSoon()
-        speechDispatchDone.current = true
-      } else {
-        speak(response.audio_url)
-      }
-
-      // 비스트리밍 턴은 turn id 가 없다 — 다시 듣기는 mp3 주소로만 된다.
-      recordTurnVoice(key, {
-        turnId: null,
-        voiced: Boolean(response.audio_url) || sentTts,
-        fileUrl: response.audio_url ?? null,
-      })
-
-      if (whole.length > 0) {
-        pickFollowupClip(whole, mine)
-        setPresenting(true)
-        void presentCanonicalSubtitle(whole, mine).then((ok) => {
-          if (!ok) return
-          recordTurnVoice(key, { landed: true })
-          onReplyLandedRef.current?.()
-        })
-      }
-    },
-    [
-      characterId,
-      pickFollowupClip,
-      presentCanonicalSubtitle,
-      recordTurnVoice,
-      setPresenting,
-      speak,
-      speech,
-      stage,
-      voice,
-      voiceChannel,
-    ],
-  )
-
   /* ------------------------------ 전송 ------------------------------ */
 
   const invalidateOpening = useCallback(() => {
@@ -819,23 +721,7 @@ export function useCallTurn({
       abort.current = controller
 
       try {
-        try {
-          await streamTurn(trimmed, controller.signal)
-          return true
-        } catch (error) {
-          if (error instanceof StreamError && error.isFinalRefusal) {
-            // 하루 대화 한도 등 — 예전 경로로 내려가도 같은 거절이다. 바로 아래에서 처리한다.
-            throw error
-          } else if (error instanceof StreamError && error.shouldFallBack) {
-            // 위임 대상이 아니거나 서버가 스트림을 껐다. 예전 경로로 내려간다.
-          } else if (streamedThisTurn.current) {
-            // 대사를 이미 받아 화면과 음성에 썼다. 다시 보내면 같은 말을 두 번 한다.
-            throw error
-          } else if (error instanceof DOMException && error.name === 'AbortError') {
-            return false
-          }
-        }
-        await legacyTurn(trimmed, controller.signal)
+        await streamTurn(trimmed, controller.signal)
         return true
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') return false
@@ -873,7 +759,6 @@ export function useCallTurn({
       hideReplySuggestions,
       invalidateOpening,
       isSending,
-      legacyTurn,
       removeMessages,
       resetTurnSubtitle,
       stopSpeech,
@@ -1050,8 +935,6 @@ export function useCallTurn({
     armedSpeaking.current = null
     pickedFor.current = null
     lastUserMessage.current = ''
-    audio.current?.pause()
-    audio.current = null
   }, [commitMessages, hideReplySuggestions, invalidateOpening, releaseOverlayBandwidth, setPresenting])
 
   useEffect(
@@ -1060,8 +943,6 @@ export function useCallTurn({
       abort.current?.abort()
       openingAbort.current?.abort()
       activePacer.current?.reset()
-      audio.current?.pause()
-      audio.current = null
     },
     [],
   )

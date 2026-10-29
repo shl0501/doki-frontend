@@ -21,7 +21,7 @@ import com.dokilabs.android.ui.DokiColors
 
 /*
  * 채팅방 메시지 크레딧(2026-10-21 대표 지시). 여자친구 채팅방에서 보내는 메시지 한 개마다 서버가
- * `price.chat_message_cost` 를 받는다. 모자라면 `messages:stream`(과 옛 `/messages`)이 402
+ * `price.chat_message_cost` 를 받는다. 모자라면 `messages:stream` 이 402
  * `INSUFFICIENT_CREDIT` 이고 메시지는 남지 않는다 — 화면은 보내려던 글을 입력창에 그대로 두고 충전을 권한다.
  */
 

@@ -62,7 +62,7 @@ export async function runConversationTurn(
       if (state.phase === 'failed' && !state.retryableFailure) throw new StreamError(200, 'FAILED')
     } catch (error) {
       if (isAbort(error, request.signal)) throw error
-      if (error instanceof StreamError && error.shouldFallBack) throw error
+      if (error instanceof StreamError && error.isUnavailableHere) throw error
       // 하루 대화 한도·웹 텍스트 채팅 막힘 — 다시 보내도 같은 답이다. 재시도 없이 바로 넘긴다.
       if (error instanceof StreamError && error.isFinalRefusal) throw error
       // 이미 대화가 오간 run 이다(이어하기, api-svc 3ba5ad4). 다시 보내도 같은 409 라 바로 넘긴다 —
@@ -129,7 +129,7 @@ async function recover(
     await consume(connection, state, onEffect, request.signal, awaitAssessment)
   } catch (error) {
     if (isAbort(error, request.signal)) throw error
-    if (error instanceof StreamError && error.shouldFallBack) throw error
+    if (error instanceof StreamError && error.isUnavailableHere) throw error
     return false
   }
   return turnComplete(state, awaitAssessment)

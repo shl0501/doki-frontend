@@ -58,7 +58,7 @@ final class CallCreditTests: XCTestCase {
         let error = ConversationStreamAPI.StreamError.server(status: 402, code: "INSUFFICIENT_CREDIT")
         XCTAssertTrue(error.isInsufficientCredit)
         XCTAssertFalse(error.shouldRetryStream)
-        XCTAssertFalse(error.shouldFallBack)
+        XCTAssertFalse(error.isUnavailableHere)
     }
 
     func testTurnStreamStopsOnFirstCreditRejection() async {

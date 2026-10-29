@@ -2,14 +2,14 @@ import XCTest
 @testable import dokilabs
 
 final class ConversationStreamAPITests: XCTestCase {
-    func testFallbackIsOnlyExplicitlyUnsupported() {
-        XCTAssertTrue(ConversationStreamAPI.StreamError.notEnabled.shouldFallBack)
-        XCTAssertTrue(ConversationStreamAPI.StreamError.server(status: 404, code: nil).shouldFallBack)
-        XCTAssertTrue(ConversationStreamAPI.StreamError.server(status: 409, code: "CHAT_STREAM_NOT_AVAILABLE").shouldFallBack)
-        XCTAssertFalse(ConversationStreamAPI.StreamError.server(status: 409, code: "GENERATION_IN_PROGRESS").shouldFallBack)
-        XCTAssertFalse(ConversationStreamAPI.StreamError.server(status: 409, code: "ASSESSMENT_BACKLOG").shouldFallBack)
-        XCTAssertFalse(ConversationStreamAPI.StreamError.server(status: 429, code: "GENERATION_CAPACITY_EXCEEDED").shouldFallBack)
-        XCTAssertFalse(ConversationStreamAPI.StreamError.server(status: 503, code: "CHAT_STREAM_CAPACITY_EXCEEDED").shouldFallBack)
+    func testUnavailableHereIsOnlyExplicitlyUnsupported() {
+        XCTAssertTrue(ConversationStreamAPI.StreamError.notEnabled.isUnavailableHere)
+        XCTAssertTrue(ConversationStreamAPI.StreamError.server(status: 404, code: nil).isUnavailableHere)
+        XCTAssertTrue(ConversationStreamAPI.StreamError.server(status: 409, code: "CHAT_STREAM_NOT_AVAILABLE").isUnavailableHere)
+        XCTAssertFalse(ConversationStreamAPI.StreamError.server(status: 409, code: "GENERATION_IN_PROGRESS").isUnavailableHere)
+        XCTAssertFalse(ConversationStreamAPI.StreamError.server(status: 409, code: "ASSESSMENT_BACKLOG").isUnavailableHere)
+        XCTAssertFalse(ConversationStreamAPI.StreamError.server(status: 429, code: "GENERATION_CAPACITY_EXCEEDED").isUnavailableHere)
+        XCTAssertFalse(ConversationStreamAPI.StreamError.server(status: 503, code: "CHAT_STREAM_CAPACITY_EXCEEDED").isUnavailableHere)
     }
 
     func testRetryableBusyErrorsRetryTheSameStream() {
@@ -48,10 +48,10 @@ final class ConversationStreamAPITests: XCTestCase {
     }
 
     /// 이미 대화가 시작된 방이면 첫 마디를 넣을 자리가 없다. 재시도해도 결과가 같으니
-    /// 조용히 내려가야지, 스트림을 다시 열면 안 된다.
-    func testOpeningUnavailableFallsBackAndDoesNotRetry() {
+    /// 조용히 넘어가야지, 스트림을 다시 열면 안 된다.
+    func testOpeningUnavailableIsUnavailableHereAndDoesNotRetry() {
         let error = ConversationStreamAPI.StreamError.notAvailable
-        XCTAssertTrue(error.shouldFallBack)
+        XCTAssertTrue(error.isUnavailableHere)
         XCTAssertFalse(error.shouldRetryStream)
     }
 

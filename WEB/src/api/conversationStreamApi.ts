@@ -44,11 +44,11 @@ export class StreamError extends Error {
   }
 
   /**
-   * 기존(비스트리밍) 방식으로 되돌아가도 되는 실패인가 — 이 방에서는 영영 안 되는 것들.
+   * 이 방에서는 영영 안 되는 실패인가 — 다시 보내도 같아서 러너가 재시도하지 않는다.
    * 409 는 두 갈래라 상태 코드만으로 못 가른다: `ASSESSMENT_BACKLOG` 는 "지금은 말고"라
-   * 재시도해야 하고, `CHAT_STREAM_NOT_AVAILABLE`·`OPENING_NOT_AVAILABLE` 만 폴백이다.
+   * 재시도해야 하고, `CHAT_STREAM_NOT_AVAILABLE`·`OPENING_NOT_AVAILABLE` 만 여기에 든다.
    */
-  get shouldFallBack(): boolean {
+  get isUnavailableHere(): boolean {
     if (this.isFinalRefusal) return false
     return (
       this.status === 404 ||
