@@ -249,6 +249,10 @@ struct CharacterProfileDetail: Decodable, Equatable {
     let stages: [CallStageOption]
     /// 통화 버튼을 열어 줄지. 영상 세트나 대화 콘텐츠가 아직 없는 캐릭터는 false 다.
     let callEnabled: Bool
+    /// 이 캐릭터와 통화할 수 있는 콘텐츠 언어(ko·en·ja·hi·es). 그 언어 목소리와 게시된 대화 콘텐츠가 둘 다 있는 언어다.
+    /// 지금 화면 언어가 없으면 통화 시작이 409 로 거절되므로, 연결 화면을 열기 전에 언어 안내를 띄운다.
+    /// nil 이면 언어로 막지 않는다(구버전 서버·chat-svc 로 넘기지 않은 캐릭터).
+    let callLocales: [String]?
 
     enum CodingKeys: String, CodingKey {
         case id, name, handle, gender, age, job, height, description, hobby, likes, tmi, mbti, dislikes
@@ -265,6 +269,7 @@ struct CharacterProfileDetail: Decodable, Equatable {
         case stagePreviewURLs = "stage_preview_urls"
         case stage
         case callEnabled = "call_enabled"
+        case callLocales = "call_locales"
         case availableStages = "available_stages"
         case stages
     }
@@ -299,6 +304,7 @@ struct CharacterProfileDetail: Decodable, Equatable {
         availableStages = try c.decodeIfPresent([Int].self, forKey: .availableStages) ?? []
         stages = try c.decodeIfPresent([CallStageOption].self, forKey: .stages) ?? []
         callEnabled = try c.decodeIfPresent(Bool.self, forKey: .callEnabled) ?? true
+        callLocales = try c.decodeIfPresent([String].self, forKey: .callLocales)
     }
 
     /// 프로필 카드에 그릴 TMI 줄.

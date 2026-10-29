@@ -350,6 +350,7 @@ import com.dokilabs.android.network.DokiRepository
 import com.dokilabs.android.network.RoomPreferences
 import com.dokilabs.android.network.DokiSession
 import com.dokilabs.android.network.CallStartResult
+import com.dokilabs.android.network.callLanguageBlockOf
 import com.dokilabs.android.network.CreditShortfall
 import com.dokilabs.android.network.insufficientCreditFrom
 import com.dokilabs.android.network.ResumableCall
@@ -796,6 +797,11 @@ private fun DokiApp() {
     var callEntryJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     /** 진입에 실패한 상대. 있으면 '다시 시도'를 묻는다(iOS `showCallEntryError`). */
     var callEntryFailed by remember { mutableStateOf<DokiCharacter?>(null) }
+    /**
+     * 여자친구 바로 걸기가 언어 때문에 멈췄다(상세 `call_locales`). 단계 목록을 거치지 않는 길이라
+     * 온 화면 위에 안내를 띄우고, 언어를 바꾸면 [CallLanguageEntry.connect] 로 고른 단계에 그대로 건다.
+     */
+    var callEntryLanguageBlock by remember { mutableStateOf<CallLanguageEntry?>(null) }
     // 정산된 통화 결과를 닫은 뒤 앱 안 피드백(FeedbackPrompt.kt). 서버가 2회 이상과 재표시 간격을 판단한다.
     var feedbackAsk by remember { mutableStateOf<com.dokilabs.android.data.FeedbackStatus?>(null) }
     var feedbackSending by remember { mutableStateOf(false) }
@@ -848,6 +854,7 @@ private fun DokiApp() {
     LaunchedEffect(screen) {
         pendingMicrophoneCall = null
         showMicrophoneEntry = false
+        callEntryLanguageBlock = null
     }
 
     fun beginConnecting(connect: () -> Unit) {
@@ -886,6 +893,7 @@ private fun DokiApp() {
         callEntryJob?.cancel()
         callEntryJob = null
         callEntryFailed = null
+        callEntryLanguageBlock = null
         // 이전 통화의 회선이 남아 있으면 접고 새로 만든다.
         voiceSession.close()
         voiceSession = CallVoices.create(context, appScope)
@@ -922,10 +930,19 @@ private fun DokiApp() {
             }
             // 여자친구는 단계 목록을 거쳐 오지 않는다. 통화를 나왔더니 고른 적도 없는 단계 목록이
             // 서 있으면 어디서 굴러온 화면인지 알 수 없다 — 온 자리로 돌려보낸다(iOS 와 같다).
-            beginConnecting {
-                if (source !is AppScreen.VideoCall && source !is AppScreen.CallConnecting) videoCallReturn = source
-                screen = AppScreen.CallConnecting(character.copy(stage = stage), picked, catalog.artwork[picked.index]?.photoUrl)
+            val connect = {
+                beginConnecting {
+                    if (source !is AppScreen.VideoCall && source !is AppScreen.CallConnecting) videoCallReturn = source
+                    screen = AppScreen.CallConnecting(character.copy(stage = stage), picked, catalog.artwork[picked.index]?.photoUrl)
+                }
             }
+            // 지금 언어로 통화할 수 없으면 회선을 열지 않는다. 온 화면에서 언어를 바꾸게 하고, 바꾸면 이 단계로 건다.
+            val block = callLanguageBlockOf(catalog.callLocales, LocaleStore.get(context))
+            if (block != null) {
+                callEntryLanguageBlock = CallLanguageEntry(character, block, source, connect)
+                return@launch
+            }
+            connect()
         }
     }
 
@@ -1449,6 +1466,7 @@ private fun DokiApp() {
                             screen = AppScreen.CallConnecting(current.character, stage, stagePhoto)
                         }
                     },
+                    onSwitchCallLanguage = { code -> switchCallLanguage(context, repository, appScope, code) },
                 )
 
                 is AppScreen.CallConnecting -> CallConnectingScreen(
@@ -1587,6 +1605,22 @@ private fun DokiApp() {
                     feedbackAsk = null
                     appScope.launch { repository.dismissFeedback() }
                 },
+            )
+        }
+        callEntryLanguageBlock?.let { entry ->
+            CallLanguageDialog(
+                characterName = entry.character.name,
+                block = entry.block,
+                onSwitch = { code ->
+                    callEntryLanguageBlock = null
+                    // 안내를 띄운 사이 다른 화면으로 갔으면 걸지 않는다. 엉뚱한 화면에서 통화가 뜨면 안 된다.
+                    if (screen == entry.source) {
+                        switchCallLanguage(context, repository, appScope, code)
+                        entry.connect()
+                    }
+                },
+                onLeave = { callEntryLanguageBlock = null },
+                onDismissRequest = { callEntryLanguageBlock = null },
             )
         }
         callEntryFailed?.let { failed ->
@@ -7808,9 +7842,12 @@ private fun CallStagePickerScreen(
     onTransitionFinished: () -> Unit,
     /** 고른 단계와 그 단계 그림. 그림은 연결·통화 화면의 포스터로 넘긴다. */
     onStart: (CallStage, String?) -> Unit,
+    /** 통화 언어 안내에서 고른 앱 언어로 바꾼다([switchCallLanguage]). 저장은 화면을 떠나도 끝나야 해서 앱이 돈다. */
+    onSwitchCallLanguage: (String) -> Unit,
 ) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
-    val isKorean = LocaleStore.get(LocalContext.current) == "ko-KR"
+    val pickerContext = LocalContext.current
+    val isKorean = LocaleStore.get(pickerContext) == "ko-KR"
     /*
      * 단계 목록은 서버가 정본이다 (iOS `CallStageCatalog`). 앱에 이름을 박아 두면
      * 특전(보너스) 단계가 표시할 이름을 잃는다. 잠금·클리어도 같은 응답에서 온다.
@@ -7871,6 +7908,22 @@ private fun CallStagePickerScreen(
     /** "처음부터 다시"는 진행을 버린다 — 한 번 누르면 확인 문구로 바뀌고 다시 눌러야 판을 닫는다. */
     var restartConfirmStage by remember { mutableStateOf<Int?>(null) }
     var restartClosing by remember { mutableStateOf(false) }
+    /** 지금 언어로는 이 캐릭터와 통화할 수 없다 — 연결 화면으로 가기 전에 언어를 바꾸게 한다. 고른 단계를 함께 든다. */
+    var languageBlock by remember(character.id) {
+        mutableStateOf<Pair<CallStage, CallStartResult.VoiceLanguageUnavailable>?>(null)
+    }
+    /*
+     * 연결 화면으로 가는 길은 모두 여기를 지난다. 지금 언어로 통화할 수 없으면(상세 `call_locales`)
+     * 회선을 열기 전에 막는다 — 열고 나서 서버 409 를 받으면 통화 화면에 들어간 뒤에야 안내가 뜬다.
+     */
+    fun start(stage: CallStage) {
+        val block = callLanguageBlockOf(loaded.callLocales, LocaleStore.get(pickerContext))
+        if (block != null) {
+            languageBlock = stage to block
+            return
+        }
+        onStart(stage, artwork[stage.index]?.photoUrl)
+    }
     /*
      * 이야기 시트(그리고 그 안의 도전 버튼)를 열 수 있는 카드인가. 2026-10-21
      * 도전 중에는 지금 도전할 단계(playable)만 — 깬 단계를 열면 시트의 시작 버튼으로 같은 단계를 다시
@@ -8044,7 +8097,7 @@ private fun CallStagePickerScreen(
             LaunchedEffect(pagerState.currentPage) { restartConfirmStage = null }
             Button(
                 // 이어서 하는 판은 이미 읽은 이야기라 바로 건다.
-                onClick = { if (girlfriend || currentResumes) onStart(current, artwork[current.index]?.photoUrl) else storyStage = current },
+                onClick = { if (girlfriend || currentResumes) start(current) else storyStage = current },
                 enabled = current.playable && unlockPhase == StageUnlockPhase.Idle,
                 modifier = Modifier.fillMaxWidth()
                     .then(if (currentResumes) Modifier else Modifier.navigationBarsPadding())
@@ -8123,7 +8176,27 @@ private fun CallStagePickerScreen(
                 previousName = selected.previousName,
                 startRequestPending = startRequestPending,
                 onDismiss = { onCancelStart(); storyStage = null },
-                onStart = { onStart(selected, artwork[selected.index]?.photoUrl) },
+                onStart = { start(selected) },
+            )
+        }
+        languageBlock?.let { (stage, block) ->
+            CallLanguageDialog(
+                characterName = character.name,
+                block = block,
+                onSwitch = { code ->
+                    languageBlock = null
+                    onSwitchCallLanguage(code)
+                    onStart(stage, artwork[stage.index]?.photoUrl)
+                },
+                // 단계 화면에 머문다. 이야기 시트는 시작 버튼이 눌린 채 남으므로 함께 닫는다.
+                onLeave = {
+                    languageBlock = null
+                    storyStage = null
+                },
+                onDismissRequest = {
+                    languageBlock = null
+                    storyStage = null
+                },
             )
         }
     }
@@ -9589,42 +9662,21 @@ private fun VideoCallScreen(
         )
     }
     voiceLanguageBlock?.takeIf { outcome == null }?.let { block ->
-        // 음성이 있는 언어 중 한국어를 먼저 권한다(모든 캐릭터의 기본 언어). 없으면 첫 번째.
-        val target = (block.available.firstOrNull { it == "ko" } ?: block.available.firstOrNull())
-            ?.let { CALL_LANGUAGE_UI[it] }
-        AlertDialog(
-            onDismissRequest = {},
-            title = { Text(t("이 언어로는 아직 통화할 수 없어요", "Calls aren't available in this language yet")) },
-            text = {
-                Text(
-                    if (target != null) {
-                        t("{name}은(는) 아직 지금 언어로 말하지 못해요. {lang}(으)로 바꾸면 바로 통화할 수 있어요.",
-                            "{name} can't speak your language yet. Switch to {lang} to start the call.")
-                            .replace("{lang}", target.second)
-                    } else {
-                        t("{name}은(는) 아직 지금 언어로 말하지 못해요.", "{name} can't speak your language yet.")
-                    }.replace("{name}", character.name),
-                )
-            },
-            confirmButton = {
-                if (target != null) {
-                    Button(onClick = {
-                        val (code, _) = target
-                        val version = repository.recordLocaleSelection(code)
-                        LocaleStore.set(gateContext, code)
-                        voiceLanguageBlock = null
-                        callScope.launch {
-                            repository.updatePreferredLocale(code, !DokiSession.isMember, version)
-                            callStartAttempt += 1
-                        }
-                    }) { Text(t("{lang}(으)로 바꾸고 통화하기", "Switch to {lang} and call").replace("{lang}", target.second)) }
+        CallLanguageDialog(
+            characterName = character.name,
+            block = block,
+            onSwitch = { code ->
+                voiceLanguageBlock = null
+                // 계정 언어까지 저장한 뒤에 판을 다시 연다.
+                val saved = switchCallLanguage(gateContext, repository, callScope, code)
+                callScope.launch {
+                    saved.join()
+                    callStartAttempt += 1
                 }
             },
-            dismissButton = {
-                OutlinedButton(onClick = {
-                    voiceLanguageBlock = null
-                    onBack()
-                }) { Text(t("나가기", "Leave")) }
+            onLeave = {
+                voiceLanguageBlock = null
+                onBack()
             },
         )
     }
@@ -12865,3 +12917,73 @@ private val CALL_LANGUAGE_UI = mapOf(
     "hi" to ("hi-IN" to "हिन्दी"),
     "es" to ("es-ES" to "Español"),
 )
+
+/** 언어 때문에 멈춘 여자친구 바로 걸기. [source] 는 건 화면, [connect] 는 고른 단계로 연결 화면에 가는 길. */
+private data class CallLanguageEntry(
+    val character: DokiCharacter,
+    val block: CallStartResult.VoiceLanguageUnavailable,
+    val source: AppScreen,
+    val connect: () -> Unit,
+)
+
+/**
+ * "이 언어로는 아직 통화할 수 없어요" 안내. 통화 화면(서버 409)과 연결 전(캐릭터 상세 `call_locales`)이
+ * 같은 안내를 쓴다(웹 `CallLanguageDialog` 와 같다).
+ *
+ * @param onSwitch 바꿀 앱 언어 코드(`ko-KR` 등). 바꾸는 일은 부르는 쪽이 [switchCallLanguage] 로 한다.
+ * @param onDismissRequest 바깥을 눌렀을 때. 통화 화면은 고르게 하려고 아무것도 안 한다.
+ */
+@Composable
+private fun CallLanguageDialog(
+    characterName: String,
+    block: CallStartResult.VoiceLanguageUnavailable,
+    onSwitch: (String) -> Unit,
+    onLeave: () -> Unit,
+    onDismissRequest: () -> Unit = {},
+) {
+    fun t(ko: String, en: String) = LocaleStore.text(ko, en)
+    // 음성이 있는 언어 중 한국어를 먼저 권한다(모든 캐릭터의 기본 언어). 없으면 첫 번째.
+    val target = (block.available.firstOrNull { it == "ko" } ?: block.available.firstOrNull())
+        ?.let { CALL_LANGUAGE_UI[it] }
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = { Text(t("이 언어로는 아직 통화할 수 없어요", "Calls aren't available in this language yet")) },
+        text = {
+            Text(
+                if (target != null) {
+                    t("{name}은(는) 아직 지금 언어로 말하지 못해요. {lang}(으)로 바꾸면 바로 통화할 수 있어요.",
+                        "{name} can't speak your language yet. Switch to {lang} to start the call.")
+                        .replace("{lang}", target.second)
+                } else {
+                    t("{name}은(는) 아직 지금 언어로 말하지 못해요.", "{name} can't speak your language yet.")
+                }.replace("{name}", characterName),
+            )
+        },
+        confirmButton = {
+            if (target != null) {
+                Button(onClick = { onSwitch(target.first) }) {
+                    Text(t("{lang}(으)로 바꾸고 통화하기", "Switch to {lang} and call").replace("{lang}", target.second))
+                }
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onLeave) { Text(t("나가기", "Leave")) }
+        },
+    )
+}
+
+/**
+ * 통화 언어 안내의 '바꾸고 통화하기'. 앱 언어를 바로 바꾸고 계정 언어 저장을 [scope] 에서 돈다.
+ * 반환한 Job 이 끝나면 저장까지 끝났다. 새 통화 시작(`startCall`)은 여기서 고른 언어를 기다려 맞추므로
+ * 연결 전에는 끝나기를 기다리지 않고 바로 건다 — [scope] 는 화면이 바뀌어도 살아 있는 것이어야 한다.
+ */
+private fun switchCallLanguage(
+    context: android.content.Context,
+    repository: DokiRepository,
+    scope: kotlinx.coroutines.CoroutineScope,
+    appLocale: String,
+): kotlinx.coroutines.Job {
+    val version = repository.recordLocaleSelection(appLocale)
+    LocaleStore.set(context, appLocale)
+    return scope.launch { repository.updatePreferredLocale(appLocale, !DokiSession.isMember, version) }
+}

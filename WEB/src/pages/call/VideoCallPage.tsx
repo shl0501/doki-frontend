@@ -33,7 +33,8 @@ import {
   type CallBilling,
   type CreditShortage,
 } from '../../domain/callCredit'
-import { callLanguageTarget, voiceLanguageUnavailableOf, type VoiceLanguageUnavailable } from '../../domain/callVoiceLanguage'
+import { voiceLanguageUnavailableOf, type VoiceLanguageUnavailable } from '../../domain/callVoiceLanguage'
+import { CallLanguageDialog } from '../../call/CallLanguageDialog'
 import {
   GIRLFRIEND_LOCK_MESSAGE,
   GIRLFRIEND_LOCK_TITLE,
@@ -1802,36 +1803,18 @@ export default function VideoCallPage() {
           { label: t('callCredit.endCall'), onClick: leaveForLater },
         ]}
       />
-      {voiceLanguageBlock && result === null && (() => {
-        const target = callLanguageTarget(voiceLanguageBlock.available)
-        const message = t(target ? 'callLanguage.messageSwitch' : 'callLanguage.message', {
-          name: name || t('common.videoCall'),
-          lang: target?.name ?? '',
-        })
-        return (
-          <ConfirmDialog
-            open
-            title={t('callLanguage.title')}
-            message={message}
-            actions={[
-              ...(target
-                ? [{
-                    label: switchingCallLanguage ? t('common.processing') : t('callLanguage.switch', { lang: target.name }),
-                    onClick: () => { void switchCallLanguage(target.appLocale) },
-                  }]
-                : []),
-              {
-                label: t('call.leave'),
-                cancel: true,
-                onClick: () => {
-                  setVoiceLanguageBlock(null)
-                  goBackFromCall()
-                },
-              },
-            ]}
-          />
-        )
-      })()}
+      {voiceLanguageBlock && result === null && (
+        <CallLanguageDialog
+          block={voiceLanguageBlock}
+          name={name}
+          switching={switchingCallLanguage}
+          onSwitch={(next) => { void switchCallLanguage(next) }}
+          onLeave={() => {
+            setVoiceLanguageBlock(null)
+            goBackFromCall()
+          }}
+        />
+      )}
       <ConfirmDialog
         open={showWrapUpConfirm && !dailyReplyLimitReached}
         title={t('call.wrapUpConfessTitle')}

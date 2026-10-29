@@ -178,6 +178,24 @@ final class CallCreditTests: XCTestCase {
         XCTAssertNil(CallVoiceLanguage.suggestion(from: ["xx"]))
     }
 
+    // MARK: 연결 전 통화 언어 확인(프로필 call_locales)
+
+    func testCallLanguageBlockFromProfileCallLocales() {
+        XCTAssertEqual(
+            CallVoiceLanguage.block(callLocales: ["ko", "ja"], appLocale: "es-ES"),
+            CallLanguageBlock(locale: "es", available: ["ko", "ja"])
+        )
+        XCTAssertNil(CallVoiceLanguage.block(callLocales: ["ko", "es"], appLocale: "es-ES"))
+        XCTAssertNil(CallVoiceLanguage.block(callLocales: [" EN "], appLocale: "en-US"))
+        // 빈 목록은 어느 언어로도 못 건다.
+        XCTAssertEqual(
+            CallVoiceLanguage.block(callLocales: [], appLocale: "ko-KR"),
+            CallLanguageBlock(locale: "ko", available: [])
+        )
+        // 목록이 없으면 막지 않는다(구버전 서버·언어로 막지 않는 캐릭터).
+        XCTAssertNil(CallVoiceLanguage.block(callLocales: nil, appLocale: "es-ES"))
+    }
+
     // MARK: 특별행동 잠금
 
     func testGirlfriendLockDecodesAndUnknownReasonsDoNotBreak() throws {

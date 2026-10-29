@@ -427,4 +427,39 @@ enum CallVoiceLanguage {
         if codes.contains("ko"), let ko = ui["ko"] { return ko }
         return codes.lazy.compactMap { ui[$0] }.first
     }
+
+    /// 통화 화면에 들어가기 전에 막을지(2026-10-29, 웹 `callLanguageBlockOf` 와 같은 규칙).
+    ///
+    /// 프로필의 `call_locales` 에 지금 화면 언어의 콘텐츠 코드(앞 두 글자, es-ES → es)가 없으면 서버가
+    /// 통화 시작을 409 로 거절한다 — 연결 화면을 열기 전에 같은 안내를 띄운다. 빈 목록은 어느 언어로도
+    /// 못 건다는 뜻이라 막는다. 목록이 없으면(구버전 서버·언어로 막지 않는 캐릭터) nil.
+    static func block(callLocales: [String]?, appLocale: String = LocaleStore.preferred) -> CallLanguageBlock? {
+        guard let callLocales else { return nil }
+        let wanted = String(appLocale.prefix(2)).lowercased()
+        let available = callLocales
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        if available.contains(where: { $0.lowercased() == wanted }) { return nil }
+        return CallLanguageBlock(locale: wanted, available: available)
+    }
+
+    /// 앱·계정 언어를 바꾼다. 설정 화면의 언어 선택과 같은 길이다 —
+    /// 다음 통화 `start` 의 `prepareForNewCall` 이 이 저장을 기다린 뒤 계정 대화 언어를 맞춘다.
+    static func switchAppLanguage(to appLocale: String) {
+        LocaleStore.preferred = appLocale
+        let save = MemberAPI.enqueuePreferences(preferredLocale: appLocale)
+        Task {
+            TermsCache.shared.activateLocale(LocaleStore.preferred)
+            await TermsCache.shared.refresh()
+            try? await save.value
+        }
+    }
+}
+
+/// 지금 언어로는 이 캐릭터와 통화할 수 없다. 통화 시작의 409 와 프로필 `call_locales` 가 같은 모양을 쓴다.
+struct CallLanguageBlock: Equatable {
+    /// 막힌 콘텐츠 언어 코드(예: "es"). 서버가 안 실었으면 빈 문자열.
+    let locale: String
+    /// 이 캐릭터와 통화할 수 있는 콘텐츠 언어 코드.
+    let available: [String]
 }

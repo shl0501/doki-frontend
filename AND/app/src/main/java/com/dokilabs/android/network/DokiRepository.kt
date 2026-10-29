@@ -1477,6 +1477,11 @@ class DokiRepository(
         val artwork: Map<Int, StageArtwork>,
         /** 같은 응답의 관계 단계(`stage`). 여자친구 바로 걸기가 고르기를 건너뛸지 판단한다. */
         val relationshipStage: Int = 0,
+        /**
+         * 같은 응답의 `call_locales` — 이 캐릭터와 통화할 수 있는 콘텐츠 언어(목소리와 대화 콘텐츠가
+         * 둘 다 있는 언어). null 이면 언어로 막지 않는다(구버전 서버). [callLanguageBlockOf] 가 읽는다.
+         */
+        val callLocales: List<String>? = null,
     )
 
     /**
@@ -1521,7 +1526,15 @@ class DokiRepository(
                     if (!row.isBonus) previousRelationshipName = row.label
                     stage
                 }
-                StageCatalog(stages, parsed.associate { it.index to it.art }, relationshipStage)
+                // 키가 없거나 null 이면 null 로 둔다 — 빈 목록(어느 언어로도 못 건다)과 다르다.
+                val callLocales = if (body.has("call_locales") && !body.isNull("call_locales")) {
+                    body.optJSONArray("call_locales")?.let { list ->
+                        (0 until list.length()).mapNotNull { (list.opt(it) as? String)?.trim()?.takeIf(String::isNotEmpty) }
+                    }
+                } else {
+                    null
+                }
+                StageCatalog(stages, parsed.associate { it.index to it.art }, relationshipStage, callLocales)
             }
         }
 

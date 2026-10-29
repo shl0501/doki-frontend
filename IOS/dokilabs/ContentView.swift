@@ -27,6 +27,11 @@ struct ContentView: View {
     @State private var showMicrophoneEntry = false
     @State private var isCallStoryPresented = false
     @State private var pendingMicrophoneCall: (Character, CallStage)?
+    /// 지금 언어로는 이 캐릭터와 통화할 수 없다(프로필 `call_locales`). 연결 화면을 열기 전에 언어를 바꾸게 한다.
+    @State private var callLanguageBlock: CallLanguageBlock?
+    /// 언어 안내가 멈춰 세운 통화. 언어를 바꾸면 이 단계로 이어 건다 — 알림이 닫히며
+    /// `callLanguageBlock` 은 먼저 비므로 따로 들고 있는다.
+    @State private var languageBlockedCall: (Character, CallStage)?
 
     @State private var callEntryTask: Task<Void, Never>?
     @State private var callEntryAttemptID: UUID?
@@ -68,7 +73,7 @@ struct ContentView: View {
     private var isCalmForUpdatePrompt: Bool {
         switch screen {
         case .callStagePicker, .callConnecting, .videoCall: return false
-        default: return !isCallStoryPresented && !showMicrophoneEntry && !showCallEntryError
+        default: return !isCallStoryPresented && !showMicrophoneEntry && !showCallEntryError && callLanguageBlock == nil
         }
     }
 
@@ -123,8 +128,17 @@ struct ContentView: View {
             isCallStoryPresented = false
             pendingMicrophoneCall = nil
             showMicrophoneEntry = false
+            callLanguageBlock = nil
+            languageBlockedCall = nil
             invalidateCallEntryAttempt()
         }
+        .callLanguageAlert(
+            $callLanguageBlock,
+            characterName: chatRoomCharacter.name,
+            onSwitch: switchCallLanguageAndConnect,
+            // 그 자리에 머문다 — 단계 선택이면 고르던 카드(와 펼친 이야기)가 그대로다.
+            onLeave: { languageBlockedCall = nil }
+        )
         .alert("마이크를 사용할까요?", isPresented: $showMicrophoneEntry) {
             Button("설정으로 이동") {
                 pendingMicrophoneCall = nil
@@ -270,7 +284,7 @@ struct ContentView: View {
                 startRequestPending: pendingMicrophoneCall != nil,
                 onStoryVisibilityChanged: { isCallStoryPresented = $0 },
                 onBack: leaveCallStagePicker,
-                onStart: { stage in beginConnecting(chatRoomCharacter, stage: stage) }
+                onStart: { stage, callLocales in beginConnecting(chatRoomCharacter, stage: stage, callLocales: callLocales) }
             )
             .transition(.opacity)
 
@@ -296,7 +310,7 @@ struct ContentView: View {
                     startRequestPending: pendingMicrophoneCall != nil,
                     onStoryVisibilityChanged: { isCallStoryPresented = $0 },
                     onBack: leaveCallStagePicker,
-                    onStart: { stage in beginConnecting(chatRoomCharacter, stage: stage) }
+                    onStart: { stage, callLocales in beginConnecting(chatRoomCharacter, stage: stage, callLocales: callLocales) }
                 )
             }
 
@@ -483,7 +497,7 @@ struct ContentView: View {
                     characterID: character.id,
                     sourceScreen: sourceScreen
                 ) else { return }
-                beginConnecting(character, stage: stage)
+                beginConnecting(character, stage: stage, callLocales: detail.callLocales)
             } catch is CancellationError {
                 return
             } catch let error as URLError where error.code == .cancelled {
@@ -527,8 +541,19 @@ struct ContentView: View {
 
     /// 통화 화면으로 바로 넘기지 않고 연결 화면을 한 번 거친다.
     /// 실제 전화가 잠깐 울리는 그 시간에 첫 영상을 받아 두면 통화가 검은 화면으로 시작하지 않는다.
-    private func beginConnecting(_ character: Character, stage: CallStage) {
+    ///
+    /// 단계 선택의 시작과 여자친구 바로 걸기가 모두 여기로 온다 — 언어 확인도 여기 한 곳에서 한다.
+    private func beginConnecting(_ character: Character, stage: CallStage, callLocales: [String]?) {
         guard pendingMicrophoneCall == nil else { return }
+        // 지금 언어로 걸 수 없는 캐릭터면 연결 화면도 음성 회선도 열지 않는다. 예전에는 통화 화면에
+        // 들어가 서버 409 를 받고서야 알렸다 — 전화가 울리고 영상까지 받은 뒤에 쫓겨나는 꼴이었다.
+        // 마이크 권한도 묻기 전이다. 어차피 못 걸 통화에 권한부터 물을 까닭이 없다.
+        if let block = CallVoiceLanguage.block(callLocales: callLocales) {
+            languageBlockedCall = (character, stage)
+            callLanguageBlock = block
+            AppTrace.send("통화 언어 연결 전 차단 cid=\(character.id) locale=\(block.locale) available=\(block.available)")
+            return
+        }
         if AVAudioApplication.shared.recordPermission == .granted {
             connectAfterMicrophoneCheck(character, stage: stage)
             return
@@ -553,6 +578,23 @@ struct ContentView: View {
             } else {
                 showMicrophoneEntry = true
             }
+        }
+    }
+
+    /// 언어 안내의 "바꾸고 통화하기". 통화 화면 안의 같은 버튼과 같은 길로 언어를 바꾸고, 멈춰 세웠던 단계로 건다.
+    private func switchCallLanguageAndConnect(to appLocale: String) {
+        callLanguageBlock = nil
+        guard let (character, stage) = languageBlockedCall else { return }
+        languageBlockedCall = nil
+        CallVoiceLanguage.switchAppLanguage(to: appLocale)
+        // 이 알림이 닫히는 중에 마이크 안내(알림)를 띄우면 그 안내가 뜨지 못하고 묻힐 수 있다 —
+        // 그러면 `pendingMicrophoneCall` 만 남아 다음 시작도 막힌다. 닫힘이 끝난 뒤에 잇는다.
+        let sourceScreen = screen
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard screen == sourceScreen, chatRoomCharacter.id == character.id else { return }
+            // 바꾼 언어는 목록에서 고른 것이라 다시 막히지 않는다. 목록을 다시 넘기지 않는다.
+            beginConnecting(character, stage: stage, callLocales: nil)
         }
     }
 

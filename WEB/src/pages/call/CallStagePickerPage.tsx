@@ -16,6 +16,11 @@ import { useSafeBack } from '../../hooks/useSafeBack'
 import { useStageStore } from '../../stores/stageStore'
 import { useGirlfriendStage } from '../../stores/remoteConfigStore'
 import { useLocale } from '../../i18n/LocaleProvider'
+import type { AppLocale } from '../../i18n/locale'
+import { memberApi } from '../../api/memberApi'
+import { useAuthStore } from '../../stores/authStore'
+import { callLanguageBlockOf, type VoiceLanguageUnavailable } from '../../domain/callVoiceLanguage'
+import { CallLanguageDialog } from '../../call/CallLanguageDialog'
 import './CallStagePickerPage.css'
 
 /**
@@ -54,13 +59,16 @@ interface StageUnlockTransition {
 }
 
 export default function CallStagePickerPage() {
-  const { t } = useLocale()
+  const { locale, setLocale, t } = useLocale()
   const { characterId = '' } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
   const safeBack = useSafeBack(`/characters/${characterId}`)
   const numericId = Number.parseInt(characterId, 10)
   const transition = (location.state as { stageUnlockTransition?: StageUnlockTransition } | null)?.stageUnlockTransition ?? null
+  /** 바로 걸기(`openVideoCall`)가 언어 때문에 여기로 돌려보낸 단계. 로드되면 안내를 띄운다. */
+  const languageBlockedStage = (location.state as { callLanguageBlockedStage?: number } | null)?.callLanguageBlockedStage ?? null
+  const isMember = useAuthStore((state) => state.status === 'member')
 
   const applyStage = useStageStore((state) => state.applyOne)
   const girlfriendStage = useGirlfriendStage()
@@ -85,6 +93,11 @@ export default function CallStagePickerPage() {
    * 확인은 누른 그 카드에만 유효하다 — 다른 카드로 옮기면 저절로 풀린다. */
   const [restartConfirmStage, setRestartConfirmStage] = useState<number | null>(null)
   const [restartClosing, setRestartClosing] = useState(false)
+  /** 이 캐릭터와 통화할 수 있는 언어(프로필 `call_locales`). null 이면 언어로 막지 않는다. */
+  const [callLocales, setCallLocales] = useState<string[] | null>(null)
+  /** 지금 언어로는 통화할 수 없다 — 연결 화면으로 가기 전에 언어를 바꾸게 한다. */
+  const [languageBlock, setLanguageBlock] = useState<{ block: VoiceLanguageUnavailable; stageIndex: number } | null>(null)
+  const [switchingLanguage, setSwitchingLanguage] = useState(false)
 
   const track = useRef<HTMLDivElement | null>(null)
   const trackDrag = useDragScroll<HTMLDivElement>('x')
@@ -110,6 +123,7 @@ export default function CallStagePickerPage() {
         setName(detail.name ?? '')
         setPosterUrl(detail.profile_photo_url)
         setOptions(detail.stages ?? [])
+        setCallLocales(Array.isArray(detail.call_locales) ? detail.call_locales : null)
         if (detail.stage !== undefined) applyStage(characterId, detail.stage)
         setCatalog(loaded)
 
@@ -265,11 +279,47 @@ export default function CallStagePickerPage() {
     (stage: CallStage) => {
       if (!stage.isPlayable) return
       ensureAudioContext()
+      // 지금 언어로 통화할 수 없으면 회선을 열기 전에 막는다 — 열고 나서 409 를 받으면 통화 화면에 갇힌다.
+      const block = callLanguageBlockOf(callLocales, locale)
+      if (block) {
+        setLanguageBlock({ block, stageIndex: stage.index })
+        return
+      }
       navigate(`/call/${characterId}/connecting?stage=${stage.index}`)
       setStoryStage(null)
     },
-    [characterId, navigate],
+    [callLocales, characterId, locale, navigate],
   )
+
+  // 바로 걸기가 언어 때문에 돌려보냈다 — 로드가 끝나면 그 단계로 안내를 띄운다(닫으면 다시 안 띄운다).
+  const [redirectDismissed, setRedirectDismissed] = useState(false)
+  const shownLanguageBlock = useMemo(() => {
+    if (languageBlock) return languageBlock
+    if (loadState !== 'loaded' || languageBlockedStage === null || redirectDismissed) return null
+    const block = callLanguageBlockOf(callLocales, locale)
+    return block ? { block, stageIndex: languageBlockedStage } : null
+  }, [callLocales, languageBlock, languageBlockedStage, loadState, locale, redirectDismissed])
+  const closeLanguageBlock = useCallback(() => {
+    setLanguageBlock(null)
+    setRedirectDismissed(true)
+  }, [])
+
+  /** 통화할 수 있는 언어로 바꾸고 고른 단계로 건다. 바꾸는 법은 통화 화면의 언어 바꾸기와 같다. */
+  const switchLanguageAndStart = useCallback(async (next: AppLocale) => {
+    if (!shownLanguageBlock || switchingLanguage) return
+    setSwitchingLanguage(true)
+    setLocale(next)
+    try {
+      if (isMember) await memberApi.updatePreferences({ preferred_locale: next }).catch(() => undefined)
+      const stageIndex = shownLanguageBlock.stageIndex
+      setLanguageBlock(null)
+      setRedirectDismissed(true)
+      setStoryStage(null)
+      navigate(`/call/${characterId}/connecting?stage=${stageIndex}`)
+    } finally {
+      setSwitchingLanguage(false)
+    }
+  }, [characterId, isMember, navigate, setLocale, shownLanguageBlock, switchingLanguage])
 
   const warmStage = useCallback((stage: CallStage) => {
     if (!Number.isFinite(numericId)) return
@@ -552,6 +602,15 @@ export default function CallStagePickerPage() {
         onPause={() => { warmController.current?.abort(); callMediaCache.stopDraining() }}
         onClose={() => { warmController.current?.abort(); callMediaCache.stopDraining(); setStoryStage(null) }}
       />
+      {shownLanguageBlock && (
+        <CallLanguageDialog
+          block={shownLanguageBlock.block}
+          name={name}
+          switching={switchingLanguage}
+          onSwitch={(next) => { void switchLanguageAndStart(next) }}
+          onLeave={closeLanguageBlock}
+        />
+      )}
     </div>
   )
 }

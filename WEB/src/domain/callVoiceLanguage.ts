@@ -38,6 +38,22 @@ export function voiceLanguageUnavailableOf(error: unknown): VoiceLanguageUnavail
   return { locale: typeof detail.locale === 'string' ? detail.locale : '', available }
 }
 
+/**
+ * 통화 화면에 들어가기 전에 막을지(2026-10-29). 프로필의 `call_locales` 에 지금 화면 언어의 콘텐츠
+ * 코드가 없으면 서버가 통화 시작을 409 로 거절한다 — 연결을 시작하기 전에 같은 안내를 띄운다.
+ * 목록이 없으면(구버전 서버·언어로 막지 않는 캐릭터) null.
+ */
+export function callLanguageBlockOf(
+  callLocales: readonly string[] | null | undefined,
+  locale: AppLocale,
+): VoiceLanguageUnavailable | null {
+  if (!Array.isArray(callLocales)) return null
+  // 화면 언어 → 콘텐츠 코드는 앞 두 글자다(`contentLocaleFor` 와 같다 — 그 파일은 테스트에서 못 들인다).
+  const wanted = locale.slice(0, 2).toLowerCase()
+  const available = callLocales.filter((item): item is string => typeof item === 'string' && item.trim().length > 0).map((item) => item.trim())
+  return available.includes(wanted) ? null : { locale: wanted, available }
+}
+
 /** 서버 콘텐츠 언어 코드 → (화면 언어, 그 언어로 쓴 이름). Android `CALL_LANGUAGE_UI` 와 같다. */
 export const CALL_LANGUAGE_UI: Readonly<Record<string, { appLocale: AppLocale; name: string }>> = {
   ko: { appLocale: 'ko-KR', name: '한국어' },

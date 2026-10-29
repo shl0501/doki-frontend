@@ -194,6 +194,12 @@ export interface CharacterProfileDetail {
   stages?: CallStageOption[]
   /** 통화 가능 여부. 없으면 true (iOS CharacterProfileAPI 기본값). */
   call_enabled?: boolean | null
+  /**
+   * 이 캐릭터와 통화할 수 있는 콘텐츠 언어(목소리와 대화 콘텐츠가 다 있는 언어). 지금 언어가 없으면
+   * 통화 시작이 409 `VOICE_LANGUAGE_NOT_AVAILABLE` 이라 연결 전에 같은 안내를 띄운다.
+   * null·없음이면 언어로 막지 않는다(구버전 서버 포함).
+   */
+  call_locales?: string[] | null
 }
 
 /* ------------------------------ gallery ----------------------------- */

@@ -78,6 +78,8 @@ extension CharacterProfileAPITests {
         XCTAssertNil(detail.idealDate)
         XCTAssertNil(detail.everydayHabit)
         XCTAssertNil(detail.contentLocale)
+        // 목록이 없으면 nil 이다 — 빈 목록(어느 언어로도 못 건다)과 구별해야 한다.
+        XCTAssertNil(detail.callLocales)
         XCTAssertEqual(detail.tmiItems, [])
         // 예전 `tmi` 한 줄이 열린 줄 하나로 떨어진다.
         XCTAssertEqual(
@@ -90,7 +92,7 @@ extension CharacterProfileAPITests {
     }
 
     func testProfileCardFieldsDecodeIncludingLockedTMI() throws {
-        let data = #"{"id":7,"mbti":"ENFJ","favorite_foods":"학교 앞 떡볶이, 청포도 젤리, 계란 샌드위치","favorite_drink":"아이스 바닐라 라떼","dislikes":"오이, 약속 어기기","ideal_date":"한강 산책","everyday_habit":"자기 전 일기 쓰기","tmi":"legacy","tmi_items":[{"text":"왼손잡이다","reveal_stage":1,"locked":false},{"text":null,"reveal_stage":2,"locked":true},{"reveal_stage":3,"locked":true}],"content_locale":"ko"}"#.data(using: .utf8)!
+        let data = #"{"id":7,"mbti":"ENFJ","favorite_foods":"학교 앞 떡볶이, 청포도 젤리, 계란 샌드위치","favorite_drink":"아이스 바닐라 라떼","dislikes":"오이, 약속 어기기","ideal_date":"한강 산책","everyday_habit":"자기 전 일기 쓰기","tmi":"legacy","tmi_items":[{"text":"왼손잡이다","reveal_stage":1,"locked":false},{"text":null,"reveal_stage":2,"locked":true},{"reveal_stage":3,"locked":true}],"content_locale":"ko","call_locales":["ko","en"]}"#.data(using: .utf8)!
         let detail = try JSONDecoder().decode(CharacterProfileDetail.self, from: data)
         XCTAssertEqual(detail.mbti, "ENFJ")
         XCTAssertEqual(detail.favoriteFoods, "학교 앞 떡볶이, 청포도 젤리, 계란 샌드위치")
@@ -99,6 +101,7 @@ extension CharacterProfileAPITests {
         XCTAssertEqual(detail.idealDate, "한강 산책")
         XCTAssertEqual(detail.everydayHabit, "자기 전 일기 쓰기")
         XCTAssertEqual(detail.contentLocale, "ko")
+        XCTAssertEqual(detail.callLocales, ["ko", "en"])
         XCTAssertEqual(detail.tmiItems.count, 3)
         XCTAssertEqual(detail.tmiItems[0], CharacterTMIItem(text: "왼손잡이다", revealStage: 1, locked: false))
         XCTAssertNil(detail.tmiItems[1].text)

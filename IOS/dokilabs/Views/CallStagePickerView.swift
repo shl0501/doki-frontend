@@ -303,9 +303,13 @@ struct CallStagePickerView: View {
     let startRequestPending: Bool
     let onStoryVisibilityChanged: (Bool) -> Void
     let onBack: () -> Void
-    let onStart: (CallStage) -> Void
+    /// 고른 단계로 건다. 프로필의 `call_locales` 를 같이 넘긴다 — 지금 언어로 걸 수 없으면
+    /// 연결 화면을 열기 전에 받는 쪽이 언어 안내를 띄운다.
+    let onStart: (CallStage, _ callLocales: [String]?) -> Void
 
     @State private var catalog: CallStageCatalog?
+    /// 이 캐릭터와 통화할 수 있는 언어(프로필 `call_locales`). nil 이면 언어로 막지 않는다.
+    @State private var callLocales: [String]?
     @State private var loadFailed = false
     @State private var reloadID = 0
 
@@ -368,7 +372,7 @@ struct CallStagePickerView: View {
         startRequestPending: Bool = false,
         onStoryVisibilityChanged: @escaping (Bool) -> Void = { _ in },
         onBack: @escaping () -> Void,
-        onStart: @escaping (CallStage) -> Void
+        onStart: @escaping (CallStage, _ callLocales: [String]?) -> Void
     ) {
         self.character = character
         self.unlockTransition = unlockTransition
@@ -414,7 +418,7 @@ struct CallStagePickerView: View {
                     onClose: { storyStage = nil },
                     // 연결 화면이 준비될 때까지 이야기를 유지한다. 먼저 닫으면
                     // 마이크 확인을 기다리는 동안 단계 선택 화면이 드러난다.
-                    onStart: { onStart(stage) }
+                    onStart: { onStart(stage, callLocales) }
                 )
                 .preferredColorScheme(.dark)
                 .zIndex(1)
@@ -903,7 +907,7 @@ struct CallStagePickerView: View {
             guard let stage, isEffectivelyPlayable(stage), !transitionBlocksInput else { return }
             // 여자친구는 도전이 아니라 그냥 만나는 거라 이야기를 다시 펴지 않는다.
             // 이어서 하는 판도 이미 읽은 이야기라 바로 건다.
-            if isGirlfriend || resumes(stage) { onStart(stage) } else { storyStage = stage }
+            if isGirlfriend || resumes(stage) { onStart(stage, callLocales) } else { storyStage = stage }
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: ctaIcon(stage))
@@ -1049,6 +1053,7 @@ struct CallStagePickerView: View {
     private func loadCatalog() async {
         loadFailed = false
         catalog = nil
+        callLocales = nil
         carouselPlaced = false
         clipURLs = [:]
         photoURLs = [:]
@@ -1068,6 +1073,7 @@ struct CallStagePickerView: View {
             }
 
             RelationshipStage.apply(characterID: character.id, detail: detail)
+            callLocales = detail.callLocales
             catalog = loaded
             // 성공 직후에는 서버상 현재 단계(이미 다음 단계)가 아니라 방금 완료한
             // 카드에서 출발해야 CLEAR → 다음 카드 해금의 순서가 보인다.

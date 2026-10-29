@@ -75,3 +75,19 @@ internal fun voiceLanguageUnavailableFrom(message: String?): CallStartResult.Voi
     }.orEmpty()
     return CallStartResult.VoiceLanguageUnavailable(detail.optString("locale"), available)
 }
+
+/**
+ * 연결 화면에 들어가기 전에 언어로 막을지(2026-10-29, 웹 `callLanguageBlockOf` 와 같은 규칙).
+ *
+ * 캐릭터 상세의 `call_locales` 에 지금 앱 언어의 콘텐츠 코드가 없으면 서버가 통화 시작을 409 로
+ * 거절한다. 회선을 연 뒤에 그걸 받으면 통화 화면에 갇히므로, 같은 안내를 미리 띄운다.
+ * 목록이 없으면(구버전 서버·언어로 막지 않는 캐릭터) null. 빈 목록은 어느 언어로도 못 건다.
+ *
+ * @param appLocale 앱 언어 코드(`es-ES` 등). 앞 두 글자가 콘텐츠 코드다(`contentLocaleFor` 와 같다).
+ */
+internal fun callLanguageBlockOf(callLocales: List<String>?, appLocale: String): CallStartResult.VoiceLanguageUnavailable? {
+    val list = callLocales ?: return null
+    val wanted = appLocale.take(2).lowercase()
+    val available = list.map(String::trim).filter(String::isNotEmpty)
+    return if (wanted in available) null else CallStartResult.VoiceLanguageUnavailable(wanted, available)
+}
