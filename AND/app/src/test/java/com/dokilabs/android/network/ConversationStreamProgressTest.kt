@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ConversationStreamProgressTest {
+    @Test fun committedResultCarriesTheTurnNumberOfOutputReady() {
+        val progress = ConversationStreamProgress()
+        progress.accept("output_ready", "{\"turnNo\":4,\"segments\":[{\"text\":\"hi\"}]}")
+        assertEquals(4, progress.result(true, "turn").turnNo)
+    }
+    @Test fun uncommittedResultHasNoTurnNumber() {
+        val progress = ConversationStreamProgress()
+        progress.accept("accepted", "{\"turnNo\":4}")
+        assertNull(progress.result(true, "turn").turnNo)
+    }
     @Test fun acceptedOrEofWithoutOutputIsNotSuccess() {
         val progress = ConversationStreamProgress()
         progress.accept("accepted", "{}")

@@ -1687,6 +1687,10 @@ class DokiRepository(
      *
      * Connection, committed output and failure are separate. After acceptance, recovery uses
      * the existing turn's event GET, never another message POST.
+     *
+     * 턴은 대답이 확정(output_ready)되면 끝난다(웹 `useCallTurn` 과 같다). 호감도 칩
+     * (assessment_ready)은 기다리지 않는다 — 칩을 내지 않는 run(게이트 없는 옛 계약)이나
+     * 평가가 늦는 경우에도 다음 말을 막지 않아야 한다. 호감도는 화면이 통화 정보로 따로 읽는다.
      */
     suspend fun streamChatTurn(
         characterId: String,
@@ -1696,12 +1700,9 @@ class DokiRepository(
         observation: String? = null,
         /** 이 발화 전에 캐릭터가 먼저 건넨 한마디의 서명 토큰(`/calls/{id}/reaction`). 다음 답이 그 말을 안다. */
         asides: List<String> = emptyList(),
-        awaitAffinity: Boolean = false,
-        onAffinity: (AffinityUpdate) -> Unit = {},
         /**
          * 대답이 확정된 순간(output_ready) 전체 대답으로 한 번 불린다. 감정 영상 선택을 여기서
-         * 바로 보낸다 — 스트림이 끝나길 기다리면 호감도 평가(assessment_ready)까지 기다리게 돼
-         * 선택이 몇 초 늦는다. iOS·웹도 같은 시점에 보낸다.
+         * 바로 보낸다. iOS·웹도 같은 시점에 보낸다.
          */
         onReplyReady: (String) -> Unit = {},
         /**
@@ -1719,7 +1720,6 @@ class DokiRepository(
         var streamOpened = false
         var turnId: String? = null
         var lastEventId: String? = null
-        var affinityReceived = false
         var replyDelivered = false
         var acceptedDelivered = false
         var creditShort: CreditShortfall? = null
@@ -1733,12 +1733,8 @@ class DokiRepository(
                 replyDelivered = true
                 if (progress.reply.isNotBlank()) onReplyReady(progress.reply)
             }
-            if (event == "assessment_ready") {
-                val update = parseAffinityUpdate(data)
-                affinityReceived = true
-                onAffinity(update)
-            }
         }
+        val settled = { progress.terminalFailure || progress.committed }
         try {
             ensureGuestSession()
             val payload = JSONObject()
@@ -1754,7 +1750,7 @@ class DokiRepository(
                 "/api/v1/conversations/$characterId/messages:stream", payload.toString(),
                 onOpen = { streamOpened = true; turnId = it },
                 onEventID = { lastEventId = it },
-                stopWhen = { progress.terminalFailure || (progress.committed && (!awaitAffinity || affinityReceived)) },
+                stopWhen = settled,
                 onEvent = handleEvent,
             )
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -1767,14 +1763,14 @@ class DokiRepository(
         val settledTurnId = turnId
         if (streamOpened && !settledTurnId.isNullOrBlank()) {
             repeat(3) {
-                if (progress.terminalFailure || (progress.committed && (!awaitAffinity || affinityReceived))) return@repeat
+                if (settled()) return@repeat
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 delay(2_000)
                 try {
                     client.streamGet(
                         "/api/v1/conversations/$characterId/turns/$settledTurnId/events",
                         lastEventId = lastEventId, onEventID = { lastEventId = it },
-                        stopWhen = { progress.terminalFailure || (progress.committed && (!awaitAffinity || affinityReceived)) },
+                        stopWhen = settled,
                         onEvent = handleEvent,
                     )
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -1792,37 +1788,26 @@ class DokiRepository(
         }
     }
 
-    /** User-triggered recovery only reads the existing turn; it never posts the message again. */
+    /**
+     * User-triggered recovery only reads the existing turn; it never posts the message again.
+     * 대답이 확정되거나 실패로 끝나면 바로 닫는다 — 서버는 끝난 턴의 재조회를 열어 둘 수 있다.
+     */
     suspend fun recoverChatTurn(
         characterId: String,
         turnId: String,
-        onAffinity: (AffinityUpdate) -> Unit = {},
     ): ConversationStreamResult = withContext(Dispatchers.IO) {
         val progress = ConversationStreamProgress()
         try {
-            client.streamGet("/api/v1/conversations/$characterId/turns/$turnId/events") { event, data ->
-                progress.accept(event, data)
-                if (event == "assessment_ready") onAffinity(parseAffinityUpdate(data))
-            }
+            client.streamGet(
+                "/api/v1/conversations/$characterId/turns/$turnId/events",
+                stopWhen = { progress.terminalFailure || progress.committed },
+            ) { event, data -> progress.accept(event, data) }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             Log.w(TAG, "same-turn status check failed", error)
         }
         progress.result(true, turnId)
-    }
-
-    private fun parseAffinityUpdate(data: String): AffinityUpdate {
-        val root = JSONObject(data)
-        val affinity = root.getJSONObject("affinity")
-        val last = affinity.optJSONObject("lastTurn")
-        return AffinityUpdate(
-            score = affinity.getInt("score"),
-            target = affinity.getInt("target"),
-            turnNo = root.getInt("turnNo"),
-            turnTotal = last?.takeIf { it.has("turnTotal") }?.optInt("turnTotal"),
-            topCategory = last?.optStringOrNull("topCategory"),
-        )
     }
 
     /**

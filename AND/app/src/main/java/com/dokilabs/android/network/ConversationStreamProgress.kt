@@ -10,6 +10,8 @@ data class ConversationStreamResult(
     val failureCode: String? = null,
     val terminalFailure: Boolean = false,
     val reply: String? = null,
+    /** 확정된 대답의 턴 번호(output_ready `turnNo`). 호감도가 이 턴까지 반영됐는지 볼 때 쓴다. */
+    val turnNo: Int? = null,
     /** 스트림을 열기 전에 서버가 크레딧 부족(402 `INSUFFICIENT_CREDIT`)으로 막았다. 턴은 접수되지 않았다. */
     val creditShort: Boolean = false,
     /** [creditShort] 일 때 서버가 알려 준 필요량·잔액. */
@@ -37,6 +39,8 @@ internal class ConversationStreamProgress(private val useDrafts: Boolean = false
     var failureCode: String? = null
         private set
     var reply = ""
+        private set
+    var turnNo: Int? = null
         private set
     private val sentences = mutableListOf<String>()
     private val segmentIds = mutableSetOf<String>()
@@ -69,12 +73,14 @@ internal class ConversationStreamProgress(private val useDrafts: Boolean = false
             }
             "output_ready" -> {
                 if (committed || terminalFailure) return emptyList()
-                val rows = JSONObject(data).optJSONArray("segments")
+                val row = JSONObject(data)
+                val rows = row.optJSONArray("segments")
                 val full = rows?.let { (0 until it.length()).mapNotNull { index ->
                     it.optJSONObject(index)?.optString("text")?.trim()?.takeIf(String::isNotEmpty)
                 }.joinToString(" ") }.orEmpty()
                 reply = full.ifBlank { sentences.joinToString(" ") }
                 committed = true
+                turnNo = row.optInt("turnNo", -1).takeIf { it >= 0 }
                 failureCode = null
                 // 성공한 초안은 지우지 않는다 — 화면 페이서가 남은 글자를 다 흘린 뒤 정본과 맞춘다.
                 draftShowing = false
@@ -139,5 +145,6 @@ internal class ConversationStreamProgress(private val useDrafts: Boolean = false
         failureCode = if (committed) null else failureCode ?: "INCOMPLETE_RESPONSE",
         terminalFailure = terminalFailure,
         reply = reply.takeIf { committed && it.isNotBlank() },
+        turnNo = turnNo.takeIf { committed },
     )
 }

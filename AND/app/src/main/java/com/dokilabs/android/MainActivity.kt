@@ -86,6 +86,7 @@ import com.dokilabs.android.call.CallVoices
 import com.dokilabs.android.call.StreamTextPacer
 import com.dokilabs.android.call.VoiceGate
 import com.dokilabs.android.call.decideDictation
+import com.dokilabs.android.call.pollTurnAffinity
 import android.util.Log
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.text.BasicTextField
@@ -8868,6 +8869,8 @@ private fun VideoCallScreen(
     var showCallTopUp by remember { mutableStateOf(false) }
     /** 지금 도는 대화 턴. 크레딧이 떨어지면 끊는다. */
     var sendJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    /** 끝난 턴의 호감도를 따라 읽는 중인 폴링. 새 턴을 보내면 접는다. */
+    var affinityPollJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     /** 특별행동 목록 전체가 여자친구 전이라 잠겼다(서버 `locked_reason`). */
     var actionsGirlfriendLocked by remember { mutableStateOf(false) }
     /** 다시 시도할 때마다 올려서 판 열기를 새로 돌린다. */
@@ -8960,6 +8963,33 @@ private fun VideoCallScreen(
         callScope.launch {
             val items = repository.loadReplySuggestions(character.id, turnId)
             if (generation == replySuggestionGeneration) { replySuggestions = items; repliesLoading = false }
+        }
+    }
+
+    /*
+     * 끝난 턴의 호감도를 통화 정보로 따라 읽는다(웹 useCallTurn 의 affinityPoll).
+     * 턴은 대답이 확정되면 끝나고 호감도를 기다리지 않는다 — 칩을 내지 않는 run 이나 늦은 평가가
+     * 다음 말을 막으면 안 된다. 그 턴까지 반영된 값을 보면 멈추고, 끝내 안 오면 게이지만 그대로 둔다.
+     */
+    fun followTurnAffinity(turnNo: Int?) {
+        affinityPollJob?.cancel()
+        val id = callId ?: return
+        // 여자친구 통화에는 공략도가 없다(예전에도 칩을 기다리지 않았다).
+        if (isGirlfriend(character)) return
+        val expected = turnNo ?: ((affinity?.turnNo ?: 0) + 1)
+        affinityPollJob = callScope.launch {
+            pollTurnAffinity(
+                expectedTurn = expected,
+                fetch = { repository.fetchCallSession(id)?.affinity },
+                onUpdate = { latest ->
+                    val current = affinity
+                    // 더 앞선 턴의 값으로 되돌리지 않는다. 새로 반영된 턴일 때만 변화량을 띄운다.
+                    if (current == null || latest.turnNo > current.turnNo) {
+                        affinityDelta = latest.turnTotal
+                        affinity = latest
+                    }
+                },
+            )
         }
     }
 
@@ -9365,6 +9395,7 @@ private fun VideoCallScreen(
         usedTurns += 1
         isSending = true
         hint = ""
+        affinityPollJob?.cancel()
         sendJob = callScope.launch {
             try {
             // 끼어들기 — 하던 말을 끊는다. 새 질문을 던졌는데 지난 답이 계속 흐르면 겹친다.
@@ -9403,11 +9434,6 @@ private fun VideoCallScreen(
                 ttsClientId = ttsId,
                 observation = callCamera.observationForTurn(),
                 asides = pendingAsides.toList().also { pendingAsides.clear() },
-                awaitAffinity = !isGirlfriend(character),
-                onAffinity = { update ->
-                    affinity = update
-                    affinityDelta = update.turnTotal
-                },
                 onReplyReady = { reply ->
                     // 감정 영상은 자막을 다 흘리기 **전에** 고르러 보낸다 — 추론 시간이 말하는 시간 안에 묻힌다.
                     requestClip(reply)
@@ -9451,6 +9477,7 @@ private fun VideoCallScreen(
                 }
             } else if (streamed.committed) {
                 beginReplySuggestions(streamed.turnId)
+                followTurnAffinity(streamed.turnNo)
             }
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (_: Exception) {
@@ -10278,9 +10305,7 @@ private fun VideoCallScreen(
                     isSending = true
                     callScope.launch {
                         try {
-                            val recovered = repository.recoverChatTurn(character.id, pendingTurn, onAffinity = { update ->
-                                affinity = update; affinityDelta = update.turnTotal
-                            })
+                            val recovered = repository.recoverChatTurn(character.id, pendingTurn)
                             if (recovered.terminalFailure) {
                                 failedCallTurnId = null
                                 usedTurns = (usedTurns - 1).coerceAtLeast(0)
@@ -10294,6 +10319,7 @@ private fun VideoCallScreen(
                                     callScope.launch { subtitles.presentCanonical(answer) }
                                 }
                                 beginReplySuggestions(pendingTurn)
+                                followTurnAffinity(recovered.turnNo)
                             }
                         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                         catch (_: Exception) {
