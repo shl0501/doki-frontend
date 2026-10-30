@@ -106,7 +106,8 @@ struct CallClips: Decodable, Equatable {
 
 enum CallClipsAPI {
     /// `stage`를 주면 그 단계의 세트를 요청한다. 주지 않으면 서버 기본값(1단계)이다.
-    static func fetch(characterID: Int, stage: Int? = nil) async throws -> CallClips {
+    /// 서버는 요청 단계를 회원이 연 단계까지 내리므로 토큰을 붙인다(없으면 1단계).
+    static func fetch(characterID: Int, stage: Int? = nil, transport: URLSession = .shared) async throws -> CallClips {
         var url = AppConfig.apiBaseURL.appending(path: "/api/v1/characters/\(characterID)/call-clips")
         if let stage {
             url.append(queryItems: [URLQueryItem(name: "stage", value: String(stage))])
@@ -114,8 +115,11 @@ enum CallClipsAPI {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.timeoutInterval = 15
+        if let token = TokenStore.accessToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await transport.data(for: request)
         guard let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
