@@ -39,14 +39,32 @@ async function postJson(path: string, body: unknown, timeoutMs: number): Promise
   }
 }
 
+/**
+ * 탭끼리 회전을 줄 세우는 잠금 이름. 토큰은 localStorage 라 탭이 함께 쓰는데 `issuing` 은
+ * 탭 하나 안에서만 보인다. 서버는 같은 토큰을 한 번만 회전하므로(두 번째는 401) 탭 둘이
+ * 겹치면 진 탭이 세션을 지워 버린다.
+ */
+const ROTATE_LOCK = 'dokilabs.auth.rotate'
+
+/** Web Locks 가 없는 브라우저는 탭 안 줄 세우기만으로 돈다. */
+function withRotateLock<T>(task: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+  return locks ? locks.request(ROTATE_LOCK, task) : task()
+}
+
 /** 리프레시 토큰으로 세션을 회전시킨다. 성공하면 true — 회원이든 게스트든 그대로 이어진다. */
 async function rotateSession(): Promise<boolean> {
-  const refresh = tokenStore.refreshToken
-  if (!refresh) return false
-  const session = await postJson('/api/v1/auth/refresh', { refresh_token: refresh }, 15_000)
-  if (!session) return false
-  tokenStore.save(session, tokenStore.isGuest)
-  return true
+  const seen = tokenStore.refreshToken
+  if (!seen) return false
+  return withRotateLock(async () => {
+    const refresh = tokenStore.refreshToken
+    // 잠금을 기다리는 사이 다른 탭이 회전을 끝냈으면 그 세션을 그대로 쓴다.
+    if (refresh !== seen) return refresh !== null
+    const session = await postJson('/api/v1/auth/refresh', { refresh_token: refresh }, 15_000)
+    if (!session) return false
+    tokenStore.save(session, tokenStore.isGuest)
+    return true
+  })
 }
 
 async function issueGuest(): Promise<void> {
