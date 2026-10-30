@@ -11,8 +11,13 @@ import { ensureAudioContext, peekAudioContext } from './audioContext'
  * offer 를 낸다). 대신 무엇을 말할지는 서버가 정한다. 앱은 회선만 열어 두고 기다린다.
  *
  * 순서:
- *   1. `GET /gateway/api/config`   어느 인스턴스에 붙고 어떤 ICE 를 쓸지 배정받는다
- *   2. `POST /gateway/api/session` offer 를 보내고 answer 와 session_id 를 받는다
+ *   1. `GET /gateway/api/config`   어느 인스턴스에 붙고 어떤 ICE 를 쓸지 배정받는다(입구)
+ *   2. `POST <instance_url>/api/session` offer 를 보내고 answer 와 session_id 를 받는다
+ *
+ * 세션 범위 호출(session 열기·flush·busy 폴링·DELETE)은 배정받은 **소유 박스**(`instance_url`,
+ * `gwN.<domain>`)로 곧장 간다 — 박스가 둘 이상이면 입구(`/gateway`)의 라운드로빈이 세션 없는
+ * 박스로 뒤 호출을 보낸다. 게이트웨이가 그 출처를 CORS 로 허용한다(`--cors-origin`). 박스가
+ * 드레이닝(배포)이면 session 열기가 503 이라 배정을 한 번 다시 받는다.
  *
  * 발화 접수는 서버 사슬(api → chat-svc → voice-svc, 내부망)이 한다 — 앱은 대화 턴에
  * `tts_client_id` 만 싣는다. 게이트웨이가 offer 의 client_id 로 통역표를 Redis 에 게시하고
@@ -37,6 +42,30 @@ import { ensureAudioContext, peekAudioContext } from './audioContext'
  * `close()` 는 재연결을 막는다. 백오프 구간의 턴은 mp3 폴백으로 간다(웹만).
  */
 export type RtcState = 'idle' | 'connecting' | 'connected' | 'failed' | 'closed'
+
+/** 배정받은 박스가 드레이닝 중(배포) — `POST /api/session` 503. 배정을 다시 받으면 된다. */
+class GatewayDrainingError extends Error {
+  constructor() {
+    super('게이트웨이가 드레이닝 중입니다.')
+    this.name = 'GatewayDrainingError'
+  }
+}
+
+/**
+ * 세션 범위 호출의 base. 배정 응답의 `instance_url`(소유 박스)이 페이지와 같은 스킴이면 그 출처로
+ * 곧장 가고, 없거나 스킴이 다르면(https 페이지에서 http 박스는 mixed content) 입구(`/gateway`)로
+ * 간다 — 입구는 박스가 하나일 때와 로컬 dev proxy 에서 지금처럼 동작한다.
+ */
+export function sessionBaseFor(instanceUrl: string | null | undefined): string {
+  if (!instanceUrl) return GATEWAY_BASE_URL
+  try {
+    const url = new URL(instanceUrl)
+    if (url.protocol !== window.location.protocol) return GATEWAY_BASE_URL
+    return `${url.origin}${url.pathname.replace(/\/+$/, '')}`
+  } catch {
+    return GATEWAY_BASE_URL
+  }
+}
 
 type Listener = (state: RtcState) => void
 
@@ -73,6 +102,10 @@ export class RtcVoiceSession {
 
   private pc: RTCPeerConnection | null = null
   private currentSessionId: string | null = null
+  /** currentSessionId 를 소유한 박스의 base. 세션 범위 호출은 전부 여기로. */
+  private currentSessionBase: string = GATEWAY_BASE_URL
+  /** 배정받은 박스가 드레이닝이라 배정을 다시 받은 적이 있는가 — 한 연결 시도당 한 번만. */
+  private retriedAfterDraining = false
   private remoteStream: MediaStream | null = null
   private muted = false
   /**
@@ -206,9 +239,11 @@ export class RtcVoiceSession {
 
     let pc: RTCPeerConnection | null = null
     let openedSessionId: string | null = null
+    let sessionBase = GATEWAY_BASE_URL
     try {
       const [config] = await Promise.all([this.fetchConfig(), this.prepareMicrophone(alive)])
       if (!alive()) return
+      sessionBase = sessionBaseFor(config.instance_url)
 
       pc = new RTCPeerConnection({
         iceServers: (config.ice_servers ?? []).map((server) => ({
@@ -247,6 +282,7 @@ export class RtcVoiceSession {
         switch (currentPc.connectionState) {
           case 'connected':
             this.reconnectAttempts = 0
+            this.retriedAfterDraining = false
             this.setState('connected')
             break
           case 'failed':
@@ -270,16 +306,27 @@ export class RtcVoiceSession {
       await this.waitForGathering(pc)
       if (!alive()) return
 
-      const answer = await this.openSession(pc.localDescription?.sdp ?? offer.sdp ?? '')
+      const answer = await this.openSession(
+        pc.localDescription?.sdp ?? offer.sdp ?? '',
+        sessionBase,
+      )
       openedSessionId = answer.session_id
       if (!alive()) return
 
       this.currentSessionId = answer.session_id
+      this.currentSessionBase = sessionBase
       await pc.setRemoteDescription({
         type: 'answer',
         sdp: config.force_relay ? relayOnlyRemoteSdp(answer.sdp) : answer.sdp,
       })
-    } catch {
+    } catch (error) {
+      // 배정받은 박스가 그 사이 드레이닝(배포)에 들어갔다 — 배정을 한 번 다시 받는다. ICE 도 박스에
+      // 묶여 있어(coturn 동거) pc 를 새로 만들어야 하므로 시도 전체를 다시 한다. 두 번째도 503 이면 실패.
+      if (error instanceof GatewayDrainingError && alive() && !this.retriedAfterDraining) {
+        this.retriedAfterDraining = true
+        this.teardown()
+        return this.connect()
+      }
       // 첫 연결 실패는 여기서 끝난다(iOS 동일) — 회선이 한 번 붙은 뒤의 failed/closed 만 상태
       // 핸들러가 scheduleReconnect 로 잇는다. 재연결 시도 자체의 실패는 scheduleReconnect 가 본다.
       // 회선만 걷는다(teardown) — close 가 아니다. 다음 턴이 mp3 폴백으로 간다.
@@ -291,7 +338,7 @@ export class RtcVoiceSession {
       if (!alive()) {
         // 버려진 시도의 뒷정리 — 서버 세션과 로컬 pc 를 흘리지 않는다.
         if (openedSessionId && this.currentSessionId !== openedSessionId) {
-          void fetch(`${GATEWAY_BASE_URL}/api/session/${openedSessionId}`, {
+          void fetch(`${sessionBase}/api/session/${openedSessionId}`, {
             method: 'DELETE',
           }).catch(() => {})
         }
@@ -612,7 +659,7 @@ export class RtcVoiceSession {
     const controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(), GATEWAY_FLUSH_TIMEOUT_MS)
     try {
-      await fetch(`${GATEWAY_BASE_URL}/api/session/${sessionId}/flush`, { method: 'POST', signal: controller.signal })
+      await fetch(`${this.currentSessionBase}/api/session/${sessionId}/flush`, { method: 'POST', signal: controller.signal })
     } catch {
       /* 이미 닫혔거나 늦었다 */
     } finally {
@@ -631,7 +678,8 @@ export class RtcVoiceSession {
     const controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(), GATEWAY_BUSY_TIMEOUT_MS)
     try {
-      const response = await fetch(`${GATEWAY_BASE_URL}/api/sessions`, { signal: controller.signal })
+      // 소유 박스의 목록만 내 세션을 안다(프로세스 로컬) — 입구로 보내면 다른 박스가 답할 수 있다.
+      const response = await fetch(`${this.currentSessionBase}/api/sessions`, { signal: controller.signal })
       if (!response.ok) return null
       const payload = (await response.json()) as { sessions?: { session_id?: string; busy?: boolean; queue_len?: number }[] }
       const mine = payload.sessions?.find((row) => row.session_id === sessionId)
@@ -652,8 +700,8 @@ export class RtcVoiceSession {
     return (await response.json()) as GatewayConfig
   }
 
-  private async openSession(sdp: string): Promise<GatewaySessionAnswer> {
-    const response = await fetch(`${GATEWAY_BASE_URL}/api/session`, {
+  private async openSession(sdp: string, base: string): Promise<GatewaySessionAnswer> {
+    const response = await fetch(`${base}/api/session`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -663,6 +711,7 @@ export class RtcVoiceSession {
         options: { prebuffer_ms: 400 },
       }),
     })
+    if (response.status === 503) throw new GatewayDrainingError()
     if (!response.ok) throw new Error('세션을 열지 못했습니다.')
     const answer = (await response.json()) as GatewaySessionAnswer
     if (!answer.sdp || !answer.session_id) throw new Error('answer 형식 오류')
@@ -688,7 +737,7 @@ export class RtcVoiceSession {
 
     const sessionId = this.currentSessionId
     if (sessionId) {
-      void fetch(`${GATEWAY_BASE_URL}/api/session/${sessionId}`, {
+      void fetch(`${this.currentSessionBase}/api/session/${sessionId}`, {
         method: 'DELETE',
         keepalive: options.keepalive ?? false,
       }).catch(() => {
