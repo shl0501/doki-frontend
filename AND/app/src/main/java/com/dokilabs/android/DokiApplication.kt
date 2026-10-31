@@ -30,6 +30,8 @@ class DokiApplication : Application(), coil.ImageLoaderFactory {
         // 지난번 받은 서버 설정을 먼저 올린다. 새 값은 첫 화면이 받는다(DokiApp).
         com.dokilabs.android.data.RemoteConfig.init(this)
         com.dokilabs.android.data.ContentLock.init(this)
+        // 화면 모드(라이트·다크)는 첫 화면보다 먼저 읽어야 첫 프레임이 다른 색으로 깜빡이지 않는다.
+        com.dokilabs.android.ui.ThemeStore.init(this)
         // 키가 없으면(local.properties 미설정) 초기화하지 않는다 — 앱은 정상 실행되고
         // 카카오 로그인만 비활성된다. iOS `AppConfig.kakaoNativeAppKey` 와 같은 규칙이다.
         BuildConfig.KAKAO_NATIVE_APP_KEY.takeIf { it.isNotBlank() }?.let { key ->

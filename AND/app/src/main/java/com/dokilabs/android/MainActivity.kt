@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.Image
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.ArrowForward
 import android.app.Activity
 import android.content.Context
@@ -364,6 +365,8 @@ import com.dokilabs.android.ui.DokiColors
 import com.dokilabs.android.ui.DokiConfig
 import com.dokilabs.android.ui.DokiMetrics
 import com.dokilabs.android.ui.DokiTheme
+import com.dokilabs.android.ui.ThemeMode
+import com.dokilabs.android.ui.ThemeStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -617,7 +620,8 @@ private fun DokiApp() {
     var shortsReturn by remember { mutableStateOf<AppScreen>(AppScreen.Shorts) }
     val view = LocalView.current
 
-    val usesDarkSystemBars = when (screen) {
+    // 다크 모드면 밝은 화면도 어두운 바탕이라 상태 바 아이콘을 흰색으로 둔다.
+    val usesDarkSystemBars = ThemeStore.isDark || when (screen) {
         AppScreen.Explore -> homePending || homeData.characters.isNotEmpty()
         AppScreen.Login,
         is AppScreen.Profile,
@@ -2572,7 +2576,8 @@ private fun ShortsGridScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .background(Color.White),
+            // 칸 사이 틈 색. 라이트에서는 흰색 그대로, 다크에서는 어두운 판이 된다.
+            .background(DokiColors.Surface),
         horizontalArrangement = Arrangement.spacedBy(1.5.dp),
         verticalArrangement = Arrangement.spacedBy(1.5.dp),
     ) {
@@ -5953,6 +5958,7 @@ private fun SettingsDetailScreen(
     fun t(korean: String, english: String) = LocaleStore.text(korean, english)
     var preferredLocale by remember { mutableStateOf(LocaleStore.get(context)) }
     var showLanguagePicker by remember { mutableStateOf(false) }
+    var showThemePicker by remember { mutableStateOf(false) }
     var supportEmail by remember { mutableStateOf(RemoteConfig.current.supportEmail) }
     var confirmSignOut by remember { mutableStateOf(false) }
     LaunchedEffect(isGuest) {
@@ -6011,6 +6017,37 @@ private fun SettingsDetailScreen(
         )
     }
 
+    // 화면 모드. 기기에만 저장한다(서버 동기화 없음) — 폰마다 밝기 환경이 달라 기기별로 고르는 게 맞다.
+    fun themeLabel(mode: ThemeMode) = when (mode) {
+        ThemeMode.System -> t("시스템 설정 따르기", "Use system setting")
+        // "라이트"는 이미 요금제 이름 번역 키라(스페인어 "Light") 모드는 따로 키를 둔다.
+        ThemeMode.Light -> t("라이트 모드", "Light")
+        ThemeMode.Dark -> t("다크 모드", "Dark")
+    }
+    if (showThemePicker) {
+        AlertDialog(
+            onDismissRequest = { showThemePicker = false },
+            title = { Text(t("화면 모드", "Appearance")) },
+            text = {
+                Column {
+                    listOf(ThemeMode.System, ThemeMode.Light, ThemeMode.Dark).forEach { mode ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                ThemeStore.set(context, mode)
+                                showThemePicker = false
+                            }.padding(vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(themeLabel(mode), modifier = Modifier.weight(1f))
+                            if (ThemeStore.mode == mode) Icon(Icons.Default.Check, null, tint = DokiColors.RomancePink, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showThemePicker = false }) { Text(t("닫기", "Close")) } },
+        )
+    }
+
     Column(Modifier.fillMaxSize().statusBarsPadding().background(DokiColors.Background)) {
     TopBar(t("설정", "Settings"), onBack)
     LazyColumn(
@@ -6020,6 +6057,7 @@ private fun SettingsDetailScreen(
     ) {
         item { SettingsGroupTitle(t("알림 및 계정", "Notifications & account")) }
         item { SettingsRow(Icons.Default.Settings, t("언어", "Language"), when (preferredLocale) { "ko-KR" -> "한국어"; "ja-JP" -> "日本語"; "hi-IN" -> "हिन्दी"; "es-ES" -> "Español"; else -> "English" }, { showLanguagePicker = true }) }
+        item { SettingsRow(Icons.Default.DarkMode, t("화면 모드", "Appearance"), themeLabel(ThemeStore.mode), { showThemePicker = true }) }
         item { SettingsRow(Icons.Default.Notifications, t("알림 설정", "Notification settings"), t("마케팅 수신, 푸시 알림 관리", "Marketing and push notifications"), onOpenNotifications) }
         item { SettingsRow(Icons.Default.Person, t("계정 설정", "Account settings"), t("프로필 수정, 로그아웃, 회원 탈퇴", "Profile, sign out, and delete account"), onOpenAccount) }
         item { SettingsRow(Icons.Default.Policy, t("개인정보 보호", "Privacy"), t("개인정보처리방침 확인", "View the privacy policy"), onOpenPrivacy) }
@@ -6487,6 +6525,8 @@ private fun ProfileSetupScreen(
                     onValueChange = { nickname = it },
                     singleLine = true,
                     textStyle = LocalTextStyle.current.copy(color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                    // 기본 커서는 검정이라 다크 배경에서 사라진다.
+                    cursorBrush = SolidColor(DokiColors.PrimaryText),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
@@ -6931,7 +6971,7 @@ private fun NotificationSettingsScreen(
                 }
             }
             Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-                Text(t("푸시 알림", "Push notifications"), fontWeight = FontWeight.SemiBold)
+                Text(t("푸시 알림", "Push notifications"), color = DokiColors.PrimaryText, fontWeight = FontWeight.SemiBold)
                 Text(
                     if (enabled) t("허용됨", "Allowed") else t("꺼짐", "Off"),
                     color = DokiColors.SecondaryText,
@@ -7409,7 +7449,7 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
                     fontSize = 14.sp,
                 )
                 if (!notificationsAllowed) {
-                    Text(LocaleStore.text("이 휴대폰의 알림이 꺼져 있어요. 예약을 저장해도 여기서는 알림이 울리지 않아요.", "Notifications are off on this phone. Even if you save a reservation, it won't ring here."))
+                    Text(LocaleStore.text("이 휴대폰의 알림이 꺼져 있어요. 예약을 저장해도 여기서는 알림이 울리지 않아요.", "Notifications are off on this phone. Even if you save a reservation, it won't ring here."), color = DokiColors.PrimaryText)
                     if (android.os.Build.VERSION.SDK_INT >= 33) TextButton(onClick = {
                         permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                     }) { Text(LocaleStore.text("알림 허용", "Enable notifications")) }
@@ -7418,7 +7458,7 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
                             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
                     }) { Text(LocaleStore.text("알림 설정 열기", "Open notification settings")) }
                 } else if (!pushRegistered) {
-                    Text(LocaleStore.text("알림 수신 등록을 확인하고 있어요. 연결되지 않으면 다시 시도해 주세요.", "Checking notification registration. If it doesn't connect, please try again."))
+                    Text(LocaleStore.text("알림 수신 등록을 확인하고 있어요. 연결되지 않으면 다시 시도해 주세요.", "Checking notification registration. If it doesn't connect, please try again."), color = DokiColors.PrimaryText)
                     TextButton(onClick = { PushRegistration.refresh() }) { Text(LocaleStore.text("수신 등록 다시 시도", "Retry registration")) }
                 } else if (!fullScreenAllowed) {
                     // Android 14+: 꺼져 있으면 잠금 화면에 수신 화면이 뜨지 않고 알림만 계속 울린다.
