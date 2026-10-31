@@ -695,5 +695,11 @@ internal object SpanishTranslations {
         "시스템 설정 따르기" to "Usar ajuste del sistema",
         "라이트 모드" to "Claro",
         "다크 모드" to "Oscuro",
+        // 홈 탭
+        "홈" to "Inicio",
+        "캐릭터 소개" to "Personajes",
+        "아직 이 분류의 캐릭터가 없어요" to "Aún no hay personajes en esta categoría",
+        "넘겨보며 찾기" to "Desliza para descubrir",
+        "캐릭터를 넘겨보며 찾아보세요" to "Desliza para conocer personajes",
     )
 }

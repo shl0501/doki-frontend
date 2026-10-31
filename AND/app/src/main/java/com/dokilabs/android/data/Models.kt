@@ -432,3 +432,40 @@ object StaticData {
         )
     }
 }
+
+/*
+ * 홈 탭(`android.home_enabled`)이 쓰는 값들. 서버가 새로 내려주는 응답이라 전부 없어도 되게 읽는다
+ * ([com.dokilabs.android.network.parseHomeBanners] 등).
+ */
+
+/**
+ * 배너를 눌렀을 때 갈 곳. `type` 은 서버 값 그대로 든다 — 모르는 값이면 화면이 아무것도 하지 않는다
+ * (서버가 앱보다 먼저 새 종류를 보낼 수 있다).
+ */
+data class HomeBannerLink(val type: String, val value: String?) {
+    companion object {
+        val NONE = HomeBannerLink("none", null)
+    }
+}
+
+data class HomeBanner(
+    val id: Int,
+    val badge: String?,
+    val title: String,
+    val subtitle: String?,
+    val imageUrl: String?,
+    val link: HomeBannerLink,
+)
+
+/** 캐릭터 소개 칩 하나. `key` 는 `GET /characters?category=` 에 그대로 돌려보낸다. */
+data class CharacterCategory(val key: String, val label: String)
+
+/** 칩 줄. `categories` 가 비면 화면은 칩 줄을 통째로 숨긴다. */
+data class CharacterCategories(val allLabel: String, val categories: List<CharacterCategory>)
+
+/** 홈 캐릭터 소개 한 줄. 목록 카드에만 오는 소개 한 줄(tagline)과 사진 딱지(badge)를 함께 든다. */
+data class HomeCharacterRow(
+    val character: DokiCharacter,
+    val tagline: String?,
+    val badge: String?,
+)

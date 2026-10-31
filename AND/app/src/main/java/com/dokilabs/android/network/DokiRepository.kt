@@ -700,6 +700,61 @@ class DokiRepository(
             .getOrDefault(false)
     }
 
+    /*
+     * 홈 탭(`android.home_enabled`). 셋 다 실패하면 null — 화면이 "없다"와 "못 받았다"를 가른다
+     * (배너는 숨기고, 목록은 다시 시도를 띄운다).
+     */
+
+    /** `GET /api/v1/home/banners`. 빈 목록이면 배너 칸을 숨긴다. */
+    suspend fun loadHomeBanners(): List<com.dokilabs.android.data.HomeBanner>? = withContext(Dispatchers.IO) {
+        ensureGuestSession()
+        runApi("home banners") {
+            parseHomeBanners(JSONObject(client.get("/api/v1/home/banners", mapOf("locale" to contentLocaleFor(selectedUILocale())))))
+        }
+    }
+
+    /** `GET /api/v1/characters/categories`. 칩 줄('전체' 글자 + 서버 칩). */
+    suspend fun loadCharacterCategories(): com.dokilabs.android.data.CharacterCategories? = withContext(Dispatchers.IO) {
+        ensureGuestSession()
+        runApi("character categories") {
+            parseCharacterCategories(
+                JSONObject(client.get("/api/v1/characters/categories", mapOf("locale" to contentLocaleFor(selectedUILocale())))),
+                fallbackAllLabel = LocaleStore.text("전체", "All"),
+            )
+        }
+    }
+
+    /**
+     * `GET /api/v1/characters` — 홈 캐릭터 소개 목록. [category] 가 null 이면 '전체'(칩 값을 보내지 않는다).
+     * 카드 모양은 탐색 목록과 같아 [toCharacter] 로 읽고, 홈 전용 칸(tagline·badge)만 따로 든다.
+     */
+    suspend fun loadHomeCharacters(category: String?): List<com.dokilabs.android.data.HomeCharacterRow>? =
+        withContext(Dispatchers.IO) {
+            ensureGuestSession()
+            runApi("home characters") {
+                val page = JSONObject(client.get("/api/v1/characters", mapOf(
+                    "locale" to contentLocaleFor(selectedUILocale()),
+                    "limit" to "50",
+                    "category" to category,
+                )))
+                val rows = page.optJSONArray("characters").orEmpty()
+                val seen = mutableSetOf<String>()
+                (0 until rows.length()).mapNotNull { index ->
+                    val row = rows.optJSONObject(index) ?: return@mapNotNull null
+                    val character = row.toCharacter(index)
+                    if (!seen.add(character.id)) return@mapNotNull null
+                    val (tagline, badge) = parseHomeCardExtras(row)
+                    com.dokilabs.android.data.HomeCharacterRow(character, tagline, badge)
+                }
+            }
+        }
+
+    /** 배너가 가리킨 캐릭터. 홈 목록에 없을 때만 부른다. 못 받으면 null. */
+    suspend fun loadCharacter(characterId: String): DokiCharacter? = withContext(Dispatchers.IO) {
+        ensureGuestSession()
+        runApi("character") { fetchCharacterProfile(characterId) }
+    }
+
     suspend fun loadNotices(): List<NoticeItem> = withContext(Dispatchers.IO) {
         runApi("notices") {
             val rows = JSONObject(client.get("/api/v1/notices")).optJSONArray("notices").orEmpty()

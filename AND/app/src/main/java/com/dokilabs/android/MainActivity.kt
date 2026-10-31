@@ -178,6 +178,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material.icons.outlined.Videocam
@@ -436,6 +438,8 @@ private sealed interface AppScreen {
     /** 로그인 화면에서 연 약관. `documentKey` 를 주면 그 문서를 바로 펼친다. */
     data class LoginPolicies(val documentKey: String? = null) : AppScreen
     data object Explore : AppScreen
+    /** 홈 탭(`android.home_enabled`). 꺼져 있으면 어디서도 이 화면으로 오지 않는다. */
+    data object Home : AppScreen
     data object Shorts : AppScreen
     data object Chat : AppScreen
     data object Settings : AppScreen
@@ -474,6 +478,8 @@ private sealed interface AppScreen {
 
 /** `icon` 은 고른 탭(채움), `outlinedIcon` 은 안 고른 탭(선). 하단 바가 채움과 분홍으로 현재 위치를 말한다. */
 private enum class NavTab(val title: String, val icon: ImageVector, val outlinedIcon: ImageVector) {
+    /** 원격 스위치 `android.home_enabled` 가 켜졌을 때만 바에 선다. 그때는 [Explore] 가 바에서 빠진다. */
+    Home("홈", Icons.Filled.Home, Icons.Outlined.Home),
     Explore("탐색", Icons.Filled.Explore, Icons.Outlined.Explore),
     Shorts("숏츠", Icons.Filled.SmartDisplay, Icons.Outlined.SmartDisplay),
     Chat("통화", Icons.Filled.Videocam, Icons.Outlined.Videocam),
@@ -544,6 +550,16 @@ private fun DokiApp() {
             }
         }
     }
+    /*
+     * 홈 탭 스위치(`android.home_enabled`, 기본 꺼짐). 꺼져 있으면 오늘과 똑같다 — 첫 탭은 탐색이고
+     * 홈은 어디에도 없다. 켜지면 첫 탭이 홈이 되고, 탐색은 홈의 '넘겨보며 찾기'로만 연다(바 없이 전체 화면).
+     * 지난번에 받아 둔 설정으로 시작하므로, 켠 뒤 처음 여는 실행부터 홈으로 뜬다.
+     */
+    val homeEnabled = RemoteConfig.current.androidHomeEnabled
+    /** 앱에 들어올 때 서는 첫 화면·첫 탭. */
+    val firstScreen: AppScreen = if (homeEnabled) AppScreen.Home else AppScreen.Explore
+    val firstTab = if (homeEnabled) NavTab.Home else NavTab.Explore
+    val homeFeed = remember { HomeFeedState() }
     var screen by remember {
         mutableStateOf<AppScreen>(
             // 게스트로 둘러보던 사람도, 로그인해 둔 사람도 로그인 화면을 다시 볼 이유가 없다.
@@ -557,7 +573,7 @@ private fun DokiApp() {
             } else if (sessionPreferences.getBoolean("guest", false) ||
                 sessionPreferences.getBoolean("signedIn", false)
             ) {
-                AppScreen.Explore
+                firstScreen
             } else {
                 AppScreen.Login
             },
@@ -565,7 +581,9 @@ private fun DokiApp() {
     }
     var previousScreen by remember { mutableStateOf<AppScreen>(AppScreen.Explore) }
     var policyDocumentKey by remember { mutableStateOf<String?>(null) }
-    var activeTab by remember { mutableStateOf(NavTab.Explore) }
+    var activeTab by remember { mutableStateOf(firstTab) }
+    /** 공지 목록에서 뒤로 갈 곳. 설정에서도, 홈의 종 버튼에서도 연다. */
+    var noticesReturn by remember { mutableStateOf<AppScreen>(AppScreen.SettingsDetail) }
     /**
      * 단계 선택 화면에서 뒤로 가면 돌아갈 자리. 예전에는 `previousScreen` 을 덮어써서,
      * 프로필·채팅방에서 통화로 들어갔다 나오면 그 화면의 '뒤로'가 자기 자신을 가리켰다.
@@ -579,22 +597,26 @@ private fun DokiApp() {
     // 탭 화면(탐색·숏츠·통화·MY)과 로그인에서는 시스템에 넘겨 앱을 닫게 둔다.
     fun parentOf(current: AppScreen): AppScreen? = when (current) {
         AppScreen.TermsConsent, AppScreen.ProfileSetup -> null
-        AppScreen.Login, AppScreen.Explore, AppScreen.Shorts, AppScreen.Chat, AppScreen.Settings -> null
+        AppScreen.Login, AppScreen.Home, AppScreen.Shorts, AppScreen.Chat, AppScreen.Settings -> null
+        // 홈이 켜져 있으면 탐색은 홈에서 연 전체 화면이라 뒤로가기로 홈에 돌아간다. 꺼져 있으면 탭이다.
+        AppScreen.Explore -> if (homeEnabled) AppScreen.Home else null
         is AppScreen.LoginPolicies -> AppScreen.Login
         AppScreen.Following, AppScreen.Plans, AppScreen.MorningCall, AppScreen.SettingsDetail,
         AppScreen.PaymentHistory -> AppScreen.Settings
         AppScreen.AccountSettings, AppScreen.NotificationSettings, AppScreen.BlockedList,
-        AppScreen.Notices, AppScreen.AppInfo, AppScreen.TermsPolicies, AppScreen.Support,
+        AppScreen.AppInfo, AppScreen.TermsPolicies, AppScreen.Support,
         -> AppScreen.SettingsDetail
+        AppScreen.Notices -> noticesReturn
         is AppScreen.NoticeDetail -> AppScreen.Notices
         // 아래는 어디서 들어왔는지에 따라 돌아갈 곳이 달라서, 탭 기준으로 되돌린다.
         is AppScreen.ShortsPlayer -> AppScreen.Shorts
-        is AppScreen.Profile -> previousScreen.takeUnless { it is AppScreen.Profile } ?: AppScreen.Explore
+        is AppScreen.Profile -> previousScreen.takeUnless { it is AppScreen.Profile } ?: firstScreen
         // 단계 선택은 통화를 걸었던 자리로 돌아간다(화면의 뒤로 버튼과 같다).
         is AppScreen.CallStagePicker -> callStageReturn
         is AppScreen.ChatRoom,
         is AppScreen.CallConnecting, is AppScreen.VideoCall,
         -> when (activeTab) {
+            NavTab.Home -> AppScreen.Home
             NavTab.Explore -> AppScreen.Explore
             NavTab.Shorts -> AppScreen.Shorts
             NavTab.Chat -> AppScreen.Chat
@@ -623,6 +645,7 @@ private fun DokiApp() {
     // 다크 모드면 밝은 화면도 어두운 바탕이라 상태 바 아이콘을 흰색으로 둔다.
     val usesDarkSystemBars = ThemeStore.isDark || when (screen) {
         AppScreen.Explore -> homePending || homeData.characters.isNotEmpty()
+        AppScreen.Home,
         AppScreen.Login,
         is AppScreen.Profile,
         is AppScreen.ShortsPlayer,
@@ -639,7 +662,7 @@ private fun DokiApp() {
     }
 
     LaunchedEffect(screen) {
-        if (screen == AppScreen.Explore && homeData.characters.isEmpty() ||
+        if ((screen == AppScreen.Explore || screen == AppScreen.Home) && homeData.characters.isEmpty() ||
             screen == AppScreen.Settings || screen == AppScreen.Chat || screen == AppScreen.Following ||
             screen == AppScreen.Shorts) {
             if (homeData.characters.isEmpty()) {
@@ -736,8 +759,8 @@ private fun DokiApp() {
         } else if (needed) {
             screen = AppScreen.TermsConsent
         } else {
-            screen = AppScreen.Explore
-            activeTab = NavTab.Explore
+            screen = firstScreen
+            activeTab = firstTab
             // 시작할 때 받아 둔 건 게스트 몫이다(숏츠 3편, 빈 팔로잉).
             // 회원이 됐으면 다시 받아야 그 사람의 화면이 된다.
             reloadHome()
@@ -978,18 +1001,77 @@ private fun DokiApp() {
         is AppScreen.CallStagePicker,
         is AppScreen.CallConnecting,
         is AppScreen.VideoCall -> false
+        // 홈에서 연 넘겨보기는 바 없이 전체 화면이다(닫기로 홈에 돌아간다).
+        AppScreen.Explore -> !homeEnabled
         else -> true
     }
     val overlaysBottomBar = screen == AppScreen.Explore && (homePending || homeData.characters.isNotEmpty())
 
     fun selectTab(tab: NavTab) {
-        activeTab = tab
-        screen = when (tab) {
+        // 홈이 켜져 있으면 '탐색하러 가기'(빈 목록 안내 등)는 홈으로 보낸다 — 탐색 탭이 바에 없다.
+        val target = if (homeEnabled && tab == NavTab.Explore) NavTab.Home else tab
+        activeTab = target
+        screen = when (target) {
+            NavTab.Home -> AppScreen.Home
             NavTab.Explore -> AppScreen.Explore
             NavTab.Shorts -> AppScreen.Shorts
             NavTab.Chat -> AppScreen.Chat
             NavTab.Profile -> AppScreen.Settings
         }
+    }
+
+    /**
+     * 홈 배너를 눌렀을 때. 갈 곳은 서버가 정한다(`link.type`). 모르는 종류는 아무것도 하지 않는다 —
+     * 서버가 앱보다 먼저 새 종류를 보낼 수 있고, 엉뚱한 화면으로 보내는 것보다 가만히 있는 게 낫다.
+     */
+    fun openHomeBanner(link: com.dokilabs.android.data.HomeBannerLink) {
+        when (link.type) {
+            "character" -> {
+                val id = link.value ?: return
+                val known = homeData.characters.firstOrNull { it.id == id }
+                    ?: homeFeed.rows.values.flatten().firstOrNull { it.character.id == id }?.character
+                if (known != null) {
+                    openProfile(known)
+                    return
+                }
+                val source = screen
+                appScope.launch {
+                    val loaded = repository.loadCharacter(id) ?: return@launch
+                    // 기다리는 사이 다른 화면으로 갔으면 끌고 오지 않는다.
+                    if (screen == source) openProfile(loaded)
+                }
+            }
+            "shorts" -> selectTab(NavTab.Shorts)
+            "explore" -> screen = AppScreen.Explore
+            "url" -> {
+                // 앱 밖 브라우저로 연다. http(s) 만 — 서버 값이라도 intent:// 같은 걸 그대로 열지 않는다.
+                val uri = link.value?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return
+                if (uri.scheme?.lowercase() !in setOf("http", "https")) return
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+            }
+            else -> Unit
+        }
+    }
+
+    /** 바에 세울 탭. 홈이 켜지면 탐색 자리에 홈이 선다(탐색은 홈의 넘겨보기 버튼으로 연다). */
+    val visibleTabs = if (homeEnabled) {
+        listOf(NavTab.Home, NavTab.Shorts, NavTab.Chat, NavTab.Profile)
+    } else {
+        listOf(NavTab.Explore, NavTab.Shorts, NavTab.Chat, NavTab.Profile)
+    }
+    /*
+     * 실행 중에 스위치가 바뀐 경우(앱이 뜰 때 받은 설정이 지난번 값과 다를 때). 탭 자리만 맞춘다 —
+     * 프로필·통화 같은 안쪽 화면에 있으면 그대로 두고, 돌아갈 탭만 바뀐다.
+     */
+    LaunchedEffect(homeEnabled) {
+        if (homeEnabled && activeTab == NavTab.Explore) {
+            activeTab = NavTab.Home
+            if (screen == AppScreen.Explore) screen = AppScreen.Home
+        } else if (!homeEnabled && activeTab == NavTab.Home) {
+            activeTab = NavTab.Explore
+        }
+        if (!homeEnabled && screen == AppScreen.Home) screen = AppScreen.Explore
+        if (!homeEnabled && noticesReturn == AppScreen.Home) noticesReturn = AppScreen.SettingsDetail
     }
 
     // 유료 콘텐츠를 사려다 크레딧이 모자랄 때 여는 충전 시트. 예전에는 MY 탭으로 보내기만 해서
@@ -1187,8 +1269,8 @@ private fun DokiApp() {
                                 // 동의는 끝났지만 닉네임이 없다 — 프로필을 받고서 들여보낸다(iOS 와 같은 순서).
                                 screen = AppScreen.ProfileSetup
                             } else {
-                                screen = AppScreen.Explore
-                                activeTab = NavTab.Explore
+                                screen = firstScreen
+                                activeTab = firstTab
                                 // 동의를 거쳐 들어오는 길도 같다 — 여기가 첫 로그인의 주된 경로다.
                                 reloadHome()
                             }
@@ -1203,8 +1285,8 @@ private fun DokiApp() {
                         if (pendingConsentMemberId > 0 && pendingConsentVersion > 0) {
                             screen = AppScreen.TermsConsent
                         } else {
-                            screen = AppScreen.Explore
-                            activeTab = NavTab.Explore
+                            screen = firstScreen
+                            activeTab = firstTab
                             appScope.launch { reloadHome() }
                         }
                     },
@@ -1215,8 +1297,8 @@ private fun DokiApp() {
                     onSignedIn = { appScope.launch { completeMemberSignIn() } },
                     onGuest = {
                         sessionPreferences.edit().putBoolean("guest", true).apply()
-                        screen = AppScreen.Explore
-                        activeTab = NavTab.Explore
+                        screen = firstScreen
+                        activeTab = firstTab
                     },
                     onPolicies = { key -> screen = AppScreen.LoginPolicies(key) },
                 )
@@ -1226,7 +1308,23 @@ private fun DokiApp() {
                     initialDocumentKey = current.documentKey,
                 )
 
-                AppScreen.Explore -> ExploreScreen(
+                AppScreen.Home -> HomeScreen(
+                    state = homeFeed,
+                    repository = repository,
+                    knownCharacters = homeData.characters,
+                    // MY 탭 잔액 칩과 같은 조건 — 크레딧을 팔지 않는 빌드(Play 심사)에는 잔액을 보이지 않는다.
+                    showsCredits = StorePolicy.sellsDigitalGoods && DokiSession.isMember,
+                    onCredits = if (StorePolicy.canTopUp) ({ showRootTopUp = true }) else null,
+                    onNotices = {
+                        noticesReturn = AppScreen.Home
+                        screen = AppScreen.Notices
+                    },
+                    onCharacter = ::openProfile,
+                    onBanner = ::openHomeBanner,
+                    onSwipe = { screen = AppScreen.Explore },
+                )
+
+                AppScreen.Explore -> Box(Modifier.fillMaxSize()) { ExploreScreen(
                     repository = repository,
                     // 앞에 세울 캐릭터는 서버 설정(`explore.preferred_order`)이 정한다. 나머지는 서버 순서.
                     // 본인인증 뒤 새로 열린 캐릭터는 그보다도 앞에 선다(NEW, 처음 열어 볼 때까지).
@@ -1245,7 +1343,25 @@ private fun DokiApp() {
                     onProfile = ::openProfile,
                     onChat = ::openChat,
                     onVideoCall = ::openVideoCall,
+                    // 홈에서 연 전체 화면에는 바가 없으니 아래 글자를 바 높이만큼 띄우지 않는다.
+                    bottomInset = if (homeEnabled) 24.dp else 88.dp,
                 )
+                    if (homeEnabled) {
+                        // 홈에서 연 넘겨보기. 바가 없으니 닫기로 홈에 돌아간다(시안 E5).
+                        IconButton(
+                            onClick = { screen = AppScreen.Home },
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .statusBarsPadding()
+                                .padding(start = 10.dp, top = 8.dp)
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.4f)),
+                        ) {
+                            Icon(Icons.Default.Close, LocaleStore.text("닫기", "Close"), tint = Color.White, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                }
 
 
                 AppScreen.Shorts -> ShortsGridScreen(
@@ -1374,7 +1490,7 @@ private fun DokiApp() {
                     onOpenAccount = { screen = AppScreen.AccountSettings },
                     onOpenNotifications = { screen = AppScreen.NotificationSettings },
                     onOpenBlocked = { screen = AppScreen.BlockedList },
-                    onOpenNotices = { screen = AppScreen.Notices },
+                    onOpenNotices = { noticesReturn = AppScreen.SettingsDetail; screen = AppScreen.Notices },
                     onOpenAppInfo = { screen = AppScreen.AppInfo },
                     onOpenPolicies = { policyDocumentKey = null; screen = AppScreen.TermsPolicies },
                     onOpenPrivacy = { policyDocumentKey = "privacy_policy"; screen = AppScreen.TermsPolicies },
@@ -1409,7 +1525,7 @@ private fun DokiApp() {
                 )
                 AppScreen.Notices -> NoticeListScreen(
                     repository = repository,
-                    onBack = { screen = AppScreen.SettingsDetail },
+                    onBack = { screen = noticesReturn },
                     onOpen = { screen = AppScreen.NoticeDetail(it) },
                 )
                 is AppScreen.NoticeDetail -> NoticeDetailScreen(
@@ -1507,7 +1623,7 @@ private fun DokiApp() {
                         // 통화를 끝내고 가는 길이라, 프로필에서 뒤로 가면 통화가 아니라 원래 화면으로
                         // 돌아간다. 프로필에서 바로 걸었던 통화면 그 프로필의 원래 부모를 그대로 쓴다 —
                         // 자기 자신을 뒤로 두면 뒤로가기가 멈춘다(iOS `openProfileAfterCall`).
-                        val profileParent = previousScreen.takeUnless { it is AppScreen.Profile } ?: AppScreen.Explore
+                        val profileParent = previousScreen.takeUnless { it is AppScreen.Profile } ?: firstScreen
                         if (callStageReturn is AppScreen.Profile) callStageReturn = profileParent
                         previousScreen = if (videoCallReturn is AppScreen.Profile) profileParent else videoCallReturn
                         screen = AppScreen.Profile(current.character)
@@ -1547,7 +1663,14 @@ private fun DokiApp() {
         }
 
         if (!overlaysBottomBar) {
-            CustomBottomBar(activeTab, showsBottomBar, onSelect = ::selectTab)
+            CustomBottomBar(
+                activeTab,
+                showsBottomBar,
+                onSelect = ::selectTab,
+                tabs = visibleTabs,
+                // 홈은 어두운 바탕이라 바도 검은 판으로 잇는다(시안 G1).
+                dark = screen == AppScreen.Home,
+            )
         }
         if (askIndiaLanguage) {
             fun pick(code: String?) {
@@ -1684,6 +1807,7 @@ private fun DokiApp() {
                 activeTab = activeTab,
                 isVisible = showsBottomBar,
                 onSelect = ::selectTab,
+                tabs = visibleTabs,
                 floating = true,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
@@ -1928,13 +2052,14 @@ private fun EmptyState(title: String, message: String) {
     }
 }
 
+/** [dark] 는 어두운 바탕(홈 탭) 위에 그릴 때. 글자색만 뒤집는다. */
 @Composable
-private fun EmptyStateContent(title: String, message: String, modifier: Modifier = Modifier) {
+internal fun EmptyStateContent(title: String, message: String, modifier: Modifier = Modifier, dark: Boolean = false) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, color = DokiColors.PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(title, color = if (dark) Color.White else DokiColors.PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text(
             message,
-            color = DokiColors.SecondaryText,
+            color = if (dark) Color(0xFF9AA0A8) else DokiColors.SecondaryText,
             fontSize = 13.sp,
             lineHeight = 19.sp,
             textAlign = TextAlign.Center,
@@ -2001,6 +2126,8 @@ private fun ExploreScreen(
     onProfile: (DokiCharacter) -> Unit,
     onChat: (DokiCharacter) -> Unit,
     onVideoCall: (DokiCharacter) -> Unit,
+    /** 아래 글자를 띄울 높이. 바가 사진 위에 떠 있으면 바 높이(88), 홈에서 연 전체 화면이면 작게. */
+    bottomInset: androidx.compose.ui.unit.Dp = 88.dp,
 ) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     val isKorean = LocaleStore.get(LocalContext.current) == "ko-KR"
@@ -2188,7 +2315,7 @@ private fun ExploreScreen(
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 88.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = bottomInset),
         ) {
             // 본인인증 뒤 새로 열린 캐릭터. 처음 열어 볼 때까지 단다.
             if (character.id in ContentLock.newCharacterIds && !character.locked) {
@@ -11585,11 +11712,17 @@ private fun CustomBottomBar(
     activeTab: NavTab,
     isVisible: Boolean,
     onSelect: (NavTab) -> Unit,
+    /** 바에 세울 탭(홈 스위치에 따라 탐색 또는 홈이 첫 칸). */
+    tabs: List<NavTab>,
     floating: Boolean = false,
+    /** 어두운 화면(홈) 아래에 붙일 때. 검은 판에 흰 아이콘이다. */
+    dark: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(visible = isVisible, modifier = modifier) {
-        val plate = if (floating) {
+        val plate = if (dark && !floating) {
+            Modifier.background(Color.Black)
+        } else if (floating) {
             Modifier.drawBehind {
                 // 그라데이션은 바보다 28dp 위에서 시작해야 경계가 보이지 않는다(iOS `.padding(.top, -28)`).
                 val lift = 28.dp.toPx()
@@ -11620,9 +11753,10 @@ private fun CustomBottomBar(
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NavTab.entries.forEach { tab ->
+            tabs.forEach { tab ->
                 val active = tab == activeTab
                 val localizedTitle = when (tab) {
+                    NavTab.Home -> LocaleStore.text("홈", "Home")
                     NavTab.Explore -> LocaleStore.text("탐색", "Explore")
                     NavTab.Shorts -> LocaleStore.text("숏츠", "Shorts")
                     NavTab.Chat -> LocaleStore.text("통화", "Calls")
@@ -11638,7 +11772,7 @@ private fun CustomBottomBar(
                 // iOS `tint(active:)` 와 같다 — 고른 탭은 어디서든 진한 분홍, 나머지는 판에 따라.
                 val tint = when {
                     active -> DokiColors.RomancePinkAction
-                    floating -> Color.White.copy(alpha = 0.72f)
+                    floating || dark -> Color.White.copy(alpha = 0.72f)
                     else -> DokiColors.SecondaryText
                 }
                 Column(
@@ -11781,7 +11915,7 @@ private fun ShortThumbnail(item: ShortItem, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DokiImage(
+internal fun DokiImage(
     imageUrl: String?,
     contentDescription: String?,
     contentScale: ContentScale,

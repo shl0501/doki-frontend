@@ -219,6 +219,13 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
      */
     val androidCallCameraObservation: Boolean get() = bool("android.call.camera_observation", false)
 
+    /**
+     * 홈 탭(`android.home_enabled`). 켜면 첫 탭이 '홈'(배너·캐릭터 소개 목록)이 되고 탐색(넘겨보기)은
+     * 홈의 '넘겨보며 찾기' 버튼으로만 연다. 못 받거나 꺼져 있으면 오늘 그대로 — 첫 탭은 '탐색'이고
+     * 홈은 어디에도 없다. 지금 쓰는 사람의 첫 화면을 서버 준비 전에 바꾸지 않으려고 기본은 꺼짐.
+     */
+    val androidHomeEnabled: Boolean get() = bool("android.home_enabled", false)
+
     /** 통화 중 사용자 행동을 보고 캐릭터가 먼저 한마디 건넬지(`call.reaction.enabled`). 못 받으면 꺼짐. */
     val callReactionEnabled: Boolean get() = bool("call.reaction.enabled", false)
 
