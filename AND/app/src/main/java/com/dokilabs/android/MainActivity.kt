@@ -3802,8 +3802,6 @@ private fun ChatRoomScreen(
     var confirmLeave by remember { mutableStateOf(false) }
     var reportingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var reportDone by remember { mutableStateOf(false) }
-    var replySuggestions by remember(character.id) { mutableStateOf(emptyList<ReplySuggestionItem>()) }
-    var replySuggestionGeneration by remember(character.id) { mutableIntStateOf(0) }
     // 메시지 값이 모자라 서버가 받지 않았다(402). 보내려던 글은 입력창에 그대로 두고 충전을 권한다.
     var creditShort by remember(character.id) { mutableStateOf<CreditShortfall?>(null) }
     var showChatTopUp by remember { mutableStateOf(false) }
@@ -3850,26 +3848,9 @@ private fun ChatRoomScreen(
         }
     }
 
-    fun hideReplySuggestions() {
-        replySuggestionGeneration += 1
-        replySuggestions = emptyList()
-    }
-
-    fun beginReplySuggestions(turnId: String?) {
-        hideReplySuggestions()
-        // 여자친구가 된 뒤에는 추천 답변을 띄우지 않는다(서버도 disabled 로 비워 준다).
-        if (turnId.isNullOrBlank() || isGirlfriend(character)) return
-        val generation = replySuggestionGeneration
-        scope.launch {
-            val items = repository.loadReplySuggestions(character.id, turnId)
-            if (generation == replySuggestionGeneration) replySuggestions = items
-        }
-    }
-
     fun submitMessage(raw: String) {
         val text = raw.trim()
         if (text.isEmpty() || isSending || historyLoading || historyFailed || failedTurnId != null) return
-        hideReplySuggestions()
         openingGeneration += 1
         draft = ""
         isSending = true
@@ -3896,7 +3877,7 @@ private fun ChatRoomScreen(
                     messages = messages + reply
                 }
                 if (streamed.committed) {
-                    beginReplySuggestions(streamed.turnId)
+                    // 끝까지 받았다. 글 채팅방은 추천 답변을 띄우지 않는다 — 통화 화면에만 있다.
                 } else if (streamed.creditShort) {
                     rejectForCredit(
                         streamed.creditShortfall ?: CreditShortfall(required = null, available = null),
@@ -3930,12 +3911,11 @@ private fun ChatRoomScreen(
             historyLoading = false
             if (history.isEmpty()) {
                 val opening = openingGeneration
-                val turnId = repository.streamOpening(character.id, ttsClientId = null) { sentence ->
+                repository.streamOpening(character.id, ttsClientId = null) { sentence ->
                     if (opening == openingGeneration && !isSending) {
                         messages = messages + ChatMessage(System.nanoTime().toInt(), false, sentence)
                     }
                 }
-                if (opening == openingGeneration && !isSending) beginReplySuggestions(turnId)
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -3993,6 +3973,34 @@ private fun ChatRoomScreen(
         }
     }
 
+    /*
+     * 목록이 맨 아래를 따라간다. 예전에는 목록에 스크롤 상태가 없어서 보낸 말·답장·추천 답변이
+     * 붙어도 화면이 그대로였고, 새 말풍선은 화면 밖 아래에 쌓였다.
+     *
+     * - 처음 기록을 받으면 맨 아래에서 시작한다.
+     * - 내가 보내면 늘 맨 아래로 간다.
+     * - 답장이 오면 이미 맨 아래 근처를 보고 있을 때만 따라간다 — 위의 옛 대화를 읽는 중이면 끌어내리지 않는다.
+     */
+    val chatListState = rememberLazyListState()
+    val chatNearBottom by remember {
+        derivedStateOf {
+            val info = chatListState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            info.totalItemsCount == 0 || last >= info.totalItemsCount - 2
+        }
+    }
+    var chatScrolledOnce by remember(character.id) { mutableStateOf(false) }
+    LaunchedEffect(messages.size, historyLoading) {
+        if (historyLoading || messages.isEmpty()) return@LaunchedEffect
+        when {
+            !chatScrolledOnce -> {
+                chatScrolledOnce = true
+                chatListState.scrollToItem(messages.lastIndex)
+            }
+            messages.last().fromMe || chatNearBottom -> chatListState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(DokiColors.Background)) {
         RoomHeader(character, onBack, onVideoCall, roomPreferences, roomBusy) { action ->
             when (action) {
@@ -4047,7 +4055,6 @@ private fun ChatRoomScreen(
                             messages = repository.fetchMessages(character.id)
                             failedTurnId = null
                             sendError = null
-                            beginReplySuggestions(turn)
                         }
                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                     catch (_: Exception) {
@@ -4058,6 +4065,7 @@ private fun ChatRoomScreen(
             }) { Text(LocaleStore.text("대화 상태 확인", "Check conversation status")) }
         }
         LazyColumn(
+            state = chatListState,
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 16.dp),
@@ -4081,7 +4089,6 @@ private fun ChatRoomScreen(
             }
         }
         // 이미지/영상 요청 버튼은 두지 않는다 — iOS 채팅방에 없다.
-        ReplySuggestionBar(replySuggestions, onSelect = { draft = it })
         if (creditShort != null) {
             ChatCreditShortBanner(onTopUp = if (StorePolicy.canTopUp) ({ showChatTopUp = true }) else null)
         }
