@@ -198,7 +198,14 @@ data class ShortItem(
     val audienceRating: String = "ALL",
     /** 본인인증 잠금 사유(서버 `lock_reason`). 열려 있으면 null. 유료 잠금(`paid`)과 별개다. */
     val lockReason: String? = null,
+    /** 원본 가로·세로(px). 목록 칸 높이를 영상을 받기 전에 정하는 데 쓴다. 서버에 없으면 null. */
+    val width: Int? = null,
+    val height: Int? = null,
 ) {
+    /** 가로÷세로. 크기를 모르면 null. */
+    val aspect: Float?
+        get() = if ((width ?: 0) > 0 && (height ?: 0) > 0) width!!.toFloat() / height!! else null
+
     /** 아직 안 산 유료 편이면 그 상품. */
     val paidOffer: PaidOffer? get() = paidOfferOf(paid)
 

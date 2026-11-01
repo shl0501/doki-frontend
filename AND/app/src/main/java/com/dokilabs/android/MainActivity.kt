@@ -3,6 +3,13 @@ package com.dokilabs.android
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.material.icons.filled.Fullscreen
+import com.dokilabs.android.data.ShortsSeen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.Image
@@ -295,6 +302,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.LifecycleEventObserver
@@ -318,6 +326,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.AspectRatioFrameLayout
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
 import coil.imageLoader
 import coil.request.ImageRequest
 import com.dokilabs.android.data.CallStage
@@ -639,6 +648,15 @@ private fun DokiApp() {
      */
     var exploreIndex by rememberSaveable { mutableIntStateOf(0) }
     var shortsGridOffset by remember { mutableIntStateOf(0) }
+    /** 쇼츠 목록에서 고른 캐릭터 id. 재생 화면도 이 캐릭터 편 안에서만 넘긴다. */
+    var shortsCharacter by rememberSaveable { mutableStateOf<String?>(null) }
+    /** 숏츠 탭을 다시 누른 횟수. 목록이 이 값이 바뀔 때 맨 위로 올라간다. */
+    var shortsScrollTop by remember { mutableIntStateOf(0) }
+    /**
+     * 새 쇼츠 화면(`android.shorts_v2_enabled`, 테스터는 서버가 켜서 준다). 꺼져 있으면 쇼츠 목록·재생·하단 바가
+     * 예전 그대로다. 지난번에 받아 둔 설정으로 시작하므로 켠 뒤 다음 실행부터 바뀐다.
+     */
+    val shortsV2 = RemoteConfig.current.androidShortsV2Enabled
     var shortsReturn by remember { mutableStateOf<AppScreen>(AppScreen.Shorts) }
     val view = LocalView.current
 
@@ -651,6 +669,8 @@ private fun DokiApp() {
         is AppScreen.ShortsPlayer,
         is AppScreen.CallConnecting,
         is AppScreen.VideoCall -> true
+        // 새 쇼츠 목록은 검은 바탕이다.
+        AppScreen.Shorts -> shortsV2
         else -> false
     }
     SideEffect {
@@ -997,17 +1017,22 @@ private fun DokiApp() {
         is AppScreen.Profile,
         is AppScreen.ChatRoom,
         AppScreen.Following,
-        is AppScreen.ShortsPlayer,
         is AppScreen.CallStagePicker,
         is AppScreen.CallConnecting,
         is AppScreen.VideoCall -> false
         // 홈에서 연 넘겨보기는 바 없이 전체 화면이다(닫기로 홈에 돌아간다).
         AppScreen.Explore -> !homeEnabled
+        // 새 쇼츠 재생은 바를 검은 판으로 겹쳐 둔다. 예전 화면은 바 없이 전체 화면이다.
+        is AppScreen.ShortsPlayer -> shortsV2
         else -> true
     }
-    val overlaysBottomBar = screen == AppScreen.Explore && (homePending || homeData.characters.isNotEmpty())
+    // 쇼츠 재생도 바를 겹쳐 그린다(검은 판). 재생 화면은 이미 바 높이만큼 바닥을 비워 두고 있다.
+    val overlaysBottomBar = (screen == AppScreen.Explore && (homePending || homeData.characters.isNotEmpty())) ||
+        (shortsV2 && screen is AppScreen.ShortsPlayer)
 
     fun selectTab(tab: NavTab) {
+        // 쇼츠 탭에서 쇼츠 탭을 다시 누르면 맨 위로.
+        if (tab == NavTab.Shorts && screen == AppScreen.Shorts) shortsScrollTop += 1
         // 홈이 켜져 있으면 '탐색하러 가기'(빈 목록 안내 등)는 홈으로 보낸다 — 탐색 탭이 바에 없다.
         val target = if (homeEnabled && tab == NavTab.Explore) NavTab.Home else tab
         activeTab = target
@@ -1393,14 +1418,25 @@ private fun DokiApp() {
                         appScope.launch { KakaoLogin.clearSession() }
                         screen = AppScreen.Login
                     },
+                    selectedCharacterId = shortsCharacter,
+                    onSelectCharacter = { shortsCharacter = it },
+                    onRefresh = { reloadHome() },
+                    onVideoCall = ::openVideoCall,
+                    onProfile = ::openProfile,
+                    onLikeChanged = { id, liked ->
+                        homeData = homeData.copy(shorts = homeData.shorts.map { if (it.id == id) it.copy(liked = liked) else it })
+                    },
+                    repository = repository,
+                    scrollToTop = shortsScrollTop,
                 )
 
                 is AppScreen.ShortsPlayer -> ShortsPlayerScreen(
                     repository = repository,
                     // 목록은 격자 순서 그대로 넘기고 누른 편의 자리에서 시작한다(iOS `startItemID`).
                     // 예전에는 누른 편을 맨 앞으로 끌어와서, 다음으로 넘기면 격자의 다음 칸이
-                    // 아니라 0번 편이 나왔다.
-                    shorts = homeData.shorts,
+                    // 아니라 0번 편이 나왔다. 목록에서 캐릭터를 골랐으면 그 캐릭터 편 안에서만 넘긴다.
+                    shorts = homeData.shorts.filter { shortsCharacter == null || it.character.id == shortsCharacter }
+                        .ifEmpty { homeData.shorts },
                     startId = current.startId,
                     // 세로로 넘겨 볼 때도 격자와 같은 커서 페이지네이션으로 다음 장을 이어 붙인다.
                     // (iOS ShortsView.loadMore 와 같은 규칙 — 게스트는 서버가 이미 잘라 줬으니 부르지 않는다.)
@@ -1670,6 +1706,8 @@ private fun DokiApp() {
                 tabs = visibleTabs,
                 // 홈은 어두운 바탕이라 바도 검은 판으로 잇는다(시안 G1).
                 dark = screen == AppScreen.Home,
+                // 쇼츠 목록은 검은 바탕이라 바도 검은 판.
+                darkPlate = shortsV2 && screen == AppScreen.Shorts,
             )
         }
         if (askIndiaLanguage) {
@@ -1809,6 +1847,7 @@ private fun DokiApp() {
                 onSelect = ::selectTab,
                 tabs = visibleTabs,
                 floating = true,
+                darkPlate = shortsV2 && screen is AppScreen.ShortsPlayer,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -2619,8 +2658,13 @@ private fun ExploreCardMedia(
     }
 }
 
+/*
+ * 예전 쇼츠 목록·재생 화면. 서버 스위치 `android.shorts_v2_enabled` 가 꺼져 있으면(테스터 목록에도 없으면)
+ * 이쪽이 뜬다 — 새 화면을 켜기 전까지 지금 쓰는 사람의 쇼츠는 그대로다. 새 화면을 모두에게 연 뒤
+ * 다음 빌드에서 지운다.
+ */
 @Composable
-private fun ShortsGridScreen(
+private fun ShortsGridScreenLegacy(
     restoreIndex: Int,
     restoreOffset: Int,
     shorts: List<ShortItem>,
@@ -2801,7 +2845,7 @@ private fun ShortsGridScreen(
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
-private fun ShortsPlayerScreen(
+private fun ShortsPlayerScreenLegacy(
     repository: DokiRepository,
     shorts: List<ShortItem>,
     /** 처음 띄울 편의 id. 목록에 없으면 첫 편부터. */
@@ -2869,6 +2913,8 @@ private fun ShortsPlayerScreen(
     // (iOS `GuestShortsGate` 와 같은 규칙·같은 값).
     LaunchedEffect(item.id) {
         if (GuestShortsGate.record(context, item.id)) guestWall = true
+        // 서버 피드 순서(안 본 편 먼저)용 시청 기록. 잠겨서 못 본 편은 보내지 않는다.
+        if (item.paidOffer == null && !item.adultLocked) repository.recordShortsView(item.id)
     }
 
     // 재생기를 화면이 들고 있어야 진행 위치를 읽고 되감을 수 있다.
@@ -3291,6 +3337,1184 @@ private fun ShortsPlayerScreen(
     }
 }
 
+/** 숏츠 목록의 어두운 바탕. 재생 화면·하단 바와 이어진다. */
+private val ShortsListBackground = Color(0xFF0B0B0E)
+private val ShortsCardBackground = Color(0xFF17181D)
+private val ShortsUnseenRing = Brush.linearGradient(listOf(Color(0xFFFF578A), Color(0xFFFFB36B)))
+private val ShortsSeenRing = Brush.linearGradient(listOf(Color(0xFF2A2B31), Color(0xFF2A2B31)))
+
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ShortsGridScreen(
+    restoreIndex: Int,
+    restoreOffset: Int,
+    shorts: List<ShortItem>,
+    /** 홈 데이터를 아직 받는 중인가. 그동안은 빈 안내 대신 로딩 표시를 둔다. */
+    loading: Boolean,
+    onPlayShort: (Int, Int, Int) -> Unit,
+    /** 다음 장을 받아 붙인다. 더 받았으면 true. */
+    onLoadMore: suspend () -> Boolean,
+    /** 서버가 게스트라 목록을 잘라 준 경우(`guest_limited`). 격자 끝에 안내를 세운다. */
+    guestLimited: Boolean = false,
+    onLogin: () -> Unit = {},
+    /** 고른 캐릭터 id. null 이면 전체. 재생 화면도 이 범위 안에서 넘긴다. */
+    selectedCharacterId: String? = null,
+    onSelectCharacter: (String?) -> Unit = {},
+    /** 당겨서 새로고침. 첫 장부터 다시 받는다. */
+    onRefresh: suspend () -> Unit = {},
+    onVideoCall: (DokiCharacter) -> Unit = {},
+    onProfile: (DokiCharacter) -> Unit = {},
+    /** 미리보기에서 좋아요를 바꿨다. 부모 목록에도 적어 재생 화면과 어긋나지 않게 한다. */
+    onLikeChanged: (Int, Boolean) -> Unit = { _, _ -> },
+    repository: DokiRepository? = null,
+    /** 숏츠 탭을 다시 누를 때마다 늘어난다. 늘면 맨 위로 올린다. */
+    scrollToTop: Int = 0,
+) {
+    if (!RemoteConfig.current.androidShortsV2Enabled) {
+        ShortsGridScreenLegacy(
+            restoreIndex = restoreIndex, restoreOffset = restoreOffset, onLoadMore = onLoadMore, shorts = shorts,
+            loading = loading, onPlayShort = onPlayShort, guestLimited = guestLimited, onLogin = onLogin,
+        )
+        return
+    }
+    fun t(ko: String, en: String) = LocaleStore.text(ko, en)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    if (shorts.isEmpty() && loading) {
+        // iOS `ShortsView` 첫 로딩과 같다 — 어두운 바탕에 아래쪽 "쇼츠를 불러오는 중" 알약.
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color(0xFF0E0E12), Color(0xFF040406))),
+            ),
+        ) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)) {
+                ShortsFeedStatus(loading = true, failed = false, onRetry = {})
+            }
+        }
+        return
+    }
+    if (shorts.isEmpty()) {
+        EmptyState(t("표시할 숏츠가 없습니다", "No shorts to show"), t("API 응답에 숏츠가 없습니다.", "No shorts were returned."))
+        return
+    }
+
+    LaunchedEffect(Unit) { ShortsSeen.load(context) }
+    val seen = remember(ShortsSeen.ids) { ShortsSeen.ids.toSet() }
+    // 동그라미 줄은 목록에 나온 순서대로. 새 캐릭터가 늘면 그대로 뒤에 붙는다.
+    val people = remember(shorts) { shorts.map { it.character }.distinctBy { it.id } }
+    val picked = people.firstOrNull { it.id == selectedCharacterId }
+    val visible = remember(shorts, picked) { if (picked == null) shorts else shorts.filter { it.character.id == picked.id } }
+    fun unseen(characterId: String?) = shorts.count { (characterId == null || it.character.id == characterId) && it.id !in seen }
+
+    val gridState = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState(
+        initialFirstVisibleItemIndex = restoreIndex,
+        initialFirstVisibleItemScrollOffset = restoreOffset,
+    )
+
+    var loadFailed by remember { mutableStateOf(false) }
+    var retryVersion by remember { mutableIntStateOf(0) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var exhausted by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf<ShortItem?>(null) }
+    val likedOverride = remember { mutableStateMapOf<Int, Boolean>() }
+    fun isLiked(item: ShortItem) = likedOverride[item.id] ?: item.liked
+    // 서버 목록을 다 받으면 처음부터 다시 이어 붙여 끝없이 내려가게 한다(iOS ShortsView `cycles`).
+    // 캐릭터를 골랐을 때는 반복하지 않는다 — 같은 몇 편이 되풀이되면 고장으로 읽힌다.
+    var cycles by remember { mutableIntStateOf(1) }
+    val tiles = remember(visible, cycles, picked) {
+        val rounds = if (picked == null) cycles else 1
+        (0 until rounds).flatMap { cycle -> visible.map { cycle to it } }
+    }
+
+    suspend fun loadOnce() {
+        loadingMore = true
+        try {
+            if (!onLoadMore()) exhausted = true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            loadFailed = true
+        } finally {
+            loadingMore = false
+        }
+    }
+
+    // 끝에서 여섯 칸 남았을 때 미리 부른다. 바닥에 닿고서야 부르면 스크롤이 한 번 멈춘다.
+    LaunchedEffect(gridState, shorts.size, exhausted, guestLimited, retryVersion, cycles, picked) {
+        // 게스트는 서버가 이미 잘라 줬다. 더 달라고 해 봐야 같은 세 편이 다시 올 뿐이다.
+        if (guestLimited) return@LaunchedEffect
+        snapshotFlow {
+            val info = gridState.layoutInfo
+            Pair(info.visibleItemsInfo.lastOrNull()?.index ?: 0, info.totalItemsCount)
+        }.collect { (lastVisible, total) ->
+            if (loadingMore || loadFailed) return@collect
+            if (lastVisible < total - 6) return@collect
+            if (exhausted) {
+                if (picked == null) cycles += 1
+                return@collect
+            }
+            loadOnce()
+        }
+    }
+    // 캐릭터를 고르면 그 캐릭터 편이 다 모이도록 남은 장을 마저 받는다(편수가 맞게).
+    LaunchedEffect(picked?.id) {
+        if (picked == null || guestLimited) return@LaunchedEffect
+        repeat(5) { if (exhausted || loadFailed) return@LaunchedEffect; loadOnce() }
+    }
+    LaunchedEffect(scrollToTop) { if (scrollToTop > 0) gridState.animateScrollToItem(0) }
+
+    fun play(item: ShortItem) = onPlayShort(item.id, gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
+    fun pick(id: String?) {
+        onSelectCharacter(if (id == selectedCharacterId) null else id)
+        scope.launch { gridState.scrollToItem(0) }
+    }
+
+    Box(Modifier.fillMaxSize().background(ShortsListBackground).statusBarsPadding()) {
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                scope.launch {
+                    refreshing = true
+                    try {
+                        onRefresh()
+                        exhausted = false
+                        loadFailed = false
+                        cycles = 1
+                    } finally {
+                        refreshing = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid(
+                columns = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells.Fixed(2),
+                state = gridState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalItemSpacing = 6.dp,
+            ) {
+                item(key = "title", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) {
+                    Text(
+                        t("숏츠", "Shorts"),
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 4.dp),
+                    )
+                }
+                item(key = "people", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        val all = unseen(null)
+                        ShortsPersonChip(
+                            label = t("전체", "All"),
+                            character = null,
+                            selected = picked == null,
+                            sub = "",
+                            unseen = all > 0,
+                            onClick = { pick(null) },
+                        )
+                        people.forEach { person ->
+                            val n = unseen(person.id)
+                            ShortsPersonChip(
+                                label = person.name,
+                                character = person,
+                                selected = picked?.id == person.id,
+                                sub = if (n > 0) t("안 본 {n}편", "{n} new").replace("{n}", n.toString()) else t("다 봤어요", "All watched"),
+                                unseen = n > 0,
+                                onClick = { pick(person.id) },
+                            )
+                        }
+                    }
+                }
+                if (picked != null) {
+                    item(key = "picked", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) {
+                        ShortsPickedCard(
+                            character = picked,
+                            total = visible.size,
+                            unseen = unseen(picked.id),
+                            onClose = { pick(null) },
+                            onVideoCall = { onVideoCall(picked) },
+                            onProfile = { onProfile(picked) },
+                        )
+                    }
+                }
+                items(tiles, key = { (cycle, item) -> "$cycle-${item.id}" }) { (_, item) ->
+                    ShortsTile(
+                        item = item,
+                        seen = item.id in seen,
+                        onClick = { play(item) },
+                        onLongClick = { preview = item },
+                    )
+                }
+                // 게스트 벽. 웹 ShortsPlayerPage 의 GuestGate 와 같은 문구를 쓴다 —
+                // 세 편 뒤에 빈 여백만 남으면 목록이 고장 난 것처럼 보인다.
+                if (guestLimited) {
+                    item(key = "guest", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 36.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(t("여기까지가 미리보기예요", "That's the end of the preview"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                LocaleStore.text("게스트는 목록의 {n}편 중 {limit}편까지 재생할 수 있어요.\n로그인하면 전부 볼 수 있어요.", "Guests can play {limit} of the {n} shorts shown.\nSign in to watch them all.")
+                                    .replace("{n}", shorts.size.toString())
+                                    .replace("{limit}", RemoteConfig.current.guestShortsLimit.toString()),
+                                color = Color(0xFFB8BEC6),
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            Button(
+                                onClick = onLogin,
+                                colors = ButtonDefaults.buttonColors(containerColor = DokiColors.RomancePinkAction),
+                                shape = CircleShape,
+                                modifier = Modifier.padding(top = 18.dp).height(46.dp),
+                            ) {
+                                Text(t("로그인하고 전부 보기", "Sign in to see all"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (loadingMore || loadFailed) {
+            Box(Modifier.align(Alignment.BottomCenter)) {
+                ShortsFeedStatus(loadingMore, loadFailed, onRetry = {
+                    loadFailed = false
+                    retryVersion += 1
+                })
+            }
+        }
+    }
+
+    preview?.let { item ->
+        ShortsPreviewDialog(
+            item = item,
+            liked = isLiked(item),
+            onDismiss = { preview = null },
+            onOpen = { preview = null; play(item) },
+            onVideoCall = { preview = null; onVideoCall(item.character) },
+            onToggleLike = {
+                val willLike = !isLiked(item)
+                likedOverride[item.id] = willLike
+                onLikeChanged(item.id, willLike)
+                scope.launch {
+                    val ok = repository?.setShortLiked(item.id, willLike) ?: true
+                    if (!ok) {
+                        likedOverride[item.id] = !willLike
+                        onLikeChanged(item.id, !willLike)
+                    }
+                }
+            },
+        )
+    }
+}
+
+/** 캐릭터 동그라미. 안 본 편이 있으면 분홍 고리, 고르면 흰 고리. */
+@Composable
+private fun ShortsPersonChip(
+    label: String,
+    character: DokiCharacter?,
+    selected: Boolean,
+    sub: String,
+    unseen: Boolean,
+    onClick: () -> Unit,
+) {
+    val ring = when {
+        selected -> Brush.linearGradient(listOf(Color.White, Color.White))
+        unseen -> ShortsUnseenRing
+        else -> ShortsSeenRing
+    }
+    Column(
+        Modifier
+            .width(64.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .semantics { this.selected = selected },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(60.dp).clip(CircleShape).background(ring).padding(2.5.dp)
+                .clip(CircleShape).background(ShortsListBackground).padding(2.5.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (character != null) {
+                DokiImage(character.imageUrl, character.name, ContentScale.Crop, Modifier.fillMaxSize().clip(CircleShape))
+            } else {
+                Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFF1E1F24)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.GridView, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+        Text(
+            label,
+            color = if (selected) Color.White else Color(0xFFC4C9D0),
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        Text(
+            sub,
+            color = if (unseen) Color(0xFFFF8FB0) else Color(0xFF7C8590),
+            fontSize = 10.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+/** 캐릭터를 고르면 목록 위에 뜨는 소개 카드. 영상통화로 바로 이어진다. */
+@Composable
+private fun ShortsPickedCard(
+    character: DokiCharacter,
+    total: Int,
+    unseen: Int,
+    onClose: () -> Unit,
+    onVideoCall: () -> Unit,
+    onProfile: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(ShortsCardBackground)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DokiImage(character.imageUrl, character.name, ContentScale.Crop, Modifier.size(52.dp).clip(CircleShape))
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(character.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                Text(
+                    LocaleStore.text("숏츠 {n}편 · 안 본 {m}편", "{n} shorts · {m} new")
+                        .replace("{n}", total.toString())
+                        .replace("{m}", unseen.toString()),
+                    color = Color(0xFF9AA0A8),
+                    fontSize = 12.sp,
+                )
+            }
+            IconButton(onClick = onClose) {
+                Icon(Icons.Default.Close, LocaleStore.text("전체 보기로", "Show all"), tint = Color(0xFF9AA0A8))
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = onVideoCall,
+                colors = ButtonDefaults.buttonColors(containerColor = DokiColors.RomancePinkAction),
+                shape = CircleShape,
+                modifier = Modifier.weight(1f).height(44.dp),
+            ) {
+                Icon(Icons.Default.Videocam, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(LocaleStore.text("영상통화", "Video call"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            OutlinedButton(
+                onClick = onProfile,
+                shape = CircleShape,
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3A3B42)),
+                modifier = Modifier.weight(1f).height(44.dp),
+            ) {
+                Text(LocaleStore.text("프로필 보기", "View profile"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+        }
+    }
+}
+
+/**
+ * 목록 한 칸. 높이는 원본 비율을 따르되 9:16 보다 길거나 정사각보다 납작해지지 않게 막는다.
+ * 크기를 모르는 편(서버에 값이 없을 때)은 4:3 세로로 둔다.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ShortsTile(
+    item: ShortItem,
+    seen: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(dampingRatio = 0.7f), label = "shortTile")
+    val ratio = (item.aspect ?: 0.75f).coerceIn(9f / 16f, 1f)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(ratio)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.Black)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    onLongClick()
+                },
+                onLongClickLabel = LocaleStore.text("미리보기", "Preview"),
+            ),
+    ) {
+        ShortThumbnail(item, Modifier.fillMaxSize().alpha(if (seen) 0.45f else 1f), contentScale = ContentScale.Crop)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))),
+        )
+        // 아직 안 산 유료 편. 서버가 흐린 사본을 썸네일로 주고, 칸에는 자물쇠와 가격을 단다.
+        item.paidOffer?.takeIf { StorePolicy.sellsDigitalGoods }?.let { offer ->
+            PaidLockChip(offer.price, Modifier.align(Alignment.TopStart).padding(8.dp))
+        }
+        // 본인인증 전이라 못 보는 편. 흐린 사본 위에 자물쇠만 단다.
+        if (item.adultLocked) ContentLockBadge(Modifier.align(Alignment.TopStart).padding(8.dp))
+        if (seen) {
+            Text(
+                LocaleStore.text("봤어요", "Watched"),
+                color = Color(0xFFD1D5DB),
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
+        Column(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (item.caption.isNotBlank()) {
+                Text(
+                    item.caption,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DokiImage(item.character.imageUrl, null, ContentScale.Crop, Modifier.size(18.dp).clip(CircleShape))
+                Text(
+                    item.character.name,
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 길게 누른 쇼츠의 미리보기. 소리 없이 크게 재생하고 아래에 바로 할 일(전체 화면·영상통화·좋아요)을 둔다.
+ * 바깥을 누르거나 뒤로가기로 닫는다.
+ */
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+@Composable
+private fun ShortsPreviewDialog(
+    item: ShortItem,
+    liked: Boolean,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit,
+    onVideoCall: () -> Unit,
+    onToggleLike: () -> Unit,
+) {
+    val context = LocalContext.current
+    val ratio = (item.aspect ?: 0.75f).coerceIn(9f / 16f, 1f)
+    val playable = !item.isPhoto && item.paidOffer == null && !item.adultLocked && !item.videoUrl.isNullOrBlank()
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.6f))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                Modifier
+                    .widthIn(max = 300.dp)
+                    .fillMaxWidth(0.78f)
+                    // 카드 안을 눌러도 닫히지 않게 바깥 클릭을 막는다.
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(ratio)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.Black),
+                ) {
+                    ShortThumbnail(item, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    if (playable) {
+                        val player = remember(item.id) {
+                            ExoPlayer.Builder(context)
+                                .setMediaSourceFactory(DefaultMediaSourceFactory(ShortsMediaCache.dataSourceFactory(context)))
+                                .build()
+                                .apply {
+                                    volume = 0f
+                                    repeatMode = Player.REPEAT_MODE_ONE
+                                    setMediaItem(MediaItem.fromUri(item.videoUrl!!))
+                                    prepare()
+                                    playWhenReady = true
+                                }
+                        }
+                        DisposableEffect(player) { onDispose { player.release() } }
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { viewContext ->
+                                (LayoutInflater.from(viewContext).inflate(R.layout.view_player_texture, null) as PlayerView).apply {
+                                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                    this.player = player
+                                }
+                            },
+                        )
+                        Text(
+                            LocaleStore.text("소리 없이 미리보기", "Muted preview"),
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(12.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.Black.copy(alpha = 0.5f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))),
+                    )
+                    Column(
+                        Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            DokiImage(item.character.imageUrl, null, ContentScale.Crop, Modifier.size(28.dp).clip(CircleShape))
+                            Text(item.character.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+                        }
+                        if (item.caption.isNotBlank()) {
+                            Text(item.caption, color = Color.White, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF1E1F24))) {
+                    ShortsPreviewMenuRow(LocaleStore.text("전체 화면으로 보기", "Watch full screen"), Icons.Default.Fullscreen, Color.White, onOpen)
+                    HorizontalDivider(color = Color(0xFF2E2F36))
+                    ShortsPreviewMenuRow(
+                        LocaleStore.text("{name}과 영상통화", "Video call {name}").replace("{name}", item.character.name),
+                        Icons.Default.Videocam,
+                        Color(0xFFFF8FB0),
+                        onVideoCall,
+                        bold = true,
+                    )
+                    HorizontalDivider(color = Color(0xFF2E2F36))
+                    ShortsPreviewMenuRow(
+                        if (liked) LocaleStore.text("좋아요 취소", "Unlike") else LocaleStore.text("좋아요", "Like"),
+                        if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        if (liked) DokiColors.LikePink else Color.White,
+                        onToggleLike,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortsPreviewMenuRow(label: String, icon: ImageVector, tint: Color, onClick: () -> Unit, bold: Boolean = false) {
+    Row(
+        Modifier.fillMaxWidth().height(50.dp).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            color = if (bold) tint else Color.White,
+            fontSize = 15.sp,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+    }
+}
+
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+@Composable
+private fun ShortsPlayerScreen(
+    repository: DokiRepository,
+    shorts: List<ShortItem>,
+    /** 처음 띄울 편의 id. 목록에 없으면 첫 편부터. */
+    startId: Int?,
+    onBack: () -> Unit,
+    onProfile: (DokiCharacter) -> Unit,
+    onVideoCall: (DokiCharacter) -> Unit,
+    onSignOut: () -> Unit,
+    /** 다음 장을 받아 붙인다. 더 받았으면 true. */
+    onLoadMore: suspend () -> Boolean = { false },
+    /** 서버가 게스트라 목록을 잘라 준 경우. 더 달라고 해 봐야 같은 편이 다시 온다. */
+    guestLimited: Boolean = false,
+    /** 유료 편을 산 뒤 다시 받은 값. */
+    onItemUpdated: (ShortItem) -> Unit = {},
+    /** 크레딧 충전으로. 결제가 붙은 뒤에만 불린다. */
+    onRecharge: () -> Unit = {},
+) {
+    if (!RemoteConfig.current.androidShortsV2Enabled) {
+        ShortsPlayerScreenLegacy(
+            repository = repository, shorts = shorts, startId = startId, onBack = onBack, onProfile = onProfile,
+            onVideoCall = onVideoCall, onSignOut = onSignOut, onLoadMore = onLoadMore, guestLimited = guestLimited,
+            onItemUpdated = onItemUpdated, onRecharge = onRecharge,
+        )
+        return
+    }
+    if (shorts.isEmpty()) {
+        EmptyState(LocaleStore.text("표시할 숏츠가 없습니다", "No shorts to show"), LocaleStore.text("API 응답에 숏츠가 없습니다.", "No shorts were returned."))
+        return
+    }
+
+    var index by remember { mutableIntStateOf(shortsStartIndex(shorts.map { it.id }, startId)) }
+    var profilePreview by remember { mutableStateOf<DokiCharacter?>(null) }
+    var previewChat by remember { mutableStateOf(false) }
+    profilePreview?.let { target ->
+        Dialog(onDismissRequest = { profilePreview = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            if (previewChat) {
+                ChatRoomScreen(target, repository, onBack = { previewChat = false }, onVideoCall = { profilePreview = null; onVideoCall(target) })
+            } else ProfileScreen(repository, target, emptyList(),
+                onLogin = { profilePreview = null; onSignOut() },
+                onRecharge = { profilePreview = null; onRecharge() },
+                onBack = { profilePreview = null },
+                onChat = { previewChat = true },
+                onVideoCall = { profilePreview = null; onVideoCall(target) },
+                onPlayShort = { id ->
+                    val targetIndex = shorts.indexOfFirst { it.id == id }
+                    if (targetIndex >= 0) index = targetIndex
+                    profilePreview = null
+                })
+        }
+    }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var likedIds by remember(shorts) { mutableStateOf(shorts.filter { it.liked }.map { it.id }.toSet()) }
+    // 산 뒤 다시 받은 편. 부모 목록이 갱신되기 전에도 이 화면에서 바로 열린다.
+    var unlocked by remember { mutableStateOf<Map<Int, ShortItem>>(emptyMap()) }
+    /** 구매 시트를 띄운 편. */
+    var purchaseTarget by remember { mutableStateOf<ShortItem?>(null) }
+    // iOS 재생기에는 필터가 없다 — 상단에는 뒤로가기 하나뿐이다.
+    val visibleShorts = shorts.map { unlocked[it.id] ?: it }
+    val item = visibleShorts[index % visibleShorts.size]
+    val liked = likedIds.contains(item.id)
+    var drag by remember { mutableStateOf(Offset.Zero) }
+    var paused by remember(item.id) { mutableStateOf(false) }
+    var muted by remember { mutableStateOf(false) }
+    var burst by remember { mutableIntStateOf(0) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showReport by remember { mutableStateOf(false) }
+    var showBlockConfirm by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var guestWall by remember { mutableStateOf(false) }
+
+    // 게스트가 펼쳐 본 편을 센다. 목록은 다 열어 두고 네 번째에 가입을 청한다
+    // (iOS `GuestShortsGate` 와 같은 규칙·같은 값).
+    LaunchedEffect(item.id) {
+        if (GuestShortsGate.record(context, item.id)) guestWall = true
+        // 목록의 "안 본 N편"·"봤어요". 잠겨서 못 본 편은 본 것으로 치지 않는다.
+        if (item.paidOffer == null && !item.adultLocked) {
+            ShortsSeen.mark(context, item.id)
+            // 서버 피드 순서(안 본 편 먼저)용. 실패해도 재생과 상관없다.
+            repository.recordShortsView(item.id)
+        }
+    }
+
+    // 재생기를 화면이 들고 있어야 진행 위치를 읽고 되감을 수 있다.
+    val player = remember {
+        // 캐시를 거쳐 읽는다. 두 번째부터는 디스크에서 나오므로 되감기·반복이 끊기지 않는다.
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(ShortsMediaCache.dataSourceFactory(context)))
+            .build()
+            .apply { repeatMode = Player.REPEAT_MODE_ONE }
+    }
+    DisposableEffect(player) { onDispose { player.release() } }
+
+    // 이 영상에 소리가 들어 있는가. 없으면 음소거 버튼이 할 일이 없다 (iOS soundless).
+    var hasAudio by remember(item.id) { mutableStateOf(true) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                hasAudio = tracks.groups.any { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO }
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    val hasVideo = !item.isPhoto && !item.videoUrl.isNullOrBlank()
+    val soundless = !hasVideo || !hasAudio
+
+    // 이 편의 가로÷세로. 영상은 재생기가, 그림은 불러온 크기가 알려 준다. 서버 목록에는
+    // 크기가 빠진 편이 있어 거기에 기대지 않는다.
+    var mediaRatio by remember(item.id) { mutableStateOf<Float?>(null) }
+    DisposableEffect(player, item.id) {
+        val listener = object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    mediaRatio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                }
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    // 폰 비율(9:16 언저리) 세로 영상만 화면을 꽉 채운다. 나머지를 꽉 채우면 정사각은 좌우가
+    // 절반 넘게 잘린다 — 그런 편은 판 안에 다 보이게 넣고 남는 자리는 같은 그림을 흐려 덮는다.
+    val fillsScreen = mediaRatio?.let { it <= PHONE_SHORT_MAX_RATIO } == true
+
+    LaunchedEffect(item.videoUrl, item.isPhoto) {
+        val uri = if (item.isPhoto) null else item.videoUrl
+        if (uri.isNullOrBlank()) {
+            player.stop()
+            player.clearMediaItems()
+        } else {
+            player.setMediaItem(MediaItem.fromUri(uri))
+            player.prepare()
+        }
+    }
+
+    // 다음 편들을 미리 받아 둔다. 넘기는 순간 받기 시작하면 그 몇 초가 그대로 검은 화면이다.
+    LaunchedEffect(index, visibleShorts.size) {
+        val size = visibleShorts.size
+        for (offset in 1..UPCOMING_PREFETCH) {
+            if (offset >= size) break
+            val next = visibleShorts[(index + offset) % size]
+            if (!next.isPhoto) ShortsMediaCache.prefetch(context, next.videoUrl)
+        }
+    }
+
+    // 끝에서 네 편 남았을 때 다음 장을 붙인다. 목록이 늘어나는 동안에는 moveBy 의 되감기가
+    // 닿지 않으므로, 서버에 더 있는 한 처음으로 돌아가지 않고 계속 이어진다
+    // (iOS ShortsView 와 같은 규칙 — 서버가 빈 장을 주면 그때부터 반복한다).
+    var feedExhausted by remember { mutableStateOf(false) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var retryVersion by remember { mutableIntStateOf(0) }
+    LaunchedEffect(index, visibleShorts.size, feedExhausted, guestLimited, retryVersion) {
+        if (guestLimited || feedExhausted || loadingMore || loadFailed) return@LaunchedEffect
+        if (index < visibleShorts.size - 4) return@LaunchedEffect
+        loadingMore = true
+        try {
+            if (!onLoadMore()) feedExhausted = true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            loadFailed = true
+        } finally {
+            loadingMore = false
+        }
+    }
+    LaunchedEffect(paused, muted, guestWall, profilePreview) {
+        // 벽이 서면 뒤에서 영상이 계속 도는 것도 멈춘다.
+        player.playWhenReady = !paused && !guestWall && profilePreview == null
+        player.volume = if (muted) 0f else 1f
+    }
+
+    var position by remember { mutableLongStateOf(0L) }
+    var duration by remember { mutableLongStateOf(0L) }
+    var scrubbing by remember { mutableStateOf(false) }
+    LaunchedEffect(item.id) {
+        position = 0L
+        duration = 0L
+        while (true) {
+            if (!scrubbing) {
+                position = player.currentPosition.coerceAtLeast(0L)
+                duration = player.duration.let { if (it > 0) it else 0L }
+            }
+            delay(200)
+        }
+    }
+
+    fun moveBy(delta: Int) {
+        val size = visibleShorts.size
+        // 다음 서버 페이지가 남은 동안에는 마지막 편에서 첫 편으로 감지 않는다.
+        if (delta > 0 && index == size - 1 && !feedExhausted && !guestLimited) {
+            drag = Offset.Zero
+            return
+        }
+        index = (index + delta + size) % size
+        drag = Offset.Zero
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(item.id, liked, hasVideo) {
+                detectTapGestures(
+                    // 사진은 멈출 것이 없다 — 일시정지 표시가 뜨면 고장으로 읽힌다 (iOS 와 같다).
+                    onTap = { if (hasVideo) paused = !paused },
+                    onDoubleTap = {
+                        if (!liked) {
+                            likedIds = likedIds + item.id
+                            scope.launch { repository.setShortLiked(item.id, true) }
+                        }
+                        burst += 1
+                    },
+                )
+            }
+            .pointerInput(item.id, visibleShorts.size, feedExhausted, guestLimited) {
+                detectDragGestures(
+                    onDrag = { change, delta ->
+                        change.consume()
+                        drag += delta
+                    },
+                    onDragEnd = {
+                        when {
+                            drag.y < -90f -> moveBy(1)
+                            drag.y > 90f -> moveBy(-1)
+                            else -> drag = Offset.Zero
+                        }
+                    },
+                    onDragCancel = { drag = Offset.Zero },
+                )
+            },
+    ) {
+        // 폰 비율 세로 영상은 하단 바 위 공간에 **자르지 않고** 맞춘다. 폰이 9:16 보다 길어
+        // 위아래에 남는 자리는 아래의 흐린 배경이 덮어 검은 띠로 보이지 않는다.
+        // 그 밖의 편은 **같은 크기의 9:16 판**에 다 보이게 넣는다. 정사각·가로 영상을 화면에
+        // 비율대로 맞추면 손바닥만 하게 떠서 넘길 때마다 크기가 널뛴다.
+        // 판은 하단 바 높이를 비워 두고 서서, 프로필·재생바와 같은 눈높이에 놓인다.
+        val mediaModifier = if (fillsScreen) {
+            // 하단 바 위까지만 쓴다 — 바에 가리지 않는다. 좌우는 자르지 않는다(사용자 지시).
+            Modifier
+                .fillMaxSize()
+                .padding(bottom = DokiMetrics.BottomBarOverlayHeight)
+                .navigationBarsPadding()
+        } else {
+            Modifier
+                .fillMaxSize()
+                .padding(bottom = DokiMetrics.BottomBarOverlayHeight)
+                .navigationBarsPadding()
+                .wrapContentSize(Alignment.Center)
+                .aspectRatio(SHORTS_ASPECT_RATIO)
+        }
+        // 판 밖과 판 안 빈자리를 덮는 흐린 배경. 작게 받아 늘리면 안드로이드 12 미만에서도
+        // 흐려 보이고, 12 이상은 blur 가 한 번 더 뭉갠다.
+        val backdropUrl = item.thumbnailUrl ?: item.videoUrl.takeIf { item.isPhoto }
+        if (backdropUrl != null) {
+            AsyncImage(
+                model = ImageRequest.Builder(context).data(backdropUrl).size(36).build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().blur(24.dp).alpha(0.5f),
+            )
+        }
+        val onImageLoaded: (AsyncImagePainter.State.Success) -> Unit = { state ->
+            val size = state.painter.intrinsicSize
+            if (size.width > 0f && size.height > 0f) mediaRatio = size.width / size.height
+        }
+        if (item.paidOffer != null || item.adultLocked) {
+            // 못 보는 편(안 산 유료·성인 인증 전). 재생 주소가 없고 서버가 흐린 사본만 준다.
+            AsyncImage(
+                model = item.thumbnailUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                onSuccess = onImageLoaded,
+                modifier = mediaModifier,
+            )
+        } else if (item.isPhoto) {
+            // 사진 게시물도 쇼츠로 온다. 재생기에 넣으면 검은 화면만 뜨므로 그림 한 장을
+            // 그린다. 세로가 아닌 사진도 잘리지 않게 전부 보여 준다.
+            AsyncImage(
+                model = item.thumbnailUrl ?: item.videoUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                onSuccess = onImageLoaded,
+                modifier = mediaModifier,
+            )
+        } else {
+            AndroidView(
+                modifier = mediaModifier,
+                factory = { viewContext ->
+                    (LayoutInflater.from(viewContext).inflate(R.layout.view_player_texture, null) as PlayerView).apply {
+                        this.player = player
+                    }
+                },
+                update = { view ->
+                    if (view.player !== player) view.player = player
+                    view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                },
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                // iOS 와 같은 그라데이션 — 위는 건드리지 않고 아래만 어둡게 받친다.
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.55f)))),
+        )
+
+        item.paidOffer?.takeIf { StorePolicy.sellsDigitalGoods }?.let { offer ->
+            PaidLockOverlay(
+                price = offer.price,
+                onBuy = { purchaseTarget = item },
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 40.dp),
+            )
+        }
+        if (item.adultLocked && StorePolicy.adultContentEnabled) {
+            AdultLockOverlay(
+                reason = item.lockReason,
+                onVerify = { openIdentityVerification(context) },
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 40.dp),
+            )
+        }
+
+        AnimatedVisibility(visible = paused && hasVideo, modifier = Modifier.align(Alignment.Center)) {
+            Box(Modifier.size(56.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.PlayArrow, LocaleStore.text("재생", "Play"), tint = Color.White, modifier = Modifier.size(34.dp))
+            }
+        }
+
+        // 상단에는 뒤로가기 하나뿐이다 (iOS topBar).
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.35f))
+                    .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
+            ) {
+                Icon(Icons.Default.ArrowBack, LocaleStore.text("뒤로", "Back"), tint = Color.White)
+            }
+        }
+
+        // 프로필과 재생바는 하단 바가 있던 자리 위에 고정한다. 편마다 영상 밑변을
+        // 따라가게 하면 넘길 때마다 손가락이 새 자리를 찾아야 한다.
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = DokiMetrics.BottomBarOverlayHeight),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                // iOS 는 이름 한 줄만 둔다. 핸들·캡션까지 얹으면 영상 위에 글자가 쌓여
+                // 정작 봐야 할 얼굴을 가린다.
+                Column(Modifier.weight(1f)) {
+                    Row(
+                        Modifier.clickable { profilePreview = item.character },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Avatar(item.character, 40)
+                        Spacer(Modifier.width(10.dp))
+                        Text(item.character.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                    // 제목(서버 caption). 비어 있는 편이 많아 없으면 줄을 두지 않는다.
+                    if (item.caption.isNotBlank()) {
+                        Text(
+                            item.caption,
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = LocalTextStyle.current.copy(shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 6f)),
+                            modifier = Modifier.padding(top = 8.dp, end = 12.dp),
+                        )
+                    }
+                }
+                /*
+                 * 우측 버튼 열은 프로필과 같은 줄 오른쪽 끝에 앉는다 (iOS bottomControls).
+                 * 원 배경을 두지 않고 그림자만 받친다 — 판이 늘어서면 얼굴을 가린다.
+                 */
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Icon(
+                        if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        LocaleStore.text("좋아요", "Like"),
+                        tint = if (liked) DokiColors.LikePink else Color.White,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {
+                                val willLike = !liked
+                                likedIds = if (willLike) likedIds + item.id else likedIds - item.id
+                                if (willLike) burst += 1
+                                scope.launch {
+                                    val ok = repository.setShortLiked(item.id, willLike)
+                                    if (!ok) likedIds = if (willLike) likedIds - item.id else likedIds + item.id
+                                }
+                            }
+                            .padding(8.dp),
+                    )
+                    // 소리가 없는 영상과 사진은 음소거할 것이 없다. 숨기지 않고 눕힌다 —
+                    // 버튼이 사라지면 줄이 흔들리고, 어디 갔나 찾게 된다.
+                    Icon(
+                        if (soundless || muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                        LocaleStore.text("소리", "Sound"),
+                        tint = if (soundless) Color.White.copy(alpha = 0.35f) else Color.White,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clickable(enabled = !soundless, indication = null, interactionSource = remember { MutableInteractionSource() }) { muted = !muted }
+                            .padding(10.dp),
+                    )
+                    // 신고·차단. 부적절 콘텐츠에 대한 조치 수단이라 재생기에도 둔다.
+                    Icon(
+                        Icons.Default.MoreHoriz,
+                        LocaleStore.text("더보기", "More"),
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { showMenu = true }
+                            .padding(10.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            if (!item.isPhoto) ShortsScrubBar(
+                position = position,
+                duration = duration,
+                onBegin = {
+                    scrubbing = true
+                    player.playWhenReady = false
+                },
+                onCommit = { seconds ->
+                    player.seekTo(seconds)
+                    position = seconds
+                    scrubbing = false
+                    if (!paused && !guestWall) player.playWhenReady = true
+                },
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+        }
+
+        if (loadingMore || loadFailed) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 150.dp)) {
+                ShortsFeedStatus(loadingMore, loadFailed, onRetry = {
+                    loadFailed = false
+                    retryVersion += 1
+                })
+            }
+        }
+        if (guestWall) {
+            GuestShortsWall(
+                onLogin = onSignOut,
+                onList = {
+                    guestWall = false
+                    onBack()
+                },
+            )
+        }
+
+        HeartBurstEffect(trigger = burst)
+    }
+
+    purchaseTarget?.let { target ->
+        val offer = target.paidOffer?.takeIf { StorePolicy.sellsDigitalGoods }
+        // 상품이 없으면(이미 열렸거나 무료로 바뀜) 시트를 세우지 않는다.
+        if (offer != null) {
+            /** 서버에서 이 편을 다시 받아 이 화면과 부모 목록에 적는다. */
+            suspend fun reload(): ShortItem? = repository.refetchShort(target)?.also { fresh ->
+                unlocked = unlocked + (fresh.id to fresh)
+                onItemUpdated(fresh)
+            }
+            PaidContentSheet(
+                offer = offer,
+                previewUrl = target.thumbnailUrl,
+                characterName = target.character.name,
+                characterPhotoUrl = target.character.imageUrl,
+                isVideo = !target.isPhoto,
+                repository = repository,
+                onDismiss = { purchaseTarget = null },
+                onPurchased = {
+                    scope.launch {
+                        // 산 뒤 원본 주소를 다시 받는다. 받은 편이 지금 자리라 바로 재생된다.
+                        reload()
+                        purchaseTarget = null
+                        paused = false
+                    }
+                },
+                onLogin = onSignOut,
+                onVerifyIdentity = { openIdentityVerification(context) },
+                onRecharge = onRecharge,
+                onPriceChanged = { scope.launch { reload()?.let { fresh -> purchaseTarget = fresh } } },
+            )
+        }
+    }
+
+    if (showMenu) {
+        AlertDialog(
+            onDismissRequest = { showMenu = false },
+            title = { Text(LocaleStore.text("{name} 관리", "Manage {name}").replace("{name}", item.character.name)) },
+            text = { Text(LocaleStore.text("불편한 콘텐츠를 신고하거나 캐릭터를 차단할 수 있어요.", "You can report inappropriate content or block this character.")) },
+            confirmButton = {
+                Button(onClick = { showMenu = false; showReport = true }) { Text(LocaleStore.text("신고하기", "Report")) }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showMenu = false; showBlockConfirm = true }) {
+                    Text(LocaleStore.text("이 캐릭터 차단", "Block this character"), color = DokiColors.UrgentRed)
+                }
+            },
+        )
+    }
+    if (showReport) {
+        ShortReportDialog(
+            shortId = item.id,
+            repository = repository,
+            onDismiss = { showReport = false },
+            onComplete = {
+                showReport = false
+                notice = LocaleStore.text("신고가 접수되었습니다", "Your report was submitted")
+            },
+        )
+    }
+    if (showBlockConfirm) {
+        AlertDialog(
+            onDismissRequest = { showBlockConfirm = false },
+            title = { Text(LocaleStore.text("{name}을 차단할까요?", "Block {name}?").replace("{name}", item.character.name)) },
+            text = { Text(LocaleStore.text("차단하면 이 캐릭터의 콘텐츠가 더 이상 표시되지 않습니다. 설정 > 차단 목록에서 해제할 수 있습니다.", "This character's content will no longer appear. You can unblock them in Settings > Blocked accounts.")) },
+            confirmButton = {
+                Button(onClick = {
+                    showBlockConfirm = false
+                    item.character.id.toIntOrNull()?.let { id ->
+                        scope.launch {
+                            if (repository.blockCharacter(id)) onBack()
+                            else notice = LocaleStore.text("차단하지 못했습니다. 다시 시도해 주세요.", "Couldn't block. Please try again.")
+                        }
+                    }
+                }) { Text(LocaleStore.text("차단하기", "Block")) }
+            },
+            dismissButton = { OutlinedButton(onClick = { showBlockConfirm = false }) { Text(LocaleStore.text("취소", "Cancel")) } },
+        )
+    }
+    notice?.let { message ->
+        AlertDialog(
+            onDismissRequest = { notice = null },
+            title = { Text(message) },
+            confirmButton = { Button(onClick = { notice = null }) { Text(LocaleStore.text("확인", "OK")) } },
+        )
+    }
+}
+
 /**
  * 숏츠 하단의 재생 진행 막대.
  *
@@ -3423,6 +4647,9 @@ private const val UPCOMING_PREFETCH = 3
  * 편마다 크기가 널뛴다. 판 안에서 남는 자리는 검은색이다 (iOS `shortsAspectRatio` 와 같은 값).
  */
 private const val SHORTS_ASPECT_RATIO = 9f / 16f
+
+/** 이 값 이하(가로÷세로)면 폰 비율 세로 영상으로 보고 화면을 꽉 채운다. 9:16 은 0.5625, 2:3 은 0.667. */
+private const val PHONE_SHORT_MAX_RATIO = 0.6f
 
 private object GuestShortsGate {
     /** 한도는 서버 설정(`guest.shorts_limit`), 없으면 3. */
@@ -11732,10 +12959,12 @@ private fun CustomBottomBar(
     floating: Boolean = false,
     /** 어두운 화면(홈) 아래에 붙일 때. 검은 판에 흰 아이콘이다. */
     dark: Boolean = false,
+    /** 영상 위가 아니라 영상 아래에 붙는 검은 판(쇼츠 재생). 글자색은 [floating] 과 같다. */
+    darkPlate: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(visible = isVisible, modifier = modifier) {
-        val plate = if (dark && !floating) {
+        val plate = if (darkPlate || (dark && !floating)) {
             Modifier.background(Color.Black)
         } else if (floating) {
             Modifier.drawBehind {
@@ -11787,7 +13016,7 @@ private fun CustomBottomBar(
                 // iOS `tint(active:)` 와 같다 — 고른 탭은 어디서든 진한 분홍, 나머지는 판에 따라.
                 val tint = when {
                     active -> DokiColors.RomancePinkAction
-                    floating || dark -> Color.White.copy(alpha = 0.72f)
+                    floating || dark || darkPlate -> Color.White.copy(alpha = 0.72f)
                     else -> DokiColors.SecondaryText
                 }
                 Column(
@@ -11907,7 +13136,7 @@ private fun ResourceVideo(
 }
 
 @Composable
-private fun ShortThumbnail(item: ShortItem, modifier: Modifier = Modifier) {
+private fun ShortThumbnail(item: ShortItem, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Fit) {
     val context = LocalContext.current
     var thumbnailFailed by remember(item.id, item.thumbnailUrl) { mutableStateOf(false) }
     var mediaFailed by remember(item.id) { mutableStateOf(false) }
@@ -11918,7 +13147,7 @@ private fun ShortThumbnail(item: ShortItem, modifier: Modifier = Modifier) {
         if (!mediaFailed && source != null) androidx.compose.runtime.key(source, retry) {
             AsyncImage(
                 model = ImageRequest.Builder(context).data(source).build(),
-                contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
+                contentDescription = null, contentScale = contentScale, modifier = Modifier.fillMaxSize(),
                 onError = { if (useVideo || item.isPhoto) mediaFailed = true else thumbnailFailed = true },
             )
         } else {

@@ -3,6 +3,17 @@ package com.dokilabs.android.data
 /** Traducción de la interfaz al español. Las claves coinciden con el texto coreano original de la UI. */
 internal object SpanishTranslations {
     val values: Map<String, String> = mapOf(
+        "안 본 {n}편" to "{n} sin ver",
+        "다 봤어요" to "Todo visto",
+        "숏츠 {n}편 · 안 본 {m}편" to "{n} shorts · {m} sin ver",
+        "전체 보기로" to "Ver todo",
+        "봤어요" to "Visto",
+        "미리보기" to "Vista previa",
+        "소리 없이 미리보기" to "Vista previa sin sonido",
+        "전체 화면으로 보기" to "Ver en pantalla completa",
+        "{name}과 영상통화" to "Videollamada con {name}",
+        "프로필 보기" to "Ver perfil",
+        "좋아요 취소" to "Ya no me gusta",
         "캐릭터를 불러오지 못했어요" to "No se pudieron cargar los personajes",
         "유료 콘텐츠예요" to "Contenido premium",
         "한 번 구매하면 계속 볼 수 있어요" to "Cómpralo una vez y míralo cuando quieras",

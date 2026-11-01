@@ -360,6 +360,18 @@ class DokiRepository(
         }
     }
 
+    /**
+     * 펼쳐 본 쇼츠를 서버에 남긴다(`POST /shorts/{id}/view`). 서버가 피드를 "안 본 편 먼저"로 줄 세울 때 쓴다.
+     * 실패는 조용히 넘긴다 — 순서가 조금 덜 맞을 뿐 재생에는 상관없다.
+     */
+    suspend fun recordShortsView(shortId: Int) = withContext(Dispatchers.IO) {
+        runCatching {
+            ensureGuestSession()
+            client.post("/api/v1/shorts/$shortId/view")
+        }.onFailure { Log.w(TAG, "short view record failed: ${it.message}") }
+        Unit
+    }
+
     suspend fun loadProfile(character: DokiCharacter): DokiProfileData = withContext(Dispatchers.IO) {
         ensureGuestSession()
         val detailed = runApi("character profile") { fetchCharacterProfile(character.id) }
@@ -2163,6 +2175,8 @@ class DokiRepository(
         paid = paidFields(),
         audienceRating = optStringOrNull("audience_rating") ?: "ALL",
         lockReason = ContentLock.normalize(optStringOrNull("lock_reason")),
+        width = optIntOrNull("width")?.takeIf { it > 0 },
+        height = optIntOrNull("height")?.takeIf { it > 0 },
     )
 
     private inline fun <T> runApi(label: String, block: () -> T): T? =

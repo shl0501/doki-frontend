@@ -3,6 +3,15 @@ package com.dokilabs.android.data
 /** 日本語UI翻訳。キーは既存UIの韓国語原文に合わせる。 */
 internal object JapaneseTranslations {
     val values: Map<String, String> = mapOf(
+        "안 본 {n}편" to "未視聴 {n}本",
+        "다 봤어요" to "全部見た",
+        "숏츠 {n}편 · 안 본 {m}편" to "ショート {n}本 · 未視聴 {m}本",
+        "전체 보기로" to "すべて表示",
+        "봤어요" to "視聴済み",
+        "미리보기" to "プレビュー",
+        "소리 없이 미리보기" to "音なしプレビュー",
+        "전체 화면으로 보기" to "全画面で見る",
+        "{name}과 영상통화" to "{name}とビデオ通話",
         "캐릭터를 불러오지 못했어요" to "キャラクターを読み込めませんでした",
         "알림 설정 열기" to "通知設定を開く",
         "알림 허용" to "通知を許可",
