@@ -162,9 +162,11 @@ object CallMediaPrefetcher {
             } ?: break
             version.value += 1
             try {
-                ShortsMediaCache.prefetch(context, url)
+                ShortsMediaCache.prefetchCall(context, url)
             } finally {
-                synchronized(lock) { queue.finish(url) }
+                // stop() 직후 새 통화가 같은 URL을 받기 시작했더라도 이전 일꾼이
+                // 새 통화의 current를 지우지 않도록 자신의 작업일 때만 완료 처리한다.
+                synchronized(lock) { if (worker === self) queue.finish(url) }
                 version.value += 1
             }
         }

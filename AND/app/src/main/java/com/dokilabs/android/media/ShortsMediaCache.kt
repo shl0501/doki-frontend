@@ -27,27 +27,46 @@ import kotlin.coroutines.resume
 @UnstableApi
 object ShortsMediaCache {
     /**
-     * 숏츠(1~2MB)와 통화 영상(5~8MB, 한 단계 세트가 40~60편)이 함께 쓴다. 통화 한 단계 세트를
-     * 통째로 미리 받아도 숏츠가 밀려나지 않게 넉넉히 둔다. 오래된 것부터 버린다.
+     * 통화는 열린 다른 단계까지 수백 편을 받을 수 있다. 쇼츠와 한 LRU 캐시를 공유하면
+     * 통화 다운로드가 쇼츠를 밀어내므로 디스크 한도 안에서 두 영역을 분리한다.
      */
-    private const val MAX_BYTES = 768L * 1024 * 1024
+    private const val SHORTS_MAX_BYTES = 128L * 1024 * 1024
+    private const val CALL_MAX_BYTES = 640L * 1024 * 1024
 
     @Volatile
-    private var cache: SimpleCache? = null
+    private var shortsCache: SimpleCache? = null
+    @Volatile
+    private var callCache: SimpleCache? = null
 
-    private fun cache(context: Context): SimpleCache =
-        cache ?: synchronized(this) {
-            cache ?: SimpleCache(
+    private fun shortsCache(context: Context): SimpleCache =
+        shortsCache ?: synchronized(this) {
+            shortsCache ?: SimpleCache(
                 java.io.File(context.applicationContext.cacheDir, "shorts-media"),
-                LeastRecentlyUsedCacheEvictor(MAX_BYTES),
+                LeastRecentlyUsedCacheEvictor(SHORTS_MAX_BYTES),
                 StandaloneDatabaseProvider(context.applicationContext),
-            ).also { cache = it }
+            ).also { shortsCache = it }
+        }
+
+    private fun callCache(context: Context): SimpleCache =
+        callCache ?: synchronized(this) {
+            callCache ?: SimpleCache(
+                java.io.File(context.applicationContext.cacheDir, "call-media"),
+                LeastRecentlyUsedCacheEvictor(CALL_MAX_BYTES),
+                StandaloneDatabaseProvider(context.applicationContext),
+            ).also { callCache = it }
         }
 
     /** 재생기에 물릴 데이터 소스. 받은 조각은 캐시에 남고 다음부터 디스크에서 읽는다. */
     fun dataSourceFactory(context: Context): DataSource.Factory =
+        dataSourceFactory(shortsCache(context))
+
+    /** 통화 재생기와 통화 미리 받기가 같은 캐시를 쓰되 쇼츠 캐시와는 분리한다. */
+    fun callDataSourceFactory(context: Context): DataSource.Factory =
+        dataSourceFactory(callCache(context))
+
+    private fun dataSourceFactory(cache: SimpleCache): DataSource.Factory =
         CacheDataSource.Factory()
-            .setCache(cache(context))
+            .setCache(cache)
             .setUpstreamDataSourceFactory(
                 DefaultHttpDataSource.Factory()
                     .setConnectTimeoutMs(15_000)
@@ -65,8 +84,17 @@ object ShortsMediaCache {
      */
     suspend fun prefetch(context: Context, url: String?) {
         if (url.isNullOrBlank()) return
+        prefetch(dataSourceFactory(context), url)
+    }
+
+    suspend fun prefetchCall(context: Context, url: String?) {
+        if (url.isNullOrBlank()) return
+        prefetch(callDataSourceFactory(context), url)
+    }
+
+    private suspend fun prefetch(factory: DataSource.Factory, url: String) {
         suspendCancellableCoroutine<Unit> { continuation ->
-            val source = dataSourceFactory(context).createDataSource() as CacheDataSource
+            val source = factory.createDataSource() as CacheDataSource
             val writer = CacheWriter(source, DataSpec(android.net.Uri.parse(url)), null, null)
             continuation.invokeOnCancellation { writer.cancel() }
             CoroutineScope(Dispatchers.IO).launch {

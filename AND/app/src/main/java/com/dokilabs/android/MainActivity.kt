@@ -11848,11 +11848,11 @@ private fun ResourceVideo(
     val endedCallback by rememberUpdatedState(onEnded)
     val errorCallback by rememberUpdatedState(onError)
     // Reuse the decoder across clips; repeated loops read cached bytes rather
-    // than downloading the same MP4 again. The cache is shared with shorts.
+    // than downloading the same MP4 again. Call downloads cannot evict shorts.
     val player = remember(context) {
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(
-                androidx.media3.datasource.DefaultDataSource.Factory(context, ShortsMediaCache.dataSourceFactory(context)),
+                androidx.media3.datasource.DefaultDataSource.Factory(context, ShortsMediaCache.callDataSourceFactory(context)),
             ))
             .build()
     }
