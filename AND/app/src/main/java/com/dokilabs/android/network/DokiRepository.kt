@@ -1431,8 +1431,8 @@ class DokiRepository(
         }
 
     /**
-     * 이번 단계 통화 영상 전부를 받을 순서대로. 대기 영상(좋음 → 나머지 무드) 다음에 감정·반응
-     * 영상이다. 통화가 붙은 뒤 뒤에서 한 편씩 미리 받아 두는 데 쓴다(iOS backgroundURLs 와 같은 순서).
+     * 이번 단계 통화 영상 전부를 받을 순서대로. 현재 무드의 대기 영상 다음에 턴에서
+     * 선택될 반응 영상을 두고, 다른 무드 대기는 뒤로 보낸다.
      */
     suspend fun fetchCallClipUrls(characterId: String, stage: Int?): List<String> =
         withContext(Dispatchers.IO) {
@@ -1442,11 +1442,11 @@ class DokiRepository(
                 fun urls(rows: org.json.JSONArray?): List<String> =
                     (0 until (rows?.length() ?: 0)).mapNotNull { rows?.optJSONObject(it)?.optStringOrNull("url") }
                 val idle = body.optJSONObject("idle")
-                val idleUrls = buildList {
-                    addAll(urls(idle?.optJSONArray("good")))
+                val goodIdle = urls(idle?.optJSONArray("good"))
+                val otherIdle = buildList {
                     idle?.keys()?.asSequence()?.filter { it != "good" }?.forEach { addAll(urls(idle.optJSONArray(it))) }
                 }
-                (idleUrls + urls(body.optJSONArray("reaction")) + urls(body.optJSONArray("followup"))).distinct()
+                (goodIdle + urls(body.optJSONArray("reaction")) + urls(body.optJSONArray("followup")) + otherIdle).distinct()
             }.orEmpty()
         }
 

@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,6 +60,12 @@ internal class CallPrefetchQueue {
         if (current == url) current = null
     }
 
+    /** 급한 클립이 생기면 진행 중이던 배경 다운로드를 줄 뒤로 돌린다. */
+    fun deferCurrent() {
+        current?.let { pending.addLast(it) }
+        current = null
+    }
+
     /** 이 URL 들이 줄에도, 받는 중에도 없다 — 다 받았거나 실패했거나 줄이 비워졌다. */
     fun settled(urls: Collection<String>): Boolean = urls.none { it == current || it in pending }
 }
@@ -88,6 +95,31 @@ object CallMediaPrefetcher {
     fun append(context: Context, urls: List<String>) = edit(context) { queue.append(urls) }
 
     fun prioritize(context: Context, urls: List<String>) = edit(context) { queue.prioritize(urls) }
+
+    /** 선택된 반응 영상이 배경 다운로드 한 편의 완료를 기다리지 않도록 먼저 받는다. */
+    suspend fun prioritizeNow(context: Context, urls: List<String>, playingUrls: Collection<String> = emptyList()) {
+        val urgent = urls.filter { it.isNotBlank() }.distinct()
+        if (urgent.isEmpty()) return
+        val running: Job?
+        synchronized(lock) {
+            // 화면의 대기 영상 자체를 받는 중이면 끊지 않는다. 그 다운로드를 끊으면
+            // 반응 영상이 준비될 때까지 보이는 대기 화면도 버퍼링될 수 있다.
+            running = worker.takeIf { queue.current != null && queue.current !in urgent && queue.current !in playingUrls }
+            if (running != null) queue.deferCurrent()
+            queue.prioritize(urgent)
+            // 기존 일꾼을 자리에서 빼기 전에는 edit()가 새 일꾼을 띄우지 않는다.
+            if (running == null && worker == null) worker = scope.launch { work(context.applicationContext) }
+        }
+        version.value += 1
+        if (running != null) {
+            running.cancelAndJoin()
+            synchronized(lock) {
+                if (worker === running) worker = null
+                if (worker == null) worker = scope.launch { work(context.applicationContext) }
+            }
+            version.value += 1
+        }
+    }
 
     fun replace(context: Context, urls: List<String>) = edit(context) { queue.replace(urls) }
 

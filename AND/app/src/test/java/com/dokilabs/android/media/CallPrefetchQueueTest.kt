@@ -29,6 +29,19 @@ class CallPrefetchQueueTest {
     }
 
     @Test
+    fun `선택된 반응 영상이 현재 배경 다운로드보다 먼저 온다`() {
+        val queue = CallPrefetchQueue()
+        queue.append(listOf("idle", "background", "emotion", "other"))
+        queue.take()
+
+        queue.deferCurrent()
+        queue.prioritize(listOf("emotion"))
+
+        assertEquals(listOf("emotion", "background", "other", "idle"), queue.snapshot)
+        assertEquals("emotion", queue.take())
+    }
+
+    @Test
     fun `기다리던 URL 이 다 받아지면 settled`() {
         val queue = CallPrefetchQueue()
         queue.append(listOf("greet", "idle", "other"))

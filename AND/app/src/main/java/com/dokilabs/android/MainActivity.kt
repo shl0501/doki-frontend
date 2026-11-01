@@ -8547,12 +8547,15 @@ private fun StageStorySheet(
         }
         warming = true
         val set = runCatching { repository.fetchCallClipSet(character.id, stage.index) }.getOrNull()
-        val actions = runCatching { repository.fetchCallActions(character.id, stage.index).mapNotNull { it.videoUrl } }.getOrDefault(emptyList())
-        // 순서: 인사 → 대기 → 말하기 → 특별 행동 → 감정. 연결 화면이 기다리는 것이 앞에 온다.
+        // 도전 중에는 특별 행동이 잠겨 있고 Android 통화 화면은 말하기 클립을 재생하지 않는다.
+        // 먼저 보일 대기를 받은 뒤, 실제 답변에 쓰일 반응 클립을 받는다.
         val ordered = buildList {
-            set?.let { addAll(it.greetingUrls); addAll(it.idleUrls("good")); addAll(it.speaking) }
-            addAll(actions)
-            set?.let { addAll(it.reaction.map { pair -> pair.second }); addAll(it.followup.map { pair -> pair.second }) }
+            set?.let {
+                addAll(it.idleUrls("good"))
+                addAll(it.reaction.map { pair -> pair.second })
+                addAll(it.followup.map { pair -> pair.second })
+                addAll(it.idle.values.flatten())
+            }
         }.distinct()
         if (!isActive) return@LaunchedEffect
         CallMediaPrefetcher.replace(warmContext, ordered)
@@ -8750,10 +8753,10 @@ private fun StageSettingChip(icon: androidx.compose.ui.graphics.vector.ImageVect
 }
 
 /*
- * 통화에 들어가기 전에 받을 영상 — **이번 통화에 고른 단계** 것만, 우선순위 순서대로(iOS `prepareMedia`).
+ * 통화 연결 화면에서 기다릴 영상 — **이번 통화에 고른 단계**의 첫 대기 영상만.
  *
- * 인사(붙고 처음 트는 것) → 대기(그 사이 도는 것) → 말하기 → 특별 행동(눌러서 바로 트는 것).
- * 감정 클립은 턴마다 서버가 고르므로 여기서 기다리지 않는다 — 통화 화면이 뒤에서 받는다.
+ * 감정 클립은 스토리/통화 대기열에서 받다가 턴마다 실제로 선택되면 앞당긴다.
+ * 특별 행동은 여자친구 통화에서 일반 영상들 뒤에만 넣는다.
  *
  * 여자친구도 여기서는 고른 단계 세트만 받는다. 다른 열린 단계 영상은 통화에 들어간 뒤 배경 줄이
  * 그 뒤에 붙여 받는다 — 연결 화면을 다른 단계 영상에 묶어 두면 고른 단계가 늦게 받힌다.
@@ -8764,15 +8767,9 @@ private suspend fun callConnectMediaUrls(
     stage: Int,
 ): List<String> {
     val clips = runCatching { repository.fetchCallClipSet(characterId, stage) }.getOrNull()
-    val actions = runCatching { repository.fetchCallActions(characterId, stage).mapNotNull { it.videoUrl } }.getOrDefault(emptyList())
-    return buildList {
-        clips?.let {
-            addAll(it.greetingUrls)
-            addAll(it.idleUrls("good"))
-            addAll(it.speaking)
-        }
-        addAll(actions)
-    }.distinct()
+    // 연결 화면은 실제로 곧 보일 대기 영상 두 편까지만 기다린다. 반응 영상은
+    // 스토리/통화 대기열이 이어 받고, 선택되면 최우선으로 옮긴다.
+    return clips?.idleUrls("good")?.take(2).orEmpty()
 }
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
@@ -9368,8 +9365,8 @@ private fun VideoCallScreen(
     // 단계를 갈아입으면 줄을 새 단계 것으로 바꾼다. 통화를 나가면 줄을 끊는다.
     //
     // 여자친구가 아니면 **지금 단계 세트만** 받는다. 여자친구는 통화 중에 단계(옷)를 갈아입으므로
-    // 지금 단계 다음에 **열린 다른 단계**를 잇는다 — 단계마다 대기 영상 한 편(갈아입기용)을 먼저,
-    // 그다음 각 세트 전부(iOS otherStageDownloads).
+    // 지금 단계 다음에 **열린 다른 단계**의 첫 대기 영상과 나머지 일반 영상을 잇는다.
+    // 특별 행동 영상은 이 일반 영상들을 모두 받은 뒤에만 자동으로 받는다.
     val prefetchContext = LocalContext.current
     LaunchedEffect(character.id, stage?.index, wornStage) {
         val current = wornStage ?: stage?.index
@@ -9381,7 +9378,14 @@ private fun VideoCallScreen(
                     .keys.sorted()
                 val sets = others.map { index -> repository.fetchCallClipUrls(character.id, index) }
                 addAll(sets.mapNotNull { it.firstOrNull() })
-                for (set in sets) addAll(set)
+                sets.forEach { addAll(it) }
+                // 특별 행동은 여자친구에게만 열리고, 일반 통화 영상보다 우선할 이유가 없다.
+                // 잠긴 영상은 받지 않으며, 사용자가 직접 누르면 재생기가 그때 원격으로 열 수 있다.
+                addAll(runCatching {
+                    repository.fetchCallActions(character.id, current)
+                        .filter { !it.locked }
+                        .mapNotNull { it.videoUrl }
+                }.getOrDefault(emptyList()))
             }
         }.distinct()
         if (!isActive) return@LaunchedEffect
@@ -9597,6 +9601,8 @@ private fun VideoCallScreen(
                         userMessage = text,
                         stage = wornStage ?: stage?.index,
                     )?.takeIf { it.kind == "emotion" }?.let {
+                        // 지금 화면에 쓸 영상이 정해지면 배경 다운로드를 중단하고 이 클립을 앞에 둔다.
+                        CallMediaPrefetcher.prioritizeNow(prefetchContext, listOf(it.url), callIdleUrls)
                         actionClipMood = it.mood
                         actionClip = it.url
                     }
@@ -9968,6 +9974,10 @@ private fun VideoCallScreen(
                     // 기다리던 고정 350ms 지연은 영상 전환과 무관하므로 제거한다.
                     actionClipMood = null
                     actionClip = action.videoUrl
+                    val selectedUrl = action.videoUrl
+                    callScope.launch {
+                        CallMediaPrefetcher.prioritizeNow(prefetchContext, listOf(selectedUrl), callIdleUrls)
+                    }
                     callLog += CallLine(fromMe = true, text = action.label)
                 } else {
                     // 성인·유료 잠금 사유는 그 정책이 켜졌을 때만 말한다(iOS handleActionTap). 꺼져 있으면 목록에서
@@ -10012,6 +10022,11 @@ private fun VideoCallScreen(
                                     pendingActionPurchase = null
                                     actionClipMood = null
                                     actionClip = unlocked.videoUrl
+                                    unlocked.videoUrl?.let { selectedUrl ->
+                                        callScope.launch {
+                                            CallMediaPrefetcher.prioritizeNow(prefetchContext, listOf(selectedUrl), callIdleUrls)
+                                        }
+                                    }
                                     callLog += CallLine(fromMe = true, text = unlocked.label)
                                 }
                                 .onFailure { error ->
