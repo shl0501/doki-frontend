@@ -9,6 +9,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material.icons.filled.Fullscreen
+import com.dokilabs.android.data.ShortsHints
 import com.dokilabs.android.data.ShortsSeen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.ui.graphics.asImageBitmap
@@ -101,6 +102,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -666,6 +668,13 @@ private fun DokiApp() {
      * 예전 그대로다. 지난번에 받아 둔 설정으로 시작하므로 켠 뒤 다음 실행부터 바뀐다.
      */
     val shortsV2 = RemoteConfig.current.androidShortsV2Enabled
+    val shortsPlayFirst = RemoteConfig.current.androidShortsPlayFirstEnabled
+    /** 목록에서 고른 칩. null 이면 전체. 재생 화면도 이 범위 안에서 넘긴다. */
+    var shortsCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    /** 칩으로 받은 쇼츠. null 이면 아직 없다(전체 목록을 쓴다). */
+    var shortsCategoryItems by remember { mutableStateOf<List<ShortItem>?>(null) }
+    /** 마지막으로 재생한 편. 목록에서 "재생 중"으로 표시한다. */
+    var shortsLastPlayed by remember { mutableStateOf<Int?>(null) }
     var shortsReturn by remember { mutableStateOf<AppScreen>(AppScreen.Shorts) }
     val view = LocalView.current
 
@@ -1041,6 +1050,13 @@ private fun DokiApp() {
     fun selectTab(tab: NavTab) {
         // 쇼츠 탭에서 쇼츠 탭을 다시 누르면 맨 위로.
         if (tab == NavTab.Shorts && screen == AppScreen.Shorts) shortsScrollTop += 1
+        // 바로 재생: 숏츠 탭은 곧장 재생으로, 재생 중에 한 번 더 누르면 목록으로.
+        if (tab == NavTab.Shorts && shortsPlayFirst) {
+            shortsReturn = AppScreen.Shorts
+            activeTab = NavTab.Shorts
+            screen = if (screen is AppScreen.ShortsPlayer || screen == AppScreen.Shorts) AppScreen.Shorts else AppScreen.ShortsPlayer(null)
+            return
+        }
         // 홈이 켜져 있으면 '탐색하러 가기'(빈 목록 안내 등)는 홈으로 보낸다 — 탐색 탭이 바에 없다.
         val target = if (homeEnabled && tab == NavTab.Explore) NavTab.Home else tab
         activeTab = target
@@ -1428,6 +1444,18 @@ private fun DokiApp() {
                     },
                     selectedCharacterId = shortsCharacter,
                     onSelectCharacter = { shortsCharacter = it },
+                    playFirst = shortsPlayFirst,
+                    selectedCategory = shortsCategory,
+                    categoryItems = shortsCategoryItems,
+                    onSelectCategory = { key ->
+                        shortsCategory = key
+                        shortsCategoryItems = null
+                        if (key != null) appScope.launch {
+                            val loaded = repository.loadShortsInCategory(key, homeData.characters)
+                            if (shortsCategory == key) shortsCategoryItems = loaded ?: emptyList()
+                        }
+                    },
+                    playingId = shortsLastPlayed,
                     onRefresh = { reloadHome() },
                     onVideoCall = ::openVideoCall,
                     onProfile = ::openProfile,
@@ -1443,9 +1471,13 @@ private fun DokiApp() {
                     // 목록은 격자 순서 그대로 넘기고 누른 편의 자리에서 시작한다(iOS `startItemID`).
                     // 예전에는 누른 편을 맨 앞으로 끌어와서, 다음으로 넘기면 격자의 다음 칸이
                     // 아니라 0번 편이 나왔다. 목록에서 캐릭터를 골랐으면 그 캐릭터 편 안에서만 넘긴다.
-                    shorts = homeData.shorts.filter { shortsCharacter == null || it.character.id == shortsCharacter }
+                    shorts = (shortsCategoryItems?.takeIf { shortsPlayFirst && shortsCategory != null }
+                        ?: homeData.shorts.filter { shortsCharacter == null || it.character.id == shortsCharacter })
                         .ifEmpty { homeData.shorts },
                     startId = current.startId,
+                    loading = homePending,
+                    playFirst = shortsPlayFirst,
+                    onPlaying = { shortsLastPlayed = it },
                     // 세로로 넘겨 볼 때도 격자와 같은 커서 페이지네이션으로 다음 장을 이어 붙인다.
                     // (iOS ShortsView.loadMore 와 같은 규칙 — 게스트는 서버가 이미 잘라 줬으니 부르지 않는다.)
                     onLoadMore = { appScope.async { runCatching {
@@ -3377,6 +3409,14 @@ private fun ShortsGridScreen(
     repository: DokiRepository? = null,
     /** 숏츠 탭을 다시 누를 때마다 늘어난다. 늘면 맨 위로 올린다. */
     scrollToTop: Int = 0,
+    /** 바로 재생 화면의 목록. 캐릭터 동그라미 대신 칩을, 사진+글 카드를 쓴다. */
+    playFirst: Boolean = false,
+    selectedCategory: String? = null,
+    /** 고른 칩의 쇼츠. 받는 중이면 null. */
+    categoryItems: List<ShortItem>? = null,
+    onSelectCategory: (String?) -> Unit = {},
+    /** 마지막으로 재생한 편. "재생 중"으로 표시한다. */
+    playingId: Int? = null,
 ) {
     if (!RemoteConfig.current.androidShortsV2Enabled) {
         ShortsGridScreenLegacy(
@@ -3410,8 +3450,28 @@ private fun ShortsGridScreen(
     val seen = remember(ShortsSeen.ids) { ShortsSeen.ids.toSet() }
     // 동그라미 줄은 목록에 나온 순서대로. 새 캐릭터가 늘면 그대로 뒤에 붙는다.
     val people = remember(shorts) { shorts.map { it.character }.distinctBy { it.id } }
-    val picked = people.firstOrNull { it.id == selectedCharacterId }
-    val visible = remember(shorts, picked) { if (picked == null) shorts else shorts.filter { it.character.id == picked.id } }
+    val picked = people.firstOrNull { it.id == selectedCharacterId }?.takeUnless { playFirst }
+    val filtering = playFirst && selectedCategory != null
+    val visible = remember(shorts, picked, filtering, categoryItems) {
+        when {
+            filtering -> categoryItems.orEmpty()
+            picked == null -> shorts
+            else -> shorts.filter { it.character.id == picked.id }
+        }
+    }
+    var categories by remember { mutableStateOf<com.dokilabs.android.data.CharacterCategories?>(null) }
+    LaunchedEffect(playFirst) { if (playFirst) categories = repository?.loadCharacterCategories() }
+    // 목록을 처음 열면 한 번만 길게 누르기를 알려 준다. 해 본 사람에게는 띄우지 않는다.
+    var previewHint by remember { mutableStateOf(false) }
+    LaunchedEffect(playFirst) {
+        if (!playFirst || ShortsHints.shown(context, ShortsHints.PREVIEW)) return@LaunchedEffect
+        delay(1_000)
+        if (ShortsHints.shown(context, ShortsHints.PREVIEW)) return@LaunchedEffect
+        ShortsHints.markShown(context, ShortsHints.PREVIEW)
+        previewHint = true
+        delay(3_000)
+        previewHint = false
+    }
     fun unseen(characterId: String?) = shorts.count { (characterId == null || it.character.id == characterId) && it.id !in seen }
 
     val gridState = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState(
@@ -3430,8 +3490,8 @@ private fun ShortsGridScreen(
     // 서버 목록을 다 받으면 처음부터 다시 이어 붙여 끝없이 내려가게 한다(iOS ShortsView `cycles`).
     // 캐릭터를 골랐을 때는 반복하지 않는다 — 같은 몇 편이 되풀이되면 고장으로 읽힌다.
     var cycles by remember { mutableIntStateOf(1) }
-    val tiles = remember(visible, cycles, picked) {
-        val rounds = if (picked == null) cycles else 1
+    val tiles = remember(visible, cycles, picked, filtering) {
+        val rounds = if (picked == null && !filtering) cycles else 1
         (0 until rounds).flatMap { cycle -> visible.map { cycle to it } }
     }
 
@@ -3449,9 +3509,10 @@ private fun ShortsGridScreen(
     }
 
     // 끝에서 여섯 칸 남았을 때 미리 부른다. 바닥에 닿고서야 부르면 스크롤이 한 번 멈춘다.
-    LaunchedEffect(gridState, shorts.size, exhausted, guestLimited, retryVersion, cycles, picked) {
+    LaunchedEffect(gridState, shorts.size, exhausted, guestLimited, retryVersion, cycles, picked, filtering) {
         // 게스트는 서버가 이미 잘라 줬다. 더 달라고 해 봐야 같은 세 편이 다시 올 뿐이다.
-        if (guestLimited) return@LaunchedEffect
+        // 칩은 한 번에 다 받아 온다.
+        if (guestLimited || filtering) return@LaunchedEffect
         snapshotFlow {
             val info = gridState.layoutInfo
             Pair(info.visibleItemsInfo.lastOrNull()?.index ?: 0, info.totalItemsCount)
@@ -3513,7 +3574,27 @@ private fun ShortsGridScreen(
                         modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 4.dp),
                     )
                 }
-                item(key = "people", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) {
+                if (playFirst) {
+                    categories?.let { chips ->
+                        item(key = "chips", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) {
+                            ShortsCategoryChips(chips, selectedCategory) { key ->
+                                onSelectCategory(key)
+                                scope.launch { gridState.scrollToItem(0) }
+                            }
+                        }
+                    }
+                    if (filtering && categoryItems?.isEmpty() == true) {
+                        item(key = "empty", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) {
+                            Text(
+                                t("아직 영상이 없어요", "No videos yet"),
+                                color = Color(0xFFB8BEC6),
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                            )
+                        }
+                    }
+                } else item(key = "people", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) {
                     Row(
                         Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -3553,12 +3634,26 @@ private fun ShortsGridScreen(
                     }
                 }
                 items(tiles, key = { (cycle, item) -> "$cycle-${item.id}" }) { (_, item) ->
-                    ShortsTile(
-                        item = item,
-                        seen = item.id in seen,
-                        onClick = { play(item) },
-                        onLongClick = { preview = item },
-                    )
+                    if (playFirst) {
+                        ShortsCard(
+                            item = item,
+                            seen = item.id in seen,
+                            playing = item.id == playingId,
+                            onClick = { play(item) },
+                            onLongClick = {
+                                ShortsHints.markShown(context, ShortsHints.PREVIEW)
+                                previewHint = false
+                                preview = item
+                            },
+                        )
+                    } else {
+                        ShortsTile(
+                            item = item,
+                            seen = item.id in seen,
+                            onClick = { play(item) },
+                            onLongClick = { preview = item },
+                        )
+                    }
                 }
                 // 게스트 벽. 웹 ShortsPlayerPage 의 GuestGate 와 같은 문구를 쓴다 —
                 // 세 편 뒤에 빈 여백만 남으면 목록이 고장 난 것처럼 보인다.
@@ -3591,13 +3686,20 @@ private fun ShortsGridScreen(
                 }
             }
         }
-        if (loadingMore || loadFailed) {
+        if (loadingMore || loadFailed || (filtering && categoryItems == null)) {
             Box(Modifier.align(Alignment.BottomCenter)) {
-                ShortsFeedStatus(loadingMore, loadFailed, onRetry = {
+                ShortsFeedStatus(loadingMore || (filtering && categoryItems == null), loadFailed, onRetry = {
                     loadFailed = false
                     retryVersion += 1
                 })
             }
+        }
+        if (previewHint) {
+            ShortsHintBubble(
+                LocaleStore.text("꾹 누르면 미리 볼 수 있어요", "Press and hold to preview"),
+                // 첫 줄 카드의 "재생 중" 표시를 가리지 않게 화면 가운데에 띄운다.
+                Modifier.align(Alignment.Center),
+            )
         }
     }
 
@@ -3825,6 +3927,136 @@ private fun ShortsTile(
     }
 }
 
+/** 숏츠 목록의 사진+글 카드(바로 재생). 눌러서 재생, 길게 눌러 미리보기는 격자 칸과 같다. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ShortsCard(
+    item: ShortItem,
+    seen: Boolean,
+    playing: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val ratio = (item.aspect ?: 0.75f).coerceIn(9f / 16f, 1f)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(ShortsCardBackground)
+            .then(if (playing) Modifier.border(2.dp, DokiColors.RomancePink, RoundedCornerShape(14.dp)) else Modifier)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    onLongClick()
+                },
+                onLongClickLabel = LocaleStore.text("미리보기", "Preview"),
+            ),
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(ratio).background(Color.Black)) {
+            ShortThumbnail(item, Modifier.fillMaxSize().alpha(if (seen && !playing) 0.45f else 1f), contentScale = ContentScale.Crop)
+            item.paidOffer?.takeIf { StorePolicy.sellsDigitalGoods }?.let { offer ->
+                PaidLockChip(offer.price, Modifier.align(Alignment.TopStart).padding(8.dp))
+            }
+            if (item.adultLocked) ContentLockBadge(Modifier.align(Alignment.TopStart).padding(8.dp))
+            val label = when {
+                playing -> LocaleStore.text("재생 중", "Playing")
+                seen -> LocaleStore.text("봤어요", "Watched")
+                else -> null
+            }
+            label?.let {
+                Text(
+                    it,
+                    color = Color(0xFFD1D5DB),
+                    fontSize = 11.sp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+        }
+        Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 9.dp, bottom = 10.dp)) {
+            if (item.caption.isNotBlank()) {
+                Text(
+                    item.caption,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DokiImage(item.character.imageUrl, null, ContentScale.Crop, Modifier.size(18.dp).clip(CircleShape))
+                Text(
+                    item.character.name,
+                    color = Color(0xFF9AA0A8),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 숏츠 목록의 칩. 홈 칩과 같은 서버 목록을 쓴다. */
+@Composable
+private fun ShortsCategoryChips(
+    categories: com.dokilabs.android.data.CharacterCategories,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+) {
+    val chips = listOf<Pair<String?, String>>(null to categories.allLabel) + categories.categories.map { it.key to it.label }
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        chips.forEach { (key, label) ->
+            val active = key == selected
+            Box(
+                Modifier
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (active) Color.White else ShortsCardBackground)
+                    .clickable { onSelect(key) }
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    color = if (active) Color(0xFF07080A) else Color.White.copy(alpha = 0.8f),
+                    fontSize = 13.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** 숏츠 화면의 한 번짜리 안내 말풍선. */
+@Composable
+private fun ShortsHintBubble(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        color = Color(0xFF07080A),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.White)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    )
+}
+
 /**
  * 길게 누른 쇼츠의 미리보기. 소리 없이 크게 재생하고 아래에 바로 할 일(전체 화면·영상통화·좋아요)을 둔다.
  * 바깥을 누르거나 뒤로가기로 닫는다.
@@ -3978,6 +4210,12 @@ private fun ShortsPlayerScreen(
     onItemUpdated: (ShortItem) -> Unit = {},
     /** 크레딧 충전으로. 결제가 붙은 뒤에만 불린다. */
     onRecharge: () -> Unit = {},
+    /** 홈 데이터를 아직 받는 중인가. 바로 재생으로 들어오면 첫 편이 올 때까지 기다린다. */
+    loading: Boolean = false,
+    /** 숏츠 탭에서 바로 재생으로 들어왔는가. 뒤로 버튼이 '목록'이 된다. */
+    playFirst: Boolean = false,
+    /** 지금 재생 중인 편. 목록이 표시한다. */
+    onPlaying: (Int) -> Unit = {},
 ) {
     if (!RemoteConfig.current.androidShortsV2Enabled) {
         ShortsPlayerScreenLegacy(
@@ -3985,6 +4223,14 @@ private fun ShortsPlayerScreen(
             onVideoCall = onVideoCall, onSignOut = onSignOut, onLoadMore = onLoadMore, guestLimited = guestLimited,
             onItemUpdated = onItemUpdated, onRecharge = onRecharge,
         )
+        return
+    }
+    if (shorts.isEmpty() && loading) {
+        Box(Modifier.fillMaxSize().background(ShortsListBackground)) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = DokiMetrics.BottomBarOverlayHeight + 16.dp)) {
+                ShortsFeedStatus(loading = true, failed = false, onRetry = {})
+            }
+        }
         return
     }
     if (shorts.isEmpty()) {
@@ -4042,6 +4288,20 @@ private fun ShortsPlayerScreen(
             ShortsSeen.mark(context, item.id)
             // 서버 피드 순서(안 본 편 먼저)용. 실패해도 재생과 상관없다.
             repository.recordShortsView(item.id)
+        }
+    }
+    // 처음 다음 영상으로 넘겼을 때 한 번만 목록 버튼을 알려 준다. 영상은 멈추지 않는다.
+    val firstShortId = remember { item.id }
+    var listHint by remember { mutableStateOf(false) }
+    LaunchedEffect(item.id) {
+        onPlaying(item.id)
+        if (!playFirst || item.id == firstShortId || ShortsHints.shown(context, ShortsHints.LIST)) return@LaunchedEffect
+        ShortsHints.markShown(context, ShortsHints.LIST)
+        listHint = true
+        try {
+            delay(3_000)
+        } finally {
+            listHint = false
         }
     }
 
@@ -4298,16 +4558,34 @@ private fun ShortsPlayerScreen(
                 .statusBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.35f))
-                    .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
-            ) {
-                Icon(Icons.Default.ArrowBack, LocaleStore.text("뒤로", "Back"), tint = Color.White)
+            if (playFirst) {
+                Column {
+                    Row(
+                        Modifier
+                            .height(38.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .clickable(onClick = onBack)
+                            .padding(start = 6.dp, end = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Default.KeyboardArrowLeft, null, tint = Color.White)
+                        Text(LocaleStore.text("목록", "List"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (listHint) ShortsHintBubble(LocaleStore.text("여기서 전체 영상을 볼 수 있어요", "See all videos here"), Modifier.padding(top = 8.dp))
+                }
+            } else {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.35f))
+                        .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
+                ) {
+                    Icon(Icons.Default.ArrowBack, LocaleStore.text("뒤로", "Back"), tint = Color.White)
+                }
             }
         }
 

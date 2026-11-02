@@ -241,6 +241,13 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
      */
     val androidShortsV2Enabled: Boolean get() = bool("android.shorts_v2_enabled", false)
 
+    /**
+     * 숏츠 탭을 누르면 바로 한 편을 재생하고 목록은 따로 연다(`android.shorts_play_first_enabled`).
+     * 테스터 회원에게는 서버가 꺼져 있어도 true 로 준다. 새 쇼츠 화면 위에서만 뜻이 있다.
+     */
+    val androidShortsPlayFirstEnabled: Boolean
+        get() = androidShortsV2Enabled && bool("android.shorts_play_first_enabled", false)
+
     /** 통화 중 사용자 행동을 보고 캐릭터가 먼저 한마디 건넬지(`call.reaction.enabled`). 못 받으면 꺼짐. */
     val callReactionEnabled: Boolean get() = bool("call.reaction.enabled", false)
 

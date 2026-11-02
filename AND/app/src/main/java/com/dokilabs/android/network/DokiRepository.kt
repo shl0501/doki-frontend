@@ -1154,6 +1154,39 @@ class DokiRepository(
             }
         }
 
+    /**
+     * 칩으로 거른 쇼츠(`GET /shorts?category=`). 전체 피드의 커서와 섞지 않고 한 번에 받는다.
+     * 못 받으면 null — 화면이 전체 목록으로 돌아간다.
+     */
+    suspend fun loadShortsInCategory(category: String, characters: List<DokiCharacter>): List<ShortItem>? =
+        withContext(Dispatchers.IO) {
+            ensureGuestSession()
+            runApi("shorts category") {
+                val out = mutableListOf<ShortItem>()
+                var cursor: String? = null
+                var pages = 0
+                do {
+                    val page = JSONObject(client.get(DokiEndpoints.SHORTS, mapOf(
+                        "limit" to "50",
+                        "category" to category,
+                        "cursor" to cursor,
+                        "locale" to contentLocaleFor(selectedUILocale()),
+                    )))
+                    val rows = page.optJSONArray("shorts").orEmpty()
+                    (0 until rows.length()).forEach { index ->
+                        val row = rows.optJSONObject(index) ?: return@forEach
+                        val id = row.optInt("character_id", 0).toString()
+                        val character = characters.firstOrNull { it.id == id } ?: row.toCharacter(index)
+                        val item = row.toShortItem(index, character)
+                        if (StorePolicy.allows(item)) out += item
+                    }
+                    cursor = page.optStringOrNull("next_cursor")
+                    pages += 1
+                } while (cursor != null && pages < SHORTS_SKIP_EMPTY_PAGES)
+                out.distinctBy { it.id }
+            }
+        }
+
     /** 서버에 다음 장이 남았는가. 화면은 이것으로 "끝"을 판단한다(받은 편 수가 아니라). */
     fun hasMoreShorts(): Boolean = shortsHasMore
 
