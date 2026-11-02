@@ -538,6 +538,15 @@ private fun DokiApp() {
             homeLoading = false
         }
     }
+    // 앱 언어를 바꾸면 캐릭터 이름·소개·쇼츠 글이 달라진다. 받아 둔 것은 옛 언어라 다시 받는다.
+    val appLanguage = LocaleStore.language()
+    var loadedLanguage by remember { mutableStateOf(appLanguage) }
+    LaunchedEffect(appLanguage) {
+        if (appLanguage != loadedLanguage) {
+            loadedLanguage = appLanguage
+            if (homeLoaded) reloadHome()
+        }
+    }
     /** 비어 있는 이유가 "아직 못 받아서"인가. 받기를 마친 뒤에 비면 그때 빈 안내를 띄운다. */
     val homePending = !homeLoaded || homeLoading
     // 본인인증을 마치면 성인 잠금이 걸려 있던 숏츠·캐릭터를 다시 받는다 — 막이 바로 걷힌다.
