@@ -32,10 +32,13 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.outlined.Notifications
@@ -46,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -64,6 +68,7 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -398,14 +403,27 @@ private fun HomeThemeToggle() {
     }
 }
 
+/** 배너가 다음 장으로 저절로 넘어가는 간격. */
+private const val BANNER_AUTO_MS = 4_000L
+
 @Composable
 private fun HomeBannerPager(banners: List<HomeBanner>, onBanner: (HomeBannerLink) -> Unit) {
     val pager = rememberPagerState { banners.size }
+    val scope = rememberCoroutineScope()
+    val count = banners.size
+    fun go(page: Int) { scope.launch { pager.animateScrollToPage((page + count) % count) } }
+    // 혼자 넘기는 동안은 멈추고, 넘긴 뒤에는 그 장에서 다시 센다.
+    val dragged by pager.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(count, pager.settledPage, dragged) {
+        if (count < 2 || dragged) return@LaunchedEffect
+        delay(BANNER_AUTO_MS)
+        pager.animateScrollToPage((pager.settledPage + 1) % count)
+    }
     Box(
         Modifier
             .padding(start = 16.dp, end = 16.dp, top = 14.dp)
             .fillMaxWidth()
-            .height(210.dp)
+            .height(250.dp)
             .clip(RoundedCornerShape(18.dp)),
     ) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
@@ -437,7 +455,7 @@ private fun HomeBannerPager(banners: List<HomeBanner>, onBanner: (HomeBannerLink
                         ),
                     ),
                 )
-                Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 140.dp)) {
+                Column(Modifier.padding(start = if (count > 1) 52.dp else 16.dp, top = 16.dp, end = 120.dp)) {
                     banner.badge?.let { badge ->
                         Text(
                             badge,
@@ -475,6 +493,16 @@ private fun HomeBannerPager(banners: List<HomeBanner>, onBanner: (HomeBannerLink
             }
         }
         if (banners.size > 1) {
+            HomeBannerArrow(
+                Icons.Default.KeyboardArrowLeft,
+                LocaleStore.text("이전 배너", "Previous banner"),
+                Modifier.align(Alignment.CenterStart).padding(start = 8.dp),
+            ) { go(pager.currentPage - 1) }
+            HomeBannerArrow(
+                Icons.Default.KeyboardArrowRight,
+                LocaleStore.text("다음 배너", "Next banner"),
+                Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
+            ) { go(pager.currentPage + 1) }
             Row(
                 Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -503,6 +531,16 @@ private fun HomeBannerPager(banners: List<HomeBanner>, onBanner: (HomeBannerLink
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun HomeBannerArrow(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, label, tint = Color.White, modifier = Modifier.size(22.dp))
     }
 }
 

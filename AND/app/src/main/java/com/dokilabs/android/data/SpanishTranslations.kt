@@ -713,6 +713,8 @@ internal object SpanishTranslations {
         "넘겨보며 찾기" to "Desliza para descubrir",
         "캐릭터" to "Personajes",
         "인기순" to "Populares",
+        "이전 배너" to "Banner anterior",
+        "다음 배너" to "Banner siguiente",
         "라이트 모드로 바꾸기" to "Cambiar a modo claro",
         "다크 모드로 바꾸기" to "Cambiar a modo oscuro",
         "새로 온 순" to "Nuevos",
