@@ -7825,6 +7825,8 @@ private fun ProfileSetupScreen(
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var preferredLocale by remember { mutableStateOf(LocaleStore.get(context)) }
     fun t(ko: String, en: String) = LocaleStore.text(preferredLocale, ko, en)
     var nickname by remember { mutableStateOf("") }
@@ -7841,28 +7843,39 @@ private fun ProfileSetupScreen(
     fun submit() {
         val name = nickname.trim()
         if (name.isEmpty() || isSubmitting) return
+        focusManager.clearFocus()
+        keyboardController?.hide()
         isSubmitting = true
         scope.launch {
             val ok = runCatching {
-                check(repository.updatePreferredLocale(preferredLocale)) { "language preference could not be saved" }
                 repository.updateMemberProfile(name, birthDate, gender)
             }
-            isSubmitting = false
             if (ok.isSuccess) {
+                // 언어 설정 저장이 실패해도 가입 프로필과 약관 동의 단계는 진행할 수 있다.
+                // 두 요청을 묶으면 언어 설정의 일시적인 인증 오류가 가입 전체를 막는다.
+                if (!repository.updatePreferredLocale(preferredLocale)) {
+                    Log.w("doki.onboarding", "language preference could not be saved after profile setup")
+                }
+                isSubmitting = false
                 LocaleStore.set(context, preferredLocale)
                 onDone()
                 // Compose의 문자열과 OS locale 환경도 선택한 언어로 즉시 맞춘다.
                 activity?.recreate()
             }
             // 서버 검증(만 16세 등)에 걸리면 그대로 띄운다. 메시지를 못 읽으면 일반 문구.
-            else errorMessage = ok.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
-                ?: t("잠시 후 다시 시도해 주세요.", "Please try again shortly.")
+            else {
+                isSubmitting = false
+                errorMessage = ok.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                    ?: t("잠시 후 다시 시도해 주세요.", "Please try again shortly.")
+            }
         }
     }
 
     Column(
-        Modifier.fillMaxSize().background(DokiColors.Background).statusBarsPadding().padding(horizontal = 24.dp),
+        Modifier.fillMaxSize().background(DokiColors.Background).statusBarsPadding()
+            .navigationBarsPadding().imePadding().padding(horizontal = 24.dp),
     ) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         Column(Modifier.padding(top = 32.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 t("거의 다 왔어요!\n프로필을 알려주세요", "Almost there!\nTell us about yourself"),
@@ -7878,6 +7891,11 @@ private fun ProfileSetupScreen(
                     value = nickname,
                     onValueChange = { nickname = it },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    }),
                     textStyle = LocalTextStyle.current.copy(color = DokiColors.PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                     // 기본 커서는 검정이라 다크 배경에서 사라진다.
                     cursorBrush = SolidColor(DokiColors.PrimaryText),
@@ -7960,8 +7978,7 @@ private fun ProfileSetupScreen(
                 }
             }
         }
-
-        Spacer(Modifier.weight(1f))
+        }
 
         Box(
             Modifier
@@ -7974,7 +7991,7 @@ private fun ProfileSetupScreen(
         ) {
             Text(t(if (isSubmitting) "저장 중..." else "시작하기", if (isSubmitting) "Saving..." else "Get started"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.navigationBarsPadding().height(12.dp))
+        Spacer(Modifier.height(12.dp))
     }
 
     if (showDatePicker) {
@@ -8060,6 +8077,7 @@ private fun TermsConsentScreen(
             .background(DokiColors.Background)
             .padding(horizontal = 24.dp),
     ) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         Spacer(Modifier.height(32.dp))
         Text(
             t("서비스 이용을 위해\n약관에 동의해 주세요", "To use the service,\nplease agree to the terms"),
@@ -8144,7 +8162,7 @@ private fun TermsConsentScreen(
             )
         }
 
-        Spacer(Modifier.weight(1f))
+        }
         if (saveFailed) {
             Text(
                 t("동의를 저장하지 못했어요. 네트워크 연결을 확인하고 다시 시도해 주세요.", "Could not save your consent. Check your connection and try again."),
