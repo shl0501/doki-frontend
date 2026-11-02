@@ -72,7 +72,14 @@ object LocaleStore {
     /** 지금 앱 언어의 두 글자 코드("ko"·"en"·"ja"·"hi"·"es"). Compose 가 읽으면 언어가 바뀔 때 다시 그린다. */
     fun language(): String = selectedLanguage.value
 
-    fun text(korean: String, english: String): String = when (selectedLanguage.value) {
+    /**
+     * 화면 글자. 서버 문구표(`ui.copy`, [RemoteConfig])에 [korean] 원문이 있으면 그 언어 문구를 먼저 쓴다 —
+     * 문구를 심사 없이 바꾸려는 것이다. 없으면 앱 번역.
+     */
+    fun text(korean: String, english: String): String =
+        RemoteConfig.current.copy(korean, selectedLanguage.value) ?: bundledText(korean, english)
+
+    private fun bundledText(korean: String, english: String): String = when (selectedLanguage.value) {
         "ko" -> korean
         "ja" -> JapaneseTranslations.values[korean] ?: english
         "hi" -> HindiTranslations.values[korean] ?: english
@@ -80,7 +87,10 @@ object LocaleStore {
         else -> english
     }
 
-    fun text(locale: String, korean: String, english: String): String = when (locale) {
+    fun text(locale: String, korean: String, english: String): String =
+        RemoteConfig.current.copy(korean, locale.substringBefore('-')) ?: bundledText(locale, korean, english)
+
+    private fun bundledText(locale: String, korean: String, english: String): String = when (locale) {
         "ko-KR" -> korean
         "ja-JP" -> JapaneseTranslations.values[korean] ?: english
         "hi-IN" -> HindiTranslations.values[korean] ?: english

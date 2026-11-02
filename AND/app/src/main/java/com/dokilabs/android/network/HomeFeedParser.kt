@@ -58,3 +58,10 @@ internal fun parseCharacterCategories(json: JSONObject, fallbackAllLabel: String
 /** 캐릭터 목록 카드의 홈 전용 칸. 옛 서버는 보내지 않는다. */
 internal fun parseHomeCardExtras(json: JSONObject): Pair<String?, String?> =
     json.homeString("tagline") to json.homeString("badge")
+
+/** 인기순 카드의 순위·변동(`rank`, `rank_change`). 없거나 1 미만 순위는 null. */
+internal fun parseHomeRank(json: JSONObject): Pair<Int?, Int?> {
+    val rank = if (json.has("rank") && !json.isNull("rank")) json.optInt("rank", 0).takeIf { it >= 1 } else null
+    val change = if (rank != null && json.has("rank_change") && !json.isNull("rank_change")) json.optInt("rank_change") else null
+    return rank to change
+}

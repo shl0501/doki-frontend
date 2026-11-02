@@ -475,4 +475,8 @@ data class HomeCharacterRow(
     val character: DokiCharacter,
     val tagline: String?,
     val badge: String?,
+    /** 인기순 이번 주 순위(1부터). 서버 순위 스위치가 꺼져 있거나 다른 정렬이면 null. */
+    val rank: Int? = null,
+    /** 지난주 대비 오른 칸 수(내려가면 음수). 지난주 기록이 없으면 null — 표시하지 않는다. */
+    val rankChange: Int? = null,
 )

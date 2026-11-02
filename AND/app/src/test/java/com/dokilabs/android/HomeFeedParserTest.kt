@@ -6,6 +6,7 @@ import com.dokilabs.android.data.RemoteConfigValues
 import com.dokilabs.android.network.parseCharacterCategories
 import com.dokilabs.android.network.parseHomeBanners
 import com.dokilabs.android.network.parseHomeCardExtras
+import com.dokilabs.android.network.parseHomeRank
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,5 +65,16 @@ class HomeFeedParserTest {
     fun `목록 카드의 홈 칸은 없거나 null 이면 null 이다`() {
         assertEquals("한 줄" to "NEW", parseHomeCardExtras(JSONObject("""{"tagline":"한 줄","badge":"NEW"}""")))
         assertEquals(null to null, parseHomeCardExtras(JSONObject("""{"tagline":null}""")))
+    }
+
+    @Test
+    fun `순위는 1 이상만 받고 변동은 순위가 있을 때만 읽는다`() {
+        assertEquals(1 to 2, parseHomeRank(JSONObject("""{"rank":1,"rank_change":2}""")))
+        assertEquals(3 to -1, parseHomeRank(JSONObject("""{"rank":3,"rank_change":-1}""")))
+        assertEquals(4 to 0, parseHomeRank(JSONObject("""{"rank":4,"rank_change":0}""")))
+        assertEquals(2 to null, parseHomeRank(JSONObject("""{"rank":2,"rank_change":null}""")))
+        assertEquals(null to null, parseHomeRank(JSONObject("""{"rank":null,"rank_change":3}""")))
+        assertEquals(null to null, parseHomeRank(JSONObject("""{"rank":0}""")))
+        assertEquals(null to null, parseHomeRank(JSONObject("""{}""")))
     }
 }

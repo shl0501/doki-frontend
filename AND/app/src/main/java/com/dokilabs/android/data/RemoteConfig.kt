@@ -186,6 +186,15 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
 
     private fun string(key: String): String? = raw[key]?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
 
+    /**
+     * 화면 문구표(`ui.copy`). 열쇠는 앱 코드의 한국어 원문, 값은 언어별 문구.
+     * 깨졌거나 없으면 빈 표 — [LocaleStore.text] 가 앱 번역으로 떨어진다.
+     */
+    private val copyTable: Map<String, Map<String, String>> by lazy { parseUiCopy(raw["ui.copy"]) }
+
+    /** [korean] 원문의 [language] 문구. 서버 표에 없으면 null. */
+    fun copy(korean: String, language: String): String? = copyTable[korean]?.get(language)
+
     /** 1 이상의 정수만 받는다. 0·음수로 한도를 없애 버리는 실수를 막는다. */
     private fun positiveInt(key: String, fallback: Int): Int =
         string(key)?.toIntOrNull()?.takeIf { it > 0 } ?: fallback
@@ -411,4 +420,17 @@ object RemoteConfig {
         val json = JSONObject(text)
         json.keys().asSequence().associateWith { json.optString(it) }
     }.getOrNull()
+}
+
+/** `ui.copy` JSON → 원문 → (언어 → 문구). 줄마다 따로 읽어 틀린 줄만 버린다. */
+internal fun parseUiCopy(raw: String?): Map<String, Map<String, String>> {
+    val json = raw?.trim()?.takeIf { it.isNotEmpty() }?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return emptyMap()
+    return json.keys().asSequence().mapNotNull { key ->
+        val texts = json.optJSONObject(key) ?: return@mapNotNull null
+        val byLanguage = texts.keys().asSequence().mapNotNull { language ->
+            val text = texts.optString(language).takeIf { !texts.isNull(language) && it.isNotBlank() }
+            text?.let { language to it }
+        }.toMap()
+        if (key.isBlank() || byLanguage.isEmpty()) null else key to byLanguage
+    }.toMap()
 }

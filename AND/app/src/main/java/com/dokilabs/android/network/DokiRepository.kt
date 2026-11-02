@@ -740,7 +740,7 @@ class DokiRepository(
      * `GET /api/v1/characters` — 홈 캐릭터 소개 목록. [category] 가 null 이면 '전체'(칩 값을 보내지 않는다).
      * 카드 모양은 탐색 목록과 같아 [toCharacter] 로 읽고, 홈 전용 칸(tagline·badge)만 따로 든다.
      */
-    suspend fun loadHomeCharacters(category: String?): List<com.dokilabs.android.data.HomeCharacterRow>? =
+    suspend fun loadHomeCharacters(category: String?, sort: String? = null): List<com.dokilabs.android.data.HomeCharacterRow>? =
         withContext(Dispatchers.IO) {
             ensureGuestSession()
             runApi("home characters") {
@@ -748,6 +748,8 @@ class DokiRepository(
                     "locale" to contentLocaleFor(selectedUILocale()),
                     "limit" to "50",
                     "category" to category,
+                    // "popular"(인기순, 서버가 순위를 매김)·"new"(새로 온 순). 옛 서버는 모르는 값을 무시한다.
+                    "sort" to sort,
                 )))
                 val rows = page.optJSONArray("characters").orEmpty()
                 val seen = mutableSetOf<String>()
@@ -756,7 +758,8 @@ class DokiRepository(
                     val character = row.toCharacter(index)
                     if (!seen.add(character.id)) return@mapNotNull null
                     val (tagline, badge) = parseHomeCardExtras(row)
-                    com.dokilabs.android.data.HomeCharacterRow(character, tagline, badge)
+                    val (rank, rankChange) = parseHomeRank(row)
+                    com.dokilabs.android.data.HomeCharacterRow(character, tagline, badge, rank, rankChange)
                 }
             }
         }

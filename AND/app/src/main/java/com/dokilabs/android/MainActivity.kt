@@ -663,7 +663,6 @@ private fun DokiApp() {
     // 다크 모드면 밝은 화면도 어두운 바탕이라 상태 바 아이콘을 흰색으로 둔다.
     val usesDarkSystemBars = ThemeStore.isDark || when (screen) {
         AppScreen.Explore -> homePending || homeData.characters.isNotEmpty()
-        AppScreen.Home,
         AppScreen.Login,
         is AppScreen.Profile,
         is AppScreen.ShortsPlayer,
@@ -1705,7 +1704,7 @@ private fun DokiApp() {
                 onSelect = ::selectTab,
                 tabs = visibleTabs,
                 // 홈은 어두운 바탕이라 바도 검은 판으로 잇는다(시안 G1).
-                dark = screen == AppScreen.Home,
+                dark = screen == AppScreen.Home && ThemeStore.isDark,
                 // 쇼츠 목록은 검은 바탕이라 바도 검은 판.
                 darkPlate = shortsV2 && screen == AppScreen.Shorts,
             )

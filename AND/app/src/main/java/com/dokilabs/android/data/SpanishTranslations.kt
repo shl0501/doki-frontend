@@ -711,6 +711,20 @@ internal object SpanishTranslations {
         "캐릭터 소개" to "Personajes",
         "아직 이 분류의 캐릭터가 없어요" to "Aún no hay personajes en esta categoría",
         "넘겨보며 찾기" to "Desliza para descubrir",
+        "캐릭터" to "Personajes",
+        "인기순" to "Populares",
+        "새로 온 순" to "Nuevos",
+        // 성인 확인·지역 안내(빠져 있던 번역)
+        "18세 이상인가요?" to "¿Tienes 18 años o más?",
+        "이 콘텐츠는 18세 이상만 볼 수 있어요." to "Este contenido es solo para mayores de 18 años.",
+        "이제 볼 수 있어요" to "Ya puedes verlo",
+        "18세 미만은 볼 수 없어요. 프로필의 생년월일을 확인해 주세요." to "Los menores de 18 años no pueden verlo. Revisa la fecha de nacimiento de tu perfil.",
+        "이 지역에서는 이용할 수 없어요." to "No está disponible en esta región.",
+        "확인하지 못했어요. 잠시 후 다시 시도해 주세요." to "No pudimos verificarlo. Inténtalo de nuevo en un momento.",
+        "네, 18세 이상이에요" to "Sí, tengo 18 años o más",
+        "로그인한 뒤 이용할 수 있어요." to "Disponible después de iniciar sesión.",
+        "18세 이상만 볼 수 있어요" to "Solo para mayores de 18 años",
+        "확인하기" to "Verificar",
         "캐릭터를 넘겨보며 찾아보세요" to "Desliza para conocer personajes",
     )
 }
