@@ -35,6 +35,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Button
@@ -65,6 +67,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,6 +83,7 @@ import com.dokilabs.android.data.LocaleStore
 import com.dokilabs.android.network.DokiRepository
 import com.dokilabs.android.network.DokiSession
 import com.dokilabs.android.ui.DokiColors
+import com.dokilabs.android.ui.ThemeMode
 import com.dokilabs.android.ui.ThemeStore
 
 /*
@@ -118,16 +122,17 @@ internal class HomeFeedState {
     var failedKeys by mutableStateOf<Set<String>>(emptySet())
     var creditBalance by mutableStateOf<Int?>(null)
     /*
-     * 어느 세션 몫으로 받았는가. 로그인·로그아웃하면 잠금·단계가 달라져 다시 받는다.
+     * 어느 세션·언어 몫으로 받았는가. 로그인·로그아웃하면 잠금·단계가 달라지고, 앱 언어를 바꾸면
+     * 소개·칩·배너 글자가 달라져 다시 받는다.
      * 배너·칩은 받기를 **마친 뒤에** 적는다 — 받는 도중 홈을 떠나 취소되면 다음에 다시 받게.
      */
-    private var headerSession = -1L
-    private var rowsSession = -1L
+    private var headerSession: String? = null
+    private var rowsSession: String? = null
     val listState = LazyListState()
 
     private fun keyOf(category: String?, sort: HomeSort = selectedSort) = "${category.orEmpty()}|${sort.query}"
 
-    suspend fun loadHeader(repository: DokiRepository, session: Long, force: Boolean = false) {
+    suspend fun loadHeader(repository: DokiRepository, session: String, force: Boolean = false) {
         if (!force && headerSession == session) return
         val loadedBanners = repository.loadHomeBanners()
         val loaded = repository.loadCharacterCategories()
@@ -140,8 +145,8 @@ internal class HomeFeedState {
         }
     }
 
-    /** 세션이 바뀌었으면 받아 둔 목록을 버린다. */
-    fun syncSession(session: Long) {
+    /** 세션이나 언어가 바뀌었으면 받아 둔 목록을 버린다. */
+    fun syncSession(session: String) {
         if (rowsSession == session) return
         rowsSession = session
         rows = emptyMap()
@@ -186,11 +191,12 @@ internal fun HomeScreen(
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     val session by DokiSession.changes.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(session) { state.loadHeader(repository, session) }
+    val contentKey = "$session|${LocaleStore.language()}"
+    LaunchedEffect(contentKey) { state.loadHeader(repository, contentKey) }
     val selected = state.selectedCategory
     val sort = state.selectedSort
-    LaunchedEffect(selected, sort, session) {
-        state.syncSession(session)
+    LaunchedEffect(selected, sort, contentKey) {
+        state.syncSession(contentKey)
         state.loadRows(repository, selected, sort = sort)
     }
     // 잔액은 통화·구매로 자주 바뀐다. 홈에 올 때마다 다시 읽는다(MY 탭과 같은 /members/me).
@@ -300,7 +306,7 @@ internal fun HomeScreen(
                                 onClick = {
                                     scope.launch {
                                         // 칩 줄도 못 받았으면 함께 다시 받는다.
-                                        if (state.categories == null) launch { state.loadHeader(repository, session, force = true) }
+                                        if (state.categories == null) launch { state.loadHeader(repository, contentKey, force = true) }
                                         state.loadRows(repository, selected, force = true)
                                     }
                                 },
@@ -360,6 +366,7 @@ private fun HomeHeader(progress: Float, credits: Int?, onCredits: (() -> Unit)?,
                     Text("$credits", color = HomeText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
+            HomeThemeToggle()
             // 안 읽은 공지를 값싸게 알 길이 없어(서버에 읽음 기록이 없다) 빨간 점은 달지 않는다.
             Box(
                 Modifier.size(36.dp).clip(CircleShape).background(HomeChipFill).clickable(onClick = onNotices),
@@ -369,6 +376,25 @@ private fun HomeHeader(progress: Float, credits: Int?, onCredits: (() -> Unit)?,
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).alpha(progress).background(HomeText.copy(alpha = 0.08f)))
+    }
+}
+
+/** 지금과 반대 모드로 바꾸는 버튼. 설정 > 화면 모드와 같은 값을 쓴다(기기에만 저장). */
+@Composable
+private fun HomeThemeToggle() {
+    val context = LocalContext.current
+    val dark = ThemeStore.isDark
+    Box(
+        Modifier.size(36.dp).clip(CircleShape).background(HomeChipFill)
+            .clickable { ThemeStore.set(context, if (dark) ThemeMode.Light else ThemeMode.Dark) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (dark) Icons.Default.LightMode else Icons.Default.DarkMode,
+            if (dark) LocaleStore.text("라이트 모드로 바꾸기", "Switch to light mode") else LocaleStore.text("다크 모드로 바꾸기", "Switch to dark mode"),
+            tint = HomeText,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

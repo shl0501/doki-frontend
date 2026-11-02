@@ -713,6 +713,8 @@ internal object SpanishTranslations {
         "넘겨보며 찾기" to "Desliza para descubrir",
         "캐릭터" to "Personajes",
         "인기순" to "Populares",
+        "라이트 모드로 바꾸기" to "Cambiar a modo claro",
+        "다크 모드로 바꾸기" to "Cambiar a modo oscuro",
         "새로 온 순" to "Nuevos",
         // 성인 확인·지역 안내(빠져 있던 번역)
         "18세 이상인가요?" to "¿Tienes 18 años o más?",
