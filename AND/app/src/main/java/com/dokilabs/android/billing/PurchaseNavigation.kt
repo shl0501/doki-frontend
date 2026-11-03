@@ -8,6 +8,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -27,18 +29,18 @@ private fun purchaseText(ko: String, en: String, ja: String, hi: String, es: Str
 fun SubscriptionEntryBanner(onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .background(DokiColors.RomancePink.copy(alpha = .12f)).clickable(onClick = onClick).padding(18.dp),
+            .background(Brush.linearGradient(listOf(Color(0xFFBB174F), Color(0xFF821342)))).clickable(onClick = onClick).padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(purchaseText("PING 월 구독", "PING monthly subscription", "PING 月額プラン", "PING मासिक सदस्यता", "Suscripción mensual PING"),
-                color = DokiColors.RomancePink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(purchaseText("매일 문자·통화 혜택 + 매월 크레딧", "Daily texts and calls + monthly credits", "毎日のチャット・通話特典＋毎月のクレジット", "रोज़ मैसेज और कॉल + हर महीने क्रेडिट", "Mensajes y llamadas diarios + créditos mensuales"),
-                color = DokiColors.PrimaryText, style = MaterialTheme.typography.bodyMedium)
-            Text(purchaseText("구독 혜택 보기", "Explore plans", "プランを見る", "प्लान देखें", "Ver planes"), color = DokiColors.RomancePink, style = MaterialTheme.typography.labelLarge)
+                color = Color.White, style = MaterialTheme.typography.bodyMedium)
+            Text(purchaseText("구독 혜택 보기", "Explore plans", "プランを見る", "प्लान देखें", "Ver planes"), color = Color.White, style = MaterialTheme.typography.labelLarge)
         }
-        Text("›", color = DokiColors.RomancePink, style = MaterialTheme.typography.headlineSmall)
+        Text("›", color = Color.White, style = MaterialTheme.typography.headlineSmall)
     }
 }
 

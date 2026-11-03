@@ -779,5 +779,7 @@ internal object SpanishTranslations {
         "크레딧 이용 기준" to "Uso equivalente en créditos",
         "최대 {percent}% 할인" to "Hasta un {percent}% de descuento",
         "크레딧 환산가·할인율은 30일간 매일 혜택을 모두 이용하는 기준입니다." to "El precio equivalente en créditos y el descuento suponen el uso completo de los beneficios diarios durante 30 días.",
+        "♥ 첫 구독 추천" to "♥ Tu primera suscripción",
+        "매월 {credits}크레딧" to "{credits} créditos cada mes",
     )
 }
