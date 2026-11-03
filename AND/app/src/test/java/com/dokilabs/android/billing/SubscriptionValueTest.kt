@@ -24,4 +24,9 @@ class SubscriptionValueTest {
     @Test fun noSavingClaimWhenCreditsAreCheaper() {
         assertNull(subscriptionSaving(offer, listOf(CreditPriceQuote(6500, 1000L * 1000000, "KRW")), 10, 30))
     }
+    @Test fun comparisonPriceUsesStoreCurrencyDigitsAndDoesNotRoundUp() {
+        assertEquals("₩46,153", formatComparisonPrice(46_153_846_153L, "KRW", java.util.Locale.KOREA))
+        assertEquals("$4.39", formatComparisonPrice(4_399_999L, "USD", java.util.Locale.US))
+        assertEquals("￥760", formatComparisonPrice(760_999_999L, "JPY", java.util.Locale.JAPAN))
+    }
 }

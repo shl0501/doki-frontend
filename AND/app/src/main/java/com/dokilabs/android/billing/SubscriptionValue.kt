@@ -53,3 +53,15 @@ fun subscriptionSaving(
         .divide(BigDecimal.valueOf(comparison), 0, RoundingMode.DOWN).toInt()
     return if (percent in 1..99) SubscriptionSaving(equivalent, comparison, percent) else null
 }
+
+/** Format the comparison in the store's currency, never a converted or invented list price. */
+fun formatComparisonPrice(micros: Long, currencyCode: String, locale: java.util.Locale): String {
+    val currency = java.util.Currency.getInstance(currencyCode)
+    val digits = currency.defaultFractionDigits.coerceAtLeast(0)
+    return java.text.NumberFormat.getCurrencyInstance(locale).apply {
+        this.currency = currency
+        minimumFractionDigits = digits
+        maximumFractionDigits = digits
+        roundingMode = RoundingMode.DOWN
+    }.format(BigDecimal.valueOf(micros, 6))
+}

@@ -7,6 +7,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import java.util.Locale
 import androidx.compose.ui.unit.dp
 import com.dokilabs.android.data.LocaleStore
 
@@ -49,26 +51,29 @@ fun SubscriptionSheet(
                     TextButton(onClick = onTerms) { Text(t("월 자동갱신 및 구독·환불 약관에 동의합니다", "I agree to monthly auto-renewal and subscription/refund terms")) }
                 }
             } else if (!busy) Text(t("구독 약관을 확인할 수 없어 신규 구매를 진행할 수 없습니다.", "New purchases are unavailable until subscription terms can be loaded."))
-            offers.forEachIndexed { index, offer ->
+            offers.forEach { offer ->
                 val saving = subscriptionSaving(offer, creditQuotes, messageCredits, callMinuteCredits)
                 OutlinedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (index == 0) Text(t("가볍게 시작하기", "Start small"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         Text(offer.plan.title, style = MaterialTheme.typography.titleLarge)
                         if (saving != null) {
-                            Text(t("개별 크레딧 이용 대비 최대 {percent}% 절약", "Up to {percent}% less than credit-based usage").replace("{percent}", (saving.percent).toString()), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            Text(t("크레딧 이용 기준", "Equivalent credit usage"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatComparisonPrice(saving.comparisonMicros, offer.currency, Locale.forLanguageTag(LocaleStore.language())),
+                                textDecoration = TextDecoration.LineThrough, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(t("최대 {percent}% 할인", "Up to {percent}% off").replace("{percent}", saving.percent.toString()),
+                                color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         }
                         Text(t("월 {price}", "{price} / month").replace("{price}", (offer.formattedPrice).toString()), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         Text(t("매일 문자 {messages}건", "{messages} text messages daily").replace("{messages}", (offer.plan.dailyMessages).toString()))
                         Text(t("매일 여자친구 통화 {minutes}분", "{minutes} girlfriend-call minutes daily").replace("{minutes}", (offer.plan.dailyCallSeconds / 60).toString()))
                         Text(t("매월 결제 성공 시 {credits}크레딧", "{credits} credits per successful monthly payment").replace("{credits}", (offer.plan.monthlyCredits).toString()))
-                        if (saving != null) Text(t("30일간 매일 전부 이용 시 {credits}크레딧 상당. 현재 충전 상품의 보너스 포함 최저 크레딧 단가로 비교합니다. 이전 구독 판매가와의 비교가 아닙니다.", "Equivalent to {credits} credits when all daily benefits are used for 30 days. Compared with the lowest current credit unit price, including bonus credits; not a previous subscription price.").replace("{credits}", (saving.equivalentCredits).toString()), style = MaterialTheme.typography.bodySmall)
                         Button(onClick = { onPurchase(offer) }, enabled = offer.purchaseReady && termsAvailable && termsAccepted && status?.active == false && !busy, modifier = Modifier.fillMaxWidth()) {
                             Text(if (status?.active == true) t("이미 구독 중", "Already subscribed") else if (offer.purchaseReady) t("월 {price}로 구독", "Subscribe for {price}/month").replace("{price}", (offer.formattedPrice).toString()) else t("구독 약관 동의 필요", "Accept subscription terms"))
                         }
                     }
                 }
             }
+            Text(t("크레딧 환산가·할인율은 30일간 매일 혜택을 모두 이용하는 기준입니다.", "Credit-equivalent prices and savings assume full use of daily benefits for 30 days."), style = MaterialTheme.typography.bodySmall)
             Text(t("문자·통화 혜택은 한국시간 매일 00시에 초기화되며 이월되지 않습니다. 통화 시간은 크레딧으로 바꿀 수 없습니다. 스테이지 도전·유료 영상은 별도입니다. 무료 통화 시간이 끝나면 동의 후 크레딧으로 계속할 수 있습니다.", "Daily text and call quotas reset at 00:00 Korea time and do not roll over. Minutes cannot be converted into credits. Stage challenges and paid videos are separate. Continuing calls with credits requires your confirmation."), style = MaterialTheme.typography.bodySmall)
             Text(t("취소하면 다음 자동결제가 중단되고 결제한 기간까지 이용할 수 있습니다. 취소와 환불은 별개이며 환불·서비스 종료 처리는 결제 약관과 적용 법령에 따릅니다.", "Cancellation stops future renewals; access continues through the paid period. Cancellation and refunds are different. Refunds and service closure are governed by payment terms and applicable law."), style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onTerms) { Text(t("결제·환불 및 서비스 종료 약관", "Payment, refund and service closure terms")) }

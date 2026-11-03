@@ -776,5 +776,8 @@ internal object SpanishTranslations {
         "구매 복원" to "Restaurar compras",
         "지금은 넘어가기" to "Ahora no",
         "계정과 대화 이력이 모두 삭제되며 되돌릴 수 없습니다.\n\nGoogle Play 구독은 탈퇴만으로 취소되지 않습니다. 구독 중이면 먼저 Google Play의 결제 및 정기 결제에서 취소해 주세요. 잔여 유료 이용분은 고객지원으로 문의할 수 있습니다." to "Se eliminarán tu cuenta y todo el historial de conversaciones de forma irreversible.\n\nEliminar la cuenta no cancela las suscripciones de Google Play. Cancélalas primero en Pagos y suscripciones de Google Play. Consulta con soporte sobre el uso pagado restante.",
+        "크레딧 이용 기준" to "Uso equivalente en créditos",
+        "최대 {percent}% 할인" to "Hasta un {percent}% de descuento",
+        "크레딧 환산가·할인율은 30일간 매일 혜택을 모두 이용하는 기준입니다." to "El precio equivalente en créditos y el descuento suponen el uso completo de los beneficios diarios durante 30 días.",
     )
 }
