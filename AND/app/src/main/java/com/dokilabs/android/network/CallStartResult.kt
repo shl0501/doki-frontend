@@ -33,6 +33,7 @@ sealed interface CallStartResult {
      * [reason] 은 `lock_reason` 값이다. 다시 시도로는 안 풀린다 — 인증 안내 시트를 띄운다.
      */
     data class Locked(val reason: String) : CallStartResult
+    data class CreditConsent(val perMinute: Int) : CallStartResult
     data object Failed : CallStartResult
 }
 

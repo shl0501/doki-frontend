@@ -71,6 +71,33 @@ private fun Context.findActivity(): Activity? {
 
 private data class TopUpRow(val credits: Int, val product: ProductDetails, val price: String)
 
+/** One purchase surface for both the existing credit packs and monthly subscriptions. */
+@Composable
+fun CreditTopUpSheet(
+    repository: DokiRepository,
+    memberId: Int?,
+    onGranted: (balance: Int?) -> Unit,
+    onDismiss: () -> Unit,
+    initialSubscription: Boolean = false,
+) {
+    var subscriptionSelected by remember { mutableStateOf(initialSubscription) }
+    var subscriptionAvailable by remember { mutableStateOf(initialSubscription) }
+    LaunchedEffect(repository) {
+        try {
+            val catalog = repository.loadSubscriptionCatalog()
+            subscriptionAvailable = catalog.plans.isNotEmpty() || repository.loadSubscriptionStatus().active
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { /* Credit purchases remain available when subscription lookup fails. */ }
+    }
+    if (subscriptionSelected) {
+        SubscriptionPurchaseSheet(repository, onGranted = { onGranted(null) }, onDismiss = onDismiss,
+            onCredits = { subscriptionSelected = false })
+    } else {
+        CreditTopUpContent(repository, memberId, onGranted, onDismiss,
+            onSubscription = if (subscriptionAvailable) ({ subscriptionSelected = true }) else null)
+    }
+}
+
 /**
  * 크레딧 충전 시트. 상품 목록은 서버(`/credits/packages`)가 정하고, 가격은 **스토어가 준 현지 가격**
  * 그대로 보인다(서버 원화 가격을 쓰지 않는다). 서버가 store_product_id 를 주지 않았거나 스토어가
@@ -80,11 +107,12 @@ private data class TopUpRow(val credits: Int, val product: ProductDetails, val p
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CreditTopUpSheet(
+private fun CreditTopUpContent(
     repository: DokiRepository,
     memberId: Int?,
     onGranted: (balance: Int?) -> Unit,
     onDismiss: () -> Unit,
+    onSubscription: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -178,6 +206,7 @@ fun CreditTopUpSheet(
                 .padding(horizontal = 20.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (onSubscription != null) PurchaseTabs(subscriptionSelected = false, enabled = !busy, onCredits = {}, onSubscription = onSubscription)
             Text(
                 tr("크레딧 충전", "Top up credits", "クレジットをチャージ", "क्रेडिट टॉप-अप", es = "Recargar créditos"),
                 color = DokiColors.PrimaryText, fontSize = 19.sp, fontWeight = FontWeight.Bold,

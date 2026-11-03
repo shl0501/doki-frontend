@@ -1185,6 +1185,9 @@ private fun DokiApp() {
         if (DokiConfig.PAYMENTS_ENABLED && DokiSession.isMember) {
             com.dokilabs.android.billing.PlayBillingManager.init(context)
             com.dokilabs.android.billing.PlayBillingManager.recoverUnconsumed()
+            try { com.dokilabs.android.billing.PlayBillingManager.recoverSubscriptions() }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { /* 다음 앱 실행 또는 구매 복원에서 재시도한다. */ }
         }
     }
     // 해외 성인 잠금 — 본인인증 대신 "18세 이상" 확인만 묻는다(IdentityVerificationFlow.open).
@@ -7158,6 +7161,23 @@ private fun SettingsScreen(
         )
     }
 
+    var showSubscription by remember { mutableStateOf(false) }
+    var subscriptionVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (StorePolicy.canTopUp) {
+            try {
+                val catalog = repository.loadSubscriptionCatalog()
+                subscriptionVisible = catalog.plans.isNotEmpty() || repository.loadSubscriptionStatus().active
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { subscriptionVisible = false }
+        }
+    }
+    if (showSubscription && StorePolicy.canTopUp) {
+        com.dokilabs.android.billing.CreditTopUpSheet(repository, memberProfile?.id, initialSubscription = true,
+            onGranted = { topUpScope.launch { memberProfile = repository.loadMemberProfile() } },
+            onDismiss = { showSubscription = false })
+    }
+
     // 본인인증 상태. null 은 아직 모름 — 모르는 동안은 카드를 그리지 않는다. 인증한 사람에게
     // "하세요"가 잠깐이라도 비치면 안 된다. 인증은 앱 안 본인인증 화면에서 하고 돌아오므로, 화면으로
     // 돌아올 때(ON_RESUME)와 인증이 끝났을 때(IdentityVerificationFlow.completions) 다시 읽는다.
@@ -7222,6 +7242,9 @@ private fun SettingsScreen(
                 onOpenSettings = onOpenSettings,
                 onTopUp = if (StorePolicy.canTopUp) ({ showTopUp = true }) else null,
             )
+        }
+        if (subscriptionVisible) {
+            item { com.dokilabs.android.billing.SubscriptionEntryBanner(onClick = { showSubscription = true }) }
         }
         attendance?.takeIf { it.enabled && StorePolicy.sellsDigitalGoods }?.let { status ->
             item {
@@ -7815,7 +7838,7 @@ private fun AccountSettingsScreen(
         AlertDialog(
             onDismissRequest = { if (!deleting) confirmDelete = false },
             title = { Text(t("정말 탈퇴하시겠어요?", "Delete your account?")) },
-            text = { Text(t("계정과 대화 이력이 모두 삭제되며 되돌릴 수 없습니다.", "Your account and conversation history will be permanently deleted.")) },
+            text = { Text(t("계정과 대화 이력이 모두 삭제되며 되돌릴 수 없습니다.\n\nGoogle Play 구독은 탈퇴만으로 취소되지 않습니다. 구독 중이면 먼저 Google Play의 결제 및 정기 결제에서 취소해 주세요. 잔여 유료 이용분은 고객지원으로 문의할 수 있습니다.", "Your account and conversation history will be permanently deleted.\n\nDeleting your account does not cancel Google Play subscriptions. Cancel in Google Play Payments and subscriptions first to stop renewals. Contact support about unused paid benefits.")) },
             confirmButton = {
                 Button(
                     enabled = !deleting,
@@ -10586,6 +10609,8 @@ private fun VideoCallScreen(
     /** 계정 언어로는 이 캐릭터 목소리가 없다(서버 409). 다시 시도로는 안 풀리니 언어를 바꾸게 한다. */
     var voiceLanguageBlock by remember { mutableStateOf<CallStartResult.VoiceLanguageUnavailable?>(null) }
     /** 크레딧이 모자라 판을 열지 못했다(서버 402). 충전하면 다시 연다. */
+    var callConsentPrice by remember { mutableStateOf<Int?>(null) }
+    var acceptedCallCreditPrice by remember { mutableStateOf<Int?>(null) }
     var callStartCreditShort by remember { mutableStateOf<com.dokilabs.android.network.CreditShortfall?>(null) }
     /** 여자친구 통화의 분당 과금(통화 시작 응답 `billing`, tick 응답). null 이면 과금 없음. */
     var callBilling by remember { mutableStateOf<com.dokilabs.android.network.CallBilling?>(null) }
@@ -10858,8 +10883,9 @@ private fun VideoCallScreen(
             if (resumedCall == null) resumedCall = false
             return@LaunchedEffect
         }
-        when (val started = repository.startCall(character.id)) {
+        when (val started = repository.startCall(character.id, acceptedCallCreditPrice)) {
             is CallStartResult.Started -> {
+                acceptedCallCreditPrice = null
                 callId = started.callId
                 if (!started.resumed) Track.callStart(character.id, stage?.index ?: 0)
                 callBilling = started.billing
@@ -10882,6 +10908,7 @@ private fun VideoCallScreen(
                 voiceLanguageBlock = started
             }
             // 크레딧이 모자라 판이 만들어지지 않았다. 다시 시도로는 안 풀린다 — 충전하게 한다.
+            is CallStartResult.CreditConsent -> { callId = null; callConsentPrice = started.perMinute }
             is CallStartResult.CreditShort -> {
                 callId = null
                 callStartCreditShort = started.shortfall
@@ -11032,19 +11059,20 @@ private fun VideoCallScreen(
     creditExhaustedHook[0] = ::enterCreditExhausted
 
     /** 충전 뒤(또는 막의 '다시 시도') tick 을 다시 불러 200 이면 막을 걷고 통화를 잇는다. */
-    fun recheckCredit() {
+    fun recheckCredit(acceptedPrice: Int? = null) {
         val id = callId ?: return
         if (creditRechecking) return
         creditRechecking = true
         creditRecheckMessage = null
         callScope.launch {
-            when (val result = repository.tickCall(id)) {
+            when (val result = repository.tickCall(id, acceptedPrice)) {
                 is com.dokilabs.android.network.CallTickResult.Ok -> {
                     callBilling = result.billing
                     creditExhausted = false
                     voice.setRemoteMuted(false)
                     if (!micMuted) startVoiceGate()
                 }
+                is com.dokilabs.android.network.CallTickResult.CreditConsent -> { enterCreditExhausted(); callConsentPrice = result.perMinute }
                 is com.dokilabs.android.network.CallTickResult.CreditShort ->
                     creditRecheckMessage = LocaleStore.text("아직 크레딧이 부족해요.", "Still not enough credits.")
                 com.dokilabs.android.network.CallTickResult.Failed ->
@@ -11071,6 +11099,7 @@ private fun VideoCallScreen(
                 delay(wait)
                 when (val result = repository.tickCall(id)) {
                     is com.dokilabs.android.network.CallTickResult.Ok -> { callBilling = result.billing; retrying = false }
+                    is com.dokilabs.android.network.CallTickResult.CreditConsent -> { enterCreditExhausted(); callConsentPrice = result.perMinute; break }
                     is com.dokilabs.android.network.CallTickResult.CreditShort -> { enterCreditExhausted(); break }
                     com.dokilabs.android.network.CallTickResult.Failed -> retrying = true
                 }
@@ -11194,12 +11223,13 @@ private fun VideoCallScreen(
             }
             val failed = if (streamed.committed) null
                 else IllegalStateException(streamed.failureCode ?: "INCOMPLETE_RESPONSE")
-            if (streamed.creditShort) {
+            if (streamed.creditShort || streamed.failureCode == "CALL_CREDIT_CONSENT_REQUIRED") {
                 // 크레딧이 떨어져 서버가 턴을 받지 않았다. 턴·게스트 횟수는 돌려주고 쓴 글은 입력창에 되살린다.
                 usedTurns = (usedTurns - 1).coerceAtLeast(0)
                 if (!DokiSession.isMember) GuestCallGate.refund(gateContext)
                 if (draft.isBlank()) draft = text
                 enterCreditExhausted()
+                if (streamed.failureCode == "CALL_CREDIT_CONSENT_REQUIRED") recheckCredit()
             } else if (failed != null) {
                 Log.w("doki.call", "대화 턴 실패", failed)
                 hint = callTurnFailureHint(streamed.failureCode, streamed.terminalFailure, streamed.opened)
@@ -11411,6 +11441,19 @@ private fun VideoCallScreen(
                 voiceLanguageBlock = null
                 onBack()
             },
+        )
+    }
+    callConsentPrice?.takeIf { outcome == null }?.let { price ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(t("크레딧으로 통화를 계속할까요?", "Continue with credits?")) },
+            text = { Text(t("지금 사용할 수 있는 무료 통화 시간이 없습니다. 동의하면 이 통화를 종료할 때까지 1분마다 ${price}크레딧이 사용됩니다. 통화를 끝내면 추가 차감되지 않습니다.", "No free call time is currently available. Continuing uses $price credits per minute until you end this call. Ending stops further charges.")) },
+            confirmButton = { TextButton(onClick = {
+                callConsentPrice = null
+                if (callId == null) { acceptedCallCreditPrice = price; callStartAttempt++ }
+                else recheckCredit(price)
+            }) { Text(t("동의하고 계속", "Agree and continue")) } },
+            dismissButton = { TextButton(onClick = { callConsentPrice = null; requestLeave() }) { Text(t("통화 끝내기", "End call")) } },
         )
     }
     callStartCreditShort?.takeIf { outcome == null && !showCallTopUp }?.let {

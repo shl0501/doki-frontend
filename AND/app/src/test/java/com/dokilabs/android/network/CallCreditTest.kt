@@ -11,6 +11,23 @@ import org.junit.Test
 
 /** 통화 크레딧 계약(2026-10-21): 402 읽기·분당 과금 읽기·tick 일정·특별행동 잠금 읽기. */
 class CallCreditTest {
+    @Test fun consentOnlyAcceptsMatchingStatusAndPositivePrice() {
+        assertEquals(30, callCreditConsentFrom("""HTTP 402: {"detail":{"code":"CALL_CREDIT_CONSENT_REQUIRED","per_minute":30}}"""))
+        assertEquals(40, callCreditConsentFrom("""HTTP 409: {"detail":{"code":"PRICE_CHANGED","per_minute":40}}"""))
+        assertNull(callCreditConsentFrom("""HTTP 500: {"detail":{"code":"CALL_CREDIT_CONSENT_REQUIRED","per_minute":30}}"""))
+        assertNull(callCreditConsentFrom("""HTTP 402: {"detail":{"code":"CALL_CREDIT_CONSENT_REQUIRED"}}"""))
+        assertNull(callCreditConsentFrom("""HTTP 402: {"detail":{"code":"INSUFFICIENT_CREDIT","per_minute":30}}"""))
+        assertNull(callCreditConsentFrom("HTTP 402: <html>"))
+    }
+
+    @Test fun subscriptionSlotsStillTickWithoutChargingCredits() {
+        val billing = CallBilling.parse(JSONObject("""{"per_minute":30,"funding_source":"subscription","allowance_remaining_seconds":120,"billed_until":"2026-11-04T00:01:00Z","billed_minutes":0}"""))!!
+        assertTrue(billing.active)
+        assertEquals("subscription", billing.fundingSource)
+        assertEquals(120, billing.allowanceRemainingSeconds)
+        assertEquals(0, billing.billedMinutes)
+    }
+
     @Test fun readsInsufficientCreditWithAmounts() {
         val message = """HTTP 402: {"detail":{"code":"INSUFFICIENT_CREDIT","message":"부족","required":30,"available":10}}"""
         assertEquals(CreditShortfall(required = 30, available = 10), insufficientCreditFrom(message))

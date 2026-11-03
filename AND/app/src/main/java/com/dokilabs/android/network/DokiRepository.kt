@@ -826,6 +826,35 @@ class DokiRepository(
             )
         }
 
+    suspend fun loadSubscriptionCatalog(): com.dokilabs.android.billing.SubscriptionCatalog = withContext(Dispatchers.IO) {
+        val response = JSONObject(client.get("/api/v1/subscriptions/catalog"))
+        val rows = response.optJSONArray("plans") ?: org.json.JSONArray()
+        val plans = (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            com.dokilabs.android.billing.SubscriptionPlan(
+                productId = row.getString("product_id"), title = row.getString("title"),
+                dailyMessages = row.getInt("daily_messages"), dailyCallSeconds = row.getInt("daily_call_seconds"),
+                monthlyCredits = row.getInt("monthly_credits"), basePlanId = row.getString("base_plan_id"),
+            )
+        }
+        com.dokilabs.android.billing.SubscriptionCatalog(plans, response.optInt("message_credit_price"), response.optInt("call_minute_credit_price"))
+    }
+
+    suspend fun loadSubscriptionStatus(): com.dokilabs.android.billing.SubscriptionStatus = withContext(Dispatchers.IO) {
+        val row = JSONObject(client.get("/api/v1/subscriptions/me"))
+        com.dokilabs.android.billing.SubscriptionStatus(row.optBoolean("active"), row.optInt("remaining_messages"),
+            row.optInt("remaining_seconds"), row.optStringOrNull("valid_until"), row.optBoolean("auto_renewing"))
+    }
+
+    suspend fun prepareGoogleSubscription(productId: String, termsDocumentId: Int): String = withContext(Dispatchers.IO) {
+        JSONObject(client.post("/api/v1/subscriptions/google/prepare", JSONObject().put("product_id", productId).put("terms_document_id", termsDocumentId).toString())).getString("account_id")
+    }
+
+    suspend fun verifyGoogleSubscription(purchaseToken: String): Unit = withContext(Dispatchers.IO) {
+        val response = JSONObject(client.post("/api/v1/subscriptions/google/verify", JSONObject().put("purchase_token", purchaseToken).toString()))
+        check(response.optString("status") in listOf("synced", "superseded_sync")) { "SUBSCRIPTION_VERIFY_INCOMPLETE" }
+    }
+
     suspend fun loadAppConfig(): Map<String, String> = withContext(Dispatchers.IO) {
         runApi("app config") {
             val row = JSONObject(client.get("/api/v1/app/config"))
@@ -946,6 +975,7 @@ class DokiRepository(
             (0 until rows.length()).mapNotNull { index ->
                 val row = rows.optJSONObject(index) ?: return@mapNotNull null
                 TermsDocument(
+                    id = if (row.has("id")) row.optInt("id").takeIf { it > 0 } else null,
                     key = row.optString("doc_key", "document-$index"),
                     version = row.optInt("version"),
                     title = row.optString("title"),
@@ -1195,7 +1225,7 @@ class DokiRepository(
      *
      * 이 판의 `callId` 가 있어야 끝낼 때 정산이 된다. 없으면 결과를 저장할 데가 없다.
      */
-    suspend fun startCall(characterId: String): CallStartResult = withContext(Dispatchers.IO) {
+    suspend fun startCall(characterId: String, acceptedCreditPrice: Int? = null): CallStartResult = withContext(Dispatchers.IO) {
         try {
             ensureGuestSession()
             val owner = preferenceContext()
@@ -1224,7 +1254,7 @@ class DokiRepository(
                         }
                     }
                     if (!ownsPreferences(owner, version)) continue
-                    val row = JSONObject(client.post("/api/v1/conversations/$characterId/calls", accessToken = owner.token))
+                    val row = JSONObject(client.post("/api/v1/conversations/$characterId/calls", JSONObject().apply { acceptedCreditPrice?.let { put("credit_consent_per_minute", it) } }.toString(), accessToken = owner.token))
                     val id = row.optInt("call_id")
                     // resumed: 나갔던 판으로 돌아왔다. 첫 마디는 이미 들었으니 화면이 전사로 되살린다.
                     // billing: 여자친구 통화면 첫 1분을 시작할 때 이미 냈고, 언제까지 냈는지가 온다.
@@ -1244,6 +1274,7 @@ class DokiRepository(
             guestCallLimitFrom(t.message)?.let { CallStartResult.GuestLimit(it) }
                 ?: ContentLock.reasonFromFailure(t.message)?.let { CallStartResult.Locked(it) }
                 ?: voiceLanguageUnavailableFrom(t.message)
+                ?: callCreditConsentFrom(t.message)?.let { CallStartResult.CreditConsent(it) }
                 ?: insufficientCreditFrom(t.message)?.let { CallStartResult.CreditShort(it) }
                 ?: CallStartResult.Failed
         }
@@ -1290,16 +1321,17 @@ class DokiRepository(
      * 여자친구 통화의 다음 1분을 산다(`POST /calls/{id}/tick`). 이용권이 남았으면 서버는 차감 없이
      * 지금 값을 돌려준다. 과금 없는 통화면 `per_minute: 0`·`billed_until: null`.
      */
-    suspend fun tickCall(callId: Int): CallTickResult = withContext(Dispatchers.IO) {
+    suspend fun tickCall(callId: Int, acceptedCreditPrice: Int? = null): CallTickResult = withContext(Dispatchers.IO) {
         try {
             ensureGuestSession()
-            val row = JSONObject(client.post("/api/v1/calls/$callId/tick", "{}", timeoutSeconds = 15))
+            val row = JSONObject(client.post("/api/v1/calls/$callId/tick", JSONObject().apply { acceptedCreditPrice?.let { put("credit_consent_per_minute", it) } }.toString(), timeoutSeconds = 15))
             CallBilling.parse(row)?.let { CallTickResult.Ok(it) } ?: CallTickResult.Failed
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             Log.w(TAG, "call tick failed: ${error.message}")
-            insufficientCreditFrom(error.message)?.let { CallTickResult.CreditShort(it) } ?: CallTickResult.Failed
+            callCreditConsentFrom(error.message)?.let { CallTickResult.CreditConsent(it) }
+                ?: insufficientCreditFrom(error.message)?.let { CallTickResult.CreditShort(it) } ?: CallTickResult.Failed
         }
     }
 
@@ -1826,6 +1858,7 @@ class DokiRepository(
         var replyDelivered = false
         var acceptedDelivered = false
         var creditShort: CreditShortfall? = null
+        var needsCallConsent = false
         val handleEvent: (String, String) -> Unit = { event, data ->
             if (event == "accepted" && !acceptedDelivered) {
                 acceptedDelivered = true
@@ -1861,6 +1894,7 @@ class DokiRepository(
         } catch (error: Exception) {
             // 실패는 이 턴의 실패로 돌려준다. 같은 말을 다시 보내지 않는다 — 두 번째 생성 요청이 된다.
             creditShort = if (streamOpened) null else insufficientCreditFrom(error.message)
+            needsCallConsent = !streamOpened && callCreditConsentFrom(error.message) != null
             Log.w(TAG, "chat turn stream failed; opened=$streamOpened", error)
         }
         val settledTurnId = turnId
@@ -1884,6 +1918,7 @@ class DokiRepository(
             }
         }
         progress.result(streamOpened, turnId).let { result ->
+            if (needsCallConsent) return@let result.copy(terminalFailure = true, failureCode = "CALL_CREDIT_CONSENT_REQUIRED")
             // 접수 전에 막혔다 — 다시 시도로는 안 풀리는 실패다(충전해야 한다).
             creditShort?.let { shortfall ->
                 result.copy(creditShort = true, creditShortfall = shortfall, terminalFailure = true, failureCode = INSUFFICIENT_CREDIT_CODE)

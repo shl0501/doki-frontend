@@ -1,0 +1,55 @@
+package com.dokilabs.android.billing
+
+import java.math.BigDecimal
+import java.math.RoundingMode
+
+/** Prices must come from Play for the current billing country, never a KRW conversion. */
+data class CreditPriceQuote(val credits: Int, val priceMicros: Long, val currency: String)
+data class SubscriptionPlan(
+    val productId: String,
+    val title: String,
+    val dailyMessages: Int,
+    val dailyCallSeconds: Int,
+    val monthlyCredits: Int,
+    val basePlanId: String = "monthly",
+)
+data class SubscriptionCatalog(val plans: List<SubscriptionPlan>, val messageCredits: Int, val callMinuteCredits: Int)
+data class SubscriptionStatus(val active: Boolean, val remainingMessages: Int, val remainingSeconds: Int, val expiresAt: String?, val autoRenewing: Boolean)
+data class SubscriptionOffer(
+    val plan: SubscriptionPlan,
+    val formattedPrice: String,
+    val priceMicros: Long,
+    val currency: String,
+    val purchaseReady: Boolean = false,
+)
+data class SubscriptionSaving(val equivalentCredits: Long, val comparisonMicros: Long, val percent: Int)
+
+/**
+ * Conservative comparison against the lowest current credit unit price, including bonus credits.
+ * This is an equivalent usage value, NOT a previous subscription price or cash balance.
+ * Floor savings rather than exaggerating; suppress claims for missing or mixed-currency quotes.
+ */
+fun subscriptionSaving(
+    offer: SubscriptionOffer,
+    creditQuotes: List<CreditPriceQuote>,
+    messageCredits: Int,
+    callMinuteCredits: Int,
+    days: Int = 30,
+): SubscriptionSaving? {
+    val p = offer.plan
+    if (offer.priceMicros <= 0 || offer.currency.isBlank() || days !in 28..31 ||
+        messageCredits <= 0 || callMinuteCredits <= 0 || p.dailyMessages < 0 ||
+        p.dailyCallSeconds < 0 || p.dailyCallSeconds % 60 != 0 || p.monthlyCredits < 0) return null
+    val quotes = creditQuotes.filter { it.currency == offer.currency && it.credits > 0 && it.priceMicros > 0 }
+    if (quotes.isEmpty()) return null
+    val equivalent = Math.addExact(
+        Math.multiplyExact(days.toLong(), p.dailyMessages.toLong() * messageCredits + p.dailyCallSeconds.toLong() / 60 * callMinuteCredits),
+        p.monthlyCredits.toLong(),
+    )
+    val unit = quotes.minOf { BigDecimal.valueOf(it.priceMicros).divide(BigDecimal.valueOf(it.credits.toLong()), 12, RoundingMode.DOWN) }
+    val comparison = unit.multiply(BigDecimal.valueOf(equivalent)).setScale(0, RoundingMode.DOWN).longValueExact()
+    if (comparison <= offer.priceMicros) return null
+    val percent = BigDecimal.valueOf(comparison - offer.priceMicros).multiply(BigDecimal.valueOf(100))
+        .divide(BigDecimal.valueOf(comparison), 0, RoundingMode.DOWN).toInt()
+    return if (percent in 1..99) SubscriptionSaving(equivalent, comparison, percent) else null
+}

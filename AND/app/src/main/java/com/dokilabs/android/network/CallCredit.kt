@@ -34,6 +34,19 @@ internal fun insufficientCreditFrom(message: String?): CreditShortfall? {
     return CreditShortfall(required = count("required"), available = count("available"))
 }
 
+/** 무료분 이후 가격에 대한 명시적 동의 요청만 분리한다. */
+internal fun callCreditConsentFrom(message: String?): Int? {
+    val match = Regex("""^HTTP (\d+):\s*(.*)$""", RegexOption.DOT_MATCHES_ALL).find(message?.trim() ?: return null) ?: return null
+    val detail = runCatching { JSONObject(match.groupValues[2]).optJSONObject("detail") }.getOrNull() ?: return null
+    val expected = when (detail.optString("code")) {
+        "CALL_CREDIT_CONSENT_REQUIRED" -> "402"
+        "PRICE_CHANGED" -> "409"
+        else -> return null
+    }
+    if (match.groupValues[1] != expected) return null
+    return detail.optInt("per_minute", 0).takeIf { it > 0 }
+}
+
 /**
  * 여자친구 통화의 분당 과금 상태(통화 시작 응답의 `billing`, tick 응답).
  * [perMinute] 가 0 이면 과금하지 않는 통화다 — tick 을 걸지 않는다.
@@ -44,6 +57,8 @@ data class CallBilling(
     val billedUntilMs: Long?,
     val billedMinutes: Int,
     val creditBalance: Int? = null,
+    val fundingSource: String = "credits",
+    val allowanceRemainingSeconds: Int = 0,
 ) {
     val active: Boolean get() = perMinute > 0 && billedUntilMs != null
 
@@ -53,6 +68,8 @@ data class CallBilling(
             row ?: return null
             val until = if (row.isNull("billed_until")) null else parseIsoMillis(row.optString("billed_until"))
             return CallBilling(
+                fundingSource = row.optString("funding_source", "credits"),
+                allowanceRemainingSeconds = row.optInt("allowance_remaining_seconds", 0).coerceAtLeast(0),
                 perMinute = row.optInt("per_minute", 0).coerceAtLeast(0),
                 billedUntilMs = until,
                 billedMinutes = row.optInt("billed_minutes", 0),
@@ -75,6 +92,7 @@ data class CallBilling(
 sealed interface CallTickResult {
     data class Ok(val billing: CallBilling) : CallTickResult
     data class CreditShort(val shortfall: CreditShortfall) : CallTickResult
+    data class CreditConsent(val perMinute: Int) : CallTickResult
     data object Failed : CallTickResult
 }
 

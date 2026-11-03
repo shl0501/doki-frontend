@@ -285,6 +285,7 @@ data class TermsDocument(
     val version: Int,
     val title: String,
     val body: String,
+    val id: Int? = null,
 )
 
 data class SubscriptionPlan(
