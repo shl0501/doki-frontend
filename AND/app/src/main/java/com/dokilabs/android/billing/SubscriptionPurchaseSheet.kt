@@ -88,7 +88,10 @@ fun SubscriptionPurchaseSheet(repository: DokiRepository, onGranted: () -> Unit,
             it.billingPeriod == "P1M" && it.recurrenceMode == ProductDetails.RecurrenceMode.INFINITE_RECURRING
         } ?: return@mapNotNull null
         if (base.pricingPhases.pricingPhaseList.size != 1) return@mapNotNull null
-        SubscriptionOffer(plan, phase.formattedPrice, phase.priceAmountMicros, phase.priceCurrencyCode, status?.active == false && purchaseTerms?.id != null && termsAccepted)
+        // 구독 중이면 상위 플랜으로 바꾸는 결제만 준비된다.
+        val held = catalog?.plans?.firstOrNull { it.productId == status?.planCode }
+        val buyable = status?.active == false || (status?.active == true && held != null && isUpgrade(held, plan))
+        SubscriptionOffer(plan, phase.formattedPrice, phase.priceAmountMicros, phase.priceCurrencyCode, buyable && purchaseTerms?.id != null && termsAccepted)
     }
     SubscriptionSheet(
         onCredits = onCredits,

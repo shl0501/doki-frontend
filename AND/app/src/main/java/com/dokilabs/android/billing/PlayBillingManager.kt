@@ -194,13 +194,32 @@ object PlayBillingManager : PurchasesUpdatedListener {
     suspend fun launchSubscription(activity: Activity, product: ProductDetails, offerToken: String, termsDocumentId: Int): Boolean {
         if (!DokiSession.isMember || product.productType != BillingClient.ProductType.SUBS) return false
         val billing = connected() ?: return false
-        val accountId = repository.prepareGoogleSubscription(product.productId, termsDocumentId)
+        val prepared = repository.prepareGoogleSubscription(product.productId, termsDocumentId)
+        // 상위 플랜 변경: 이 기기 Google 계정의 지금 구독 토큰을 넘겨 교체 결제로 연다. 즉시·전액 결제라
+        // 서버가 새 주문에 새 플랜의 월 크레딧을 지급한다(서버 docs/subscriptions.md Plan Change).
+        val oldToken = if (prepared.change == "upgrade") activeSubscriptionToken(billing, except = product.productId) ?: return false else null
         subscriptionLaunch = true
         subscriptionIds.add(product.productId)
-        val params = BillingFlowParams.newBuilder().setObfuscatedAccountId(accountId)
+        val builder = BillingFlowParams.newBuilder().setObfuscatedAccountId(prepared.accountId)
             .setProductDetailsParamsList(listOf(BillingFlowParams.ProductDetailsParams.newBuilder()
-                .setProductDetails(product).setOfferToken(offerToken).build())).build()
-        return billing.launchBillingFlow(activity, params).responseCode == BillingClient.BillingResponseCode.OK
+                .setProductDetails(product).setOfferToken(offerToken).build()))
+        if (oldToken != null) {
+            builder.setSubscriptionUpdateParams(BillingFlowParams.SubscriptionUpdateParams.newBuilder()
+                .setOldPurchaseToken(oldToken)
+                .setSubscriptionReplacementMode(BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.CHARGE_FULL_PRICE)
+                .build())
+        }
+        return billing.launchBillingFlow(activity, builder.build()).responseCode == BillingClient.BillingResponseCode.OK
+    }
+
+    /** 이 기기 Google 계정이 가진 다른 구독의 토큰. 다른 계정에서 산 구독이면 null 이다. */
+    private suspend fun activeSubscriptionToken(billing: BillingClient, except: String): String? {
+        val purchases = suspendCancellableCoroutine<List<Purchase>> { cont ->
+            billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()) { result, list ->
+                if (cont.isActive) cont.resume(if (result.responseCode == BillingClient.BillingResponseCode.OK) list else emptyList())
+            }
+        }
+        return purchases.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED && except !in it.products }?.purchaseToken
     }
 
     /** 구독은 소비하지 않는다. 서버가 검증·지급 후 acknowledge한다. */

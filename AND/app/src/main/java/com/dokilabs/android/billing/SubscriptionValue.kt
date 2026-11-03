@@ -14,7 +14,18 @@ data class SubscriptionPlan(
     val basePlanId: String = "monthly",
 )
 data class SubscriptionCatalog(val plans: List<SubscriptionPlan>, val messageCredits: Int, val callMinuteCredits: Int)
-data class SubscriptionStatus(val active: Boolean, val remainingMessages: Int, val remainingSeconds: Int, val expiresAt: String?, val autoRenewing: Boolean)
+data class SubscriptionStatus(
+    val active: Boolean,
+    val remainingMessages: Int,
+    val remainingSeconds: Int,
+    val expiresAt: String?,
+    val autoRenewing: Boolean,
+    /** 서버 `plan_code`(= 상품 id). 옛 서버는 주지 않는다. */
+    val planCode: String? = null,
+    /** 오늘 총량. 0 이면 모른다(옛 서버) — 남은 양만 보여 준다. */
+    val dailyMessages: Int = 0,
+    val dailySeconds: Int = 0,
+)
 data class SubscriptionOffer(
     val plan: SubscriptionPlan,
     val formattedPrice: String,
@@ -22,6 +33,14 @@ data class SubscriptionOffer(
     val currency: String,
     val purchaseReady: Boolean = false,
 )
+data class SubscriptionPrepared(val accountId: String, val change: String?)
+
+/** 서버 `routes/subscriptions.is_upgrade` 와 같은 규칙: 매일 통화·문자가 모두 줄지 않고 하나라도 늘면 상위 플랜. */
+fun isUpgrade(held: SubscriptionPlan, wanted: SubscriptionPlan): Boolean =
+    wanted.productId != held.productId &&
+        wanted.dailyCallSeconds >= held.dailyCallSeconds && wanted.dailyMessages >= held.dailyMessages &&
+        (wanted.dailyCallSeconds != held.dailyCallSeconds || wanted.dailyMessages != held.dailyMessages)
+
 data class SubscriptionSaving(val equivalentCredits: Long, val comparisonMicros: Long, val percent: Int)
 
 /**

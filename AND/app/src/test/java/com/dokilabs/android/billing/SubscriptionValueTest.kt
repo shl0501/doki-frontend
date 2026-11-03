@@ -29,4 +29,13 @@ class SubscriptionValueTest {
         assertEquals("$4.39", formatComparisonPrice(4_399_999L, "USD", java.util.Locale.US))
         assertEquals("￥760", formatComparisonPrice(760_999_999L, "JPY", java.util.Locale.JAPAN))
     }
+
+    @Test fun upgradeMeansNoDailyBenefitShrinksAndOneGrows() {
+        val daily = SubscriptionPlan("ping_daily", "PING Daily", 10, 180, 300)
+        val plus = SubscriptionPlan("ping_plus", "PING Plus", 25, 300, 600)
+        assertTrue(isUpgrade(daily, plus))
+        assertFalse(isUpgrade(plus, daily))
+        assertFalse(isUpgrade(daily, daily))
+        assertFalse(isUpgrade(daily, SubscriptionPlan("odd", "Odd", 30, 120, 900)))
+    }
 }

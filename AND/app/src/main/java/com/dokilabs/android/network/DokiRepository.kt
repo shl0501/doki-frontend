@@ -843,11 +843,14 @@ class DokiRepository(
     suspend fun loadSubscriptionStatus(): com.dokilabs.android.billing.SubscriptionStatus = withContext(Dispatchers.IO) {
         val row = JSONObject(client.get("/api/v1/subscriptions/me"))
         com.dokilabs.android.billing.SubscriptionStatus(row.optBoolean("active"), row.optInt("remaining_messages"),
-            row.optInt("remaining_seconds"), row.optStringOrNull("valid_until"), row.optBoolean("auto_renewing"))
+            row.optInt("remaining_seconds"), row.optStringOrNull("valid_until"), row.optBoolean("auto_renewing"),
+            planCode = row.optStringOrNull("plan_code"), dailyMessages = row.optInt("daily_messages"), dailySeconds = row.optInt("daily_seconds"))
     }
 
-    suspend fun prepareGoogleSubscription(productId: String, termsDocumentId: Int): String = withContext(Dispatchers.IO) {
-        JSONObject(client.post("/api/v1/subscriptions/google/prepare", JSONObject().put("product_id", productId).put("terms_document_id", termsDocumentId).toString())).getString("account_id")
+    /** 구독 결제 준비. `change` 가 "upgrade" 면 지금 구독을 상위 플랜으로 바꾸는 결제다(옛 서버는 null). */
+    suspend fun prepareGoogleSubscription(productId: String, termsDocumentId: Int): com.dokilabs.android.billing.SubscriptionPrepared = withContext(Dispatchers.IO) {
+        val row = JSONObject(client.post("/api/v1/subscriptions/google/prepare", JSONObject().put("product_id", productId).put("terms_document_id", termsDocumentId).toString()))
+        com.dokilabs.android.billing.SubscriptionPrepared(row.getString("account_id"), row.optStringOrNull("change"))
     }
 
     suspend fun verifyGoogleSubscription(purchaseToken: String): Unit = withContext(Dispatchers.IO) {

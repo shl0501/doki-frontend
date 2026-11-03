@@ -7163,19 +7163,27 @@ private fun SettingsScreen(
 
     var showSubscription by remember { mutableStateOf(false) }
     var subscriptionVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    // 구독 중이면 입구 배너 대신 "오늘의 무료" 카드를 세운다. 요금제 이름은 카탈로그에서 찾는다.
+    var subscriptionStatus by remember { mutableStateOf<com.dokilabs.android.billing.SubscriptionStatus?>(null) }
+    var subscriptionPlanTitle by remember { mutableStateOf<String?>(null) }
+    var subscriptionReload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(subscriptionReload) {
         if (StorePolicy.canTopUp) {
             try {
                 val catalog = repository.loadSubscriptionCatalog()
-                subscriptionVisible = catalog.plans.isNotEmpty() || repository.loadSubscriptionStatus().active
+                val status = repository.loadSubscriptionStatus()
+                subscriptionStatus = status
+                subscriptionPlanTitle = catalog.plans.firstOrNull { it.productId == status.planCode }?.title
+                subscriptionVisible = catalog.plans.isNotEmpty() || status.active
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (_: Exception) { subscriptionVisible = false }
         }
     }
     if (showSubscription && StorePolicy.canTopUp) {
         com.dokilabs.android.billing.CreditTopUpSheet(repository, memberProfile?.id, initialSubscription = true,
-            onGranted = { topUpScope.launch { memberProfile = repository.loadMemberProfile() } },
-            onDismiss = { showSubscription = false })
+            onGranted = { topUpScope.launch { memberProfile = repository.loadMemberProfile() }; subscriptionReload++ },
+            // 시트를 닫으면 남은 무료량·구독 여부를 다시 읽는다(방금 산 구독, 통화로 쓴 시간).
+            onDismiss = { showSubscription = false; subscriptionReload++ })
     }
 
     // 본인인증 상태. null 은 아직 모름 — 모르는 동안은 카드를 그리지 않는다. 인증한 사람에게
@@ -7244,7 +7252,14 @@ private fun SettingsScreen(
             )
         }
         if (subscriptionVisible) {
-            item { com.dokilabs.android.billing.SubscriptionEntryBanner(onClick = { showSubscription = true }) }
+            val activeStatus = subscriptionStatus?.takeIf { it.active }
+            item {
+                if (activeStatus != null) {
+                    com.dokilabs.android.billing.SubscriptionTodayCard(activeStatus, subscriptionPlanTitle, onClick = { showSubscription = true })
+                } else {
+                    com.dokilabs.android.billing.SubscriptionEntryBanner(onClick = { showSubscription = true })
+                }
+            }
         }
         attendance?.takeIf { it.enabled && StorePolicy.sellsDigitalGoods }?.let { status ->
             item {
@@ -11447,7 +11462,8 @@ private fun VideoCallScreen(
         AlertDialog(
             onDismissRequest = {},
             title = { Text(t("크레딧으로 통화를 계속할까요?", "Continue with credits?")) },
-            text = { Text(t("지금 사용할 수 있는 무료 통화 시간이 없습니다. 동의하면 이 통화를 종료할 때까지 1분마다 ${price}크레딧이 사용됩니다. 통화를 끝내면 추가 차감되지 않습니다.", "No free call time is currently available. Continuing uses $price credits per minute until you end this call. Ending stops further charges.")) },
+            // 단가는 {price} 자리로 넣는다 — 원문이 열쇠라 값이 박히면 서버 문구표(ui.copy)와 번역이 못 찾는다.
+            text = { Text(t("지금 사용할 수 있는 무료 통화 시간이 없습니다. 동의하면 이 통화를 종료할 때까지 1분마다 {price}크레딧이 사용됩니다. 통화를 끝내면 추가 차감되지 않습니다.", "No free call time is currently available. Continuing uses {price} credits per minute until you end this call. Ending stops further charges.").replace("{price}", price.toString())) },
             confirmButton = { TextButton(onClick = {
                 callConsentPrice = null
                 if (callId == null) { acceptedCallCreditPrice = price; callStartAttempt++ }
