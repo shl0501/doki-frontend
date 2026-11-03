@@ -406,18 +406,25 @@ private fun HomeThemeToggle() {
 /** 배너가 다음 장으로 저절로 넘어가는 간격. */
 private const val BANNER_AUTO_MS = 4_000L
 
+/** 배너 칸을 몇 바퀴 길이로 둘까. 하루 종일 넘겨도 끝에 닿지 않을 만큼. */
+private const val BANNER_LOOP_ROUNDS = 10_000
+
 @Composable
 private fun HomeBannerPager(banners: List<HomeBanner>, onBanner: (HomeBannerLink) -> Unit) {
-    val pager = rememberPagerState { banners.size }
-    val scope = rememberCoroutineScope()
     val count = banners.size
-    fun go(page: Int) { scope.launch { pager.animateScrollToPage((page + count) % count) } }
+    // 끝에서 첫 장으로 이어지게 칸을 길게 두고, 칸 번호를 장 수로 나눠 어느 장인지 정한다.
+    // 가운데서 시작해 양쪽 어디로 넘겨도 끝이 나오지 않는다.
+    val loopPages = if (count > 1) count * BANNER_LOOP_ROUNDS else count
+    val pager = rememberPagerState(initialPage = if (count > 1) count * (BANNER_LOOP_ROUNDS / 2) else 0) { loopPages }
+    val scope = rememberCoroutineScope()
+    val shown = if (count > 0) pager.currentPage % count else 0
+    fun go(page: Int) { scope.launch { pager.animateScrollToPage(page) } }
     // 혼자 넘기는 동안은 멈추고, 넘긴 뒤에는 그 장에서 다시 센다.
     val dragged by pager.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(count, pager.settledPage, dragged) {
         if (count < 2 || dragged) return@LaunchedEffect
         delay(BANNER_AUTO_MS)
-        pager.animateScrollToPage((pager.settledPage + 1) % count)
+        pager.animateScrollToPage(pager.settledPage + 1)
     }
     Box(
         Modifier
@@ -427,7 +434,7 @@ private fun HomeBannerPager(banners: List<HomeBanner>, onBanner: (HomeBannerLink
             .clip(RoundedCornerShape(18.dp)),
     ) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-            val banner = banners[page]
+            val banner = banners[page % count]
             BoxWithConstraints(
                 Modifier
                     .fillMaxSize()
@@ -508,7 +515,7 @@ private fun HomeBannerPager(banners: List<HomeBanner>, onBanner: (HomeBannerLink
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 banners.indices.forEach { index ->
-                    val active = index == pager.currentPage
+                    val active = index == shown
                     Box(
                         Modifier
                             .width(if (active) 16.dp else 6.dp)
@@ -519,7 +526,7 @@ private fun HomeBannerPager(banners: List<HomeBanner>, onBanner: (HomeBannerLink
                 }
             }
             Text(
-                "${pager.currentPage + 1} / ${banners.size}",
+                "${shown + 1} / ${banners.size}",
                 color = Color.White,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
