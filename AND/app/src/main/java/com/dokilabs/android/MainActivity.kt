@@ -687,7 +687,8 @@ private fun DokiApp() {
         is AppScreen.CallConnecting,
         is AppScreen.VideoCall -> true
         // 새 쇼츠 목록은 검은 바탕이다.
-        AppScreen.Shorts -> shortsV2
+        // 바로 재생의 목록은 화면 모드를 따른다(라이트면 밝은 바탕).
+        AppScreen.Shorts -> shortsV2 && !(shortsPlayFirst && !ThemeStore.isDark)
         else -> false
     }
     SideEffect {
@@ -1747,7 +1748,7 @@ private fun DokiApp() {
                 // 홈은 어두운 바탕이라 바도 검은 판으로 잇는다(시안 G1).
                 dark = screen == AppScreen.Home && ThemeStore.isDark,
                 // 쇼츠 목록은 검은 바탕이라 바도 검은 판.
-                darkPlate = shortsV2 && screen == AppScreen.Shorts,
+                darkPlate = shortsV2 && screen == AppScreen.Shorts && !(shortsPlayFirst && !ThemeStore.isDark),
             )
         }
         if (askIndiaLanguage) {
@@ -3380,6 +3381,27 @@ private fun ShortsPlayerScreenLegacy(
 /** 숏츠 목록의 어두운 바탕. 재생 화면·하단 바와 이어진다. */
 private val ShortsListBackground = Color(0xFF0B0B0E)
 private val ShortsCardBackground = Color(0xFF17181D)
+
+/**
+ * 바로 재생의 목록은 화면 모드를 따른다(시안 L1). 재생 화면은 영상에 집중하게 늘 어둡다(L4).
+ * 라이트는 홈 라이트와 같은 바탕·글자에 흰 카드와 옅은 그림자.
+ */
+private class ShortsListColors(
+    val background: Color,
+    val card: Color,
+    val text: Color,
+    val muted: Color,
+    val chip: Color,
+    val chipActive: Color,
+    val chipActiveText: Color,
+    val light: Boolean,
+)
+
+private fun shortsListColors(light: Boolean) = if (light) {
+    ShortsListColors(Color(0xFFF8F9FB), Color.White, Color(0xFF07080A), Color(0xFF7C8590), Color(0xFFECEEF2), Color(0xFF07080A), Color(0xFFF8F9FB), true)
+} else {
+    ShortsListColors(ShortsListBackground, ShortsCardBackground, Color.White, Color(0xFF9AA0A8), ShortsCardBackground, Color.White, Color(0xFF07080A), false)
+}
 private val ShortsUnseenRing = Brush.linearGradient(listOf(Color(0xFFFF578A), Color(0xFFFFB36B)))
 private val ShortsSeenRing = Brush.linearGradient(listOf(Color(0xFF2A2B31), Color(0xFF2A2B31)))
 
@@ -3539,7 +3561,8 @@ private fun ShortsGridScreen(
         scope.launch { gridState.scrollToItem(0) }
     }
 
-    Box(Modifier.fillMaxSize().background(ShortsListBackground).statusBarsPadding()) {
+    val colors = shortsListColors(light = playFirst && !ThemeStore.isDark)
+    Box(Modifier.fillMaxSize().background(colors.background).statusBarsPadding()) {
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
@@ -3568,7 +3591,7 @@ private fun ShortsGridScreen(
                 item(key = "title", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) {
                     Text(
                         t("숏츠", "Shorts"),
-                        color = Color.White,
+                        color = colors.text,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Black,
                         modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 4.dp),
@@ -3577,7 +3600,7 @@ private fun ShortsGridScreen(
                 if (playFirst) {
                     categories?.let { chips ->
                         item(key = "chips", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) {
-                            ShortsCategoryChips(chips, selectedCategory) { key ->
+                            ShortsCategoryChips(chips, selectedCategory, colors) { key ->
                                 onSelectCategory(key)
                                 scope.launch { gridState.scrollToItem(0) }
                             }
@@ -3587,7 +3610,7 @@ private fun ShortsGridScreen(
                         item(key = "empty", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) {
                             Text(
                                 t("아직 영상이 없어요", "No videos yet"),
-                                color = Color(0xFFB8BEC6),
+                                color = colors.muted,
                                 fontSize = 14.sp,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
@@ -3636,6 +3659,7 @@ private fun ShortsGridScreen(
                 items(tiles, key = { (cycle, item) -> "$cycle-${item.id}" }) { (_, item) ->
                     if (playFirst) {
                         ShortsCard(
+                            colors = colors,
                             item = item,
                             seen = item.id in seen,
                             playing = item.id == playingId,
@@ -3931,6 +3955,7 @@ private fun ShortsTile(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ShortsCard(
+    colors: ShortsListColors,
     item: ShortItem,
     seen: Boolean,
     playing: Boolean,
@@ -3942,8 +3967,9 @@ private fun ShortsCard(
     Column(
         Modifier
             .fillMaxWidth()
+            .then(if (colors.light) Modifier.shadow(3.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x22000000), spotColor = Color(0x22000000)) else Modifier)
             .clip(RoundedCornerShape(14.dp))
-            .background(ShortsCardBackground)
+            .background(colors.card)
             .then(if (playing) Modifier.border(2.dp, DokiColors.RomancePink, RoundedCornerShape(14.dp)) else Modifier)
             .combinedClickable(
                 onClick = onClick,
@@ -3983,7 +4009,7 @@ private fun ShortsCard(
             if (item.caption.isNotBlank()) {
                 Text(
                     item.caption,
-                    color = Color.White,
+                    color = colors.text,
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.Medium,
@@ -3996,7 +4022,7 @@ private fun ShortsCard(
                 DokiImage(item.character.imageUrl, null, ContentScale.Crop, Modifier.size(18.dp).clip(CircleShape))
                 Text(
                     item.character.name,
-                    color = Color(0xFF9AA0A8),
+                    color = colors.muted,
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -4012,6 +4038,7 @@ private fun ShortsCard(
 private fun ShortsCategoryChips(
     categories: com.dokilabs.android.data.CharacterCategories,
     selected: String?,
+    colors: ShortsListColors,
     onSelect: (String?) -> Unit,
 ) {
     val chips = listOf<Pair<String?, String>>(null to categories.allLabel) + categories.categories.map { it.key to it.label }
@@ -4025,14 +4052,14 @@ private fun ShortsCategoryChips(
                 Modifier
                     .height(32.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (active) Color.White else ShortsCardBackground)
+                    .background(if (active) colors.chipActive else colors.chip)
                     .clickable { onSelect(key) }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label,
-                    color = if (active) Color(0xFF07080A) else Color.White.copy(alpha = 0.8f),
+                    color = if (active) colors.chipActiveText else colors.text.copy(alpha = 0.8f),
                     fontSize = 13.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                     maxLines = 1,
