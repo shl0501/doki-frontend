@@ -7706,7 +7706,7 @@ private fun SettingsDetailScreen(
             title = { Text(t("언어", "Language")) },
             text = {
                 Column {
-                    listOf("ko-KR" to "한국어", "en-US" to "English", "ja-JP" to "日本語", "hi-IN" to "हिन्दी", "es-ES" to "Español").forEach { (code, label) ->
+                    LocaleStore.optionPairs().forEach { (code, label) ->
                         Text(label, modifier = Modifier.fillMaxWidth().clickable {
                             val intentVersion = repository.recordLocaleSelection(code)
                             preferredLocale = code
@@ -7761,7 +7761,7 @@ private fun SettingsDetailScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { SettingsGroupTitle(t("알림 및 계정", "Notifications & account")) }
-        item { SettingsRow(Icons.Default.Settings, t("언어", "Language"), when (preferredLocale) { "ko-KR" -> "한국어"; "ja-JP" -> "日本語"; "hi-IN" -> "हिन्दी"; "es-ES" -> "Español"; else -> "English" }, { showLanguagePicker = true }) }
+        item { SettingsRow(Icons.Default.Settings, t("언어", "Language"), LocaleStore.labelOf(preferredLocale), { showLanguagePicker = true }) }
         item { SettingsRow(Icons.Default.DarkMode, t("화면 모드", "Appearance"), themeLabel(ThemeStore.mode), { showThemePicker = true }) }
         item { SettingsRow(Icons.Default.Notifications, t("알림 설정", "Notification settings"), t("마케팅 수신, 푸시 알림 관리", "Marketing and push notifications"), onOpenNotifications) }
         item { SettingsRow(Icons.Default.Person, t("계정 설정", "Account settings"), t("프로필 수정, 로그아웃, 회원 탈퇴", "Profile, sign out, and delete account"), onOpenAccount) }
@@ -8304,7 +8304,7 @@ private fun ProfileSetupScreen(
                 Text(t("사용 언어", "Language"), color = DokiColors.SecondaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Text(t("앱에서 사용할 언어를 선택해 주세요", "Choose the language you want to use"), color = DokiColors.SecondaryText, fontSize = 12.sp)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("ko-KR" to "한국어", "en-US" to "English", "ja-JP" to "日本語", "hi-IN" to "हिन्दी", "es-ES" to "Español").chunked(2).forEach { languages ->
+                    LocaleStore.optionPairs().chunked(2).forEach { languages ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             languages.forEach { (code, label) ->
                                 val selected = preferredLocale == code
@@ -8825,49 +8825,14 @@ private fun NoticeDetailScreen(notice: NoticeItem, onBack: () -> Unit) {
 private fun AppInfoScreen(repository: DokiRepository, onBack: () -> Unit) {
     val licenseUriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
-    var companyInfo by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { companyInfo = RemoteConfig.ensureFresh(repository::loadAppConfig).text("company_info").orEmpty() }
+    // 사업자 정보는 서버가 언어별 항목명으로 만들어 준다(company_info.localized). 앱은 그대로 보인다.
+    // 지난 실행에 받은 값이 폰에 남아 있어 망이 없어도 대개 보인다. 그마저 없으면 서버 원문(한국어), 그다음 안내.
+    var config by remember { mutableStateOf(RemoteConfig.current) }
+    LaunchedEffect(Unit) { config = RemoteConfig.ensureFresh(repository::loadAppConfig) }
     val locale = LocaleStore.get(LocalContext.current)
-    val displayedCompanyInfo = companyInfo.takeIf { it.isNotBlank() }?.let { raw ->
-        val source = raw.lineSequence().map { line ->
-            val separator = line.indexOf(':')
-            if (separator < 0) line else {
-                val key = line.take(separator).trim()
-                if (key == "사업장 주소" || key == "사업장소재지") {
-                    "$key: ${line.drop(separator + 1).substringBefore(',').trim()}"
-                } else line
-            }
-        }.joinToString("\n")
-        if (locale == "ko-KR") source else {
-            val labels = if (locale == "ja-JP") mapOf(
-                "상호" to "事業者名", "상호명" to "事業者名", "대표자" to "代表者", "대표자명" to "代表者",
-                "사업자등록번호" to "事業者登録番号", "통신판매업 신고번호" to "通信販売業届出番号",
-                "사업장 주소" to "事業所所在地", "전화" to "電話", "대표전화번호" to "代表電話番号", "고객지원" to "サポート",
-            ) else if (locale == "hi-IN") mapOf(
-                "상호" to "व्यवसाय का नाम", "상호명" to "व्यवसाय का नाम", "대표자" to "प्रतिनिधि", "대표자명" to "प्रतिनिधि",
-                "사업자등록번호" to "व्यवसाय पंजीकरण नंबर", "통신판매업 신고번호" to "ऑनलाइन बिक्री पंजीकरण नंबर", "사업장 주소" to "व्यवसाय का पता",
-                "전화" to "फ़ोन", "대표전화번호" to "फ़ोन", "고객지원" to "सहायता",
-            ) else if (locale == "es-ES") mapOf(
-                "상호" to "Razón social", "상호명" to "Razón social", "대표자" to "Representante", "대표자명" to "Representante",
-                "사업자등록번호" to "N.º de registro comercial", "통신판매업 신고번호" to "N.º de registro de venta en línea", "사업장 주소" to "Dirección comercial",
-                "전화" to "Teléfono", "대표전화번호" to "Teléfono", "고객지원" to "Soporte",
-            ) else mapOf(
-                "상호" to "Business name", "상호명" to "Business name", "대표자" to "Representative", "대표자명" to "Representative",
-                "사업자등록번호" to "Business registration no.", "통신판매업 신고번호" to "Mail-order business registration no.",
-                "사업장 주소" to "Business address", "전화" to "Phone", "대표전화번호" to "Phone", "고객지원" to "Support",
-            )
-            source.lineSequence().joinToString("\n") { line ->
-                val separator = line.indexOf(':')
-                if (separator < 0) line else "${labels[line.take(separator).trim()] ?: line.take(separator).trim()}:${line.drop(separator + 1)}"
-            }
-        }
-    } ?: when (locale) {
-        "ko-KR" -> "상호명: 도키랩스\n대표자명: 이상현\n사업자등록번호: 459-10-03154\n사업장 주소: 서울특별시 노원구 월계동 500-17\n고객지원: owner@example.com"
-        "hi-IN" -> "व्यवसाय का नाम: 도키랩스\nप्रतिनिधि: 이상현\nव्यवसाय पंजीकरण नंबर: 459-10-03154\nव्यवसाय का पता: 서울특별시 노원구 월계동 500-17\nसहायता: owner@example.com"
-        "es-ES" -> "Razón social: 도키랩스\nRepresentante: 이상현\nN.º de registro comercial: 459-10-03154\nDirección comercial: 서울특별시 노원구 월계동 500-17\nSoporte: owner@example.com"
-        "ja-JP" -> "事業者名: 도키랩스\n代表者: 이상현\n事業者登録番号: 459-10-03154\n事業所所在地: 서울특별시 노원구 월계동 500-17\nサポート: owner@example.com"
-        else -> "Business name: 도키랩스\nRepresentative: 이상현\nBusiness registration no.: 459-10-03154\nBusiness address: 서울특별시 노원구 월계동 500-17\nSupport: owner@example.com"
-    }
+    val displayedCompanyInfo = config.companyInfo(LocaleStore.languageOf(locale))
+        ?: config.text("company_info")
+        ?: t("사업자 정보를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.", "Couldn't load the business information. Please try again in a moment.")
     Column(Modifier.fillMaxSize().statusBarsPadding().background(DokiColors.Background)) {
         TopBar(t("앱 정보", "App information"), onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -9803,7 +9768,10 @@ private fun CallStagePickerScreen(
                     }
                     Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
                         Text(
-                            if (girlfriend) storylineOf(stage.index, character.name).place else stage.title,
+                            // 여자친구에게 카드는 '오늘 어디서 만날까'다. 서버 이야기의 장소를 먼저 쓴다.
+                            if (girlfriend) art?.introPanels?.firstNotNullOfOrNull { it.presentation?.place?.takeIf(String::isNotBlank) }
+                                ?: storylineOf(stage.index, character.name).place
+                            else stage.title,
                             color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold,
                         )
                         // 왜 못 고르는지는 도장이 말한다. 고를 수 있는 카드의 밑줄은 여자친구뿐이다.
@@ -14725,6 +14693,7 @@ private val CALL_LANGUAGE_UI = mapOf(
     "ja" to ("ja-JP" to "日本語"),
     "hi" to ("hi-IN" to "हिन्दी"),
     "es" to ("es-ES" to "Español"),
+    "yue" to ("zh-HK" to "廣東話"),
 )
 
 /** 언어 때문에 멈춘 여자친구 바로 걸기. [source] 는 건 화면, [connect] 는 고른 단계로 연결 화면에 가는 길. */

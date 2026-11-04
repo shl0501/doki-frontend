@@ -88,7 +88,8 @@ internal fun voiceLanguageUnavailableFrom(message: String?): CallStartResult.Voi
  */
 internal fun callLanguageBlockOf(callLocales: List<String>?, appLocale: String): CallStartResult.VoiceLanguageUnavailable? {
     val list = callLocales ?: return null
-    val wanted = appLocale.take(2).lowercase()
+    // 서버 목록은 콘텐츠 코드다. 앞 두 글자로 자르면 광둥어(zh-HK → yue)가 "zh" 가 되어 늘 막힌다.
+    val wanted = com.dokilabs.android.data.contentLocaleFor(appLocale) ?: appLocale.take(2).lowercase()
     val available = list.map(String::trim).filter(String::isNotEmpty)
     return if (wanted in available) null else CallStartResult.VoiceLanguageUnavailable(wanted, available)
 }

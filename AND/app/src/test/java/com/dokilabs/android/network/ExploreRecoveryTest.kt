@@ -51,4 +51,38 @@ class ExploreRecoveryTest {
             Locale.setDefault(previousLocale)
         }
     }
+
+    @Test fun exploreAsksInTheAppLanguageEvenAfterTheDefaultLocaleResets() = runBlocking {
+        val token = DokiSession.accessToken
+        val member = DokiSession.isMember
+        val previousLocale = Locale.getDefault()
+        DokiSession.update("test-member-token", member = true)
+        val queries = mutableListOf<String?>()
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.requestUrl?.encodedPath == DokiEndpoints.EXPLORE) {
+                    queries.add(request.requestUrl?.queryParameter("locale"))
+                }
+                return MockResponse().setBody("""{"characters":[],"items":[],"conversations":[],"next_cursor":null}""")
+            }
+        }
+        server.start()
+        try {
+            val repository = DokiRepository(DokiApiClient(server.url("/").toString().trimEnd('/')) { "test-member-token" })
+            com.dokilabs.android.data.LocaleStore.select("en-US")
+            // 한국어 폰에서 설정 변경이 일어나면 안드로이드가 기본 로캘을 ko 로 되돌린다.
+            Locale.setDefault(Locale.KOREA)
+            repository.loadHome()
+            com.dokilabs.android.data.LocaleStore.select("zh-HK")
+            Locale.setDefault(Locale.KOREA)
+            repository.loadHome()
+            assertEquals(listOf("en", "yue"), queries)
+        } finally {
+            server.shutdown()
+            DokiSession.update(token, member = member)
+            Locale.setDefault(previousLocale)
+            com.dokilabs.android.data.LocaleStore.clearSelectionForTest()
+        }
+    }
 }

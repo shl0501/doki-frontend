@@ -32,6 +32,16 @@ class VoiceLanguageUnavailableTest {
         assertNull(callLanguageBlockOf(listOf("ko", "es"), "es-ES"))
     }
 
+    // 서버 목록은 콘텐츠 코드라 광둥어는 "yue" 다. 앞 두 글자("zh")로 자르면 늘 막혔다.
+    @Test
+    fun cantoneseMatchesTheYueContentCode() {
+        assertNull(callLanguageBlockOf(listOf("ko", "yue"), "zh-HK"))
+        assertEquals(
+            CallStartResult.VoiceLanguageUnavailable("yue", listOf("ko")),
+            callLanguageBlockOf(listOf("ko"), "zh-HK"),
+        )
+    }
+
     @Test
     fun emptyListBlocksEveryLanguage() {
         assertEquals(CallStartResult.VoiceLanguageUnavailable("ko", emptyList()), callLanguageBlockOf(emptyList(), "ko-KR"))

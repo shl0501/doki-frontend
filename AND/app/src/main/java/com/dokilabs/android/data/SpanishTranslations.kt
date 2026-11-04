@@ -170,6 +170,7 @@ internal object SpanishTranslations {
         "최신 업데이트 및 이벤트" to "Novedades y eventos",
         "고객센터" to "Centro de ayuda",
         "문의 및 지원" to "Contacto y soporte",
+        "사업자 정보를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요." to "No se pudo cargar la información comercial. Vuelve a abrirla en un momento.",
         "앱 정보" to "Información de la app",
         "약관 및 정책" to "Términos y políticas",
         "로그인하기" to "Iniciar sesión",

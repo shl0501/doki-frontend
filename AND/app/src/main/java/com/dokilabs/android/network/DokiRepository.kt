@@ -30,6 +30,7 @@ import com.dokilabs.android.data.IdentityConfirmResult
 import com.dokilabs.android.data.IdentityStatus
 import com.dokilabs.android.data.MemberProfile
 import com.dokilabs.android.data.contentLocaleFor
+import com.dokilabs.android.data.acceptsTermsLocale
 import com.dokilabs.android.data.NoticeItem
 import com.dokilabs.android.data.ShortItem
 import com.dokilabs.android.data.TermsDocument
@@ -47,7 +48,6 @@ import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicLong
 import java.util.UUID
 import java.net.URLEncoder
-import java.util.Locale
 
 data class DokiHomeData(
     val apiConnected: Boolean,
@@ -170,13 +170,11 @@ class DokiRepository(
         return "/api/v1/terms?locale=$locale&jurisdiction=GLOBAL"
     }
 
-    private fun selectedUILocale(): String = when (Locale.getDefault().language) {
-        "ko" -> "ko-KR"
-        "ja" -> "ja-JP"
-        "hi" -> "hi-IN"
-        "es" -> "es-ES"
-        else -> "en-US"
-    }
+    /**
+     * 서버에 보내는 앱 언어. 화면 글자와 같은 값([com.dokilabs.android.data.LocaleStore.current])이다 —
+     * 예전에는 Locale.getDefault() 를 읽어서, 설정 변경 뒤 화면은 영어인데 캐릭터는 폰 언어로 받아 왔다.
+     */
+    private fun selectedUILocale(): String = LocaleStore.current()
     suspend fun loadHome(): DokiHomeData = withContext(Dispatchers.IO) {
         var connected = false
         var error: String? = null
@@ -902,7 +900,7 @@ class DokiRepository(
                         .put("terms_version", termsVersion)
                         .put("marketing_opt_in", marketingOptIn)
                         .put("source", "android")
-                        .put("locale", Locale.getDefault().toLanguageTag())
+                        .put("locale", selectedUILocale())
                         .put("jurisdiction", "GLOBAL")
                         .toString(),
                 )
@@ -973,7 +971,8 @@ class DokiRepository(
         runApi("terms") {
             val response = JSONObject(client.get(localizedTermsPath()))
             // 요청 언어 문서가 없을 때 내려오는 한국어 폴백을 영문 약관으로 표시하지 않는다.
-            if (response.optString("locale") != selectedUILocale()) return@runApi emptyList()
+            // 서버가 게시 전 언어(zh-HK)에 대신 보내는 영어 약관은 받는다.
+            if (!acceptsTermsLocale(selectedUILocale(), response.optString("locale"))) return@runApi emptyList()
             val rows = response.optJSONArray("documents").orEmpty()
             (0 until rows.length()).mapNotNull { index ->
                 val row = rows.optJSONObject(index) ?: return@mapNotNull null

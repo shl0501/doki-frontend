@@ -346,6 +346,28 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
     /** 문의 메일. 회사 정보(`company_info`)의 메일과 맞춘다. */
     val supportEmail: String get() = string("support_email") ?: DEFAULT_SUPPORT_EMAIL
 
+    /**
+     * 앱 언어 선택지(`app.locales`). 없거나 깨졌으면 null — [LocaleStore] 가 앱에 든 기본 목록을 쓴다.
+     * 서버가 받는 언어 전체가 아니라 **보여 줄** 언어다(콘텐츠·약관이 준비된 언어).
+     */
+    val appLocales: List<LocaleOption>? by lazy { parseAppLocales(raw["app.locales"]) }
+
+    /** 미션 통화에서 이 턴부터 호감도 게이지를 숨긴다(`game.affinity_hidden_after_turns`). */
+    val affinityHiddenAfterTurns: Int get() = positiveInt("game.affinity_hidden_after_turns", DEFAULT_AFFINITY_HIDDEN_AFTER_TURNS)
+
+    private val affinityCategories: Map<String, Map<String, String>> by lazy { parseUiCopy(raw["game.affinity_categories"]) }
+
+    /** 호감도 항목 [code] 의 [language] 이름(`game.affinity_categories`). 없으면 null. */
+    fun affinityCategory(code: String, language: String): String? = affinityCategories[code]?.get(language)
+
+    private val companyInfoByLanguage: Map<String, String> by lazy {
+        val json = string("company_info.localized")?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return@lazy emptyMap()
+        json.keys().asSequence().mapNotNull { key -> json.optString(key).takeIf { it.isNotBlank() }?.let { key to it } }.toMap()
+    }
+
+    /** 사업자 정보를 [language] 항목명으로 쓴 문구(`company_info.localized`). 없으면 null. */
+    fun companyInfo(language: String): String? = companyInfoByLanguage[language]
+
     fun int(key: String): Int? = string(key)?.toIntOrNull()
     fun text(key: String): String? = string(key)
 
@@ -354,6 +376,7 @@ class RemoteConfigValues(val raw: Map<String, String> = emptyMap()) {
         const val DEFAULT_GUEST_CALL_TURN_LIMIT = 3
         const val DEFAULT_GUEST_SHORTS_LIMIT = 3
         const val DEFAULT_GIRLFRIEND_STAGE = 3
+        const val DEFAULT_AFFINITY_HIDDEN_AFTER_TURNS = 7
         const val DEFAULT_EXPLORE_ORDER = "2,5,8"
         const val DEFAULT_SUPPORT_EMAIL = "owner@example.com"
         const val DEFAULT_ANDROID_SELLS_DIGITAL_GOODS = false
@@ -440,4 +463,30 @@ internal fun parseUiCopy(raw: String?): Map<String, Map<String, String>> {
         }.toMap()
         if (key.isBlank() || byLanguage.isEmpty()) null else key to byLanguage
     }.toMap()
+}
+
+/**
+ * 앱 언어 선택지 한 칸. [device] 는 첫 실행에 폰 언어로 고르는 규칙이다 —
+ * `"zh-HK"` 는 언어와 지역을, `"yue"` 는 언어만 본다.
+ */
+data class LocaleOption(val tag: String, val label: String, val contentLocale: String, val device: List<String>) {
+    fun matches(locale: java.util.Locale): Boolean = device.any { pattern ->
+        val parts = pattern.split('-', '_')
+        parts[0].equals(locale.language, ignoreCase = true) &&
+            (parts.size == 1 || parts[1].equals(locale.country, ignoreCase = true))
+    }
+}
+
+/** `app.locales` JSON 배열. 칸마다 tag·label·content_locale 가 있어야 하고, 남는 게 없으면 null. */
+internal fun parseAppLocales(raw: String?): List<LocaleOption>? {
+    val array = raw?.trim()?.takeIf { it.isNotEmpty() }?.let { runCatching { org.json.JSONArray(it) }.getOrNull() } ?: return null
+    val options = (0 until array.length()).mapNotNull { index ->
+        val row = array.optJSONObject(index) ?: return@mapNotNull null
+        val tag = row.optString("tag").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+        val label = row.optString("label").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+        val content = row.optString("content_locale").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+        val device = row.optJSONArray("device")?.let { list -> (0 until list.length()).mapNotNull { list.optString(it).trim().takeIf(String::isNotEmpty) } }.orEmpty()
+        LocaleOption(tag, label, content, device)
+    }.distinctBy { it.tag }
+    return options.ifEmpty { null }
 }

@@ -22,7 +22,7 @@ class LocaleLaunchSmokeTest {
         val originalDefault = Locale.getDefault()
         val output = File(context.getExternalFilesDir(null), "qa-locales").apply { mkdirs() }
         try {
-            for (tag in listOf("ko-KR", "en-US", "ja-JP", "hi-IN", "es-ES")) {
+            for (tag in listOf("ko-KR", "en-US", "ja-JP", "hi-IN", "es-ES", "zh-HK")) {
                 check(prefs.edit().putString("preferred_locale", tag).commit())
                 val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
