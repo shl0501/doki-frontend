@@ -800,3 +800,6 @@
 "의견을 보내지 못했어요. 잠시 후 다시 시도해 주세요." = "Couldn't send your feedback. Please try again shortly.";
 "고마워요! +{n} 크레딧" = "Thank you! +{n} credits";
 "의견 고마워요!" = "Thanks for your feedback!";
+
+/* Guest browsing — App Review 5.1.1(v) */
+"가입 없이 캐릭터와 공개 쇼츠를 둘러보세요" = "Explore characters and public shorts without signing up";

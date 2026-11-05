@@ -210,39 +210,6 @@ private struct ShortsStart: Identifiable {
     let id: Int
 }
 
-/// 게스트가 펼쳐 본 쇼츠를 센다.
-///
-/// 목록은 다 열어 둔다 — 세 칸만 보여 주면 볼 것이 없는 앱처럼 보여서, 무엇을 놓치는지
-/// 조차 알 수 없다. 대신 **펼쳐서 본 편**을 세고 네 번째에 가입을 청한다.
-///
-/// 같은 편을 다시 봐도 한 번으로 센다. 위아래로 오가며 같은 편을 두 번 지나는 일이
-/// 흔한데, 그걸 두 번으로 세면 두 편만 보고 벽을 만난다.
-enum GuestShortsGate {
-    /// 서버 app_config(guest.shorts_limit). 없으면 지금처럼 3편.
-    static var limit: Int { max(1, RemoteConfig.int("guest.shorts_limit", fallback: 3)) }
-    private static let key = "guest.shorts.opened"
-
-    private static var opened: [Int] {
-        UserDefaults.standard.array(forKey: key) as? [Int] ?? []
-    }
-
-    /// 이 편을 본 것으로 적고, 한도를 넘었는지 알려 준다.
-    @discardableResult
-    static func record(_ id: Int) -> Bool {
-        var seen = opened
-        if !seen.contains(id) {
-            seen.append(id)
-            UserDefaults.standard.set(seen, forKey: key)
-        }
-        return seen.count > limit
-    }
-
-    /// 로그인하면 셈을 지운다. 남겨 두면 계정을 만들고 들어와도 벽이 그대로 선다.
-    static func reset() {
-        UserDefaults.standard.removeObject(forKey: key)
-    }
-}
-
 struct ShortsPlayerView: View {
 
     let onProfile: (Character) -> Void
@@ -254,8 +221,6 @@ struct ShortsPlayerView: View {
 
     @Environment(AuthManager.self) private var authManager
     @StateObject private var ownStore = ShortsStore()
-    /// 게스트가 볼 만큼 봤다. 재생기 위를 덮는다.
-    @State private var guestWall = false
     @State private var likedIDs: Set<Int> = []
     @State private var savingLikeIDs: Set<Int> = []
     @State private var likeError = false
@@ -345,11 +310,6 @@ struct ShortsPlayerView: View {
                         .padding(.bottom, 130)
                 }
 
-                // 뒤에서 영상이 계속 돌면 덮인 줄 모르고 기다리게 된다. 아예 가린다.
-                if guestWall {
-                    guestShortsWall
-                        .transition(.opacity)
-                }
             }
         }
         .background(.black)
@@ -394,7 +354,6 @@ struct ShortsPlayerView: View {
         .onChange(of: activeItemID) { _, id in
             Task { await extendFeedIfNearEnd(at: id) }
             prepareFullVideos(of: id)
-            countForGuest(id)
         }
         .onDisappear {
             downloadTask?.cancel()
@@ -422,70 +381,8 @@ struct ShortsPlayerView: View {
         prepareFullVideos(of: activeItemID)
     }
 
-    /// 게스트가 이 편을 펼쳐 본 것으로 적는다. 네 번째면 가입을 청한다.
-    private func countForGuest(_ uid: Int?) {
-        guard authManager.isGuest,
-              let uid,
-              let item = pages.first(where: { $0.uid == uid })?.item
-        else { return }
-        if GuestShortsGate.record(item.id) {
-            AppTrace.send("게스트 쇼츠 한도 도달 \(GuestShortsGate.limit)편")
-            withAnimation(.easeOut(duration: 0.2)) { guestWall = true }
-        }
-    }
-
-    /// 게스트가 쇼츠를 볼 만큼 봤을 때 덮는 화면.
-    private var guestShortsWall: some View {
-        ZStack {
-            Color.black.opacity(0.94).ignoresSafeArea()
-            VStack(spacing: 14) {
-                Spacer()
-
-                Image(systemName: "person.crop.circle.badge.plus")
-                    .font(.system(size: 44, weight: .light))
-                    .foregroundStyle(.white.opacity(0.5))
-                    .padding(.bottom, 4)
-
-                Text("여기까지가 미리보기예요")
-                    .font(.app(20, weight: .bold))
-                    .foregroundStyle(.white)
-
-                Text(LocaleStore.text("게스트는 {n}편까지 펼쳐 볼 수 있어요.\n로그인하면 전부 이어서 볼 수 있어요.").replacingOccurrences(of: "{n}", with: "\(GuestShortsGate.limit)"))
-                    .font(.app(14))
-                    .foregroundStyle(.white.opacity(0.65))
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(3)
-
-                Button {
-                    // 게스트 세션을 접으면 앱이 로그인 화면으로 돌아간다.
-                    authManager.signOut()
-                } label: {
-                    Text("로그인")
-                        .font(.app(15, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                        .background(AppTheme.accentBlue, in: RoundedRectangle(cornerRadius: 14))
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 40)
-                .padding(.top, 10)
-
-                // 목록으로는 돌아갈 수 있다. 훑는 것까지 막으면 무엇을 놓치는지 볼 길이
-                // 없어져서, 가입할 이유도 같이 사라진다.
-                Button("목록으로") {
-                    guestWall = false
-                    onBack?()
-                }
-                .font(.app(15, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.5))
-                .padding(.top, 4)
-
-                Spacer()
-            }
-        }
-    }
-
+    // Public shorts remain browsable without registration, regardless of views.
+    // PaidContentSheet still handles account-based purchases separately.
     private func remoteVideoURL(for item: ShortItem) -> URL? {
         guard !item.isPhoto else { return nil }
         return item.playbackURL

@@ -1,0 +1,9 @@
+# iOS guest browsing — App Review 5.1.1(v)
+
+The source already had a guest entry, but it appeared as a small text button below social sign-in. Public shorts also displayed a registration wall after three distinct items, persisted in UserDefaults. Remove that wall and promote the existing guest entry above social sign-in, with an explanation localized into all five supported iOS languages. Keep the age confirmation, paid-content purchase checks, and member authentication flow.
+
+The removed iOS view counter no longer reads old `guest.shorts.opened` values or the remote `guest.shorts_limit` setting. Server catalog code returns the list without enforcing this view counter. No backend, database, Android, or web changes are required for this fix.
+
+Validation: simulator build-for-testing succeeded. iPhone 17 Pro Max / iOS 26.5: 21 selected tests passed (guest state, localized copy, shorts pagination, content restrictions and purchase API). iPad Air 11-inch M4 / iOS 26.5: 5 guest tests passed. Actual LoginView hosted in XCTest was rendered and visually inspected in English and Korean with accessibility text size. Screenshots are rendering evidence, not a production end-to-end tap test. New guest state tests use a local fixture token; no live guest registration or payment is made.
+
+Limitations: Apple's reviewed 1.1(42) archive/source mapping was not found locally, so this does not establish the exact screen or build path the reviewer encountered. The available tablet simulator is M4, whereas Apple reviewed M3. App Store Connect submission remains pending: computer-use inventory is empty and the native connection fails. Review reply is drafted locally; it has not been sent. Release build number must be selected against App Store Connect before upload; do not reuse 42 or assume main's checked-in build number is current.

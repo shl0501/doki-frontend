@@ -35,9 +35,7 @@ final class AuthManager {
             isNewUser = TokenStore.isNewUser
             isAuthenticated = true
             isGuest = false
-            // 게스트로 세어 둔 체험 분량을 지운다. 남겨 두면 계정을 만들고 들어와도
-            // 같은 벽이 그대로 선다.
-            GuestShortsGate.reset()
+            // 회원 로그인 시 게스트 통화 체험 한도를 초기화한다.
             GuestCallGate.reset()
             needsTermsConsent = requiresTermsConsent(for: currentMember)
             isConsentLoading = true
@@ -170,9 +168,7 @@ final class AuthManager {
             isNewUser = session.isNewUser
             isAuthenticated = true
             isGuest = false
-            // 게스트로 세어 둔 체험 분량을 지운다. 남겨 두면 계정을 만들고 들어와도
-            // 같은 벽이 그대로 선다.
-            GuestShortsGate.reset()
+            // 회원 로그인 시 게스트 통화 체험 한도를 초기화한다.
             GuestCallGate.reset()
             // 신규 가입이면 동의 전 상태를 기기에 남긴다. isNewUser 는 프로필 저장 뒤 지워지므로
             // 동의 조회가 실패했을 때의 폴백 근거로 이것을 쓴다.
@@ -223,9 +219,7 @@ final class AuthManager {
             isNewUser = session.isNewUser
             isAuthenticated = true
             isGuest = false
-            // 게스트로 세어 둔 체험 분량을 지운다. 남겨 두면 계정을 만들고 들어와도
-            // 같은 벽이 그대로 선다.
-            GuestShortsGate.reset()
+            // 회원 로그인 시 게스트 통화 체험 한도를 초기화한다.
             GuestCallGate.reset()
             // 신규 가입이면 동의 전 상태를 기기에 남긴다. isNewUser 는 프로필 저장 뒤 지워지므로
             // 동의 조회가 실패했을 때의 폴백 근거로 이것을 쓴다.
@@ -267,9 +261,7 @@ final class AuthManager {
             isNewUser = session.isNewUser
             isAuthenticated = true
             isGuest = false
-            // 게스트로 세어 둔 체험 분량을 지운다. 남겨 두면 계정을 만들고 들어와도
-            // 같은 벽이 그대로 선다.
-            GuestShortsGate.reset()
+            // 회원 로그인 시 게스트 통화 체험 한도를 초기화한다.
             GuestCallGate.reset()
             // 신규 가입이면 동의 전 상태를 기기에 남긴다. isNewUser 는 프로필 저장 뒤 지워지므로
             // 동의 조회가 실패했을 때의 폴백 근거로 이것을 쓴다.

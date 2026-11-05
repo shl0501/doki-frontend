@@ -22,7 +22,18 @@ struct LoginView: View {
                         Spacer()
 
                         brand
-                            .padding(.bottom, 36)
+                            .padding(.bottom, 28)
+
+                        guestButton
+
+                        Text(LocaleStore.text("가입 없이 캐릭터와 공개 쇼츠를 둘러보세요"))
+                            .font(.app(14))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 24)
+                            .padding(.top, 10)
+                            .padding(.bottom, 24)
 
                         VStack(spacing: 12) {
                             kakaoButton
@@ -31,9 +42,6 @@ struct LoginView: View {
                         }
                         .padding(.horizontal, 24)
 
-                        guestButton
-                            .padding(.top, 6)
-
                         termsNotice
                             .padding(.horizontal, 44)
                             .padding(.top, 14)
@@ -41,7 +49,9 @@ struct LoginView: View {
                         Spacer()
                             .frame(height: 20)
                     }
+                    .frame(maxWidth: 480)
                     .frame(minHeight: geometry.size.height)
+                    .frame(maxWidth: .infinity)
                 }.scrollIndicators(.hidden)
             }
 
@@ -184,15 +194,20 @@ struct LoginView: View {
         Button {
             asksGuestAge = true
         } label: {
-            Text("로그인 없이 둘러보기")
-                .font(.app(14, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.75))
+            Text(LocaleStore.text("로그인 없이 둘러보기"))
+                .font(.app(16, weight: .bold))
+                .foregroundStyle(.black)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .frame(minHeight: 44)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 16)
+                .frame(minHeight: 54)
+                .background(.white, in: RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(.plain)
         .disabled(authManager.isLoading || isAppleAuthorizationInProgress)
+        .accessibilityIdentifier("login.browseWithoutAccount")
         .padding(.horizontal, 24)
     }
 
