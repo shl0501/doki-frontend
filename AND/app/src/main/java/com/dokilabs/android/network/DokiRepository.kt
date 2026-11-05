@@ -494,6 +494,19 @@ class DokiRepository(
         }
 
     /**
+     * 무료 크레딧 충전소 목록(`GET /offerwall/providers`). 빈 목록이면 기능이 꺼진 것이다.
+     *
+     * **던지지 않는다.** 이 엔드포인트가 없는 구버전 서버(404)·네트워크 오류·형식 오류·게스트는 모두
+     * 빈 목록이다 — 기존 사용자에게는 아무것도 달라지지 않아야 한다. http(s) 주소만 남긴다.
+     */
+    suspend fun loadOfferwallProviders(): List<com.dokilabs.android.data.OfferwallProvider> = withContext(Dispatchers.IO) {
+        if (!DokiSession.isMember) return@withContext emptyList()
+        runApi("offerwall providers") {
+            com.dokilabs.android.data.Offerwall.parseProviders(client.get("/api/v1/offerwall/providers"))
+        }.orEmpty()
+    }
+
+    /**
      * 출석 상태(`GET /members/me/attendance`). 게스트·실패·모양이 틀리면 null — MY 탭은 카드를 숨긴다.
      */
     suspend fun loadAttendance(): com.dokilabs.android.data.AttendanceStatus? = withContext(Dispatchers.IO) {

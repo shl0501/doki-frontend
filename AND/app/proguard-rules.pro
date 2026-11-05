@@ -19,3 +19,7 @@
 # Retain JNI entry points alongside the SDK's bundled consumer rules.
 -keep class org.webrtc.** { @org.webrtc.CalledByNative <methods>; }
 -keepclassmembers class org.webrtc.** { native <methods>; }
+
+# TNK reward offerwall SDK. The official guide requires keeping the whole package.
+# https://github.com/tnkfactory/android-sdk-rwd
+-keep class com.tnkfactory.** { *;}

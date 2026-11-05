@@ -455,6 +455,8 @@ private sealed interface AppScreen {
     data object Chat : AppScreen
     data object Settings : AppScreen
     data object PaymentHistory : AppScreen
+    /** 무료 크레딧 충전소(오퍼월). MY 입구 카드에서 읽어 온 목록을 그대로 들고 연다. */
+    data class Offerwall(val providers: List<com.dokilabs.android.data.OfferwallProvider>) : AppScreen
     data object Following : AppScreen
     data class ShortsPlayer(val startId: Int?) : AppScreen
     data object SettingsDetail : AppScreen
@@ -622,7 +624,7 @@ private fun DokiApp() {
         AppScreen.Explore -> if (homeEnabled) AppScreen.Home else null
         is AppScreen.LoginPolicies -> AppScreen.Login
         AppScreen.Following, AppScreen.Plans, AppScreen.MorningCall, AppScreen.SettingsDetail,
-        AppScreen.PaymentHistory -> AppScreen.Settings
+        AppScreen.PaymentHistory, is AppScreen.Offerwall -> AppScreen.Settings
         AppScreen.AccountSettings, AppScreen.NotificationSettings, AppScreen.BlockedList,
         AppScreen.AppInfo, AppScreen.TermsPolicies, AppScreen.Support,
         -> AppScreen.SettingsDetail
@@ -1032,6 +1034,8 @@ private fun DokiApp() {
         // 검색은 바를 단다 — iOS 와 같다. 여기서 바가 사라지면 다른 탭으로 가는 길이
         // 뒤로가기 하나뿐이 된다.
         AppScreen.Plans,
+        // 충전소는 WebView 를 꽉 채운다(웹 미션 페이지 아래 버튼이 바에 가리지 않게).
+        is AppScreen.Offerwall,
         is AppScreen.Profile,
         is AppScreen.ChatRoom,
         AppScreen.Following,
@@ -1543,6 +1547,7 @@ private fun DokiApp() {
                     onOpenSupport = { screen = AppScreen.Support },
                     onOpenSettings = { screen = AppScreen.SettingsDetail },
                     onOpenPaymentHistory = { screen = AppScreen.PaymentHistory },
+                    onOpenOfferwall = { providers -> screen = AppScreen.Offerwall(providers) },
                     isGuest = sessionPreferences.getBoolean("guest", false),
                     onLogin = {
                         DokiSession.update(null)
@@ -1555,6 +1560,20 @@ private fun DokiApp() {
                 AppScreen.PaymentHistory -> PaymentHistoryScreen(
                     repository = repository,
                     onBack = { screen = AppScreen.Settings },
+                )
+
+                is AppScreen.Offerwall -> OfferwallScreen(
+                    repository = repository,
+                    providers = current.providers,
+                    onClose = { lastBalance ->
+                        screen = AppScreen.Settings
+                        // 떠나는 순간 화면의 코루틴은 취소된다. 잔액은 앱 범위에서 한 번 더 읽고, 늘었으면 알린다.
+                        // MY 는 다시 그려지며 /members/me 를 스스로 읽으므로 칩은 따로 고칠 것이 없다.
+                        appScope.launch {
+                            val balance = repository.loadMemberProfile()?.creditBalance
+                            showOfferwallEarned(context, com.dokilabs.android.data.Offerwall.earnedCredits(lastBalance, balance))
+                        }
+                    },
                 )
 
                 AppScreen.Following -> FollowingScreen(
@@ -7123,6 +7142,7 @@ private fun SettingsScreen(
     onOpenSupport: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenPaymentHistory: () -> Unit,
+    onOpenOfferwall: (List<com.dokilabs.android.data.OfferwallProvider>) -> Unit,
     isGuest: Boolean,
     onLogin: () -> Unit,
 ) {
@@ -7148,6 +7168,14 @@ private fun SettingsScreen(
     var attendanceClaiming by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { attendance = repository.loadAttendance() }
     val attendanceContext = LocalContext.current
+
+    /*
+     * 무료 크레딧 충전소(오퍼월). 서버가 하나라도 내려줄 때만 입구를 세운다 — 빈 목록(꺼짐)·구버전 서버(404)·
+     * 오류는 모두 빈 목록이라 기존 화면 그대로다. 출석 카드처럼 크레딧을 보이는 빌드(sellsDigitalGoods)에서만.
+     * MY 를 열 때마다 다시 읽는다.
+     */
+    var offerwallProviders by remember { mutableStateOf<List<com.dokilabs.android.data.OfferwallProvider>>(emptyList()) }
+    LaunchedEffect(Unit) { offerwallProviders = repository.loadOfferwallProviders() }
 
     // 크레딧 충전(Play 인앱결제). 지급이 끝나면 잔액은 기존 경로(/members/me)로 다시 읽는다.
     var showTopUp by remember { mutableStateOf(false) }
@@ -7291,6 +7319,11 @@ private fun SettingsScreen(
                         attendanceClaiming = false
                     }
                 })
+            }
+        }
+        if (offerwallProviders.isNotEmpty() && StorePolicy.sellsDigitalGoods) {
+            item {
+                OfferwallEntryCard(onClick = { onOpenOfferwall(offerwallProviders) })
             }
         }
         // 본인인증은 크레딧 결제와 성인 콘텐츠에만 쓰인다. 둘 다 없는 안드로이드(Play) 빌드에서는 카드를

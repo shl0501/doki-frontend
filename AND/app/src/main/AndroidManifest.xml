@@ -19,6 +19,9 @@
          프레임은 폰 안에서만 읽고 버린다 — 저장·전송하지 않는다(observation/MODELS.md).
          카메라는 선택 기능이라 카메라 없는 기기에도 설치되게 필수로 두지 않는다. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- TNK 리워드 오퍼월(무료 크레딧 충전소) 공식 가이드의 권한. 동영상 미션 재생 때 와이파이 상태를 본다(일반 권한, 묻지 않음).
+         광고 ID(AD_ID)는 가이드에 있지만 Firebase 가 이미 넣고 있어 여기서 또 적지 않는다. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
 
@@ -93,6 +96,20 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <!-- TNK 리워드 오퍼월(무료 크레딧 충전소). 서버가 `tnk` 충전소를 켰을 때 MY → 충전소에서만 열린다.
+             App ID 는 비밀이 아니다(APK 에 그대로 들어간다). 콜백 검증용 app key 는 서버에만 둔다.
+             두 화면의 exported=true 는 TNK 공식 가이드 그대로다(github.com/tnkfactory/android-sdk-rwd). -->
+        <meta-data
+            android:name="tnkad_app_id"
+            android:value="7690d030-a011-daa1-1aad-100a02010103" />
+        <activity
+            android:name="com.tnkfactory.ad.AdWallActivity"
+            android:exported="true" />
+        <activity
+            android:name="com.tnkfactory.ad.AdMediaActivity"
+            android:screenOrientation="portrait"
+            android:exported="true" />
 
         <!-- 카카오톡에서 로그인을 마치고 앱으로 돌아오는 문. 스킴은 빌드 때 네이티브 앱 키로 채운다. -->
         <activity
