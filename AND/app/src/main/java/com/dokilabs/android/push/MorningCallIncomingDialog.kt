@@ -85,7 +85,8 @@ fun MorningCallIncomingDialog(
                 DokiCharacter(id = payload.characterId, name = row.optString("name"),
                     handle = row.optString("handle"), description = row.optString("description"),
                     followers = "", posts = 0, online = true, hue = .1f,
-                    stage = row.optInt("stage", 3), imageUrl = row.optString("image_url").takeIf { it.isNotBlank() })
+                    stage = row.optInt("stage", 3), imageUrl = row.optString("image_url").takeIf { it.isNotBlank() },
+                    partner = com.dokilabs.android.data.Partner.fromWire(row.optString("partner")))
             }
             if (sameSession()) character = loaded
         } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }

@@ -57,6 +57,8 @@ data class DokiCharacter(
     val locked: Boolean = false,
     /** 서버 `lock_reason`(`identity_verification_required` 등). 열려 있으면 null. */
     val lockReason: String? = null,
+    /** 관계 호칭(서버 `partner`). 구버전 서버는 칸이 없어 여자친구다. 문구는 [PartnerLabels]. */
+    val partner: Partner = Partner.Girlfriend,
 )
 
 /**
@@ -436,7 +438,7 @@ object StaticData {
         return listOf(
             CallStage(1, LocaleStore.text("알아가는 중", "Getting to know"), LocaleStore.text("{name}와 가볍게 인사하고 분위기를 맞춰요.", "Say a light hello to {name} and get a feel for the mood.").replace("{name}", character.name), locked = reached < 1),
             CallStage(2, LocaleStore.text("썸타는 중", "More than friends"), LocaleStore.text("오늘 있었던 일과 속마음을 더 길게 나눠요.", "Share more about your day and how you really feel."), locked = reached < 2),
-            CallStage(3, LocaleStore.text("여자친구", "Girlfriend"), LocaleStore.text("서로의 감정을 확인하는 깊은 통화예요.", "A deep call where you confirm how you feel about each other."), locked = reached < 3),
+            CallStage(3, PartnerLabels.title(character.partner), LocaleStore.text("서로의 감정을 확인하는 깊은 통화예요.", "A deep call where you confirm how you feel about each other."), locked = reached < 3),
         )
     }
 }

@@ -34,6 +34,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dokilabs.android.data.LocaleStore
+import com.dokilabs.android.data.Partner
+import com.dokilabs.android.data.PartnerLabels
 import com.dokilabs.android.ui.DokiColors
 
 /*
@@ -141,7 +143,7 @@ internal fun CallCreditExhaustedOverlay(
  * 아래 카드는 흐리게만 보이고, 이 덮개가 탭을 삼켜 눌리지 않는다. 좌우 스와이프(드래그)는 그대로 지나간다.
  */
 @Composable
-internal fun CallActionsSectionLock(modifier: Modifier = Modifier) {
+internal fun CallActionsSectionLock(modifier: Modifier = Modifier, partner: Partner = Partner.Girlfriend) {
     Column(
         modifier.fillMaxSize()
             .background(Color(0xFF16181D).copy(alpha = 0.35f))
@@ -158,7 +160,7 @@ internal fun CallActionsSectionLock(modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.height(18.dp))
         Text(
-            LocaleStore.text("여자친구가 되면 열려요", "Unlocks once she's your girlfriend"),
+            PartnerLabels.unlocksAsPartner(partner),
             color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
         )
     }

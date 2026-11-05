@@ -113,6 +113,8 @@ import com.dokilabs.android.data.CallActionCategory
 import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.HeartBroken
 import com.dokilabs.android.data.CallOutcome
+import com.dokilabs.android.data.Partner
+import com.dokilabs.android.data.PartnerLabels
 import com.dokilabs.android.data.LocaleStore
 import com.dokilabs.android.data.StorePolicy
 import com.dokilabs.android.data.ContentLock
@@ -2435,7 +2437,7 @@ private fun ExploreScreen(
             }
             if (isGirlfriend) {
                 Text(
-                    t("여자친구", "Girlfriend"),
+                    PartnerLabels.title(character.partner),
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -2561,7 +2563,7 @@ private fun ExploreScreen(
                                 locked -> t("본인인증하고 만나기", "Verify to meet")
                                 !callEnabled -> t("통화 준비 중", "Call coming soon")
                                 isGirlfriend -> t("통화하기", "Call")
-                                else -> t("여자친구 만들기", "Become a couple")
+                                else -> PartnerLabels.makeCouple(character.partner)
                             },
                             color = Color.White.copy(alpha = if (callEnabled) 1f else 0.5f),
                             fontSize = 15.sp,
@@ -2664,7 +2666,7 @@ private fun ExploreScreen(
 
         if (chatLockedToast) {
             Text(
-                t("여자친구가 되면 채팅할 수 있어요", "Chat unlocks once you become a couple"),
+                PartnerLabels.chatLocked(character.partner),
                 color = Color.White,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -5173,7 +5175,7 @@ private fun ChatListScreen(
                         val selected = filter == item
                         val label = when (item) {
                             CallsFilter.All -> t("전체", "All")
-                            CallsFilter.Girlfriend -> t("여자친구", "Girlfriend")
+                            CallsFilter.Girlfriend -> PartnerLabels.groupTitle(rows.map { it.character.partner })
                             CallsFilter.Challenging -> t("도전 중", "Challenging")
                         }
                         Row(
@@ -5263,7 +5265,7 @@ private fun ChatListScreen(
                     else -> {
                         if (sections.girlfriends.isNotEmpty()) item(key = "section-girlfriend") {
                             CallsContactSection(
-                                title = t("여자친구", "Girlfriend"),
+                                title = PartnerLabels.groupTitle(sections.girlfriends.map { it.character.partner }),
                                 rows = sections.girlfriends,
                                 isGirlfriend = true,
                                 locale = locale,
@@ -5433,19 +5435,25 @@ private fun CallsContactRow(
 @Composable
 private fun callsRowStageLabel(locale: String, character: DokiCharacter): String {
     val serverLabels = StageLabels.of(character.id)
-    val korean = relationshipShortLabel(character.stage, serverLabels)
-    if (locale == "ko-KR") return korean
+    val korean = relationshipShortLabel(character.stage, serverLabels, character.partner)
+    val fromServer = serverLabels.isNotEmpty() && (character.stage ?: 0) > 0
+    if (locale == "ko-KR" && fromServer) return korean
     val hasHangul = korean.any { it in '\uAC00'..'\uD7A3' }
-    if (serverLabels.isNotEmpty() && (character.stage ?: 0) > 0 && !hasHangul) return korean
-    return LocaleStore.text(locale, relationshipShortLabel(character.stage), relationshipShortLabelEnglish(character.stage))
+    if (fromServer && !hasHangul) return korean
+    // 앱에 박힌 이름은 서버 문구표(`ui.copy`)가 한국어 원문으로 덮을 수 있게 LocaleStore 를 지난다.
+    return LocaleStore.text(
+        locale,
+        relationshipShortLabel(character.stage, partner = character.partner),
+        relationshipShortLabelEnglish(character.stage, character.partner),
+    )
 }
 
 /** 관계 단계 짧은 말의 영어. 일본어는 [JapaneseTranslations] 가 한국어 원문으로 찾는다. */
-private fun relationshipShortLabelEnglish(stage: Int?): String = when (stage?.takeIf { it > 0 }) {
+private fun relationshipShortLabelEnglish(stage: Int?, partner: Partner = Partner.Girlfriend): String = when (stage?.takeIf { it > 0 }) {
     null -> "Before first chat"
     1 -> "Getting to know"
     2 -> "Something's there"
-    else -> "Girlfriend"
+    else -> if (partner == Partner.Boyfriend) "Boyfriend" else "Girlfriend"
 }
 
 /** 행 오른쪽의 42 둥근 버튼. 채움(영상)과 연한 분홍(채팅) 두 가지다(iOS `actionIcon`). */
@@ -6043,7 +6051,7 @@ private fun ProfileScreen(
                                         ) {
                                             Icon(Icons.Default.Favorite, null, tint = Color.White, modifier = Modifier.size(9.dp))
                                             Spacer(Modifier.width(3.dp))
-                                            Text(t("여자친구", "Girlfriend"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text(PartnerLabels.title(currentCharacter.partner), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -6138,7 +6146,7 @@ private fun ProfileScreen(
                     )
                     ProfileFeedTab.OnlyYou -> {
                         if (!isGirlfriend) {
-                            ProfileGirlfriendOnlyLocked(count = girlfriendOnlyTiles.size)
+                            ProfileGirlfriendOnlyLocked(count = girlfriendOnlyTiles.size, partner = currentCharacter.partner)
                         } else {
                             ProfileFeedContent(
                                 tiles = girlfriendOnlyTiles,
@@ -6206,7 +6214,7 @@ private fun ProfileScreen(
 
         if (chatLockedToast) {
             Text(
-                t("여자친구가 되면 채팅할 수 있어요", "Chat unlocks once you become a couple"),
+                PartnerLabels.chatLocked(currentCharacter.partner),
                 color = Color.White,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -6834,11 +6842,11 @@ private fun ProfileDarkEmptyState(icon: ImageVector, text: String, subtext: Stri
 }
 
 @Composable
-private fun ProfileGirlfriendOnlyLocked(count: Int) {
+private fun ProfileGirlfriendOnlyLocked(count: Int, partner: Partner) {
     val isKorean = LocaleStore.text("ko", "en") == "ko"
     ProfileDarkEmptyState(
         icon = Icons.Default.Lock,
-        text = LocaleStore.text("여자친구가 되면 너에게만 보여줄게", "Become a couple to unlock these posts"),
+        text = PartnerLabels.onlyYouLocked(partner),
         subtext = if (count > 0) LocaleStore.text("{n}개가 기다리고 있어요", "{n} posts are waiting").replace("{n}", count.toString()) else LocaleStore.text("통화로 관계를 올려보세요", "Build your relationship through calls"),
     )
 }
@@ -6907,9 +6915,9 @@ private fun ProfileCallCard(
     // 무슨 일이 벌어지는지만 말하고 무엇을 걸고 하는지는 말하지 않는다. 바로 위 사다리가
     // '알아가는 중 → 썸타는 중 → 여자친구'라고 적어 두었으니 버튼은 그 끝을 가리킨다.
     val title = when {
-        isGirlfriend -> LocaleStore.text("여자친구와 통화하기", "Call your girlfriend")
+        isGirlfriend -> PartnerLabels.callPartner(character.partner)
         !callEnabled -> LocaleStore.text("통화 준비 중", "Call coming soon")
-        else -> LocaleStore.text("여자친구 만들기", "Become a couple")
+        else -> PartnerLabels.makeCouple(character.partner)
     }
     val callInteraction = remember { MutableInteractionSource() }
     val callPressed by callInteraction.collectIsPressedAsState()
@@ -6928,7 +6936,7 @@ private fun ProfileCallCard(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (!isGirlfriend) {
-            ProfileStageLadder(current = stage)
+            ProfileStageLadder(current = stage, partner = character.partner)
         } else {
             // 스테이지를 다 올랐으면 사다리는 의미가 없다. 대신 도달한 관계를 못박아 보여준다 (iOS girlfriendBadge).
             Row(
@@ -6940,7 +6948,7 @@ private fun ProfileCallCard(
             ) {
                 Icon(Icons.Default.Favorite, null, tint = DokiColors.RomancePink, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(LocaleStore.text("여자친구", "Girlfriend"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(PartnerLabels.title(character.partner), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(8.dp))
                 Text(LocaleStore.text("특별한 사이", "A special relationship"), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
@@ -6988,11 +6996,11 @@ private fun ProfileCallCard(
 }
 
 @Composable
-private fun ProfileStageLadder(current: Int) {
+private fun ProfileStageLadder(current: Int, partner: Partner) {
     val names = listOf(
         LocaleStore.text("알아가는 중", "Getting to know"),
         LocaleStore.text("썸타는 중", "Growing closer"),
-        LocaleStore.text("여자친구", "Girlfriend"),
+        PartnerLabels.title(partner),
     )
     Box(Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
         Row(
@@ -7340,11 +7348,16 @@ private fun SettingsScreen(
             }
         }
         item {
-            MorningCallTeaser(onClick = onOpenMorningCall, enabled = girlfriends.isNotEmpty())
+            MorningCallTeaser(
+                onClick = onOpenMorningCall,
+                enabled = girlfriends.isNotEmpty(),
+                // 연인이 있으면 그 사람들, 없으면 팔로우한 캐릭터들로 호칭을 고른다.
+                partners = girlfriends.ifEmpty { following }.map { it.partner },
+            )
         }
         if (girlfriends.isNotEmpty()) {
             item {
-                MySectionHeader(t("내 여자친구", "My girlfriends"), Icons.Default.Favorite, DokiColors.RomancePink)
+                MySectionHeader(PartnerLabels.myGroupTitle(girlfriends.map { it.partner }), Icons.Default.Favorite, DokiColors.RomancePink)
                 CharacterCircleRow(girlfriends, DokiColors.RomancePink, onOpenCharacter)
             }
         }
@@ -7497,7 +7510,7 @@ private fun GuestSettingsPrompt(onLogin: () -> Unit) {
 }
 
 @Composable
-private fun MorningCallTeaser(onClick: () -> Unit, enabled: Boolean) {
+private fun MorningCallTeaser(onClick: () -> Unit, enabled: Boolean, partners: List<Partner> = emptyList()) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         MySectionHeader(t("모닝콜", "Morning call"), Icons.Default.WbTwilight, DokiColors.MorningCallTint)
@@ -7515,8 +7528,8 @@ private fun MorningCallTeaser(onClick: () -> Unit, enabled: Boolean) {
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(t("아침마다 여자친구가 깨워줘요", "Wake up to a call from your girlfriend"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text(if (enabled) t("캐릭터마다 따로 신청해요", "Set it separately for each character") else t("여자친구가 되면 신청할 수 있어요", "Available once you become a couple"), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                Text(PartnerLabels.morningCallTeaser(partners), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(if (enabled) t("캐릭터마다 따로 신청해요", "Set it separately for each character") else PartnerLabels.morningCallLocked(partners), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
             }
             // 결제가 붙기 전까지는 가격표 자리 자체를 비운다. "무료"라고 적는 것도
             // 값을 매기는 일이라, 유료가 어딘가 있다는 인상을 남긴다. 월 요금은 구독 결제가 붙어야 한다(sellsPlans).
@@ -9197,7 +9210,7 @@ private fun MorningCallScreen(repository: DokiRepository, characters: List<DokiC
             if (girlfriends.isEmpty()) {
                 item {
                     Text(
-                        LocaleStore.text("아직 여자친구가 없어요.\n통화로 관계를 올리면 그때부터 신청할 수 있어요.", "You don't have a girlfriend yet.\nGrow your relationship through calls to unlock morning calls."),
+                        PartnerLabels.morningCallNoPartner(characters.map { it.partner }),
                         color = DokiColors.SecondaryText,
                         fontSize = 13.sp,
                         lineHeight = 20.sp,
@@ -9803,7 +9816,7 @@ private fun CallStagePickerScreen(
                         Text(
                             // 여자친구에게 카드는 '오늘 어디서 만날까'다. 서버 이야기의 장소를 먼저 쓴다.
                             if (girlfriend) art?.introPanels?.firstNotNullOfOrNull { it.presentation?.place?.takeIf(String::isNotBlank) }
-                                ?: storylineOf(stage.index, character.name).place
+                                ?: storylineOf(stage.index, character.name, character.partner).place
                             else stage.title,
                             color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold,
                         )
@@ -10049,7 +10062,7 @@ private fun TypedText(
 /** 단계별 기본 이야기. 서버 글이 없을 때만 쓴다. iOS `CallStoryline.of` 와 같은 문구다. */
 private data class StageStoryline(val logline: String, val place: String, val time: String, val beats: List<String>, val objective: String)
 
-private fun storylineOf(stageIndex: Int, name: String): StageStoryline = when (stageIndex) {
+private fun storylineOf(stageIndex: Int, name: String, partner: Partner = Partner.Girlfriend): StageStoryline = when (stageIndex) {
     1 -> StageStoryline(
         logline = LocaleStore.text("소개로 오늘 처음 만난 사이. 아직 서로를 하나도 모른다.", "A friend set you up, and today is your first meeting. You know nothing about each other yet."),
         place = LocaleStore.text("약속 장소 앞 카페", "A café by the meeting spot"), time = LocaleStore.text("토요일 오후", "Saturday afternoon"),
@@ -10078,7 +10091,7 @@ private fun storylineOf(stageIndex: Int, name: String): StageStoryline = when (s
             LocaleStore.text("{name}도 오늘 무슨 말이 나올지 눈치채고 있어요", "{name} can already tell what you're going to say today").replace("{name}", name),
             LocaleStore.text("돌려 말하지 말고 제대로 고백하세요", "Don't beat around the bush. Confess properly"),
         ),
-        objective = LocaleStore.text("여자친구가 되어라", "Make her your girlfriend"),
+        objective = PartnerLabels.becomeObjective(partner),
     )
 }
 
@@ -10114,7 +10127,7 @@ private fun StageStorySheet(
     }
     val panels = remember(art, character.id, stage.index) {
         art?.introPanels?.takeIf { it.isNotEmpty() }?.sortedBy { it.no } ?: run {
-            val story = storylineOf(stage.index, character.name)
+            val story = storylineOf(stage.index, character.name, character.partner)
             val lines = when {
                 !art?.intro.isNullOrEmpty() -> art!!.intro.map { listOfNotNull(it.title, it.body).filter { text -> text.isNotBlank() }.joinToString("\n") }
                 !art?.story.isNullOrBlank() -> art!!.story!!.split("\n\n").filter { it.isNotBlank() }
@@ -11582,6 +11595,7 @@ private fun VideoCallScreen(
             // 불러올 때 이미 걸렀지만, 서버 설정이 그 뒤에 바뀌었을 수 있어 시트를 열 때 한 번 더 거른다.
             actions = actions.filter { StorePolicy.allows(it) },
             girlfriendLocked = actionsGirlfriendLocked,
+            partner = character.partner,
             selectedCategory = selectedActionCategory,
             onCategoryChange = { selectedActionCategory = it },
             onDismiss = { showActions = false },
@@ -11605,7 +11619,7 @@ private fun VideoCallScreen(
                     when {
                         // 여자친구 전에는 특별행동이 모두 잠긴다(서버 lock_reason). 구매로 열 수 없다.
                         reason == com.dokilabs.android.data.GIRLFRIEND_REQUIRED_REASON -> actionAccessMessage =
-                            LocaleStore.text("여자친구가 되면 특별 행동이 열려요", "Special actions unlock once she's your girlfriend")
+                            PartnerLabels.specialActionsLocked(character.partner)
                         // 본인인증 전 — 앱 안 본인인증(KCP) 화면을 바로 연다. 인증 진입점이 꺼져 있으면 이용 불가만 알린다.
                         adult && reason == "identity_verification_required" ->
                             if (!DokiSession.isMember) actionAccessMessage = LocaleStore.text("로그인하고 본인인증한 뒤 이용할 수 있어요.", "Sign in and verify your identity to use this.")
@@ -11656,7 +11670,7 @@ private fun VideoCallScreen(
                                         return@onFailure
                                     }
                                     actionAccessMessage = when {
-                                        "GIRLFRIEND_REQUIRED" in raw -> LocaleStore.text("여자친구가 되면 특별 행동이 열려요", "Special actions unlock once she's your girlfriend")
+                                        "GIRLFRIEND_REQUIRED" in raw -> PartnerLabels.specialActionsLocked(character.partner)
                                         adult && "ADULT_SELF_DECLARATION_REQUIRED" in raw -> {
                                             openIdentityVerification(gateContext)
                                             null
@@ -11835,6 +11849,7 @@ private fun VideoCallScreen(
                 outcome = result,
                 characterName = character.name,
                 characterImageUrl = character.imageUrl,
+                partner = character.partner,
                 completedStage = stage?.index ?: result.stage,
                 // 성공하면 다음 단계가 열린다. 마지막 단계였으면 없다.
                 nextStage = nextRelationshipStage(stage?.index ?: 0, stageCatalog?.stages, fallbackStages),
@@ -12617,6 +12632,8 @@ private fun CallActionSheet(
      * 탭·스와이프는 열린 때와 같고, 구역마다 그 목록 위에 큰 자물쇠를 덮는다.
      */
     girlfriendLocked: Boolean = false,
+    /** 잠금 문구의 호칭("여자친구가 되면 열려요"/"남자친구가 되면 열려요"). */
+    partner: Partner = Partner.Girlfriend,
     /** 고른 탭의 분류 id. */
     selectedCategory: String?,
     onCategoryChange: (String) -> Unit,
@@ -12756,7 +12773,7 @@ private fun CallActionSheet(
                     }
                 }
                 // 구역 하나에 자물쇠 하나. 탭을 삼켜 아래 카드가 눌리지 않는다.
-                if (girlfriendLocked) CallActionsSectionLock()
+                if (girlfriendLocked) CallActionsSectionLock(partner = partner)
                 }
             }
     }
@@ -12898,6 +12915,8 @@ private fun CallResultOverlay(
     /** 실패했을 때 프로필로 보낸다 — "좋아하는 걸 알아보라"는 안내와 짝이다(iOS `onProfile`). */
     onProfile: () -> Unit,
     onClose: () -> Unit,
+    /** 결과 문구의 호칭. 미리보기 화면은 넘기지 않는다. */
+    partner: Partner = Partner.Girlfriend,
 ) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     val success = outcome.missionCleared
@@ -12922,7 +12941,7 @@ private fun CallResultOverlay(
     }
 
     if (showGirlfriendReveal) {
-        GirlfriendRevealAndroid(characterName, characterImageUrl, onClose)
+        GirlfriendRevealAndroid(characterName, characterImageUrl, onClose, partner)
         return
     }
 
@@ -13007,7 +13026,7 @@ private fun CallResultOverlay(
             val resultLine = when {
                 unsettled ->
                     LocaleStore.text("아직 나눈 이야기가 많지 않아 판정이 되지 않았어요.\n조금 더 대화한 뒤에 고백해 보세요", "You haven't talked enough for a result yet.\nChat a little more before you confess")
-                success -> if (completedStage >= 3) LocaleStore.text("여자친구가 되었어요", "She's now your girlfriend") else null
+                success -> if (completedStage >= 3) PartnerLabels.became(partner) else null
                 else ->
                     LocaleStore.text("프로필에서 {name}이 좋아하는 걸 알아보고,\n그 이야기를 꺼내면 호감을 얻기 훨씬 쉬워요", "Check {name}'s profile for the things she likes.\nBringing them up makes winning her over much easier").replace("{name}", characterName)
             }
@@ -13133,6 +13152,7 @@ private fun GirlfriendRevealAndroid(
     characterName: String,
     characterImageUrl: String?,
     onClose: () -> Unit,
+    partner: Partner = Partner.Girlfriend,
 ) {
     val ink = Color(0xFF0E0E14)
     val warm = Color(0xFFFFD1B5)
@@ -13181,7 +13201,7 @@ private fun GirlfriendRevealAndroid(
                 Text(LocaleStore.text("우리의 첫날", "Our first day"), color = warm, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, modifier = Modifier.padding(start = 8.dp))
             }
             Text(LocaleStore.text("오늘부터,\n우리.", "From today,\nit's us."), color = Color.White, fontSize = 46.sp, lineHeight = 48.sp, letterSpacing = (-2).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-            Text(LocaleStore.text("여자친구가 되었어요.\n서로의 하루에 조금 더 가까이.", "She's your girlfriend now.\nA little closer to each other's days."), color = Color.White.copy(alpha = 0.72f), fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.padding(top = 12.dp))
+            Text(PartnerLabels.becameReveal(partner), color = Color.White.copy(alpha = 0.72f), fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.padding(top = 12.dp))
             if (details) {
                 Column(Modifier.padding(top = 26.dp).alpha(detailsAmount), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     benefits.chunked(2).forEach { row ->

@@ -1,6 +1,7 @@
 package com.dokilabs.android
 
 import com.dokilabs.android.data.CallOutcome
+import com.dokilabs.android.data.Partner
 import com.dokilabs.android.data.CallStage
 import com.dokilabs.android.data.RemoteConfig
 import com.dokilabs.android.data.DokiPost
@@ -164,7 +165,12 @@ internal fun <T> callsFilterCount(rows: List<T>, filter: CallsFilter, isGirlfrie
  * 도전 중 상대 행에 적는 짧은 상태말. iOS `RelationshipStage.shortLabel` 과 같다 —
  * 아직 첫 미션 전(0·null)이면 "첫 대화 전", 그 뒤로는 관계 단계 이름.
  */
-internal fun relationshipShortLabel(stage: Int?, serverLabels: Map<Int, String> = emptyMap()): String {
+internal fun relationshipShortLabel(
+    stage: Int?,
+    serverLabels: Map<Int, String> = emptyMap(),
+    /** 서버 단계 이름이 없을 때 마지막 단계를 "여자친구"/"남자친구" 중 무엇으로 부를지. */
+    partner: Partner = Partner.Girlfriend,
+): String {
     val step = stage?.takeIf { it > 0 } ?: return "첫 대화 전"
     // 서버 단계 이름이 있으면 그것. 마지막 관계 단계를 넘으면 마지막 이름(여자친구)이다.
     if (serverLabels.isNotEmpty()) {
@@ -172,6 +178,6 @@ internal fun relationshipShortLabel(stage: Int?, serverLabels: Map<Int, String> 
         val last = serverLabels.keys.max()
         if (step > last) return serverLabels.getValue(last)
     }
-    val names = listOf("알아가는 중", "썸타는 중", "여자친구")
+    val names = listOf("알아가는 중", "썸타는 중", if (partner == Partner.Boyfriend) "남자친구" else "여자친구")
     return names[(step - 1).coerceIn(0, names.size - 1)]
 }

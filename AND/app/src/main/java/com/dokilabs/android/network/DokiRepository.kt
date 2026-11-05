@@ -2301,6 +2301,7 @@ class DokiRepository(
             profileCard = parseProfileCard(this),
             locked = optBoolean("locked", false),
             lockReason = ContentLock.normalize(optStringOrNull("lock_reason")),
+            partner = parseCharacterPartner(this),
         ).also { com.dokilabs.android.data.RelationshipStages.record(it.id, it.stage) }
     }
 
@@ -2362,6 +2363,8 @@ class DokiRepository(
             tags = detail.tags.ifEmpty { base.tags },
             isFollowing = detail.isFollowing || base.isFollowing,
             profileCard = if (detail.profileCard.isEmpty) base.profileCard else detail.profileCard,
+            // 상세와 목록은 같은 서버가 같은 규칙으로 준다. 상세가 더 새 값이다.
+            partner = detail.partner,
         )
 
     private fun String.isVideoUrl(): Boolean {
@@ -2381,6 +2384,13 @@ class DokiRepository(
 }
 
 /** `/call-clips` 응답을 세트로 읽는다. 순서는 서버가 준 그대로다. */
+/**
+ * 캐릭터 응답(목록·탐색·상세)의 관계 호칭 `partner`. 서버가 `gender` 를 정규화해 준다.
+ * 칸이 없거나(구버전 서버) null·모르는 값이면 여자친구 — 예전 화면 그대로다.
+ */
+internal fun parseCharacterPartner(json: JSONObject): com.dokilabs.android.data.Partner =
+    com.dokilabs.android.data.Partner.fromWire(if (json.isNull("partner")) null else json.optString("partner"))
+
 internal fun parseCallClipSet(body: JSONObject): CallClipSet {
     fun rows(array: org.json.JSONArray?): List<Pair<String, String>> =
         (0 until (array?.length() ?: 0)).mapNotNull { i ->
