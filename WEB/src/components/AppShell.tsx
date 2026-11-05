@@ -10,7 +10,7 @@ import { useEdgeSwipeBack } from '../hooks/useEdgeSwipeBack'
 /**
  * 앱 셸. 좁은 웹은 햄버거형 왼쪽 메뉴, 넓은 화면(≥1024px)은 고정 사이드바를 쓴다.
  *
- * 햄버거는 hidesMobileNavigation 목록(채팅방·팔로잉·플랜·결제·본인인증·설정·모닝콜)에서만 숨긴다.
+ * 햄버거는 hidesMobileNavigation 목록(채팅방·팔로잉·플랜·결제·본인인증·설정·모닝콜·충전소)에서만 숨긴다.
  * 제목 있는 상세 헤더(ScreenHeader)를 쓰는 화면은 이 목록에 넣는다. 버튼을 오른쪽으로 옮기면 제목을 가린다.
  * 프로필·통화·숏츠 플레이어에서는 좌상단 뒤로가기와 겹치지 않게 그 오른쪽에 둔다.
  * 햄버거는 .app-canvas 층(isolation: isolate) 안에 두어 갤러리 뷰어·시트·확인창·체험 벽이 덮을 수 있게 한다.
@@ -23,6 +23,7 @@ function hidesMobileNavigation(pathname: string): boolean {
   if (pathname.startsWith('/my/payments')) return true
   if (pathname.startsWith('/my/settings')) return true
   if (pathname.startsWith('/my/morning-call')) return true
+  if (pathname.startsWith('/my/credits')) return true
   if (pathname.startsWith('/payments/')) return true
   if (pathname.startsWith('/identity-verification')) return true
   // /chat 은 목록이라 보이고, /chat/:id 는 채팅방이라 숨긴다.
@@ -40,6 +41,8 @@ function ownsScroll(pathname: string): boolean {
   return (
     pathname.startsWith('/shorts/player') ||
     pathname.startsWith('/call/') ||
+    // 무료 크레딧 충전소 — 열린 충전소의 iframe 이 본문 높이를 채운다.
+    pathname.startsWith('/my/credits') ||
     pathname.startsWith('/explore') ||
     pathname.startsWith('/characters/') ||
     /^\/chat\/[^/]+/.test(pathname)

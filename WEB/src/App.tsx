@@ -44,6 +44,7 @@ const ProfilePage = lazy(() => import('./pages/profile/ProfilePage'))
 const MyPage = lazy(() => import('./pages/my/MyPage'))
 const SettingsDetailPage = lazy(() => import('./pages/my/SettingsDetailPage'))
 const PlansPage = lazy(() => import('./pages/my/PlansPage'))
+const OfferwallPage = lazy(() => import('./pages/my/OfferwallPage'))
 // 모닝콜은 앱 전용이다(2026-10-07) — 웹의 설정 화면(pages/my/MorningCallPage)은 열지 않고 사전신청으로 보낸다.
 const PaymentHistoryPage = lazy(() => import('./pages/payment/PaymentHistoryPage'))
 const PaymentReturnPage = lazy(() => import('./pages/payment/PaymentReturnPage'))
@@ -266,6 +267,8 @@ export default function App() {
                 path="/my/plans"
                 element={SUBSCRIPTIONS_ENABLED ? <PlansPage /> : <Navigate to="/my" replace />}
               />
+              {/* 무료 크레딧 충전소 — 게스트·무료 접속자·꺼짐(빈 목록)은 화면이 스스로 /my 로 돌려보낸다. */}
+              <Route path="/my/credits/free" element={<OfferwallPage />} />
               <Route path="/my/morning-call" element={<Navigate to={appOnlyPreregisterPath('morning_call')} replace />} />
               <Route
                 path="/my/payments"

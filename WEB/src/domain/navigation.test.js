@@ -28,6 +28,7 @@ test('상세 화면은 직접 링크일 때 돌아갈 부모 화면이 있다', 
   assert.equal(backFallbackPath('/call/3/stage'), '/characters/3')
   assert.equal(backFallbackPath('/shorts/player'), '/shorts')
   assert.equal(backFallbackPath('/my/settings'), '/my')
+  assert.equal(backFallbackPath('/my/credits/free'), '/my')
 })
 
 test('React Router 히스토리 인덱스가 양수일 때만 앱 내 뒤로가기를 허용한다', () => {

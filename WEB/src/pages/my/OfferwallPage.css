@@ -1,0 +1,127 @@
+/* 무료 크레딧 충전소. 화면이 높이를 직접 잡는다(AppShell ownsScroll) — 열린 충전소의 iframe 이 본문을 채운다. */
+.offerwall {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--background);
+}
+
+.offerwall__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px var(--pad-screen) 32px;
+}
+
+.offerwall__balance {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 16px;
+  border-radius: var(--r-row);
+  background: var(--muted-fill);
+}
+
+.offerwall__balance span { color: var(--secondary-text); font-size: 13px; }
+.offerwall__balance b { font-size: 20px; }
+
+.offerwall__notice {
+  display: flex;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--r-row);
+  background: var(--muted-fill);
+  color: var(--secondary-text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.offerwall__notice .ms { flex: none; }
+
+.offerwall__state {
+  min-height: 240px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.offerwall__list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.offerwall__provider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-row);
+  background: var(--surface);
+  color: var(--primary-text);
+  text-align: left;
+}
+
+.offerwall__provider-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(255, 159, 67, 0.14);
+  color: var(--warm-orange);
+}
+
+.offerwall__provider-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.offerwall__provider-text strong { font-size: 15px; font-weight: 700; }
+.offerwall__provider-text span { color: var(--secondary-text); font-size: 12px; }
+
+/* ---------- 열린 충전소 ---------- */
+
+.offerwall--open {
+  overflow: hidden;
+}
+
+.offerwall__external {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--primary-text);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.offerwall__frame-hint {
+  flex: none;
+  padding: 0 var(--pad-screen) 8px;
+  color: var(--secondary-text);
+  font-size: 11px;
+}
+
+.offerwall__frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: #fff;
+}

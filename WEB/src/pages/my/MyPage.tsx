@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { LikedMediaViewer, type LikedMediaItem } from './LikedMediaViewer'
 import { RechargeSheet } from './RechargeSheet'
 import { AttendanceCard } from './AttendanceCard'
+import { OfferwallEntry } from './OfferwallEntry'
 import { preregisterOffer } from '../../domain/preregisterOffer'
 import { Avatar } from '../../components/Avatar'
 import { Icon } from '../../components/Icon'
@@ -246,6 +247,9 @@ function MemberBody() {
 
       {/* ---------- 출석 보상 — 크레딧 바로 아래. 꺼졌거나 못 읽으면 그리지 않는다 ---------- */}
       <AttendanceCard onBalance={setCreditBalance} />
+
+      {/* ---------- 무료 크레딧 충전소 — 서버가 충전소를 내려줄 때만. 크레딧을 감춘 무료 접속자에게는 없다 ---------- */}
+      {!freeAccess && <OfferwallEntry />}
 
       {/* ---------- 본인인증 ---------- */}
       {identity?.viewer_country === 'KR' && !identity.verified && (
