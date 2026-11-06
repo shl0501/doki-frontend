@@ -1054,6 +1054,9 @@ private fun DokiApp() {
     val overlaysBottomBar = (screen == AppScreen.Explore && (homePending || homeData.characters.isNotEmpty())) ||
         (shortsV2 && screen is AppScreen.ShortsPlayer)
 
+    // 홈 배너 `subscription` 을 누르면 MY 로 가서 구독 시트를 연다. MY 가 열린 뒤 한 번 쓰고 지운다.
+    var openSubscriptionOnSettings by remember { mutableStateOf(false) }
+
     fun selectTab(tab: NavTab) {
         // 쇼츠 탭에서 쇼츠 탭을 다시 누르면 맨 위로.
         if (tab == NavTab.Shorts && screen == AppScreen.Shorts) shortsScrollTop += 1
@@ -1099,6 +1102,11 @@ private fun DokiApp() {
             }
             "shorts" -> selectTab(NavTab.Shorts)
             "explore" -> screen = AppScreen.Explore
+            "subscription" -> {
+                // 게스트는 MY 가 로그인 안내라 시트를 열 자리가 없다 — 나중에 엉뚱하게 열리지 않게 표시하지 않는다.
+                openSubscriptionOnSettings = DokiSession.isMember
+                selectTab(NavTab.Profile)
+            }
             "url" -> {
                 // 앱 밖 브라우저로 연다. http(s) 만 — 서버 값이라도 intent:// 같은 걸 그대로 열지 않는다.
                 val uri = link.value?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return
@@ -1550,6 +1558,8 @@ private fun DokiApp() {
                     onOpenSettings = { screen = AppScreen.SettingsDetail },
                     onOpenPaymentHistory = { screen = AppScreen.PaymentHistory },
                     onOpenOfferwall = { providers -> screen = AppScreen.Offerwall(providers) },
+                    openSubscriptionOnStart = openSubscriptionOnSettings,
+                    onSubscriptionOpened = { openSubscriptionOnSettings = false },
                     isGuest = sessionPreferences.getBoolean("guest", false),
                     onLogin = {
                         DokiSession.update(null)
@@ -7153,6 +7163,8 @@ private fun SettingsScreen(
     onOpenOfferwall: (List<com.dokilabs.android.data.OfferwallProvider>) -> Unit,
     isGuest: Boolean,
     onLogin: () -> Unit,
+    openSubscriptionOnStart: Boolean = false,
+    onSubscriptionOpened: () -> Unit = {},
 ) {
     fun t(ko: String, en: String) = LocaleStore.text(ko, en)
     // 게스트에게는 이 화면을 열지 않는다. 좋아요·관심 캐릭터·대화 기록이 모두 계정에
@@ -7198,6 +7210,13 @@ private fun SettingsScreen(
     }
 
     var showSubscription by remember { mutableStateOf(false) }
+    // 홈 배너(구독)로 들어왔으면 구독 시트를 바로 연다.
+    LaunchedEffect(openSubscriptionOnStart) {
+        if (openSubscriptionOnStart) {
+            showSubscription = true
+            onSubscriptionOpened()
+        }
+    }
     var subscriptionVisible by remember { mutableStateOf(false) }
     // 구독 중이면 입구 배너 대신 "오늘의 무료" 카드를 세운다. 요금제 이름은 카탈로그에서 찾는다.
     var subscriptionStatus by remember { mutableStateOf<com.dokilabs.android.billing.SubscriptionStatus?>(null) }
