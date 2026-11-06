@@ -27,6 +27,7 @@ import { appOnlyPreregisterPath } from './domain/appOnlyFeature'
 const LandingPage = lazy(() => import('./pages/LandingPage'))
 const LoginPage = lazy(() => import('./pages/LoginPage'))
 const AccountDeletionPage = lazy(() => import('./pages/AccountDeletionPage'))
+const LegalDocumentPage = lazy(() => import('./pages/LegalDocumentPage'))
 const TermsConsentPage = lazy(() => import('./pages/TermsConsentPage'))
 const ProfileSetupPage = lazy(() => import('./pages/ProfileSetupPage'))
 const ForceUpdatePage = lazy(() => import('./pages/ForceUpdatePage'))
@@ -242,6 +243,9 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           {/* Google Play 계정 삭제 URL — 로그인 없이 열려야 한다(AuthGate 바깥). */}
           <Route path="/account-deletion" element={<AccountDeletionPage />} />
+          {/* 공개 약관(스토어 등록용). 본문은 서버 문서 그대로라 약관을 고치면 따라 바뀐다. */}
+          <Route path="/terms" element={<LegalDocumentPage docKey="terms_of_service" titleKey="terms.title.termsOfService" />} />
+          <Route path="/privacy" element={<LegalDocumentPage docKey="privacy_policy" titleKey="terms.privacyPolicy" />} />
           {import.meta.env.DEV && <Route path="/dev/call-visuals" element={<CallVisualPreviewPage />} />}
           {import.meta.env.DEV && <Route path="/dev/stage-intro" element={<StageIntroPreviewPage />} />}
           {import.meta.env.DEV && <Route path="/dev/video-rate" element={<VideoRateTunerPage />} />}
