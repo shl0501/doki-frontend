@@ -15,9 +15,20 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.After
 import org.junit.Test
+import com.dokilabs.android.data.LocaleStore
 
 class MemberLocaleTest {
+    private val originalLocale: Locale = Locale.getDefault()
+
+    // 통화가 계정 언어로 화면 언어를 맞추면(LocaleStore.select) 전역 상태가 남는다. 다른 테스트에 새지 않게 되돌린다.
+    @After
+    fun restoreLocale() {
+        Locale.setDefault(originalLocale)
+        LocaleStore.clearSelectionForTest()
+    }
+
     private class AccountServer(private val rejectContent: Boolean = false, private val holdGet: Boolean = false, private val holdHindi: Boolean = false, private val rejectOnce: Boolean = false, private val missingContentEndpoint: Boolean = false) : AutoCloseable {
         private var rejectionConsumed = false
         val requestHeld = CountDownLatch(1)

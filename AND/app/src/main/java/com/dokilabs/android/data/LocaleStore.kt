@@ -32,6 +32,8 @@ object LocaleStore {
      * 받아 오는 일이 있었다. 아직 정하지 않았으면(첫 실행 전·단위 테스트) null 이고 폰 언어를 본다.
      */
     @Volatile private var selectedTag: String? = null
+    /** 사용자가 이 폰에서 직접 고른 언어(저장된 값). 폰 언어로 정해진 기본값과 가른다. */
+    @Volatile private var explicitTag: String? = null
     private val selectedLanguage = mutableStateOf(languageOf(tagFor(Locale.getDefault())))
     private const val PREFS = "dokilabs.preferences"
     private const val KEY = "preferred_locale"
@@ -67,6 +69,13 @@ object LocaleStore {
         return tagFor(Locale.getDefault())
     }
 
+    /** 이 폰에서 사용자가 직접 고른 언어(설정·인도 질문·로그인 복원으로 저장된 값). 고른 적 없으면 null. */
+    fun saved(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)?.takeIf { isSupported(it) }
+
+    /** [saved] 의 메모리 사본 — context 없는 저장소 계층이 읽는다. */
+    fun explicit(): String? = explicitTag
+
     /** 지금 앱 언어 태그("ko-KR" 등). 서버에 보내는 언어는 늘 이것이다. */
     fun current(): String = selectedTag ?: tagFor(Locale.getDefault())
 
@@ -80,6 +89,7 @@ object LocaleStore {
     /** 단위 테스트가 남긴 선택을 지운다. 다른 테스트는 폰 언어([Locale.getDefault])로 요청 언어를 정한다. */
     internal fun clearSelectionForTest() {
         selectedTag = null
+        explicitTag = null
         selectedLanguage.value = languageOf(tagFor(Locale.getDefault()))
     }
 
@@ -112,12 +122,14 @@ object LocaleStore {
     fun set(context: Context, locale: String) {
         if (isSupported(locale)) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, locale).apply()
+            explicitTag = locale
             select(locale)
         }
     }
 
     fun wrap(context: Context): ContextWrapper {
         val tag = get(context)
+        explicitTag = saved(context)
         select(tag)
         val locale = Locale.forLanguageTag(tag)
         val config = Configuration(context.resources.configuration)

@@ -823,7 +823,7 @@ private fun DokiApp() {
             .apply()
         val localeVersion = repository.preferenceIntentVersion()
         val localeToken = DokiSession.accessToken
-        repository.restorePreferredLocale(LocaleStore.get(context))?.let {
+        repository.restorePreferredLocale(LocaleStore.get(context), localChoice = LocaleStore.saved(context))?.let {
             if (repository.isPreferenceIntentCurrent(localeVersion, localeToken)) LocaleStore.set(context, it)
         }
         routeAfterSignIn()
@@ -7717,7 +7717,7 @@ private fun SettingsDetailScreen(
         val localeToken = DokiSession.accessToken
         supportEmail = RemoteConfig.ensureFresh(repository::loadAppConfig).supportEmail
         if (!repository.isPreferenceIntentCurrent(localeVersion, localeToken)) return@LaunchedEffect
-        repository.restorePreferredLocale(preferredLocale, isGuest)?.let { serverLocale ->
+        repository.restorePreferredLocale(preferredLocale, isGuest, localChoice = LocaleStore.saved(context))?.let { serverLocale ->
             if (repository.isPreferenceIntentCurrent(localeVersion, localeToken)) {
                 LocaleStore.set(context, serverLocale)
                 preferredLocale = LocaleStore.get(context)
@@ -12245,7 +12245,20 @@ private fun VideoCallScreen(
                     maxLines = 5,
                     modifier = Modifier
                         .weight(1f)
-                        .onFocusChanged { callInputFocused = it.isFocused }
+                        .onFocusChanged {
+                            // 일부 기기(삼성 등)는 화면에 들어올 때 바꾼 adjustResize 가 키보드를 띄울 때
+                            // 반영되지 않아 adjustPan 으로 창 전체를 밀어 올린다. 키보드가 뜨기 직전에 한 번 더 건다.
+                            if (it.isFocused) {
+                                (callWindowView.context as? Activity)?.window?.let { window ->
+                                    window.setSoftInputMode(
+                                        window.attributes.softInputMode and
+                                            android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv() or
+                                            android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+                                    )
+                                }
+                            }
+                            callInputFocused = it.isFocused
+                        }
                         .heightIn(min = 44.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .background(Color.Black.copy(alpha = if (turnsExhausted) 0.35f else 0.6f))
