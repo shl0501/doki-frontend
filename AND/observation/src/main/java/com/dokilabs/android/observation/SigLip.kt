@@ -25,6 +25,13 @@ internal class SigLipEncoder private constructor(private val env: OrtEnvironment
         private const val ASSET = "siglip2_b16_image_int8.onnx"
         private const val SIZE = 224
 
+        /**
+         * 32비트 프로세스(armeabi-v7a)에서는 onnxruntime 이 이 모델로 세션을 만들다 SIGBUS 로 앱째 죽는다
+         * (Play vitals 1.0.49~1.0.60 비정상 종료 1위, Redmi 9A/9C·vivo·itel 같은 32비트 폰). 네이티브 크래시라
+         * runCatching 으로 못 막으니 열기 전에 거른다. 장면·혀·고양이/강아지 보조 판정만 빠지고 나머지 관찰은 그대로다.
+         */
+        fun isSupported(): Boolean = android.os.Process.is64Bit()
+
         fun load(context: Context): SigLipEncoder {
             val file = File(context.filesDir, "observation/$ASSET")
             val expected = context.assets.openFd(ASSET).use { it.length }.takeIf { it > 0 }

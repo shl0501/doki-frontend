@@ -78,9 +78,14 @@ internal class FrameAnalyzer(context: Context) : AutoCloseable {
     )
     private var frame = 0
     private var lastBody: BodyState? = null
-    // SigLIP2 는 무겁다(94MB). 못 읽어도 나머지 관찰은 그대로 돈다.
-    private val siglip: SigLipEncoder? = runCatching { SigLipEncoder.load(context) }
-        .onFailure { android.util.Log.w("doki.camera", "siglip unavailable", it) }.getOrNull()
+    // SigLIP2 는 무겁다(94MB). 못 읽어도 나머지 관찰은 그대로 돈다. 32비트 기기는 열지 않는다(SigLipEncoder.isSupported).
+    private val siglip: SigLipEncoder? = if (!SigLipEncoder.isSupported()) {
+        android.util.Log.i("doki.camera", "siglip skipped on 32-bit process")
+        null
+    } else {
+        runCatching { SigLipEncoder.load(context) }
+            .onFailure { android.util.Log.w("doki.camera", "siglip unavailable", it) }.getOrNull()
+    }
     private val tongueHead = siglip?.let { runCatching { PrintHead.fromJson(asset(context, "tongue_model.json")) }.getOrNull() }
     private val sceneTable = siglip?.let { runCatching { SceneTable.fromJson(asset(context, "scene_words.json")) }.getOrNull() }
     private val animalTable = siglip?.let { runCatching { AnimalTable.fromJson(asset(context, "animal_words.json")) }.getOrNull() }

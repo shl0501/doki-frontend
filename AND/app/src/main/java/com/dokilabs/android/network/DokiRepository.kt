@@ -736,16 +736,17 @@ class DokiRepository(
 
     /** `GET /api/v1/home/banners`. 빈 목록이면 배너 칸을 숨긴다. */
     suspend fun loadHomeBanners(): List<com.dokilabs.android.data.HomeBanner>? = withContext(Dispatchers.IO) {
-        ensureGuestSession()
+        // 게스트 발급도 runApi 안에서 — 오프라인이면 UnknownHostException 이 홈 화면 밖으로 새어 앱이 죽었다.
         runApi("home banners") {
+            ensureGuestSession()
             parseHomeBanners(JSONObject(client.get("/api/v1/home/banners", mapOf("locale" to contentLocaleFor(selectedUILocale())))))
         }
     }
 
     /** `GET /api/v1/characters/categories`. 칩 줄('전체' 글자 + 서버 칩). */
     suspend fun loadCharacterCategories(): com.dokilabs.android.data.CharacterCategories? = withContext(Dispatchers.IO) {
-        ensureGuestSession()
         runApi("character categories") {
+            ensureGuestSession()
             parseCharacterCategories(
                 JSONObject(client.get("/api/v1/characters/categories", mapOf("locale" to contentLocaleFor(selectedUILocale())))),
                 fallbackAllLabel = LocaleStore.text("전체", "All"),
@@ -759,8 +760,8 @@ class DokiRepository(
      */
     suspend fun loadHomeCharacters(category: String?, sort: String? = null): List<com.dokilabs.android.data.HomeCharacterRow>? =
         withContext(Dispatchers.IO) {
-            ensureGuestSession()
             runApi("home characters") {
+                ensureGuestSession()
                 val page = JSONObject(client.get("/api/v1/characters", mapOf(
                     "locale" to contentLocaleFor(selectedUILocale()),
                     "limit" to "50",
