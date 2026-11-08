@@ -19,6 +19,16 @@
 export const PAYMENTS_ENABLED = true
 
 /**
+ * 웹사이트 접속 중단(2026-11-08). true 면 약관·개인정보처리방침·계정 삭제 안내만 열고 나머지 주소는
+ * 모두 안내 화면 한 장을 보인다 — 스토어 등록 URL(`/terms`·`/privacy`·`/account-deletion`)은 살아 있어야 한다.
+ * 다시 열 때는 false 로 바꿔 배포한다. 앱(iOS·안드로이드)과 서버 API 는 영향이 없다.
+ */
+export const WEB_CLOSED = true
+
+/** `WEB_CLOSED` 동안에도 여는 주소. */
+export const WEB_CLOSED_OPEN_PATHS = ['/terms', '/privacy', '/account-deletion']
+
+/**
  * 현재 로컬 backend2에는 크레딧 결제 API만 있고 구독 API는 없다.
  * 존재하지 않는 `/subscriptions/*`를 호출하는 화면을 노출하지 않는다.
  */

@@ -1,0 +1,25 @@
+.web-closed {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px 16px;
+  text-align: center;
+  background: var(--app-background, #f8f9fb);
+}
+
+.web-closed__title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--primary-text);
+}
+
+.web-closed__body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--secondary-text);
+}

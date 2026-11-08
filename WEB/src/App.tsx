@@ -3,7 +3,8 @@ import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-r
 import { AppShell } from './components/AppShell'
 import { AdultGatePrompt } from './components/AdultGatePrompt'
 import { APP_VERSION } from './config/appVersion'
-import { PAYMENTS_ENABLED, SUBSCRIPTIONS_ENABLED } from './config/constants'
+import { PAYMENTS_ENABLED, SUBSCRIPTIONS_ENABLED, WEB_CLOSED, WEB_CLOSED_OPEN_PATHS } from './config/constants'
+import WebClosedPage from './pages/WebClosedPage'
 import { isUpdateRequired } from './domain/versionCompare'
 import { needsProfileSetup, useAuthStore } from './stores/authStore'
 import { memberApi } from './api/memberApi'
@@ -232,6 +233,11 @@ function KeyedCallConnectingPage() {
 }
 
 export default function App() {
+  const { pathname } = useLocation()
+  // 접속 중단 중에는 게이트(게스트 발급·설정 조회)도 돌리지 않는다 — 안내 화면만 그린다.
+  if (WEB_CLOSED && !WEB_CLOSED_OPEN_PATHS.includes(pathname.replace(/\/+$/, ''))) {
+    return <WebClosedPage />
+  }
   return (
     <RootGate>
       <Suspense fallback={<div className="app-canvas center" />}>
