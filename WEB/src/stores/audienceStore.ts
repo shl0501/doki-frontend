@@ -11,8 +11,8 @@ import { identityVerificationApi, type AdultGate } from '../api/identityVerifica
  * - self_declare: 해외 — "18세 이상입니까?" 확인
  * - blocked: 이 지역에서는 볼 수 없음
  *
- * 기본은 잠금(fail closed)이다. 게스트·미인증·조회 실패 전부 잠긴 쪽으로 떨어진다.
- * 어차피 소비는 서버가 다시 막으므로, 여기가 틀려도 화면이 흐릴 뿐 새지 않는다.
+ * 게스트·비로그인도 서버의 adult_gate를 조회한다. 인증 요구가 꺼져 있으면 미인증이어도
+ * null을 받고 열린다. 지역·확인된 미성년 제한은 서버가 계속 판정하며 조회 실패는 잠근다.
  */
 interface AudienceState {
   adultVerified: boolean
@@ -43,12 +43,10 @@ export const useAudienceStore = create<AudienceState>((set, get) => ({
   gatePrompt: null,
   onGateCleared: null,
 
-  refresh: async (isMember) => {
+  refresh: async (_isMember) => {
     const sequence = ++refreshSequence
-    if (!isMember) {
-      set({ adultVerified: false, adultGate: 'identity', viewerCountry: null })
-      return
-    }
+    // 계정 전환 중에는 이전 회원의 자격·열려 있던 확인 시트를 물려주지 않는다.
+    set({ adultVerified: false, adultGate: 'identity', viewerCountry: null, gatePrompt: null, onGateCleared: null })
     try {
       const identity = await identityVerificationApi.me()
       if (sequence !== refreshSequence) return

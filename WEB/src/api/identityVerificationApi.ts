@@ -60,7 +60,7 @@ export const identityVerificationApi = {
 
   me: (signal?: AbortSignal) =>
     apiFetch<IdentityVerificationResult>('/api/v1/identity/me', {
-      auth: 'required',
+      auth: 'optional',
       cache: 'no-store',
       signal,
     }),
