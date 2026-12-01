@@ -51,7 +51,7 @@ jobs:
     timeout-minutes: 20
     env:
       AWS_REGION: ap-northeast-2
-      ARTIFACT_BUCKET: dokilabs-influencer-web-artifacts
+      ARTIFACT_BUCKET: dokilabs-ping-web-artifacts
       DEPLOYMENT_REPO: deployments
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,7 +74,7 @@ jobs:
       - name: AWS 자격증명 (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::000000000001:role/gha-publish-web
+          role-to-assume: arn:aws:iam::000000000002:role/gha-publish-web
           aws-region: ap-northeast-2
 
       - name: 아티팩트 업로드
